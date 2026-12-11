@@ -1,6 +1,26 @@
 {
   "schema_version": 1,
   "references": {
+    "builtin-skill-agent-improvement:1": [
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
     "builtin-tool-codex-native:2": [
       {
         "reference": "software-development.capability-analyst-gpt-6-2-sol-codex:6",
@@ -66,10 +86,46 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -908,6 +964,24 @@
         "version": 5,
         "scope": "global",
         "path": "/tools/28",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
         "kind": "reference"
       }
     ],
@@ -2406,6 +2480,23 @@
         "step": {
           "key": "tasks",
           "name": "Register Approved Task Graph"
+        }
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:1",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "register",
+          "name": "Register Authorized Improvement"
         }
       }
     ],
@@ -4732,12 +4823,48 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       }
     ],
@@ -7712,12 +7839,48 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-tester-gpt-6-2-sol-codex:6",
         "name": "Test Engineering Capability · Codex · GPT-6.2 Sol High",
         "type": "capability",
         "version": 6,
         "scope": "global",
         "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/tools/2",
         "kind": "reference"
       }
     ],
@@ -11197,6 +11360,74 @@
         "port": "result"
       }
     ],
+    "software-development.delivery-platform-improvement-feedback:1": [
+      {
+        "reference": "software-development.workflow-platform-improvement-feedback:1",
+        "name": "Platform Improvement Feedback",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/feedback/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feedback"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-feedback:1",
+        "name": "Platform Improvement Feedback",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/feedback",
+        "kind": "step_input",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Acknowledge Platform Delivery"
+        },
+        "port": "feedback"
+      }
+    ],
+    "software-development.delivery-platform-improvement-proposal:1": [
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:1",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/candidate/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Diagnose Platform Failure"
+        },
+        "port": "candidate"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:1",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/executor/arguments/items",
+        "kind": "step_argument",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "register",
+          "name": "Register Authorized Improvement"
+        },
+        "port": "items"
+      }
+    ],
     "software-development.delivery-prd:7": [
       {
         "reference": "software-development.workflow-feature-development:17",
@@ -12232,6 +12463,24 @@
           "key": "implementation",
           "name": "Execute Task Dependency Graph"
         }
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:1",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "register",
+          "name": "Register Authorized Improvement"
+        },
+        "port": "result"
       }
     ],
     "software-development.delivery-task-merge-receipts:2": [
@@ -12520,6 +12769,248 @@
           "name": "Run Independent Green Tests"
         },
         "port": "recipe"
+      }
+    ],
+    "software-development.delivery-test-method-candidate:1": [
+      {
+        "reference": "software-development.workflow-test-method-proposal:1",
+        "name": "Propose Test Method Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/candidate/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Propose Test Method Improvement"
+        },
+        "port": "candidate"
+      }
+    ],
+    "software-development.delivery-test-method-request:1": [
+      {
+        "reference": "software-development.workflow-test-method-proposal:1",
+        "name": "Propose Test Method Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/request/delivery_ref",
+        "kind": "workflow_input",
+        "port": "request"
+      },
+      {
+        "reference": "software-development.workflow-test-method-proposal:1",
+        "name": "Propose Test Method Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/request",
+        "kind": "step_input",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Propose Test Method Improvement"
+        },
+        "port": "request"
+      }
+    ],
+    "software-development.delivery-workflow-feedback-ack:1": [
+      {
+        "reference": "software-development.workflow-improvement-feedback:1",
+        "name": "Acknowledge Workflow Improvement Result",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/receipt/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "feedback",
+          "name": "Workflow Improvement Feedback"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Review actual improvement outcome"
+        },
+        "port": "receipt"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-feedback:1",
+        "name": "Platform Improvement Feedback",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/receipt/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Acknowledge Platform Delivery"
+        },
+        "port": "receipt"
+      },
+      {
+        "reference": "software-development.workflow-test-method-feedback:1",
+        "name": "Acknowledge Test Method Feedback",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/receipt/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Acknowledge Test Method Feedback"
+        },
+        "port": "receipt"
+      }
+    ],
+    "software-development.delivery-workflow-feedback:1": [
+      {
+        "reference": "software-development.workflow-improvement-proposal:1",
+        "name": "Propose Project Workflow Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/request/delivery_ref",
+        "kind": "workflow_input",
+        "port": "request"
+      },
+      {
+        "reference": "software-development.workflow-improvement-proposal:1",
+        "name": "Propose Project Workflow Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/request",
+        "kind": "step_input",
+        "stage": {
+          "key": "improvement",
+          "name": "Workflow Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Propose a bounded workflow revision"
+        },
+        "port": "request"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:1",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/request/delivery_ref",
+        "kind": "workflow_input",
+        "port": "request"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:1",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/request",
+        "kind": "step_input",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Diagnose Platform Failure"
+        },
+        "port": "request"
+      }
+    ],
+    "software-development.delivery-workflow-improvement-result:1": [
+      {
+        "reference": "software-development.workflow-improvement-feedback:1",
+        "name": "Acknowledge Workflow Improvement Result",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/feedback/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feedback"
+      },
+      {
+        "reference": "software-development.workflow-improvement-feedback:1",
+        "name": "Acknowledge Workflow Improvement Result",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/feedback",
+        "kind": "step_input",
+        "stage": {
+          "key": "feedback",
+          "name": "Workflow Improvement Feedback"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Review actual improvement outcome"
+        },
+        "port": "feedback"
+      },
+      {
+        "reference": "software-development.workflow-test-method-feedback:1",
+        "name": "Acknowledge Test Method Feedback",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/feedback/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feedback"
+      },
+      {
+        "reference": "software-development.workflow-test-method-feedback:1",
+        "name": "Acknowledge Test Method Feedback",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/feedback",
+        "kind": "step_input",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Acknowledge Test Method Feedback"
+        },
+        "port": "feedback"
+      }
+    ],
+    "software-development.delivery-workflow-improvement:1": [
+      {
+        "reference": "software-development.workflow-improvement-proposal:1",
+        "name": "Propose Project Workflow Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/candidate/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Workflow Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Propose a bounded workflow revision"
+        },
+        "port": "candidate"
       }
     ],
     "software-development.delivery-workspace-snapshot:3": [
@@ -14336,6 +14827,24 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-tester-dsh-deepseek-flash:4",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -15994,6 +16503,24 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-tester-dsh-deepseek-flash:4",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -16198,6 +16725,24 @@
         "version": 3,
         "scope": "global",
         "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/1",
         "kind": "reference"
       }
     ],
@@ -16620,6 +17165,24 @@
       }
     ],
     "software-development.skill-release-verification:3": [
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/4",
+        "kind": "reference"
+      },
       {
         "reference": "software-development.capability-tester-dsh-deepseek-flash:4",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
@@ -17873,6 +18436,24 @@
     ],
     "software-development.skill-test-design:4": [
       {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-tester-dsh-deepseek-flash:4",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -18290,6 +18871,26 @@
         "kind": "reference"
       }
     ],
+    "software-development.skill-test-method-improvement:1": [
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/4",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/skills/5",
+        "kind": "reference"
+      }
+    ],
     "software-development.skill-workflow-coordination:1": [
       {
         "reference": "software-development.capability-team-manager-dsh-deepseek-flash:6",
@@ -18494,6 +19095,26 @@
         "name": "Team Orchestration Capability · ZCode · GLM 5.3",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      }
+    ],
+    "software-development.skill-workflow-improvement:1": [
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -20738,6 +21359,24 @@
     ],
     "software-development.spec-test-design:3": [
       {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-tester-dsh-deepseek-flash:4",
         "name": "Test Engineering Capability · DSH · DeepSeek Flash",
         "type": "capability",
@@ -20968,6 +21607,151 @@
         "step": {
           "key": "tests",
           "name": "Design Independent Behavioral Tests"
+        }
+      }
+    ],
+    "software-development.spec-test-method-improvement:1": [
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:2",
+        "name": "Test Engineering Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/spec_refs/1",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-test-method-candidate:1",
+        "name": "Test Method Candidate",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-test-method-request:1",
+        "name": "Test Method Feedback",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.workflow-test-method-feedback:1",
+        "name": "Acknowledge Test Method Feedback",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Acknowledge Test Method Feedback"
+        }
+      },
+      {
+        "reference": "software-development.workflow-test-method-proposal:1",
+        "name": "Propose Test Method Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Propose Test Method Improvement"
+        }
+      }
+    ],
+    "software-development.spec-workflow-improvement:1": [
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:1",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-workflow-improvement-gpt-6-2-sol-codex:2",
+        "name": "Workflow Improvement · Codex · GPT-6.2 Sol High",
+        "type": "capability",
+        "version": 2,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-workflow-feedback-ack:1",
+        "name": "Workflow Improvement Feedback Receipt",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-workflow-feedback:1",
+        "name": "Workflow Improvement Feedback",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-workflow-improvement-result:1",
+        "name": "Workflow Improvement Result",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-workflow-improvement:1",
+        "name": "Workflow Improvement Candidate",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.workflow-improvement-proposal:1",
+        "name": "Propose Project Workflow Improvement",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "improvement",
+          "name": "Workflow Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Propose a bounded workflow revision"
         }
       }
     ],

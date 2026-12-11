@@ -118,6 +118,10 @@
 | [src/workflow/execution/workflow_runtime.rs](../../../crates/core/src/workflow/execution/workflow_runtime.rs) | Workflow intent observation retains the original dispatch baseline. |
 | [src/workflow/execution/workflow_segments.rs](../../../crates/core/src/workflow/execution/workflow_segments.rs) | Finite delegation consumes its own operation budget in the step commit. |
 | [src/workflow/execution/workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs) | Work start compiles only the complete configuration catalog. Native owner and active-root predicates protect creation, plan publication and source heads. |
+| [src/workflow/improvement/driving.rs](../../../crates/core/src/workflow/improvement/driving.rs) | Execute proposal, verification, adoption, use and feedback from a sealed request. |
+| [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
+| [src/workflow/improvement/platform.rs](../../../crates/core/src/workflow/improvement/platform.rs) | Platform changes enter a pre-authorized delivery workflow and retain its sealed receipt. |
+| [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |
 | [src/workflow/planning/workflow_change_commit.rs](../../../crates/core/src/workflow/planning/workflow_change_commit.rs) | Durable plan activation owns only the selected plan, executions and Tasks. Stop requests and immutable observations precede the final optimistic commit. |
 | [src/workflow/planning/workflow_change_preview.rs](../../../crates/core/src/workflow/planning/workflow_change_preview.rs) | Plan preview over a complete configuration catalog and explicitly selected actual runtime facts. No whole-project snapshot or synthetic runtime state. |
 | [src/workflow/planning/workflow_review.rs](../../../crates/core/src/workflow/planning/workflow_review.rs) | Exact-result exceptions. A manager can propose, only Human can sign. |

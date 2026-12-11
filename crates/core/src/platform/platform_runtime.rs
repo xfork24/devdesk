@@ -374,6 +374,17 @@ impl PlatformCall {
                         "failed"
                     }
                 );
+                let mut error = error.clone();
+                if matches!(&plan.action, PlatformAction::DomainRead { .. })
+                    && error.code == "domain_handler_rejected"
+                    && error.execution_failure.is_none()
+                {
+                    // The Worker admitted and rejected a pure read. No physical writer was granted.
+                    error.execution_failure = Some(ExecutionFailureDisposition {
+                        kind: ExecutionFailureKind::Business,
+                        effect: ExecutionFailureEffect::NotApplied,
+                    });
+                }
                 data["error"] = json!(error);
                 data["remote_effect"] = json!(if not_applied || read_only {
                     "not_applied"

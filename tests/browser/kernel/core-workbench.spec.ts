@@ -128,6 +128,25 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   await expect(
     page.getByRole("button", { name: /DevDesk Manager Capability/ }).first(),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: /^Agent Improvement · Codex/ })
+    .click();
+  const improvement = page.getByRole("group", { name: "自我改进" });
+  await expect(
+    improvement.getByRole("checkbox", { name: "Workflow" }),
+  ).toBeChecked();
+  await expect(
+    improvement.getByRole("checkbox", { name: "Skill" }),
+  ).toBeChecked();
+  await page
+    .getByLabel("适用 Role", { exact: true })
+    .selectOption("builtin-devdesk-role-administrator:1");
+  await improvement.getByRole("checkbox", { name: "Workflow" }).uncheck();
+  await page.getByRole("button", { name: "保存 Capability 新版本" }).click();
+  await expect(page.getByText(/新修订已保存/)).toBeVisible();
+  await expect(
+    improvement.getByRole("checkbox", { name: "Workflow" }),
+  ).not.toBeChecked();
   await page.getByRole("tab", { name: "Agent", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /^DevDesk Manager\b/ }).first(),

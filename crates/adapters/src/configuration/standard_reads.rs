@@ -70,6 +70,7 @@ pub(super) fn work_configuration(
             &transaction,
             "id=(SELECT id FROM governance_records
             WHERE type='work_configuration' AND definition_id=?1 AND owner_project=?2
+            AND coalesce(json_extract(data,'$.execution_only'),0)=0
             ORDER BY version DESC LIMIT 1)",
             &[&owner, &owner_project],
         )?;

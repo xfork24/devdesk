@@ -230,6 +230,25 @@ export const test = base.extend<Fixtures>({
     await kernel.authenticate(context);
     await use(context);
   },
+  page: async ({ page }, use, info) => {
+    if (!process.env.DEVDESK_QUALITY_COVERAGE) {
+      await use(page);
+      return;
+    }
+    await page.coverage.startJSCoverage({ resetOnNavigation: false });
+    try {
+      await use(page);
+    } finally {
+      if (!page.isClosed()) {
+        const entries = await page.coverage.stopJSCoverage();
+        if (info.status === "passed")
+          writeFileSync(
+            info.outputPath("v8-coverage.json"),
+            JSON.stringify(entries),
+          );
+      }
+    }
+  },
 });
 
 export { expect } from "@playwright/test";

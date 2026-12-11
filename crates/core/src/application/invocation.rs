@@ -22,10 +22,11 @@ pub struct InvocationContext {
 impl InvocationContext {
     pub(crate) fn configuration_authority(
         &self,
-        store: &dyn ProjectStore,
+        engine: &Engine,
         method: &str,
     ) -> Result<crate::concurrency::ReadSet> {
         use crate::concurrency::*;
+        let store = engine.store.as_ref();
         self.require_scope(store.project_id().as_deref())?;
         match &self.actor {
             WorkflowActor::Human => Ok(self.original_authority.clone()),
@@ -86,7 +87,14 @@ impl InvocationContext {
                 if crate::manager_workspace::manager_operation(method) == "project.read" {
                     crate::configuration::admitted_controller_role(&catalog.state, &controller)?;
                 } else {
-                    crate::configuration::team_manager_role(&catalog.state, &controller.role_ref)?;
+                    let domain = engine.project_orchestrator_role(&controller.project_id)?;
+                    crate::configuration::team_manager_role_with_domain(
+                        &catalog.state,
+                        &controller.role_ref,
+                        domain
+                            .as_deref()
+                            .map(|role| (controller.project_id.as_str(), role)),
+                    )?;
                 }
                 let raw_session = rows[4]
                     .value
@@ -223,6 +231,7 @@ impl InvocationContext {
                 | "workflow.change.reconcile"
                 | "workflow.workspace.reconcile"
                 | "workflow.publish"
+                | "workflow.improvement.configure"
                 | "workflow.segment.dispatch"
         )
     }

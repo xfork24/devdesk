@@ -308,7 +308,16 @@ pub(super) fn workflow_observations(
     conn: &Connection,
     clock: &ExecutionClockAnchor,
 ) -> Result<bool> {
-    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms], |r|r.get(0)).map_err(storage)
+    conn.query_row(&format!("SELECT EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_instance' AND json_extract(c.data,'$.status') IN ('queued','running','failed','needs_reconciliation') AND ({WORKFLOW_READY} OR {WORKFLOW_TIME_READY}))
+        OR EXISTS(SELECT 1 FROM governance_records r
+           LEFT JOIN governance_records w ON w.type='workflow_instance' AND w.id=CASE json_extract(r.data,'$.status')
+               WHEN 'proposing' THEN json_extract(r.data,'$.proposal_execution_id')
+               WHEN 'verifying' THEN json_extract(r.data,'$.verification_execution_id')
+               WHEN 'using' THEN json_extract(r.data,'$.use_execution_id')
+               WHEN 'notifying' THEN json_extract(r.data,'$.feedback_execution_id') END
+           WHERE r.type='workflow_improvement_request'
+             AND json_extract(r.data,'$.status') IN ('pending','proposing','verifying','using','notifying')
+             AND (w.id IS NULL OR json_extract(w.data,'$.status') IN ('completed','failed','cancelled')))"), rusqlite::params![clock.wall_ms,clock.process_epoch,clock.monotonic_ms], |r|r.get(0)).map_err(storage)
 }
 
 pub(super) fn domain_workflow_running(conn: &Connection, project: &str) -> Result<bool> {

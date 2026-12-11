@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator",
+  "revision": 2,
+  "name": "DevDesk Manager · Platform Improvement",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:1",
+  "capability_ref": "builtin-devdesk-capability-administrator:2",
+  "data": {}
+}

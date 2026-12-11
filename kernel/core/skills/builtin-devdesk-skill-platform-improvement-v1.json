@@ -1,0 +1,10 @@
+{
+  "type": "skill",
+  "identity": "builtin-devdesk-skill-platform-improvement",
+  "revision": 1,
+  "name": "Platform Improvement",
+  "scope": "global",
+  "data": {
+    "body": "# 诊断平台能力缺口\n\n查阅冻结的真实失败或经验反馈，先判断是配置、权限、领域规则、宿主适配还是通用平台契约所致。说明可复现行为、预期和最小受影响面。将获得授权的交付范围写成可验收需求，覆盖原场景、独立保留任务、公开兼容和关键性能。只把问题和证据移交给工程交付；交付、发布、采用和回退各保留自己的实际凭证。"
+  }
+}

@@ -156,6 +156,14 @@ pub trait AgentContextReader: Send + Sync {
         origin_project: Option<&str>,
         params: &Value,
     ) -> Result<Value>;
+    fn role_experience_reference(
+        &self,
+        _project: &str,
+        _role: &str,
+        _snapshot: &str,
+    ) -> Result<Value> {
+        Err(err("unsupported", "未装配项目角色经验读取"))
+    }
     fn workflow_outputs(
         &self,
         instance: &str,
@@ -302,6 +310,11 @@ pub trait DomainReader: Send + Sync {
         Ok(false)
     }
 
+    /// The team's orchestration role declared by the active package of this project.
+    fn project_orchestrator_role(&self, _project: &str) -> Result<Option<Id>> {
+        Ok(None)
+    }
+
     /// Runs the handler bound to that hook; `None` when the package binds none.
     fn hook(
         &self,
@@ -321,6 +334,15 @@ pub trait DomainReader: Send + Sync {
         _collection: &str,
         _key: &str,
     ) -> Result<Option<(String, String)>> {
+        Ok(None)
+    }
+
+    fn workflow_binding(
+        &self,
+        _project: &str,
+        _type_ref: &str,
+        _workflow_ref: &str,
+    ) -> Result<Option<crate::DomainWorkflowBinding>> {
         Ok(None)
     }
 

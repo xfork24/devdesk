@@ -73,6 +73,11 @@ const labels: Record<string, string> = {
   standard: "Standard",
   delivery_type: "Delivery",
 };
+const improvementTargets = [
+  { value: "workflow", label: "Workflow" },
+  { value: "skill", label: "Skill" },
+  { value: "platform", label: "平台能力" },
+] as const;
 function sourceIdentity(reference: string) {
   return reference.replace(/:[1-9]\d*$/, "");
 }
@@ -916,6 +921,33 @@ export function ResourceEditor({
                 {select("Tool 精确版本", "tool", "tools", true, true)}
                 {select("Skill 精确版本", "skill", "skills", true)}
                 {select("Spec 精确版本", "spec", "spec_refs", true)}
+                <fieldset className="full-width">
+                  <legend>自我改进</legend>
+                  {improvementTargets.map(({ value, label }) => {
+                    const targets: string[] = data.improvement?.targets ?? [];
+                    return (
+                      <label key={value}>
+                        <input
+                          type="checkbox"
+                          checked={targets.includes(value)}
+                          onChange={(event) => {
+                            captureFeedback();
+                            const next = event.target.checked
+                              ? [...targets, value]
+                              : targets.filter((target) => target !== value);
+                            patch({
+                              improvement: next.length
+                                ? { schema_version: 1, targets: next }
+                                : undefined,
+                            });
+                          }}
+                        />
+                        {label}
+                      </label>
+                    );
+                  })}
+                  <p className="muted">实际启用与可改范围由项目策略决定。</p>
+                </fieldset>
                 {(data.skills || []).map((id: string) => {
                   const pkg = integrations.find(
                     (r) => r.type === "skill_package" && r.definition_id === id,

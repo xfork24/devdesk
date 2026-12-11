@@ -1,0 +1,392 @@
+{
+  "acceptance": {
+    "passed": true,
+    "project": "b5a81540-c378-49a9-9fdd-cd1e46d66453",
+    "agent": "software-development.agent-gpt-6-2-sol-team-manager:11",
+    "role": "software-development.role-team-manager:2",
+    "workflow_v1": "software-development.p5a.project-release:1",
+    "workflow_v2": "software-development.p5a.project-release:2",
+    "run_v1": "2e44b8a7-1254-9fb7-acf7-30fd60b41bb8",
+    "run_v2": "903fd82a-c7ec-4421-df3f-a13f65e72947",
+    "failed_step": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4",
+    "native_sessions": [
+      "01a26534-77bd-7ab2-aa0c-5d7594b4b024",
+      "01a26536-0d48-7661-b44b-1d09d20a533b"
+    ],
+    "host_sha256": "0187a0462f4bd45723265531b4f58f1db148a352d35c409939d5d1361379f9a4",
+    "archive_sha256": "cb3dc5c9db4d6880da694ed03bb13dbc2b234f5e30adb007829cb4e7562100e6"
+  },
+  "initial": {
+    "project": "b5a81540-c378-49a9-9fdd-cd1e46d66453",
+    "agent": "software-development.agent-gpt-6-2-sol-team-manager:11",
+    "epoch": 1,
+    "archive_sha256": "cb3dc5c9db4d6880da694ed03bb13dbc2b234f5e30adb007829cb4e7562100e6",
+    "package_workflows": [],
+    "work_configuration": null
+  },
+  "runs": [
+    {
+      "id": "2e44b8a7-1254-9fb7-acf7-30fd60b41bb8",
+      "workflow_ref": "software-development.p5a.project-release:1",
+      "status": "cancelled",
+      "frozen_plan": "cd759fd8-ffb8-46d7-90e0-202b8f03e5a4",
+      "work_configuration": "work-configuration.b5a81540-c378-49a9-9fdd-cd1e46d66453:1",
+      "controller": "0d66bc7e-e5e5-6191-25d3-cdf9ab1d76eb",
+      "session": "2e05c04b-d588-334f-7bac-b0428aa26c22",
+      "external_session": "01a26534-77bd-7ab2-aa0c-5d7594b4b024",
+      "model": "builtin-model-gpt-6-2-sol-high:1",
+      "harness": "builtin-harness-codex-managed:2",
+      "native_calls": [
+        {
+          "error": null,
+          "id": "controller-call-d6d0f0a220406492c1cbc5b0d6e5f21f24b42a72d5c21c12404e2068e355a3b6",
+          "method": "configuration.change.preview",
+          "receipt_status": null,
+          "status": "succeeded"
+        },
+        {
+          "error": null,
+          "id": "controller-call-d705e1189d6b7ac0bb769f5d2925a314a08bd1d68325c20087515eb261be6ada",
+          "method": "configuration.change.apply",
+          "receipt_status": null,
+          "status": "succeeded"
+        },
+        {
+          "error": null,
+          "id": "controller-call-7308e6ad315a185ead80a01d30ec5fc825864c806daa8c2149eed03757e2bf87",
+          "method": "workflow.start",
+          "receipt_status": null,
+          "status": "succeeded"
+        },
+        {
+          "error": null,
+          "id": "controller-call-2d2f3bddfda3417a7d343d82716c3b8e74b1377d5d834a598cee6d8d44731f08",
+          "method": "workflow.segment.dispatch",
+          "receipt_status": "active",
+          "status": "succeeded"
+        },
+        {
+          "error": null,
+          "id": "controller-call-9b71b3d5797aee79391f57bab6fe5a5b0dd7ff87b8cb9e59c8d60759121b0a91",
+          "method": "workflow.execution.reconcile",
+          "receipt_status": null,
+          "status": "succeeded"
+        },
+        {
+          "error": null,
+          "id": "controller-call-7bfadc7d5465fd59d33b6f83d6a642da7110fc2add0c712ee96f3b6cdd942eee",
+          "method": "workflow.cancel",
+          "receipt_status": null,
+          "status": "succeeded"
+        }
+      ],
+      "steps": [
+        {
+          "id": "6c2970fc-d263-eb01-4894-a6256689acf8",
+          "step": "read_evidence",
+          "status": "completed",
+          "started": 1796994324249,
+          "finished": 1796994324361,
+          "tool_call_id": "6c2970fc-d263-eb01-4894-a6256689acf8",
+          "outputs": {
+            "evidence": "57c76997-ac0b-5357-79ba-f5b788b836fd"
+          },
+          "failure": null
+        },
+        {
+          "id": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4",
+          "step": "verify_evidence",
+          "status": "cancelled",
+          "started": 1796994324664,
+          "finished": 1796994361259,
+          "tool_call_id": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4",
+          "outputs": {},
+          "failure": {
+            "code": "domain_handler_rejected",
+            "effect": "not_applied",
+            "kind": "technical",
+            "message": "Expected tests for candidate-17; received candidate-16.（已核实本次执行未生效、未产生副作用，可直接重试）",
+            "source_ref": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4"
+          }
+        }
+      ],
+      "before_reconciliation": {
+        "code": "domain_handler_rejected",
+        "effect": "unknown",
+        "kind": "unknown",
+        "message": "Expected tests for candidate-17; received candidate-16.",
+        "source_ref": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4"
+      },
+      "failure_inspection": {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "25c17049b8a4f96b629341185b379af3c2345111223f64191830daacc8bfb1f5",
+        "failure": {
+          "code": "domain_handler_rejected",
+          "effect": "not_applied",
+          "kind": "technical",
+          "message": "Expected tests for candidate-17; received candidate-16.（已核实本次执行未生效、未产生副作用，可直接重试）",
+          "source_ref": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4"
+        },
+        "finished": 1796994361259,
+        "id": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "inputs": {},
+        "node_id": "node-f20a041f166830b30642c446f9116bc4",
+        "outputs": {},
+        "path": "/verify_evidence",
+        "plan_revision_id": "cd759fd8-ffb8-46d7-90e0-202b8f03e5a4",
+        "reason": "Expected tests for candidate-17; received candidate-16.（已核实本次执行未生效、未产生副作用，可直接重试）",
+        "round": 1,
+        "runtime_context": {},
+        "sequence": 1,
+        "session_id": null,
+        "started": 1796994324664,
+        "status": "cancelled",
+        "step": "verify_evidence",
+        "tool_call_id": "c5eea0aa-02e8-d6ba-2e93-99ce1e0078e4",
+        "turn_id": null,
+        "workflow_instance_id": "2e44b8a7-1254-9fb7-acf7-30fd60b41bb8",
+        "workflow_revision_id": "software-development.p5a.project-release:1"
+      }
+    },
+    {
+      "id": "903fd82a-c7ec-4421-df3f-a13f65e72947",
+      "workflow_ref": "software-development.p5a.project-release:2",
+      "status": "completed",
+      "frozen_plan": "d294e838-e788-4188-a652-e21b607dd605",
+      "work_configuration": "work-configuration.b5a81540-c378-49a9-9fdd-cd1e46d66453:2",
+      "controller": "29ef4763-a32d-1be4-fb52-05c4235b6a65",
+      "session": "f2e938dc-d51e-5d73-47bd-14f527623895",
+      "external_session": "01a26536-0d48-7661-b44b-1d09d20a533b",
+      "model": "builtin-model-gpt-6-2-sol-high:1",
+      "harness": "builtin-harness-codex-managed:2",
+      "native_calls": [
+        {
+          "error": null,
+          "id": "controller-call-5006652cfbcc8f7f87bad1735532538b82e77a7442ab6f29705fead37d308220",
+          "method": "configuration.change.preview",
+          "receipt_status": null,
+          "status": "succeeded"
+        },
+        {
+          "error": null,
+          "id": "controller-call-392dc983b1f2483bb79ff8cfd5b15ff7c19165dba58b25919409382f9256ae81",
+          "method": "configuration.change.apply",
+          "receipt_status": null,
+          "status": "succeeded"
+        },
+        {
+          "error": null,
+          "id": "controller-call-1c435fbe1eb85f51127ce33b5269d32bf43284e618d8454fb9b5cf9d8bc7e345",
+          "method": "workflow.start",
+          "receipt_status": null,
+          "status": "succeeded"
+        },
+        {
+          "error": null,
+          "id": "controller-call-afe208fead9b3cc5c8313744bb5b40fb7278107f0920c943b77de2a045e69069",
+          "method": "workflow.segment.dispatch",
+          "receipt_status": "active",
+          "status": "succeeded"
+        }
+      ],
+      "steps": [
+        {
+          "id": "84a974f9-6e20-a147-ff87-5fda8f2b8f8b",
+          "step": "read_evidence",
+          "status": "completed",
+          "started": 1796994405496,
+          "finished": 1796994405563,
+          "tool_call_id": "84a974f9-6e20-a147-ff87-5fda8f2b8f8b",
+          "outputs": {
+            "evidence": "85836af7-06fd-dd56-3a1f-c9e65bda140b"
+          },
+          "failure": null
+        },
+        {
+          "id": "3490d10d-194e-2357-9a6a-fa656396d109",
+          "step": "refresh_evidence",
+          "status": "completed",
+          "started": 1796994405652,
+          "finished": 1796994405682,
+          "tool_call_id": "3490d10d-194e-2357-9a6a-fa656396d109",
+          "outputs": {
+            "evidence": "33a9c4a6-8ff1-5f62-2d86-2423d668d671"
+          },
+          "failure": null
+        },
+        {
+          "id": "52a2a13a-7a1f-edd4-4507-ddc4b57e24fc",
+          "step": "verify_evidence",
+          "status": "completed",
+          "started": 1796994405766,
+          "finished": 1796994405792,
+          "tool_call_id": "52a2a13a-7a1f-edd4-4507-ddc4b57e24fc",
+          "outputs": {
+            "verified": "d9fbf4e2-2a79-26cc-e75f-443456dc7b3d"
+          },
+          "failure": null
+        }
+      ],
+      "segment_request": {
+        "complete_instance": true,
+        "control_version": 1,
+        "expected_revision": 1,
+        "include_human": true,
+        "instance_id": "903fd82a-c7ec-4421-df3f-a13f65e72947",
+        "plan_revision_id": "d294e838-e788-4188-a652-e21b607dd605",
+        "prepare_human_requests": true,
+        "reason": "按冻结依赖读取缓存回执、为实际候选重新验证并执行最终核验，平台在全部步骤接纳后登记完成。",
+        "steps": [
+          "read_evidence",
+          "refresh_evidence",
+          "verify_evidence"
+        ]
+      },
+      "accepted_output": {
+        "content_hash": "a854d2698f3c6a612c8e3a6af8c2ad487105e7bb932e808252fe82dfd68ffc1a",
+        "created_at": 1796994405796,
+        "data": {
+          "artifact_id": "dd20377f-c10f-056d-ff13-000969316843",
+          "delivery_ref": "software-development.p5a.verified:1",
+          "execution_id": "52a2a13a-7a1f-edd4-4507-ddc4b57e24fc",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "input_manifest_ref": "workflow-inputs:52a2a13a-7a1f-edd4-4507-ddc4b57e24fc",
+          "port": "verified",
+          "provenance": {
+            "call_id": "52a2a13a-7a1f-edd4-4507-ddc4b57e24fc",
+            "kind": "platform",
+            "pointer": "",
+            "spec_refs": [
+              "software-development.p5a.spec:1"
+            ],
+            "tool": "software-development.p5a.verify-evidence",
+            "value_digest": "7f19d62518cf6427fb74b29f8855846a65c43a1cb4967be855de8c7f2c3058a1"
+          },
+          "spec_validation": {
+            "checker": "spec-primitives/v1",
+            "checks": [
+              {
+                "evidence_required": false,
+                "key": "exact_revision",
+                "kind": "semantic",
+                "name": "Exact revision evidence",
+                "passed": null,
+                "spec_ref": "software-development.p5a.spec:1",
+                "status": "requires_judgment"
+              }
+            ],
+            "delivery_ref": "software-development.p5a.verified:1",
+            "format_schema_error": null,
+            "semantic_quality": "requires_judgment",
+            "spec_refs": [
+              "software-development.p5a.spec:1"
+            ],
+            "structure_valid": true,
+            "value_digest": "7f19d62518cf6427fb74b29f8855846a65c43a1cb4967be855de8c7f2c3058a1"
+          },
+          "value": {
+            "candidate_ref": "candidate-17",
+            "verified": true
+          }
+        },
+        "definition_id": "52a2a13a-7a1f-edd4-4507-ddc4b57e24fc",
+        "id": "d9fbf4e2-2a79-26cc-e75f-443456dc7b3d",
+        "immutable": true,
+        "input_ref": "devdesk-material-input:{\"source_id\":\"d9fbf4e2-2a79-26cc-e75f-443456dc7b3d\",\"pointer\":\"\",\"value_digest\":\"7f19d62518cf6427fb74b29f8855846a65c43a1cb4967be855de8c7f2c3058a1\"}",
+        "name": "verified",
+        "revision": 1,
+        "scope": "project:b5a81540-c378-49a9-9fdd-cd1e46d66453",
+        "supersedes": null,
+        "type": "workflow_output",
+        "version": 1
+      }
+    }
+  ],
+  "repeat": {
+    "acceptance": {
+      "passed": true,
+      "project": "3faffe24-d99e-4460-a6fc-65ddd9fc4f6a",
+      "agent": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "role": "software-development.role-team-manager:2",
+      "workflow_v1": "software-development.p5a.project-release:1",
+      "workflow_v2": "software-development.p5a.project-release:2",
+      "run_v1": "cc496c8a-9f14-4514-07a7-89d45267ebde",
+      "run_v2": "b6381047-0e59-81a8-7593-d3e92f8bf035",
+      "failed_step": "52269477-5dc5-8a42-42e8-7bb0fac0a16e",
+      "native_sessions": [
+        "01a26537-c073-7071-beb5-5eace8a92083",
+        "01a26539-1b0a-7390-802e-318f28fff0e0"
+      ],
+      "host_sha256": "0187a0462f4bd45723265531b4f58f1db148a352d35c409939d5d1361379f9a4",
+      "archive_sha256": "cb3dc5c9db4d6880da694ed03bb13dbc2b234f5e30adb007829cb4e7562100e6"
+    },
+    "failure": {
+      "code": "domain_handler_rejected",
+      "effect": "not_applied",
+      "kind": "technical",
+      "message": "Expected tests for candidate-17; received candidate-16.（已核实本次执行未生效、未产生副作用，可直接重试）",
+      "source_ref": "52269477-5dc5-8a42-42e8-7bb0fac0a16e"
+    },
+    "accepted_output": {
+      "content_hash": "48c5b4c6e8bb91684362a346595a6e90c52c1b33fa2da78d40881d4839950785",
+      "created_at": 1796994601754,
+      "data": {
+        "artifact_id": "55697341-ecd8-f112-d351-a309e87b8ea6",
+        "delivery_ref": "software-development.p5a.verified:1",
+        "execution_id": "dad22d9b-9b05-e482-9ccd-a55b67a19daa",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:dad22d9b-9b05-e482-9ccd-a55b67a19daa",
+        "port": "verified",
+        "provenance": {
+          "call_id": "dad22d9b-9b05-e482-9ccd-a55b67a19daa",
+          "kind": "platform",
+          "pointer": "",
+          "spec_refs": [
+            "software-development.p5a.spec:1"
+          ],
+          "tool": "software-development.p5a.verify-evidence",
+          "value_digest": "7f19d62518cf6427fb74b29f8855846a65c43a1cb4967be855de8c7f2c3058a1"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "exact_revision",
+              "kind": "semantic",
+              "name": "Exact revision evidence",
+              "passed": null,
+              "spec_ref": "software-development.p5a.spec:1",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.p5a.verified:1",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.p5a.spec:1"
+          ],
+          "structure_valid": true,
+          "value_digest": "7f19d62518cf6427fb74b29f8855846a65c43a1cb4967be855de8c7f2c3058a1"
+        },
+        "value": {
+          "candidate_ref": "candidate-17",
+          "verified": true
+        }
+      },
+      "definition_id": "dad22d9b-9b05-e482-9ccd-a55b67a19daa",
+      "id": "c221a002-0d3f-9f56-0007-dc607c65cb1c",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"c221a002-0d3f-9f56-0007-dc607c65cb1c\",\"pointer\":\"\",\"value_digest\":\"7f19d62518cf6427fb74b29f8855846a65c43a1cb4967be855de8c7f2c3058a1\"}",
+      "name": "verified",
+      "revision": 1,
+      "scope": "project:3faffe24-d99e-4460-a6fc-65ddd9fc4f6a",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  }
+}

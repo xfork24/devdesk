@@ -113,13 +113,11 @@ def main():
                             target.parent.mkdir(parents=True, exist_ok=True)
                             target.write_text(item['content'])
                         run(f'build-{provider}', ['docker', 'build', '--tag', tag, str(context)])
-                        if provider == 'codex':
-                            # The delivery fixture needs Node only, with the same
-                            # pinned base as the selected runtime recipe.
-                            base = re.search(r'^FROM (\S+)', (context / 'Dockerfile').read_text(), re.MULTILINE).group(1)
-                            env['DEVDESK_ACCEPTANCE_NODE_IMAGE'] = ensure_image('pull-node', base)
                         image_id = inspect(tag)
                 env[f'DEVDESK_TEST_{provider.upper()}_IMAGE'] = image_id
+            run('project-test-image', ['python3', 'tests/entrypoints/prepare_project_test_runtime.py'])
+            env['DEVDESK_ACCEPTANCE_NODE_IMAGE'] = inspect(
+                env.get('DEVDESK_TEST_PROJECT_IMAGE', 'devdesk/project-tests:1'))
             env['DEVDESK_DSH_MOCK_IMAGE'] = env['DEVDESK_TEST_DSH_IMAGE']
             env['DEVDESK_TOOL_TEST_IMAGE'] = env['DEVDESK_TEST_CODEX_IMAGE']
         for variable in ['DEVDESK_TEST_CODEX_IMAGE', 'DEVDESK_TEST_DSH_IMAGE', 'DEVDESK_DSH_MOCK_IMAGE', 'DEVDESK_TOOL_TEST_IMAGE', 'DEVDESK_ACCEPTANCE_NODE_IMAGE']:

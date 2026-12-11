@@ -26,6 +26,10 @@ impl DomainReader for ProjectReader {
         self.packages.extension_enabled(project, group)
     }
 
+    fn project_orchestrator_role(&self, project: &str) -> devdesk_domain::Result<Option<String>> {
+        self.packages.project_orchestrator_role(project)
+    }
+
     fn hook(
         &self,
         project: &str,
@@ -44,6 +48,16 @@ impl DomainReader for ProjectReader {
         key: &str,
     ) -> devdesk_domain::Result<Option<(String, String)>> {
         self.packages.resource(project, group, collection, key)
+    }
+
+    fn workflow_binding(
+        &self,
+        project: &str,
+        type_ref: &str,
+        workflow_ref: &str,
+    ) -> devdesk_domain::Result<Option<devdesk_core::DomainWorkflowBinding>> {
+        self.packages
+            .workflow_binding(project, type_ref, workflow_ref)
     }
 
     fn entity_type(

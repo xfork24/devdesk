@@ -1,6 +1,15 @@
-# P0 架构–功能地图
+# 架构–功能地图
 
 对应基线 `6a631aee886d385e35bd812cce8361335ff0be2a`。地图覆盖四个治理试点涉及的主要模块，源码链接指向 P0 目录归并后的候选。按场景找到权威和公开入口，再查源码与独立验证。模块标识用于跨表引用。基线与候选的结果和环境见 [P0 基线报告](BASELINE.md)。
+
+
+P1/P2 以包含目录归并的 `8c3827d4` 为基线。下表的稳定模块 ID 与四个场景在[机器可读清单](../../../scripts/quality/pilots.json)中登记。可由入口或文件反查模块，运行单个模块的验收，并查看同一候选的分层依赖与场景结果。 [P1/P2 试点与运行手册](P1-P2.md)
+
+```bash
+python3 scripts/quality/run.py --lookup workflow.execution.reconcile
+python3 scripts/quality/run.py --lookup tests.project
+python3 scripts/quality/run.py --output review/quality-workflow --module L0-WORKFLOW
+```
 
 ## 制品与能力入口
 
@@ -17,7 +26,10 @@
 | 场景 | 行为和状态权威 | 公开入口与关键验证 |
 |---|---|---|
 | 工作流重试与恢复 | `L0-WORKFLOW` 裁定确切执行、冻结输入和可否重发，`L0-STORE` 提交原回执与后继。`L1-GIT` 核对工程侧副作用。`L2-SOFTWARE-POLICY` 定义工程政策，`L2-SOFTWARE-UI` 与 `L0-WEB` 提供主管操作与原执行入口 | `workflow.step.retry`、`workflow.execution.reconcile`、`query.workflow_instance`。Rust 工作流编排与工程适配器用例，浏览器步骤卡和主管待办，资源提交幂等 |
+| 团队主管改进 Workflow | L0 [改进模块](../../../crates/core/src/workflow/improvement/) 持有触发、候选、验收和采用回执，L0 [角色讨论](../../../web/src/kit/RoleConversation.tsx) 提交人机反馈。L2 声明 [提案 Workflow](../../../plugins/software-development/catalog/workflows/builtin-workflow-improvement-proposal-v1.json)、主管 Skill、Capability、Delivery 和 Spec。软件仓库试点使用既有 L1 回归能力 | `workflow.improvement.configure`、`query.workflow_improvement`、`conversation.send` 的显式反馈。`cargo test --locked -p devdesk-core workflow_improvement --lib`，[真实仓库验收](../../../tests/live/p5a_improvement.py) |
+| 测试工程师改进 Skill | L0 [Capability 契约](../../../crates/domain/src/configuration/source.rs) 声明改进对象，[Skill 改进](../../../crates/core/src/workflow/improvement/skill.rs) 负责候选与证据。L1 `tests.run` 执行隔离测试。L2 [测试方法提案](../../../plugins/software-development/catalog/workflows/builtin-workflow-test-method-proposal-v1.json) 和反馈流程定义角色交付 | 通过相同改进 API 和角色讨论入口触发；验收需冻结旧、新 Skill，比较相同提交与运行条件。 [独立验收入口](../../../tests/live/p5b_skill_improvement.py) |
 | 配置采用与冻结 | `L0-CONFIG` 解析已保存的项目或工作配置并冻结所选修订。`L0-WORKFLOW` 持有运行使用的配置闭包。`L0-STORE` 保存原修订。`L2-SOFTWARE-POLICY` 发布 Feature、Task 的默认 Standard。`L2-SOFTWARE-UI` 提供设置与历史入口 | `project.configuration.update`、`work.configuration.update`、`query.work_configuration`、`query.workflow_instance`。验证新运行采用已保存配置，旧运行重启后保留原冻结引用 |
+| 团队主管冷启动与修订 | `L2-SOFTWARE-POLICY` 声明主管角色、能力和业务标准。`L0-DOMAINS` 提供项目绑定领域的主管声明。`L0-CONFIG` 校验委托并发布不可变修订。`L0-WORKFLOW` 绑定主管控制器，冻结两轮执行并保留回执 | `orchestration.open`、`configuration.change.preview`、`configuration.change.apply`、`workflow.start`、`workflow.execution.reconcile`。验证真实主管在同一隔离项目中的两次发布与执行。 [P5a 验收](P5A.md) |
 | 纯 L0 通用工作区 | `L0-HOST` 装配能力与访问边界。`L0-DOMAINS` 验证包声明。`L0-WORKFLOW` 执行空领域自检。`L1-WORKSPACE` 提供通用租约和快照。`L0-WEB` 展示共享入口 | Host `--no-default-features`，`/capabilities`，`workflow.start`，`core.workspace.prepare` / `.snapshot`。验证空领域入口、独立运行、缺失工程能力的拒绝与通用租约 |
 | 工程候选回归与合入 | `L2-SOFTWARE-POLICY` 定义源、候选、独立 Green 与人工审批的条件。`L1-GIT` 提供原提交、目标与候选的事实。`L1-TEST` 生成实际测试回执。`L0-WORKFLOW` 依冻结版本核对证据、提交终态 | `tests.run`、`tests.project`、`git.delivery.open`、`git.delivery.merge`。验证候选变化导致测试和适用审批重取，外部状态与可追溯回执一致 |
 

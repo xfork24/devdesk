@@ -220,6 +220,21 @@ impl DomainPackages {
             .map(|id| format!("{id}.")))
     }
 
+    pub fn project_orchestrator_role(&self, project: &str) -> Result<Option<String>> {
+        let Some(domain) = self.project_domain(project)?.filter(|id| !id.is_empty()) else {
+            return Ok(None);
+        };
+        let Some(slot) = self.slot_if_present(&domain) else {
+            return Ok(None);
+        };
+        let guard = self.try_read_slot(&slot)?;
+        Ok(guard.as_ref().and_then(|entry| {
+            entry.package.defaults["orchestrator_role_ref"]
+                .as_str()
+                .map(str::to_owned)
+        }))
+    }
+
     pub(super) fn project_required_extensions(
         &self,
         project: &str,
@@ -352,6 +367,25 @@ impl DomainPackages {
         let clock_epoch = self.read_clock()?.epoch;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         action(&entry.package.digest)
+    }
+
+    pub fn workflow_binding(
+        &self,
+        project: &str,
+        type_ref: &str,
+        workflow_ref: &str,
+    ) -> Result<Option<DomainWorkflowBinding>> {
+        let domain = self.require_project_domain(project)?;
+        let slot = self
+            .slot_if_present(&domain)
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        let guard = self.read_slot(&slot)?;
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        Ok(entry
+            .package
+            .entity_workflow_binding(type_ref, workflow_ref))
     }
 
     pub fn entity_type(

@@ -551,7 +551,29 @@
           "model_ref",
           "skills",
           "tools"
-        ]
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "improvement": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["schema_version", "targets"],
+                "properties": {
+                  "schema_version": {"const": 1},
+                  "targets": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {"enum": ["workflow", "skill", "platform"]}
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     {

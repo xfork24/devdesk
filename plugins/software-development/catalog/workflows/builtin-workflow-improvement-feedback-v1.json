@@ -1,0 +1,28 @@
+{
+  "type": "workflow",
+  "identity": "software-development.workflow-improvement-feedback",
+  "revision": 1,
+  "name": "Acknowledge Workflow Improvement Result",
+  "scope": "global",
+  "data": {
+    "schema_version": 6,
+    "stages": [{"key": "feedback", "name": "Workflow Improvement Feedback"}],
+    "inputs": {
+      "feedback": {"delivery_ref": "software-development.delivery-workflow-improvement-result:1"}
+    },
+    "steps": [
+      {
+        "key": "acknowledge",
+        "name": "Review actual improvement outcome",
+        "stage": "feedback",
+        "executor": {"type": "agent", "role_ref": "software-development.role-team-manager:2"},
+        "inputs": {"feedback": {"type": "source", "source": {"step": "$input", "port": "feedback"}}},
+        "outputs": {"receipt": {"delivery_ref": "software-development.delivery-workflow-feedback-ack:1"}},
+        "task_instructions": "依据冻结 feedback 中的实际评价和运行回执，核对采用或拒绝、实际使用修订及剩余问题。以 outputs.receipt 返回原 request_id 和简洁的回执摘要。验收状态以 Host 提供的结果为准。",
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "budget": {"max_turns": 4, "timeout_seconds": 180, "retry_limit": 1}
+      }
+    ]
+  }
+}

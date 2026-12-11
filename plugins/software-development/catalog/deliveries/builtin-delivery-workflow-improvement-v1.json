@@ -1,0 +1,36 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-workflow-improvement",
+  "revision": 1,
+  "name": "Workflow Improvement Candidate",
+  "scope": "global",
+  "spec_refs": ["software-development.spec-workflow-improvement:1"],
+  "data": {
+    "format": "json",
+    "producer": {"kind": "agent"},
+    "content_schema": {
+      "type": "object",
+      "required": ["baseline_ref", "diagnosis", "expected_behavior", "replacements"],
+      "additionalProperties": false,
+      "properties": {
+        "baseline_ref": {"type": "string", "minLength": 1, "maxLength": 200},
+        "diagnosis": {"type": "string", "minLength": 1, "maxLength": 4000},
+        "expected_behavior": {"type": "string", "minLength": 1, "maxLength": 2000},
+        "replacements": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["path", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "path": {"type": "string", "pattern": "^/steps/[0-9]+/", "maxLength": 250},
+              "value": {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-workflow-feedback",
+  "revision": 1,
+  "name": "Workflow Improvement Feedback",
+  "scope": "global",
+  "spec_refs": ["software-development.spec-workflow-improvement:1"],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": ["request_id", "baseline_ref", "origin", "editable_fields"],
+      "properties": {
+        "request_id": {"type": "string"},
+        "baseline_ref": {"type": "string"},
+        "origin": {"type": "object"},
+        "editable_fields": {"type": "object"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

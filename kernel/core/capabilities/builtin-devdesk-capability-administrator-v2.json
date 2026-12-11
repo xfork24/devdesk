@@ -1,0 +1,37 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-administrator",
+  "revision": 2,
+  "name": "DevDesk Manager · Platform Improvement",
+  "scope": "global",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "skills": [
+    "builtin-devdesk-skill-workflow-smoke:1",
+    "builtin-skill-agent-improvement:1",
+    "builtin-devdesk-skill-platform-improvement:1"
+  ],
+  "tools": [
+    "builtin-tool-codex-native:2",
+    "builtin-tool-configuration-catalog:2",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-workflow-inspect:3",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-project-overview:2",
+    "builtin-tool-project-record-read:2"
+  ],
+  "spec_refs": [
+    "builtin-devdesk-spec-workflow-smoke:1"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "platform"
+      ]
+    }
+  },
+  "role_refs": [
+    "builtin-devdesk-role-administrator:1"
+  ]
+}

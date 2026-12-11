@@ -803,6 +803,7 @@ impl Engine {
     pub(crate) fn evaluate_native_workflows(&self) -> Result<()> {
         let _span = self.store.observe_query("runtime.evaluate_workflows");
         self.drive_native_workflow_reconciliations()?;
+        self.drive_workflow_improvements()?;
         let began = std::time::Instant::now();
         let mut visited = 0;
         let status_key = "workflow-observation-status";

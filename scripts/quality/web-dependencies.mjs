@@ -1,0 +1,181 @@
+// Measure authored Web imports, catalog references and advertised package requirements.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import ts from "../../web/node_modules/typescript/lib/typescript.js";
+import { REFERENCE_FIELDS } from "../../sdk/domain/lib/package.mjs";
+import { negotiate, readJson } from "../../sdk/domain/lib/sdk.mjs";
+import { usageIndex } from "../../sdk/domain/lib/usage-index.mjs";
+import {
+  engineeringVocabulary,
+  violations,
+} from "../check/check-web-boundaries.mjs";
+
+const software = "plugins/software-development";
+const demo = "plugins/ecommerce-outbound";
+const bundles = {
+  "L0/kernel": "kernel/core",
+  "L1/kernel": "kernel/engineering",
+  "L2/software": `${software}/catalog`,
+  "fixture/ecommerce": `${demo}/catalog`,
+};
+const publicWeb = {
+  "@devdesk/web-sdk": "web/src/sdk",
+  "@devdesk/web-kit": "web/src/kit",
+};
+const tracked = execFileSync("git", [
+  "ls-files",
+  "-z",
+  "--cached",
+  "--others",
+  "--exclude-standard",
+])
+  .toString()
+  .split("\0");
+const files = [...new Set(tracked)].filter(
+  (file) =>
+    ["web/src/", `${software}/web/`, `${demo}/web/`].some((prefix) =>
+      file.startsWith(prefix),
+    ) &&
+    /\.[cm]?[jt]sx?$/.test(file) &&
+    !/\.(?:test|spec|config|d)\.[cm]?[jt]sx?$/.test(file),
+);
+const webLayer = (file) => {
+  if (file === "web/package.json") return "L0/metadata";
+  if (file.startsWith("web/src/")) return `L0/${file.split("/")[2]}`;
+  if (file.startsWith(`${software}/web/`)) return "L2/software";
+  if (file.startsWith(`${demo}/web/`)) return "fixture/ecommerce";
+  return null;
+};
+const boundary = (scope) => scope.split("/")[0];
+
+function webImports() {
+  const edges = [];
+  const invalid = [];
+  let external = 0;
+  for (const file of files) {
+    const from = webLayer(file);
+    const source = readFileSync(file, "utf8");
+    for (const { fileName: specifier } of ts.preProcessFile(source, true, true)
+      .importedFiles) {
+      const exported = Object.hasOwn(publicWeb, specifier);
+      if (!exported && !specifier.startsWith(".")) {
+        if (specifier.startsWith("@devdesk/"))
+          invalid.push({ file, specifier });
+        else external += 1;
+        continue;
+      }
+      const target = exported
+        ? publicWeb[specifier]
+        : path.posix.normalize(
+            path.posix.join(path.posix.dirname(file), specifier),
+          );
+      const to = webLayer(target);
+      if (!to) {
+        invalid.push({ file, specifier, target });
+        continue;
+      }
+      const edge = {
+        from,
+        to,
+        file,
+        target,
+        specifier,
+        via: exported ? "public" : "relative",
+      };
+      edges.push(edge);
+      if (
+        (boundary(from) === "L0" && boundary(to) !== "L0") ||
+        (boundary(from) !== "L0" && from !== to && !exported) ||
+        (from === "L0/sdk" && ![from, "L0/metadata"].includes(to)) ||
+        (from === "L0/kit" && to === "L0/core")
+      )
+        invalid.push(edge);
+    }
+  }
+  return {
+    files: files.length,
+    external_imports: external,
+    edges,
+    violations: invalid,
+  };
+}
+
+function referenceFields(source) {
+  const targets = [];
+  for (const container of [source, source.data]) {
+    for (const key of REFERENCE_FIELDS) {
+      const values = container?.[key];
+      for (const target of Array.isArray(values) ? values : [values]) {
+        if (typeof target === "string" && /:\d+$/.test(target))
+          targets.push(target);
+      }
+    }
+  }
+  return targets;
+}
+
+function catalogReferences() {
+  const owners = new Map();
+  const sources = Object.entries(bundles).flatMap(([scope, directory]) =>
+    Object.values(readJson(`${directory}/manifest.json`).types)
+      .flat()
+      .map((file) => {
+        const catalog = readJson(`${directory}/${file}`);
+        const id = `${catalog.identity}:${catalog.revision}`;
+        if (owners.has(id))
+          throw new Error(`duplicate catalog reference ${id}`);
+        owners.set(id, scope);
+        return catalog;
+      }),
+  );
+  const links = Object.entries(usageIndex(sources)).flatMap(([target, rows]) =>
+    rows.map((row) => [row.reference, target]),
+  );
+  for (const source of sources)
+    for (const target of referenceFields(source))
+      links.push([`${source.identity}:${source.revision}`, target]);
+  const edges = [];
+  const unresolved = [];
+  const invalid = [];
+  for (const key of new Set(links.map((link) => JSON.stringify(link)))) {
+    const [source, target] = JSON.parse(key);
+    const from = owners.get(source);
+    const to = owners.get(target);
+    if (!to) {
+      unresolved.push({ source, target, from });
+      continue;
+    }
+    const edge = { source, target, from, to };
+    edges.push(edge);
+    if (
+      (from === "L0/kernel" && to !== from) ||
+      (from === "L1/kernel" && !["L0/kernel", from].includes(to)) ||
+      (from === "L2/software" && to === "fixture/ecommerce")
+    )
+      invalid.push(edge);
+  }
+  return { sources: sources.length, edges, unresolved, violations: invalid };
+}
+
+const capabilities = readJson(process.argv[2]);
+const requirements = Object.fromEntries(
+  [
+    [software, "L2/software"],
+    [demo, "fixture/ecommerce"],
+  ].map(([dir, scope]) => {
+    const requires = readJson(`${dir}/domain.json`).requires;
+    return [scope, { requires, violations: negotiate(capabilities, requires) }];
+  }),
+);
+console.log(
+  JSON.stringify({
+    web: webImports(),
+    catalog: catalogReferences(),
+    requirements,
+    repository_web_guard: {
+      imports: await violations(process.cwd()),
+      engineering_vocabulary: await engineeringVocabulary(process.cwd()),
+    },
+  }),
+);

@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DevDesk domain model v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "domain", "roles", "deliveries", "bindings"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "domain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "revision", "name"],
+      "properties": {
+        "id": { "$ref": "#/$defs/key", "not": { "const": "core" } },
+        "version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        },
+        "revision": { "type": "integer", "minimum": 1, "maximum": 9999999999 },
+        "name": { "$ref": "#/$defs/text" }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "$ref": "#/$defs/text" }
+    },
+    "entities": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "fields"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "fields": { "$ref": "#/$defs/fields" },
+          "relations": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/key" },
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["target", "max"],
+              "properties": {
+                "target": { "$ref": "#/$defs/key" },
+                "max": { "type": "integer", "minimum": 1, "maximum": 16 }
+              }
+            }
+          },
+          "workflows": {
+            "type": "object",
+            "propertyNames": { "$ref": "#/$defs/key" },
+            "additionalProperties": { "$ref": "#/$defs/key" }
+          }
+        }
+      }
+    },
+    "deliveries": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "fields", "acceptance"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "fields": { "$ref": "#/$defs/fields" },
+          "acceptance": { "$ref": "#/$defs/text" },
+          "producedBy": { "$ref": "#/$defs/key" }
+        }
+      }
+    },
+    "workflows": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "steps"],
+        "properties": {
+          "name": { "$ref": "#/$defs/text" },
+          "inputs": { "$ref": "#/$defs/references" },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": { "$ref": "#/$defs/step" }
+          }
+        }
+      }
+    },
+    "bindings": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9.-]*:[1-9][0-9]*$",
+        "maxLength": 140
+      }
+    }
+  },
+  "$defs": {
+    "key": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$" },
+    "text": { "type": "string", "minLength": 1, "maxLength": 16000 },
+    "references": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": { "$ref": "#/$defs/key" }
+    },
+    "fields": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "enum": ["string", "integer", "number", "boolean", "object", "array"]
+      }
+    },
+    "argument": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["literal"],
+          "properties": { "literal": {} }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["input"],
+          "properties": {
+            "input": { "$ref": "#/$defs/key" },
+            "pointer": {
+              "type": "string",
+              "pattern": "^(?:/(?:[^~]|~[01])*)*$"
+            }
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "operation", "output"],
+      "properties": {
+        "id": { "$ref": "#/$defs/key" },
+        "name": { "$ref": "#/$defs/text" },
+        "after": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/key" }
+        },
+        "operation": { "$ref": "#/$defs/key" },
+        "arguments": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": { "$ref": "#/$defs/argument" }
+        },
+        "output": { "$ref": "#/$defs/key" },
+        "approval": { "enum": ["human"] }
+      }
+    }
+  }
+}

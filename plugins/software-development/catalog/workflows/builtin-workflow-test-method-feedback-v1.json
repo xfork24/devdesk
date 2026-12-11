@@ -1,0 +1,57 @@
+{
+  "type": "workflow",
+  "identity": "software-development.workflow-test-method-feedback",
+  "revision": 1,
+  "name": "Acknowledge Test Method Feedback",
+  "scope": "global",
+  "data": {
+    "schema_version": 6,
+    "stages": [
+      {
+        "key": "improvement",
+        "name": "Test Method Improvement"
+      }
+    ],
+    "inputs": {
+      "feedback": {
+        "delivery_ref": "software-development.delivery-workflow-improvement-result:1"
+      }
+    },
+    "steps": [
+      {
+        "key": "acknowledge",
+        "name": "Acknowledge Test Method Feedback",
+        "stage": "improvement",
+        "executor": {
+          "type": "agent",
+          "role_ref": "software-development.role-tester:2"
+        },
+        "inputs": {
+          "feedback": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "feedback"
+            }
+          }
+        },
+        "outputs": {
+          "receipt": {
+            "delivery_ref": "software-development.delivery-workflow-feedback-ack:1"
+          }
+        },
+        "task_instructions": "根据冻结 feedback 核对采用、拒绝、原测试与保留任务和后继使用。以 outputs.receipt 返回原 request_id 和摘要，复述实际结果。",
+        "spec_refs": [
+          "software-development.spec-test-method-improvement:1"
+        ],
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "budget": {
+          "max_turns": 6,
+          "timeout_seconds": 300,
+          "retry_limit": 1
+        }
+      }
+    ]
+  }
+}

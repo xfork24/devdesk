@@ -114,7 +114,7 @@ impl Engine {
         let global = self.store.configuration_snapshot()?;
         let local = project.store.configuration_snapshot()?;
         let authority = InvocationContext::workflow(actor.clone(), Some(pid.clone()))
-            .configuration_authority(project.store.as_ref(), "configuration.transfer.stage")?;
+            .configuration_authority(project, "configuration.transfer.stage")?;
         let work = project.configuration_work_facts(&project_change)?;
         let (global_candidate, _, _) = self.configuration_candidate_with(
             &global.state,

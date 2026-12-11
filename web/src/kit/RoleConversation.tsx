@@ -192,6 +192,9 @@ export function RoleConversation({
   const events = visible?.events;
   const [input, setInput] = useState("");
   const [approvalNotice, setApprovalNotice] = useState("");
+  const [improvementRef, setImprovementRef] = useState("");
+  const [improvementSubject, setImprovementSubject] = useState("流程");
+  const [improvementReceipt, setImprovementReceipt] = useState("");
   const messageDrafts = useRef(
     new Map<
       string,
@@ -224,6 +227,7 @@ export function RoleConversation({
     setConversation(undefined);
     setInput("");
     setExperienceRefs([]);
+    setImprovementReceipt("");
     cursor.current = 0;
   }
   const generation = useRef(0);
@@ -234,6 +238,42 @@ export function RoleConversation({
   const detailGeneration = useRef(0);
   const global = owner === "global";
   const domain = useContext(DomainProvider);
+  const canReadImprovement =
+    !global &&
+    (!domain?.isolated || domain.canRequest?.("query.workflow_improvement"));
+  useEffect(() => {
+    if (!canReadImprovement) return;
+    const cancellation = new AbortController();
+    request(
+      "query.workflow_improvement",
+      { project_id: project.id },
+      { signal: cancellation.signal },
+    )
+      .then((receipt) => {
+        if (!cancellation.signal.aborted) {
+          setImprovementRef(
+            receipt.data?.enabled ? receipt.data.proposer_ref : "",
+          );
+          setImprovementSubject(
+            receipt.data?.platform
+              ? "平台能力"
+              : receipt.data?.skill
+                ? "Skill"
+                : "流程",
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancellation.signal.aborted) setImprovementRef("");
+      });
+    return () => cancellation.abort();
+  }, [
+    canReadImprovement,
+    project.id,
+    project.revision,
+    request,
+    streamGeneration,
+  ]);
   const selectedOwner = global
     ? globalOwner
     : owner === project.id
@@ -417,6 +457,12 @@ export function RoleConversation({
   const formalWorkflowHref = detail && workflowHref?.(detail.session);
   const controller = detail?.controller;
   const acceptsExperience = !formalOutput && !controller;
+  const improvementAgent = canReadImprovement
+    ? agentChoices.find((row) => row.id === improvementRef && !row.archived)
+    : undefined;
+  const isImprovementSession = Boolean(
+    improvementAgent && detail?.session.agent === improvementAgent.id,
+  );
   const requiresContinuation =
     detail?.permission_status?.requires_successor === true ||
     ["requires_successor", "closed", "needs_reconciliation"].includes(
@@ -670,11 +716,12 @@ export function RoleConversation({
       setBusy(false);
     }
   }
-  async function open(forceNew = false) {
+  async function open(forceNew = false, improvementAgentRef?: string) {
     captureFeedback();
 
-    if (!selectedOwner || !canOpen) return;
-    if (recommendedExecution && agent === recommendation) {
+    if (!selectedOwner || (!canOpen && !improvementAgentRef)) return;
+    const opening = improvementAgentRef || agent;
+    if (recommendedExecution && opening === recommendation) {
       if (recommendedExecution.session_id) {
         setSessionId(recommendedExecution.session_id);
         return;
@@ -682,7 +729,7 @@ export function RoleConversation({
       setError("步骤会话正在由 Workflow 调度，请稍后查看执行状态。");
       return;
     }
-    if (!forceNew && detail?.session.agent === agent) {
+    if (!forceNew && detail?.session.agent === opening) {
       if (requiresContinuation) return continueDiscussion();
       composer.current?.scrollIntoView({ block: "nearest" });
       return;
@@ -694,12 +741,13 @@ export function RoleConversation({
         owner,
         selectedOwner.revision,
         {
-          agent,
+          agent: opening,
           ...(forceNew ? { force_new: true } : {}),
         },
       );
       await loadSessions();
-      if (sessionId && result.id !== sessionId) setExperienceRefs([]);
+      if (improvementAgentRef) setAgent(improvementAgentRef);
+      else if (sessionId && result.id !== sessionId) setExperienceRefs([]);
       setSessionId(result.id);
     });
   }
@@ -791,7 +839,11 @@ export function RoleConversation({
       sent: undefined as string | undefined,
     };
     const references = acceptsExperience ? experienceRefs : [];
-    const fingerprint = JSON.stringify({ input, references });
+    const submitter = (event.nativeEvent as SubmitEvent)
+      .submitter as HTMLButtonElement | null;
+    const improvement = submitter?.value === "workflow-improvement";
+    if (improvement && (!isImprovementSession || !references.length)) return;
+    const fingerprint = JSON.stringify({ input, references, improvement });
     if (basis.sent && basis.sent !== fingerprint) {
       basis.commandId = crypto.randomUUID();
       basis.clientId = crypto.randomUUID();
@@ -829,6 +881,7 @@ export function RoleConversation({
         {
           client_message_id: basis.clientId,
           input,
+          ...(improvement ? { workflow_improvement: true } : {}),
           ...(references.length
             ? {
                 experience_refs: references.map((entry) => ({
@@ -850,6 +903,8 @@ export function RoleConversation({
       }
       messageDrafts.current.delete(messageKey);
       setInput("");
+      if (result.workflow_improvement_id)
+        setImprovementReceipt(result.workflow_improvement_id);
     });
   }
   function removeReference(entry: Row) {
@@ -882,6 +937,14 @@ export function RoleConversation({
           );
         })}
       </ul>
+      {improvementAgent && !isImprovementSession && (
+        <ActionButton
+          disabled={busy}
+          onClick={() => open(true, improvementAgent.id)}
+        >
+          携经验与改进 Agent 对话
+        </ActionButton>
+      )}
     </section>
   );
   const hasController = Boolean(controller);
@@ -1675,7 +1738,25 @@ export function RoleConversation({
             >
               发送
             </ActionButton>
+            {isImprovementSession && experienceRefs.length > 0 && (
+              <ActionButton
+                value="workflow-improvement"
+                disabled={
+                  busy ||
+                  !!active ||
+                  requiresContinuation ||
+                  experienceRefs.length > 5
+                }
+              >
+                发送为{improvementSubject}改进反馈
+              </ActionButton>
+            )}
           </ActionForm>
+          {improvementReceipt && (
+            <p role="status">
+              已登记{improvementSubject}改进反馈 · {improvementReceipt}
+            </p>
+          )}
           {controller && (
             <p className="muted">
               消息会交给流程经理处理。仅有一个待审批事项时，明确回复“确认”会登记为你对当前版本的批准；多个事项请到对应流程页面分别确认。

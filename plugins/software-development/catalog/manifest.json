@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-13",
+  "bundle_version": "software-development-16",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -12,6 +12,8 @@
       "roles/builtin-role-product-project-manager-v1.json"
     ],
     "skill": [
+      "skills/builtin-skill-test-method-improvement-v1.json",
+      "skills/builtin-skill-workflow-improvement-v1.json",
       "skills/builtin-skill-software-delivery-v1.json",
       "skills/builtin-skill-release-verification-v3.json",
       "skills/builtin-skill-independent-review-v5.json",
@@ -29,6 +31,8 @@
       "skills/builtin-skill-software-design-v1.json"
     ],
     "spec": [
+      "specs/builtin-spec-test-method-improvement-v1.json",
+      "specs/builtin-spec-workflow-improvement-v1.json",
       "specs/builtin-spec-delivery-diff-v3.json",
       "specs/software-development.spec-delivery-feature-request-v1.json",
       "specs/builtin-spec-delivery-review-v4.json",
@@ -51,11 +55,23 @@
       "standards/builtin-standard-engineering-delivery-v17.json"
     ],
     "workflow": [
+      "workflows/builtin-workflow-test-method-feedback-v1.json",
+      "workflows/builtin-workflow-test-method-proposal-v1.json",
+      "workflows/builtin-workflow-improvement-proposal-v1.json",
+      "workflows/builtin-workflow-improvement-feedback-v1.json",
       "workflows/builtin-workflow-feature-development-v17.json",
       "workflows/builtin-workflow-task-development-v14.json",
-      "workflows/software-development.repository-preflight-v1.json"
+      "workflows/software-development.repository-preflight-v1.json",
+      "workflows/builtin-workflow-platform-improvement-proposal-v1.json",
+      "workflows/builtin-workflow-platform-improvement-feedback-v1.json"
     ],
     "delivery_type": [
+      "deliveries/builtin-delivery-test-method-candidate-v1.json",
+      "deliveries/builtin-delivery-test-method-request-v1.json",
+      "deliveries/builtin-delivery-workflow-improvement-v1.json",
+      "deliveries/builtin-delivery-workflow-feedback-v1.json",
+      "deliveries/builtin-delivery-workflow-feedback-ack-v1.json",
+      "deliveries/builtin-delivery-workflow-improvement-result-v1.json",
       "deliveries/builtin-delivery-code-checkpoint-v2.json",
       "deliveries/builtin-delivery-design-document-v4.json",
       "deliveries/builtin-delivery-git-diff-v2.json",
@@ -79,9 +95,13 @@
       "deliveries/software-development.delivery-feature-request-v1.json",
       "deliveries/software-development.repository-revision-v1.json",
       "deliveries/software-development.test-configuration-v1.json",
-      "deliveries/builtin-delivery-product-acceptance-opinion-v1.json"
+      "deliveries/builtin-delivery-product-acceptance-opinion-v1.json",
+      "deliveries/builtin-delivery-platform-improvement-proposal-v1.json",
+      "deliveries/builtin-delivery-platform-improvement-feedback-v1.json"
     ],
     "capability": [
+      "capabilities/builtin-capability-test-method-improvement-gpt-6-2-sol-codex-v1.json",
+      "capabilities/builtin-capability-test-method-improvement-gpt-6-2-sol-codex-v2.json",
       "capabilities/builtin-capability-general-mcode-minimax-m3-1-flash-v2.json",
       "capabilities/builtin-capability-general-mcode-minimax-m3-v2.json",
       "capabilities/builtin-capability-general-opencode-glm-5-3-v2.json",
@@ -216,6 +236,8 @@
       "capabilities/builtin-capability-analyst-gpt-6-2-sol-codex-v6.json",
       "capabilities/builtin-capability-architect-gpt-6-2-sol-codex-v8.json",
       "capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v8.json",
+      "capabilities/builtin-capability-workflow-improvement-gpt-6-2-sol-codex-v1.json",
+      "capabilities/builtin-capability-workflow-improvement-gpt-6-2-sol-codex-v2.json",
       "capabilities/builtin-capability-developer-gpt-6-2-sol-codex-v5.json",
       "capabilities/builtin-capability-tester-gpt-6-2-sol-codex-v6.json",
       "capabilities/builtin-capability-reviewer-gpt-6-2-sol-codex-v7.json",
@@ -268,6 +290,8 @@
       "capabilities/builtin-capability-product-project-manager-zcode-glm-5-3-v1.json"
     ],
     "agent": [
+      "agents/builtin-agent-test-method-improvement-gpt-6-2-sol-codex-v1.json",
+      "agents/builtin-agent-test-method-improvement-gpt-6-2-sol-codex-v2.json",
       "agents/builtin-agent-analyst-zcode-glm-5-3-v4.json",
       "agents/builtin-agent-architect-zcode-glm-5-3-v6.json",
       "agents/builtin-agent-developer-zcode-glm-5-3-v3.json",
@@ -379,6 +403,8 @@
       "agents/builtin-agent-gpt-6-2-sol-analyst-v8.json",
       "agents/builtin-agent-gpt-6-2-sol-architect-v10.json",
       "agents/builtin-agent-gpt-6-2-sol-team-manager-v11.json",
+      "agents/builtin-agent-workflow-improvement-gpt-6-2-sol-codex-v1.json",
+      "agents/builtin-agent-workflow-improvement-gpt-6-2-sol-codex-v2.json",
       "agents/builtin-agent-gpt-6-2-sol-developer-v7.json",
       "agents/builtin-agent-gpt-6-2-sol-tester-v8.json",
       "agents/builtin-agent-gpt-6-2-sol-reviewer-v9.json",

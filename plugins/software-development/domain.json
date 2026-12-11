@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.51",
+  "version": "0.6.54",
   "requires": {
     "rpc": [
       "context.update",
@@ -62,6 +62,7 @@
       "query.workflow_contexts",
       "query.workflow_driver",
       "query.workflow_executions",
+      "query.workflow_improvement",
       "query.workflow_instance",
       "query.workflow_management_summary",
       "query.workflow_materials",
@@ -178,7 +179,11 @@
           "searches": {
             "rust_tests": {
               "glob": "*.rs",
-              "needles": ["#[test", "#[tokio::test", "#[async_std::test"]
+              "needles": [
+                "#[test",
+                "#[tokio::test",
+                "#[async_std::test"
+              ]
             }
           }
         },

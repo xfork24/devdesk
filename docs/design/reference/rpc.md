@@ -97,6 +97,7 @@
 - **会话消息与续接**：`query.session` 支持独立 `cursor`、`action_cursor`、`reply_cursor`、`events_turn_id`（按轮次过滤）、`compact_completed_events: true`（合并已完成轮次的增量文本）并返回 `delivery_receipts` 与 `active_turn`；`session.open` 通过 `continue_from` 续接原会话或指定 `turn_id` + `turn_revision` 开启独立讨论；`session.delete` 与 `conversation.delete_turn` 清理讨论视图而保留底层审计。
 - **经验查询与删除**：`query.agent_experience` / `query.role_experience` 支持 `offset`/`limit`、`summary_only` 与 `work_name_relation`；`experience.delete`（以 `snapshot_id` 为 `target`、`expected_revision: 0`）与 `experience.restore` 控制目录可见性。
 - **经理历史来源补录**：`orchestration.input.attribute` 允许用户授权为历史缺失来源的已派发经理输入补录有证据的 `message_source`（支持 `supersedes` 订正）。
+- **项目工作流改进**。操作员用 `workflow.improvement.configure` 按策略修订配置确切工作流、Agent、允许的参数变更与独立验收规则。`query.workflow_improvement` 查询策略，附 `id` 可读取请求及其提案、验证、采用和后继回执。普通讨论的 `conversation.send` 可显式传入 `payload.workflow_improvement: true` 与 `experience_refs`，成功时返回 `workflow_improvement_id`。 [P5a 项目改进试点](../../plans/architecture-quality-governance/P5A.md#devdesk-产品闭环试点)
 
 ## 生命周期与并发设置默认值
 

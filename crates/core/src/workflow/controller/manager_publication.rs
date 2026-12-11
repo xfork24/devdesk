@@ -33,7 +33,7 @@ impl Engine {
             epoch: controller.epoch,
         };
         let context = InvocationContext::workflow(actor, Some(controller.project_id.clone()));
-        let authority = context.configuration_authority(self.store.as_ref(), method)?;
+        let authority = context.configuration_authority(self, method)?;
         let keys = [
             ResourceKey::new("governance", &call.id),
             ResourceKey::new("governance", &call.definition_id),

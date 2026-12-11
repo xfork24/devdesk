@@ -4,13 +4,13 @@
 
 | 路径 | 内容 |
 |---|---|
-| `cli/devdesk-domain.mjs` | `init`、`check`、`build`、`verify` 四个命令 |
+| `cli/devdesk-domain.mjs` | 包开发、校验和签名命令，以及 `discover` 与 `compile-model` |
 | `cli/usage-index.mjs` | 配置目录的引用索引；内核的检查脚本与领域包的构建共用这一份实现 |
 | `lib/` | 包装配（读取 `domain.json` 与 `catalog/`）、引用索引、无依赖的 ZIP 读写 |
 | `worker/bootstrap.mjs` | 处理器引导模块，与 Host 内置的是同一份 |
 | `schemas/` | 包格式、贡献、对象类型与配置源 Schema |
 | `kernel/` | 内核目录与工程扩展目录（构建工具从中读取处理器工具定义） |
-| `catalog.json` | 发行时由 `devdesk-host capabilities --print` 生成的能力目录 |
+| `catalog.json` | 发行时由 `devdesk-host capabilities --describe` 生成的能力目录 |
 
 ```bash
 ./scripts/release/package.sh sdk          # 产出 devdesk-domain-sdk-<版本>.tar.gz

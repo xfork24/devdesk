@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DevDesk Host capability discovery v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "handlers", "rpc"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "handlers": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/handler" }
+    },
+    "rpc": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/rpc" }
+    }
+  },
+  "$defs": {
+    "layer": { "enum": ["L0", "L1"] },
+    "extension": { "type": ["string", "null"] },
+    "handler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "layer",
+        "extension",
+        "read_only_agent_call",
+        "requires_network",
+        "requires_runtime_lease",
+        "reconciliation"
+      ],
+      "properties": {
+        "layer": { "$ref": "#/$defs/layer" },
+        "extension": { "$ref": "#/$defs/extension" },
+        "read_only_agent_call": { "type": "boolean" },
+        "requires_network": { "type": "boolean" },
+        "requires_runtime_lease": { "type": "boolean" },
+        "reconciliation": {
+          "enum": [
+            "none",
+            "source_publication",
+            "delivery_open",
+            "delivery_merge",
+            "remote_publish"
+          ]
+        }
+      }
+    },
+    "rpc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layer", "extension", "access", "scope", "precondition"],
+      "properties": {
+        "layer": { "$ref": "#/$defs/layer" },
+        "extension": { "$ref": "#/$defs/extension" },
+        "access": {
+          "enum": [
+            "read",
+            "mutation",
+            "platform_read",
+            "platform_mutation",
+            null
+          ]
+        },
+        "scope": { "type": ["string", "null"] },
+        "precondition": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

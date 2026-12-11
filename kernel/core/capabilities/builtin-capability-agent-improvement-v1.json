@@ -1,0 +1,19 @@
+{
+  "type": "capability",
+  "identity": "builtin-capability-agent-improvement",
+  "revision": 1,
+  "name": "Agent Improvement · Codex · GPT-6.2 Sol High",
+  "scope": "global",
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "skills": ["builtin-skill-agent-improvement:1"],
+  "tools": [
+    "builtin-tool-codex-native:2",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2"
+  ],
+  "data": {
+    "improvement": {"schema_version": 1, "targets": ["workflow", "skill"]}
+  }
+}

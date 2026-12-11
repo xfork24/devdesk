@@ -19,7 +19,8 @@ pub trait CoreInputProvider: Send + Sync {
 }
 
 /// How the workflow engine reconciles or retries a platform tool step with durable effects.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ReconciliationKind {
     #[default]
     None,
@@ -428,6 +429,10 @@ impl PlatformRegistry {
 
     pub(crate) fn extension_rpcs(&self) -> impl Iterator<Item = &String> {
         self.dynamic_rpcs.keys()
+    }
+
+    pub(crate) fn rpc_extension(&self, method: &str) -> Option<&str> {
+        self.dynamic_rpcs.get(method).map(String::as_str)
     }
 
     pub fn extension_group(&self, reference: &str) -> Option<&ExtensionDescriptor> {

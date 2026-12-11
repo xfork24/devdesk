@@ -322,37 +322,11 @@ impl DomainPackages {
         }
         let entity_bindings = package
             .entity_types
-            .iter()
-            .filter_map(|(owner_type, definition)| {
-                let binding = definition.workflows.get(reference)?;
-                let outputs = binding
-                    .outputs
-                    .iter()
-                    .map(|(port, target)| {
-                        (
-                            port.clone(),
-                            DomainOutputBinding {
-                                type_ref: target.clone(),
-                                schema: package.entity_types[target].schema.clone(),
-                                owner_relations: binding
-                                    .owner_relations
-                                    .get(port)
-                                    .cloned()
-                                    .unwrap_or_default(),
-                                indexes: package.entity_types[target].indexes.clone(),
-                            },
-                        )
-                    })
-                    .collect();
-                Some((
-                    owner_type.clone(),
-                    DomainWorkflowBinding {
-                        digest: package.digest.clone(),
-                        owner_type: owner_type.clone(),
-                        input: binding.input.clone(),
-                        outputs,
-                    },
-                ))
+            .keys()
+            .filter_map(|owner_type| {
+                package
+                    .entity_workflow_binding(owner_type, reference)
+                    .map(|binding| (owner_type.clone(), binding))
             })
             .collect();
         let sources = package.execution_sources()?;

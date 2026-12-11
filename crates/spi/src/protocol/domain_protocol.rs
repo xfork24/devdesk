@@ -2,7 +2,7 @@
 use crate::{handler_registry, rpc_contracts};
 use devdesk_domain::{Result, err};
 use serde::{Deserialize, Serialize};
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::BTreeMap};
 
 pub const PACKAGE_FORMAT: u32 = 2;
 pub const DOMAIN_PROTOCOL: u32 = 3;
@@ -56,9 +56,100 @@ pub struct Capabilities {
     pub rpc: Vec<String>,
 }
 
+/// Versioned description of the assembled Host. Availability here does not
+/// grant permission to a package, project or session.
+#[derive(Serialize)]
+pub struct CapabilityDiscovery {
+    schema_version: u32,
+    handlers: BTreeMap<Cow<'static, str>, HandlerDiscovery>,
+    rpc: BTreeMap<String, RpcDiscovery>,
+}
+
+#[derive(Serialize)]
+struct HandlerDiscovery {
+    layer: &'static str,
+    extension: Option<String>,
+    read_only_agent_call: bool,
+    requires_network: bool,
+    requires_runtime_lease: bool,
+    reconciliation: handler_registry::ReconciliationKind,
+}
+
+#[derive(Serialize)]
+struct RpcDiscovery {
+    layer: &'static str,
+    extension: Option<String>,
+    access: Option<rpc_contracts::Access>,
+    scope: Option<String>,
+    precondition: Option<String>,
+}
+
 impl Capabilities {
     pub fn current() -> Self {
         let registry = handler_registry::read_global();
+        Self::from_registry(&registry, &rpc_contracts::inventory())
+    }
+
+    pub fn current_with_discovery() -> (Self, CapabilityDiscovery) {
+        let registry = handler_registry::read_global();
+        let contracts = rpc_contracts::inventory();
+        let capabilities = Self::from_registry(&registry, &contracts);
+        let handlers = capabilities
+            .platform_handlers
+            .iter()
+            .filter_map(|name| {
+                let semantics = registry.handler_semantics(name)?;
+                let extension = registry
+                    .group_of_handler(name)
+                    .map(|group| group.reference());
+                Some((
+                    name.clone(),
+                    HandlerDiscovery {
+                        layer: if extension.is_some() { "L1" } else { "L0" },
+                        extension,
+                        read_only_agent_call: semantics.read_only_agent_call,
+                        requires_network: semantics.requires_network,
+                        requires_runtime_lease: semantics.requires_runtime_lease,
+                        reconciliation: semantics.reconciliation,
+                    },
+                ))
+            })
+            .collect();
+        let rpc = capabilities
+            .rpc
+            .iter()
+            .map(|method| {
+                let contract = contracts.get(method);
+                (
+                    method.clone(),
+                    RpcDiscovery {
+                        layer: if rpc_contracts::kernel_inventory().contains_key(method) {
+                            "L0"
+                        } else {
+                            "L1"
+                        },
+                        extension: registry.rpc_extension(method).map(str::to_owned),
+                        access: contract.map(|entry| entry.access),
+                        scope: contract.map(|entry| entry.scope.clone()),
+                        precondition: contract.map(|entry| entry.precondition.clone()),
+                    },
+                )
+            })
+            .collect();
+        (
+            capabilities,
+            CapabilityDiscovery {
+                schema_version: 1,
+                handlers,
+                rpc,
+            },
+        )
+    }
+
+    fn from_registry(
+        registry: &handler_registry::PlatformRegistry,
+        contracts: &BTreeMap<String, rpc_contracts::MethodContract>,
+    ) -> Self {
         Self {
             host_version: env!("CARGO_PKG_VERSION").into(),
             package_format: PACKAGE_FORMAT,
@@ -81,9 +172,12 @@ impl Capabilities {
                         .collect(),
                 })
                 .collect(),
-            rpc: rpc_contracts::inventory()
-                .into_keys()
+            rpc: contracts
+                .keys()
+                .cloned()
                 .chain(registry.extension_rpcs().cloned())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
                 .collect(),
         }
     }

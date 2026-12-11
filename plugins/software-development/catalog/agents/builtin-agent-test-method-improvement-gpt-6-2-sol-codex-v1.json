@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-test-method-improvement-gpt-6-2-sol-codex",
+  "revision": 1,
+  "name": "Test Engineer · Method Improvement · Codex · GPT-6.2 Sol High",
+  "scope": "global",
+  "role_ref": "software-development.role-tester:2",
+  "capability_ref": "software-development.capability-test-method-improvement-gpt-6-2-sol-codex:1",
+  "data": {}
+}

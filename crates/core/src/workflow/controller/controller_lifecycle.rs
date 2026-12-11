@@ -110,6 +110,8 @@ impl Engine {
             root,
             controller.workspace_only,
             &payload,
+            self.project_orchestrator_role(&controller.project_id)?
+                .as_deref(),
         )?;
         next.epoch = controller.epoch + 1;
         next.checkpoint = controller.checkpoint.clone();
@@ -425,6 +427,7 @@ impl Engine {
                     .map(|r| (r.record.id.as_str(), r.instance.as_ref())),
                 workspace_only,
                 &c.payload,
+                self.project_orchestrator_role(&owner.project)?.as_deref(),
             )?;
             let id = commit.object_id("workflow-controller")?;
             if chosen.value.is_some() {

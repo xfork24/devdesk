@@ -20,6 +20,22 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 | `sign` | `devdesk-domain sign ZIP --key PEM [--out FILE]` | 签名已有领域 ZIP |
 | `dev` | `devdesk-domain dev [DIR] [--url HOST] [--watch]` | 校验、测试和构建，指定 Host 时推送开发更新 |
 | `verify` | `devdesk-domain verify [DIR\|ZIP] [--url HOST] [--public-key B64]` | 核对 ZIP 签名或对照目标 Host 检查包的格式、协议与依赖 |
+| `discover` | `devdesk-domain discover [--url HOST \| --catalog FILE] [--sdk DIR]` | 输出 Host 能力、可用工具及其输入输出契约的 JSON |
+| `compile-model` | `devdesk-domain compile-model MODEL --out DIR [--sdk DIR]` | 校验领域模型并将配置源写到新的领域包源码目录 |
+
+### 能力发现与领域模型
+
+`discover` 默认读取 SDK 自带的快照。使用 `--url` 可对照目标 Host，使用 `--catalog` 可固定离线输入。新 Host 在 `/capabilities?detail=1` 与 `capabilities --describe` 上提供版本化的详情，包含处理器所属层、扩展、运行前置条件和 RPC 的访问类型、作用域及版本前置条件。SDK 增加已发布工具修订的输入输出 Schema，并以所选 Host 的实际处理器登记标记可用性。旧快照仍可使用，详情标为 `null`。安装、包声明、项目启用和会话权限仍由各自的 Host 接口判定。 [能力协商](kernel-sdk.md#3-capabilities-能力快照与协商规则)
+
+`compile-model` 消费 [领域模型 v1 Schema](../../schemas/domain-model-v1.schema.json) 所描述的 JSON，可生成角色、实体与关系、交付及其 Spec、平台工具流程和人工确认要求。业务动作通过 `bindings` 解析到确切的工具源修订。缺少引用或能力时报告发生的位置。同一输入与 SDK 下可重复生成相同的配置。修改已有语义时同时递增模型的源修订和包版本，保持历史执行可读。
+
+```bash
+devdesk-domain compile-model editorial.json --out editorial
+devdesk-domain check editorial
+devdesk-domain build editorial --out editorial.zip
+```
+
+输出采用现有 `domain.json`、`catalog/` 和领域对象声明。模型可省略工作流，此时输出仅包含已声明的领域资产，项目内的工作流草稿仍通过 Host 的配置契约发布和采用。定制 Worker 和页面继续使用原有 SDK 扩展入口。 [试点模型](../../tests/fixtures/domain-models/)
 
 ## 2. 子命令详解
 

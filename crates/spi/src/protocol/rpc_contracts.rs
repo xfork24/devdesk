@@ -2,13 +2,13 @@
 //!
 //! Kernel RPC contracts live in `crates/spi/src/rpc_contracts.json`.
 //! Optional L1 extensions register their own contracts via `register_extension_contracts`.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
     sync::{OnceLock, RwLock},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Access {
     Read,
