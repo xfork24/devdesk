@@ -19,14 +19,15 @@ ROOT = Path(__file__).resolve().parents[2]
 BINARY = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else ROOT / 'target/debug/devdesk-host'
 DEVELOPMENT_DOTENV = '--development-dotenv' in sys.argv[2:]
 
-def assert_no_harness_docker_calls(root):
+def assert_no_harness_docker_calls(root, *datasets):
     log = root / 'calls'
     calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    dataset_labels = tuple(f'label=devdesk.root={(root / dataset).resolve()}/' for dataset in datasets)
     for call in calls:
         worker_cleanup = len(call) == 3 and call[:2] == ['rm', '-f'] and call[2].startswith('devdesk-domain-')
         project_cleanup_scan = (
             len(call) == 5 and call[:3] == ['ps', '--all', '--filter']
-            and call[3].startswith(f'label=devdesk.root={root.resolve()}/data/')
+            and call[3].startswith(dataset_labels)
             and call[4] == '--quiet'
         )
         assert worker_cleanup or project_cleanup_scan, call
@@ -258,7 +259,7 @@ sys.exit(3)
         activate_software_domain()
         assert rpc('runtime.preparation_status')['result']['preparations'] == []
         assert rpc('query.runtime_installations')['result']['installations'] == []
-        assert_no_harness_docker_calls(root)
+        assert_no_harness_docker_calls(root, 'data-interrupted')
         defaults = rpc('query.configuration_defaults')['result']
         assert defaults['role_agent_bindings'] == software_defaults['role_agent_bindings']
         model = next(row for row in defaults['records'] if row['id'] == defaults['model_ref'])
@@ -329,7 +330,7 @@ sys.exit(3)
         assert (root/'clones').read_text().splitlines() == ['clone','clone']
         assert rpc('runtime.preparation_status')['result']['preparations'] == []
         assert rpc('query.runtime_installations')['result']['installations'] == []
-        assert_no_harness_docker_calls(root)
+        assert_no_harness_docker_calls(root, 'data-interrupted', 'data')
         assert rpc('query.workspace', {'connected_only':True})['result']['total_projects'] == 1
 
         # A backend-only fixture selects Codex for a discussion. It must prepare that
