@@ -62,8 +62,8 @@ fn image_id(installation: &RuntimeInstallation) -> &str {
     };
     image_id
 }
-fn assert_only_tag(image: &str, expected: &str) {
-    let tags: Vec<String> = serde_json::from_str(&docker(&[
+fn assert_tags(image: &str, expected: &[&str]) {
+    let mut tags: Vec<String> = serde_json::from_str(&docker(&[
         "image",
         "inspect",
         "--format",
@@ -71,7 +71,10 @@ fn assert_only_tag(image: &str, expected: &str) {
         image,
     ]))
     .unwrap();
-    assert_eq!(tags, [expected]);
+    tags.sort();
+    let mut expected = expected.to_vec();
+    expected.sort_unstable();
+    assert_eq!(tags, expected);
 }
 #[test]
 fn labels_and_native_catalog_do_not_determine_recipe_identity() {
@@ -145,7 +148,7 @@ fn real_two_recipes_probe_without_inference() {
                 |_| {},
             )
             .unwrap();
-        assert_only_tag(image_id(&i), &tag);
+        assert_tags(image_id(&i), &[&tag]);
         let report = store.runtime_verification(&i).unwrap().unwrap();
         assert_eq!(report["status"], "verified");
         assert_eq!(report["inference_verified"], false);
@@ -203,7 +206,7 @@ fn real_managed_images_preserve_frozen_installations_without_duplicate_tags() {
         assert_eq!(first.artifact, second.join().unwrap().artifact);
         first
     });
-    assert_only_tag(image_id(&old), &canonical);
+    assert_tags(image_id(&old), &[&canonical]);
     // Simulate a legacy installation protected while another build replaces its recipe tag.
     let legacy = tags.tag(
         image_id(&old),
@@ -239,16 +242,9 @@ fn real_managed_images_preserve_frozen_installations_without_duplicate_tags() {
             .artifact,
         old.artifact
     );
-    assert_only_tag(image_id(&old), &archive);
-    assert_only_tag(image_id(&new), &canonical);
-    assert!(
-        !std::process::Command::new("docker")
-            .args(["image", "inspect", &legacy])
-            .output()
-            .unwrap()
-            .status
-            .success()
-    );
+    // Existing legacy names stay attached. A rebuild creates one managed name per artifact.
+    assert_tags(image_id(&old), &[&archive, &legacy]);
+    assert_tags(image_id(&new), &[&canonical]);
     a.require_runtime_verification(&old).unwrap();
     c.require_runtime_verification(&new).unwrap();
 
@@ -277,15 +273,7 @@ fn real_managed_images_preserve_frozen_installations_without_duplicate_tags() {
         .prepare_execution_recipe(&sandbox, &other, |_| {})
         .unwrap();
     assert_ne!(image_id(&new), displaced);
-    assert_only_tag(&displaced, &displaced_tag);
-    assert_only_tag(image_id(&new), &other_tag);
-    assert!(
-        !std::process::Command::new("docker")
-            .args(["image", "inspect", &displaced_legacy])
-            .output()
-            .unwrap()
-            .status
-            .success()
-    );
+    assert_tags(&displaced, &[&displaced_tag, &displaced_legacy]);
+    assert_tags(image_id(&new), &[&other_tag]);
     b.require_runtime_verification(&new).unwrap();
 }
