@@ -53,7 +53,7 @@ pub fn capture_command(
 ) -> Result<Output> {
     capture_command_limited(command, timeout, input, 1024 * 1024)
 }
-pub(crate) fn capture_command_limited(
+pub fn capture_command_limited(
     command: Command,
     timeout: Duration,
     input: Option<Vec<u8>>,
