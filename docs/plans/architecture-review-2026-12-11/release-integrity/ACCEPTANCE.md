@@ -37,4 +37,11 @@
 - 针对最终代码，使用 Cargo 锁定的同一组依赖重新编译工程适配器，25 项单元测试通过，其中 22 项为 GitHub 夹具。覆盖旧 PR 编码、首次创建、丢回执后核对、缺少检查或审批规则、身份与旁路检查、远端拒绝、候选变化及已合入回执再读。可披露的 GraphQL 错误类型与原因保留在故障证据中。
 - 代码按 GitHub 账号 ID、凭据来源和修订、确切分支、生效规则及空旁路名单核对。局部回执保存 GitHub 返回的 PR 作者和合入者。受保护的合入必须依赖 GitHub 原有门禁和 DevDesk 冻结候选。
 - 专用仓库 xfork24/devdesk-integration-test 的公开 API 返回 404，现有 SSH 身份也返回 Repository not found。本机 gh 未登录，GitHub 插件未连接。没有可用的专用无旁路写账号及核验规则配置。
-- 真实 PR 的失败门禁、审核后合入、候选变化和重启回执需要在管理员启用规则且提供可访问的隔离仓库后完成。远端验收状态为待启用。
+- 首次本地验收时，真实 PR 的失败门禁、审核后合入、候选变化和重启回执均待实跑。随后按用户指定的仓库开始远端验收。
+
+### 后续远端验收
+
+- 按用户指定改用公开测试仓库 xfork24/devdesk-project-2。只在 codex/release-integrity-acceptance 分支启用 ruleset 29255051，认证读取确认旁路名单为空。三个必过检查均绑定 GitHub Actions 应用 15368，并要求严格的目标分支更新核对及一次独立审批。测试仓库 main 保持原始 SHA b6042d241cb1a6f7e4fcc078f6992129e89bad89。 [生效规则集](https://api.github.com/repos/xfork24/devdesk-project-2/rulesets/29255051)
+- 在 PR #4 使用真实 GitHub Actions 验证。修正测试夹具的浅克隆后，红色候选 259c10e 的 Required Rust matrix 失败，其余两项检查通过。用原候选 SHA 调用 Merge API 得到 405，响应包含失败检查。绿色候选 d86c83b 的三项均通过，用旧 SHA 请求合入得到 409，用新 SHA 请求得到 405，原因是缺少独立审批。两份测试合并提交分别为 6751094788d2ccaf5fa5f8110059521092cad6df 和 309db3ae66d5c5c8334fba88dfea3e0549f3a1c8，父提交都核对到了同一目标和各自的源提交。 [测试 PR](https://github.com/xfork24/devdesk-project-2/pull/4) [失败检查](https://github.com/xfork24/devdesk-project-2/actions/runs/48712787931) [通过检查](https://github.com/xfork24/devdesk-project-2/actions/runs/48712921198)
+- 当前唯一有写权限的账号 xfork24 是仓库管理员，也是 PR #4 的作者。剩余的 DevDesk 无旁路发布、独立审批后的实际合并及重启回执核对，需要另一位非管理员发布者发起 PR，并由独立账号审批。
+- 测试仓库的隔离标签 devdesk-release-integrity-acceptance-20261211 触发了真实 GitHub OIDC 来源证明。下载后分别验证了归档和发布记录的签署工作流、标签及源码 SHA bbfe81486e25d3071b2ca604d07a86831d51d16e。夹具归档的 SHA-256 为 9d13b6d07996ad956a1e182f4d129ec77459a350a944e57504277726413f8432，篡改后验签失败。该运行只上传 Actions 试跑产物。正式发布须在 xfork24/devdesk 合入实现并批准版本标签，经 official-release 环境审批并使用批准的 Ed25519 密钥。 [标签试跑](https://github.com/xfork24/devdesk-project-2/actions/runs/48713188336)

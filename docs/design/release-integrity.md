@@ -10,7 +10,7 @@
 | Required Web | Lint、边界、类型、格式、生产构建及 Node 合同均成功 |
 | Required dependency audit | Rust、Node 与 Python 锁定依赖符合下文审计判据 |
 
-三个工作流均覆盖 pull_request、merge_group 和 main 的 push。组织仓库可启用合并队列，要求同一组三个检查跑过队列生成的候选。个人仓库启用 Require branches to be up to date before merging，要求检查跟随目标分支，并保留 main 推送后的实落提交验证。main 的 push 检查用于发现发布后回归。现有异步 e2e 流水线继续提供额外证据。
+三个工作流均覆盖 pull_request、merge_group 和 main 的 push。在验收仓库先把工作流部署到默认分支，并通过一次 PR 运行让三个检查出现在规则选择器中。启用 Require branches to be up to date before merging。DevDesk 当前通过同步 Merge API 完成合入，验收分支须关闭合并队列，并允许 merge commits。使用 rebase 配置的项目还须允许 rebase merge。需要验证 GitHub 合并队列时，可另用组织仓库验证这三个检查在队列候选上运行。main 的 push 检查用于发现发布后回归。现有异步 e2e 流水线继续提供额外证据。 [GitHub 合并 API](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request)
 
 管理员启用规则后，可在测试 PR 中让一个矩阵成员失败，再恢复通过。保存 PR 的测试合并 SHA、检查组结果和 GitHub 拒绝合入的证据。如果使用合并队列，同时保存 merge_group 的 SHA 及检查。检查 App ID 可通过 GitHub REST 的 apps/github-actions 获得。 [GitHub 必过检查和合并队列](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 
@@ -24,7 +24,7 @@ Rust 使用 rust-toolchain.toml 和 Cargo.lock。正式构建使用 Node 24.22.0
 
 ## 正式发布、验证与领域信任
 
-管理员为 v* 标签启用创建和更改限制，将 official-release 环境限制为批准后的发行标签，并设置环境审批。在该环境存入私钥 DEVDESK_RELEASE_DOMAIN_KEY，以及经独立核验的 DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY 和 DEVDESK_RELEASE_DOMAIN_KEY_ID。发布任务验证标签指向 main 的提交，对通过构建和验证的两个领域 ZIP 使用 SDK 的 Ed25519 合同签名。签名步骤验证产出的公钥与已审批的公钥一致。
+在 xfork24/devdesk 上启用活动的 v* 标签规则。创建限制的旁路只授予指定发行者。更新和删除限制用独立规则集，旁路留空。将 official-release 环境的部署来源限制为 v* 标签，配置独立审批人、禁止自审并关闭管理员跳过环境保护规则。将 Ed25519 私钥 PEM 存为环境 Secret DEVDESK_RELEASE_DOMAIN_KEY，将核验过的 Base64 公钥和密钥 ID 分别存为环境变量 DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY 和 DEVDESK_RELEASE_DOMAIN_KEY_ID。发布 job 使用自身的 GITHUB_TOKEN 写入证明与 Release。用发行者的 Git 身份推送经批准的新标签，标签指向包含此工作流的 main 历史提交。该工作流生成正式公开 Release。 [标签规则](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets) [环境审批](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment)
 
 Host 的领域 ZIP 和外部 L1 共享 ed25519-dalek 3.0.0 的严格验签，Cargo.lock 固定 curve25519-dalek 5.1.0。选型核对了上游严格验签接口、RustSec 公告及 Quarkslab 对早期 Dalek 实现的审查范围。兼容性分别由 RFC 8032 标准向量、Node SDK 生成的署名和现有 L1 夹具验证。 [上游验签接口](https://docs.rs/ed25519-dalek/3.0.0/ed25519_dalek/struct.VerifyingKey.html#method.verify_strict) [Quarkslab 审查范围](https://blog.quarkslab.com/security-audit-of-dalek-libraries.html)
 
@@ -43,9 +43,11 @@ GitHub Actions 对最终 Host、Web、SDK、领域 ZIP 和 release-record.json �
 
 ## 工程交付 GitHub 身份
 
-为每个关键目标指定独立的非管理员写账号，向 DevDesk 的 GitHub 凭据库保存仅覆盖所需仓库和 GitHub API 权限的细粒度令牌。发布适配器绑定一份凭据版本完成本次调用，比对 GitHub 账号 ID、确切分支、生效的必过检查及 GitHub App ID、审批与陈旧审批规则，以及规则集的空旁路名单。适配器遇到缺失或不可读取的证据会保留交付意图并阻塞写入。创建、状态与合入回执记录凭据来源及修订、当前已核验账号、已观察规则集，PR 回执还保留 GitHub 返回的作者及实际合入者。重启以原 PR 及原 SHA 核对已经发生的动作。
+为验收仓库指定独立、无旁路的 Write 成员和另一个有 Write 权限的审批人。发布凭据需要 Metadata 读、Contents 写、Pull requests 写及 Commit statuses 写，后者用于报告 devdesk/merge-regression。优先由组织正式成员签发仅覆盖该仓库的细粒度 PAT，并按组织设置批准令牌。GitHub 目前限制个人仓库协作者及组织外部协作者用细粒度 PAT 写入。沿用个人仓库时，可由仅有验收仓库写权限的独立账号使用短期 classic PAT，私有仓库使用 repo，公开仓库使用 public_repo。将发布凭据保存到验收数据集的 DevDesk GitHub 凭据库。 [GitHub PAT 限制](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#fine-grained-personal-access-tokens-limitations) [GitHub 状态写入权限](https://docs.github.com/en/rest/commits/statuses#create-a-commit-status)
 
-当 GitHub 向发布账号隐藏旁路名单时，可用有权看见该配置的独立账号发行一枚只读细粒度令牌。用 github.auth_status 查询 purpose=policy_reader 的 expected_revision，再通过 github.configure_auth 保存同一 purpose 的令牌。该凭据专用于 GET 规则集详情。macOS 钥匙串的相应授权引用为 github-policy-reader。提交配置和验收证据时保留账号 ID 等非密钥字段。
+发布适配器绑定一份凭据版本完成本次调用，比对 GitHub 账号 ID、确切分支、生效的必过检查及 GitHub App ID、审批与陈旧审批规则，以及规则集的空旁路名单。创建、状态与合入回执保留身份、凭据来源和修订，重启以原 PR 及原 SHA 核对已经发生的动作。
+
+为规则核验使用有权编辑该规则集的独立账号。先用该账号的仓库范围读令牌查询 GET /repos/OWNER/REPO/rulesets/ID，确认详情明确包含空数组 bypass_actors。GitHub 对无规则写权限的请求可能省略该字段。只有字段明确可见时，本地 policy_reader 核验才会通过。用 github.auth_status 查询 purpose=policy_reader 的 expected_revision，再通过 github.configure_auth 保存同一 purpose 的令牌。DevDesk 仅用这份凭据 GET 规则集详情，macOS 钥匙串的对应引用为 github-policy-reader。 [GitHub 规则集详情与旁路可见性](https://docs.github.com/en/rest/repos/rules#get-a-repository-ruleset)
 
 在数据集 core 目录创建 github-publication-policy.json。下面展示受保护 main 和自动生成的内部 Feature 目标。其中 actor_id 应替换成实际 GitHub 账号的数字 ID。
 
