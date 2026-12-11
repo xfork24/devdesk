@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { generateKeyPair, signEntries } from "../../sdk/domain/lib/sign.mjs";
 import { unzip, zip } from "../../sdk/domain/lib/zip.mjs";
+import { sessionBody } from "../support/host-session.mjs";
 
 const execFile = promisify(call);
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -159,7 +160,15 @@ try {
     assert(!reply.error, `${method}: ${JSON.stringify(reply.error)}`);
     return reply.result;
   };
-  await Promise.all([page.goto(base), second.goto(base)]);
+  const loginBody = await sessionBody(base);
+  await Promise.all([page, second].map(async (tab) => {
+    const login = await tab.request.post(base + "/session", {
+      headers: { "content-type": "application/json" },
+      data: loginBody,
+    });
+    assert(login.ok(), await login.text());
+    await tab.goto(base);
+  }));
   await second.getByLabel("数据目录", { exact: true }).waitFor();
   await page
     .getByLabel("数据目录", { exact: true })
@@ -866,7 +875,7 @@ try {
     await tab.getByRole("heading", { name: "数据与运行" }).waitFor();
   }
   assert.equal(await page.locator(".app").count(), 1);
-  assert.equal(await page.locator("iframe").count(), 0);
+  assert.equal(await page.locator("iframe:not(#devdesk-connection-probe)").count(), 0);
   const style = page.locator(
     'link[href*="/domain-assets/"][href$="/workbench.css"]',
   );

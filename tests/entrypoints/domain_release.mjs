@@ -135,7 +135,9 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
     const active = (domainId) => result("query.domain.active", { domain_id: domainId });
     const activate = async (hash) => result("domain.activate", { digest: hash, epoch: (await active()).epoch });
     const native = async (action, ...args) => JSON.parse(
-      (await execFile("python3", [pythonClient, base, action, ...args], { cwd: temp, timeout: 45_000 })).stdout,
+      (await execFile("python3", [pythonClient, base, action, ...args], {
+        cwd: temp, timeout: 45_000, env: { ...env, DEVDESK_TEST_SESSION_COOKIE: cookie },
+      })).stdout,
     );
     const canRender = async (view, expected) => {
       const page = await browser.newPage();
@@ -148,7 +150,7 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
         await page.goto(base + "/?view=" + encodeURIComponent(view));
         if (view === "core" || legacyHost) {
           await (await expected(page)).waitFor({ timeout: 15_000 });
-          assert.equal(await page.locator("iframe").count(), 0);
+          assert.equal(await page.locator("iframe:not(#devdesk-connection-probe)").count(), 0);
         } else {
           const selector = "iframe.domain-sandbox-frame";
           const iframe = page.locator(selector);

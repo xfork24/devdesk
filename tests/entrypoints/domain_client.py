@@ -3,6 +3,7 @@ import base64
 import hashlib
 import http.cookiejar
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -20,7 +21,11 @@ class Client:
         self.origin = origin
         self.http = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        self.request("/session", access_payload(origin)).close()
+        cookie = os.environ.get("DEVDESK_TEST_SESSION_COOKIE")
+        if cookie:
+            self.http.addheaders.append(("Cookie", cookie))
+        else:
+            self.request("/session", access_payload(origin)).close()
 
     def request(self, path, data=None):
         return self.http.open(urllib.request.Request(
