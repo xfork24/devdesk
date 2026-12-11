@@ -84,4 +84,12 @@ flowchart TD
 | 新增 HTTP/RPC 入口或事件类型 | `host` 路由与 [`rpc_contracts.json`](../../crates/spi/src/rpc_contracts.json) + `schemas/rpc.schema.json` |
 | 扩展工程 Git/测试能力 | `engineering` 扩展组契约 + `engineering-adapters` 实现 + `kernel/engineering` 工具定义 |
 
+### 层内模块与变更验收
+
+每层按独立功能组织模块，在主要模块子目录内集中策略、行为和专属验证。跨模块调用走公开入口；通用授权、存储、事件及调度保留各自的职责和状态权威，装配放在应用入口。一个用户场景可穿过多个模块，各模块只负责自己能独立说明和验收的行为。
+
+架构与功能地图按功能或接口关联所属层、源码目录、公开契约、直接依赖、状态权威和独立验收入口。开始变更时先从地图和现有调用入口定位主要模块，再沿公开契约确定相邻影响范围。新增或调整模块时同步维护这些信息，使后续 Agent 能从场景直接定位相关模块和测试。当前可从本页、能力实现入口和 crates 手册定位，机器可查的模块地图和自动化度量按治理计划实施。
+
+模块改动对应独立测试。跨边界行为用集成与回归验证，关键路径与性能基线对照，公开契约变更另验证受支持的版本组合、缺失能力与旧冻结历史。证据按确切候选记录覆盖率、运行结果和关键性能数据，标记未运行和证据不足的范围。依赖方向、私有面越界和重复状态权威由静态检查或评审把关。 [能力和实现入口](domain-platform.md#能力与实现入口) · [治理度量与证据要求](../plans/architecture-quality-governance/PLAN.md)
+
 延伸阅读：[Rust 代码总览](../crates/overview.md) · [Engine 与端口](../crates/devdesk-core/engine-and-ports.md) · [Host 装配](../crates/devdesk-host/workspace-and-lifecycle.md) · [领域平台制品依赖](domain-platform.md#构建与运行依赖)。

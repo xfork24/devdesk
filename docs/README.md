@@ -21,6 +21,7 @@ DevDesk 的 L0 内核负责项目、权限、流程和持久化，L1 为 Host �
 | 安装、启动、远程部署与故障排查 | [运行与部署指南](design/run-binary.md) · [安全与凭据](design/security.md) |
 | 理解整体架构、分层与领域模型 | [系统总览](design/overview.md) · [分层与依赖](design/layers.md) · [核心概念](design/domain-model.md) |
 | 理解领域包平台与制品依赖 | [领域包平台架构](design/domain-platform.md) · [构建与运行依赖](design/domain-platform.md#构建与运行依赖) |
+| 分析新领域、评估能力缺口与治理架构变更 | [领域分析与分层演进](design/domain-platform.md#领域分析与分层演进) · [层内模块与变更验收](design/layers.md#层内模块与变更验收) · [治理计划](plans/architecture-quality-governance/PLAN.md) |
 | 从零开发、调试并发布一个领域插件 | [上手导览](onboard/README.md) · [15 分钟快速上手](onboard/quickstart.md) · [SDK 总览](sdk/README.md) |
 | 查阅领域包格式、CLI、Worker 与 Web 构建契约 | [内核 SDK 契约](sdk/kernel-sdk.md) · [CLI 与打包](sdk/cli-and-packaging.md) · [Worker 运行时](sdk/worker-runtime.md) · [Web 工具链](sdk/web-tooling.md) |
 | 配置工作流、Agent、Model、Harness 与权限 | [配置如何生效](design/configuration.md) · [工作流](design/workflow.md) · [Agent 运行与通信](design/agent-runtime.md) · [内核核心目录](kernel/core-catalog.md) |

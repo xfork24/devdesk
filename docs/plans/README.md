@@ -6,7 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [DevDesk 架构与质量管理实施计划](architecture-quality-governance/PLAN.md) | 三层能力实现与消费地图、分阶段退出条件、变更控制 | 待评审。纳管 L0、L1 和软件开发 L2，其他领域包可作为平台测试夹具 |
+| [DevDesk 架构与模块质量治理计划](architecture-quality-governance/PLAN.md) | 测试与报告流程、三层独立性和模块验收度量、隐式 DSL 接入、RSI 与多机协作路线 | 待评审。首批建立测试和治理流程，纳管 L0、L1 和软件开发 L2 |
 | [2026-12-11 架构整改执行总览](architecture-review-2026-12-11/PLAN.md) | [26 条发现的复核](architecture-review-2026-12-11/REVIEW.md)、5 份实施计划、[联合验收](architecture-review-2026-12-11/INTEGRATION.md) | 五条线已合入本地 `main`，本地功能验收通过。正式 100 前端容量矩阵与发布外部门禁待复验 |
 | [浏览器事件与容量验收](architecture-review-2026-12-11/browser-capacity/PLAN.md) | [基线与验收记录](architecture-review-2026-12-11/browser-capacity/VALIDATION.md) | 共享订阅与事件预算已实施。正式 W1/W2 双层矩阵待独立负载环境 |
 | [平台安全加固、存储彻底泛化与生态工程化（P0 + P1）](platform-hardening-and-ecosystem/PLAN.md) | [执行记录](platform-hardening-and-ecosystem/EXECUTION.md) | Phase 1 实施中，通用扩展账本已接入 OCC、调度提示、归档与永久删除，工程存储切换与 v65 基线待完成。 |

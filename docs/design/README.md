@@ -8,6 +8,7 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 
 - **理解 Agent 与工具协作**：[Agent 运行与通信](agent-runtime.md) → [工具与调用面](interfaces.md) → [权限与凭据](security.md)。
 | [发布与合入门禁](release-integrity.md) | 分支必过检查、可复建归档、官方签名和工程 PR 身份 |
 - **理解扩展与持久化**：[领域平台架构](domain-platform.md) → [存储、并发与恢复](data-and-recovery.md) → [质量与边界](quality-and-limits.md)。
+- 分析新领域与架构变更时，依次查阅[领域分析与分层演进](domain-platform.md#领域分析与分层演进)、[层内模块与变更验收](layers.md#层内模块与变更验收)和[架构与模块质量治理计划](../plans/architecture-quality-governance/PLAN.md)。
 - **部署与运维**：直接查看[运行指南](run-binary.md)。
 
 ## 架构文档索引
@@ -20,7 +21,7 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 
 | [配置生命周期](configuration.md) | 15 类配置源、目录归属、不可变修订生命周期、模型服务商路由、停用与多库模板重置 |
 | [工作流执行模型](workflow.md) | 4 种步骤执行器、3 种驱动、状态机、预算与显式时间上限、重试草稿、返工、计划变更与恢复升级 |
 | [Agent 运行与通信](agent-runtime.md) | 6 种受管 Harness 与 Docker Sandbox、经理调度时序、协议桥接、结构化输出修复、角色讨论与经验子系统 |
-| [领域平台架构](domain-platform.md) | L0/L1/L2 的代码、前端、配置与制品归属，能力实现入口及软件开发包的调用关系 |
+| [领域平台架构](domain-platform.md) | L0/L1/L2 的实现、制品与调用关系，领域分析、隐式 DSL 和平台与领域包的独立演进 |
 | [工具与调用面](interfaces.md) | HTTP/JSON-RPC/SSE、Agent 工具面与 Rust 内部端口的职责边界及同步/异步执行模型 |
 | [存储、并发与恢复](data-and-recovery.md) | SQLite v65 通用扩展账本、旧库兼容门禁、冷历史、Work Pack、OCC 与重启恢复 |
 | [权限与凭据](security.md) | 6 条信任边界、双层权限模型与 8 个执行后端、系统凭据库、OAuth/外呼限制与远程认证 |
