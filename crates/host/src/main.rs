@@ -1168,7 +1168,7 @@ mod connection_tests {
             sessions: sessions::Sessions::new(
                 4321,
                 false,
-                "test-token-0123456789abcdefghij".into(),
+                "fixture-token".repeat(3),
                 "fixture".into(),
                 "test",
                 None,
