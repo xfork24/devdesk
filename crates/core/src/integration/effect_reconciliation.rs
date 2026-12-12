@@ -49,6 +49,16 @@ pub fn evaluate_reconcile_verdict(
     spec: &ReconcileOperationSpec,
     probe_result: &Value,
 ) -> ReconcileVerdict {
+    if spec.applied_when.matches(probe_result)
+        && spec
+            .not_applied_when
+            .as_ref()
+            .is_some_and(|c| c.matches(probe_result))
+    {
+        return ReconcileVerdict::Unknown {
+            reason: "外部结果同时满足互斥条件".into(),
+        };
+    }
     if spec.applied_when.matches(probe_result) {
         return ReconcileVerdict::Applied {
             receipt: probe_result.clone(),
@@ -159,6 +169,7 @@ mod tests {
     #[test]
     fn reconcile_verdict_distinguishes_applied_not_applied_and_unknown() {
         let spec = ReconcileOperationSpec {
+            observation: None,
             operation: "wms_get_dispatch".into(),
             argument_map: std::collections::BTreeMap::from([(
                 "order_id".into(),
@@ -191,4 +202,88 @@ mod tests {
             ReconcileVerdict::Unknown { .. }
         ));
     }
+}
+
+/// A source is already bound to the integration revision and original dispatch.
+/// Only an observation for that exact request may change the durable call state.
+pub(crate) fn correlate(
+    spec: &ReconcileOperationSpec,
+    id: &str,
+    args: &Value,
+    data: &mut Value,
+    observed: &Value,
+) -> ReconcileVerdict {
+    if let Some(o) = &spec.observation {
+        let original = json!({"invocation_id":id,"arguments":args});
+        let mismatch = |reason: &str| ReconcileVerdict::Unknown {
+            reason: reason.into(),
+        };
+        if !o.matches.iter().all(|(response, path)| {
+            original.pointer(path).is_some_and(|value| {
+                (value.is_number() || value.as_str().is_some_and(|s| !s.is_empty()))
+                    && observed.pointer(response) == Some(value)
+            })
+        }) {
+            return mismatch("核对结果与调用、业务对象或版本不符");
+        }
+        let Some(event) = observed
+            .pointer(&o.event_id)
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty() && id.len() <= 256)
+        else {
+            return mismatch("外部事件标识缺失");
+        };
+        let Some(seq) = observed.pointer(&o.sequence).and_then(Value::as_u64) else {
+            return mismatch("外部事件序号缺失");
+        };
+        let hash = configuration_hash(observed);
+        if let Some(last) = data["effect_event"]["sequence"].as_u64() {
+            if seq < last || (seq == last && data["effect_event"]["digest"] == hash) {
+                return ReconcileVerdict::Pending;
+            }
+            if seq == last || data["effect_event"]["id"] == event || seq != last.saturating_add(1) {
+                return mismatch("外部事件重复冲突或序号不连续，需核对原件");
+            }
+        }
+        data["effect_event"] = json!({"id":event,"sequence":seq,"digest":hash});
+    }
+    evaluate_reconcile_verdict(spec, observed)
+}
+
+#[test]
+fn event_receipts_bind_target_and_never_skip_a_missing_predecessor() {
+    let spec:ReconcileOperationSpec=serde_json::from_value(json!({
+        "operation":"lookup","applied_when":{"pointer":"/status","equals":"done"},
+        "observation":{"matches":{"/key":"/arguments/id","/rev":"/arguments/revision"},"event_id":"/event","sequence":"/seq","interval_ms":1000,"deadline_ms":30000}
+    })).unwrap();
+    spec.validate().unwrap();
+    let original = json!({"id":"x","revision":2});
+    let mut data = json!({});
+    let mut apply = |seq, rev, status: &str| {
+        correlate(
+            &spec,
+            "call",
+            &original,
+            &mut data,
+            &json!({"status":status,"key":"x","rev":rev,"event":format!("e{seq}"),"seq":seq}),
+        )
+    };
+    assert!(matches!(
+        apply(1, 2, "processing"),
+        ReconcileVerdict::Unknown { .. }
+    ));
+    assert_eq!(apply(1, 2, "processing"), ReconcileVerdict::Pending);
+    assert!(matches!(
+        apply(2, 1, "done"),
+        ReconcileVerdict::Unknown { .. }
+    ));
+    assert!(matches!(
+        apply(3, 2, "done"),
+        ReconcileVerdict::Unknown { .. }
+    ));
+    assert_eq!(apply(0, 2, "done"), ReconcileVerdict::Pending);
+    assert!(matches!(
+        apply(2, 2, "done"),
+        ReconcileVerdict::Applied { .. }
+    ));
 }

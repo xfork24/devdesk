@@ -253,6 +253,8 @@ impl ReconcileCondition {
 #[serde(deny_unknown_fields)]
 pub struct ReconcileOperationSpec {
     pub operation: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation: Option<EffectObservation>,
     #[serde(default)]
     pub argument_map: BTreeMap<String, String>,
     pub applied_when: ReconcileCondition,
@@ -260,6 +262,18 @@ pub struct ReconcileOperationSpec {
     pub not_applied_when: Option<ReconcileCondition>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implementation: Option<ToolImplementation>,
+}
+
+/// Read-back correlation and bounded polling for asynchronous operations.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EffectObservation {
+    /// Maps response pointers to frozen invocation or argument pointers.
+    pub matches: BTreeMap<String, String>,
+    pub event_id: String,
+    pub sequence: String,
+    pub interval_ms: u64,
+    pub deadline_ms: u64,
 }
 
 impl ReconcileOperationSpec {
@@ -277,6 +291,20 @@ impl ReconcileOperationSpec {
             require(
                 !param.is_empty() && pointer.starts_with('/'),
                 "核对参数映射需要使用合法 JSON Pointer",
+            )?;
+        }
+        if let Some(o) = &self.observation {
+            require(
+                (1..=16).contains(&o.matches.len())
+                    && o.matches.iter().all(|(k, v)| {
+                        k.starts_with('/')
+                            && (v == "/invocation_id" || v.starts_with("/arguments/"))
+                    })
+                    && o.event_id.starts_with('/')
+                    && o.sequence.starts_with('/')
+                    && (1000..=3600000).contains(&o.interval_ms)
+                    && (o.interval_ms..=604800000).contains(&o.deadline_ms),
+                "核对需要原调用或业务键、事件标识、序号及有效轮询期限",
             )?;
         }
         self.applied_when.validate()?;
