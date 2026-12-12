@@ -89,7 +89,7 @@ fn workflow_component_profile_inner() {
         &e,
         "workflow.start",
         Some(pid),
-        json!({"workflow_ref":workflow["id"],"role_agent_bindings":e.configuration_defaults(Some(pid)).unwrap()["role_agent_bindings"]}),
+        json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":e.configuration_defaults(Some(pid)).unwrap()["role_agent_bindings"]}),
     );
     let initial = e.store.snapshot().unwrap();
     let mut measure = |stage: &str, samples: usize, operation: &mut dyn FnMut()| {

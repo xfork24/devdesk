@@ -43,6 +43,8 @@ class Client:
       view = self.rpc('query.work_configuration', {'owner_id': feature['id'], 'view': 'start'})
       if view['configuration']['id'] != configuration_id:
           raise RuntimeError('Effective work configuration differs from saved project revision')
+      if view['configuration']['data']['orchestration']['mode'] != mode:
+          raise RuntimeError('Effective work mode differs from saved project selection')
       selection = {'work_configuration_ref': configuration_id}
   started = self.rpc('domain.workflow.start', {
       **request_scope, 'entity_id': feature['id'], 'expected_revision': feature['revision'],

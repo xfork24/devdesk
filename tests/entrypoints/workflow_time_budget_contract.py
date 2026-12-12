@@ -40,7 +40,7 @@ def gate(client, human_seconds, wall_seconds):
                                                            'human_wait_seconds': human_seconds}}}]}})
     workflow = client.command('workflow.publish', draft['id'], draft['revision'])
     root = client.command('workflow.start', project, 1,
-                          {'workflow_ref': workflow['id'], 'role_agent_bindings': {}})['id']
+                          {'workflow_ref': workflow['id'], 'role_agent_bindings': {}, 'orchestration': {'mode': 'manual'}})['id']
     view = client.rpc('query.workflow_control', {'id': root})
     client.command('workflow.step.dispatch', root, view['record']['revision'],
                    {'execution_id': view['runtime']['steps'][0]['id'], 'step': 'confirm'})

@@ -92,15 +92,28 @@ pub(crate) fn work_configuration<'a>(
         .max_by_key(|r| r.version)
 }
 
-pub(crate) fn select_work_configuration(
-    state: &mut ProjectState,
-    owner: &str,
-    payload: &Value,
-    inherited: Option<&ConfigurationRecord>,
-) -> Result<ConfigurationRecord> {
-    let work = work_reference(state, owner)?;
-    let scope = work.scope(state)?;
-    select_work_configuration_for(state, &work, &scope, payload, inherited)
+impl Engine {
+    pub(crate) fn select_work_update(
+        &self,
+        state: &mut ProjectState,
+        work: &WorkReference,
+        scope: &Scope,
+        payload: &Value,
+    ) -> Result<ConfigurationRecord> {
+        let project = scope
+            .project_id()
+            .ok_or_else(|| err("project_required", "工作配置需要明确项目"))?;
+        let inherited = current_work_configuration(state, work.id(), project).cloned();
+        let mut resolved;
+        let payload = if inherited.is_none() && payload.get("orchestration").is_none() {
+            resolved = payload.clone();
+            resolved["orchestration"] = self.release_orchestration(Some(project))?;
+            &resolved
+        } else {
+            payload
+        };
+        select_work_configuration_for(state, work, scope, payload, inherited.as_ref())
+    }
 }
 
 /// Pure configuration selection for an explicitly observed work owner. Runtime
@@ -241,7 +254,7 @@ pub(crate) fn select_work_configuration_for_run(
         .get("orchestration")
         .or_else(|| data.get("orchestration"))
         .cloned()
-        .unwrap_or(json!({"mode":"manual"}));
+        .unwrap_or_else(|| json!(OrchestrationSelection::default()));
     crate::workflow_driving::validate_selection(state, &orchestration, scope)?;
     let mut extension_configurations: BTreeMap<String, Value> = match payload
         .get("extension_configurations")
@@ -457,8 +470,9 @@ impl Engine {
                     .any(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == owner),
                 "工作已开始，请通过计划变更切换规范",
             )?;
-            let inherited = work_configuration(state, owner).cloned();
-            let row = select_work_configuration(state, owner, &c.payload, inherited.as_ref())?;
+            let work = work_reference(state, owner)?;
+            let scope = work.scope(state)?;
+            let row = self.select_work_update(state, &work, &scope, &c.payload)?;
             // Validate runtime compatibility without dispatching anything.
             let selected = work_selection_state(state, &row.data, &row.scope)?;
             let workflow = selected.configuration(row.data["workflow_ref"].as_str().unwrap())?;

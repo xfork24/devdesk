@@ -37,6 +37,14 @@ impl WorkflowScheduling {
 pub struct OrchestrationSelection {
     pub mode: String,
 }
+impl Default for OrchestrationSelection {
+    fn default() -> Self {
+        Self {
+            mode: "agent_auto".into(),
+        }
+    }
+}
+
 impl OrchestrationSelection {
     pub fn validate(&self) -> Result<()> {
         require(

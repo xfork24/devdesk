@@ -35,7 +35,7 @@ def check_human_gate(rpc, operator, client):
     })
     workflow = command("workflow.publish", project, draft["id"], draft["revision"])
     run = command("workflow.start", project, project, 1,
-                  workflow_ref=workflow["id"], role_agent_bindings={})["id"]
+                  workflow_ref=workflow["id"], role_agent_bindings={}, orchestration={"mode": "manual"})["id"]
     key = {"id": run, "project_id": project, "view": "status"}
     current = read("query.workflow_instance", key)
     plan = current["runtime"]["active_plan_revision_id"]

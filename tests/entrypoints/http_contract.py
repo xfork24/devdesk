@@ -257,6 +257,8 @@ sys.exit(1)
                 rpc('project.configuration.update', {'project_id':project_id,'command_id':'configure-'+project_id,'target':project_id,'expected_revision':workspace['active_project']['revision'],'payload':{'workflow_ref':defaults['workflow_ref'],'role_agent_bindings':defaults['role_agent_bindings'],'test_configuration':{'language':'JavaScript protocol fixture','independent_runner':'node_test','regression':{'runner':'node_test','files':['tests/fixture.test.mjs'],'image':'sha256:'+'a'*64,'timeout_seconds':30}}}})
                 return defaults
             defaults_a = configure(pid)
+            initial = rpc('query.project_configuration', {'project_id':pid,'view':'selection'})['configuration']
+            assert initial['data']['orchestration'] == defaults_a['orchestration'] == {'mode':'agent_auto'}
             feature_a_id = str(uuid.uuid4())
             feature_a = rpc('domain.entity.put', {'epoch':epoch,'project_id':pid,'entity_id':feature_a_id,'type_ref':'software-development.feature:1','command_id':'same-feature-id','expected_revision':0,'data':{'title':'仅属于 A'},'relations':{}})
             rpc('domain.workflow.start', {'epoch':epoch,'project_id':pid,'entity_id':feature_a['id'],'expected_revision':feature_a['revision'],'workflow_ref':defaults_a['workflow_ref'],'command_id':'start-feature-a','mode':'rust','inputs':{}})
@@ -369,9 +371,18 @@ sys.exit(1)
             successor_id = str(uuid.uuid4())
             rpc('domain.entity.put', {**doomed_put,'entity_id':successor_id,'command_id':'purge-fixture-successor',
                 'data':{'title':'独立保留的后继 Feature'},'relations':{'predecessor':[doomed_id]}})
-            doomed_workflow = rpc('domain.workflow.start', {'epoch':epoch,'project_id':pid,'entity_id':doomed_id,
-                'expected_revision':doomed['revision'],'workflow_ref':defaults_a['workflow_ref'],
-                'command_id':'purge-fixture-workflow','mode':'manual','inputs':{}})['execution_id']
+            override = {'epoch':epoch,'project_id':pid,'entity_id':doomed_id,
+                'expected_revision':doomed['revision'],'work_configuration_ref':initial['id'],
+                'command_id':'purge-fixture-workflow','mode':'manual','inputs':{}}
+            doomed_workflow = rpc('domain.workflow.start', override)['execution_id']
+            assert rpc('domain.workflow.start', override)['execution_id'] == doomed_workflow
+            conflict = json.load(req('/rpc', {'jsonrpc':'2.0','id':1,'method':'domain.workflow.start',
+                                     'params':{**override,'mode':'rust'}}))
+            assert conflict['error']['data']['code'] == 'invalid_params', conflict
+            frozen = rpc('query.work_configuration', {'project_id':pid,'owner_id':doomed_id,'view':'selection'})['configuration']
+            assert frozen['data']['orchestration'] == {'mode':'manual'}
+            assert frozen['data']['source_configuration_ref'] == initial['id']
+            assert rpc('query.project_configuration', {'project_id':pid,'view':'selection'})['configuration'] == initial
             # Seed a historical output in the isolated dataset and create a real local
             # worktree. The test never connects to a remote repository.
             output_id, artifact_id = str(uuid.uuid4()), str(uuid.uuid4())

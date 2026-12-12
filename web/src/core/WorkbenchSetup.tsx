@@ -95,7 +95,7 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
     id: string;
   }>();
   const [run, setRun] = useState({ project_id: "", execution_id: "" });
-  const [selection, setSelection] = useState({ workflow: "", mode: "rust" });
+  const [selection, setSelection] = useState({ workflow: "", mode: "" });
   const [value, setValue] = useState<unknown>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -119,13 +119,18 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
     (type) => type.workflows?.[workflow],
   );
   const canUseAgent = directory.agent_workflows?.includes(workflow) ?? false;
-  const mode = selection.mode;
+  const mode =
+    selection.mode ||
+    (needsOwner
+      ? ""
+      : (directory.defaults?.orchestration?.mode ?? "agent_auto"));
   const autoAvailable =
     directory.orchestration_modes?.includes("agent_auto") ?? false;
   const blocked =
-    (mode === "agent" && !canUseAgent) ||
-    (mode === "agent_auto" &&
-      !directory.agent_auto_workflows?.includes(workflow));
+    !needsOwner &&
+    ((mode === "agent" && !canUseAgent) ||
+      (mode === "agent_auto" &&
+        !directory.agent_auto_workflows?.includes(workflow)));
   return (
     <section className="panel">
       <h2>领域工作流</h2>
@@ -203,25 +208,31 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
             event.preventDefault();
             const owner = new FormData(event.currentTarget);
             void submit(async () => {
-              const receipt = await rpc<typeof run>("domain.workflow.start", {
-                ...(directory.active?.id
-                  ? { domain_id: directory.active.id }
-                  : {}),
-                epoch: directory.epoch,
-                workflow_ref: workflow,
-                mode,
-                ...(mode === "agent_auto" &&
-                  !needsOwner && { user_request: owner.get("goal") }),
-                command_id: crypto.randomUUID(),
-                ...(needsOwner && {
-                  project_id: owner.get("owner_project"),
-                  entity_id: owner.get("owner_entity"),
-                  expected_revision: Number(owner.get("owner_revision")),
-                }),
+              const receipt = await rpc<typeof run & { planning?: boolean }>(
+                "domain.workflow.start",
+                {
+                  ...(directory.active?.id
+                    ? { domain_id: directory.active.id }
+                    : {}),
+                  epoch: directory.epoch,
+                  workflow_ref: workflow,
+                  ...(selection.mode && { mode }),
+                  ...(mode === "agent_auto" &&
+                    !needsOwner && { user_request: owner.get("goal") }),
+                  command_id: crypto.randomUUID(),
+                  ...(needsOwner && {
+                    project_id: owner.get("owner_project"),
+                    entity_id: owner.get("owner_entity"),
+                    expected_revision: Number(owner.get("owner_revision")),
+                  }),
+                },
+              );
+              setRun({
+                project_id: receipt.project_id,
+                execution_id: receipt.execution_id,
               });
-              setRun(receipt);
               setPlanning(
-                mode === "agent_auto"
+                (receipt.planning ?? mode === "agent_auto")
                   ? {
                       owner: needsOwner
                         ? String(owner.get("owner_entity"))
@@ -259,12 +270,13 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
                 setSelection({ ...selection, mode: event.target.value })
               }
             >
+              {needsOwner && <option value="">沿用工作或项目配置</option>}
               <option value="rust">Rust</option>
               <option value="manual">人工</option>
-              {(canUseAgent || mode === "agent") && (
+              {(needsOwner || canUseAgent || mode === "agent") && (
                 <option value="agent">Agent</option>
               )}
-              {autoAvailable && (
+              {(autoAvailable || mode === "agent_auto") && (
                 <option value="agent_auto">Agent 全自动调度</option>
               )}
             </select>
@@ -293,7 +305,8 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
           )}
           {blocked && (
             <p role="alert">
-              该工作流缺少可用的编排角色和 Agent 绑定，请检查项目配置。
+              该工作流缺少可用的编排 Agent
+              或规划工具，请检查绑定或选择其他调度方式。
             </p>
           )}
           <button disabled={busy || blocked}>启动工作流</button>

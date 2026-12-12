@@ -352,7 +352,7 @@ fn opened_step_qualification_is_exact_and_never_restores_engineering_history() {
         .as_str()
         .unwrap()
         .to_owned();
-    let run=w.dispatch("workflow.start",json!({"project_id":project,"command_id":id(),"target":project,"expected_revision":1,"payload":{"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+    let run=w.dispatch("workflow.start",json!({"project_id":project,"command_id":id(),"target":project,"expected_revision":1,"payload":{"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
     let status = w
         .dispatch(
             "query.workflow_instance",

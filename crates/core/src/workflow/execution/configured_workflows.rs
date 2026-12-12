@@ -233,7 +233,11 @@ impl Engine {
             |value: &Value| serde_json::from_value::<WorkflowDefinition>(value.clone()).is_ok();
         let is_current = document.as_ref().is_some_and(|doc| parses(doc))
             || (method == "project.configuration.update"
-                && (p["standard_ref"].is_string() || p["orchestration"]["mode"] == "agent_auto"))
+                && (p["standard_ref"].is_string()
+                    || p["orchestration"]["mode"] == "agent_auto"
+                    || (p.get("orchestration").is_none()
+                        && p["workflow_ref"].is_null()
+                        && p["orchestrator_role_ref"].is_string())))
             || selected
                 .as_ref()
                 .is_some_and(|r| parses(&r.data) || parses(&r.data["document"]));
@@ -253,6 +257,15 @@ impl Engine {
                     "项目修订冲突",
                 )?;
                 let scope = Scope::project(project.id.clone());
+                let old = crate::standards::project_configuration(state, &project.id).cloned();
+                let orchestration = match p
+                    .get("orchestration")
+                    .or_else(|| old.as_ref()?.data.get("orchestration"))
+                {
+                    Some(selection) => selection.clone(),
+                    None => self.release_orchestration(Some(&project.id))?,
+                };
+                crate::workflow_driving::validate_selection(state, &orchestration, &scope)?;
                 let source_context = p["harness_permission_ref"]
                     .as_str()
                     .map(str::to_owned)
@@ -298,7 +311,7 @@ impl Engine {
                             .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty)),
                         "覆盖规范必须选择基础 Standard",
                     )?;
-                    if p["orchestration"]["mode"] == "agent_auto" && p["workflow_ref"].is_null() {
+                    if orchestration["mode"] == "agent_auto" && p["workflow_ref"].is_null() {
                         None
                     } else {
                         Some(
@@ -327,7 +340,6 @@ impl Engine {
                         crate::governance::validate_composition(state, &composition, &scope)?;
                     }
                 }
-                let old = crate::standards::project_configuration(state, &project.id).cloned();
                 if let Some(expected) = p["source_configuration_id"].as_str()
                     && old.as_ref().map(|row| row.id.as_str()) != Some(expected)
                 {
@@ -352,11 +364,6 @@ impl Engine {
                     },
                     Value::as_str,
                 );
-                let orchestration = p
-                    .get("orchestration")
-                    .cloned()
-                    .unwrap_or(json!({"mode":"manual"}));
-                crate::workflow_driving::validate_selection(state, &orchestration, &scope)?;
                 let context_ref = if let Some(standard) = &project_standard {
                     crate::project_standards::project_standard_permissions(
                         state,

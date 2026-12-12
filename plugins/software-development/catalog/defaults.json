@@ -19,7 +19,7 @@
   "harness_permission_ref": "builtin-permission-harness-workspace:1",
   "sandbox_permission_ref": "builtin-permission-sandbox-workspace:1",
   "orchestration": {
-    "mode": "agent"
+    "mode": "agent_auto"
   },
   "authoring": {
     "execution_budget": {

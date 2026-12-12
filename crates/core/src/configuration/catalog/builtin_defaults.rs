@@ -8,6 +8,22 @@ pub(crate) fn role_deleted(s: &ProjectState, role: &ConfigurationRecord) -> bool
 }
 
 impl Engine {
+    pub(crate) fn package_default(&self, project: &str, key: &str) -> Result<Option<Value>> {
+        match self.domain_reader.as_ref() {
+            Some(reader) => reader.project_default(project, key),
+            None => Ok(None),
+        }
+    }
+
+    pub(crate) fn release_orchestration(&self, project: Option<&str>) -> Result<Value> {
+        if let Some(project) = project
+            && let Some(choice) = self.package_default(project, "orchestration")?
+        {
+            return Ok(choice);
+        }
+        Ok(json!(OrchestrationSelection::default()))
+    }
+
     pub fn configuration_defaults(&self, project: Option<&str>) -> Result<Value> {
         self.configuration_defaults_view(project, true)
     }
@@ -31,6 +47,7 @@ impl Engine {
         if let Some(workflow) = defaults["workflow_ref"].as_str() {
             crate::governance::reference(&s, workflow, "workflow", &scope)?;
         }
+        defaults["orchestration"] = self.release_orchestration(project)?;
         defaults["manager_turn_timeout_minutes"] =
             json!(crate::workflow_driving::DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES);
         if full {

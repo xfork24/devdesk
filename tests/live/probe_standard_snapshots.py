@@ -189,7 +189,7 @@ try:
         # Step Profile references travel with the published Workflow revisions.
         pa = pb = defaults['harness_permission_ref']
         current = c.rpc('query.workspace')['active_project']
-        c.command('project.configuration.update', project, current['revision'], {'workflow_ref': wf['id'], 'standard_ref': sa['id'], 'role_agent_bindings': defaults['role_agent_bindings'], 'orchestrator_role_ref': defaults['orchestrator_role_ref'], 'harness_permission_ref': pa})
+        c.command('project.configuration.update', project, current['revision'], {'orchestration': {'mode': 'manual'}, 'workflow_ref': wf['id'], 'standard_ref': sa['id'], 'role_agent_bindings': defaults['role_agent_bindings'], 'orchestrator_role_ref': defaults['orchestrator_role_ref'], 'harness_permission_ref': pa})
         suffix = uuid.uuid4().hex[:8]
         directory = f'standard-{suffix}'
         goal = f'''在专用测试仓库实现两个互不依赖的 Task，稳定 key 为 add 和 twice，名称分别为 Add 和 Twice。

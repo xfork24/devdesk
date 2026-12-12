@@ -248,10 +248,7 @@ impl Engine {
             }
             None => None,
         };
-        let mut commit = WorkflowCommit::new(self, "workflow.start", c, context)?;
-        self.witness_start_authority(&mut commit, &owner, domain, improvement.as_ref())?;
         let before = self.store.configuration_snapshot()?;
-        let existing = self.guard_planning_owner(&mut commit, &owner, proposal.as_ref())?;
         let mut catalog = before.state.as_ref().clone();
         let inherited = match c.payload["work_configuration_ref"].as_str() {
             Some(id) => Some(catalog.configuration(id)?),
@@ -260,11 +257,31 @@ impl Engine {
             }
         };
         let prior = inherited.map(|row| &row.data).unwrap_or(&Value::Null);
-        let automatic = c
+        // Resolve the release only on a first launch. Keep the resolved choice
+        // in the planning request so admission cannot pick up a later default.
+        let mut resolved;
+        let c = if c.payload.get("orchestration").is_none() && prior.get("orchestration").is_none()
+        {
+            resolved = c.clone();
+            resolved.payload["orchestration"] =
+                if matches!(context.actor(), WorkflowActor::Controller { .. }) {
+                    // The controller is already planning this work.
+                    json!({"mode":"agent"})
+                } else {
+                    self.release_orchestration(Some(&owner.project))?
+                };
+            &resolved
+        } else {
+            c
+        };
+        let mut commit = WorkflowCommit::new(self, "workflow.start", c, context)?;
+        self.witness_start_authority(&mut commit, &owner, domain, improvement.as_ref())?;
+        let existing = self.guard_planning_owner(&mut commit, &owner, proposal.as_ref())?;
+        let choice = c
             .payload
             .get("orchestration")
-            .unwrap_or(&prior["orchestration"])["mode"]
-            == "agent_auto";
+            .unwrap_or(&prior["orchestration"]);
+        let automatic = choice["mode"] == "agent_auto";
         require(
             automatic || c.payload.get("rule_handoff").is_none(),
             "已确认规则交接仅适用于全自动规划",
@@ -310,6 +327,7 @@ impl Engine {
                         }),
                     "规划配置不属于当前项目",
                 )?;
+                crate::workflow_driving::validate_selection(&catalog, choice, &owner.scope)?;
                 return self.reserve_plan(commit, fingerprint, &owner, &before, None, None);
             }
         }
@@ -640,7 +658,6 @@ impl Engine {
         reserved: Option<&str>,
     ) -> Result<(Id, ConfigurationRecord)> {
         let c = commit.command;
-        let context = commit.context;
         let current_configuration =
             || crate::standards::current_work_configuration(catalog, &owner.id, &owner.project);
         let requested_configuration = c.payload["work_configuration_ref"].as_str();
@@ -662,12 +679,8 @@ impl Engine {
             let selected = inherited
                 .as_ref()
                 .expect("explicit configuration was resolved");
-            let mode = selected.data["orchestration"]["mode"]
-                .as_str()
-                .unwrap_or("manual");
             if current_configuration().map(|row| row.id.as_str()) != Some(selected.id.as_str())
                 || c.payload["workflow_ref"] != selected.data["workflow_ref"]
-                || c.payload["orchestration"]["mode"] != mode
             {
                 return Err(err(
                     "revision_conflict",
@@ -678,7 +691,12 @@ impl Engine {
         // Domain starts use package bindings as defaults for roles the owner has not configured.
         let mut selection_override = domain.map(|_| c.payload.clone());
         if let Some(selection) = &mut selection_override {
-            if let Some(configured) = inherited
+            if pinned_domain_selection {
+                selection
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("role_agent_bindings");
+            } else if let Some(configured) = inherited
                 .as_ref()
                 .and_then(|row| row.data["role_agent_bindings"].as_object())
                 && let Some(defaults) = c.payload["role_agent_bindings"].as_object()
@@ -687,17 +705,6 @@ impl Engine {
                 bindings.extend(configured.clone());
                 selection["role_agent_bindings"] = Value::Object(bindings);
             }
-            if pinned_domain_selection {
-                selection.as_object_mut().unwrap().remove("orchestration");
-            }
-        } else if matches!(context.actor(), WorkflowActor::Controller { .. })
-            && inherited.is_none()
-            && c.payload.get("orchestration").is_none()
-        {
-            // A controller creating the first project run must be able to control it.
-            let mut selection = c.payload.clone();
-            selection["orchestration"] = json!({"mode":"agent"});
-            selection_override = Some(selection);
         }
         let selection_payload = selection_override.as_ref().unwrap_or(&c.payload);
         let instance_id = match reserved {

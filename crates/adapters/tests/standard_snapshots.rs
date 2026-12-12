@@ -277,7 +277,7 @@ fn tasks_in_one_feature_execute_distinct_standards_and_keep_history_after_switch
         &e,
         "project.configuration.update",
         Some(&project),
-        json!({"workflow_ref":parent,"standard_ref":sa,"role_agent_bindings":{}}),
+        json!({"orchestration":{"mode":"manual"},"workflow_ref":parent,"standard_ref":sa,"role_agent_bindings":{}}),
     )
     .unwrap();
     let sa = selected["data"]["standard_ref"]
@@ -515,7 +515,7 @@ fn changing_a_local_role_keeps_completed_evidence_and_requeues_its_consumers() {
         &e,
         "workflow.start",
         project["id"].as_str(),
-        json!({"workflow_ref":workflow,"role_agent_bindings":{role:original}}),
+        json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow,"role_agent_bindings":{role:original}}),
     )
     .unwrap()["id"]
         .as_str()
@@ -582,7 +582,7 @@ fn input_and_agent_binding_changes_preserve_the_normative_snapshot() {
     )
     .unwrap();
     let standard = capture(&e, vec![workflow.clone()]);
-    let root=command(&e,"workflow.start",project["id"].as_str(),json!({"standard_ref":standard,"workflow_ref":workflow,"role_agent_bindings":{"software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:8"},"inputs":{"data":{"value":"before"}}})).unwrap()["id"].as_str().unwrap().to_owned();
+    let root=command(&e,"workflow.start",project["id"].as_str(),json!({"standard_ref":standard,"orchestration":{"mode":"manual"},"workflow_ref":workflow,"role_agent_bindings":{"software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:8"},"inputs":{"data":{"value":"before"}}})).unwrap()["id"].as_str().unwrap().to_owned();
     let initial = row(&e, &root);
     assert_eq!(initial.data["plan"]["standard_ref"], standard);
     let source_record = row(&e, "software-development.agent-gpt-6-2-sol-analyst:8");
@@ -666,7 +666,7 @@ fn project_execution_selections_rebuild_in_their_own_access_context() {
             &e,
             "workflow.start",
             project["id"].as_str(),
-            json!({"standard_ref":standard,"workflow_ref":workflow}),
+            json!({"standard_ref":standard,"orchestration":{"mode":"manual"},"workflow_ref":workflow}),
         )
         .unwrap();
         dispatch(&e, root["id"].as_str().unwrap(), "one");

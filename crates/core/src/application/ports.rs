@@ -315,8 +315,8 @@ pub trait DomainReader: Send + Sync {
         Ok(false)
     }
 
-    /// The team's orchestration role declared by the active package of this project.
-    fn project_orchestrator_role(&self, _project: &str) -> Result<Option<Id>> {
+    /// One entry from this project's active package, never a saved selection.
+    fn project_default(&self, _project: &str, _key: &str) -> Result<Option<Value>> {
         Ok(None)
     }
 

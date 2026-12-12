@@ -18,7 +18,7 @@ try:
  draft=command('workflow.create',payload={'name':'Waiting Human fixture','document':{'schema_version':6,'stages':[{'key':'wait','name':'Human wait'}],'steps':[{'key':'gate','name':'Human gate','stage':'wait','executor':{'type':'control'},'confirmation':'human'}]}})
  workflow=command('workflow.publish',draft['id'],draft['revision'])
  owner=rpc('query.workspace',{'project_id':project})['active_project']
- run=command('workflow.start',project,owner['revision'],{'workflow_ref':workflow['id'],'role_agent_bindings':{}},project)
+ run=command('workflow.start',project,owner['revision'],{'workflow_ref':workflow['id'],'role_agent_bindings':{},'orchestration':{'mode':'manual'}},project)
  time.sleep(1.5) # Setup-only settling, excluded from the fixed 60 second CPU interval.
  header=rpc('query.workflow_management_summary',{'project_id':project,'id':run['id']})['record']
  command('workflow.driver.select',run['id'],header['revision'],{'mode':'rust','expected_driver_epoch':0,'plan_revision_id':header['data']['active_plan_revision_id'],'control_version':header['data']['control_version']},project)

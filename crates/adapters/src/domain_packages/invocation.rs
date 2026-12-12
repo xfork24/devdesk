@@ -317,7 +317,7 @@ impl DomainPackages {
         &self,
         domain_id: Option<&str>,
         epoch: u64,
-        (reference, mode, project): (&str, &str, Option<&str>),
+        (reference, mode, project): (&str, Option<&str>, Option<&str>),
         start: impl FnOnce(WorkflowPackage<'_>) -> Result<T>,
     ) -> Result<T> {
         let resolved_domain = if let Some(project) = project {
@@ -354,7 +354,21 @@ impl DomainPackages {
                 "requested_workflow_ref":reference}),
             ));
         }
-        if matches!(mode, "agent" | "agent_auto") && !package.agent_workflows.contains(reference) {
+        // Projects may have a different authorized planner than the package preset.
+        // The engine validates the effective composition and policy on every launch.
+        if project.is_none()
+            && mode == Some("agent_auto")
+            && !package.agent_auto_workflows.contains(reference)
+        {
+            return Err(err(
+                "configuration_required",
+                "此 Workflow 缺少全自动规划所需的 Agent 或工具，请配置主管或明确选择其他调度模式",
+            ));
+        }
+        if project.is_none()
+            && mode == Some("agent")
+            && !package.agent_workflows.contains(reference)
+        {
             return Err(err(
                 "configuration_required",
                 "此 Workflow 未配置编排 Agent",
