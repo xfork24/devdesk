@@ -444,27 +444,30 @@ fn v20_host_routes_native_tools_and_reopens_the_same_channel() {
     let payload = json!({"peer_session_id":b,"expires_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64+3600000,"budget":{"max_messages":8,"max_bytes":4096,"allow_delegation":true,"max_turns":4}});
     let grant = json!({"project_id":project,"command_id":id(),"target":a,"expected_revision":0,"payload":payload});
     w.dispatch("agent.channel.configure", grant).unwrap();
-    let revision = e
-        .store
-        .snapshot()
-        .unwrap()
-        .sessions
-        .iter()
-        .find(|s| s.id == a)
-        .unwrap()
-        .revision;
-    let request = Command {
-        target: Some(a.clone()),
-        expected_revision: Some(revision),
-        ..peers::cmd(
-            json!({"input":json!({"message":{"message_id":"direct","text":"Help","kind":"question"}}).to_string(),"client_message_id":id()}),
-        )
+    let send = |kind: &str, text: &str| {
+        let revision = e
+            .store
+            .snapshot()
+            .unwrap()
+            .sessions
+            .iter()
+            .find(|s| s.id == a)
+            .unwrap()
+            .revision;
+        let request = Command {
+            target: Some(a.clone()),
+            expected_revision: Some(revision),
+            ..peers::cmd(
+                json!({"input":json!({"message":{"message_id":id(),"text":text,"kind":kind}}).to_string(),"client_message_id":id()}),
+            )
+        };
+        let actor = RequestOrigin::Fixture
+            .context(Some(project.clone()))
+            .unwrap();
+        e.execute_in_context("conversation.send", request, &actor)
+            .unwrap();
     };
-    let actor = RequestOrigin::Fixture
-        .context(Some(project.clone()))
-        .unwrap();
-    e.execute_in_context("conversation.send", request, &actor)
-        .unwrap();
+    send("question", "Help");
     for _ in 0..16 {
         w.tick_fixture(|| false).unwrap();
         let state = e.store.snapshot().unwrap();
@@ -518,6 +521,56 @@ fn v20_host_routes_native_tools_and_reopens_the_same_channel() {
         )
         .is_err()
     );
+    // An installed domain can normally cancel its project's turns but cannot
+    // interrupt work accepted under someone else's communication grant.
+    send("delegate", "hold");
+    let active = (0..32)
+        .find_map(|_| {
+            peers::step(&e);
+            e.store.snapshot().unwrap().turns.into_iter().find(|t| {
+                t.session_id == b
+                    && t.status == TurnStatus::Running
+                    && t.consumed
+                    && t.input.contains("accepted_delegation")
+            })
+        })
+        .expect("the accepted worker must have consumed its input");
+    let view = w.dispatch("query.agent_messages", q.clone()).unwrap();
+    assert_eq!(
+        view["data"]["channel"]["messages"][3]["admitted_turn"],
+        active.id
+    );
+    let epoch = w
+        .domain_packages()
+        .unwrap()
+        .active_epoch()
+        .unwrap()
+        .unwrap();
+    let cancel = || json!({"project_id":project,"command_id":id(),"target":active.id,"expected_revision":active.revision,"payload":{}});
+    let mut attempted = cancel();
+    attempted["domain_epoch"] = json!(epoch);
+    let denied = w
+        .dispatch_http_rpc(
+            "conversation.cancel",
+            attempted,
+            RequestOrigin::DomainFrame("software-development"),
+        )
+        .err()
+        .expect("a non-member must not be able to cancel");
+    assert_eq!(denied.code, "permission_denied");
+    let cancelled = || {
+        e.store
+            .snapshot()
+            .unwrap()
+            .turns
+            .iter()
+            .find(|t| t.id == active.id)
+            .unwrap()
+            .cancel_requested
+    };
+    assert!(!cancelled());
+    w.dispatch("conversation.cancel", cancel()).unwrap();
+    assert!(cancelled());
     drop(e);
     drop(w);
     let reopened = Workspace::open_with_adapters(dir.path(), runtime::adapters()).unwrap();
