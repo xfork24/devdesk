@@ -1,0 +1,4 @@
+c396c4bc0db4c8123aec247787c6611e6306b792
+    Finished `release` profile [optimized] target(s) in 0.82s
+/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/artifacts/feedback-c396c4bc/devdesk-host: replacing existing signature
+24a08dfcb500a6e09f3d5952bf05f7d4f142c3d706694869055be7aae8b15ec2  /Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/artifacts/feedback-c396c4bc/devdesk-host

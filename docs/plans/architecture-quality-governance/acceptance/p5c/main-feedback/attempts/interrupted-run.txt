@@ -1,0 +1,15 @@
+devdesk-domain: 引用索引已刷新 catalog/usage-index.json
+devdesk-domain: OK — 446 个源定义，49 个平台处理器，2 个扩展组
+devdesk-domain: /Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/main-feedback-02/software-development-p5c.zip — 461 个文件，420186 字节
+2 ('proposing', None)
+Traceback (most recent call last):
+  File "/Users/hengliu/workspace/devdesk/tests/live/p5c_feedback_closure.py", line 209, in <module>
+    main()
+  File "/Users/hengliu/workspace/devdesk/tests/live/p5c_feedback_closure.py", line 203, in main
+    run(Client(url), output, archive)
+  File "/Users/hengliu/workspace/devdesk/tests/live/p5c_feedback_closure.py", line 160, in run
+    final = client.wait(observation, lambda row: row.get("data", {}).get("status") in
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hengliu/workspace/devdesk/tests/live/client.py", line 61, in wait
+    time.sleep(.5)
+KeyboardInterrupt

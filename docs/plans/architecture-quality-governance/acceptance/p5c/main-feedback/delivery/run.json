@@ -1,0 +1,1109 @@
+{
+  "actors": {
+    "202f8fdb-fec6-b492-7c28-82d7c337afcd": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Capture Input Artifacts",
+      "role_ref": null
+    }
+  },
+  "child_offset": 0,
+  "children": [],
+  "children_more": false,
+  "completion_status": {
+    "202f8fdb-fec6-b492-7c28-82d7c337afcd": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    }
+  },
+  "cursor": 315,
+  "focus": null,
+  "history": [
+    {
+      "data": {
+        "parent_revision_id": null,
+        "reason": "initial"
+      },
+      "id": "443a1694-073c-4787-beaf-916ae4490972",
+      "name": "initial",
+      "type": "workflow_plan_revision"
+    }
+  ],
+  "history_more": false,
+  "next_child_offset": null,
+  "next_history_before": null,
+  "next_step_offset": null,
+  "output_names": {
+    "cad10963-6372-3ad2-ecc6-99020501e473": "Local closure receipt"
+  },
+  "outputs": {
+    "cad10963-6372-3ad2-ecc6-99020501e473": {
+      "artifact_id": "61c97eb4-3af2-3ddd-5b58-10a05f27ae03",
+      "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+      "execution_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input_manifest_ref": "workflow-inputs:202f8fdb-fec6-b492-7c28-82d7c337afcd",
+      "port": "result",
+      "provenance": {
+        "call_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+        "kind": "platform",
+        "pointer": "/inputs",
+        "spec_refs": [
+          "software-development.spec-platform-improvement:1"
+        ],
+        "tool": "materials.capture",
+        "value_digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250"
+      },
+      "spec_validation": {
+        "checker": "spec-primitives/v1",
+        "checks": [
+          {
+            "evidence_required": false,
+            "key": "scope",
+            "kind": "semantic",
+            "name": "故障、授权与回执",
+            "passed": null,
+            "spec_ref": "software-development.spec-platform-improvement:1",
+            "status": "requires_judgment"
+          }
+        ],
+        "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+        "format_schema_error": null,
+        "semantic_quality": "requires_judgment",
+        "spec_refs": [
+          "software-development.spec-platform-improvement:1"
+        ],
+        "structure_valid": true,
+        "value_digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250"
+      },
+      "value": {
+        "feature": {
+          "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+          "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+          "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+        },
+        "fixture": {
+          "mode": "local_feedback_fixture",
+          "published": false
+        }
+      }
+    }
+  },
+  "plan": {
+    "action_requirements": {},
+    "completion": {
+      "op": "always"
+    },
+    "inputs": {
+      "feature": {
+        "content_checks": false,
+        "delivery_ref": "software-development.delivery-feature-request:1",
+        "required": true
+      }
+    },
+    "outputs": {
+      "result": {
+        "pointer": "",
+        "port": "result",
+        "step": "seal"
+      }
+    },
+    "scheduling": {
+      "agent": {
+        "max_tool_calls_per_turn": 64,
+        "max_turns_per_wakeup": 8,
+        "timeout_seconds": 600
+      },
+      "lease_seconds": 60,
+      "max_actions_per_tick": 16,
+      "max_concurrency": 4,
+      "max_retries": 0,
+      "retry_error_codes": []
+    },
+    "schema_version": 6,
+    "stages": [
+      {
+        "default_role_ref": null,
+        "description": "",
+        "key": "verify",
+        "name": "Seal local closure receipt",
+        "node_id": "node-d61ba0f12dd9418013a00763ac9c1222"
+      }
+    ],
+    "steps": [
+      {
+        "access": {
+          "working_directory": null,
+          "workspace_input": null
+        },
+        "allow_completion_override": false,
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 300
+        },
+        "completion": {
+          "op": "always"
+        },
+        "condition": {
+          "op": "always"
+        },
+        "confirmation": "automatic",
+        "dependencies": [],
+        "executor": {
+          "arguments": {
+            "feature": {
+              "source": {
+                "pointer": "",
+                "port": "feature",
+                "step": "$input"
+              },
+              "type": "source"
+            },
+            "fixture": {
+              "type": "constant",
+              "value": {
+                "mode": "local_feedback_fixture",
+                "published": false
+              }
+            }
+          },
+          "output_mapping": {
+            "result": "/inputs"
+          },
+          "tool_ref": "builtin-tool-materials-capture:2",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "seal",
+        "name": "Seal a local delivery receipt",
+        "node_id": "node-dafe05a87b8b7764b4f11908c8ee0fcb",
+        "outputs": {
+          "result": {
+            "content_checks": false,
+            "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+            "required": true
+          }
+        },
+        "required_skill_refs": [],
+        "spec_refs": [],
+        "stage": "verify",
+        "tags": [],
+        "task_instructions": null
+      }
+    ]
+  },
+  "record": {
+    "content_hash": "5db3412dd366786c6ba00cbbc1e93b9e1f6d8e0a26e4e55516f2e189662bffa3",
+    "created_at": 1797035810134,
+    "data": {
+      "active_plan_revision_id": "443a1694-073c-4787-beaf-916ae4490972",
+      "cancel_requested": false,
+      "control_version": 2,
+      "human_governance": false,
+      "inputs": {
+        "feature": {
+          "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+          "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+          "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+        }
+      },
+      "owner_id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+      "parent_execution_id": null,
+      "paused": false,
+      "plan": {
+        "base_workflow_ref": "software-development.p5c-trial.feedback-closure:1",
+        "definitions": {
+          "builtin-tool-materials-capture:2": {
+            "content_hash": "b5a1c2e7b79053ba5965e06f467d1c0194ebe67f5a03fc8a4a5be18e63886c1c",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": true,
+                "properties": {},
+                "required": [],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "materials.capture"
+            },
+            "definition_id": "builtin-tool-materials-capture",
+            "id": "builtin-tool-materials-capture:2",
+            "immutable": true,
+            "name": "Capture Input Artifacts",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 2
+          },
+          "software-development.delivery-feature-request:1": {
+            "content_hash": "73e57c6d1232fb430f0ed781ca4753c42d034ef19bd11c0c303e284a4bb71a3e",
+            "created_at": 0,
+            "data": {
+              "body": "用户提交的功能需求初始请求（JSON），承载需求标题以及可选的初始描述、摘要、目标分支和关联仓库信息，作为 Feature 流程的入口输入。",
+              "content_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "initial_requirement": {
+                    "maxLength": 8192,
+                    "type": "string"
+                  },
+                  "repository_ref": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "summary": {
+                    "maxLength": 4096,
+                    "type": "string"
+                  },
+                  "target_branch": {
+                    "maxLength": 256,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ],
+                "type": "object"
+              },
+              "format": "json"
+            },
+            "definition_id": "software-development.delivery-feature-request",
+            "id": "software-development.delivery-feature-request:1",
+            "immutable": true,
+            "name": "Feature Request",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "software-development.spec-delivery-feature-request:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "software-development.p5c-trial.feedback-closure-result:1": {
+            "content_hash": "26d0357f2adeff1afae106d585ea4816e8b8b933bda6b48b6bd880b9adca25c8",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "feature": {
+                    "type": "object"
+                  },
+                  "fixture": {
+                    "const": {
+                      "mode": "local_feedback_fixture",
+                      "published": false
+                    }
+                  }
+                },
+                "required": [
+                  "fixture",
+                  "feature"
+                ],
+                "type": "object"
+              },
+              "format": "json"
+            },
+            "definition_id": "software-development.p5c-trial.feedback-closure-result",
+            "id": "software-development.p5c-trial.feedback-closure-result:1",
+            "immutable": true,
+            "name": "Local closure receipt",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "software-development.spec-platform-improvement:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "software-development.p5c-trial.feedback-closure:1": {
+            "content_hash": "9bacf829c00b5de4d7bc9160f5f9588c5da7a7fffa5fd91e8f3a9aa497946d27",
+            "created_at": 0,
+            "data": {
+              "inputs": {
+                "feature": {
+                  "delivery_ref": "software-development.delivery-feature-request:1"
+                }
+              },
+              "outputs": {
+                "result": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "seal"
+                }
+              },
+              "schema_version": 6,
+              "stages": [
+                {
+                  "key": "verify",
+                  "name": "Seal local closure receipt"
+                }
+              ],
+              "steps": [
+                {
+                  "dependencies": [],
+                  "executor": {
+                    "arguments": {
+                      "feature": {
+                        "source": {
+                          "pointer": "",
+                          "port": "feature",
+                          "step": "$input"
+                        },
+                        "type": "source"
+                      },
+                      "fixture": {
+                        "type": "constant",
+                        "value": {
+                          "mode": "local_feedback_fixture",
+                          "published": false
+                        }
+                      }
+                    },
+                    "output_mapping": {
+                      "result": "/inputs"
+                    },
+                    "tool_ref": "builtin-tool-materials-capture:2",
+                    "type": "tool"
+                  },
+                  "key": "seal",
+                  "name": "Seal a local delivery receipt",
+                  "outputs": {
+                    "result": {
+                      "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1"
+                    }
+                  },
+                  "stage": "verify"
+                }
+              ]
+            },
+            "definition_id": "software-development.p5c-trial.feedback-closure",
+            "id": "software-development.p5c-trial.feedback-closure:1",
+            "immutable": true,
+            "name": "Local feedback closure delivery",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "workflow",
+            "version": 1
+          },
+          "software-development.spec-delivery-feature-request:1": {
+            "content_hash": "ac48598f0c035350940bfde43471361016df2117a69d9783b62ec539599c7b81",
+            "created_at": 0,
+            "data": {
+              "body": "# 功能需求输入规范（Feature Request Specification）\n\n## 交付内容\n\n承载用户提交的功能需求初始输入实体，包含必填的需求标题（`title`），以及可选的初始需求描述（`initial_requirement`）、需求摘要（`summary`）、目标合并分支（`target_branch`）和关联仓库引用（`repository_ref`）。\n\n## 核验要求\n\n标题与已填写字段应清晰、完整，与用户实际提交的原始诉求保持一致，作为需求分析与评审的冻结上游依据。\n",
+              "checks": [
+                {
+                  "instructions": "核对功能需求标题及已填写字段清晰完整，与用户实际提交的原始需求一致。",
+                  "key": "check-feature-request-completeness",
+                  "name": "需求输入完整性"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "software-development.spec-delivery-feature-request",
+            "id": "software-development.spec-delivery-feature-request:1",
+            "immutable": true,
+            "name": "Feature Request Specification",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          },
+          "software-development.spec-platform-improvement:1": {
+            "content_hash": "5b73af82ab377c1f7338180d8c4e68359ed21927ac74e5163bf05788792a01d4",
+            "created_at": 0,
+            "data": {
+              "body": "结合确切运行失败或经验反馈，说明最小平台能力缺口、责任层、复现方式和预期结果。交付及制品采用以各自独立回执为准。",
+              "checks": [
+                {
+                  "evidence_required": false,
+                  "instructions": "核对来源和当前权限，保留原场景、独立保留任务、兼容与性能要求。",
+                  "key": "scope",
+                  "name": "故障、授权与回执"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "software-development.spec-platform-improvement",
+            "id": "software-development.spec-platform-improvement:1",
+            "immutable": true,
+            "name": "Platform Improvement Evidence",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          }
+        },
+        "document": {
+          "action_requirements": {},
+          "completion": {
+            "op": "always"
+          },
+          "inputs": {
+            "feature": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-feature-request:1",
+              "required": true
+            }
+          },
+          "outputs": {
+            "result": {
+              "pointer": "",
+              "port": "result",
+              "step": "seal"
+            }
+          },
+          "scheduling": {
+            "agent": {
+              "max_tool_calls_per_turn": 64,
+              "max_turns_per_wakeup": 8,
+              "timeout_seconds": 600
+            },
+            "lease_seconds": 60,
+            "max_actions_per_tick": 16,
+            "max_concurrency": 4,
+            "max_retries": 0,
+            "retry_error_codes": []
+          },
+          "schema_version": 6,
+          "stages": [
+            {
+              "default_role_ref": null,
+              "description": "",
+              "key": "verify",
+              "name": "Seal local closure receipt",
+              "node_id": "node-d61ba0f12dd9418013a00763ac9c1222"
+            }
+          ],
+          "steps": [
+            {
+              "access": {
+                "working_directory": null,
+                "workspace_input": null
+              },
+              "allow_completion_override": false,
+              "budget": {
+                "max_turns": 8,
+                "retry_limit": 5,
+                "timeout_seconds": 300
+              },
+              "completion": {
+                "op": "always"
+              },
+              "condition": {
+                "op": "always"
+              },
+              "confirmation": "automatic",
+              "dependencies": [],
+              "executor": {
+                "arguments": {
+                  "feature": {
+                    "source": {
+                      "pointer": "",
+                      "port": "feature",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "fixture": {
+                    "type": "constant",
+                    "value": {
+                      "mode": "local_feedback_fixture",
+                      "published": false
+                    }
+                  }
+                },
+                "output_mapping": {
+                  "result": "/inputs"
+                },
+                "tool_ref": "builtin-tool-materials-capture:2",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "seal",
+              "name": "Seal a local delivery receipt",
+              "node_id": "node-dafe05a87b8b7764b4f11908c8ee0fcb",
+              "outputs": {
+                "result": {
+                  "content_checks": false,
+                  "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+                  "required": true
+                }
+              },
+              "required_skill_refs": [],
+              "spec_refs": [],
+              "stage": "verify",
+              "tags": [],
+              "task_instructions": null
+            }
+          ]
+        },
+        "execution_selection": {
+          "harness": {
+            "mode": "follow_target"
+          },
+          "sandbox": {
+            "mode": "follow_target"
+          },
+          "sandbox_ref": "builtin-sandbox-docker:2"
+        },
+        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "integration_locks": {},
+        "permission_locks": {},
+        "roles": {},
+        "specification_view": [
+          {
+            "completion": {
+              "op": "always"
+            },
+            "delivery_spec_refs": {
+              "result": [
+                "software-development.spec-platform-improvement:1"
+              ]
+            },
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+                "required": true
+              }
+            },
+            "path": "/seal",
+            "role_ref": null,
+            "spec_refs": [],
+            "step": "seal",
+            "tags": []
+          }
+        ],
+        "standard_ref": null,
+        "tool_bindings": {},
+        "work_configuration_ref": "work-configuration.fa0e1d07-3026-51f4-98b2-cda0f85519da.execution.8e4a5ef5-3738-00e2-8c4f-1d24962bb38c:1",
+        "workflow_revision_id": "software-development.p5c-trial.feedback-closure:1"
+      },
+      "project_id": "cba93c3e-9d99-47ec-b38c-675b1059ed90",
+      "role_agent_bindings": {
+        "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2"
+      },
+      "root_instance_id": "8e4a5ef5-3738-00e2-8c4f-1d24962bb38c",
+      "schema_version": 6,
+      "status": "completed",
+      "steps": [
+        {
+          "agent_revision_id": null,
+          "budget_wait_started": null,
+          "budget_waited_ms": 0,
+          "contract_digest": "c8fb0bb89c494595d9e9ba4a1e44ca2cad76d8d1547bf882215fec8e00478f27",
+          "finished": 1797035810473,
+          "id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "inputs": {},
+          "node_id": "node-dafe05a87b8b7764b4f11908c8ee0fcb",
+          "outputs": {
+            "result": "cad10963-6372-3ad2-ecc6-99020501e473"
+          },
+          "path": "/seal",
+          "plan_revision_id": "443a1694-073c-4787-beaf-916ae4490972",
+          "reason": "实际工具执行已完成",
+          "round": 1,
+          "sequence": 1,
+          "session_id": null,
+          "started": 1797035810308,
+          "status": "completed",
+          "step": "seal",
+          "tool_call_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+          "turn_id": null,
+          "workflow_instance_id": "8e4a5ef5-3738-00e2-8c4f-1d24962bb38c",
+          "workflow_revision_id": "software-development.p5c-trial.feedback-closure:1"
+        }
+      ],
+      "user_request": {
+        "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+        "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+        "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+      },
+      "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+    },
+    "definition_id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+    "id": "8e4a5ef5-3738-00e2-8c4f-1d24962bb38c",
+    "immutable": false,
+    "name": "Local feedback closure delivery",
+    "revision": 7,
+    "scope": "project:cba93c3e-9d99-47ec-b38c-675b1059ed90",
+    "supersedes": null,
+    "type": "workflow_instance",
+    "version": 1
+  },
+  "representation": "workflow_detail",
+  "runtime": {
+    "active_plan_revision_id": "443a1694-073c-4787-beaf-916ae4490972",
+    "cancel_requested": false,
+    "control_version": 2,
+    "human_governance": false,
+    "inputs": {
+      "feature": {
+        "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+        "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+        "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+      }
+    },
+    "owner_id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+    "parent_execution_id": null,
+    "paused": false,
+    "plan": {
+      "base_workflow_ref": "software-development.p5c-trial.feedback-closure:1",
+      "definitions": {
+        "builtin-tool-materials-capture:2": {
+          "content_hash": "b5a1c2e7b79053ba5965e06f467d1c0194ebe67f5a03fc8a4a5be18e63886c1c",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "platform",
+            "input_schema": {
+              "additionalProperties": true,
+              "properties": {},
+              "required": [],
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "materials.capture"
+          },
+          "definition_id": "builtin-tool-materials-capture",
+          "id": "builtin-tool-materials-capture:2",
+          "immutable": true,
+          "name": "Capture Input Artifacts",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 2
+        },
+        "software-development.delivery-feature-request:1": {
+          "content_hash": "73e57c6d1232fb430f0ed781ca4753c42d034ef19bd11c0c303e284a4bb71a3e",
+          "created_at": 0,
+          "data": {
+            "body": "用户提交的功能需求初始请求（JSON），承载需求标题以及可选的初始描述、摘要、目标分支和关联仓库信息，作为 Feature 流程的入口输入。",
+            "content_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "initial_requirement": {
+                  "maxLength": 8192,
+                  "type": "string"
+                },
+                "repository_ref": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "summary": {
+                  "maxLength": 4096,
+                  "type": "string"
+                },
+                "target_branch": {
+                  "maxLength": 256,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "title": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title"
+              ],
+              "type": "object"
+            },
+            "format": "json"
+          },
+          "definition_id": "software-development.delivery-feature-request",
+          "id": "software-development.delivery-feature-request:1",
+          "immutable": true,
+          "name": "Feature Request",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "software-development.spec-delivery-feature-request:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "software-development.p5c-trial.feedback-closure-result:1": {
+          "content_hash": "26d0357f2adeff1afae106d585ea4816e8b8b933bda6b48b6bd880b9adca25c8",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "feature": {
+                  "type": "object"
+                },
+                "fixture": {
+                  "const": {
+                    "mode": "local_feedback_fixture",
+                    "published": false
+                  }
+                }
+              },
+              "required": [
+                "fixture",
+                "feature"
+              ],
+              "type": "object"
+            },
+            "format": "json"
+          },
+          "definition_id": "software-development.p5c-trial.feedback-closure-result",
+          "id": "software-development.p5c-trial.feedback-closure-result:1",
+          "immutable": true,
+          "name": "Local closure receipt",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "software-development.spec-platform-improvement:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "software-development.p5c-trial.feedback-closure:1": {
+          "content_hash": "9bacf829c00b5de4d7bc9160f5f9588c5da7a7fffa5fd91e8f3a9aa497946d27",
+          "created_at": 0,
+          "data": {
+            "inputs": {
+              "feature": {
+                "delivery_ref": "software-development.delivery-feature-request:1"
+              }
+            },
+            "outputs": {
+              "result": {
+                "pointer": "",
+                "port": "result",
+                "step": "seal"
+              }
+            },
+            "schema_version": 6,
+            "stages": [
+              {
+                "key": "verify",
+                "name": "Seal local closure receipt"
+              }
+            ],
+            "steps": [
+              {
+                "dependencies": [],
+                "executor": {
+                  "arguments": {
+                    "feature": {
+                      "source": {
+                        "pointer": "",
+                        "port": "feature",
+                        "step": "$input"
+                      },
+                      "type": "source"
+                    },
+                    "fixture": {
+                      "type": "constant",
+                      "value": {
+                        "mode": "local_feedback_fixture",
+                        "published": false
+                      }
+                    }
+                  },
+                  "output_mapping": {
+                    "result": "/inputs"
+                  },
+                  "tool_ref": "builtin-tool-materials-capture:2",
+                  "type": "tool"
+                },
+                "key": "seal",
+                "name": "Seal a local delivery receipt",
+                "outputs": {
+                  "result": {
+                    "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1"
+                  }
+                },
+                "stage": "verify"
+              }
+            ]
+          },
+          "definition_id": "software-development.p5c-trial.feedback-closure",
+          "id": "software-development.p5c-trial.feedback-closure:1",
+          "immutable": true,
+          "name": "Local feedback closure delivery",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "workflow",
+          "version": 1
+        },
+        "software-development.spec-delivery-feature-request:1": {
+          "content_hash": "ac48598f0c035350940bfde43471361016df2117a69d9783b62ec539599c7b81",
+          "created_at": 0,
+          "data": {
+            "body": "# 功能需求输入规范（Feature Request Specification）\n\n## 交付内容\n\n承载用户提交的功能需求初始输入实体，包含必填的需求标题（`title`），以及可选的初始需求描述（`initial_requirement`）、需求摘要（`summary`）、目标合并分支（`target_branch`）和关联仓库引用（`repository_ref`）。\n\n## 核验要求\n\n标题与已填写字段应清晰、完整，与用户实际提交的原始诉求保持一致，作为需求分析与评审的冻结上游依据。\n",
+            "checks": [
+              {
+                "instructions": "核对功能需求标题及已填写字段清晰完整，与用户实际提交的原始需求一致。",
+                "key": "check-feature-request-completeness",
+                "name": "需求输入完整性"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "software-development.spec-delivery-feature-request",
+          "id": "software-development.spec-delivery-feature-request:1",
+          "immutable": true,
+          "name": "Feature Request Specification",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        },
+        "software-development.spec-platform-improvement:1": {
+          "content_hash": "5b73af82ab377c1f7338180d8c4e68359ed21927ac74e5163bf05788792a01d4",
+          "created_at": 0,
+          "data": {
+            "body": "结合确切运行失败或经验反馈，说明最小平台能力缺口、责任层、复现方式和预期结果。交付及制品采用以各自独立回执为准。",
+            "checks": [
+              {
+                "evidence_required": false,
+                "instructions": "核对来源和当前权限，保留原场景、独立保留任务、兼容与性能要求。",
+                "key": "scope",
+                "name": "故障、授权与回执"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "software-development.spec-platform-improvement",
+          "id": "software-development.spec-platform-improvement:1",
+          "immutable": true,
+          "name": "Platform Improvement Evidence",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        }
+      },
+      "document": {
+        "action_requirements": {},
+        "completion": {
+          "op": "always"
+        },
+        "inputs": {
+          "feature": {
+            "content_checks": false,
+            "delivery_ref": "software-development.delivery-feature-request:1",
+            "required": true
+          }
+        },
+        "outputs": {
+          "result": {
+            "pointer": "",
+            "port": "result",
+            "step": "seal"
+          }
+        },
+        "scheduling": {
+          "agent": {
+            "max_tool_calls_per_turn": 64,
+            "max_turns_per_wakeup": 8,
+            "timeout_seconds": 600
+          },
+          "lease_seconds": 60,
+          "max_actions_per_tick": 16,
+          "max_concurrency": 4,
+          "max_retries": 0,
+          "retry_error_codes": []
+        },
+        "schema_version": 6,
+        "stages": [
+          {
+            "default_role_ref": null,
+            "description": "",
+            "key": "verify",
+            "name": "Seal local closure receipt",
+            "node_id": "node-d61ba0f12dd9418013a00763ac9c1222"
+          }
+        ],
+        "steps": [
+          {
+            "access": {
+              "working_directory": null,
+              "workspace_input": null
+            },
+            "allow_completion_override": false,
+            "budget": {
+              "max_turns": 8,
+              "retry_limit": 5,
+              "timeout_seconds": 300
+            },
+            "completion": {
+              "op": "always"
+            },
+            "condition": {
+              "op": "always"
+            },
+            "confirmation": "automatic",
+            "dependencies": [],
+            "executor": {
+              "arguments": {
+                "feature": {
+                  "source": {
+                    "pointer": "",
+                    "port": "feature",
+                    "step": "$input"
+                  },
+                  "type": "source"
+                },
+                "fixture": {
+                  "type": "constant",
+                  "value": {
+                    "mode": "local_feedback_fixture",
+                    "published": false
+                  }
+                }
+              },
+              "output_mapping": {
+                "result": "/inputs"
+              },
+              "tool_ref": "builtin-tool-materials-capture:2",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "seal",
+            "name": "Seal a local delivery receipt",
+            "node_id": "node-dafe05a87b8b7764b4f11908c8ee0fcb",
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+                "required": true
+              }
+            },
+            "required_skill_refs": [],
+            "spec_refs": [],
+            "stage": "verify",
+            "tags": [],
+            "task_instructions": null
+          }
+        ]
+      },
+      "execution_selection": {
+        "harness": {
+          "mode": "follow_target"
+        },
+        "sandbox": {
+          "mode": "follow_target"
+        },
+        "sandbox_ref": "builtin-sandbox-docker:2"
+      },
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "integration_locks": {},
+      "permission_locks": {},
+      "roles": {},
+      "specification_view": [
+        {
+          "completion": {
+            "op": "always"
+          },
+          "delivery_spec_refs": {
+            "result": [
+              "software-development.spec-platform-improvement:1"
+            ]
+          },
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.p5c-trial.feedback-closure-result:1",
+              "required": true
+            }
+          },
+          "path": "/seal",
+          "role_ref": null,
+          "spec_refs": [],
+          "step": "seal",
+          "tags": []
+        }
+      ],
+      "standard_ref": null,
+      "tool_bindings": {},
+      "work_configuration_ref": "work-configuration.fa0e1d07-3026-51f4-98b2-cda0f85519da.execution.8e4a5ef5-3738-00e2-8c4f-1d24962bb38c:1",
+      "workflow_revision_id": "software-development.p5c-trial.feedback-closure:1"
+    },
+    "project_id": "cba93c3e-9d99-47ec-b38c-675b1059ed90",
+    "role_agent_bindings": {
+      "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2"
+    },
+    "root_instance_id": "8e4a5ef5-3738-00e2-8c4f-1d24962bb38c",
+    "schema_version": 6,
+    "status": "completed",
+    "steps": [
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "c8fb0bb89c494595d9e9ba4a1e44ca2cad76d8d1547bf882215fec8e00478f27",
+        "finished": 1797035810473,
+        "id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "inputs": {},
+        "node_id": "node-dafe05a87b8b7764b4f11908c8ee0fcb",
+        "outputs": {
+          "result": "cad10963-6372-3ad2-ecc6-99020501e473"
+        },
+        "path": "/seal",
+        "plan_revision_id": "443a1694-073c-4787-beaf-916ae4490972",
+        "reason": "实际工具执行已完成",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": 1797035810308,
+        "status": "completed",
+        "step": "seal",
+        "tool_call_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+        "turn_id": null,
+        "workflow_instance_id": "8e4a5ef5-3738-00e2-8c4f-1d24962bb38c",
+        "workflow_revision_id": "software-development.p5c-trial.feedback-closure:1"
+      }
+    ],
+    "user_request": {
+      "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+      "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+      "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+    },
+    "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+  },
+  "source_publication_rework": {},
+  "step_offset": 0,
+  "step_reconciliations": {},
+  "step_revisions": {
+    "202f8fdb-fec6-b492-7c28-82d7c337afcd": 5
+  },
+  "step_total": 1
+}

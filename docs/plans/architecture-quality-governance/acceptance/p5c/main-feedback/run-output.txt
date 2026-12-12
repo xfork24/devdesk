@@ -1,0 +1,7 @@
+devdesk-domain: 引用索引已刷新 catalog/usage-index.json
+devdesk-domain: OK — 446 个源定义，49 个平台处理器，2 个扩展组
+devdesk-domain: /Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/main-feedback-04/software-development-p5c.zip — 461 个文件，420186 字节
+2 ('proposing', None)
+4 ('delivering', None)
+6 ('notifying', '75eb5b0f-3110-4bfd-475c-8c5a414e13f9')
+7 ('finished', '75eb5b0f-3110-4bfd-475c-8c5a414e13f9')

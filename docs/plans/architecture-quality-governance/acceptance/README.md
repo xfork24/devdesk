@@ -59,3 +59,11 @@
 - [Agent 经验原始输入](p5c/release/experience-feedback-input.json) · [原始经验引用](p5c/release/experience-feedback-reference.json) · [接纳回执](p5c/release/experience-feedback-admission.json) · [实际会话](p5c/release/experience-feedback-session.json) · [改进请求记录](p5c/release/experience-feedback-improvement.json)
 - [自动反馈流程状态](p5c/release/native-feedback-workflow.json) · [已归档与在线记录对照](p5c/release/native-feedback-archive-location.json) · [归档回归](p5c/release/feature-pack-tests.txt)
 - [适配器并行测试](p5c/release/adapter-suite-parallel.txt) · [适配器与 Standard 快照串行结果](p5c/release/adapter-suite-serial.txt) · [最终代码归档模块复测](p5c/release/feature-pack-final-tests.txt)
+
+### main 自动签收复验
+
+- [构建前 Git 核对](p5c/main-feedback/preflight-git.txt) · [签名 Host 和包摘要](p5c/main-feedback/build-context.json) · [复跑入口](../../../../tests/live/p5c_feedback_closure.py)
+- [真实探针响应](p5c/main-feedback/capabilities.json) · [原探针输入](p5c/main-feedback/probe-input.json) · [项目改进策略](p5c/main-feedback/policy-input.json) · [单步交付夹具](p5c/main-feedback/delivery-fixture.json)
+- [提案与立项](p5c/main-feedback/proposal/register-outputs.json) · [实际本地交付](p5c/main-feedback/delivery/seal-outputs.json) · [反馈的冻结输入与执行](p5c/main-feedback/feedback/run.json) · [Agent 签收材料](p5c/main-feedback/feedback/acknowledge-outputs.json)
+- [完整状态流转](p5c/main-feedback/transitions.jsonl) · [签收前在线状态](p5c/main-feedback/notifying-live-storage.json) · [完成请求](p5c/main-feedback/terminal-request.json) · [终态工作包核对](p5c/main-feedback/finished-archive-storage.json) · [归档后读回](p5c/main-feedback/finished-after-archive.json)
+- [原试点记录核对](p5c/main-feedback/original-records-check.json) · [最终回归](p5c/main-feedback/checks.txt) · [早期试跑证据](p5c/main-feedback/attempts/)

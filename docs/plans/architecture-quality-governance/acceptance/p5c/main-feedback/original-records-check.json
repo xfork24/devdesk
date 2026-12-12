@@ -1,0 +1,12 @@
+{
+  "feature_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+  "feature_workflow_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+  "feature_status": "completed",
+  "request_id": "workflow_improvement_request:93c3031b-addd-83af-cb7b-7b19c21ff1ee",
+  "request_status": "notifying",
+  "records_equal_before_and_after": true,
+  "existing_archive_manifest_sha256": "bc4484b9a04fb19fc0461ebffc31bfaf42529b943649778ed26185afc13c2bb6",
+  "same_original_project_database": true,
+  "git_worktree_removed": true,
+  "host_resumed": true
+}

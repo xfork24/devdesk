@@ -1,0 +1,25 @@
+{
+  "policy": {
+    "baseline_ref": "software-development.p5c-trial.inspect:1",
+    "editable_fields": {},
+    "enabled": true,
+    "failure_code": "domain_handler_rejected",
+    "failure_step": "verify",
+    "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+    "max_attempts": 1,
+    "platform": {
+      "delivery_workflow_ref": "software-development.p5c-trial.feedback-closure:1",
+      "entity_type_ref": "software-development.feature:1",
+      "package_digest": "fb15973001aad2b6a032830368c21ee413ee859b607495e54f1139689a1e7dbe"
+    },
+    "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+    "proposer_ref": "builtin-devdesk-agent-administrator:2",
+    "required_skill_refs": [
+      "builtin-skill-agent-improvement:1",
+      "builtin-devdesk-skill-platform-improvement:1"
+    ],
+    "selection_ref": "cba93c3e-9d99-47ec-b38c-675b1059ed90:1",
+    "verification_cases": []
+  },
+  "revision": 1
+}

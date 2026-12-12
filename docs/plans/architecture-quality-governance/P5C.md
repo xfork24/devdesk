@@ -40,8 +40,16 @@ Feature 的源提交和实际合并候选 `0023ad61b9f272d4887385c7f3ba708db9686
 
 从原项目的 Agent 经验入口把候选 SHA、制品摘要、原场景执行和回退结果交给 DevDesk Manager。原提案快照在当前目录不可引用，经核验后使用同一项目、同一 Agent 修订的可读快照。平台将入口记录为 `discussion`。实际回复由 Codex Harness 和 GPT‑6.2 Sol High 生成，确认收到回执，说明了新描述符的效果，也明确记录其只读权限未能独立取回探针原件。 [原始反馈](acceptance/p5c/release/experience-feedback-input.json) · [经验引用](acceptance/p5c/release/experience-feedback-reference.json) · [Agent 会话](acceptance/p5c/release/experience-feedback-session.json) · [请求回执](acceptance/p5c/release/experience-feedback-improvement.json)
 
-Feature 合入后，系统自动将工程交付回执送回原 DevDesk Manager。Codex 轮次完成并核对了 PR 和合入 SHA，原申请仍停在 `notifying`。只读核对发现，Feature 提前封包时同时移出了仍在运行的改进请求和反馈步骤的冻结任务。归档条件已增加等待活跃改进请求的检查，回归覆盖反馈待确认、可恢复阻塞和终止状态。已封包的原轮保留原样，自动反馈仍缺平台签收回执，P5c 的自动闭环验收保持开放。 [实际 Agent 会话](acceptance/p5c/platform-delivery-feedback-session.json) · [归档位置和状态核对](acceptance/p5c/release/native-feedback-archive-location.json) · [归档回归](acceptance/p5c/release/feature-pack-tests.txt)
+Feature 合入后，系统自动将工程交付回执送回原 DevDesk Manager。Codex 轮次完成并核对了 PR 和合入 SHA，原申请仍停在 `notifying`。只读核对发现，Feature 提前封包时同时移出了仍在运行的改进请求和反馈步骤的冻结任务。归档条件已增加等待活跃改进请求的检查，回归覆盖反馈待确认、可恢复阻塞和终止状态。原轮保留实际回执和状态，修复后的签收见下方复验。 [实际 Agent 会话](acceptance/p5c/platform-delivery-feedback-session.json) · [归档位置和状态核对](acceptance/p5c/release/native-feedback-archive-location.json) · [归档回归](acceptance/p5c/release/feature-pack-tests.txt)
 
 适配器并行测试有一项 Harness Bridge 用例发生本机连接重置。串行复跑通过 165 项适配器单元测试和 9 项 Standard 快照集成测试，适配器另有 4 项标记忽略。归档模块在最终代码下独立复测 4 项通过。 [并行原件](acceptance/p5c/release/adapter-suite-parallel.txt) · [串行原件](acceptance/p5c/release/adapter-suite-serial.txt) · [归档模块复测](acceptance/p5c/release/feature-pack-final-tests.txt)
 
 平台改进提案可以读取请求中的冻结失败，试跑中的五类项目与工作流读取调用在普通流程步骤被权限路由拒绝。原始调用与 Agent 的说明保留在诊断会话中。
+
+## main 上的自动签收复验
+
+2026-12-12 从已推送、工作树干净的 `main` 提交 `c396c4bc0db4c8123aec247787c6611e6306b792` 构建并签名 Release Host。试点使用独立项目、原平台失败入口、正式提案与反馈流程，以及一条在本地封存回执的交付步骤。此轮验收自动签收与归档顺序，真实 GitHub 交付仍以原 Feature 的回执为据。 [构建前 Git 核对](acceptance/p5c/main-feedback/preflight-git.txt) · [制品摘要](acceptance/p5c/main-feedback/build-context.json) · [原探针输入](acceptance/p5c/main-feedback/probe-input.json) · [本地交付夹具](acceptance/p5c/main-feedback/delivery-fixture.json)
+
+DevDesk 通过真实失败创建改进请求。DevDesk Manager 提案，平台立项并封存本地交付，自动启动反馈。请求修订 6 为 `notifying`，此时记录仍可从在线库读取，所属工作项尚未封包。冻结会话通过 Codex Harness 和 GPT‑6.2 Sol High 返回带原请求 ID 的签收材料。DevDesk 自动接纳材料，将同一请求修订 7 标记为 `finished`。终态随后进入工作包，归档数据库的请求修订和 RPC 读回结果均与完成回执一致。 [状态流转](acceptance/p5c/main-feedback/transitions.jsonl) · [签收前在线状态](acceptance/p5c/main-feedback/notifying-live-storage.json) · [反馈会话](acceptance/p5c/main-feedback/feedback-session.json) · [签收原件](acceptance/p5c/main-feedback/feedback/acknowledge-outputs.json) · [终态回执](acceptance/p5c/main-feedback/terminal-request.json) · [归档后原记录](acceptance/p5c/main-feedback/finished-after-archive.json)
+
+首轮夹具忘记从捕获工具的 `/inputs` 取出实际材料，Host 拒绝了交付。修正映射后，实测签收并从工作包读回完成状态。验收脚本随后改用工作包内的数据库核对，最终命令完整通过。原 Feature 及原改进请求在复验和检出清理前后的业务记录一致。 [早期失败](acceptance/p5c/main-feedback/attempts/initial-delivery-failure.json) · [正式复跑输出](acceptance/p5c/main-feedback/run-output.txt) · [原记录核对](acceptance/p5c/main-feedback/original-records-check.json) · [架构、文档、格式与回归](acceptance/p5c/main-feedback/checks.txt)

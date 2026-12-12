@@ -1,0 +1,131 @@
+{
+  "data": {
+    "attempt": 1,
+    "candidate": {
+      "diagnosis": "冻结基线为 software-development.p5c-trial.inspect:1。流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec 的计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 在 verify 步骤记录执行 a61355a0-192f-cedf-9fb6-4213441c2d63，失败码为 domain_handler_rejected，效果为 not_applied。回执显示，已认证的 GET /capabilities?detail=1 响应缺少 agent_improvement 描述符。外部 SDK 可以发现改进 RPC，但无法从详细目录判断 Host 支持的改进目标。缺口位于 Host 的公共能力发现契约，本候选按通用平台层 L2 归类。冻结输入的 editable_fields 为空，现有证据也未指向可补齐描述符的配置或授权。最小改动面是详细能力目录及其 HTTP 和 CLI 表达。配置、流程和执行记录读取均返回 blocked，因此未能独立重放原执行或核实 CLI 当前输出。来源为 execution-input:18b04acf-f431-cfd2-6427-596e4cc1a716:request，原失败回执的证据 SHA-256 为 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43。",
+      "items": [
+        {
+          "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+          "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+          "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+        }
+      ],
+      "layer": "L2"
+    },
+    "delivery_execution_id": "8e4a5ef5-3738-00e2-8c4f-1d24962bb38c",
+    "delivery_receipt": {
+      "delivery": {
+        "agent_revision_id": null,
+        "digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250",
+        "execution_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+        "output_id": "cad10963-6372-3ad2-ecc6-99020501e473",
+        "session_id": null,
+        "turn_id": null
+      },
+      "registration": {
+        "agent_revision_id": null,
+        "digest": "0e010d60aae755943fa100eec47f21f0443ebd23347b21752b25f79b4e8d5afc",
+        "execution_id": "37abf7f5-4af7-1a40-74d4-b31dc453ea24",
+        "output_id": "2ca060ef-3ff8-50b8-9f96-fe9081d98f93",
+        "session_id": null,
+        "turn_id": null
+      },
+      "result": {
+        "feature": {
+          "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+          "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+          "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+        },
+        "fixture": {
+          "mode": "local_feedback_fixture",
+          "published": false
+        }
+      },
+      "work": {
+        "id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+        "kind": "entity",
+        "project": "cba93c3e-9d99-47ec-b38c-675b1059ed90"
+      },
+      "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+    },
+    "delivery_work": {
+      "id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+      "kind": "entity",
+      "project": "cba93c3e-9d99-47ec-b38c-675b1059ed90"
+    },
+    "feedback_execution_id": "75eb5b0f-3110-4bfd-475c-8c5a414e13f9",
+    "origin": {
+      "execution_id": "a61355a0-192f-cedf-9fb6-4213441c2d63",
+      "failure": {
+        "code": "domain_handler_rejected",
+        "effect": "not_applied",
+        "kind": "business",
+        "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43",
+        "source_ref": "a61355a0-192f-cedf-9fb6-4213441c2d63"
+      },
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "instance_id": "cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec",
+      "kind": "workflow_failure",
+      "plan_revision_id": "569e5224-ef0a-4c10-898d-3946b91961f7",
+      "step": "verify",
+      "workflow_ref": "software-development.p5c-trial.inspect:1"
+    },
+    "outcome": "delivered",
+    "policy": {
+      "baseline_ref": "software-development.p5c-trial.inspect:1",
+      "editable_fields": {},
+      "enabled": true,
+      "failure_code": "domain_handler_rejected",
+      "failure_step": "verify",
+      "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+      "max_attempts": 1,
+      "platform": {
+        "delivery_workflow_ref": "software-development.p5c-trial.feedback-closure:1",
+        "entity_type_ref": "software-development.feature:1",
+        "package_digest": "fb15973001aad2b6a032830368c21ee413ee859b607495e54f1139689a1e7dbe"
+      },
+      "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+      "proposer_ref": "builtin-devdesk-agent-administrator:2",
+      "required_skill_refs": [
+        "builtin-skill-agent-improvement:1",
+        "builtin-devdesk-skill-platform-improvement:1"
+      ],
+      "selection_ref": "cba93c3e-9d99-47ec-b38c-675b1059ed90:1",
+      "verification_cases": []
+    },
+    "policy_revision": 1,
+    "proposal_execution_id": "6f56ecae-966b-64a4-fd6a-09fd0c4b61e7",
+    "proposal_output": {
+      "agent_revision_id": "builtin-devdesk-agent-administrator:2",
+      "digest": "476b80ca01d46bbee3eb58cd9674ac41edf78cc960d02388c04c6f3f981ec10b",
+      "execution_id": "18b04acf-f431-cfd2-6427-596e4cc1a716",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "native_session": "01a267ad-ada3-7ee0-b100-4868e35c269a",
+      "output_id": "96e727e9-4709-f2ab-b99f-292811815f15",
+      "session_id": "fd662d3e-96e3-1036-469e-70093d0018b3",
+      "tool_refs": [
+        "builtin-tool-codex-native:2",
+        "builtin-tool-configuration-catalog:2",
+        "builtin-tool-configuration-read:2",
+        "builtin-tool-workflow-inspect:3",
+        "builtin-tool-workflow-outputs-read:3",
+        "builtin-tool-project-overview:2",
+        "builtin-tool-project-record-read:2"
+      ],
+      "turn_id": "d259cbd2-4573-6819-d32c-cb65806db77a"
+    },
+    "registration_receipt": {
+      "agent_revision_id": null,
+      "digest": "0e010d60aae755943fa100eec47f21f0443ebd23347b21752b25f79b4e8d5afc",
+      "execution_id": "37abf7f5-4af7-1a40-74d4-b31dc453ea24",
+      "output_id": "2ca060ef-3ff8-50b8-9f96-fe9081d98f93",
+      "session_id": null,
+      "turn_id": null
+    },
+    "rounds": [],
+    "status": "notifying"
+  },
+  "id": "workflow_improvement_request:a61355a0-192f-cedf-9fb6-4213441c2d63",
+  "revision": 6
+}

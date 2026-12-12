@@ -1,0 +1,3399 @@
+{
+  "actors": {
+    "23f14959-2c84-cca1-0ce0-0ed7047f095b": {
+      "agent_instance_id": "agent-instance.workflow:a41117c78d4153b7a2e667155095d6b4fcc82af9ec51e7120a698f7eea02fed7:agent-instance:1",
+      "agent_revision_id": "builtin-devdesk-agent-administrator:2",
+      "kind": "agent",
+      "name": "DevDesk Manager · Platform Improvement",
+      "role_ref": "builtin-devdesk-role-administrator:1",
+      "session_id": "40da0b3f-cfb2-a3ac-6a04-d2fe35a7c08e"
+    }
+  },
+  "child_offset": 0,
+  "children": [],
+  "children_more": false,
+  "completion_status": {
+    "23f14959-2c84-cca1-0ce0-0ed7047f095b": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    }
+  },
+  "cursor": 315,
+  "focus": null,
+  "history": [
+    {
+      "data": {
+        "parent_revision_id": null,
+        "reason": "initial"
+      },
+      "id": "8d47f729-fcaa-45ca-98f7-01bb219d2763",
+      "name": "initial",
+      "type": "workflow_plan_revision"
+    }
+  ],
+  "history_more": false,
+  "next_child_offset": null,
+  "next_history_before": null,
+  "next_step_offset": null,
+  "output_names": {
+    "7c8a5869-f914-8701-fecc-1332f9539174": "Workflow Improvement Feedback Receipt"
+  },
+  "outputs": {
+    "7c8a5869-f914-8701-fecc-1332f9539174": {
+      "artifact_id": "055ce014-8f90-107d-3780-a263393e5150",
+      "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+      "execution_id": "23f14959-2c84-cca1-0ce0-0ed7047f095b",
+      "input_digest": "a4208ac3b52f58d964292617741af7bf2e55deb61ed8d09bfc21df6d3154f684",
+      "input_manifest_ref": "workflow-inputs:23f14959-2c84-cca1-0ce0-0ed7047f095b",
+      "port": "receipt",
+      "provenance": {
+        "kind": "agent",
+        "runtime_executions": [
+          {
+            "execution_id": "29e327f8-472b-3553-4313-b73add4fa8a6",
+            "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "operation_id": "07b7868b-7c88-dcb4-3dd3-b96982551d31",
+            "protocol_artifact": "457265f0-354b-4bcd-a0dc-8d97c393ee5c",
+            "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+            "session_id": "40da0b3f-cfb2-a3ac-6a04-d2fe35a7c08e",
+            "turn_id": "b379f406-99f3-009f-399e-21f72ae1ac8d",
+            "writer_revoked": true
+          }
+        ],
+        "spec_refs": [
+          "software-development.spec-workflow-improvement:1"
+        ],
+        "turn_id": "b379f406-99f3-009f-399e-21f72ae1ac8d",
+        "value_digest": "7354e907f951d7c2645ff8863adb32e76da6843b7adda6af26b908dfd208323f"
+      },
+      "spec_validation": {
+        "checker": "spec-primitives/v1",
+        "checks": [
+          {
+            "evidence_required": false,
+            "key": "failure-evidence",
+            "kind": "semantic",
+            "name": "事实与归因",
+            "passed": null,
+            "spec_ref": "software-development.spec-workflow-improvement:1",
+            "status": "requires_judgment"
+          },
+          {
+            "evidence_required": false,
+            "key": "candidate-scope",
+            "kind": "semantic",
+            "name": "授权范围",
+            "passed": null,
+            "spec_ref": "software-development.spec-workflow-improvement:1",
+            "status": "requires_judgment"
+          }
+        ],
+        "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+        "format_schema_error": null,
+        "semantic_quality": "requires_judgment",
+        "spec_refs": [
+          "software-development.spec-workflow-improvement:1"
+        ],
+        "structure_valid": true,
+        "value_digest": "7354e907f951d7c2645ff8863adb32e76da6843b7adda6af26b908dfd208323f"
+      },
+      "value": {
+        "request_id": "workflow_improvement_request:a61355a0-192f-cedf-9fb6-4213441c2d63",
+        "summary": "依据当前步骤的冻结输入 execution-input:23f14959-2c84-cca1-0ce0-0ed7047f095b:feedback（SHA-256 dedcfc860d2591f2e9dccf290726bcdcd4589c0791983146f988ea93a666dc22）核对反馈。立项针对 Host 详细能力目录的元数据缺口。反馈引用原 verify 执行 a61355a0-192f-cedf-9fb6-4213441c2d63，流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec，计划修订 569e5224-ef0a-4c10-898d-3946b91961f7，冻结基线 software-development.p5c-trial.inspect:1，证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43。原记录显示，在原认证条件下请求 GET /capabilities?detail=1，详细响应缺少 agent_improvement，而改进 RPC 已可发现。立项要求详细 HTTP 和 CLI 在同一 Host 版本及等效授权下公开语义一致的描述符，schema_version 为整数 1，targets 至少包含 workflow、skill、platform。独立验收须重放原场景，并另用保留用例检查轻量目录、详细目录已有发现字段、改进 RPC 及认证授权兼容性，按项目既有标准比较基线与候选的返回大小和延迟，包括轻量目录 p95。\n\n反馈记录 outcome=delivered。登记执行 37abf7f5-4af7-1a40-74d4-b31dc453ea24 的输出为 2ca060ef-3ff8-50b8-9f96-fe9081d98f93（SHA-256 0e010d60aae755943fa100eec47f21f0443ebd23347b21752b25f79b4e8d5afc）。交付执行 202f8fdb-fec6-b492-7c28-82d7c337afcd 的输出为 cad10963-6372-3ad2-ecc6-99020501e473（SHA-256 cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250）。交付结果明确记录 mode=local_feedback_fixture、published=false。平台拒绝直接读取引用的输出，因此回执标识和状态均依据冻结反馈中的记录。verification、adoption 和 use_receipt 均为空，当前材料没有候选制品上重放原场景或通过兼容与性能验收的证据，也没有制品发布、采用或回退回执。"
+      }
+    }
+  },
+  "plan": {
+    "action_requirements": {},
+    "completion": {
+      "op": "always"
+    },
+    "inputs": {
+      "feedback": {
+        "content_checks": false,
+        "delivery_ref": "software-development.delivery-platform-improvement-feedback:1",
+        "required": true
+      }
+    },
+    "outputs": {},
+    "scheduling": {
+      "agent": {
+        "max_tool_calls_per_turn": 64,
+        "max_turns_per_wakeup": 8,
+        "timeout_seconds": 600
+      },
+      "lease_seconds": 60,
+      "max_actions_per_tick": 16,
+      "max_concurrency": 4,
+      "max_retries": 0,
+      "retry_error_codes": []
+    },
+    "schema_version": 6,
+    "stages": [
+      {
+        "default_role_ref": null,
+        "description": "",
+        "key": "improvement",
+        "name": "Platform Improvement",
+        "node_id": "node-0b4c1e8be5298dbcd8132d800b99bd8e"
+      }
+    ],
+    "steps": [
+      {
+        "access": {
+          "read_only_paths": [
+            "."
+          ],
+          "tool_refs": [
+            "builtin-tool-configuration-catalog:2",
+            "builtin-tool-configuration-read:2",
+            "builtin-tool-workflow-inspect:3",
+            "builtin-tool-workflow-outputs-read:3",
+            "builtin-tool-project-overview:2",
+            "builtin-tool-project-record-read:2"
+          ],
+          "working_directory": null,
+          "workspace_input": null
+        },
+        "allow_completion_override": false,
+        "budget": {
+          "max_turns": 5,
+          "retry_limit": 1,
+          "timeout_seconds": 240
+        },
+        "completion": {
+          "op": "always"
+        },
+        "condition": {
+          "op": "always"
+        },
+        "confirmation": "automatic",
+        "dependencies": [],
+        "executor": {
+          "role_ref": "builtin-devdesk-role-administrator:1",
+          "type": "agent"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "inputs": {
+          "feedback": {
+            "source": {
+              "pointer": "",
+              "port": "feedback",
+              "step": "$input"
+            },
+            "type": "source"
+          }
+        },
+        "key": "acknowledge",
+        "name": "Acknowledge Platform Delivery",
+        "node_id": "node-4d77509f153539378550ccda82503a1b",
+        "outputs": {
+          "receipt": {
+            "content_checks": false,
+            "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+            "required": true
+          }
+        },
+        "required_skill_refs": [],
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "spec_refs": [],
+        "stage": "improvement",
+        "tags": [],
+        "task_instructions": "根据反馈里的立项、工程交付及实际回执核对实施结果。以 outputs.receipt 返回确切 request_id 和事实摘要。发布制品、候选验证及采用必须以其各自回执为准。"
+      }
+    ]
+  },
+  "record": {
+    "content_hash": "eee104140bf0991191133c4f12e4a0875a33423eee561a3861192136c22f4364",
+    "created_at": 1797035811651,
+    "data": {
+      "active_plan_revision_id": "8d47f729-fcaa-45ca-98f7-01bb219d2763",
+      "cancel_requested": false,
+      "control_version": 2,
+      "human_governance": false,
+      "inputs": {
+        "feedback": {
+          "adoption": null,
+          "delivery_receipt": {
+            "delivery": {
+              "agent_revision_id": null,
+              "digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250",
+              "execution_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+              "output_id": "cad10963-6372-3ad2-ecc6-99020501e473",
+              "session_id": null,
+              "turn_id": null
+            },
+            "registration": {
+              "agent_revision_id": null,
+              "digest": "0e010d60aae755943fa100eec47f21f0443ebd23347b21752b25f79b4e8d5afc",
+              "execution_id": "37abf7f5-4af7-1a40-74d4-b31dc453ea24",
+              "output_id": "2ca060ef-3ff8-50b8-9f96-fe9081d98f93",
+              "session_id": null,
+              "turn_id": null
+            },
+            "result": {
+              "feature": {
+                "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+                "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+                "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+              },
+              "fixture": {
+                "mode": "local_feedback_fixture",
+                "published": false
+              }
+            },
+            "work": {
+              "id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+              "kind": "entity",
+              "project": "cba93c3e-9d99-47ec-b38c-675b1059ed90"
+            },
+            "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+          },
+          "last_feedback": null,
+          "outcome": "delivered",
+          "request_id": "workflow_improvement_request:a61355a0-192f-cedf-9fb6-4213441c2d63",
+          "use_receipt": null,
+          "verification": null
+        }
+      },
+      "owner_id": "cba93c3e-9d99-47ec-b38c-675b1059ed90",
+      "parent_execution_id": null,
+      "paused": false,
+      "plan": {
+        "base_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+        "definitions": {
+          "builtin-devdesk-agent-administrator:2": {
+            "capability_ref": "builtin-devdesk-capability-administrator:2",
+            "content_hash": "2c413301faed1c4af9fa8ef1fd0a6c466a55a6ee21329ac0f82f58fe7587ed5e",
+            "created_at": 0,
+            "data": {},
+            "definition_id": "builtin-devdesk-agent-administrator",
+            "id": "builtin-devdesk-agent-administrator:2",
+            "immutable": true,
+            "name": "DevDesk Manager · Platform Improvement",
+            "revision": 1,
+            "role_ref": "builtin-devdesk-role-administrator:1",
+            "scope": "global",
+            "supersedes": "builtin-devdesk-agent-administrator:1",
+            "type": "agent",
+            "version": 2
+          },
+          "builtin-devdesk-capability-administrator:2": {
+            "content_hash": "74a57d4ac263738a8bdb2a4a5703688d7ac8b1e588e9ac7453bbe46c594c95e5",
+            "created_at": 0,
+            "data": {
+              "improvement": {
+                "schema_version": 1,
+                "targets": [
+                  "platform"
+                ]
+              }
+            },
+            "definition_id": "builtin-devdesk-capability-administrator",
+            "harness_ref": "builtin-harness-codex-managed:2",
+            "id": "builtin-devdesk-capability-administrator:2",
+            "immutable": true,
+            "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+            "name": "DevDesk Manager · Platform Improvement",
+            "revision": 1,
+            "role_refs": [
+              "builtin-devdesk-role-administrator:1"
+            ],
+            "scope": "global",
+            "skills": [
+              "builtin-devdesk-skill-workflow-smoke:1",
+              "builtin-skill-agent-improvement:1",
+              "builtin-devdesk-skill-platform-improvement:1"
+            ],
+            "spec_refs": [
+              "builtin-devdesk-spec-workflow-smoke:1"
+            ],
+            "supersedes": "builtin-devdesk-capability-administrator:1",
+            "tools": [
+              "builtin-tool-codex-native:2",
+              "builtin-tool-configuration-catalog:2",
+              "builtin-tool-configuration-read:2",
+              "builtin-tool-workflow-inspect:3",
+              "builtin-tool-workflow-outputs-read:3",
+              "builtin-tool-project-overview:2",
+              "builtin-tool-project-record-read:2"
+            ],
+            "type": "capability",
+            "version": 2
+          },
+          "builtin-devdesk-role-administrator:1": {
+            "content_hash": "41d7e10eb1a0af152d53da20e1ac6f1bf9c55b2fd29295b282de66b5e3e8f3ac",
+            "created_at": 0,
+            "data": {
+              "instructions": "维护 DevDesk 自身的工作台和配置。先核对当前数据集及实际记录，说明发现和依据。运行基础测试时，检查当前流程执行的实测回执并向用户汇报。只有得到用户授权后才调整配置或执行维护操作。"
+            },
+            "definition_id": "builtin-devdesk-role-administrator",
+            "id": "builtin-devdesk-role-administrator:1",
+            "immutable": true,
+            "name": "DevDesk Manager",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "role",
+            "version": 1
+          },
+          "builtin-devdesk-skill-platform-improvement:1": {
+            "content_hash": "f8f39aee4fd13ce2fa773465c21be0cc4b6da1bd3e5312013cd52a2cde0f58e3",
+            "created_at": 0,
+            "data": {
+              "body": "# 诊断平台能力缺口\n\n查阅冻结的真实失败或经验反馈，先判断是配置、权限、领域规则、宿主适配还是通用平台契约所致。说明可复现行为、预期和最小受影响面。将获得授权的交付范围写成可验收需求，覆盖原场景、独立保留任务、公开兼容和关键性能。只把问题和证据移交给工程交付；交付、发布、采用和回退各保留自己的实际凭证。"
+            },
+            "definition_id": "builtin-devdesk-skill-platform-improvement",
+            "id": "builtin-devdesk-skill-platform-improvement:1",
+            "immutable": true,
+            "name": "Platform Improvement",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "skill",
+            "version": 1
+          },
+          "builtin-devdesk-skill-workflow-smoke:1": {
+            "content_hash": "a13446ffb95143aacb72d74aaaeb8c095ae8bc275b11279e911deae144013986",
+            "created_at": 0,
+            "data": {
+              "body": "# DevDesk 基础流程验收\n\n打开基础测试流程，核对执行生成的回执。确认回执中的 probe、采集时间和执行 ID 与当前运行对应，再提交人工确认。报告实际状态，不将未完成的检查当作通过。"
+            },
+            "definition_id": "builtin-devdesk-skill-workflow-smoke",
+            "id": "builtin-devdesk-skill-workflow-smoke:1",
+            "immutable": true,
+            "name": "DevDesk 基础流程验收",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "skill",
+            "version": 1
+          },
+          "builtin-devdesk-spec-workflow-smoke:1": {
+            "content_hash": "536e10caee276528d9e4087bf4ddeb681a990f98c7e880df96ac61b274b53656",
+            "created_at": 0,
+            "data": {
+              "body": "# DevDesk 基础测试回执规范\n\n确认回执包含固定测试标识、采集时间和本次执行 ID。",
+              "checks": [
+                {
+                  "evidence_required": true,
+                  "instructions": "核对 inputs.probe 为 devdesk-smoke，captured_at 为记录生成时间，operation_id 为实际执行 ID。",
+                  "key": "capture-receipt",
+                  "name": "核对基础测试回执"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "builtin-devdesk-spec-workflow-smoke",
+            "id": "builtin-devdesk-spec-workflow-smoke:1",
+            "immutable": true,
+            "name": "DevDesk 基础测试回执规范",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          },
+          "builtin-harness-codex-managed:2": {
+            "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+            "created_at": 0,
+            "data": {
+              "capabilities": [
+                "structured-output",
+                "tool-calling",
+                "cancel",
+                "poll"
+              ],
+              "installation": {
+                "entrypoint": [
+                  "codex",
+                  "app-server"
+                ],
+                "environment": {
+                  "CODEX_HOME": "/state/codex"
+                },
+                "files": [],
+                "license": "Apache-2.0",
+                "native_releases": {
+                  "linux/aarch64": {
+                    "member": "codex-aarch64-unknown-linux-musl",
+                    "sha256": "843489acb4d4b1079745c36b03c5963b887b83155af208fd53584e33ee8eb281",
+                    "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-unknown-linux-musl.tar.gz"
+                  },
+                  "linux/x86_64": {
+                    "member": "codex-x86_64-unknown-linux-musl",
+                    "sha256": "9d64836106d5b374e90ee4454c7ebcde7ca7106558bd7e41a34b9f26ebda251a",
+                    "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-unknown-linux-musl.tar.gz"
+                  },
+                  "macos/aarch64": {
+                    "member": "codex-aarch64-apple-darwin",
+                    "sha256": "4b22a2a971be2791c3e31f912f3e77a88ebd64a65812a7289ccba65dd6425fe9",
+                    "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-apple-darwin.tar.gz"
+                  },
+                  "macos/x86_64": {
+                    "member": "codex-x86_64-apple-darwin",
+                    "sha256": "d8eb4a865a0b17319cde10347523e5bab0978d01725b39f4a639f40905e01221",
+                    "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-apple-darwin.tar.gz"
+                  }
+                },
+                "package": "@openai/codex"
+              },
+              "provider": "codex",
+              "runtime_version": "0.167.0"
+            },
+            "definition_id": "builtin-harness-codex-managed",
+            "id": "builtin-harness-codex-managed:2",
+            "immutable": true,
+            "model_providers": [
+              "builtin-model-provider-openai:1"
+            ],
+            "name": "Codex Harness",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "harness",
+            "version": 2
+          },
+          "builtin-model-gpt-6-2-sol-high:1": {
+            "content_hash": "d7abdbf1181e6b6de11a5b2f23d47b0f6a7c18662154573bfe49a5dd29db0ee2",
+            "created_at": 0,
+            "data": {
+              "capabilities": [
+                "structured-output",
+                "tool-calling"
+              ],
+              "model": "gpt-6.2-sol",
+              "parameters": {
+                "reasoning_effort": "high"
+              },
+              "provider": "openai"
+            },
+            "definition_id": "builtin-model-gpt-6-2-sol-high",
+            "id": "builtin-model-gpt-6-2-sol-high:1",
+            "immutable": true,
+            "name": "GPT-6.2 Sol High",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "model",
+            "version": 1
+          },
+          "builtin-permission-harness-read-only:2": {
+            "content_hash": "b290c8943cf447c4c9988184a950f42f3857e730e7e4a6625c5e52c414a61fc9",
+            "created_at": 0,
+            "data": {
+              "policy": {
+                "approval": "never",
+                "filesystem": {
+                  "mode": "read_only"
+                },
+                "network": {
+                  "mode": "enabled"
+                },
+                "tools": {
+                  "mode": "all_available"
+                }
+              },
+              "schema_version": 2,
+              "target_kind": "harness"
+            },
+            "definition_id": "builtin-permission-harness-read-only",
+            "id": "builtin-permission-harness-read-only:2",
+            "immutable": true,
+            "name": "Harness Read-Only",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "permission_profile",
+            "version": 2
+          },
+          "builtin-permission-sandbox-read-only:1": {
+            "content_hash": "97d30b396adad92b987a1ae6ae7ae66d95967702df94f89521784c5f8a8195c4",
+            "created_at": 0,
+            "data": {
+              "policy": {
+                "filesystem": {
+                  "mode": "read_only"
+                },
+                "network": {
+                  "mode": "enabled"
+                }
+              },
+              "schema_version": 2,
+              "target_kind": "sandbox"
+            },
+            "definition_id": "builtin-permission-sandbox-read-only",
+            "id": "builtin-permission-sandbox-read-only:1",
+            "immutable": true,
+            "name": "Sandbox Read-Only",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "permission_profile",
+            "version": 1
+          },
+          "builtin-sandbox-docker:2": {
+            "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+            "created_at": 0,
+            "data": {
+              "build": {
+                "base_image": "node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f",
+                "files": [],
+                "packages": [
+                  "ca-certificates",
+                  "bubblewrap",
+                  "python3"
+                ]
+              },
+              "enforcement": "docker-worker/v1",
+              "platforms": [
+                "linux/aarch64",
+                "linux/x86_64"
+              ],
+              "provider": "docker",
+              "runtime_version": "1"
+            },
+            "definition_id": "builtin-sandbox-docker",
+            "id": "builtin-sandbox-docker:2",
+            "immutable": true,
+            "name": "Docker Sandbox",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "sandbox",
+            "version": 2
+          },
+          "builtin-skill-agent-improvement:1": {
+            "content_hash": "d6be3f45a6a3d08106f6d21e0c759abfa6912feb548b05570cbcfea8c37f04f8",
+            "created_at": 0,
+            "data": {
+              "body": "# 基于证据的改进\n\n核对冻结的基线、原失败或人机反馈，提出项目允许范围内的结构化候选。保留已通过的行为，说明候选如何处理可复现问题。候选必须交给独立验收。\n\n收到拒绝或采用结果后按确切回执核对目标版本、实际执行及结果，依据反馈提出下一轮。人工决定、采用权限和验收条件以项目委托及 Host 记录为准。"
+            },
+            "definition_id": "builtin-skill-agent-improvement",
+            "id": "builtin-skill-agent-improvement:1",
+            "immutable": true,
+            "name": "Evidence-Based Agent Improvement",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "skill",
+            "version": 1
+          },
+          "builtin-tool-codex-native:2": {
+            "content_hash": "092f4a1eb82272c7c4266970ad2970f1ffa4a6a2585ad8074f7d01f49fade3d9",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "harness.native",
+              "input_schema": {
+                "description": "Native Codex tool contracts, constrained by the frozen role/work scope and Permission",
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "harness.native"
+            },
+            "definition_id": "builtin-tool-codex-native",
+            "id": "builtin-tool-codex-native:2",
+            "immutable": true,
+            "name": "Codex Native Tools",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 2
+          },
+          "builtin-tool-configuration-catalog:2": {
+            "content_hash": "992a5b95b4f767b4e8d1905ffe2a6e0ce5f27e0db9e611119311ff8dd4bdeb39",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "limit": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "search": {
+                    "maxLength": 1024,
+                    "type": "string"
+                  },
+                  "snapshot_digest": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "configuration.catalog"
+            },
+            "definition_id": "builtin-tool-configuration-catalog",
+            "id": "builtin-tool-configuration-catalog:2",
+            "immutable": true,
+            "name": "Configuration Catalog",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 2
+          },
+          "builtin-tool-configuration-read:2": {
+            "content_hash": "3c73f4d0ca1c64fbab60bbf5876b7188cbef8606e921c32b408ba61cc5cd3be9",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "maximum": 65536,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "pointer": {
+                    "type": "string"
+                  },
+                  "value_digest": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "configuration.read"
+            },
+            "definition_id": "builtin-tool-configuration-read",
+            "id": "builtin-tool-configuration-read:2",
+            "immutable": true,
+            "name": "Read Configuration Revision",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 2
+          },
+          "builtin-tool-project-overview:2": {
+            "content_hash": "be23cc9b6fc786c065b64fe7db676cb98f8f7e9286ae34909ff1da2be7efb863",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {},
+                "required": [],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "project.overview"
+            },
+            "definition_id": "builtin-tool-project-overview",
+            "id": "builtin-tool-project-overview:2",
+            "immutable": true,
+            "name": "Project Overview",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 2
+          },
+          "builtin-tool-project-record-read:2": {
+            "content_hash": "9900e97245fae4f28cc4451d44d699ce89f50a812bbb9eb22be6193a24d694ef",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "maximum": 65536,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "pointer": {
+                    "type": "string"
+                  },
+                  "value_digest": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "project.record.read"
+            },
+            "definition_id": "builtin-tool-project-record-read",
+            "id": "builtin-tool-project-record-read:2",
+            "immutable": true,
+            "name": "Read Project Record",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 2
+          },
+          "builtin-tool-workflow-inspect:3": {
+            "content_hash": "a0b09aabc2923151598c801de3239a88384a16cad200f50975e0069175f9a836",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": false,
+                "description": "Read bounded workflow control facts. Prefer view=summary: exact versions, readiness/actions, dependencies, output refs and Human gates without repeating full task/contracts or Delivery schemas. Use view=full when the full contract is actually needed. With decision_ref, read immutable Human arguments in chunks.",
+                "properties": {
+                  "control_version": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "decision_ref": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "instance_id": {
+                    "type": "string"
+                  },
+                  "limit": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "max_bytes": {
+                    "maximum": 65536,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "plan_revision_id": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "value_digest": {
+                    "type": "string"
+                  },
+                  "view": {
+                    "description": "Use summary for healthy control/readiness; full retains complete frozen contracts for deliberate plan changes. Summary intentionally reports document_complete=false; read exact contracts with execution.inspect part=contract when needed.",
+                    "enum": [
+                      "summary",
+                      "full"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "workflow.inspect"
+            },
+            "definition_id": "builtin-tool-workflow-inspect",
+            "id": "builtin-tool-workflow-inspect:3",
+            "immutable": true,
+            "name": "Inspect Workflow",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 3
+          },
+          "builtin-tool-workflow-outputs-read:3": {
+            "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+            "created_at": 0,
+            "data": {
+              "capabilities": [],
+              "implementation": "platform",
+              "input_schema": {
+                "additionalProperties": false,
+                "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+                "properties": {
+                  "control_version": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "decision_ref": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "ids": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "instance_id": {
+                    "type": "string"
+                  },
+                  "max_bytes": {
+                    "maximum": 65536,
+                    "minimum": 1024,
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "plan_revision_id": {
+                    "type": "string"
+                  },
+                  "pointer": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ids"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "type": "object"
+              },
+              "qualified_name": "workflow.outputs.read"
+            },
+            "definition_id": "builtin-tool-workflow-outputs-read",
+            "id": "builtin-tool-workflow-outputs-read:3",
+            "immutable": true,
+            "name": "Read Workflow Outputs",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 3
+          },
+          "software-development.delivery-platform-improvement-feedback:1": {
+            "content_hash": "fd0b4539b3d8b050a841936234fc6e97b12a863e38513ea3ae72dd5d68ce36ba",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "properties": {
+                  "delivery_receipt": {
+                    "type": "object"
+                  },
+                  "outcome": {
+                    "const": "delivered"
+                  },
+                  "request_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "outcome",
+                  "delivery_receipt"
+                ],
+                "type": "object"
+              },
+              "format": "json"
+            },
+            "definition_id": "software-development.delivery-platform-improvement-feedback",
+            "id": "software-development.delivery-platform-improvement-feedback:1",
+            "immutable": true,
+            "name": "Platform Delivery Feedback",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "software-development.spec-platform-improvement:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "software-development.delivery-workflow-feedback-ack:1": {
+            "content_hash": "076141f0380e4b6345bb0c9de7687d2dde7bf7552e2716640fe714f1d7a99bad",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "request_id": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "maxLength": 4000,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "summary"
+                ],
+                "type": "object"
+              },
+              "format": "json",
+              "producer": {
+                "kind": "agent"
+              }
+            },
+            "definition_id": "software-development.delivery-workflow-feedback-ack",
+            "id": "software-development.delivery-workflow-feedback-ack:1",
+            "immutable": true,
+            "name": "Workflow Improvement Feedback Receipt",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "software-development.spec-workflow-improvement:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "software-development.spec-platform-improvement:1": {
+            "content_hash": "5b73af82ab377c1f7338180d8c4e68359ed21927ac74e5163bf05788792a01d4",
+            "created_at": 0,
+            "data": {
+              "body": "结合确切运行失败或经验反馈，说明最小平台能力缺口、责任层、复现方式和预期结果。交付及制品采用以各自独立回执为准。",
+              "checks": [
+                {
+                  "evidence_required": false,
+                  "instructions": "核对来源和当前权限，保留原场景、独立保留任务、兼容与性能要求。",
+                  "key": "scope",
+                  "name": "故障、授权与回执"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "software-development.spec-platform-improvement",
+            "id": "software-development.spec-platform-improvement:1",
+            "immutable": true,
+            "name": "Platform Improvement Evidence",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          },
+          "software-development.spec-workflow-improvement:1": {
+            "content_hash": "76a1e4165844be05ac68f740efd6da37769f0d9aacd2f56c5dbc59476055f9ad",
+            "created_at": 0,
+            "data": {
+              "body": "按本轮指定的来源回执和基线修订诊断流程问题。候选只改变改进策略允许的字段。异议、采用和回退分别由独立验收及项目授权处理。",
+              "checks": [
+                {
+                  "instructions": "定位来源回执和确切基线，说明改动如何处理已观察到的问题。",
+                  "key": "failure-evidence",
+                  "name": "事实与归因"
+                },
+                {
+                  "instructions": "逐项说明候选改动，保留原有权限、确认及保留案例的评价标准。",
+                  "key": "candidate-scope",
+                  "name": "授权范围"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "software-development.spec-workflow-improvement",
+            "id": "software-development.spec-workflow-improvement:1",
+            "immutable": true,
+            "name": "Workflow Improvement Candidate Specification",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          },
+          "software-development.workflow-platform-improvement-feedback:1": {
+            "content_hash": "f523fc4a0a5ac24e6b961564dca0badbe3526fe59c2a63faeb13ba875508d628",
+            "created_at": 0,
+            "data": {
+              "inputs": {
+                "feedback": {
+                  "delivery_ref": "software-development.delivery-platform-improvement-feedback:1"
+                }
+              },
+              "schema_version": 6,
+              "stages": [
+                {
+                  "key": "improvement",
+                  "name": "Platform Improvement"
+                }
+              ],
+              "steps": [
+                {
+                  "budget": {
+                    "max_turns": 5,
+                    "retry_limit": 1,
+                    "timeout_seconds": 240
+                  },
+                  "executor": {
+                    "role_ref": "builtin-devdesk-role-administrator:1",
+                    "type": "agent"
+                  },
+                  "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                  "inputs": {
+                    "feedback": {
+                      "source": {
+                        "pointer": "",
+                        "port": "feedback",
+                        "step": "$input"
+                      },
+                      "type": "source"
+                    }
+                  },
+                  "key": "acknowledge",
+                  "name": "Acknowledge Platform Delivery",
+                  "outputs": {
+                    "receipt": {
+                      "delivery_ref": "software-development.delivery-workflow-feedback-ack:1"
+                    }
+                  },
+                  "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                  "stage": "improvement",
+                  "task_instructions": "根据反馈里的立项、工程交付及实际回执核对实施结果。以 outputs.receipt 返回确切 request_id 和事实摘要。发布制品、候选验证及采用必须以其各自回执为准。"
+                }
+              ]
+            },
+            "definition_id": "software-development.workflow-platform-improvement-feedback",
+            "id": "software-development.workflow-platform-improvement-feedback:1",
+            "immutable": true,
+            "name": "Platform Improvement Feedback",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "workflow",
+            "version": 1
+          }
+        },
+        "document": {
+          "action_requirements": {},
+          "completion": {
+            "op": "always"
+          },
+          "inputs": {
+            "feedback": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-platform-improvement-feedback:1",
+              "required": true
+            }
+          },
+          "outputs": {},
+          "scheduling": {
+            "agent": {
+              "max_tool_calls_per_turn": 64,
+              "max_turns_per_wakeup": 8,
+              "timeout_seconds": 600
+            },
+            "lease_seconds": 60,
+            "max_actions_per_tick": 16,
+            "max_concurrency": 4,
+            "max_retries": 0,
+            "retry_error_codes": []
+          },
+          "schema_version": 6,
+          "stages": [
+            {
+              "default_role_ref": null,
+              "description": "",
+              "key": "improvement",
+              "name": "Platform Improvement",
+              "node_id": "node-0b4c1e8be5298dbcd8132d800b99bd8e"
+            }
+          ],
+          "steps": [
+            {
+              "access": {
+                "read_only_paths": [
+                  "."
+                ],
+                "tool_refs": [
+                  "builtin-tool-configuration-catalog:2",
+                  "builtin-tool-configuration-read:2",
+                  "builtin-tool-workflow-inspect:3",
+                  "builtin-tool-workflow-outputs-read:3",
+                  "builtin-tool-project-overview:2",
+                  "builtin-tool-project-record-read:2"
+                ],
+                "working_directory": null,
+                "workspace_input": null
+              },
+              "allow_completion_override": false,
+              "budget": {
+                "max_turns": 5,
+                "retry_limit": 1,
+                "timeout_seconds": 240
+              },
+              "completion": {
+                "op": "always"
+              },
+              "condition": {
+                "op": "always"
+              },
+              "confirmation": "automatic",
+              "dependencies": [],
+              "executor": {
+                "role_ref": "builtin-devdesk-role-administrator:1",
+                "type": "agent"
+              },
+              "harness_permission_ref": "builtin-permission-harness-read-only:2",
+              "inputs": {
+                "feedback": {
+                  "source": {
+                    "pointer": "",
+                    "port": "feedback",
+                    "step": "$input"
+                  },
+                  "type": "source"
+                }
+              },
+              "key": "acknowledge",
+              "name": "Acknowledge Platform Delivery",
+              "node_id": "node-4d77509f153539378550ccda82503a1b",
+              "outputs": {
+                "receipt": {
+                  "content_checks": false,
+                  "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+                  "required": true
+                }
+              },
+              "required_skill_refs": [],
+              "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+              "spec_refs": [],
+              "stage": "improvement",
+              "tags": [],
+              "task_instructions": "根据反馈里的立项、工程交付及实际回执核对实施结果。以 outputs.receipt 返回确切 request_id 和事实摘要。发布制品、候选验证及采用必须以其各自回执为准。"
+            }
+          ]
+        },
+        "execution_selection": {
+          "harness": {
+            "mode": "follow_target"
+          },
+          "sandbox": {
+            "mode": "follow_target"
+          },
+          "sandbox_ref": "builtin-sandbox-docker:2"
+        },
+        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "integration_locks": {
+          "builtin-devdesk-agent-administrator:2": {
+            "platform_tools": [
+              {
+                "content_hash": "992a5b95b4f767b4e8d1905ffe2a6e0ce5f27e0db9e611119311ff8dd4bdeb39",
+                "created_at": 0,
+                "data": {
+                  "capabilities": [],
+                  "implementation": "platform",
+                  "input_schema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "limit": {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "offset": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "search": {
+                        "maxLength": 1024,
+                        "type": "string"
+                      },
+                      "snapshot_digest": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "output_schema": {
+                    "type": "object"
+                  },
+                  "qualified_name": "configuration.catalog"
+                },
+                "definition_id": "builtin-tool-configuration-catalog",
+                "id": "builtin-tool-configuration-catalog:2",
+                "immutable": true,
+                "name": "Configuration Catalog",
+                "revision": 1,
+                "scope": "global",
+                "supersedes": null,
+                "type": "tool",
+                "version": 2
+              },
+              {
+                "content_hash": "3c73f4d0ca1c64fbab60bbf5876b7188cbef8606e921c32b408ba61cc5cd3be9",
+                "created_at": 0,
+                "data": {
+                  "capabilities": [],
+                  "implementation": "platform",
+                  "input_schema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "max_bytes": {
+                        "maximum": 65536,
+                        "minimum": 1024,
+                        "type": "integer"
+                      },
+                      "offset": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "pointer": {
+                        "type": "string"
+                      },
+                      "value_digest": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "output_schema": {
+                    "type": "object"
+                  },
+                  "qualified_name": "configuration.read"
+                },
+                "definition_id": "builtin-tool-configuration-read",
+                "id": "builtin-tool-configuration-read:2",
+                "immutable": true,
+                "name": "Read Configuration Revision",
+                "revision": 1,
+                "scope": "global",
+                "supersedes": null,
+                "type": "tool",
+                "version": 2
+              },
+              {
+                "content_hash": "a0b09aabc2923151598c801de3239a88384a16cad200f50975e0069175f9a836",
+                "created_at": 0,
+                "data": {
+                  "capabilities": [],
+                  "implementation": "platform",
+                  "input_schema": {
+                    "additionalProperties": false,
+                    "description": "Read bounded workflow control facts. Prefer view=summary: exact versions, readiness/actions, dependencies, output refs and Human gates without repeating full task/contracts or Delivery schemas. Use view=full when the full contract is actually needed. With decision_ref, read immutable Human arguments in chunks.",
+                    "properties": {
+                      "control_version": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "decision_ref": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "instance_id": {
+                        "type": "string"
+                      },
+                      "limit": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "max_bytes": {
+                        "maximum": 65536,
+                        "minimum": 1024,
+                        "type": "integer"
+                      },
+                      "offset": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "plan_revision_id": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      },
+                      "value_digest": {
+                        "type": "string"
+                      },
+                      "view": {
+                        "description": "Use summary for healthy control/readiness; full retains complete frozen contracts for deliberate plan changes. Summary intentionally reports document_complete=false; read exact contracts with execution.inspect part=contract when needed.",
+                        "enum": [
+                          "summary",
+                          "full"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "output_schema": {
+                    "type": "object"
+                  },
+                  "qualified_name": "workflow.inspect"
+                },
+                "definition_id": "builtin-tool-workflow-inspect",
+                "id": "builtin-tool-workflow-inspect:3",
+                "immutable": true,
+                "name": "Inspect Workflow",
+                "revision": 1,
+                "scope": "global",
+                "supersedes": null,
+                "type": "tool",
+                "version": 3
+              },
+              {
+                "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+                "created_at": 0,
+                "data": {
+                  "capabilities": [],
+                  "implementation": "platform",
+                  "input_schema": {
+                    "additionalProperties": false,
+                    "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+                    "properties": {
+                      "control_version": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "decision_ref": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "ids": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 100,
+                        "type": "array"
+                      },
+                      "instance_id": {
+                        "type": "string"
+                      },
+                      "max_bytes": {
+                        "maximum": 65536,
+                        "minimum": 1024,
+                        "type": "integer"
+                      },
+                      "offset": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "plan_revision_id": {
+                        "type": "string"
+                      },
+                      "pointer": {
+                        "type": "string"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "ids"
+                    ],
+                    "type": "object"
+                  },
+                  "output_schema": {
+                    "type": "object"
+                  },
+                  "qualified_name": "workflow.outputs.read"
+                },
+                "definition_id": "builtin-tool-workflow-outputs-read",
+                "id": "builtin-tool-workflow-outputs-read:3",
+                "immutable": true,
+                "name": "Read Workflow Outputs",
+                "revision": 1,
+                "scope": "global",
+                "supersedes": null,
+                "type": "tool",
+                "version": 3
+              },
+              {
+                "content_hash": "be23cc9b6fc786c065b64fe7db676cb98f8f7e9286ae34909ff1da2be7efb863",
+                "created_at": 0,
+                "data": {
+                  "capabilities": [],
+                  "implementation": "platform",
+                  "input_schema": {
+                    "additionalProperties": false,
+                    "properties": {},
+                    "required": [],
+                    "type": "object"
+                  },
+                  "output_schema": {
+                    "type": "object"
+                  },
+                  "qualified_name": "project.overview"
+                },
+                "definition_id": "builtin-tool-project-overview",
+                "id": "builtin-tool-project-overview:2",
+                "immutable": true,
+                "name": "Project Overview",
+                "revision": 1,
+                "scope": "global",
+                "supersedes": null,
+                "type": "tool",
+                "version": 2
+              },
+              {
+                "content_hash": "9900e97245fae4f28cc4451d44d699ce89f50a812bbb9eb22be6193a24d694ef",
+                "created_at": 0,
+                "data": {
+                  "capabilities": [],
+                  "implementation": "platform",
+                  "input_schema": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "max_bytes": {
+                        "maximum": 65536,
+                        "minimum": 1024,
+                        "type": "integer"
+                      },
+                      "offset": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "pointer": {
+                        "type": "string"
+                      },
+                      "value_digest": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "id"
+                    ],
+                    "type": "object"
+                  },
+                  "output_schema": {
+                    "type": "object"
+                  },
+                  "qualified_name": "project.record.read"
+                },
+                "definition_id": "builtin-tool-project-record-read",
+                "id": "builtin-tool-project-record-read:2",
+                "immutable": true,
+                "name": "Read Project Record",
+                "revision": 1,
+                "scope": "global",
+                "supersedes": null,
+                "type": "tool",
+                "version": 2
+              }
+            ],
+            "skills": {},
+            "tools": []
+          }
+        },
+        "permission_locks": {
+          "software-development.workflow-platform-improvement-feedback:1:acknowledge": {
+            "harness": {
+              "binding": {
+                "enforcement_contract": "direct-profile:b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+                "permission_revision_id": "builtin-permission-harness-read-only:2",
+                "target": {
+                  "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+                  "kind": "harness",
+                  "revision_id": "builtin-harness-codex-managed:2"
+                }
+              },
+              "binding_hash": "5a2c50abb977643717e6ee858efc761e1abe39588f4d76b88224e619b0848d8a",
+              "binding_revision_id": "builtin-permission-harness-read-only:2",
+              "profile": {
+                "data": {
+                  "policy": {
+                    "approval": "never",
+                    "filesystem": {
+                      "mode": "read_only"
+                    },
+                    "network": {
+                      "mode": "enabled"
+                    },
+                    "tools": {
+                      "mode": "all_available"
+                    }
+                  },
+                  "schema_version": 2,
+                  "target_kind": "harness"
+                },
+                "identity": "builtin-permission-harness-read-only",
+                "name": "Harness Read-Only",
+                "revision": 2,
+                "scope": "global",
+                "type": "permission_profile"
+              },
+              "profile_hash": "b290c8943cf447c4c9988184a950f42f3857e730e7e4a6625c5e52c414a61fc9"
+            },
+            "sandbox": {
+              "binding": {
+                "enforcement_contract": "direct-profile:04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+                "permission_revision_id": "builtin-permission-sandbox-read-only:1",
+                "target": {
+                  "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+                  "kind": "sandbox",
+                  "revision_id": "builtin-sandbox-docker:2"
+                }
+              },
+              "binding_hash": "cf590733de48fe2828f92c4f7013d155b8e0624dd3df2de74cb9010fbba9e0a8",
+              "binding_revision_id": "builtin-permission-sandbox-read-only:1",
+              "profile": {
+                "data": {
+                  "policy": {
+                    "filesystem": {
+                      "mode": "read_only"
+                    },
+                    "network": {
+                      "mode": "enabled"
+                    }
+                  },
+                  "schema_version": 2,
+                  "target_kind": "sandbox"
+                },
+                "identity": "builtin-permission-sandbox-read-only",
+                "name": "Sandbox Read-Only",
+                "revision": 1,
+                "scope": "global",
+                "type": "permission_profile"
+              },
+              "profile_hash": "97d30b396adad92b987a1ae6ae7ae66d95967702df94f89521784c5f8a8195c4"
+            }
+          }
+        },
+        "roles": {
+          "builtin-devdesk-role-administrator:1": {
+            "name": "DevDesk Manager",
+            "role": {
+              "content_hash": "41d7e10eb1a0af152d53da20e1ac6f1bf9c55b2fd29295b282de66b5e3e8f3ac",
+              "created_at": 0,
+              "data": {
+                "instructions": "维护 DevDesk 自身的工作台和配置。先核对当前数据集及实际记录，说明发现和依据。运行基础测试时，检查当前流程执行的实测回执并向用户汇报。只有得到用户授权后才调整配置或执行维护操作。"
+              },
+              "definition_id": "builtin-devdesk-role-administrator",
+              "id": "builtin-devdesk-role-administrator:1",
+              "immutable": true,
+              "name": "DevDesk Manager",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "role",
+              "version": 1
+            },
+            "role_id": "builtin-devdesk-role-administrator:1",
+            "role_ref": "builtin-devdesk-role-administrator:1"
+          }
+        },
+        "specification_view": [
+          {
+            "completion": {
+              "op": "always"
+            },
+            "delivery_spec_refs": {
+              "receipt": [
+                "software-development.spec-workflow-improvement:1"
+              ]
+            },
+            "outputs": {
+              "receipt": {
+                "content_checks": false,
+                "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+                "required": true
+              }
+            },
+            "path": "/acknowledge",
+            "role_ref": "builtin-devdesk-role-administrator",
+            "spec_refs": [],
+            "step": "acknowledge",
+            "tags": []
+          }
+        ],
+        "standard_ref": null,
+        "tool_bindings": {},
+        "work_configuration_ref": "work-configuration.cba93c3e-9d99-47ec-b38c-675b1059ed90.execution.75eb5b0f-3110-4bfd-475c-8c5a414e13f9:1",
+        "workflow_revision_id": "software-development.workflow-platform-improvement-feedback:1"
+      },
+      "project_id": "cba93c3e-9d99-47ec-b38c-675b1059ed90",
+      "role_agent_bindings": {
+        "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2"
+      },
+      "root_instance_id": "75eb5b0f-3110-4bfd-475c-8c5a414e13f9",
+      "schema_version": 6,
+      "status": "completed",
+      "steps": [
+        {
+          "agent_revision_id": "builtin-devdesk-agent-administrator:2",
+          "budget_wait_started": null,
+          "budget_waited_ms": 0,
+          "contract_digest": "5c1b9fbfea29610467f27d501509e23154ac35741c3495c67faf0475f71ae95e",
+          "finished": 1797035853063,
+          "id": "23f14959-2c84-cca1-0ce0-0ed7047f095b",
+          "input_digest": "a4208ac3b52f58d964292617741af7bf2e55deb61ed8d09bfc21df6d3154f684",
+          "inputs": {
+            "feedback": {
+              "adoption": null,
+              "delivery_receipt": {
+                "delivery": {
+                  "agent_revision_id": null,
+                  "digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250",
+                  "execution_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+                  "output_id": "cad10963-6372-3ad2-ecc6-99020501e473",
+                  "session_id": null,
+                  "turn_id": null
+                },
+                "registration": {
+                  "agent_revision_id": null,
+                  "digest": "0e010d60aae755943fa100eec47f21f0443ebd23347b21752b25f79b4e8d5afc",
+                  "execution_id": "37abf7f5-4af7-1a40-74d4-b31dc453ea24",
+                  "output_id": "2ca060ef-3ff8-50b8-9f96-fe9081d98f93",
+                  "session_id": null,
+                  "turn_id": null
+                },
+                "result": {
+                  "feature": {
+                    "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+                    "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+                    "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+                  },
+                  "fixture": {
+                    "mode": "local_feedback_fixture",
+                    "published": false
+                  }
+                },
+                "work": {
+                  "id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+                  "kind": "entity",
+                  "project": "cba93c3e-9d99-47ec-b38c-675b1059ed90"
+                },
+                "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+              },
+              "last_feedback": null,
+              "outcome": "delivered",
+              "request_id": "workflow_improvement_request:a61355a0-192f-cedf-9fb6-4213441c2d63",
+              "use_receipt": null,
+              "verification": null
+            }
+          },
+          "node_id": "node-4d77509f153539378550ccda82503a1b",
+          "outputs": {
+            "receipt": "7c8a5869-f914-8701-fecc-1332f9539174"
+          },
+          "path": "/acknowledge",
+          "plan_revision_id": "8d47f729-fcaa-45ca-98f7-01bb219d2763",
+          "reason": "已根据冻结反馈确认立项和本地交付状态。反馈记录为 delivered，交付结果为未发布的本地反馈样例。候选验证、制品发布和采用均未获确认。",
+          "round": 1,
+          "runtime_context": {
+            "binding": {
+              "adapter_version": "codex-app-server/v1+build.7e286fe2e381302d",
+              "artifact": {
+                "image_id": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+                "kind": "docker_image"
+              },
+              "installation_id": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+              "recipe_digest": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+              "runtime_key": {
+                "arch": "aarch64",
+                "os": "linux",
+                "provider": "codex",
+                "version": "0.167.0"
+              },
+              "session_id": "40da0b3f-cfb2-a3ac-6a04-d2fe35a7c08e"
+            },
+            "human_exceptions": [],
+            "inputs": {},
+            "instructions": "binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts.",
+            "repair_history": [],
+            "repair_protocol": 1,
+            "review_human_input": true,
+            "technical_recovery": true,
+            "test_execution_policy": {
+              "instructions": "Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review."
+            },
+            "workspace_policy": {
+              "cache_scope": "dataset-wide dependency downloads and fixed-image tools; active session installations are private",
+              "dependency_cache_directory": "/tmp/devdesk-runtime/shared",
+              "instructions": "Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \"$DEVDESK_RUNTIME_DIR/node\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths.",
+              "runtime_directory": "/tmp/devdesk-runtime",
+              "runtime_environment_variable": "DEVDESK_RUNTIME_DIR",
+              "source_directory": "/work"
+            }
+          },
+          "sequence": 1,
+          "session_id": "40da0b3f-cfb2-a3ac-6a04-d2fe35a7c08e",
+          "started": 1797035811920,
+          "status": "completed",
+          "step": "acknowledge",
+          "tool_call_id": null,
+          "turn_id": "b379f406-99f3-009f-399e-21f72ae1ac8d",
+          "workflow_instance_id": "75eb5b0f-3110-4bfd-475c-8c5a414e13f9",
+          "workflow_revision_id": "software-development.workflow-platform-improvement-feedback:1"
+        }
+      ],
+      "user_request": null,
+      "workflow_ref": "software-development.workflow-platform-improvement-feedback:1"
+    },
+    "definition_id": "cba93c3e-9d99-47ec-b38c-675b1059ed90",
+    "id": "75eb5b0f-3110-4bfd-475c-8c5a414e13f9",
+    "immutable": false,
+    "name": "Platform Improvement Feedback",
+    "revision": 8,
+    "scope": "project:cba93c3e-9d99-47ec-b38c-675b1059ed90",
+    "supersedes": null,
+    "type": "workflow_instance",
+    "version": 1
+  },
+  "representation": "workflow_detail",
+  "runtime": {
+    "active_plan_revision_id": "8d47f729-fcaa-45ca-98f7-01bb219d2763",
+    "cancel_requested": false,
+    "control_version": 2,
+    "human_governance": false,
+    "inputs": {
+      "feedback": {
+        "adoption": null,
+        "delivery_receipt": {
+          "delivery": {
+            "agent_revision_id": null,
+            "digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250",
+            "execution_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+            "output_id": "cad10963-6372-3ad2-ecc6-99020501e473",
+            "session_id": null,
+            "turn_id": null
+          },
+          "registration": {
+            "agent_revision_id": null,
+            "digest": "0e010d60aae755943fa100eec47f21f0443ebd23347b21752b25f79b4e8d5afc",
+            "execution_id": "37abf7f5-4af7-1a40-74d4-b31dc453ea24",
+            "output_id": "2ca060ef-3ff8-50b8-9f96-fe9081d98f93",
+            "session_id": null,
+            "turn_id": null
+          },
+          "result": {
+            "feature": {
+              "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+              "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+              "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+            },
+            "fixture": {
+              "mode": "local_feedback_fixture",
+              "published": false
+            }
+          },
+          "work": {
+            "id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+            "kind": "entity",
+            "project": "cba93c3e-9d99-47ec-b38c-675b1059ed90"
+          },
+          "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+        },
+        "last_feedback": null,
+        "outcome": "delivered",
+        "request_id": "workflow_improvement_request:a61355a0-192f-cedf-9fb6-4213441c2d63",
+        "use_receipt": null,
+        "verification": null
+      }
+    },
+    "owner_id": "cba93c3e-9d99-47ec-b38c-675b1059ed90",
+    "parent_execution_id": null,
+    "paused": false,
+    "plan": {
+      "base_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+      "definitions": {
+        "builtin-devdesk-agent-administrator:2": {
+          "capability_ref": "builtin-devdesk-capability-administrator:2",
+          "content_hash": "2c413301faed1c4af9fa8ef1fd0a6c466a55a6ee21329ac0f82f58fe7587ed5e",
+          "created_at": 0,
+          "data": {},
+          "definition_id": "builtin-devdesk-agent-administrator",
+          "id": "builtin-devdesk-agent-administrator:2",
+          "immutable": true,
+          "name": "DevDesk Manager · Platform Improvement",
+          "revision": 1,
+          "role_ref": "builtin-devdesk-role-administrator:1",
+          "scope": "global",
+          "supersedes": "builtin-devdesk-agent-administrator:1",
+          "type": "agent",
+          "version": 2
+        },
+        "builtin-devdesk-capability-administrator:2": {
+          "content_hash": "74a57d4ac263738a8bdb2a4a5703688d7ac8b1e588e9ac7453bbe46c594c95e5",
+          "created_at": 0,
+          "data": {
+            "improvement": {
+              "schema_version": 1,
+              "targets": [
+                "platform"
+              ]
+            }
+          },
+          "definition_id": "builtin-devdesk-capability-administrator",
+          "harness_ref": "builtin-harness-codex-managed:2",
+          "id": "builtin-devdesk-capability-administrator:2",
+          "immutable": true,
+          "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+          "name": "DevDesk Manager · Platform Improvement",
+          "revision": 1,
+          "role_refs": [
+            "builtin-devdesk-role-administrator:1"
+          ],
+          "scope": "global",
+          "skills": [
+            "builtin-devdesk-skill-workflow-smoke:1",
+            "builtin-skill-agent-improvement:1",
+            "builtin-devdesk-skill-platform-improvement:1"
+          ],
+          "spec_refs": [
+            "builtin-devdesk-spec-workflow-smoke:1"
+          ],
+          "supersedes": "builtin-devdesk-capability-administrator:1",
+          "tools": [
+            "builtin-tool-codex-native:2",
+            "builtin-tool-configuration-catalog:2",
+            "builtin-tool-configuration-read:2",
+            "builtin-tool-workflow-inspect:3",
+            "builtin-tool-workflow-outputs-read:3",
+            "builtin-tool-project-overview:2",
+            "builtin-tool-project-record-read:2"
+          ],
+          "type": "capability",
+          "version": 2
+        },
+        "builtin-devdesk-role-administrator:1": {
+          "content_hash": "41d7e10eb1a0af152d53da20e1ac6f1bf9c55b2fd29295b282de66b5e3e8f3ac",
+          "created_at": 0,
+          "data": {
+            "instructions": "维护 DevDesk 自身的工作台和配置。先核对当前数据集及实际记录，说明发现和依据。运行基础测试时，检查当前流程执行的实测回执并向用户汇报。只有得到用户授权后才调整配置或执行维护操作。"
+          },
+          "definition_id": "builtin-devdesk-role-administrator",
+          "id": "builtin-devdesk-role-administrator:1",
+          "immutable": true,
+          "name": "DevDesk Manager",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "role",
+          "version": 1
+        },
+        "builtin-devdesk-skill-platform-improvement:1": {
+          "content_hash": "f8f39aee4fd13ce2fa773465c21be0cc4b6da1bd3e5312013cd52a2cde0f58e3",
+          "created_at": 0,
+          "data": {
+            "body": "# 诊断平台能力缺口\n\n查阅冻结的真实失败或经验反馈，先判断是配置、权限、领域规则、宿主适配还是通用平台契约所致。说明可复现行为、预期和最小受影响面。将获得授权的交付范围写成可验收需求，覆盖原场景、独立保留任务、公开兼容和关键性能。只把问题和证据移交给工程交付；交付、发布、采用和回退各保留自己的实际凭证。"
+          },
+          "definition_id": "builtin-devdesk-skill-platform-improvement",
+          "id": "builtin-devdesk-skill-platform-improvement:1",
+          "immutable": true,
+          "name": "Platform Improvement",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "skill",
+          "version": 1
+        },
+        "builtin-devdesk-skill-workflow-smoke:1": {
+          "content_hash": "a13446ffb95143aacb72d74aaaeb8c095ae8bc275b11279e911deae144013986",
+          "created_at": 0,
+          "data": {
+            "body": "# DevDesk 基础流程验收\n\n打开基础测试流程，核对执行生成的回执。确认回执中的 probe、采集时间和执行 ID 与当前运行对应，再提交人工确认。报告实际状态，不将未完成的检查当作通过。"
+          },
+          "definition_id": "builtin-devdesk-skill-workflow-smoke",
+          "id": "builtin-devdesk-skill-workflow-smoke:1",
+          "immutable": true,
+          "name": "DevDesk 基础流程验收",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "skill",
+          "version": 1
+        },
+        "builtin-devdesk-spec-workflow-smoke:1": {
+          "content_hash": "536e10caee276528d9e4087bf4ddeb681a990f98c7e880df96ac61b274b53656",
+          "created_at": 0,
+          "data": {
+            "body": "# DevDesk 基础测试回执规范\n\n确认回执包含固定测试标识、采集时间和本次执行 ID。",
+            "checks": [
+              {
+                "evidence_required": true,
+                "instructions": "核对 inputs.probe 为 devdesk-smoke，captured_at 为记录生成时间，operation_id 为实际执行 ID。",
+                "key": "capture-receipt",
+                "name": "核对基础测试回执"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "builtin-devdesk-spec-workflow-smoke",
+          "id": "builtin-devdesk-spec-workflow-smoke:1",
+          "immutable": true,
+          "name": "DevDesk 基础测试回执规范",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        },
+        "builtin-harness-codex-managed:2": {
+          "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+          "created_at": 0,
+          "data": {
+            "capabilities": [
+              "structured-output",
+              "tool-calling",
+              "cancel",
+              "poll"
+            ],
+            "installation": {
+              "entrypoint": [
+                "codex",
+                "app-server"
+              ],
+              "environment": {
+                "CODEX_HOME": "/state/codex"
+              },
+              "files": [],
+              "license": "Apache-2.0",
+              "native_releases": {
+                "linux/aarch64": {
+                  "member": "codex-aarch64-unknown-linux-musl",
+                  "sha256": "843489acb4d4b1079745c36b03c5963b887b83155af208fd53584e33ee8eb281",
+                  "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-unknown-linux-musl.tar.gz"
+                },
+                "linux/x86_64": {
+                  "member": "codex-x86_64-unknown-linux-musl",
+                  "sha256": "9d64836106d5b374e90ee4454c7ebcde7ca7106558bd7e41a34b9f26ebda251a",
+                  "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-unknown-linux-musl.tar.gz"
+                },
+                "macos/aarch64": {
+                  "member": "codex-aarch64-apple-darwin",
+                  "sha256": "4b22a2a971be2791c3e31f912f3e77a88ebd64a65812a7289ccba65dd6425fe9",
+                  "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-aarch64-apple-darwin.tar.gz"
+                },
+                "macos/x86_64": {
+                  "member": "codex-x86_64-apple-darwin",
+                  "sha256": "d8eb4a865a0b17319cde10347523e5bab0978d01725b39f4a639f40905e01221",
+                  "url": "https://github.com/openai/codex/releases/download/rust-v0.167.0/codex-x86_64-apple-darwin.tar.gz"
+                }
+              },
+              "package": "@openai/codex"
+            },
+            "provider": "codex",
+            "runtime_version": "0.167.0"
+          },
+          "definition_id": "builtin-harness-codex-managed",
+          "id": "builtin-harness-codex-managed:2",
+          "immutable": true,
+          "model_providers": [
+            "builtin-model-provider-openai:1"
+          ],
+          "name": "Codex Harness",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "harness",
+          "version": 2
+        },
+        "builtin-model-gpt-6-2-sol-high:1": {
+          "content_hash": "d7abdbf1181e6b6de11a5b2f23d47b0f6a7c18662154573bfe49a5dd29db0ee2",
+          "created_at": 0,
+          "data": {
+            "capabilities": [
+              "structured-output",
+              "tool-calling"
+            ],
+            "model": "gpt-6.2-sol",
+            "parameters": {
+              "reasoning_effort": "high"
+            },
+            "provider": "openai"
+          },
+          "definition_id": "builtin-model-gpt-6-2-sol-high",
+          "id": "builtin-model-gpt-6-2-sol-high:1",
+          "immutable": true,
+          "name": "GPT-6.2 Sol High",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "model",
+          "version": 1
+        },
+        "builtin-permission-harness-read-only:2": {
+          "content_hash": "b290c8943cf447c4c9988184a950f42f3857e730e7e4a6625c5e52c414a61fc9",
+          "created_at": 0,
+          "data": {
+            "policy": {
+              "approval": "never",
+              "filesystem": {
+                "mode": "read_only"
+              },
+              "network": {
+                "mode": "enabled"
+              },
+              "tools": {
+                "mode": "all_available"
+              }
+            },
+            "schema_version": 2,
+            "target_kind": "harness"
+          },
+          "definition_id": "builtin-permission-harness-read-only",
+          "id": "builtin-permission-harness-read-only:2",
+          "immutable": true,
+          "name": "Harness Read-Only",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "permission_profile",
+          "version": 2
+        },
+        "builtin-permission-sandbox-read-only:1": {
+          "content_hash": "97d30b396adad92b987a1ae6ae7ae66d95967702df94f89521784c5f8a8195c4",
+          "created_at": 0,
+          "data": {
+            "policy": {
+              "filesystem": {
+                "mode": "read_only"
+              },
+              "network": {
+                "mode": "enabled"
+              }
+            },
+            "schema_version": 2,
+            "target_kind": "sandbox"
+          },
+          "definition_id": "builtin-permission-sandbox-read-only",
+          "id": "builtin-permission-sandbox-read-only:1",
+          "immutable": true,
+          "name": "Sandbox Read-Only",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "permission_profile",
+          "version": 1
+        },
+        "builtin-sandbox-docker:2": {
+          "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+          "created_at": 0,
+          "data": {
+            "build": {
+              "base_image": "node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f",
+              "files": [],
+              "packages": [
+                "ca-certificates",
+                "bubblewrap",
+                "python3"
+              ]
+            },
+            "enforcement": "docker-worker/v1",
+            "platforms": [
+              "linux/aarch64",
+              "linux/x86_64"
+            ],
+            "provider": "docker",
+            "runtime_version": "1"
+          },
+          "definition_id": "builtin-sandbox-docker",
+          "id": "builtin-sandbox-docker:2",
+          "immutable": true,
+          "name": "Docker Sandbox",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "sandbox",
+          "version": 2
+        },
+        "builtin-skill-agent-improvement:1": {
+          "content_hash": "d6be3f45a6a3d08106f6d21e0c759abfa6912feb548b05570cbcfea8c37f04f8",
+          "created_at": 0,
+          "data": {
+            "body": "# 基于证据的改进\n\n核对冻结的基线、原失败或人机反馈，提出项目允许范围内的结构化候选。保留已通过的行为，说明候选如何处理可复现问题。候选必须交给独立验收。\n\n收到拒绝或采用结果后按确切回执核对目标版本、实际执行及结果，依据反馈提出下一轮。人工决定、采用权限和验收条件以项目委托及 Host 记录为准。"
+          },
+          "definition_id": "builtin-skill-agent-improvement",
+          "id": "builtin-skill-agent-improvement:1",
+          "immutable": true,
+          "name": "Evidence-Based Agent Improvement",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "skill",
+          "version": 1
+        },
+        "builtin-tool-codex-native:2": {
+          "content_hash": "092f4a1eb82272c7c4266970ad2970f1ffa4a6a2585ad8074f7d01f49fade3d9",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "harness.native",
+            "input_schema": {
+              "description": "Native Codex tool contracts, constrained by the frozen role/work scope and Permission",
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "harness.native"
+          },
+          "definition_id": "builtin-tool-codex-native",
+          "id": "builtin-tool-codex-native:2",
+          "immutable": true,
+          "name": "Codex Native Tools",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 2
+        },
+        "builtin-tool-configuration-catalog:2": {
+          "content_hash": "992a5b95b4f767b4e8d1905ffe2a6e0ce5f27e0db9e611119311ff8dd4bdeb39",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "platform",
+            "input_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "limit": {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "offset": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "search": {
+                  "maxLength": 1024,
+                  "type": "string"
+                },
+                "snapshot_digest": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "configuration.catalog"
+          },
+          "definition_id": "builtin-tool-configuration-catalog",
+          "id": "builtin-tool-configuration-catalog:2",
+          "immutable": true,
+          "name": "Configuration Catalog",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 2
+        },
+        "builtin-tool-configuration-read:2": {
+          "content_hash": "3c73f4d0ca1c64fbab60bbf5876b7188cbef8606e921c32b408ba61cc5cd3be9",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "platform",
+            "input_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "max_bytes": {
+                  "maximum": 65536,
+                  "minimum": 1024,
+                  "type": "integer"
+                },
+                "offset": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pointer": {
+                  "type": "string"
+                },
+                "value_digest": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "configuration.read"
+          },
+          "definition_id": "builtin-tool-configuration-read",
+          "id": "builtin-tool-configuration-read:2",
+          "immutable": true,
+          "name": "Read Configuration Revision",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 2
+        },
+        "builtin-tool-project-overview:2": {
+          "content_hash": "be23cc9b6fc786c065b64fe7db676cb98f8f7e9286ae34909ff1da2be7efb863",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "platform",
+            "input_schema": {
+              "additionalProperties": false,
+              "properties": {},
+              "required": [],
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "project.overview"
+          },
+          "definition_id": "builtin-tool-project-overview",
+          "id": "builtin-tool-project-overview:2",
+          "immutable": true,
+          "name": "Project Overview",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 2
+        },
+        "builtin-tool-project-record-read:2": {
+          "content_hash": "9900e97245fae4f28cc4451d44d699ce89f50a812bbb9eb22be6193a24d694ef",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "platform",
+            "input_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "max_bytes": {
+                  "maximum": 65536,
+                  "minimum": 1024,
+                  "type": "integer"
+                },
+                "offset": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "pointer": {
+                  "type": "string"
+                },
+                "value_digest": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id"
+              ],
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "project.record.read"
+          },
+          "definition_id": "builtin-tool-project-record-read",
+          "id": "builtin-tool-project-record-read:2",
+          "immutable": true,
+          "name": "Read Project Record",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 2
+        },
+        "builtin-tool-workflow-inspect:3": {
+          "content_hash": "a0b09aabc2923151598c801de3239a88384a16cad200f50975e0069175f9a836",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "platform",
+            "input_schema": {
+              "additionalProperties": false,
+              "description": "Read bounded workflow control facts. Prefer view=summary: exact versions, readiness/actions, dependencies, output refs and Human gates without repeating full task/contracts or Delivery schemas. Use view=full when the full contract is actually needed. With decision_ref, read immutable Human arguments in chunks.",
+              "properties": {
+                "control_version": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "decision_ref": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "instance_id": {
+                  "type": "string"
+                },
+                "limit": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "max_bytes": {
+                  "maximum": 65536,
+                  "minimum": 1024,
+                  "type": "integer"
+                },
+                "offset": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "plan_revision_id": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "value_digest": {
+                  "type": "string"
+                },
+                "view": {
+                  "description": "Use summary for healthy control/readiness; full retains complete frozen contracts for deliberate plan changes. Summary intentionally reports document_complete=false; read exact contracts with execution.inspect part=contract when needed.",
+                  "enum": [
+                    "summary",
+                    "full"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "workflow.inspect"
+          },
+          "definition_id": "builtin-tool-workflow-inspect",
+          "id": "builtin-tool-workflow-inspect:3",
+          "immutable": true,
+          "name": "Inspect Workflow",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 3
+        },
+        "builtin-tool-workflow-outputs-read:3": {
+          "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+          "created_at": 0,
+          "data": {
+            "capabilities": [],
+            "implementation": "platform",
+            "input_schema": {
+              "additionalProperties": false,
+              "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+              "properties": {
+                "control_version": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "decision_ref": {
+                  "type": "string"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "ids": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100,
+                  "type": "array"
+                },
+                "instance_id": {
+                  "type": "string"
+                },
+                "max_bytes": {
+                  "maximum": 65536,
+                  "minimum": 1024,
+                  "type": "integer"
+                },
+                "offset": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "plan_revision_id": {
+                  "type": "string"
+                },
+                "pointer": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ids"
+              ],
+              "type": "object"
+            },
+            "output_schema": {
+              "type": "object"
+            },
+            "qualified_name": "workflow.outputs.read"
+          },
+          "definition_id": "builtin-tool-workflow-outputs-read",
+          "id": "builtin-tool-workflow-outputs-read:3",
+          "immutable": true,
+          "name": "Read Workflow Outputs",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 3
+        },
+        "software-development.delivery-platform-improvement-feedback:1": {
+          "content_hash": "fd0b4539b3d8b050a841936234fc6e97b12a863e38513ea3ae72dd5d68ce36ba",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "properties": {
+                "delivery_receipt": {
+                  "type": "object"
+                },
+                "outcome": {
+                  "const": "delivered"
+                },
+                "request_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "request_id",
+                "outcome",
+                "delivery_receipt"
+              ],
+              "type": "object"
+            },
+            "format": "json"
+          },
+          "definition_id": "software-development.delivery-platform-improvement-feedback",
+          "id": "software-development.delivery-platform-improvement-feedback:1",
+          "immutable": true,
+          "name": "Platform Delivery Feedback",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "software-development.spec-platform-improvement:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "software-development.delivery-workflow-feedback-ack:1": {
+          "content_hash": "076141f0380e4b6345bb0c9de7687d2dde7bf7552e2716640fe714f1d7a99bad",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "request_id": {
+                  "type": "string"
+                },
+                "summary": {
+                  "maxLength": 4000,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "request_id",
+                "summary"
+              ],
+              "type": "object"
+            },
+            "format": "json",
+            "producer": {
+              "kind": "agent"
+            }
+          },
+          "definition_id": "software-development.delivery-workflow-feedback-ack",
+          "id": "software-development.delivery-workflow-feedback-ack:1",
+          "immutable": true,
+          "name": "Workflow Improvement Feedback Receipt",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "software-development.spec-workflow-improvement:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "software-development.spec-platform-improvement:1": {
+          "content_hash": "5b73af82ab377c1f7338180d8c4e68359ed21927ac74e5163bf05788792a01d4",
+          "created_at": 0,
+          "data": {
+            "body": "结合确切运行失败或经验反馈，说明最小平台能力缺口、责任层、复现方式和预期结果。交付及制品采用以各自独立回执为准。",
+            "checks": [
+              {
+                "evidence_required": false,
+                "instructions": "核对来源和当前权限，保留原场景、独立保留任务、兼容与性能要求。",
+                "key": "scope",
+                "name": "故障、授权与回执"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "software-development.spec-platform-improvement",
+          "id": "software-development.spec-platform-improvement:1",
+          "immutable": true,
+          "name": "Platform Improvement Evidence",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        },
+        "software-development.spec-workflow-improvement:1": {
+          "content_hash": "76a1e4165844be05ac68f740efd6da37769f0d9aacd2f56c5dbc59476055f9ad",
+          "created_at": 0,
+          "data": {
+            "body": "按本轮指定的来源回执和基线修订诊断流程问题。候选只改变改进策略允许的字段。异议、采用和回退分别由独立验收及项目授权处理。",
+            "checks": [
+              {
+                "instructions": "定位来源回执和确切基线，说明改动如何处理已观察到的问题。",
+                "key": "failure-evidence",
+                "name": "事实与归因"
+              },
+              {
+                "instructions": "逐项说明候选改动，保留原有权限、确认及保留案例的评价标准。",
+                "key": "candidate-scope",
+                "name": "授权范围"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "software-development.spec-workflow-improvement",
+          "id": "software-development.spec-workflow-improvement:1",
+          "immutable": true,
+          "name": "Workflow Improvement Candidate Specification",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        },
+        "software-development.workflow-platform-improvement-feedback:1": {
+          "content_hash": "f523fc4a0a5ac24e6b961564dca0badbe3526fe59c2a63faeb13ba875508d628",
+          "created_at": 0,
+          "data": {
+            "inputs": {
+              "feedback": {
+                "delivery_ref": "software-development.delivery-platform-improvement-feedback:1"
+              }
+            },
+            "schema_version": 6,
+            "stages": [
+              {
+                "key": "improvement",
+                "name": "Platform Improvement"
+              }
+            ],
+            "steps": [
+              {
+                "budget": {
+                  "max_turns": 5,
+                  "retry_limit": 1,
+                  "timeout_seconds": 240
+                },
+                "executor": {
+                  "role_ref": "builtin-devdesk-role-administrator:1",
+                  "type": "agent"
+                },
+                "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                "inputs": {
+                  "feedback": {
+                    "source": {
+                      "pointer": "",
+                      "port": "feedback",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "acknowledge",
+                "name": "Acknowledge Platform Delivery",
+                "outputs": {
+                  "receipt": {
+                    "delivery_ref": "software-development.delivery-workflow-feedback-ack:1"
+                  }
+                },
+                "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                "stage": "improvement",
+                "task_instructions": "根据反馈里的立项、工程交付及实际回执核对实施结果。以 outputs.receipt 返回确切 request_id 和事实摘要。发布制品、候选验证及采用必须以其各自回执为准。"
+              }
+            ]
+          },
+          "definition_id": "software-development.workflow-platform-improvement-feedback",
+          "id": "software-development.workflow-platform-improvement-feedback:1",
+          "immutable": true,
+          "name": "Platform Improvement Feedback",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "workflow",
+          "version": 1
+        }
+      },
+      "document": {
+        "action_requirements": {},
+        "completion": {
+          "op": "always"
+        },
+        "inputs": {
+          "feedback": {
+            "content_checks": false,
+            "delivery_ref": "software-development.delivery-platform-improvement-feedback:1",
+            "required": true
+          }
+        },
+        "outputs": {},
+        "scheduling": {
+          "agent": {
+            "max_tool_calls_per_turn": 64,
+            "max_turns_per_wakeup": 8,
+            "timeout_seconds": 600
+          },
+          "lease_seconds": 60,
+          "max_actions_per_tick": 16,
+          "max_concurrency": 4,
+          "max_retries": 0,
+          "retry_error_codes": []
+        },
+        "schema_version": 6,
+        "stages": [
+          {
+            "default_role_ref": null,
+            "description": "",
+            "key": "improvement",
+            "name": "Platform Improvement",
+            "node_id": "node-0b4c1e8be5298dbcd8132d800b99bd8e"
+          }
+        ],
+        "steps": [
+          {
+            "access": {
+              "read_only_paths": [
+                "."
+              ],
+              "tool_refs": [
+                "builtin-tool-configuration-catalog:2",
+                "builtin-tool-configuration-read:2",
+                "builtin-tool-workflow-inspect:3",
+                "builtin-tool-workflow-outputs-read:3",
+                "builtin-tool-project-overview:2",
+                "builtin-tool-project-record-read:2"
+              ],
+              "working_directory": null,
+              "workspace_input": null
+            },
+            "allow_completion_override": false,
+            "budget": {
+              "max_turns": 5,
+              "retry_limit": 1,
+              "timeout_seconds": 240
+            },
+            "completion": {
+              "op": "always"
+            },
+            "condition": {
+              "op": "always"
+            },
+            "confirmation": "automatic",
+            "dependencies": [],
+            "executor": {
+              "role_ref": "builtin-devdesk-role-administrator:1",
+              "type": "agent"
+            },
+            "harness_permission_ref": "builtin-permission-harness-read-only:2",
+            "inputs": {
+              "feedback": {
+                "source": {
+                  "pointer": "",
+                  "port": "feedback",
+                  "step": "$input"
+                },
+                "type": "source"
+              }
+            },
+            "key": "acknowledge",
+            "name": "Acknowledge Platform Delivery",
+            "node_id": "node-4d77509f153539378550ccda82503a1b",
+            "outputs": {
+              "receipt": {
+                "content_checks": false,
+                "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+                "required": true
+              }
+            },
+            "required_skill_refs": [],
+            "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+            "spec_refs": [],
+            "stage": "improvement",
+            "tags": [],
+            "task_instructions": "根据反馈里的立项、工程交付及实际回执核对实施结果。以 outputs.receipt 返回确切 request_id 和事实摘要。发布制品、候选验证及采用必须以其各自回执为准。"
+          }
+        ]
+      },
+      "execution_selection": {
+        "harness": {
+          "mode": "follow_target"
+        },
+        "sandbox": {
+          "mode": "follow_target"
+        },
+        "sandbox_ref": "builtin-sandbox-docker:2"
+      },
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "integration_locks": {
+        "builtin-devdesk-agent-administrator:2": {
+          "platform_tools": [
+            {
+              "content_hash": "992a5b95b4f767b4e8d1905ffe2a6e0ce5f27e0db9e611119311ff8dd4bdeb39",
+              "created_at": 0,
+              "data": {
+                "capabilities": [],
+                "implementation": "platform",
+                "input_schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "limit": {
+                      "maximum": 100,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "search": {
+                      "maxLength": 1024,
+                      "type": "string"
+                    },
+                    "snapshot_digest": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "qualified_name": "configuration.catalog"
+              },
+              "definition_id": "builtin-tool-configuration-catalog",
+              "id": "builtin-tool-configuration-catalog:2",
+              "immutable": true,
+              "name": "Configuration Catalog",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "tool",
+              "version": 2
+            },
+            {
+              "content_hash": "3c73f4d0ca1c64fbab60bbf5876b7188cbef8606e921c32b408ba61cc5cd3be9",
+              "created_at": 0,
+              "data": {
+                "capabilities": [],
+                "implementation": "platform",
+                "input_schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "max_bytes": {
+                      "maximum": 65536,
+                      "minimum": 1024,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "pointer": {
+                      "type": "string"
+                    },
+                    "value_digest": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "qualified_name": "configuration.read"
+              },
+              "definition_id": "builtin-tool-configuration-read",
+              "id": "builtin-tool-configuration-read:2",
+              "immutable": true,
+              "name": "Read Configuration Revision",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "tool",
+              "version": 2
+            },
+            {
+              "content_hash": "a0b09aabc2923151598c801de3239a88384a16cad200f50975e0069175f9a836",
+              "created_at": 0,
+              "data": {
+                "capabilities": [],
+                "implementation": "platform",
+                "input_schema": {
+                  "additionalProperties": false,
+                  "description": "Read bounded workflow control facts. Prefer view=summary: exact versions, readiness/actions, dependencies, output refs and Human gates without repeating full task/contracts or Delivery schemas. Use view=full when the full contract is actually needed. With decision_ref, read immutable Human arguments in chunks.",
+                  "properties": {
+                    "control_version": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "decision_ref": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "instance_id": {
+                      "type": "string"
+                    },
+                    "limit": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "max_bytes": {
+                      "maximum": 65536,
+                      "minimum": 1024,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "plan_revision_id": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "value_digest": {
+                      "type": "string"
+                    },
+                    "view": {
+                      "description": "Use summary for healthy control/readiness; full retains complete frozen contracts for deliberate plan changes. Summary intentionally reports document_complete=false; read exact contracts with execution.inspect part=contract when needed.",
+                      "enum": [
+                        "summary",
+                        "full"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "qualified_name": "workflow.inspect"
+              },
+              "definition_id": "builtin-tool-workflow-inspect",
+              "id": "builtin-tool-workflow-inspect:3",
+              "immutable": true,
+              "name": "Inspect Workflow",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "tool",
+              "version": 3
+            },
+            {
+              "content_hash": "a8289e783fb16ffbfc665b6ce90d258e23bc23bada4a400f5fd7c6b631728310",
+              "created_at": 0,
+              "data": {
+                "capabilities": [],
+                "implementation": "platform",
+                "input_schema": {
+                  "additionalProperties": false,
+                  "description": "Read exact output/material IDs in this root. Large immutable values return value_chunk and next_offset.",
+                  "properties": {
+                    "control_version": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "decision_ref": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "ids": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "maxItems": 100,
+                      "type": "array"
+                    },
+                    "instance_id": {
+                      "type": "string"
+                    },
+                    "max_bytes": {
+                      "maximum": 65536,
+                      "minimum": 1024,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "plan_revision_id": {
+                      "type": "string"
+                    },
+                    "pointer": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ids"
+                  ],
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "qualified_name": "workflow.outputs.read"
+              },
+              "definition_id": "builtin-tool-workflow-outputs-read",
+              "id": "builtin-tool-workflow-outputs-read:3",
+              "immutable": true,
+              "name": "Read Workflow Outputs",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "tool",
+              "version": 3
+            },
+            {
+              "content_hash": "be23cc9b6fc786c065b64fe7db676cb98f8f7e9286ae34909ff1da2be7efb863",
+              "created_at": 0,
+              "data": {
+                "capabilities": [],
+                "implementation": "platform",
+                "input_schema": {
+                  "additionalProperties": false,
+                  "properties": {},
+                  "required": [],
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "qualified_name": "project.overview"
+              },
+              "definition_id": "builtin-tool-project-overview",
+              "id": "builtin-tool-project-overview:2",
+              "immutable": true,
+              "name": "Project Overview",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "tool",
+              "version": 2
+            },
+            {
+              "content_hash": "9900e97245fae4f28cc4451d44d699ce89f50a812bbb9eb22be6193a24d694ef",
+              "created_at": 0,
+              "data": {
+                "capabilities": [],
+                "implementation": "platform",
+                "input_schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "max_bytes": {
+                      "maximum": 65536,
+                      "minimum": 1024,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "pointer": {
+                      "type": "string"
+                    },
+                    "value_digest": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                "output_schema": {
+                  "type": "object"
+                },
+                "qualified_name": "project.record.read"
+              },
+              "definition_id": "builtin-tool-project-record-read",
+              "id": "builtin-tool-project-record-read:2",
+              "immutable": true,
+              "name": "Read Project Record",
+              "revision": 1,
+              "scope": "global",
+              "supersedes": null,
+              "type": "tool",
+              "version": 2
+            }
+          ],
+          "skills": {},
+          "tools": []
+        }
+      },
+      "permission_locks": {
+        "software-development.workflow-platform-improvement-feedback:1:acknowledge": {
+          "harness": {
+            "binding": {
+              "enforcement_contract": "direct-profile:b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+              "permission_revision_id": "builtin-permission-harness-read-only:2",
+              "target": {
+                "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+                "kind": "harness",
+                "revision_id": "builtin-harness-codex-managed:2"
+              }
+            },
+            "binding_hash": "5a2c50abb977643717e6ee858efc761e1abe39588f4d76b88224e619b0848d8a",
+            "binding_revision_id": "builtin-permission-harness-read-only:2",
+            "profile": {
+              "data": {
+                "policy": {
+                  "approval": "never",
+                  "filesystem": {
+                    "mode": "read_only"
+                  },
+                  "network": {
+                    "mode": "enabled"
+                  },
+                  "tools": {
+                    "mode": "all_available"
+                  }
+                },
+                "schema_version": 2,
+                "target_kind": "harness"
+              },
+              "identity": "builtin-permission-harness-read-only",
+              "name": "Harness Read-Only",
+              "revision": 2,
+              "scope": "global",
+              "type": "permission_profile"
+            },
+            "profile_hash": "b290c8943cf447c4c9988184a950f42f3857e730e7e4a6625c5e52c414a61fc9"
+          },
+          "sandbox": {
+            "binding": {
+              "enforcement_contract": "direct-profile:04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+              "permission_revision_id": "builtin-permission-sandbox-read-only:1",
+              "target": {
+                "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+                "kind": "sandbox",
+                "revision_id": "builtin-sandbox-docker:2"
+              }
+            },
+            "binding_hash": "cf590733de48fe2828f92c4f7013d155b8e0624dd3df2de74cb9010fbba9e0a8",
+            "binding_revision_id": "builtin-permission-sandbox-read-only:1",
+            "profile": {
+              "data": {
+                "policy": {
+                  "filesystem": {
+                    "mode": "read_only"
+                  },
+                  "network": {
+                    "mode": "enabled"
+                  }
+                },
+                "schema_version": 2,
+                "target_kind": "sandbox"
+              },
+              "identity": "builtin-permission-sandbox-read-only",
+              "name": "Sandbox Read-Only",
+              "revision": 1,
+              "scope": "global",
+              "type": "permission_profile"
+            },
+            "profile_hash": "97d30b396adad92b987a1ae6ae7ae66d95967702df94f89521784c5f8a8195c4"
+          }
+        }
+      },
+      "roles": {
+        "builtin-devdesk-role-administrator:1": {
+          "name": "DevDesk Manager",
+          "role": {
+            "content_hash": "41d7e10eb1a0af152d53da20e1ac6f1bf9c55b2fd29295b282de66b5e3e8f3ac",
+            "created_at": 0,
+            "data": {
+              "instructions": "维护 DevDesk 自身的工作台和配置。先核对当前数据集及实际记录，说明发现和依据。运行基础测试时，检查当前流程执行的实测回执并向用户汇报。只有得到用户授权后才调整配置或执行维护操作。"
+            },
+            "definition_id": "builtin-devdesk-role-administrator",
+            "id": "builtin-devdesk-role-administrator:1",
+            "immutable": true,
+            "name": "DevDesk Manager",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "role",
+            "version": 1
+          },
+          "role_id": "builtin-devdesk-role-administrator:1",
+          "role_ref": "builtin-devdesk-role-administrator:1"
+        }
+      },
+      "specification_view": [
+        {
+          "completion": {
+            "op": "always"
+          },
+          "delivery_spec_refs": {
+            "receipt": [
+              "software-development.spec-workflow-improvement:1"
+            ]
+          },
+          "outputs": {
+            "receipt": {
+              "content_checks": false,
+              "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+              "required": true
+            }
+          },
+          "path": "/acknowledge",
+          "role_ref": "builtin-devdesk-role-administrator",
+          "spec_refs": [],
+          "step": "acknowledge",
+          "tags": []
+        }
+      ],
+      "standard_ref": null,
+      "tool_bindings": {},
+      "work_configuration_ref": "work-configuration.cba93c3e-9d99-47ec-b38c-675b1059ed90.execution.75eb5b0f-3110-4bfd-475c-8c5a414e13f9:1",
+      "workflow_revision_id": "software-development.workflow-platform-improvement-feedback:1"
+    },
+    "project_id": "cba93c3e-9d99-47ec-b38c-675b1059ed90",
+    "role_agent_bindings": {
+      "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2"
+    },
+    "root_instance_id": "75eb5b0f-3110-4bfd-475c-8c5a414e13f9",
+    "schema_version": 6,
+    "status": "completed",
+    "steps": [
+      {
+        "agent_revision_id": "builtin-devdesk-agent-administrator:2",
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "5c1b9fbfea29610467f27d501509e23154ac35741c3495c67faf0475f71ae95e",
+        "finished": 1797035853063,
+        "id": "23f14959-2c84-cca1-0ce0-0ed7047f095b",
+        "input_digest": "a4208ac3b52f58d964292617741af7bf2e55deb61ed8d09bfc21df6d3154f684",
+        "inputs": {
+          "feedback": {
+            "adoption": null,
+            "delivery_receipt": {
+              "delivery": {
+                "agent_revision_id": null,
+                "digest": "cc1486ab30a52471a64c9cb29650aab6854e7917b2bdee60bc1f93fd65d7d250",
+                "execution_id": "202f8fdb-fec6-b492-7c28-82d7c337afcd",
+                "output_id": "cad10963-6372-3ad2-ecc6-99020501e473",
+                "session_id": null,
+                "turn_id": null
+              },
+              "registration": {
+                "agent_revision_id": null,
+                "digest": "0e010d60aae755943fa100eec47f21f0443ebd23347b21752b25f79b4e8d5afc",
+                "execution_id": "37abf7f5-4af7-1a40-74d4-b31dc453ea24",
+                "output_id": "2ca060ef-3ff8-50b8-9f96-fe9081d98f93",
+                "session_id": null,
+                "turn_id": null
+              },
+              "result": {
+                "feature": {
+                  "initial_requirement": "原行为与复现：在冻结基线 software-development.p5c-trial.inspect:1 对应的原场景中，使用原场景的认证条件请求 GET /capabilities?detail=1。执行 a61355a0-192f-cedf-9fb6-4213441c2d63 的 verify 回执记录详细响应缺少 agent_improvement，而改进 RPC 已可发现。将该执行 ID、流程实例 cecb84d4-edcb-1fa5-e8a6-c5cb4211f4ec、计划修订 569e5224-ef0a-4c10-898d-3946b91961f7 及证据 SHA-256 f39eb972449c85cab12032af663049ac76ca10e25f4159f1eaaaabc7d4d1de43 关联到验收记录。\n\n预期行为：详细目录提供 agent_improvement 描述符。schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform，并准确反映 Host 的支持范围。在相同 Host 版本及等效授权下，详细 CLI 和 HTTP 输出的描述符版本与目标集合一致。改动限于详细目录的元数据及其对外表达。\n\n兼容要求：保持轻量目录的既有响应结构、字段和语义，保留详细目录已有的发现字段及语义，并维持改进 RPC 的发现与调用契约、认证授权及确认规则。沿用项目既定仓库和正式工程流程。\n\n独立验收：先保留原场景失败证据，再在候选制品上重放该场景，断言 HTTP 描述符存在、版本为 1、目标集合包含三项规定值，并比较详细 CLI 与 HTTP 的描述符语义。另设独立保留用例，验证轻量目录的既有响应、详细目录的其他发现字段、原有改进 RPC 的可发现性及认证授权行为。对同等环境和负载下的基线与候选采集轻量和详细目录的响应延迟及返回大小，包含轻量目录的 p95 延迟，按项目既有性能标准判定并附对比数据。验收记录应包含实际请求、CLI 调用、断言结果和被测制品标识。工程交付、发布、采用和回退分别保留各自实际回执。",
+                  "summary": "让外部 SDK 和 CLI 使用者通过详细能力目录发现 Agent Improvement 的描述符版本与受支持目标，并保持轻量目录和现有发现行为兼容。",
+                  "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+                },
+                "fixture": {
+                  "mode": "local_feedback_fixture",
+                  "published": false
+                }
+              },
+              "work": {
+                "id": "fa0e1d07-3026-51f4-98b2-cda0f85519da",
+                "kind": "entity",
+                "project": "cba93c3e-9d99-47ec-b38c-675b1059ed90"
+              },
+              "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+            },
+            "last_feedback": null,
+            "outcome": "delivered",
+            "request_id": "workflow_improvement_request:a61355a0-192f-cedf-9fb6-4213441c2d63",
+            "use_receipt": null,
+            "verification": null
+          }
+        },
+        "node_id": "node-4d77509f153539378550ccda82503a1b",
+        "outputs": {
+          "receipt": "7c8a5869-f914-8701-fecc-1332f9539174"
+        },
+        "path": "/acknowledge",
+        "plan_revision_id": "8d47f729-fcaa-45ca-98f7-01bb219d2763",
+        "reason": "已根据冻结反馈确认立项和本地交付状态。反馈记录为 delivered，交付结果为未发布的本地反馈样例。候选验证、制品发布和采用均未获确认。",
+        "round": 1,
+        "runtime_context": {
+          "binding": {
+            "adapter_version": "codex-app-server/v1+build.7e286fe2e381302d",
+            "artifact": {
+              "image_id": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "kind": "docker_image"
+            },
+            "installation_id": "runtime:f8309806cc57ad7b890bdf5dce07d6e09220a394901dcbdfd4b741feb8104f16",
+            "recipe_digest": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+            "runtime_key": {
+              "arch": "aarch64",
+              "os": "linux",
+              "provider": "codex",
+              "version": "0.167.0"
+            },
+            "session_id": "40da0b3f-cfb2-a3ac-6a04-d2fe35a7c08e"
+          },
+          "human_exceptions": [],
+          "inputs": {},
+          "instructions": "binding is the kernel-frozen runtime selection for this Session, not a claim about arbitrary nested or remote commands. inputs contains kernel-observed outer harness execution facts bound to exact producer Turns and stop proofs. Use these image identities alongside the actual command logs and code snapshots; model-reported Node versions alone do not identify an image. Do not invent missing facts.",
+          "repair_history": [],
+          "repair_protocol": 1,
+          "review_human_input": true,
+          "technical_recovery": true,
+          "test_execution_policy": {
+            "instructions": "Read the repository's existing test instructions and reuse its maintained acceptance entry points before writing a new browser script. Keep formal project regression tests in the repository's normal test locations; they are different from the frozen independent workflow assertions, which the implementation must not modify. Unless the frozen plan assigns another authorized writer, the implementation role maintains formal project regression tests and reusable acceptance entry points; the independent test author stays within its declared validation directory. Independent tests run in a fresh isolated container with read-only source. A dependency installed in the authoring session's runtime directory is unavailable in the independent run. Use dependencies declared by the frozen recipe or files and built-ins available to that run, and write temporary files under the system temp directory. Diagnose dependency, import and startup faults before treating any Red as a business assertion. Browser and server checks must have bounded timeouts and close pages, browsers and child processes in finally blocks. Finish and close one browser run before starting another. Use actual project files or a correctly awaited local server. Verify libraries and fonts before launching. Preserve the actual command observation and source identity for review."
+          },
+          "workspace_policy": {
+            "cache_scope": "dataset-wide dependency downloads and fixed-image tools; active session installations are private",
+            "dependency_cache_directory": "/tmp/devdesk-runtime/shared",
+            "instructions": "Keep downloaded browsers, package installations, virtual environments, caches, model weights and build output outside /work, including evidence directories. Use DEVDESK_RUNTIME_DIR and the configured package-manager paths; for npm use npm install --prefix \"$DEVDESK_RUNTIME_DIR/node\" instead of installing into the source directory. Keep only project source, dependency manifests/lockfiles, tests and final acceptance reports/screenshots in /work. Do not copy installed dependencies into Git or evidence. Large intentional project assets must be explicitly declared in snapshot allowed_paths.",
+            "runtime_directory": "/tmp/devdesk-runtime",
+            "runtime_environment_variable": "DEVDESK_RUNTIME_DIR",
+            "source_directory": "/work"
+          }
+        },
+        "sequence": 1,
+        "session_id": "40da0b3f-cfb2-a3ac-6a04-d2fe35a7c08e",
+        "started": 1797035811920,
+        "status": "completed",
+        "step": "acknowledge",
+        "tool_call_id": null,
+        "turn_id": "b379f406-99f3-009f-399e-21f72ae1ac8d",
+        "workflow_instance_id": "75eb5b0f-3110-4bfd-475c-8c5a414e13f9",
+        "workflow_revision_id": "software-development.workflow-platform-improvement-feedback:1"
+      }
+    ],
+    "user_request": null,
+    "workflow_ref": "software-development.workflow-platform-improvement-feedback:1"
+  },
+  "source_publication_rework": {},
+  "step_offset": 0,
+  "step_reconciliations": {},
+  "step_revisions": {
+    "23f14959-2c84-cca1-0ce0-0ed7047f095b": 6
+  },
+  "step_total": 1
+}
