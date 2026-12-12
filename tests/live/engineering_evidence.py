@@ -3,6 +3,61 @@ import hashlib,json,os,re,sqlite3,subprocess
 from pathlib import PurePosixPath
 from autonomous_orchestration import verify as verify_autonomy
 
+def value_digest(value):
+    """The Host hashes serde_json::Value with ordered keys and UTF-8 bytes."""
+    return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
+                                     separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+
+
+def require(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+def check_scope(context, repository):
+    require(context.get('github_repo') == repository and
+            re.fullmatch(r'[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+', repository), 'Acceptance repository mismatch')
+    if repository.lower() == 'xfork24/devdesk' or 'branch_namespace' in context:
+        require(repository == 'xfork24/devdesk' and
+                context['mainline'] == context.get('branch_namespace') and
+                re.fullmatch(r'codex/teams-live-g1-[A-Za-z0-9_-]+', context['mainline']) and
+                re.fullmatch('[0-9a-f]{40}', context['initial_sha']), 'Unscoped self-repository delivery')
+
+
+def check_publication(context, identity, runtime, publication, root_owner):
+    pr = publication['pull_request']
+    require(pr['repository'] == context['github_repo'] and
+            pr['marker'] == f"<!-- devdesk:project={context['project']}:merge={identity} -->" and
+            publication['owner_id'] == runtime['owner_id'] and pr['base'] == publication['target_revision'],
+            'Publication outside the frozen project')
+    root = context['root'] == identity
+    if root:
+        require(pr['base_branch'] == context['mainline'], 'Wrong target branch')
+    namespace = context.get('branch_namespace')
+    if namespace:
+        owner = runtime['owner_id']
+        source = f"{namespace}-{'features' if root else 'tasks'}/{owner}"
+        require(publication['source_branch'] == source and
+                pr['base_branch'] == (namespace if root else f'{namespace}-features/{root_owner}'),
+                'Publication escaped the frozen namespace')
+        candidate = pr['head_branch'] == f'{namespace}-candidates/{identity}'
+        require((candidate or pr['head_branch'] == source) and
+                pr['head'] == publication['revision' if candidate else 'source_revision'],
+                'Publication has a different head or candidate')
+
+
+def check_tree(tree, root, project):
+    primary = tree[root]['runtime']
+    require(len(tree) >= 2 and primary['parent_execution_id'] is None, 'Missing Feature or Task')
+    parent = next(s['id'] for s in primary['steps'] if s['step'] == 'implementation')
+    for identity, view in tree.items():
+        runtime = view['runtime']
+        require(view['record']['id'] == identity and runtime['project_id'] == project and
+                runtime['root_instance_id'] == root and runtime['status'] == 'completed' and
+                (identity == root or runtime['parent_execution_id'] == parent),
+                'Wrong or incomplete workflow tree')
+
+
 def frozen_document(connection, frozen):
  """Resolve the immutable Workflow revision selected by the stored plan codec."""
  selection=frozen['plan']
@@ -16,6 +71,10 @@ def frozen_document(connection, frozen):
 def verify_source_contract(source, plan, unattended=False):
  """A successful current graph cannot replace the original mandatory contract."""
  if 'completion' in source:assert plan.get('completion')==source['completion'], 'A mandatory workflow completion was changed'
+ if 'operation_evidence' in source:
+  def ordered(value):
+   return {name:{**binding,'checks':{k:sorted(v) for k,v in binding['checks'].items()}} for name,binding in value.items()}
+  require(ordered(source['operation_evidence'])==ordered(plan.get('operation_evidence',{})), 'A mandatory evidence contract was changed')
  if 'delivery_policy' in source:
   policy=lambda value:{k:v for k,v in (value or {}).items() if v is not None}
   assert policy(plan.get('delivery_policy'))==policy(source['delivery_policy']), 'A mandatory workflow delivery_policy was changed'
@@ -32,7 +91,7 @@ def verify_source_contract(source, plan, unattended=False):
   assert key not in visiting,'Dependency cycle in accepted plan'
   assert key in current,'Missing dependency in accepted plan'
   found=set()
-  for dependency in current[key]['dependencies']:
+  for dependency in current[key].get('dependencies',[]):
    found.add(dependency)
    found.update(prerequisites(dependency,visiting|{key}))
   ordering[key]=found
@@ -45,17 +104,17 @@ def verify_source_contract(source, plan, unattended=False):
   # Inserting a mandatory producer between two nodes preserves the ordering;
   # removing that prerequisite, directly or transitively, must still fail.
   assert set(original.get('dependencies',[]))<=prerequisites(original['key']), 'A mandatory prerequisite was removed'
-  assert original.get('completion',{'op':'always'})==actual['completion'], 'A mandatory completion rule was changed'
-  assert original.get('confirmation','automatic')==actual['confirmation'], 'A mandatory Human confirmation was changed'
+  assert original.get('completion',{'op':'always'})==actual.get('completion',{'op':'always'}), 'A mandatory completion rule was changed'
+  assert original.get('confirmation','automatic')==actual.get('confirmation','automatic'), 'A mandatory Human confirmation was changed'
   assert not actual.get('allow_completion_override',False)
-  assert set(original.get('spec_refs',[]))<=set(actual['spec_refs'])
-  assert set(original.get('required_skill_refs',[]))<=set(actual['required_skill_refs'])
+  assert set(original.get('spec_refs',[]))<=set(actual.get('spec_refs',[]))
+  assert set(original.get('required_skill_refs',[]))<=set(actual.get('required_skill_refs',[]))
   for key in ['type','tool_ref','role_ref','workflow_ref']:
    if key in original['executor']:assert original['executor'][key]==actual['executor'][key]
   for name,port in original.get('outputs',{}).items():
    assert name in actual['outputs'] and actual['outputs'][name]['delivery_ref']==port['delivery_ref']
-   assert actual['outputs'][name]['required']==port.get('required',True)
-   assert actual['outputs'][name]['content_checks']==port.get('content_checks',False)
+   assert actual['outputs'][name].get('required',True)==port.get('required',True)
+   assert actual['outputs'][name].get('content_checks',False)==port.get('content_checks',False)
 
 def verify_chunk_reads(reference, expected, output_id, current, calls, wire_items):
  """Reconstruct bytes actually delivered to this turn, including UTF-8 alignment."""

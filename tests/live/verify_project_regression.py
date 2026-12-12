@@ -8,19 +8,24 @@ Requires the observed Host's local data directory for durable corroboration.
 import argparse
 import hashlib
 import json
+import re
 import sqlite3
 import subprocess
-from contextlib import closing
+from contextlib import ExitStack, closing
 from pathlib import Path, PurePosixPath
 
 from client import Client
-from engineering_evidence import frozen_document, verify_source_contract
+from engineering_evidence import (check_publication, check_scope, check_tree, frozen_document,
+                                  require, value_digest, verify_source_contract)
+from export_evidence import evidence_roots, feature_database, read_payload, record_reader
 from workflow_observer import read_workflow_tree
 
 
-def require(condition, message):
-    if not condition:
-        raise AssertionError(message)
+HUMAN_GATES = {'requirements_review', 'design_review', 'plan_review', 'approval'}
+
+
+def nonempty(value):
+    return isinstance(value, str) and bool(value.strip())
 
 
 def check_confirmation(decision, step):
@@ -33,8 +38,65 @@ def check_confirmation(decision, step):
             'Completion exception cannot substitute for evidence')
 
 
+def check_signature(db, instance, runtime, step, *, requested):
+    (raw,), = db.execute("SELECT data FROM governance_records WHERE type='workflow_confirmation' AND definition_id=?",
+                         (step['id'],)).fetchall()
+    confirmation = json.loads(raw)
+    check_confirmation(confirmation, step)
+    operator = confirmation.get('operator') or {}
+    require(nonempty(operator.get('subject_id')) and nonempty(operator.get('source')),
+            'Missing signer identity')
+    request_id = confirmation.get('request_id')
+    if requested or request_id:
+        require(request_id and nonempty(confirmation.get('reason')), 'Missing signed request or reason')
+        (identity, raw), = db.execute("SELECT id,data FROM governance_records WHERE type='workflow_human_decision' AND definition_id=?",
+                                      (request_id,)).fetchall()
+        decision = json.loads(raw)
+        revision, parent, raw = db.execute("SELECT revision,definition_id,data FROM governance_records WHERE type='workflow_pending_decision' AND id=?",
+                                           (request_id,)).fetchone()
+        original = json.loads(raw)
+        binding, request = decision['binding'], decision['request']
+        require(parent == instance and original['status'] == 'approved' and
+                original['decision_ref'] == identity and original['request'] == request and
+                decision['approved'] is True and decision['actor']['kind'] == 'human' and
+                decision['operator'] == operator and decision['reason'] == confirmation['reason'] and
+                request['operation'] in ('workflow.step.confirm', 'workflow.step.accept'),
+                'Request did not authorize this confirmation')
+        args = request['arguments']
+        require(args['instance_id'] == instance and args['execution_id'] == step['id'] and
+                args['outputs'] == step['outputs'] and args['input_digest'] == step['input_digest'] and
+                decision['plan_revision_id'] == args['plan_revision_id'] == original['plan_revision_id'] and
+                binding['project_id'] == runtime['project_id'] and binding['request_id'] == request_id and
+                binding['request_revision'] + 1 == revision and binding['request_digest'] == value_digest(request),
+                'Stale or unrelated human signature')
+        grant = operator.get('grant')
+        requester = original.get('operator') or {}
+        require(binding.get('requester') == original.get('operator'), 'Wrong requester')
+        if grant or requester.get('grant') or binding['independent_required']:
+            require(grant and grant['project_id'] == runtime['project_id'] and grant['role'] == 'approver'
+                    and grant['version'] > 0 and binding['independent_required'] and not binding['same_subject']
+                    and requester.get('subject_id') != operator['subject_id'], 'Wrong project approver')
+    return confirmation
+
+
+def check_risks(confirmation, packet, publication, source, candidate, opinion, review):
+    require(packet.get('publication') == publication and packet.get('source_regression') == source and
+            packet.get('merge_regression') == candidate and packet.get('product_acceptance') == opinion and
+            packet.get('review') == review, 'Approval does not cover the current candidate and evidence')
+    risks = opinion.get('open_issues')
+    require(isinstance(risks, list) and (opinion.get('recommendation') == 'ready' or
+            (opinion.get('recommendation') == 'needs_attention' and risks)), 'Blocking product opinion')
+    signed = confirmation.get('acknowledgements') or []
+    require(isinstance(signed, list) and len(signed) == len(risks) and
+            (not risks or nonempty(confirmation.get('reason'))), 'Missing per-risk acceptance')
+    for risk, item in zip(risks, signed):
+        require(nonempty(risk) and item.get('issue') == risk and item.get('candidate') == publication['revision']
+                and item.get('decision') == 'accept_risk' and nonempty(item.get('reason')),
+                'Risk decision is stale or incomplete')
+
+
 def check_test(result, candidate, red=False):
-    require(result.get('status') == 'succeeded' and result.get('skipped') is not True,
+    require(result.get('status') == 'succeeded' and not result.get('skipped') and not result.get('waived') and not result.get('failure_type'),
             'Test was skipped or unsuccessful')
     require(result.get('candidate') == candidate, 'Test candidate mismatch')
     require(result.get('container_id') and result.get('writer_revoked') is True and
@@ -44,18 +106,52 @@ def check_test(result, candidate, red=False):
             execution.get('files') and execution.get('cwd') == '/work', 'Missing test execution')
     counts = result.get('counts', {})
     require(counts.get('tests', 0) > 0, 'Zero tests cannot prove regression')
+    require(all(type(counts.get(k)) is int and counts[k] >= 0 for k in ('failed', 'passed', 'tests')) and
+            counts['failed'] + counts['passed'] == counts['tests'] and
+            all(counts.get(k, 0) == 0 for k in ('skipped', 'cancelled', 'todo')) and
+            type(result.get('exit_code')) is int and execution.get('exit_code') == result['exit_code'],
+            'Incomplete counts or inconsistent exit code')
     if red:
         require(result.get('expected_failure') is True and result.get('assertion_failed') is True and
                 counts.get('failed', 0) > 0 and result.get('exit_code') not in (0, None),
                 'Red must fail a business assertion')
     else:
         require(result.get('expected_failure') is False and result.get('exit_code') == 0 and
-                execution.get('exit_code') == 0 and counts.get('failed') == 0 and
-                counts.get('passed', 0) > 0 and counts.get('skipped', 0) == 0 and
-                counts.get('cancelled', 0) == 0 and counts.get('todo', 0) == 0 and
-                counts['passed'] == counts['tests'], 'Tests did not all pass')
+                not result.get('assertion_failed') and counts['failed'] == 0, 'Tests did not all pass')
     require(result.get('report') and hashlib.sha256(result['report'].encode()).hexdigest() ==
             result.get('report_sha256'), 'Test report digest mismatch')
+
+
+def check_frozen_test(repository, result, revision, *, red=False, recipe=None):
+    check_test(result, revision, red)
+    execution = result['execution']
+    actual = result['recipe']
+    require(result['origin'] == 'external' and result['operation_id'] and
+            re.fullmatch(r'sha256:[0-9a-f]{64}', result['image_digest']) and
+            actual['image'] == result['image_digest'] and execution['recipe_digest'] == value_digest(actual)
+            and not result.get('execution_file_gaps') and execution['stdout'] == result['report']
+            and execution['termination'] == {'writer_revoked': True, 'cancelled': False, 'timed_out': False},
+            'Missing actual frozen test execution')
+    if recipe is not None:
+        expected = {k: v for k, v in recipe.items() if v is not None and v != []}
+        expected['image'] = recipe.get('image') or result['image_digest']
+        def invocation(command):
+            return {'cwd': '.', 'environment': {}, **command}
+        if 'command' in expected:
+            expected['command'] = invocation(expected['command'])
+        if 'preparation' in expected:
+            expected['preparation'] = list(map(invocation, expected['preparation']))
+        require(actual == expected, 'Different project test recipe')
+    files = execution['files']
+    require(sorted(f['path'] for f in files) == sorted(actual['files']) and
+            re.fullmatch('[a-f0-9]{40}|[a-f0-9]{64}', revision), 'Incomplete test sources or invalid SHA')
+    for item in files:
+        path = PurePosixPath(item['path'])
+        require(not path.is_absolute() and '..' not in path.parts, 'Invalid test path')
+        blob = subprocess.check_output(['git', '-C', str(repository), 'show', '--no-textconv',
+                                        revision + ':' + str(path)], timeout=15)
+        require(blob == item['content'].encode() and hashlib.sha256(blob).hexdigest() == item['sha256'],
+                'Test file differs from Git candidate')
 
 
 def check_merge(merged, publication):
@@ -64,6 +160,10 @@ def check_merge(merged, publication):
     require(merged.get('pull_request', {}).get('merged') is True and
             merged['pull_request'].get('merge_commit') == revision and
             merged.get('revision') == revision, 'PR did not merge the tested candidate')
+    if 'pull_request' in publication:
+        require(all(merged['pull_request'][key] == publication['pull_request'][key]
+                    for key in ('repository', 'number', 'head_branch', 'base_branch', 'head', 'marker')) and
+                merged['sync']['previous'] == publication['target_revision'], 'Wrong PR or prior target')
     require(merged.get('synchronized') is True and
             merged.get('sync', {}).get('synchronized') is True and
             merged['sync'].get('revision') == revision, 'Missing exact target synchronization')
@@ -77,7 +177,7 @@ def check_unassisted(records, root, members, controller):
             raise AssertionError('Manager required supplemental operator input')
         if kind == 'workflow_change' and definition in members:
             raise AssertionError('Workflow required a runtime plan repair')
-        if kind == 'workflow_human_decision' and item.get('request', {}).get('instance_id') in members:
+        if kind == 'workflow_human_decision' and item.get('request', {}).get('arguments', item['request']).get('instance_id') in members:
             require(item['request']['operation'] in ('workflow.step.confirm', 'workflow.step.accept'),
                     'Human approved or rejected an extra maintenance request')
         if kind == 'workflow_decision' and item.get('root_instance_id') == root:
@@ -112,21 +212,37 @@ def read_output(client, instance, identity):
     raise AssertionError('Output exceeds acceptance chunk budget')
 
 
-def verify(client, root, data_root, unassisted=False):
-    tree = read_workflow_tree(client, root)
-    require(len(tree) >= 2, 'Expected an actual nested Task delivery')
+def verify(client, root, data_root, unassisted=False, *, context=None, saved=None, require_pack=False):
+    if not __debug__:
+        raise RuntimeError("Evidence verification requires enabled assertions")
+    if saved:
+        tree = json.loads((saved / 'latest-tree.json').read_text())
+        manager = json.loads((saved / 'latest-manager.json').read_text())
+    else:
+        tree = read_workflow_tree(client, root)
+        manager = client.rpc('query.orchestration', {'root_instance_id': root})
     project = tree[root]['runtime']['project_id']
-    directory = Path(data_root).resolve() / 'projects' / project
+    feature = tree[root]['runtime']['owner_id']
+    check_tree(tree, root, project)
+    if context:
+        check_scope(context, context['github_repo'])
+        require((context['project'], context['feature'], context['root']) == (project, feature, root),
+                'Wrong project, Feature or root')
+    _, directory = evidence_roots(Path(data_root), project)
     repository = directory / 'repository'
     database = directory / 'project.sqlite3'
     report = {'root': root, 'project': project, 'instances': [], 'passed': False}
-    sessions = set()
-    with closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)) as db:
-        def stored(kind, identity):
-            row = db.execute('SELECT data FROM governance_records WHERE type=? AND id=?',
-                             (kind, identity)).fetchone()
-            require(row is not None, 'Missing durable ' + kind + ': ' + identity)
-            return json.loads(row[0])
+    agent_mode = not context or context.get('mode', 'agent') == 'agent'
+    sessions, deliveries, numbers = set(), {}, set()
+    with ExitStack() as stack:
+        hot = stack.enter_context(closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)))
+        hot.execute('BEGIN')
+        db = stack.enter_context(feature_database(hot, directory, feature, require_pack=require_pack))
+        report['sealed'] = db is not hot
+        def payload(value):
+            return read_payload(hot, db, directory, value)
+
+        stored = record_reader(db, directory, feature)
 
         if unassisted:
             rows = [(kind, definition, json.loads(raw)) for kind, definition, raw in db.execute(
@@ -137,24 +253,44 @@ def verify(client, root, data_root, unassisted=False):
             cid = db.execute("SELECT id FROM governance_records WHERE type='workflow_controller' AND json_extract(data,'$.root_instance_id')=?", (root,)).fetchone()[0]
             check_unassisted(rows, root, set(tree), {**controller, 'id': cid})
             report['unassisted'] = True
-        for identity in tree:
-            view = client.rpc('query.workflow_instance', {'id': identity})
-            runtime, plan = view['runtime'], view['plan']
+        for identity, view in tree.items():
+            runtime = stored('workflow_instance', identity)
+            observed = view['runtime']
+            require(all(runtime[k] == observed[k] for k in ('project_id', 'owner_id', 'root_instance_id',
+                    'parent_execution_id', 'workflow_ref', 'active_plan_revision_id', 'status')),
+                    'Workflow instance changed after observation')
+            keys = ('id', 'step', 'status', 'outputs', 'input_digest', 'plan_revision_id', 'session_id', 'turn_id')
+            def snapshot(item):
+                return sorted((s['id'], [s.get(k) for k in keys]) for s in item['steps'])
+            require(snapshot(runtime) == snapshot(observed), 'Saved view differs from current steps')
             sessions.update(s['session_id'] for s in runtime['steps'] if s.get('session_id'))
-            require(not view.get('next_step_offset'), 'Acceptance requires complete step definitions')
-            require(runtime['status'] == 'completed' and
-                    all(s['status'] == 'completed' for s in runtime['steps']), 'Workflow is incomplete')
+            require(all(s['status'] == 'completed' for s in runtime['steps']), 'Workflow is incomplete')
             revision, seen = runtime['active_plan_revision_id'], set()
+            plan = None
             while revision:
                 require(revision not in seen, 'Plan ancestry cycle')
                 seen.add(revision)
                 frozen = stored('workflow_plan_revision', revision)
                 require(frozen['instance_id'] == identity, 'Plan belongs to another workflow')
                 source = frozen_document(db, frozen)
+                if plan is None:
+                    plan = source
+                    require(frozen['workflow_ref'] == runtime['workflow_ref'] and
+                            payload(frozen['inputs']) == payload(runtime['inputs']) and
+                            frozen['role_agent_bindings'] == runtime['role_agent_bindings'],
+                            'Execution changed the frozen inputs or roles')
                 revision = frozen.get('parent_revision_id')
             verify_source_contract(source, plan, unassisted)
             require(runtime['role_agent_bindings'] == frozen['role_agent_bindings'],
                     'Frozen role bindings changed')
+            if context and identity == root:
+                require(frozen['workflow_ref'] == context['workflow_ref'] and
+                        frozen['standard_ref'] == context['standard_ref'], 'Changed root contract')
+                if context.get('configuration_id'):
+                    require(frozen['work_configuration_ref'] == context['configuration_id'] and
+                            all(context['role_agent_bindings'].get(role) == agent
+                                for role, agent in frozen['role_agent_bindings'].items()),
+                            'Wrong saved configuration or role selection')
             for kind in ('workflow_waiver', 'workflow_change'):
                 for raw, in db.execute('SELECT data FROM governance_records WHERE type=?', (kind,)):
                     item = json.loads(raw)
@@ -162,39 +298,58 @@ def verify(client, root, data_root, unassisted=False):
                         require(kind != 'workflow_waiver' and not item.get('bypassed'), 'Bypassed mandatory work')
 
             steps = {s['step']: s for s in runtime['steps']}
+            require(set(steps) == {s['key'] for s in plan['steps']}, 'Incomplete frozen workflow')
             cache = {}
             def output(key, port='result', tool=None):
                 step = steps[key]
                 oid = step['outputs'][port]
                 if oid not in cache:
-                    cache[oid] = read_output(client, identity, oid)
+                    item = stored('workflow_output', oid)
+                    item['value'] = payload(item['value'])
+                    if client:
+                        require(read_output(client, identity, oid)['value'] == item['value'],
+                                'Host and archived output differ')
+                    cache[oid] = item
                 item = cache[oid]
-                require(item['execution_id'] == step['id'] and
-                        item['input_digest'] == step['input_digest'], 'Stale output binding')
+                provenance = item['provenance']
+                require(item['execution_id'] == step['id'] and item['port'] == port and
+                        item['input_digest'] == step['input_digest'] and
+                        provenance['value_digest'] == value_digest(item['value']), 'Stale output binding')
                 if tool:
-                    provenance = item['provenance']
                     require(provenance['kind'] == 'platform' and provenance['tool'] == tool and
                             provenance['call_id'] == step['tool_call_id'], 'Missing platform provenance')
                     call = stored('platform_call', provenance['call_id'])
+                    request = call['request']
                     require(call['status'] == 'succeeded' and call['handler'] == tool and
-                            call['receipt_digest'] == provenance['value_digest'], 'Durable receipt mismatch')
+                            call['issuer'] == 'kernel_platform' and call['root_instance_id'] == root and
+                            request['instance_id'] == identity and request['owner_id'] == runtime['owner_id'] and
+                            request.get('caller') is None and
+                            request['project_id'] == project and request['execution_id'] == step['id'] and
+                            call['receipt_digest'] == provenance['value_digest'] and
+                            payload(call['receipt']) == item['value'], 'Durable receipt mismatch')
                 return item['value']
 
-            approvals = 0
+            signatures = {}
             for definition in plan['steps']:
-                if definition['confirmation'] == 'human':
-                    step = steps[definition['key']]
-                    row = db.execute("SELECT data FROM governance_records WHERE type='workflow_confirmation' AND definition_id=?",
-                                     (step['id'],)).fetchone()
-                    require(row is not None, 'Missing Human confirmation')
-                    check_confirmation(json.loads(row[0]), step)
-                    approvals += 1
-                if definition['key'].endswith('review'):
-                    review = output(definition['key'])
+                key = definition['key']
+                if definition.get('confirmation') == 'human':
+                    signatures[key] = check_signature(db, identity, runtime, steps[key], requested=agent_mode)
+                if key.endswith('review'):
+                    review = output(key)
                     require(review.get('approve') is True and review.get('checks') and
                             all(c.get('passed') is True for c in review['checks']),
                             'Independent review rejected or has failed checks')
-
+                if definition['executor']['type'] == 'agent':
+                    step = steps[key]
+                    output(key)
+                    proof = cache[step['outputs']['result']]['provenance']
+                    turn = db.execute('SELECT consumed,status FROM turns WHERE id=? AND session_id=?',
+                                      (step['turn_id'], step['session_id'])).fetchone()
+                    require(proof['kind'] == 'agent' and proof['turn_id'] == step['turn_id'] and
+                            turn == (1, 'completed'), 'Missing actual Agent turn')
+            if identity == root:
+                require(set(signatures) == HUMAN_GATES, 'Missing mandatory human checkpoint')
+                children = output('implementation')
             policy = plan.get('delivery_policy')
             if policy is None:
                 sources = plan['operation_evidence']['git.delivery']['sources']
@@ -204,49 +359,50 @@ def verify(client, root, data_root, unassisted=False):
                     'merge_regression_step': sources['candidate_regression']['source']['step'],
                     'independent_green_step': sources.get('green', {}).get('source', {}).get('step'),
                 }
-            config = runtime['inputs'].get('test_configuration', {}).get('regression')
-            require(config and config['runner'] == 'node_test' and config.get('files'),
-                    'Expected frozen Node project regression configuration')
+            configuration = payload(runtime['inputs'])['test_configuration']
+            config = configuration['regression']
+            require(config and config['runner'] in ('node_test', 'python_unittest', 'command') and
+                    config.get('files') and not configuration.get('waiver'), 'Missing formal regression recipe')
+            if context:
+                require(configuration == context['test_configuration'], 'Test selection changed after launch')
             publication = output('publication', tool='git.delivery.open')
             published = output(policy['source_publication_step'], tool='git.source.publish')
             require(published['revision'] == publication['source_revision'], 'Published source changed')
+            if context:
+                check_publication(context, identity, runtime, publication, feature)
             regressions = []
             for key, candidate in ((policy['source_regression_step'], publication['source_revision']),
                                    (policy['merge_regression_step'], publication['revision'])):
                 result = output(key, tool='tests.project')
-                check_test(result, candidate)
-                files = result['execution']['files']
-                require(sorted(f['path'] for f in files) == sorted(config['files']), 'Regression omitted configured files')
-                for item in files:
-                    path = PurePosixPath(item['path'])
-                    require(not path.is_absolute() and '..' not in path.parts, 'Invalid test path')
-                    blob = subprocess.run(['git', '-C', str(repository), 'show', candidate + ':' + str(path)],
-                                          capture_output=True, check=True, timeout=15).stdout
-                    require(blob == item['content'].encode(), 'Test file differs from tested Git candidate')
+                check_frozen_test(repository, result, candidate, recipe=config)
                 regressions.append({'step': key, 'candidate': candidate, 'counts': result['counts'],
                                     'container': result['container_id'], 'operation': result['operation_id'],
                                     'image': result['image_digest'], 'limits': result.get('permissions', {}).get('limits')})
+            source, candidate = (output(r['step']) for r in regressions)
+            require(source['recipe'] == candidate['recipe'], 'Regression recipe or image changed')
+            if 'approval' in signatures:
+                check_risks(signatures['approval'], output('approval')['inputs'], publication, source, candidate,
+                            output('product_acceptance'), output('review'))
             independent = None
             if policy.get('independent_green_step'):
                 red = output('red', tool='tests.run')
                 green = output(policy['independent_green_step'], tool='tests.run')
-                check_test(red, red['candidate'], red=True)
-                check_test(green, publication['source_revision'])
-                require(red['execution']['files'] == green['execution']['files'] and
-                        red['recipe'] == green['recipe'], 'Independent tests changed between Red and Green')
-                require(red['candidate'] != green['candidate'] and red['container_id'] != green['container_id'],
+                check_frozen_test(repository, red, output('tests_snapshot')['revision'], red=True)
+                check_frozen_test(repository, green, publication['source_revision'])
+                require(red['recipe']['runner'] == configuration['independent_runner'] and
+                        red['execution']['files'] == green['execution']['files'] and
+                        red['recipe'] == green['recipe'] and red['counts']['tests'] == green['counts']['tests'],
+                        'Independent tests changed between Red and Green')
+                require(all(red[k] != green[k] for k in ('candidate', 'container_id', 'operation_id')),
                         'Red and Green did not use distinct actual executions')
-                for result in (red, green):
-                    for item in result['execution']['files']:
-                        path = PurePosixPath(item['path'])
-                        require(not path.is_absolute() and '..' not in path.parts, 'Invalid independent test path')
-                        blob = subprocess.run(['git', '-C', str(repository), 'show', result['candidate'] + ':' + str(path)],
-                                              capture_output=True, check=True, timeout=15).stdout
-                        require(blob == item['content'].encode(), 'Independent test differs from Git candidate')
                 independent = {phase: {'candidate': result['candidate'], 'counts': result['counts'],
                                        'container': result['container_id']} for phase, result in (('red', red), ('green', green))}
             merged = output('merge', tool='git.delivery.merge')
             check_merge(merged, publication)
+            number = merged['pull_request']['number']
+            require(number not in numbers, 'PR reused across workflow instances')
+            numbers.add(number)
+            deliveries[identity] = merged
             listing = subprocess.run(['git', '-C', str(repository), 'ls-tree', '-rlz', publication['source_revision']],
                                      capture_output=True, check=True, timeout=15).stdout
             sizes = []
@@ -261,38 +417,50 @@ def verify(client, root, data_root, unassisted=False):
                 if size != b'-':
                     sizes.append(int(size))
             report['instances'].append({'id': identity, 'owner': runtime['owner_id'],
-                'steps': len(steps), 'human_confirmations': approvals, 'regressions': regressions,
+                'steps': len(steps), 'human_confirmations': len(signatures),
+                'signers': {key: {k: decision[k] for k in ('operator', 'execution_id', 'request_id', 'outputs')}
+                            for key, decision in signatures.items()}, 'regressions': regressions,
                 'independent_tests': independent,
                 'source_tree': {'files': len(sizes), 'bytes': sum(sizes), 'largest_blob_bytes': max(sizes, default=0)},
                 'pull_request': merged['pull_request']['url'], 'revision': merged['revision']})
+        require(sorted(map(value_digest, children)) ==
+                sorted(value_digest(v) for k, v in deliveries.items() if k != root),
+                'Feature did not consume all exact Task receipts')
         root_row = next(r for r in report['instances'] if r['id'] == root)
         mainline = directory / 'execution/worktrees/mainlines' / project
         if mainline.is_dir():
             checkout = ['git', '-C', str(mainline), 'rev-parse', 'HEAD']
         else:
-            branch, = db.execute("SELECT json_extract(data,'$.branch') FROM extension_resources WHERE extension_id='engineering.git' AND resource_type='workspace' AND owner_id=? AND slot_kind='mainline'", (project,)).fetchone()
-            checkout = ['git', '--git-dir', str(repository), 'rev-parse', f'refs/heads/{branch}']
+            branch, = hot.execute("SELECT json_extract(data,'$.branch') FROM extension_resources WHERE extension_id='engineering.git' AND resource_type='workspace' AND owner_id=? AND slot_kind='mainline'", (project,)).fetchone()
+            checkout = ['git', '-C', str(repository), 'rev-parse', '--verify', f'refs/heads/{branch}']
         head = subprocess.run(checkout, capture_output=True, text=True, check=True, timeout=15).stdout.strip()
         require(head == root_row['revision'], 'Mainline is not the accepted Feature revision')
+        if context and context.get('initial_sha'):
+            subprocess.run(['git', '-C', str(repository), 'merge-base', '--is-ancestor',
+                            context['initial_sha'], deliveries[root]['publication']['target_revision']],
+                           check=True, timeout=15)
         report['mainline'] = head
         regressions = [r for member in report['instances'] for r in member['regressions']]
         require(len({r['container'] for r in regressions}) == len(regressions) and
                 len({r['operation'] for r in regressions}) == len(regressions),
                 'Project regression reused an earlier execution receipt')
-        controller_row = db.execute("SELECT data FROM governance_records WHERE type='workflow_controller' AND json_extract(data,'$.root_instance_id')=?", (root,)).fetchone()
-        require(controller_row is not None, 'Missing project manager')
-        sessions.add(json.loads(controller_row[0])['session_id'])
+        if agent_mode:
+            controller = stored('workflow_controller', manager['record']['id'])
+            require(controller['status'] == manager['record']['data']['status'] == 'closed' and
+                    controller['root_instance_id'] == root, 'Team manager is not closed')
+            sessions.add(controller['session_id'])
+            require(not any(d.get('current') is not False and d.get('data', {}).get('status') == 'pending'
+                            for d in manager.get('decisions', [])), 'Unresolved current Human request')
         for session, status in db.execute('SELECT session_id,status FROM turns'):
             if session in sessions:
                 require(status in ('completed', 'failed', 'cancelled'), 'Native turn is still active')
+        stopped = set()
         for session, revoked in db.execute('SELECT session_id,writer_revoked FROM executions'):
             if session in sessions:
                 require(revoked, 'Native worker cleanup has not completed')
+                stopped.add(session)
+        require(stopped == sessions, 'Missing native stop receipts')
         report['writer_cleanup_verified'] = True
-    manager = client.rpc('query.orchestration', {'root_instance_id': root})
-    require(manager['record']['data']['status'] == 'closed', 'Project manager is not closed')
-    require(not any(d.get('current') is not False and d.get('data', {}).get('status') == 'pending'
-                    for d in manager.get('decisions', [])), 'Unresolved current Human request')
     report['passed'] = True
     return report
 
@@ -304,13 +472,17 @@ if __name__ == '__main__':
     parser.add_argument('--root', required=True)
     parser.add_argument('--data', required=True, type=Path)
     parser.add_argument('--report', required=True, type=Path)
+    parser.add_argument('--context', type=Path, help='Frozen probe context.json')
+    parser.add_argument('--require-pack', action='store_true')
     parser.add_argument('--unassisted', action='store_true',
                         help='Reject maintenance inputs, plan repairs and Human controls beyond ordinary confirmations')
     args = parser.parse_args()
     domain = Client(args.url).rpc('query.domain.active')
     domain_epoch = domain['epoch'] if domain.get('active') else None
     result = verify(Client(args.url, args.project, domain_epoch=domain_epoch),
-                    args.root, args.data, args.unassisted)
+                    args.root, args.data, args.unassisted,
+                    context=json.loads(args.context.read_text()) if args.context else None,
+                    require_pack=args.require_pack)
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
     print(args.report)

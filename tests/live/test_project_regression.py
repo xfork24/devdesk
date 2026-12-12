@@ -1,8 +1,20 @@
 """Counterexamples to false-green end-to-end acceptance; no live services."""
+import gzip
 import hashlib
+import json
+import sqlite3
+import tempfile
 import unittest
+import zipfile
+from contextlib import closing
+from pathlib import Path
+from uuid import uuid4
 
-from verify_project_regression import check_confirmation, check_merge, check_test, check_unassisted, read_output
+from engineering_evidence import check_publication, check_scope, value_digest
+from export_evidence import feature_database, read_payload, record_reader
+
+from verify_project_regression import (check_confirmation, check_merge, check_risks, check_signature,
+                                       check_test, check_unassisted, read_output)
 
 
 class ActualExecutionTests(unittest.TestCase):
@@ -43,11 +55,16 @@ class ActualExecutionTests(unittest.TestCase):
 
     def test_environment_failure_is_not_real_red(self):
         result = {**self.result, 'expected_failure': True, 'exit_code': 1,
-                  'counts': {'tests': 2, 'failed': 2}, 'assertion_failed': False}
+                  'counts': {'tests': 2, 'failed': 2, 'passed': 0}, 'assertion_failed': False,
+                  'execution': {**self.result['execution'], 'exit_code': 1}}
         with self.assertRaisesRegex(AssertionError, 'business assertion'):
             check_test(result, 'tested', red=True)
         result['assertion_failed'] = True
         check_test(result, 'tested', red=True)
+        for changes in [{'failure_type': 'environment'}, {'counts': {**result['counts'], 'skipped': 1}},
+                        {'waived': True}, {'execution': self.result['execution']}]:
+            with self.subTest(changes=changes), self.assertRaises(AssertionError):
+                check_test({**result, **changes}, 'tested', red=True)
 
     def test_modified_report_is_rejected(self):
         self.result['report'] += ' invented success'
@@ -88,6 +105,127 @@ class ExactDeliveryTests(unittest.TestCase):
                         {'pull_request': {'merged': False, 'merge_commit': None}}]:
             with self.subTest(changed=changed), self.assertRaises(AssertionError):
                 check_merge({**merged, **changed}, publication)
+
+
+class CurrentDeliveryTests(unittest.TestCase):
+    def test_scoped_target_and_task_to_feature_binding(self):
+        namespace = 'codex/teams-live-g1-a01'
+        context = {'github_repo': 'xfork24/devdesk', 'mainline': namespace, 'branch_namespace': namespace,
+                   'initial_sha': '1' * 40, 'project': 'project', 'root': 'root'}
+        check_scope(context, 'xfork24/devdesk')
+        for changed in [{'github_repo': 'other/test'}, {'mainline': 'main'}, {'branch_namespace': 'codex/other'}]:
+            with self.assertRaises(AssertionError):
+                check_scope({**context, **changed}, 'xfork24/devdesk')
+        pr = {'repository': context['github_repo'], 'base': 'base', 'head': 'tested',
+              'marker': '<!-- devdesk:project=project:merge=child -->',
+              'head_branch': namespace + '-candidates/child', 'base_branch': namespace + '-features/feature'}
+        publication = {'revision': 'tested', 'source_revision': 'source', 'target_revision': 'base',
+                       'owner_id': 'task', 'source_branch': namespace + '-tasks/task'}
+        def check(pull):
+            check_publication(context, 'child', {'owner_id': 'task'}, {**publication, 'pull_request': pull}, 'feature')
+        check(pr)
+        check({**pr, 'head_branch': publication['source_branch'], 'head': 'source'})
+        for change in [{'head': 'old'}, {'head_branch': 'devdesk/tasks/task'}, {'base_branch': namespace},
+                       {'repository': 'other/test'}, {'base': 'stale'}, {'marker': 'other'}]:
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                check({**pr, **change})
+
+    def test_human_binding_is_per_request_project_revision_and_principal(self):
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE governance_records(type,id,definition_id,revision,data)')
+        step = {'id': 'approval', 'input_digest': 'digest', 'outputs': {'result': 'receipt'}}
+        request = {'operation': 'workflow.step.confirm', 'arguments': {'execution_id': 'approval',
+                   'instance_id': 'root', 'plan_revision_id': 'plan', 'input_digest': 'digest',
+                   'outputs': step['outputs']}}
+        signer = {'subject_id': 'reviewer', 'source': 'local_principal',
+                  'grant': {'project_id': 'project', 'role': 'approver', 'version': 1}}
+        pending = {'request': request, 'status': 'approved', 'decision_ref': 'signed',
+                   'plan_revision_id': 'plan', 'operator': {'subject_id': 'requester'}}
+        common = {'operator': signer, 'reason': 'verified', 'actor': {'kind': 'human'}}
+        confirmation = {**common, 'execution_id': 'approval', 'outputs': step['outputs'],
+                        'input_digest': 'digest', 'request_id': 'request'}
+        binding = {'request_id': 'request', 'request_revision': 7, 'request_digest': value_digest(request),
+                   'project_id': 'project', 'same_subject': False, 'independent_required': True,
+                   'requester': pending['operator']}
+        decision = {**common, 'approved': True, 'plan_revision_id': 'plan', 'request': request, 'binding': binding}
+        db.executemany('INSERT INTO governance_records VALUES(?,?,?,?,?)', [
+            ('workflow_confirmation', 'confirmation', 'approval', 1, json.dumps(confirmation)),
+            ('workflow_human_decision', 'signed', 'request', 1, json.dumps(decision)),
+            ('workflow_pending_decision', 'request', 'root', 8, json.dumps(pending))])
+        def sign():
+            return check_signature(db, 'root', {'project_id': 'project'}, step, requested=True)
+        self.assertEqual(sign(), confirmation)
+        for change in [{'operator': {}}, {'approved': False}, {'binding': {**binding, 'request_revision': 6}},
+                       {'binding': {**binding, 'project_id': 'other'}}, {'binding': {**binding, 'same_subject': True}},
+                       {'binding': {**binding, 'request_digest': 'stale'}}]:
+            db.execute("UPDATE governance_records SET data=? WHERE id='signed'", (json.dumps({**decision, **change}),))
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                sign()
+
+    def test_blocking_advice_and_partial_or_replayed_risk_signatures(self):
+        publication = {'revision': 'tested'}
+        opinion = {'recommendation': 'needs_attention', 'open_issues': ['x', 'y']}
+        signed = [{'issue': risk, 'decision': 'accept_risk', 'reason': 'reviewed', 'candidate': 'tested'}
+                  for risk in opinion['open_issues']]
+        def check(items):
+            packet = {'publication': publication, 'product_acceptance': opinion, 'review': 1,
+                      'source_regression': 2, 'merge_regression': 3}
+            check_risks({'reason': 'reviewed', 'acknowledgements': items}, packet, publication, 2, 3, opinion, 1)
+        check(signed)
+        for items in [[], signed[:1], signed[::-1], [{**signed[0], 'candidate': 'old'}, signed[1]]]:
+            with self.assertRaises(AssertionError):
+                check(items)
+        opinion['recommendation'] = 'hold'
+        with self.assertRaises(AssertionError):
+            check(signed)
+
+    def test_cut_feature_uses_verified_pack_and_content_digest(self):
+        with tempfile.TemporaryDirectory() as tmp, closing(sqlite3.connect(':memory:')) as hot:
+            directory = Path(tmp)
+            feature = str(uuid4())
+            hot.executescript('CREATE TABLE feature_cuts(feature_id); CREATE TABLE feature_archives(feature_id,digest);'
+                              'CREATE TABLE payload_pack_objects(pack,offset,bytes,sha256);'
+                              'CREATE TABLE feature_pack_objects(feature_id,sha256);')
+            with self.assertRaisesRegex(ValueError, 'Missing sealed'):
+                with feature_database(hot, directory, feature, require_pack=True):
+                    pass
+            body = b'{"approved":true}'
+            sha = hashlib.sha256(body).hexdigest()
+            (directory / 'features').mkdir()
+            pack = directory / 'features' / (feature + '.pack')
+            raw = directory / 'frozen.sqlite3'
+            history = json.dumps([{'table': 'governance_records', 'id': 'original',
+                                   'body': json.dumps({'value': {'approved': True}})}]).encode()
+            block = hashlib.sha256(history).hexdigest()
+            with closing(sqlite3.connect(raw)) as sealed:
+                sealed.executescript('CREATE TABLE governance_records(type,id,data); CREATE TABLE history_blocks(id,digest,bytes);')
+                sealed.execute('INSERT INTO history_blocks VALUES (1,?,?)', (block, len(history)))
+                for identity in ('original', 'fake'):
+                    sealed.execute("INSERT INTO governance_records VALUES ('workflow_output',?,?)",
+                                   (identity, json.dumps({'$devdesk_history_v1': '\x1dh:0:1:0'})))
+                sealed.commit()
+            with zipfile.ZipFile(pack, 'w') as archive:
+                archive.write(raw, 'feature.sqlite3')
+                archive.writestr('objects/' + sha, body)
+                archive.writestr('history/' + block + '.json.gz', gzip.compress(history))
+            hot.execute('INSERT INTO feature_cuts VALUES(?)', (feature,))
+            hot.execute('INSERT INTO feature_archives VALUES(?,?)', (feature, hashlib.sha256(pack.read_bytes()).hexdigest()))
+            hot.execute('INSERT INTO feature_pack_objects VALUES(?,?)', (feature, sha))
+            with feature_database(hot, directory, feature, require_pack=True) as db:
+                read = record_reader(db, directory, feature)
+                self.assertEqual(read('workflow_output', 'original'), {'value': {'approved': True}})
+                with self.assertRaisesRegex(ValueError, 'history record'):
+                    read('workflow_output', 'fake')
+                ref = {'$devdesk_project_payload_v1': {'sha256': sha, 'bytes': len(body)}}
+                self.assertEqual(read_payload(hot, db, directory, ref), {'approved': True})
+                ref['$devdesk_project_payload_v1']['bytes'] -= 1
+                with self.assertRaisesRegex(ValueError, 'corrupt'):
+                    read_payload(hot, db, directory, ref)
+            pack.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'digest'):
+                with feature_database(hot, directory, feature):
+                    pass
 
 
 class OutputReadTests(unittest.TestCase):

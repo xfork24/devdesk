@@ -2,6 +2,7 @@
 """Archive a consistent project snapshot and registered artifacts; never copy authentication state."""
 import argparse
 import gzip
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -10,7 +11,7 @@ import sqlite3
 import tempfile
 import uuid
 import zipfile
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, contextmanager
 from datetime import datetime, timezone
 from io import BytesIO
 
@@ -49,6 +50,8 @@ def sanitize(value):
     return value
 
 def evidence_roots(data, project):
+    if not project or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in project):
+        raise ValueError('invalid project identifier')
     base = data.resolve()
     core = base / 'core' if (base / 'core/global.sqlite3').is_file() else base
     root = core
@@ -127,29 +130,101 @@ def feature_pack_path(project_root, feature):
         raise ValueError('symlink in Feature pack')
     return packed
 
+@contextmanager
+def feature_database(snapshot, project_root, feature, *, require_pack=False):
+    """Use the exact sealed records after a cut, never a stale hot copy."""
+    if not snapshot.execute("SELECT 1 FROM sqlite_schema WHERE name='feature_cuts'").fetchone() or not snapshot.execute(
+            'SELECT 1 FROM feature_cuts WHERE feature_id=?', (feature,)).fetchone():
+        if require_pack:
+            raise ValueError('Missing sealed Feature pack')
+        yield snapshot
+        return
+    expected, = snapshot.execute('SELECT digest FROM feature_archives WHERE feature_id=?', (feature,)).fetchone()
+    pack = feature_pack_path(project_root, feature)
+    if digest(pack) != expected:
+        raise ValueError('Feature pack digest changed during export')
+    with tempfile.TemporaryDirectory() as directory:
+        db = Path(directory) / 'feature.sqlite3'
+        with zipfile.ZipFile(pack) as container:
+            entry = container.getinfo('feature.sqlite3')
+            if entry.file_size > 256 * 1024 * 1024:
+                raise ValueError('Feature database too large')
+            with container.open(entry) as source, db.open('xb') as destination:
+                shutil.copyfileobj(source, destination)
+        with closing(sqlite3.connect(db.as_uri() + '?mode=ro', uri=True)) as archive:
+            yield archive
+
+
 def sealed_artifacts(snapshot, project_root):
     if not snapshot.execute("SELECT 1 FROM sqlite_schema WHERE name='feature_cuts'").fetchone():
         return
-    for feature, expected in snapshot.execute(
-            'SELECT feature_id,a.digest FROM feature_cuts JOIN feature_archives a USING(feature_id) ORDER BY feature_id'):
-        pack = feature_pack_path(project_root, feature)
-        if digest(pack) != expected:
-            raise ValueError('Feature pack digest changed during export')
-        with tempfile.TemporaryDirectory() as directory:
-            db = Path(directory) / 'feature.sqlite3'
-            with zipfile.ZipFile(pack) as container:
-                entry = container.getinfo('feature.sqlite3')
-                if entry.file_size > 256 * 1024 * 1024:
-                    raise ValueError('Feature database too large')
-                with container.open(entry) as source, db.open('xb') as destination:
-                    shutil.copyfileobj(source, destination)
-            with closing(sqlite3.connect(db.as_uri() + '?mode=ro', uri=True)) as archive:
-                archive.row_factory = sqlite3.Row
-                yield from archive.execute('SELECT id,relative_path,sha256 FROM artifacts')
+    for feature, in snapshot.execute('SELECT feature_id FROM feature_cuts ORDER BY feature_id'):
+        with feature_database(snapshot, project_root, feature, require_pack=True) as archive:
+            archive.row_factory = sqlite3.Row
+            yield from archive.execute('SELECT id,relative_path,sha256 FROM artifacts')
+
+
+def record_reader(records, project_root, feature):
+    """Resolve cold governance bodies before checking their exact output payload."""
+    @lru_cache(maxsize=2)
+    def history(block):
+        sha, size = records.execute('SELECT digest,bytes FROM history_blocks WHERE id=?', (block,)).fetchone()
+        if not 0 <= size <= 32 * 1024 * 1024 or len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha):
+            raise ValueError('invalid history block')
+        name = f'history/{sha}.json.gz'
+        path = project_root / name
+        with ExitStack() as stack:
+            if path.is_file() and not path.is_symlink() and not path.parent.is_symlink():
+                compressed = stack.enter_context(path.open('rb'))
+            else:
+                pack = stack.enter_context(zipfile.ZipFile(feature_pack_path(project_root, feature)))
+                compressed = stack.enter_context(pack.open(name))
+            with gzip.GzipFile(fileobj=compressed) as stream:
+                raw = stream.read(size + 1)
+        if len(raw) != size or hashlib.sha256(raw).hexdigest() != sha:
+            raise ValueError('history digest mismatch')
+        return json.loads(raw)
+
+    def read(kind, identity):
+        row = records.execute('SELECT data FROM governance_records WHERE type=? AND id=?',
+                              (kind, identity)).fetchone()
+        if not row:
+            raise ValueError(f'Missing durable {kind}: {identity}')
+        value = json.loads(row[0])
+        if '$devdesk_history_v1' in value:
+            prefix, _, block, index = value['$devdesk_history_v1'].split(':')
+            if prefix != '\x1dh' or not block.isdecimal() or not index.isdecimal():
+                raise ValueError('invalid history marker')
+            item = history(int(block))[int(index)]
+            if item['table'] != 'governance_records' or item['id'] != identity:
+                raise ValueError('history record mismatch')
+            return json.loads(item['body'])
+        return value
+
+    return read
+
+
+def read_payload(snapshot, records, project_root, value):
+    """Resolve one known externalized value and verify its logical bytes."""
+    if not isinstance(value, dict) or '$devdesk_project_payload_v1' not in value:
+        return value
+    ref = value['$devdesk_project_payload_v1']
+    sha = ref['sha256']
+    if len(sha) != 64 or any(c not in '0123456789abcdef' for c in sha):
+        raise ValueError('invalid payload digest')
+    file = project_root / 'payloads' / 'objects' / sha[:2] / sha[2:4] / sha
+    if ref.get('artifact'):
+        relative, = records.execute('SELECT relative_path FROM artifacts WHERE id=?', (ref['artifact'],)).fetchone()
+        file = project_root / relative
+    if not file.resolve().is_relative_to(project_root.resolve()) or file.is_symlink():
+        raise ValueError('unsafe payload path')
+    body = file.read_bytes() if file.is_file() else packed_artifact(snapshot, project_root, sha)
+    if body is None or len(body) != ref['bytes'] or hashlib.sha256(body).hexdigest() != sha:
+        raise ValueError('incomplete or corrupt payload')
+    return json.loads(body)
+
 
 def export(data, project, output, binary=None):
-    if not project or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_' for c in project):
-        raise ValueError('invalid project identifier')
     core, project_root = evidence_roots(data, project)
     database = project_root / 'project.sqlite3'
     if not database.is_file():
