@@ -523,4 +523,87 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     let provenance = &stored[0].value.as_ref().unwrap()["data"];
     assert_eq!(provenance["operator"], source["delegator"]);
     assert_eq!(provenance["request_digest"], source["request_digest"]);
+
+    // V03. The request is cold. The immutable adoption proof authorizes
+    // lookup of the exact previous selection, never a stale project write.
+    let preview = |e: &Engine, view: &str| {
+        let args = json!({"project_id":project,"id":key,"view":view});
+        let _scope =
+            devdesk_adapters::feature_read_scope(dir.path(), "query.workflow_improvement", &args);
+        e.query("query.workflow_improvement", &args, 0)
+    };
+    assert_eq!(
+        preview(&e, "adoption_preview").unwrap(),
+        facts["adoption_preview"]
+    );
+    let rollback = |plan: &Value| Command {
+        command_id: id(),
+        target: Some(key.clone()),
+        expected_revision: plan["policy_revision"].as_u64(),
+        payload: json!({"preview_digest":plan["preview_digest"]}),
+    };
+    let method = "workflow.improvement.rollback";
+    let stale = preview(&e, "rollback_preview").unwrap();
+    assert_eq!(stale["from_ref"], candidate);
+    assert_eq!(stale["to_ref"], baseline);
+    let auditor = InvocationContext::project_principal(
+        "observer".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Auditor,
+            version: 1,
+        },
+    )
+    .unwrap();
+    assert!(
+        e.execute_in_context(method, rollback(&stale), &auditor)
+            .is_err()
+    );
+    let mut edited = selected.data.clone();
+    edited["manager_turn_timeout_minutes"] = json!(51);
+    let saved = cmd(&e, "project.configuration.update", Some(&project), edited).unwrap();
+    assert!(
+        e.execute_in_context(method, rollback(&stale), &operator)
+            .is_err()
+    );
+    let valid = preview(&e, "rollback_preview").unwrap();
+    assert_eq!(valid["selection_id"], saved["id"]);
+    assert_ne!(valid["preview_digest"], stale["preview_digest"]);
+    let command = rollback(&valid);
+    let receipt = e
+        .execute_in_context(method, command.clone(), &operator)
+        .unwrap();
+    assert_eq!(receipt["actor"]["subject_id"], "operator-a");
+    assert!(
+        e.execute_in_context(method, rollback(&valid), &operator)
+            .is_err()
+    );
+    drop(e);
+    let e = reopen();
+    assert_eq!(
+        e.execute_in_context(method, command, &operator).unwrap(),
+        receipt
+    );
+    let history = read(&e);
+    assert_eq!(history["rollback"], receipt);
+    assert_eq!(history["data"]["use_receipt"], facts["use_receipt"]);
+    assert!(preview(&e, "rollback_preview").is_err());
+    let now = e.store.snapshot().unwrap();
+    let restored = now
+        .configuration(receipt["selection_id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(restored.data["workflow_ref"], baseline);
+    assert_eq!(restored.data["manager_turn_timeout_minutes"], 51);
+    let policy = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project}),
+            0,
+        )
+        .unwrap();
+    assert_eq!(policy["data"]["selection_ref"], restored.id);
+    assert_eq!(policy["data"]["baseline_ref"], baseline);
+    let execution = cmd(&e, "workflow.start", Some(&project), json!({"inputs":{}})).unwrap();
+    let actual = runtime(&e, execution["id"].as_str().unwrap());
+    assert_eq!(actual["runtime"]["workflow_ref"], baseline, "{actual}");
 }

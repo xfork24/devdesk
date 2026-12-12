@@ -95,6 +95,7 @@ pub enum ImprovementEvent {
     CaseChecked,
     BaselineMismatch,
     Rejected,
+    AdoptionPrepared,
     Adopted,
     Used,
     Acknowledged,
@@ -220,7 +221,11 @@ impl ImprovementRequest {
             (Verifying, Launch(Run::Baseline)) if self.asset == ImprovementAsset::Skill => {
                 Verifying
             }
-            (Verifying, Launch(Run::Verification) | CaseChecked) if !platform => Verifying,
+            (Verifying, Launch(Run::Verification) | CaseChecked | AdoptionPrepared)
+                if !platform =>
+            {
+                Verifying
+            }
             (Verifying, BaselineMismatch) if self.asset == ImprovementAsset::Skill => {
                 self.reason_code = Some(Reason::BaselineMismatch);
                 Notifying

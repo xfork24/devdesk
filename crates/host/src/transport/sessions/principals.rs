@@ -310,6 +310,7 @@ impl Sessions {
             | "workflow.pause"
             | "workflow.resume"
             | "workflow.improvement.configure"
+            | "workflow.improvement.rollback"
             | "identity.login"
             | "identity.logout"
             | "identity.authorize"

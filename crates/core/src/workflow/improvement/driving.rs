@@ -123,7 +123,16 @@ pub(super) fn transition(
                         .as_str()
                         .is_some_and(|run| !run.is_empty())
             }
-            Event::Adopted => observing.is_none(),
+            Event::AdoptionPrepared => {
+                observing.is_none()
+                    && request.data["adoption_preview"].is_null()
+                    && data["adoption_preview"]["preview_digest"].is_string()
+            }
+            Event::Adopted => {
+                observing.is_none()
+                    && request.data["adoption_preview"]["preview_digest"].is_string()
+                    && request.data["adoption_preview"] == data["adoption_preview"]
+            }
             Event::Stop(_) => true,
             _ => observing.is_some(),
         },
@@ -371,7 +380,9 @@ impl Iteration<'_> {
             }
             let candidate: Candidate = serde_json::from_value(content.clone())
                 .map_err(|error| err("invalid_output", error.to_string()))?;
-            let base = reference(&before.state, &self.policy.baseline_ref, "workflow", &scope)?;
+            let current = adoption::current(&before.state, self.project()?)?;
+            let effective = adoption::effective(&before.state, current, &self.policy.baseline_ref)?;
+            let base = reference(&effective, &self.policy.baseline_ref, "workflow", &scope)?;
             let data = candidate.apply(&self.policy, base)?;
             let digest = configuration_hash(&data);
             let source = SourceDefinition {
@@ -718,13 +729,11 @@ impl Iteration<'_> {
         let before = self.engine.store.configuration_snapshot()?;
         let current = crate::standards::project_configuration(&before.state, project)
             .ok_or_else(|| err("configuration_required", "项目没有采用基线"))?;
-        if current.data["workflow_ref"] != self.policy.baseline_ref
-            || current.data["standard_ref"].is_string()
-            || self
-                .policy
-                .selection_ref
-                .as_deref()
-                .is_some_and(|reference| reference != current.id)
+        if self
+            .policy
+            .selection_ref
+            .as_deref()
+            .is_some_and(|reference| reference != current.id)
         {
             return self.finish_blocked(
                 Reason::SelectionChanged,
@@ -773,7 +782,7 @@ impl Iteration<'_> {
         let owner = crate::work_owners::WorkOwnerFacts::read(self.engine.store.as_ref(), project)?;
         let mut next = self.request.data.clone();
         let mut policy = self.policy.clone();
-        let mut selection = current.data.clone();
+
         if let Some(target) = policy.skill.as_mut() {
             self.policy
                 .require_skill_binding(&before.state, current, &self.policy.proposer_ref)?;
@@ -789,7 +798,7 @@ impl Iteration<'_> {
             next["adoption"] = json!({"previous_skill_ref":target.skill_ref,"skill_ref":candidate,
                 "previous_agent_ref":self.policy.proposer_ref,"agent_ref":agent,"role_ref":role,
                 "workflow_ref":self.policy.baseline_ref,"policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
-            selection["role_agent_bindings"][&role] = json!(agent);
+
             for reference in &mut policy.required_skill_refs {
                 if *reference == target.skill_ref {
                     *reference = candidate.clone();
@@ -800,10 +809,36 @@ impl Iteration<'_> {
         } else {
             next["adoption"] = json!({"previous_workflow_ref":self.policy.baseline_ref,"workflow_ref":candidate,
                 "policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
-            selection["workflow_ref"] = json!(candidate);
+
             policy.baseline_ref = candidate;
         }
-        selection["source_configuration_id"] = json!(current.id);
+        next["adoption"]["verification_digest"] = json!(configuration_hash(&next["verification"]));
+        let plan = adoption::prepare(
+            &before,
+            &self.request.id,
+            &restored(self.engine, &self.policy_row)?,
+            &next["adoption"],
+            false,
+        )?;
+        if self.request.data["adoption_preview"].is_null() {
+            next["adoption_preview"] = plan.preview;
+            return self.save(
+                Event::AdoptionPrepared,
+                next,
+                owner.read_set.merge([ResourceVersion {
+                    resource: ResourceKey::new("catalog_clock", "configuration"),
+                    revision: before.revision,
+                }])?,
+            );
+        }
+        if self.request.data["adoption_preview"] != plan.preview {
+            return self.finish_blocked(
+                Reason::SelectionChanged,
+                "采用预演已变化，需要重新评价",
+                owner.read_set,
+            );
+        }
+        let selection = plan.selection;
         self.publish_configuration(
             &before,
             next,
@@ -863,6 +898,8 @@ impl Iteration<'_> {
         } else {
             payload["work_configuration_ref"] =
                 self.request.data["adoption"]["selection_id"].clone();
+            payload["workflow_ref"] = json!(workflow);
+            payload["standard_ref"] = self.request.data["adoption_preview"]["standard_ref"].clone();
         }
         if agent.is_some() || feedback.is_some() {
             let catalog = self.engine.store.configuration_snapshot()?;
@@ -878,7 +915,9 @@ impl Iteration<'_> {
                     .unwrap_or_default();
                 bindings.insert(role, json!(selected_agent));
                 payload["role_agent_bindings"] = json!(bindings);
-                payload["role_runtime_bindings"] = json!({});
+                if self.policy.skill.is_none() || feedback.is_some() {
+                    payload["role_runtime_bindings"] = json!({});
+                }
             }
             if let Some(feedback) = feedback {
                 inputs.insert("feedback".into(), feedback);
@@ -954,19 +993,10 @@ impl Iteration<'_> {
         let actor = WorkflowActor::Coordinator {
             source_id: self.request.id.clone(),
         };
-        let change = ConfigurationChangeSet { operations };
-        let (candidate, _, outputs) = self.engine.configuration_candidate_with(
-            &before.state,
-            &change,
-            &actor,
-            &BTreeMap::new(),
-        )?;
-        let after =
-            ConfigurationCatalogSnapshot::new(candidate, before.revision, before.repository_ready)?;
-        let publication =
-            prepare_configuration_publication(self.engine.store.as_ref(), before, &after)?;
-        let transfer = configuration_transfer_witness(self.engine.store.as_ref())?;
+        let (publication, outputs) =
+            adoption::publication(self.engine, before, operations, &actor)?;
         let mut changes = publication.changes;
+        let mut reads = reads;
         let event = if updated_policy.is_some() {
             Event::Adopted
         } else {
@@ -980,16 +1010,12 @@ impl Iteration<'_> {
             let project = self.project()?;
             let current = crate::standards::project_configuration(&before.state, project)
                 .ok_or_else(|| err("configuration_required", "项目没有采用基线"))?;
-            let mut expected = current.data.clone();
-            if let Some(role) = next["adoption"]["role_ref"].as_str() {
-                expected["role_agent_bindings"][role] = next["adoption"]["agent_ref"].clone();
-            } else {
-                expected["workflow_ref"] = next["adoption"]["workflow_ref"].clone();
-            }
             require(
-                output["data"] == expected,
-                "自动采用超出了项目委托的 Workflow 或 Agent 绑定范围",
+                configuration_hash(&output["data"]) == next["adoption_preview"]["selection_digest"],
+                "自动采用超出了预演确认的项目范围",
             )?;
+            next["adoption"]["previous_selection_id"] = json!(current.id);
+            next["adoption"]["preview_digest"] = next["adoption_preview"]["preview_digest"].clone();
             let mut policy_record = restored(self.engine, &self.policy_row)?;
             let delegation = self
                 .policy
@@ -1005,8 +1031,20 @@ impl Iteration<'_> {
             next["adoption"]["selection_id"] = json!(selection_id);
             next["adoption"]["delegation"] = delegation.clone();
             next["adoption"]["actor"] = json!(actor);
-            next["adoption"]["verification_digest"] =
-                json!(configuration_hash(&next["verification"]));
+            next["adoption"]["source_ref"] = next["adoption_preview"]["source_ref"].clone();
+            next["adoption"]["previous_override"] =
+                next["adoption_preview"]["previous_override"].clone();
+            let fact = adoption::fact(
+                project,
+                &self.request.id,
+                "adoption",
+                next["adoption"].clone(),
+            );
+            reads = reads.merge([ResourceVersion {
+                resource: fact.resource.clone(),
+                revision: 0,
+            }])?;
+            changes.push(fact);
             policy.selection_ref = Some(selection_id);
             update_record(&mut policy_record, json!(policy));
             changes.push(ResourceChange {
@@ -1019,7 +1057,7 @@ impl Iteration<'_> {
             next,
             publication
                 .read_set
-                .merge(reads.versions().iter().cloned().chain([transfer]))?,
+                .merge(reads.versions().iter().cloned())?,
             changes,
         )
     }
