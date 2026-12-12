@@ -840,6 +840,7 @@
         "devdesk-engineering-adapters",
         "--features",
         "test-fixtures",
+        "--lib",
         "--test",
         "command_tests",
         "--",
@@ -848,8 +849,10 @@
         "d04_"
       ],
       "evidence": "rust",
-      "minimum": 4,
+      "minimum": 6,
       "required_names": [
+        "d03_each_resource_limit_is_inclusive",
+        "d04_export_releases_lock_even_with_an_inherited_descriptor",
         "export_rejects_content_drift_without_touching_host_files_outside_the_execution_root",
         "d03_explicit_scope_limits_and_preflight_match_dispatch",
         "d04_partial_recovery_lost_receipt_foreign_stage_and_drift",

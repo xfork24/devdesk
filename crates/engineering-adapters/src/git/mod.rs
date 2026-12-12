@@ -14,6 +14,37 @@ pub use export::ExportBudget;
 mod test_configuration;
 mod workspace_continuation;
 
+struct GitLease(File);
+
+impl Drop for GitLease {
+    fn drop(&mut self) {
+        // A concurrent fork can retain the open file description until exec.
+        // Closing our descriptor alone would extend the lease into the next call.
+        let _ = fs2::FileExt::unlock(&self.0);
+    }
+}
+
+impl GitLease {
+    fn acquire(path: &Path, pending: &str) -> Result<Self> {
+        reject_symlink(path)?;
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(path)
+            .map_err(storage)?;
+        fs2::FileExt::try_lock_exclusive(&file).map_err(|error| {
+            if error.raw_os_error() == fs2::lock_contended_error().raw_os_error() {
+                err("resource_pending", pending)
+            } else {
+                storage(error)
+            }
+        })?;
+        Ok(Self(file))
+    }
+}
+
 pub(crate) fn matches_owned_git_journal(kind: &str, body: &Value, owners: &BTreeSet<&str>) -> bool {
     if !matches!(
         kind,
@@ -3060,16 +3091,7 @@ impl ports::Git for CliGit {
         fs::create_dir_all(&operations).map_err(storage)?;
         reject_symlink(&operations)?;
         let lock_path = operations.join(format!("resume-connect-{}.lock", op.id));
-        reject_symlink(&lock_path)?;
-        let lock = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(lock_path)
-            .map_err(storage)?;
-        fs2::FileExt::try_lock_exclusive(&lock)
-            .map_err(|_| err("resource_pending", "仓库接入正在核对"))?;
+        let _lease = GitLease::acquire(&lock_path, "仓库接入正在核对")?;
         if let Some(receipt) = self.inspect_original_repository_operation(op)? {
             return Ok(Some(receipt));
         }

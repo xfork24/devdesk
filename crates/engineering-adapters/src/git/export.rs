@@ -457,17 +457,7 @@ impl CliGit {
                 && fs::canonicalize(parent).map_err(storage)? == parent,
             "代码只能导出到所属项目的受控执行目录",
         )?;
-        let lock_path = parent.join("export-lock");
-        reject_symlink(&lock_path)?;
-        let lease = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(lock_path)
-            .map_err(storage)?;
-        fs2::FileExt::try_lock_exclusive(&lease)
-            .map_err(|_| err("resource_pending", "原导出仍持有执行租约"))?;
+        let _lease = GitLease::acquire(&parent.join("export-lock"), "原导出仍持有执行租约")?;
         let mut plan = self.export_plan(&repo, &c.project, revision, scope, budget)?;
         plan.report.available_bytes = fs2::available_space(parent).map_err(storage)?;
         budget.check(
@@ -561,6 +551,24 @@ impl CliGit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn d04_export_releases_lock_even_with_an_inherited_descriptor() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("export-lock");
+        let acquire = || GitLease::acquire(&path, "busy");
+        let lease = acquire().unwrap();
+        let inherited = lease.0.try_clone().unwrap();
+        assert!(matches!(acquire(), Err(e) if e.code == "resource_pending"));
+        drop(lease);
+        let next = acquire().unwrap();
+        drop(inherited);
+        assert!(matches!(acquire(), Err(e) if e.code == "resource_pending"));
+        drop(next);
+        assert!(acquire().is_ok());
+    }
+
     #[test]
     fn d03_each_resource_limit_is_inclusive() {
         let budget = ExportBudget {

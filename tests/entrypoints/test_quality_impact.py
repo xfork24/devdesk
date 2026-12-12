@@ -9,27 +9,42 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/quality'))
 from impact import MODULES, PLAN, ROOT, RPC, STEPS, lookup, module_inventory, owner, selection
 
 
-def selected_rust_tests(command):
-    """Check the selected integration binaries, including direct #[path] test modules."""
+def rust_test_sources(command):
+    """Locate inline library tests and the selected integration binaries and their direct modules."""
     package = command[command.index('-p') + 1].removeprefix('devdesk-')
-    directory = ROOT / 'crates' / package / 'tests'
-    args = command[command.index('--') + 1:] if '--' in command else []
-    filters = [arg for arg in args if not arg.startswith('-')]
+    crate = ROOT / 'crates' / package
+    if '--lib' in command:
+        src = crate / 'src'
+        for path in src.rglob('*.rs'):
+            module = path.relative_to(src).with_suffix('').parts
+            if module[-1] in ('lib', 'mod'):
+                module = module[:-1]
+            _, marker, tests = path.read_text().partition('mod tests {')
+            if marker:
+                yield '::'.join((*module, 'tests', '')), tests
+    directory = crate / 'tests'
     for i, flag in enumerate(command):
         if flag != '--test':
             continue
         target = (directory / f'{command[i + 1]}.rs').read_text()
+        yield '', target
         modules = re.findall(r'#\[path = "(support/[^"]+)"\]\s*mod (\w+);', target)
-        sources = [(name + '::', (directory / path).read_text()) for path, name in modules]
-        for prefix, text in [('', target), *sources]:
-            for ignored, test in re.findall(r'#\[test\]\s*(#\[ignore[^\n]*\])?\s*fn (\w+)\(', text):
-                if ignored and not {'--ignored', '--include-ignored'}.intersection(args):
-                    continue
-                if not ignored and '--ignored' in args:
-                    continue
-                full = prefix + test
-                if not filters or any(f == full if '--exact' in args else f in full for f in filters):
-                    yield test
+        for path, name in modules:
+            yield name + '::', (directory / path).read_text()
+
+
+def selected_rust_tests(command):
+    args = command[command.index('--') + 1:] if '--' in command else []
+    filters = [arg for arg in args if not arg.startswith('-')]
+    for prefix, text in rust_test_sources(command):
+        for ignored, test in re.findall(r'#\[test\]\s*(#\[ignore[^\n]*\])?\s*fn (\w+)\(', text):
+            if ignored and not {'--ignored', '--include-ignored'}.intersection(args):
+                continue
+            if not ignored and '--ignored' in args:
+                continue
+            full = prefix + test
+            if not filters or any(f == full if '--exact' in args else f in full for f in filters):
+                yield test
 
 
 class Ownership(unittest.TestCase):
