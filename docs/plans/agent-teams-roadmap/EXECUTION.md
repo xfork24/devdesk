@@ -21,12 +21,15 @@
 | 工作项 | 本地分支 | 初验 | 进度 |
 |---|---|---|---|
 | 1A | `codex/teams-1a` | D01、D02、D16 | 独立通过 `4dce3160`，集成 `5a066189` |
-| 1G | `codex/teams-1g` | D13 | 开工 |
-| 1H | `codex/teams-1h` | D14 | 开工 |
-| 2A | `codex/teams-2a` | V01、V14 | 开工 |
-| 1J | `codex/teams-1j` | D17、D18 | 首轮代码对照，独立复核中 |
+| 1G | `codex/teams-1g` | D13 | `8925b466` 自测后交叉复核，核对真实授权和撤权 |
+| 1H | `codex/teams-1h` | D14 | `5d47f3ff` 已有真实订阅计数。单次订阅没有账单，回放测试费率不能代替正式价格。待复核 |
+| 2A | `codex/teams-2a` | V01、V14 | `151e871c` 自测，待复核，保持隔离 |
+| 1J | `codex/teams-1j` | D17、D18 | 独立通过 `fcdf9aa9`，集成 `9a5bc46f` |
+| 1B | `codex/teams-1b` | D03、D04、D12 导出 | 复用 1G 工作区，已重现全树导出上限 |
+| 1I | `codex/teams-1i` | D15 | 复用 1H 工作区，检查限制与实际角色绑定 |
+| 1C | `codex/teams-1c` | D06、D12 查询 | 复用 1A 工作区，验证分页与读取边界 |
 
-1I、1B、1C 已达到依赖条件。其他任务按总计划表释放。G1、G2、G3、J13 均待验。
+1F 按 1A 与 1J 的初验记录释放。其他任务按总计划表释放。G1、G2、G3、J13 均待验。
 
 ## 批次记录
 
@@ -34,3 +37,8 @@
 2. 1A 复核者为 2A 实施者。初验发现全局忽略内部指纹会漏报同名入口，收窄到哈希调用位置，复验六次注入通过。重建签名 Host 0.6.0 的默认与纯内核两种装配，各配 SDK 0.6.0。内置流程均得到待确认回执。软件包 0.6.54 在默认装配激活，纯内核拒绝 `handler_unsupported`。破坏 `host_version` 或 `domain_protocol` 均定位到字段。工作流正反例覆盖两端，删除废弃的 `delivery_policy`。本地签名调试构建的验证范围不包括全平台正式发行。
 
 复验入口为 `tests/entrypoints/rpc_contract_inventory.py`、`test_architecture_checker.py`、`cargo test --locked -p devdesk-spi --lib`、`cargo test --locked -p devdesk-adapters --features test-fixtures --test schema_contracts`、`node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs`，以及 [.github/workflows/rust.yml](../../../.github/workflows/rust.yml) 的双 Host 检查。隔离工作区保留 `target/cross-1a.iTBsrQ`、`target/{pure,default}-merged.json`。集成复核使用同批独立打包的 SDK 和软件包与新建 Host 比较。
+
+3. `94eab2bb` 已在本地 `main` 重跑并推送核对。12 个架构反例、7 个 SPI、24 个 Schema、20 个 SDK 与 Worker 测试均通过，双装配、自检和 440 个软件源检查通过。远端 CI 分开追踪。
+4. 1J 复核者为 1H 实施者。`python3 -B scripts/quality/implementation_size.py HEAD` 与独立导出复算 502 文件 193,519 行。两个构建入口各减 53 行，共用实现新增 58 行，独立试点净减 48 行。新文件路径、重复路径、分支去重、漏计和移出产品目录注入经修正后通过。拒绝原因、签署、重复副作用与恢复差异均被检出。`--behavior` 对照两种 CLI 快照，前后再恢复原版，均一致。两份生成源码逐字节比较相等，核心 SHA-256 `a0624c1498a73d1201b7471526837e59102a78a6d0df722e1c9d22208c0b759e`，工程 `a2c744d2573b52d388dac2a35fc8e343281daa02ef0d247c0d56c7ff97ec925c`。未分类的新语言和路径继续人工复核。
+
+集成 `9a5bc46f` 计入 1A 的 17 行新增后为 193,488 行。运行 `test_implementation_size.py`、文档、架构、默认配置与 RPC 检查，重建签名 Host 并运行 `lifecycle_contract.py`，100 次并发设置恰有 1 次成功、99 次预期冲突，旧实例拒绝、断连恢复通过。配置目录 5 过 1 忽略、Schema 24 过、编排重试和恢复 13 过。隔离留样在 `review/teams/`。阶段级覆盖与独占性能窗口仍归 G1。
