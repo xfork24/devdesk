@@ -920,3 +920,37 @@ mod tests {
         assert_eq!(state.governance.len(), 3);
     }
 }
+
+impl InvocationContext {
+    /// Restrict a worklist after reading the project, before serializing it for
+    /// the caller. Never infer review rights from names supplied in RPC params.
+    pub fn project_operations(&self, mut response: Value) -> Result<Value> {
+        let Some(operator) = self.operator_identity() else {
+            return Err(err("permission_denied", "工作台需要已认证身份"));
+        };
+        let Some(grant) = &operator.grant else {
+            return Ok(response);
+        };
+        require(response["project_id"] == grant.project_id, "项目授权不匹配")?;
+        match grant.role {
+            ProjectRole::Operator | ProjectRole::Auditor => return Ok(response),
+            ProjectRole::Service => return Err(err("permission_denied", "服务不可查看个人工作台")),
+            ProjectRole::Approver => {}
+        }
+        let tasks = response["tasks"]
+            .as_array_mut()
+            .ok_or_else(|| err("storage", "缺少工作投影"))?;
+        tasks.retain_mut(|task|{
+            let allowed:Vec<_>=task["decisions"].as_array().into_iter().flatten().filter(|d|
+                d["status"]=="pending" && d["requester"]!=operator.subject_id &&
+                (d["reviewers"].is_null()||d["reviewers"].as_array().is_some_and(|ids|ids.contains(&json!(operator.subject_id))))
+            ).map(|d| json!({"id":d["id"],"revision":d["revision"],"operation":d["operation"],"reason":d["reason"],
+                "plan_revision_id":d["plan_revision_id"],"status":"pending","instance_id":d["instance_id"]})).collect();
+            if allowed.is_empty(){return false;}
+            *task=json!({"root_instance_id":task["root_instance_id"],"title":task["title"],
+                "pending":allowed.len(),"decisions":allowed});
+            true
+        });
+        Ok(response)
+    }
+}
