@@ -28,6 +28,7 @@ impl Engine {
             .target
             .as_deref()
             .ok_or_else(|| err("invalid_params", "缺少会话目标"))?;
+        let member = self.require_peer_authority(sid, Some(context))?;
         let client = text(&c.payload, "client_message_id")?;
         require(
             !client.starts_with(crate::agent_messages::CLIENT_PREFIX),
@@ -195,6 +196,7 @@ impl Engine {
         let (code_view, code_guards) = self.native_discussion_code_view(&session)?;
         let read_set = ReadSet::new(rows.iter().map(version).collect())?
             .merge([version(&worker)])?
+            .merge(member)?
             .merge(code_guards.versions().iter().cloned())?;
         self.admit_native_conversation_input(
             c,

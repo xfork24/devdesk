@@ -31,7 +31,8 @@ fn principal(project: &str, name: &str, role: ProjectRole) -> InvocationContext 
     .unwrap()
 }
 fn open(e: &Engine, project: &str, a: &str, b: &str) -> InvocationContext {
-    let operator = principal(project, "grantor", ProjectRole::Operator);
+    let operator =
+        InvocationContext::operator(Some(project.into()), "local-engine".into(), "local_engine");
     let command = Command {
         target: Some(a.into()),
         expected_revision: Some(0),
@@ -428,6 +429,27 @@ fn v21_cancel_after_accept_stops_running_worker_and_never_creates_a_successor() 
             .status
     };
     assert_eq!(status(), TurnStatus::Running);
+    let frame = InvocationContext::domain_frame(Some(project.clone()), "unrelated".into());
+    let revision = e
+        .store
+        .snapshot()
+        .unwrap()
+        .turns
+        .iter()
+        .find(|t| t.id == active)
+        .unwrap()
+        .revision;
+    let cancel = Command {
+        target: Some(active.clone()),
+        expected_revision: Some(revision),
+        ..cmd(json!({}))
+    };
+    assert_eq!(
+        e.execute_in_context("conversation.cancel", cancel, &frame)
+            .unwrap_err()
+            .code,
+        "permission_denied"
+    );
     // A reply turn cannot start its own delegation, even with both peers
     // enabled and another delegation slot nominally available.
     let message = |kind: &str| {
@@ -538,7 +560,8 @@ fn v21_unknown_cost_prevents_an_automatic_turn_with_a_currency_ceiling() {
     let project = e.store.project_id().unwrap();
     let (a, b) = paired(&e, &project);
     settle(&e);
-    let operator = principal(&project, "finance", ProjectRole::Operator);
+    let operator =
+        InvocationContext::operator(Some(project.clone()), "local-engine".into(), "local_engine");
     let budget = json!({"max_messages":4,"max_turns":1,"max_bytes":512,"allow_delegation":false,"spend":{"currency":"USD","max_micros":1}});
     let payload = json!({"peer_session_id":b,"expires_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64+3600000,"budget":budget});
     e.execute_in_context(
@@ -575,4 +598,23 @@ fn v21_unknown_cost_prevents_an_automatic_turn_with_a_currency_ceiling() {
     let record = &read["data"]["channel"]["messages"][0];
     assert_eq!(record["stopped"], "agent_cost_unknown");
     assert!(record["admitted_turn"].is_null());
+}
+
+fn say(e: &Engine, sid: &str, payload: Value) {
+    let state = e.store.snapshot().unwrap();
+    let revision = state
+        .sessions
+        .iter()
+        .find(|s| s.id == sid)
+        .unwrap()
+        .revision;
+    e.execute(
+        "conversation.send",
+        Command {
+            target: Some(sid.into()),
+            expected_revision: Some(revision),
+            ..cmd(json!({"input":payload.to_string(),"client_message_id":id()}))
+        },
+    )
+    .unwrap();
 }

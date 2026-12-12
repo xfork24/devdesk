@@ -11,7 +11,7 @@ fn fact(store: &dyn ports::ProjectStore, key: ResourceKey) -> Result<ResourceSna
 }
 
 pub(crate) fn control(
-    store: &dyn ports::ProjectStore,
+    engine: &Engine,
     method: &str,
     c: &Command,
     context: &InvocationContext,
@@ -24,10 +24,8 @@ pub(crate) fn control(
         matches!(context.actor(), WorkflowActor::Human),
         "会话人工控制需要实际 Human 来源",
     )?;
+    let store = engine.store.as_ref();
     let fingerprint = configuration_hash(&("conversation-control/v1", method, c, context));
-    if let Some(receipt) = store.replay_commit(&c.command_id, &fingerprint)? {
-        return Ok(Some(receipt.result));
-    }
     let target = c
         .target
         .as_deref()
@@ -47,6 +45,11 @@ pub(crate) fn control(
         .value
         .as_ref()
         .ok_or_else(|| err("not_found", "会话控制目标不存在"))?;
+    let sid = text(value, "session_id")?;
+    let peer = engine.require_peer_authority(&sid, Some(context))?;
+    if let Some(receipt) = store.replay_commit(&c.command_id, &fingerprint)? {
+        return Ok(Some(receipt.result));
+    }
     if c.expected_revision != Some(root.revision) {
         return Err(err(
             "revision_conflict",
@@ -58,7 +61,6 @@ pub(crate) fn control(
     } else {
         target.into()
     };
-    let sid = text(value, "session_id")?;
     let mut keys = vec![
         ResourceKey::new("session", &sid),
         ResourceKey::new("turn", &tid),
@@ -104,6 +106,7 @@ pub(crate) fn control(
             revision: r.revision,
         })
         .collect::<Vec<_>>();
+    guards.extend(peer);
     let mut changes = Vec::new();
     let result = if method == "conversation.cancel" {
         if rows[1].revision != root.revision {

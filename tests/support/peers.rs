@@ -193,25 +193,7 @@ pub fn settle(e: &Engine) {
             .unwrap()
             .turns
             .iter()
-            .map(|t| (&t.id, t.status.clone()))
+            .map(|t| (&t.id, t.status))
             .collect::<Vec<_>>()
     )
-}
-pub fn say(e: &Engine, sid: &str, payload: Value) {
-    let state = e.store.snapshot().unwrap();
-    let revision = state
-        .sessions
-        .iter()
-        .find(|s| s.id == sid)
-        .unwrap()
-        .revision;
-    e.execute(
-        "conversation.send",
-        Command {
-            target: Some(sid.into()),
-            expected_revision: Some(revision),
-            ..cmd(json!({"input":payload.to_string(),"client_message_id":id()}))
-        },
-    )
-    .unwrap();
 }

@@ -181,24 +181,42 @@ impl Engine {
         &self,
         sid: &str,
         context: Option<&InvocationContext>,
-    ) -> Result<()> {
-        let Some(project) = self.store.project_id() else {
-            return Ok(());
+    ) -> Result<Option<ResourceVersion>> {
+        let Some(project) = self
+            .store
+            .project_id()
+            .filter(|v| v != GLOBAL_DISCUSSION_NAMESPACE)
+        else {
+            return Ok(None);
         };
-        let (row, _) = match self.peer_record(&project, sid) {
-            Err(e) if e.code == "not_found" => return Ok(()),
-            r => r?,
-        };
-        let Some(context) = context else {
-            return Err(err("permission_denied", "通信会话需要认证主体"));
-        };
-        context.require_project(&project)?;
-        require(
-            context
-                .operator_identity()
-                .is_some_and(|who| row.data["operator"] == json!(who)),
-            "通信会话仅限原授权人，项目审计请使用通信记录",
-        )
+        let pointer = one(
+            self.store.as_ref(),
+            "governance",
+            &member_key(&project, sid),
+        )?;
+        if pointer.value.is_some() {
+            let member = restored(self, &pointer)?;
+            let Some(context) = context else {
+                return Err(err(
+                    "permission_denied",
+                    "通信记录仅在原授权范围内可见，请新建独立讨论",
+                ));
+            };
+            context.require_project(&project)?;
+            if member.scope != Scope::project(&project)
+                || member.r#type != "agent_peer"
+                || member.data["session_id"] != sid
+                || !context
+                    .operator_identity()
+                    .is_some_and(|who| member.data["operator"] == json!(who))
+            {
+                return Err(err(
+                    "permission_denied",
+                    "通信会话仅限原授权人，项目审计请使用通信记录",
+                ));
+            }
+        }
+        Ok(Some(version(&pointer)))
     }
     pub fn query_agent_messages(
         &self,
@@ -291,6 +309,9 @@ impl Engine {
             let mut enroll = |session_id: &str| -> Result<PeerAddress> {
                 let (session, basis, state) = self.peer_session(&project, session_id)?;
                 let peer = endpoint(&session, &project)?;
+                let (owner, owner_guard) = self.session_work_owner(&session)?;
+                require(owner == project, "项目通信不能使用绑定到业务对象的会话")?;
+                guards.push(owner_guard);
                 let mut member = record(
                     "agent_peer",
                     session_id.into(),
@@ -298,7 +319,7 @@ impl Engine {
                     "通信参与者".into(),
                     1,
                     None,
-                    json!({"session_id":session_id,"channel_id":id}),
+                    json!({"session_id":session_id,"channel_id":id,"operator":who}),
                     true,
                 );
                 member.id = member_key(&project, session_id);

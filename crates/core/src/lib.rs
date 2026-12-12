@@ -587,9 +587,7 @@ impl Engine {
         {
             return Err(err("permission_denied", "决定主体只能来自认证上下文"));
         }
-        if let Some(value) =
-            crate::conversation_controls::control(self.store.as_ref(), method, &c, context)?
-        {
+        if let Some(value) = crate::conversation_controls::control(self, method, &c, context)? {
             return Ok(value);
         }
         if let Some(value) = crate::tool_calls::control(self.store.as_ref(), method, &c, context)? {

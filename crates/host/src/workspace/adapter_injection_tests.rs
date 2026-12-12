@@ -444,11 +444,27 @@ fn v20_host_routes_native_tools_and_reopens_the_same_channel() {
     let payload = json!({"peer_session_id":b,"expires_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64+3600000,"budget":{"max_messages":8,"max_bytes":4096,"allow_delegation":true,"max_turns":4}});
     let grant = json!({"project_id":project,"command_id":id(),"target":a,"expected_revision":0,"payload":payload});
     w.dispatch("agent.channel.configure", grant).unwrap();
-    peers::say(
-        &e,
-        &a,
-        json!({"message":{"message_id":"direct","text":"Help","kind":"question"}}),
-    );
+    let revision = e
+        .store
+        .snapshot()
+        .unwrap()
+        .sessions
+        .iter()
+        .find(|s| s.id == a)
+        .unwrap()
+        .revision;
+    let request = Command {
+        target: Some(a.clone()),
+        expected_revision: Some(revision),
+        ..peers::cmd(
+            json!({"input":json!({"message":{"message_id":"direct","text":"Help","kind":"question"}}).to_string(),"client_message_id":id()}),
+        )
+    };
+    let actor = RequestOrigin::Fixture
+        .context(Some(project.clone()))
+        .unwrap();
+    e.execute_in_context("conversation.send", request, &actor)
+        .unwrap();
     for _ in 0..16 {
         w.tick_fixture(|| false).unwrap();
         let state = e.store.snapshot().unwrap();
@@ -476,7 +492,19 @@ fn v20_host_routes_native_tools_and_reopens_the_same_channel() {
             .collect::<Vec<_>>()
     );
     let detail = json!({"project_id":project,"id":b});
-    assert!(w.dispatch("query.session", detail.clone()).is_ok());
+    let history = w.dispatch("query.session", detail.clone()).unwrap();
+    assert!(
+        history["session"]["runtime_binding"]["agent_configuration"]["tool_revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "builtin-tool-agent-message:1")
+    );
+    assert!(history["events"].as_array().unwrap().iter().any(|v| {
+        v["deduplication_key"]
+            .as_str()
+            .is_some_and(|k| k.starts_with("input:agent-mail:"))
+    }));
     assert!(
         w.dispatch_method("query.session", detail.clone(), None, RequestOrigin::Client)
             .is_err()

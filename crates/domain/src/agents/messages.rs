@@ -211,9 +211,11 @@ impl PeerChannel {
                     require(
                         !self.messages.iter().any(|m| {
                             m.message.kind == Delegate
-                                && !self
-                                    .responses(&m.id)
-                                    .any(|r| matches!(r.message.kind, Reject | Result | Cancel))
+                                && m.stopped.is_none()
+                                && !self.responses(&m.id).any(|r| {
+                                    r.stopped.is_some()
+                                        || matches!(r.message.kind, Reject | Result | Cancel)
+                                })
                         }),
                         "已有待处理委托，不允许循环委托",
                     )?;
