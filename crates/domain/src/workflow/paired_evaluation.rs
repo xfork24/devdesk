@@ -175,7 +175,7 @@ impl EvaluationPlan {
                     regression |= successes != n;
                 }
                 comparison[if side == 0 { "baseline" } else { "candidate" }] = json!({
-                    "successes":successes,"attempts":n,"rate":successes as f64 / n as f64,
+                    "successes":successes,"attempts":n,"rate":display_rate(successes as f64 / n as f64),
                     "wilson_95":wilson(successes,n),
                     "tokens":group.iter().try_fold(0u64,|a,r|a.checked_add(r.tokens?)),
                     "cost_micros":group.iter().fold(self.cost_limit.as_ref().map(|_|0),|a,r|add(a,r.cost_micros)),
@@ -216,6 +216,11 @@ fn add(a: Option<u64>, b: Option<u64>) -> Option<u64> {
     a?.checked_add(b?)
 }
 
+// The signed report survives multiple JSON round trips. Limit only the
+// display precision, never the integer counts used to decide admission.
+fn display_rate(value: f64) -> f64 {
+    (value * 1e8).round() / 1e8
+}
 fn wilson(passes: usize, trials: usize) -> [f64; 2] {
     let z = 1.959963984540054;
     let n = trials as f64;
@@ -227,12 +232,24 @@ fn wilson(passes: usize, trials: usize) -> [f64; 2] {
         ((center - width) / (1. + k)).max(0.),
         ((center + width) / (1. + k)).min(1.),
     ]
+    .map(display_rate)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn review_metrics_survive_persistence_and_replay() {
+        for n in 3..=12 {
+            for passed in 0..=n {
+                let metrics = json!({"rate":display_rate(passed as f64 / n as f64),"wilson_95":wilson(passed,n)});
+                let replayed: Value =
+                    serde_json::from_slice(&serde_json::to_vec(&metrics).unwrap()).unwrap();
+                assert_eq!(replayed, metrics, "{passed}/{n}");
+            }
+        }
+    }
     #[test]
     fn paired_evaluation_accounts_for_all_repeats_and_rejects_cherry_picking() {
         use EvaluationDecision::*;
@@ -288,6 +305,12 @@ mod tests {
                 .abs()
                 < 0.001
         );
+        rows[0].swap(0, 1);
+        assert!(report!().is_err());
+        rows[0].swap(0, 1);
+        rows[1][3].task_digest = rows[1][0].task_digest.clone();
+        assert!(report!().is_err());
+        rows[1][3].task_digest = configuration_hash(&cases[1]);
         rows[0][0].passed = true;
         assert_eq!(report!().unwrap().decision, Eligible);
         rows[0][1].passed = true;
