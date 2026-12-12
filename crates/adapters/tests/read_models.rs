@@ -661,12 +661,13 @@ fn d08_delivery_receipts_are_bound_to_project_owner_run_and_candidate() {
     start("foreign");
     assert!(delivery().is_null());
     let candidate = "1".repeat(40);
-    let pr = json!({"number":13,"url":"https://github.com/fixture/example/pull/13",
+    let pr = json!({"number":13,"url":"https://github.com/fixture/example/pull/13","merged":false,
         "head_branch":"candidate","base_branch":"main","head":candidate,"base":"2".repeat(40),
         "marker":format!("<!-- devdesk:project={PROJECT}:merge=run -->"),"repository":"fixture/example"});
     let publication = json!({"source_revision":"3".repeat(40),"source_branch":"shared-name","revision":candidate,
+        "workspace_id":"workspace","operation_id":"op","tree":"7".repeat(40),
         "owner_id":owner,"pull_request":pr,"target_revision":"2".repeat(40)});
-    let mut data = json!({"publication":publication});
+    let mut data = json!({"publication":publication,"synchronized":false});
     let mut foreign = data.clone();
     foreign["publication"]["pull_request"]["marker"] =
         json!(format!("<!-- devdesk:project={PROJECT}:merge=foreign -->"));
@@ -703,13 +704,38 @@ fn d08_delivery_receipts_are_bound_to_project_owner_run_and_candidate() {
     assert_eq!(delivery()["candidate_revision"], candidate);
     data["publication"]["revision"] = json!("4".repeat(40));
     data["publication"]["pull_request"]["head"] = json!("4".repeat(40));
-    data["completion"] = json!({"publication":publication,"pull_request":pr});
+    data["synchronized"] = json!(true);
+    data["completion"] = json!({"publication":publication,"pull_request":pr,"synchronized":true,
+        "sync":{"synchronized":true,"revision":"5".repeat(40)}});
     data["completion"]["pull_request"]["merged"] = json!(true);
     write(data.clone());
     assert!(delivery().is_null());
     data["completion"]["publication"] = data["publication"].clone();
     data["completion"]["pull_request"]["head"] = json!("4".repeat(40));
     data["completion"]["revision"] = json!("5".repeat(40));
+    write(data.clone());
+    assert!(delivery().is_null());
+    data["completion"]["pull_request"]["merge_commit"] = json!("5".repeat(40));
+    for field in [
+        "repository",
+        "marker",
+        "base",
+        "head",
+        "head_branch",
+        "base_branch",
+        "merge_commit",
+        "merged",
+        "number",
+    ] {
+        let mut bad = data.clone();
+        bad["completion"]["pull_request"][field] = json!("foreign");
+        write(bad);
+        assert!(delivery().is_null(), "{field}");
+    }
+    let mut bad = data.clone();
+    bad["completion"]["sync"]["revision"] = json!("6".repeat(40));
+    write(bad);
+    assert!(delivery().is_null());
     write(data);
     assert_eq!(delivery()["merged_revision"], "5".repeat(40));
     assert_eq!(delivery()["merged"], true);
