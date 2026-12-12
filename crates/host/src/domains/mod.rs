@@ -197,7 +197,7 @@ fn start_configured_domain_work(
         })?;
     let mode = configuration["data"]["orchestration"]["mode"]
         .as_str()
-        .filter(|mode| matches!(*mode, "manual" | "rust" | "agent"))
+        .filter(|mode| matches!(*mode, "manual" | "rust" | "agent" | "agent_auto"))
         .ok_or_else(|| {
             err(
                 "work_configuration_required",
@@ -645,10 +645,10 @@ pub(super) fn dispatch(
             } else {
                 "rust"
             };
-            if !matches!(mode, "manual" | "rust" | "agent") {
+            if !matches!(mode, "manual" | "rust" | "agent" | "agent_auto") {
                 return Err(err(
                     "invalid_params",
-                    "领域工作流需要 manual、rust 或 agent 模式",
+                    "领域工作流需要 manual、rust、agent 或 agent_auto 模式",
                 ));
             }
             let inputs = params.get("inputs").cloned().unwrap_or(json!({}));
@@ -687,6 +687,9 @@ pub(super) fn dispatch(
                 let identity = devdesk_domain::configuration_hash(&(package.digest, command));
                 let mut payload = json!({"workflow_ref":reference,"orchestration":{"mode":mode},
                     "role_agent_bindings":package.role_agent_bindings,"inputs":inputs});
+                if mode=="agent_auto" && owner.is_none(){
+                    payload["user_request"]=json!(text("user_request")?);
+                }
                 if let Some(configuration) = configuration {
                     payload["work_configuration_ref"] = json!(configuration);
                 }

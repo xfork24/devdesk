@@ -15,6 +15,8 @@ use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+#[path = "support/auto_plan.rs"]
+mod auto_plan;
 #[path = "support/control_modes.rs"]
 mod control_modes;
 #[path = "support/decision_principals.rs"]
@@ -1349,10 +1351,17 @@ impl ports::Harness for NativeManager {
         let plan = instance["plan"].clone();
         let execution = instance["steps"]
             .as_array()
-            .unwrap()
-            .iter()
+            .into_iter()
+            .flatten()
             .find(|s| s["status"] != "completed");
-        let (method, mut args) = if let Some(change) = &self.plan_change {
+        let (method, mut args) = if let Some(request) = input["planning"].as_object() {
+            let proposal = self.plan_change.as_ref().expect("fixture proposal");
+            (
+                "workflow_start",
+                json!({"expected_revision":request["expected_revision"],"workflow_ref":request["workflow_ref"],
+                "role_agent_bindings":request["role_agent_bindings"],"inputs":{"plan":proposal}}),
+            )
+        } else if let Some(change) = &self.plan_change {
             ("workflow_change_apply", change.clone())
         } else if self.delegate_children_before_waiting {
             (
@@ -1387,7 +1396,7 @@ impl ports::Harness for NativeManager {
                 json!({"instance_id":root,"plan_revision_id":plan}),
             )
         };
-        if !self.delegate_children_before_waiting {
+        if method != "workflow_start" && !self.delegate_children_before_waiting {
             args["expected_revision"] = instance["revision"].clone();
             args["control_version"] = instance["control_version"].clone();
         }

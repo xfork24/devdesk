@@ -33,7 +33,7 @@ impl Engine {
         }
         let driver = one(self.store.as_ref(), "workflow_driver_root", root_id)?;
         let Some(driver) = driver.value.filter(|row| {
-            row["data"]["mode"] == "agent" && row["data"]["controller_id"] == controller_id
+            agent_driver(&row["data"]["mode"]) && row["data"]["controller_id"] == controller_id
         }) else {
             return Ok(vec![]);
         };
@@ -402,7 +402,7 @@ impl Engine {
         }
         require(
             matches!(context.actor(), WorkflowActor::Human)
-                || actual.is_some_and(|d| d["data"]["mode"] == "agent"),
+                || actual.is_some_and(|d| agent_driver(&d["data"]["mode"])),
             "当前经理不持有根 Agent 驱动",
         )?;
         commit.witness([version(&driver)])?;

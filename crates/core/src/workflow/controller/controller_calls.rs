@@ -607,6 +607,27 @@ impl Engine {
             )?;
         }
         let (controller, authority) = self.controller_call_guards(call)?;
+        if controller.planning.is_some() {
+            let calls = one(
+                self.store.as_ref(),
+                "controller_turn_calls",
+                &text(&call.data, "turn_id")?,
+            )?;
+            require(
+                calls.revision <= controller.policy.max_tool_calls_per_turn,
+                "规划会话单轮工具调用已达预算",
+            )?;
+            require(
+                matches!(
+                    method.as_str(),
+                    "workflow.start"
+                        | "workflow.inspect"
+                        | "workflow.controller.wait"
+                        | "workflow.controller.notify"
+                ),
+                "规划期间只能核对目标、请求澄清或提交计划",
+            )?;
+        }
         if MANAGER_TOOLS.contains(&method.as_str()) {
             return self.manager_tool(&controller, call, &method, args);
         }
@@ -628,7 +649,7 @@ impl Engine {
                     &controller.owner_id,
                 )?;
                 return Ok(
-                    json!({"owner_id":controller.owner_id,"owner_revision":owner.owner.revision,"configuration":catalog.state.governance.iter().filter(|r|r.r#type=="project_configuration" && r.definition_id==controller.project_id).max_by_key(|r|r.version),"allowed_actions":["start"]}),
+                    json!({"owner_id":controller.owner_id,"owner_revision":owner.owner.revision,"planning":controller.planning,"configuration":catalog.state.governance.iter().filter(|r|r.r#type=="project_configuration" && r.definition_id==controller.project_id).max_by_key(|r|r.version),"allowed_actions":["start"]}),
                 );
             }
             let target = target.ok_or_else(|| err("not_found", "尚未启动流程"))?;

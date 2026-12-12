@@ -186,6 +186,7 @@ pub(crate) fn controller_definition(
     let policy = profile_control_policy(catalog, &profile, budget.as_ref().or(supplied.as_ref()))?;
     policy.validate()?;
     Ok(WorkflowController {
+        planning: None,
         workspace_only,
         project_id: project.into(),
         owner_id: owner.into(),
@@ -230,7 +231,7 @@ impl Engine {
         let selection: OrchestrationSelection = serde_json::from_value(value.clone())
             .map_err(|e| err("invalid_configuration", e.to_string()))?;
         selection.validate()?;
-        let controller = if selection.mode == "agent" {
+        let controller = if matches!(selection.mode.as_str(), "agent" | "agent_auto") {
             Some(self.prepare_native_root_controller(commit, root, instance, catalog)?)
         } else {
             None
@@ -285,6 +286,18 @@ impl Engine {
                 "已有控制器的 Role 与工作流指定的编排 Role 不一致",
             )?;
             if controller.root_instance_id.is_none() {
+                if let Some(request) = controller.planning.take() {
+                    require(
+                        request["instance_id"] == root.id
+                            && matches!(commit.context.actor(),WorkflowActor::Controller{controller_id,..} if controller_id==&row.id),
+                        "待规划身份不匹配",
+                    )?;
+                }
+                // The planning bootstrap had no business root. The next turn must
+                // receive the newly committed graph even if no step event fires.
+                if instance.plan.document_override {
+                    controller.bootstrap_epoch = 0;
+                }
                 controller.root_instance_id = Some(root.id.clone());
                 if let Some(seconds) = frozen_manager_turn_timeout_seconds(&catalog.state, instance)
                 {
@@ -322,10 +335,18 @@ impl Engine {
             self.project_orchestrator_role(&instance.project_id)?
                 .as_deref(),
         )?;
+        self.insert_root_controller(commit, controller)
+    }
+
+    pub(crate) fn insert_root_controller(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        controller: WorkflowController,
+    ) -> Result<Id> {
         let mut row = record(
             "workflow_controller",
-            instance.owner_id.clone(),
-            Scope::project(&instance.project_id),
+            controller.owner_id.clone(),
+            Scope::project(&controller.project_id),
             "流程经理".into(),
             1,
             None,

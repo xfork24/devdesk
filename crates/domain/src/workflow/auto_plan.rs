@@ -1,0 +1,152 @@
+//! A planner proposes a graph. Only the trusted compiler supplies executors and authority.
+use crate::*;
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentPlanProposal {
+    pub reason: String,
+    pub nodes: Vec<ProposedNode>,
+    #[serde(default)]
+    pub result: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProposedNode {
+    pub key: String,
+    pub dependencies: Vec<String>,
+    #[serde(default)]
+    pub task: Option<String>,
+    #[serde(default)]
+    pub role_ref: Option<Id>,
+}
+
+impl AgentPlanProposal {
+    fn checked(&self, limit: usize) -> Result<BTreeSet<&str>> {
+        require(
+            !self.reason.trim().is_empty() && self.reason.len() <= 2048,
+            "计划需要简短的规划依据",
+        )?;
+        require(
+            !self.nodes.is_empty() && self.nodes.len() <= limit,
+            "计划节点数超出授权预算",
+        )?;
+        let keys = self
+            .nodes
+            .iter()
+            .map(|n| n.key.as_str())
+            .collect::<BTreeSet<_>>();
+        require(keys.len() == self.nodes.len(), "计划节点重复")?;
+        for node in &self.nodes {
+            let deps = node.dependencies.iter().collect::<BTreeSet<_>>();
+            require(
+                deps.len() == node.dependencies.len()
+                    && deps.len() <= limit
+                    && deps.iter().all(|k| keys.contains(k.as_str())),
+                "计划依赖重复或不存在",
+            )?;
+            if let Some(task) = &node.task {
+                require(
+                    !task.trim().is_empty() && task.len() <= 4096,
+                    "计划任务为空或超过预算",
+                )?;
+            }
+        }
+        Ok(keys)
+    }
+
+    /// An installed Standard is an obligation set. A proposal can add ordering and
+    /// task context but cannot substitute nodes, change guards or remove edges.
+    pub fn refine(&self, mut base: WorkflowDefinition) -> Result<WorkflowDefinition> {
+        let keys = self.checked(base.steps.len())?;
+        require(
+            self.result.is_none() && keys.len() == base.steps.len(),
+            "必须完整覆盖原流程的交付、审核与签署",
+        )?;
+        for step in &mut base.steps {
+            let node = self
+                .nodes
+                .iter()
+                .find(|n| n.key == step.key)
+                .ok_or_else(|| err("invalid_workflow", format!("遗漏必需步骤 {}", step.key)))?;
+            require(
+                node.role_ref.is_none()
+                    && step
+                        .dependencies
+                        .iter()
+                        .all(|d| node.dependencies.contains(d)),
+                format!("不可替换执行角色或撤销依赖 {}", step.key),
+            )?;
+            step.dependencies.clone_from(&node.dependencies);
+            if let Some(task) = &node.task {
+                let text = step
+                    .task_instructions
+                    .as_mut()
+                    .ok_or_else(|| err("invalid_workflow", "只能补充 Agent 执行任务"))?;
+                text.push_str("\n\n本次目标补充\n");
+                text.push_str(task);
+            }
+        }
+        base.validate()?;
+        Ok(base)
+    }
+
+    /// A project without a workflow may request a bounded graph of text deliveries.
+    /// Every node must contribute to the final output. No arbitrary tools or paths.
+    pub fn compose(
+        &self,
+        planner: &str,
+        roles: &BTreeMap<Id, Id>,
+        delivery: &str,
+    ) -> Result<WorkflowDefinition> {
+        let keys = self.checked(8)?;
+        let result = self
+            .result
+            .as_deref()
+            .filter(|key| keys.contains(key))
+            .ok_or_else(|| err("invalid_workflow", "必须选择明确的最终交付节点"))?;
+        let mut steps = Vec::new();
+        for node in &self.nodes {
+            let role = node
+                .role_ref
+                .as_ref()
+                .filter(|r| roles.contains_key(*r))
+                .ok_or_else(|| err("permission_denied", "执行角色不在冻结授权中"))?;
+            let inputs = node
+                .dependencies
+                .iter()
+                .map(|d| {
+                    (
+                        d.clone(),
+                        json!({
+                            "type":"source","source":{"step":d,"port":"result"}
+                        }),
+                    )
+                })
+                .collect::<BTreeMap<_, _>>();
+            steps.push(json!({"stage":"delivery","key":node.key,"name":node.key,
+                "executor":{"type":"agent","role_ref":role},"task_instructions":node.task,
+                "dependencies":node.dependencies,"inputs":inputs,
+                "outputs":{"result":{"delivery_ref":delivery}}}));
+        }
+        let workflow: WorkflowDefinition = serde_json::from_value(json!({
+            "schema_version":6,"orchestrator_role_ref":planner,
+            "stages":[{"key":"delivery","name":"目标交付"}],"steps":steps,
+            "outputs":{"result":{"step":result,"port":"result"}}
+        }))
+        .map_err(|e| err("invalid_workflow", e.to_string()))?;
+        workflow.validate()?;
+        let terminal = workflow
+            .steps
+            .iter()
+            .find(|s| s.key == result)
+            .expect("validated result key");
+        require(
+            workflow.ancestors(terminal).len() + 1 == keys.len(),
+            "存在与最终交付无关的节点",
+        )?;
+        Ok(workflow)
+    }
+}

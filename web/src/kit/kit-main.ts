@@ -17,6 +17,7 @@ export * from "./PermissionProfileHistory";
 export * from "./PermissionResources";
 export * from "./PermissionTargetBinding";
 export * from "./ProjectImprovement";
+export * from "./PlanningProgress";
 export * from "./RoleManager";
 export * from "./RoleConversation";
 export * from "./RuntimePreparationStatus";

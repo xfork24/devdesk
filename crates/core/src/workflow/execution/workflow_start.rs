@@ -227,6 +227,9 @@ impl Engine {
         owner.require_revision(c.expected_revision)?;
         owner.require_editable()?;
         context.require_project(&owner.project)?;
+        let proposal = self.planning_submission(c, context)?;
+        let c = proposal.as_ref().map(|v| &v.command).unwrap_or(c);
+        let domain = proposal.as_ref().and_then(|v| v.domain.as_ref()).or(domain);
         let frozen_entity = match domain {
             Some(binding) => {
                 let entity = extract(&owner.owner, &owner.project)?
@@ -248,23 +251,76 @@ impl Engine {
         let mut commit = WorkflowCommit::new(self, "workflow.start", c, context)?;
         self.witness_start_authority(&mut commit, &owner, domain, improvement.as_ref())?;
         let before = self.store.configuration_snapshot()?;
+        let existing = self.guard_planning_owner(&mut commit, &owner, proposal.as_ref())?;
         let mut catalog = before.state.as_ref().clone();
+        let inherited = match c.payload["work_configuration_ref"].as_str() {
+            Some(id) => Some(catalog.configuration(id)?),
+            None => {
+                crate::standards::current_work_configuration(&catalog, &owner.id, &owner.project)
+            }
+        };
+        let prior = inherited.map(|row| &row.data).unwrap_or(&Value::Null);
+        let automatic = c
+            .payload
+            .get("orchestration")
+            .unwrap_or(&prior["orchestration"])["mode"]
+            == "agent_auto";
+        if let Some(submission) = &proposal {
+            require(
+                automatic
+                    && submission.request["authority_digest"]
+                        == crate::auto_planning::planning_digest(&before.state),
+                "规划期间项目配置已变化，请重新发起",
+            )?;
+            submission.materialize(&mut catalog, &owner.scope)?;
+        } else if automatic {
+            require(
+                !existing && improvement.is_none(),
+                "请先结束现有主管会话再发起全自动规划",
+            )?;
+            if domain.is_none()
+                && c.payload["workflow_ref"].is_null()
+                && c.payload["standard_ref"].is_null()
+                && prior["workflow_ref"].is_null()
+                && prior["standard_ref"].is_null()
+            {
+                require(
+                    c.payload["work_configuration_ref"].is_null()
+                        || inherited.is_some_and(|r| {
+                            r.definition_id == owner.id && r.r#type == "project_configuration"
+                        }),
+                    "规划配置不属于当前项目",
+                )?;
+                return self.reserve_plan(commit, fingerprint, &owner, &before, None, None);
+            }
+        }
         let (instance_id, configuration) = self.select_launch_configuration(
             &commit,
             &owner,
             &mut catalog,
             domain,
             improvement.as_ref(),
+            proposal.as_ref().map(|v| v.instance.as_str()),
+        )?;
+        require(
+            automatic == (configuration.data["orchestration"]["mode"] == "agent_auto"),
+            "调度模式与启动选择不符",
         )?;
         let selected =
             crate::standards::work_selection_state(&catalog, &configuration.data, &owner.scope)?;
-        let workflow = crate::governance::reference(
+        let mut workflow = crate::governance::reference(
             &selected,
             &text(&configuration.data, "workflow_ref")?,
             "workflow",
             &owner.scope,
         )?
         .clone();
+        if let Some(submission) = &proposal {
+            submission.apply(&mut workflow, &configuration)?;
+            if submission.request["required"].is_null() {
+                catalog.governance.retain(|r| r.id != workflow.id);
+            }
+        }
         if let Some(launch) = &improvement {
             require(
                 workflow.id == launch.workflow_ref,
@@ -281,7 +337,7 @@ impl Engine {
         plan.base_workflow_ref = configuration.data["base_workflow_ref"]
             .as_str()
             .map(str::to_owned);
-        plan.document_override = catalog.configuration(&workflow.id).is_err();
+        plan.document_override = automatic || catalog.configuration(&workflow.id).is_err();
         plan.work_configuration_ref = Some(configuration.id.clone());
         let inputs = self.bind_launch_inputs(
             c,
@@ -291,6 +347,16 @@ impl Engine {
             &plan,
             frozen_entity.as_ref(),
         )?;
+        if automatic && proposal.is_none() {
+            return self.reserve_plan(
+                commit,
+                fingerprint,
+                &owner,
+                &before,
+                domain,
+                Some((&configuration, &workflow)),
+            );
+        }
         let steps = plan
             .document
             .steps
@@ -395,6 +461,21 @@ impl Engine {
             );
             contract.id = workflow_binding_key(&row.id);
             commit.insert_record(&contract)?;
+        }
+        if let Some(submission) = &proposal {
+            let mut proof = record(
+                "workflow_plan_admission",
+                row.id.clone(),
+                row.scope.clone(),
+                "规划接纳".into(),
+                1,
+                None,
+                json!({"request":submission.request,"proposal":submission.plan,"proposal_digest":configuration_hash(&submission.plan),
+                    "actor":context.actor(),"plan_revision_id":instance.active_plan_revision_id,"configuration_ref":configuration.id}),
+                true,
+            );
+            proof.id = format!("workflow-plan-admission:{}", row.id);
+            commit.insert_record(&proof)?;
         }
         commit.initialize_rework_budgets(&instance, &row.scope)?;
         self.prepare_initial_native_driver(
@@ -512,6 +593,7 @@ impl Engine {
         catalog: &mut ProjectState,
         domain: Option<&DomainWorkflowBinding>,
         improvement: Option<&ImprovementLaunch>,
+        reserved: Option<&str>,
     ) -> Result<(Id, ConfigurationRecord)> {
         let c = commit.command;
         let context = commit.context;
@@ -574,15 +656,17 @@ impl Engine {
             selection_override = Some(selection);
         }
         let selection_payload = selection_override.as_ref().unwrap_or(&c.payload);
-        let instance_id =
-            stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
+        let instance_id = match reserved {
+            Some(id) => id.to_owned(),
+            None => stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?,
+        };
         let configuration = crate::standards::select_work_configuration_for_run(
             catalog,
             &work,
             &owner.scope,
             selection_payload,
             inherited.as_ref(),
-            improvement.map(|_| instance_id.as_str()),
+            reserved.or_else(|| improvement.map(|_| instance_id.as_str())),
         )?;
         Ok((instance_id, configuration))
     }

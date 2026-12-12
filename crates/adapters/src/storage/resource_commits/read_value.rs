@@ -196,7 +196,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                    AND json_extract(g.data,'$.driver_id')=?2
                    AND json_extract(g.data,'$.plan_revision_id')=?3
                    AND json_extract(g.data,'$.driver_epoch')=?6
-                   AND json_extract(g.data,'$.driver_mode')='agent'
+                   AND json_extract(g.data,'$.driver_mode') IN ('agent','agent_auto')
                    AND json_extract(g.data,'$.operations')<json_extract(g.data,'$.max_operations')
                    AND (json_extract(g.data,'$.actor.kind')='human'
                         OR (json_extract(g.data,'$.actor.kind')='controller'

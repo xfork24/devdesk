@@ -1,0 +1,280 @@
+//! V10–12. Exercise the real start command, native control channel and durable leases.
+use super::*;
+
+const ROLE: &str = "software-development.role-team-manager:2";
+const AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:11";
+
+fn request(e: &Engine, preset: bool) -> Command {
+    let project = cmd(
+        e,
+        "project.create",
+        None,
+        json!({"title":"自动调度","workspace":"/tmp/fixture"}),
+    )
+    .unwrap();
+    let owner = project["id"].as_str().unwrap();
+    let mut payload = json!({"orchestration":{"mode":"agent_auto"},"user_request":"按资料整理结论",
+        "orchestrator_role_ref":ROLE,"role_agent_bindings":{(ROLE):AGENT}});
+    if preset {
+        let mut doc = document();
+        doc["orchestrator_role_ref"] = json!(ROLE);
+        doc["steps"][1]["confirmation"] = json!("human");
+        let draft = cmd(
+            e,
+            "workflow.create",
+            None,
+            json!({"name":"强制审核","document":doc}),
+        )
+        .unwrap();
+        let workflow = cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+        payload["workflow_ref"] = workflow["id"].clone();
+    }
+    let state = e.store.snapshot().unwrap();
+    let revision = state
+        .projects
+        .iter()
+        .find(|p| p.id == owner)
+        .unwrap()
+        .revision;
+    Command {
+        command_id: id(),
+        target: Some(owner.into()),
+        expected_revision: Some(revision),
+        payload,
+    }
+}
+fn reserve(e: &Engine, c: Command) -> Value {
+    let result = e.execute("workflow.start", c.clone()).unwrap();
+    assert_eq!(result["data"]["status"], "planning");
+    assert_eq!(result, e.execute("workflow.start", c.clone()).unwrap());
+    let mut duplicate = c;
+    duplicate.command_id = id();
+    assert!(e.execute("workflow.start", duplicate).is_err());
+    let state = e.store.snapshot().unwrap();
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "workflow_controller")
+            .count(),
+        1
+    );
+    assert!(!state.governance.iter().any(|r| matches!(
+        r.r#type.as_str(),
+        "workflow_instance" | "workflow_driver" | "work_configuration"
+    )));
+    result
+}
+fn submit(e: &mut Engine, proposal: Value) -> ToolReceipt {
+    let manager = Arc::new(NativeManager {
+        plan_change: Some(proposal),
+        ..Default::default()
+    });
+    e.harness = manager.clone();
+    for _ in 0..32 {
+        drive_manager(e);
+        if let Some(receipt) = manager.replies.lock().unwrap().first() {
+            return receipt.clone();
+        }
+    }
+    let state = e.store.snapshot().unwrap();
+    panic!(
+        "no reply {:?}",
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "workflow_controller")
+            .map(|r| (
+                &r.data["reason"],
+                &r.data["run_state"],
+                &r.data["session_id"]
+            ))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn auto_plan_reserves_then_commits_via_native_manager() {
+    for preset in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let e = engine(dir.path());
+        let c = request(&e, preset);
+        let result = reserve(&e, c.clone());
+        drop(e);
+        let mut e = engine(dir.path());
+        assert_eq!(result, e.execute("workflow.start", c.clone()).unwrap());
+        let proposal = if preset {
+            json!({"reason":"执行已确认审核","nodes":[{"key":"one","dependencies":[]},{"key":"two","dependencies":["one"]}]})
+        } else {
+            json!({"reason":"形成结论","nodes":[{"key":"report","role_ref":ROLE,"task":"交付分析","dependencies":[]}],"result":"report"})
+        };
+        let receipt = submit(&mut e, proposal);
+        assert!(receipt.success, "{receipt:?}");
+        let state = e.store.snapshot().unwrap();
+        let root = state.configuration(result["id"].as_str().unwrap()).unwrap();
+        let driver = state
+            .configuration(&format!("workflow-driver:{}", root.id))
+            .unwrap();
+        assert_eq!(driver.data["mode"], "agent_auto");
+        assert_eq!(
+            driver.data["controller_id"],
+            result["data"]["controller_id"]
+        );
+        assert!(
+            state
+                .configuration(&format!("workflow-plan-admission:{}", root.id))
+                .is_ok()
+        );
+        assert!(
+            root.data["steps"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|s| s["status"] == "queued")
+        );
+        assert_eq!(root.data["user_request"], c.payload["user_request"]);
+        if preset {
+            assert_eq!(
+                root.data["plan"]["document"]["steps"][1]["confirmation"],
+                "human"
+            );
+        } else {
+            assert!(
+                e.store
+                    .configuration_snapshot()
+                    .unwrap()
+                    .state
+                    .configuration(root.data["workflow_ref"].as_str().unwrap())
+                    .is_err()
+            );
+        }
+        assert_eq!(result, e.execute("workflow.start", c).unwrap());
+    }
+}
+
+#[test]
+fn auto_plan_missing_obligation_never_creates_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let result = reserve(&e, request(&e, true));
+    let receipt = submit(
+        &mut e,
+        json!({"reason":"omit approval","nodes":[{"key":"one","dependencies":[]}]}),
+    );
+    assert!(!receipt.success);
+    assert!(
+        receipt.error.as_ref().unwrap()["message"]
+            .as_str()
+            .unwrap()
+            .contains("必须完整覆盖"),
+        "{receipt:?}"
+    );
+    assert!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(result["id"].as_str().unwrap())
+            .is_err()
+    );
+}
+
+#[test]
+fn auto_plan_can_pause_cancel_and_restart_without_stealing_the_reserved_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let initial = request(&e, true);
+    let result = reserve(&e, initial.clone());
+    let controller = result["data"]["controller_id"].as_str();
+    let query = || {
+        e.query(
+            "query.orchestration",
+            &json!({"owner_id":initial.target,"view":"current","workspace_only":false}),
+            1,
+        )
+        .unwrap()
+    };
+    assert_eq!(
+        query()["record"]["data"]["planning_instance_id"],
+        result["id"]
+    );
+    let mut other = initial.clone();
+    other.command_id = id();
+    other.payload["orchestration"]["mode"] = json!("manual");
+    assert!(e.execute("workflow.start", other.clone()).is_err());
+    cmd(&e, "orchestration.takeover", controller, json!({})).unwrap();
+    assert_eq!(query()["record"]["data"]["status"], "paused");
+    cmd(
+        &e,
+        "orchestration.takeover",
+        controller,
+        json!({"cancel_planning":true}),
+    )
+    .unwrap();
+    assert_eq!(query()["record"]["data"]["status"], "closed");
+    assert!(cmd(&e, "orchestration.resume", controller, json!({})).is_err());
+    other.command_id = id();
+    assert_ne!(
+        e.execute("workflow.start", other).unwrap()["id"],
+        result["id"]
+    );
+    assert_eq!(result, e.execute("workflow.start", initial).unwrap());
+}
+
+#[test]
+fn auto_plan_rechecks_project_authority_before_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let c = request(&e, true);
+    let reservation = reserve(&e, c.clone());
+    cmd(
+        &e,
+        "project.configuration.update",
+        c.target.as_deref(),
+        json!({"workflow_ref":c.payload["workflow_ref"],
+        "role_agent_bindings":c.payload["role_agent_bindings"],"orchestration":{"mode":"manual"}}),
+    )
+    .unwrap();
+    let r = submit(
+        &mut e,
+        json!({"reason":"合法候选但授权已变化","nodes":[{"key":"one","dependencies":[]},{"key":"two","dependencies":["one"]}]}),
+    );
+    assert!(
+        !r.success
+            && r.error
+                .as_ref()
+                .is_some_and(|err| err["code"] == "revision_conflict"),
+        "{r:?}"
+    );
+    assert!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(reservation["id"].as_str().unwrap())
+            .is_err()
+    );
+}
+#[test]
+fn auto_plan_rejects_missing_goal_and_unknown_role() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let mut c = request(&e, false);
+    c.payload["user_request"] = json!(" ");
+    assert!(
+        e.execute("workflow.start", c.clone())
+            .unwrap_err()
+            .message
+            .contains("目标")
+    );
+    c.command_id = id();
+    c.payload["user_request"] = json!("交付调研");
+    c.payload["role_agent_bindings"][ROLE] = json!("missing:1");
+    assert!(e.execute("workflow.start", c).is_err());
+    assert!(
+        !e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|r| r.r#type == "workflow_controller")
+    );
+}

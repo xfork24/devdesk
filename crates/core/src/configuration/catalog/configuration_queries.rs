@@ -354,7 +354,7 @@ fn native_tool_workflow_usages(
                 });
             };
             if root
-                && selection["orchestration"]["mode"] == "agent"
+                && agent_driver(&selection["orchestration"]["mode"])
                 && workflow
                     .orchestrator_role_ref
                     .as_deref()

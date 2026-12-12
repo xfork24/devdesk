@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v9"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、108 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v10"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、110 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,16 +15,16 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 108 条）
+## 2. 分类总览（15 类 / 110 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
 | `role` | 2 | 管理员与领域业务分析师 |
 | `skill` | 3 | 基础流程验收与基于证据的 Agent 自我改进 |
-| `spec` | 1 | 基础测试回执规范 |
+| `spec` | 2 | 基础测试回执、目标交付文档规范 |
 | `standard` | 1 | 基础维护标准 |
 | `workflow` | 1 | 空领域基础自检流程 |
-| `delivery_type` | 1 | 基础测试回执交付格式 |
+| `delivery_type` | 2 | 基础测试回执、目标交付文档 |
 | `capability` | 4 | 管理员、领域业务分析师和 Agent 自我改进的能力装配 |
 | `agent` | 3 | 管理员的两个修订和领域业务分析师绑定 |
 | `model` | 7 | 内置预置模型定义 |
@@ -34,7 +34,7 @@
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
 | `permission_profile` | 7 | v2 不可变权限预设（Harness 4 条 + Sandbox 3 条） |
 | `tool` | 49 | 6 条 `harness.native` 原生工具 + 43 条通用 `platform` 平台工具 |
-| **合计** | **108** | |
+| **合计** | **110** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
@@ -46,6 +46,8 @@ Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-dev
 |---|---|---|---|
 | `role` | `builtin-devdesk-role-administrator:1` | DevDesk Manager | 维护 DevDesk 工作台与配置，先核对记录再在用户授权后操作 |
 | `skill` | `builtin-devdesk-skill-workflow-smoke:1` | DevDesk 基础流程验收 | 指导核对基础测试回执中的 `probe`、采集时间与执行 ID |
+| `spec` | `builtin-devdesk-spec-text:1` | 目标交付文档规范 | 核对目标、资料和待确认事项 |
+| `delivery_type` | `builtin-devdesk-delivery-text:1` | 目标交付文档 | 由 Agent 根据输入资料交付 Markdown |
 | `spec` | `builtin-devdesk-spec-workflow-smoke:1` | DevDesk 基础测试回执规范 | `schema_version: 3`，包含检查项 `capture-receipt`（`evidence_required: true`） |
 | `standard` | `builtin-devdesk-standard-maintenance:1` | DevDesk 基础维护标准 | `schema_version: 4`，挂载基础测试流程作为入口标准 |
 | `workflow` | `builtin-devdesk-workflow-smoke:1` | DevDesk 基础测试流程 | `schema_version: 6`，单阶段 `check`、单步骤 `capture`，以工具执行器调用 `builtin-tool-materials-capture:2`（`probe = "devdesk-smoke"`），`confirmation: "human"` |

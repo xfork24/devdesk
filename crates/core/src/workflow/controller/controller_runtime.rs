@@ -651,6 +651,12 @@ impl Engine {
                             for ext in crate::registered_engine_extensions() {
                                 ext.augment_controller_recovery_guidance(&mut snapshot, &instances);
                             }
+                            if let Some(plan) = &controller.planning {
+                                snapshot["planning"] = plan.clone();
+                                snapshot["planning_instruction"] = json!(
+                                    "You own a reserved root. Inspect the goal and propose a new graph through workflow.start using the exact workflow_ref, role_agent_bindings and expected_revision in planning. Put only {plan:{reason,nodes:[{key,dependencies,task?,role_ref?}],result?}} in inputs. For required nodes include every key with all mandatory dependencies. Add task context only to agent nodes and do not specify roles or result. With no required nodes, create 1-8 agent nodes with a task and authorized role_ref each, and result naming the final node. Each dependency supplies its result as input. If rejected correct the plan. Do not dispatch until workflow.start succeeds."
+                                );
+                            }
                             snapshot["policy"] = json!(controller.policy);
                             // Refresh this metadata on every delivery, including old
                             // sessions whose bootstrap advertised the removed limits.
@@ -658,7 +664,11 @@ impl Engine {
                                 policy.remove("max_turns_per_wakeup");
                                 policy.remove("max_tool_calls_per_turn");
                             }
-                            snapshot["manager_availability"] = json!("continuous");
+                            snapshot["manager_availability"] = if controller.planning.is_some() {
+                                json!("planning")
+                            } else {
+                                json!("continuous")
+                            };
                             if !bootstrap {
                                 let recovery = instances
                                     .iter()
@@ -797,7 +807,7 @@ impl Engine {
                 StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
             )
             || !driver.value.as_ref().is_some_and(|driver| {
-                driver["data"]["mode"] == "agent" && driver["data"]["controller_id"] == row.id
+                agent_driver(&driver["data"]["mode"]) && driver["data"]["controller_id"] == row.id
             })
             || !latest
                 .value

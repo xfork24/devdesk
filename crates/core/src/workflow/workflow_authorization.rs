@@ -137,7 +137,7 @@ impl WorkflowCommit<'_> {
             } => {
                 if let Some(driver) = selected {
                     require(
-                        driver["data"]["mode"] == "agent"
+                        agent_driver(&driver["data"]["mode"])
                             && driver["data"]["controller_id"] == *controller_id,
                         "当前根流程控制权属于其他驱动",
                     )?;

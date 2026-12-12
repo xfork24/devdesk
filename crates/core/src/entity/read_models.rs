@@ -242,6 +242,8 @@ pub struct RuntimeSummary<T> {
 }
 #[derive(Debug, Serialize)]
 pub struct ControllerState {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub planning_instance_id: Option<String>,
     pub project_id: String,
     pub owner_id: String,
     pub root_instance_id: Option<String>,

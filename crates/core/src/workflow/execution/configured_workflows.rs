@@ -76,6 +76,28 @@ impl Engine {
                 &configuration.data,
                 &configuration.scope,
             )?;
+            if configuration.data["workflow_ref"].is_null()
+                && configuration.data["orchestration"]["mode"] == "agent_auto"
+            {
+                let controller = crate::controller_definitions::controller_definition(
+                    &state,
+                    &project,
+                    &project,
+                    None,
+                    false,
+                    &json!({}),
+                    self.project_orchestrator_role(&project)?.as_deref(),
+                )?;
+                let agent = state.resolve_agent_with_runtime(
+                    &controller.agent_revision_id,
+                    controller.role_runtime_binding.as_ref(),
+                )?;
+                return crate::auto_planning::require_planner(
+                    &state,
+                    &agent,
+                    Some(&controller.policy),
+                );
+            }
             let workflow = reference(
                 &selected,
                 configuration.data["workflow_ref"].as_str().unwrap_or(""),
@@ -210,7 +232,8 @@ impl Engine {
         let parses =
             |value: &Value| serde_json::from_value::<WorkflowDefinition>(value.clone()).is_ok();
         let is_current = document.as_ref().is_some_and(|doc| parses(doc))
-            || (method == "project.configuration.update" && p["standard_ref"].is_string())
+            || (method == "project.configuration.update"
+                && (p["standard_ref"].is_string() || p["orchestration"]["mode"] == "agent_auto"))
             || selected
                 .as_ref()
                 .is_some_and(|r| parses(&r.data) || parses(&r.data["document"]));
@@ -261,19 +284,28 @@ impl Engine {
                             "项目入口由 Standard 指定，不能独立选择其他 Workflow",
                         )?;
                     }
-                    standard
-                        .sources
-                        .iter()
-                        .find(|source| source.id == standard.entry)
-                        .cloned()
-                        .map_or_else(|| state.configuration(&standard.entry).cloned(), Ok)?
+                    Some(
+                        standard
+                            .sources
+                            .iter()
+                            .find(|source| source.id == standard.entry)
+                            .cloned()
+                            .map_or_else(|| state.configuration(&standard.entry).cloned(), Ok)?,
+                    )
                 } else {
                     require(
                         p.get("standard_overrides")
                             .is_none_or(|v| v.as_array().is_some_and(Vec::is_empty)),
                         "覆盖规范必须选择基础 Standard",
                     )?;
-                    selected.ok_or_else(|| err("configuration_required", "请选择 Standard"))?
+                    if p["orchestration"]["mode"] == "agent_auto" && p["workflow_ref"].is_null() {
+                        None
+                    } else {
+                        Some(
+                            selected
+                                .ok_or_else(|| err("configuration_required", "请选择 Standard"))?,
+                        )
+                    }
                 };
                 let bindings: BTreeMap<Id, Id> =
                     serde_json::from_value(p["role_agent_bindings"].clone())
@@ -320,9 +352,6 @@ impl Engine {
                     },
                     Value::as_str,
                 );
-                if let Some(role) = legacy_role {
-                    crate::configuration::team_manager_role(state, role)?;
-                }
                 let orchestration = p
                     .get("orchestration")
                     .cloned()
@@ -352,6 +381,16 @@ impl Engine {
                 if let Some(id) = p["sandbox_ref"].as_str() {
                     reference(state, id, "sandbox", &scope)?;
                 }
+                let manager = legacy_role
+                    .map(|role| {
+                        let domain = self.project_orchestrator_role(&project.id)?;
+                        crate::configuration::team_manager_role_with_domain(
+                            state,
+                            role,
+                            domain.as_deref().map(|id| (project.id.as_str(), id)),
+                        )
+                    })
+                    .transpose()?;
                 // Validate this selection before committing it; the compiler uses the same context at execution.
                 let selected_state = crate::standards::selection_state(
                     state,
@@ -360,19 +399,32 @@ impl Engine {
                         "workflow_sources":project_standard.as_ref().map(|resolved| &resolved.sources)
                     }),
                 );
-                let workflows = project_standard
-                    .as_ref()
-                    .map_or(std::slice::from_ref(&workflow.id), |standard| {
-                        standard.snapshot.root_workflow_refs.as_slice()
-                    });
-                if orchestration["mode"] == "agent" || p["orchestrator_role_ref"].is_string() {
+                if agent_driver(&orchestration["mode"]) || p["orchestrator_role_ref"].is_string() {
                     let mut validated = std::collections::BTreeSet::new();
-                    for workflow_ref in workflows {
-                        let role = crate::configuration::workflow_orchestration_role(
-                            state,
-                            selected_state.configuration(workflow_ref)?,
-                            legacy_role,
-                        )?;
+                    let entries = project_standard
+                        .as_ref()
+                        .map(|standard| standard.snapshot.root_workflow_refs.as_slice())
+                        .unwrap_or_else(|| {
+                            workflow
+                                .as_ref()
+                                .map_or(&[], |row| std::slice::from_ref(&row.id))
+                        });
+                    let roles = entries
+                        .iter()
+                        .map(|workflow_ref| {
+                            crate::configuration::workflow_orchestration_role(
+                                state,
+                                selected_state.configuration(workflow_ref)?,
+                                legacy_role,
+                            )
+                        })
+                        .collect::<Result<Vec<_>>>()?;
+                    let planner = manager.filter(|_| workflow.is_none());
+                    require(
+                        workflow.is_some() || planner.is_some(),
+                        "无入口流程时需要明确规划角色",
+                    )?;
+                    for role in roles.into_iter().chain(planner) {
                         if !validated.insert(&role.id) {
                             continue;
                         }
@@ -395,6 +447,13 @@ impl Engine {
                         )?;
                         let policy = profile_control_policy(&selected_state, &context_ref, None)?;
                         policy.validate()?;
+                        if orchestration["mode"] == "agent_auto" {
+                            crate::auto_planning::require_planner(
+                                state,
+                                &composition,
+                                Some(&policy),
+                            )?;
+                        }
                         require(
                             composition.tools.iter().any(|id| {
                                 state.configuration(id).is_ok_and(|r| {
@@ -407,15 +466,17 @@ impl Engine {
                         )?;
                     }
                 }
-                compile_workflow_sources_with_runtime(
-                    self.tool_executor.as_deref(),
-                    &selected_state,
-                    &workflow,
-                    &scope,
-                    Some(&bindings),
-                    (!runtime_bindings.is_empty()).then_some(&runtime_bindings),
-                    resolve_scoped_permission_lock,
-                )?;
+                if let Some(workflow) = &workflow {
+                    compile_workflow_sources_with_runtime(
+                        self.tool_executor.as_deref(),
+                        &selected_state,
+                        workflow,
+                        &scope,
+                        Some(&bindings),
+                        (!runtime_bindings.is_empty()).then_some(&runtime_bindings),
+                        resolve_scoped_permission_lock,
+                    )?;
+                }
                 let standard_ref = project_standard
                     .as_ref()
                     .map(|standard| &standard.standard.id);
@@ -429,7 +490,7 @@ impl Engine {
                         })?,
                         None => BTreeMap::new(),
                     };
-                let mut config_data = json!({"orchestration":orchestration,"manager_turn_timeout_minutes":manager_turn_timeout_minutes,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
+                let mut config_data = json!({"orchestration":orchestration,"manager_turn_timeout_minutes":manager_turn_timeout_minutes,"schema_version":4,"workflow_ref":workflow.as_ref().map(|w|&w.id),"role_agent_bindings":bindings,"standard_ref":standard_ref,
                     "base_workflow_ref":project_standard.as_ref().map(|standard| &standard.base_entry),
                     "standard_provenance":project_standard.as_ref().map(|standard|standard.selection_provenance()),
                     "orchestrator_role_ref":legacy_role,"harness_permission_ref":p["harness_permission_ref"],"sandbox_ref":permission_selection(&selected_state)?.sandbox_ref,"sandbox_permission_ref":p["sandbox_permission_ref"]});

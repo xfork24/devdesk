@@ -35,6 +35,7 @@
 | [src/permission_profile.rs](../../../crates/domain/src/permission_profile.rs) | Versioned permission profiles and exact runtime bindings. |
 | [src/permissions/permission.rs](../../../crates/domain/src/permissions/permission.rs) | Versioned access policies. Container isolation and approval are separate concerns. |
 | [src/records/mod.rs](../../../crates/domain/src/records/mod.rs) | Project state and the records shared across configuration and runtime. |
+| [src/workflow/auto_plan.rs](../../../crates/domain/src/workflow/auto_plan.rs) | A planner proposes a graph. Only the trusted compiler supplies executors and authority. |
 | [src/workflow/improvement.rs](../../../crates/domain/src/workflow/improvement.rs) | The request owns execution facts. A policy revision grants authority, never progress. |
 | [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
 | [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |
@@ -44,5 +45,6 @@
 | [src/workflow/workflow_driver.rs](../../../crates/domain/src/workflow/workflow_driver.rs) | Data policies for the installed workflow scheduling primitive. |
 | [src/workflow/workflow_failure.rs](../../../crates/domain/src/workflow/workflow_failure.rs) | Failure facts describe a trusted boundary observation, never a model's retry suggestion. |
 | [src/workflow/workflow_time.rs](../../../crates/domain/src/workflow/workflow_time.rs) | Explicit v1 limits for logical execution wall time and Human waiting. Legacy activity time remains a separate budget. No clock or environment I/O. |
+| [tests/auto_plan.rs](../../../crates/domain/tests/auto_plan.rs) | `proposal`、`compose`、`goal_graph_is_closed_and_bounded` |
 
 <!-- crate-files:end -->

@@ -89,6 +89,26 @@ impl Engine {
             full.push(self.controller_decision_view(&row)?);
         }
         value["decisions"] = json!(full);
+        if let Some(root) = value["record"]["data"]["root_instance_id"].as_str() {
+            let admitted = one(
+                self.store.as_ref(),
+                "governance",
+                &format!("workflow-plan-admission:{root}"),
+            )?;
+            if admitted.value.is_some() {
+                let proof = restored(self, &admitted)?;
+                require(
+                    proof.r#type == "workflow_plan_admission"
+                        && proof.definition_id == root
+                        && proof.immutable,
+                    "规划接纳记录无效",
+                )?;
+                let request = &proof.data["request"];
+                value["admission"] = json!({"id":proof.id,"request_id":request["request_id"],"goal":request["goal"],
+                    "reason":proof.data["proposal"]["reason"],"actor":proof.data["actor"],"proposal_digest":proof.data["proposal_digest"],
+                    "plan_revision_id":proof.data["plan_revision_id"],"materials_digest":request["materials_digest"]});
+            }
+        }
         if let Some(id) = value["record"]["id"].as_str() {
             let interactions = one(self.store.as_ref(), "controller_interaction_page", id)?;
             value["interactions"] = interactions.value.unwrap_or(json!([]));
@@ -151,7 +171,7 @@ impl Engine {
         if driver
             .value
             .as_ref()
-            .is_some_and(|v| v["data"]["mode"] == "agent")
+            .is_some_and(|v| agent_driver(&v["data"]["mode"]))
         {
             return Ok(result);
         }

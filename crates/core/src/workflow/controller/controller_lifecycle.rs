@@ -113,6 +113,16 @@ impl Engine {
             self.project_orchestrator_role(&controller.project_id)?
                 .as_deref(),
         )?;
+        if let Some(request) = &controller.planning {
+            require(
+                next.agent_revision_id == controller.agent_revision_id
+                    && next.role_ref == controller.role_ref
+                    && next.harness_permission_ref == controller.harness_permission_ref
+                    && next.policy_digest == controller.policy_digest,
+                "规划会话不能改派或扩权，请先取消后重新发起",
+            )?;
+            next.planning = Some(request.clone());
+        }
         next.epoch = controller.epoch + 1;
         next.checkpoint = controller.checkpoint.clone();
         // Wakeup cursors remain monotonic across restarts of the same Controller ID.
@@ -453,6 +463,7 @@ impl Engine {
                 {
                     return Err(err("revision_conflict", "采用后继需要原经理版本和代次"));
                 }
+                require(actual.planning.is_none(), "请取消待规划请求后再更换角色")?;
                 require(actual.status != "active", "请先接管原经理再采用后继配置")?;
                 handoff = self.prepare_controller_handoff(&mut commit, &mut actual)?;
                 controller.snapshot_id = actual.snapshot_id.clone();
@@ -470,7 +481,7 @@ impl Engine {
                     )?;
                     if selected.value.is_some() {
                         let driver = restored(self, &selected)?;
-                        if driver.data["mode"] == "agent" {
+                        if agent_driver(&driver.data["mode"]) {
                             require(
                                 driver.data["controller_id"] == previous.id,
                                 "根控制权已变化",
@@ -639,7 +650,15 @@ impl Engine {
                 controller.wakeup_turns = 0;
             } else if method == "orchestration.takeover" {
                 controller.epoch += 1;
-                controller.status = "paused".into();
+                if c.payload["cancel_planning"] == true {
+                    require(
+                        controller.planning.is_some() && controller.root_instance_id.is_none(),
+                        "只有待规划会话可取消",
+                    )?;
+                    controller.status = "closed".into();
+                } else {
+                    controller.status = "paused".into();
+                }
                 controller.wakeup_turns = 0;
                 controller.reason.clear();
                 self.prepare_controller_turn_cancellation(&mut commit, &controller)?;
@@ -696,7 +715,7 @@ impl Engine {
                         if driver
                             .value
                             .as_ref()
-                            .is_some_and(|r| r["data"]["mode"] == "agent")
+                            .is_some_and(|r| agent_driver(&r["data"]["mode"]))
                         {
                             let actual = restored(self, &driver)?;
                             require(actual.data["controller_id"] == row.id, "根控制权已变化")?;

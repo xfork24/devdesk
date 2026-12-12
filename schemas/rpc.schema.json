@@ -5230,7 +5230,7 @@
           "minimum": 1
         },
         "workflow_ref": {
-          "type": "string"
+          "type": ["string", "null"]
         },
         "role_agent_bindings": {
           "type": "object",
@@ -5239,7 +5239,7 @@
           }
         },
         "standard_ref": {
-          "$ref": "source-reference.schema.json"
+          "anyOf": [{"$ref": "source-reference.schema.json"}, {"type":"null"}]
         },
         "orchestrator_role_ref": {
           "type": [
@@ -5286,9 +5286,11 @@
       },
       "required": [
         "schema_version",
-        "workflow_ref",
-        "role_agent_bindings",
-        "standard_ref"
+        "role_agent_bindings"
+      ],
+      "anyOf": [
+        {"required":["workflow_ref","standard_ref"],"properties":{"workflow_ref":{"type":"string"}}},
+        {"required":["orchestration","orchestrator_role_ref"],"properties":{"orchestration":{"properties":{"mode":{"const":"agent_auto"}}},"orchestrator_role_ref":{"type":"string"},"standard_ref":{"type":"null"}}}
       ],
       "additionalProperties": false
     },

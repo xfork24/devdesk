@@ -50,7 +50,7 @@ impl Engine {
             let human_can_accept = driver
                 .value
                 .as_ref()
-                .is_none_or(|r| r["data"]["mode"] != "agent");
+                .is_none_or(|r| !agent_driver(&r["data"]["mode"]));
             let confirmation = if let Some(id) = ready["confirmation_ref"].as_str() {
                 crate::platform_facts::one(self.store.as_ref(), "governance", id)?
                     .value
