@@ -1,0 +1,45 @@
+[
+  {
+    "creation_order": 276,
+    "data": {
+      "order-number": "P4-001",
+      "sales-order-number": "SO-P4-001"
+    },
+    "id": "e46c427d-9341-b047-f1e1-b544d2753128",
+    "origin": {
+      "artifact_id": "02852d6f-92c9-e6c2-6d71-5b94827f67d3",
+      "decision_id": "5815a0d1-cfcb-cad4-d5c1-f348fd0dac0b",
+      "execution_id": "009349d4-927b-576e-8036-1acfd134077d",
+      "human_signature_id": null,
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "output_id": "e83f8e02-14a0-4fa9-7511-7f69e6062b02",
+      "owner_id": "29983211-eb19-48d1-99f6-527758dd5270",
+      "owner_revision": 1,
+      "plan_revision_id": "c39c5779-b1d0-4c04-9a0f-6f2b88aa7d98",
+      "producer": {
+        "call_id": "009349d4-927b-576e-8036-1acfd134077d",
+        "kind": "platform",
+        "pointer": "",
+        "spec_refs": [
+          "p4-order-intake.spec.sales-order:1"
+        ],
+        "tool": "p4-order-intake.create-sale",
+        "value_digest": "ba48f79363fa106c4ecdc7a729689b28056fa43fe0fdc930f822cd9e99c122ab"
+      },
+      "root_id": "64ac2178-69f6-4790-a4b6-746596158dfe",
+      "value_digest": "ba48f79363fa106c4ecdc7a729689b28056fa43fe0fdc930f822cd9e99c122ab"
+    },
+    "project_id": "ebb27e19-bdc5-4d83-b668-571346e59617",
+    "relations": {
+      "source-order": [
+        "29983211-eb19-48d1-99f6-527758dd5270"
+      ]
+    },
+    "revision": 1,
+    "type_ref": "p4-order-intake.sales-order:1",
+    "workflow": {
+      "active": false,
+      "last": null
+    }
+  }
+]

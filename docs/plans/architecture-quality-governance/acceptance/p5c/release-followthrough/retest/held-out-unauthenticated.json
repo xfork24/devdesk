@@ -1,0 +1,26 @@
+{
+  "lightweight": {
+    "baseline": [
+      401,
+      "text/plain",
+      "Host session required"
+    ],
+    "candidate": [
+      401,
+      "text/plain",
+      "Host session required"
+    ]
+  },
+  "detail": {
+    "baseline": [
+      401,
+      "text/plain",
+      "Host session required"
+    ],
+    "candidate": [
+      401,
+      "text/plain",
+      "Host session required"
+    ]
+  }
+}

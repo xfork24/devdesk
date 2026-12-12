@@ -1,0 +1,78 @@
+"""Cross-check original engineering, current artifact retest and original release receipts."""
+from pathlib import Path
+import subprocess
+from p5a_repository_delivery import digest, read, save
+
+out = Path(__file__).resolve().parent
+root = Path.cwd()
+archive = root / "docs/plans/architecture-quality-governance/acceptance/p5c"
+old_trial = Path("/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05")
+files = {
+    "engineering_delivery": archive / "feature-final-delivery.json",
+    "human_confirmations": archive / "feature-final-human-confirmations.json",
+    "initial_independent_result": archive / "feature-host/signed-retest-quiet.json",
+    "independent_retest": out / "retest-01/RESULT.json",
+    "adoption": archive / "release/adoption.json",
+    "adopted_probe": archive / "release/adoption-probe.json",
+    "rollback": archive / "release/rollback.json",
+    "restored_probe": archive / "release/original-project-probe-after-rollback.json",
+    "history_before": archive / "release/history-before-switch.json",
+    "history_after": archive / "release/history-after-rollback.json",
+}
+facts = {key: read(path) for key,path in files.items()}
+delivery = facts["engineering_delivery"]
+remote = delivery["remote"]
+remote_now = subprocess.check_output(
+    ["git","ls-remote","--heads","origin",f"refs/heads/{remote['base_branch']}"], cwd=root,text=True,
+).strip().split()[0]
+commit = remote["merge_commit_sha"]
+assert remote["merged"] and remote["head_sha"] == commit == remote_now
+assert delivery["status"] == "completed"
+main = subprocess.check_output(["git","rev-parse","origin/main"],cwd=root,text=True).strip()
+human = facts["human_confirmations"]
+assert set(human) == {"requirements_review","design_review","plan_review","approval"}
+assert all(row["confirmation_ref"] and row["input_digest"] for row in human.values())
+merge_test = delivery["records"]["merge_regression"]["value"]
+source_test = delivery["records"]["regression"]["value"]
+assert merge_test["candidate"] == commit
+for test in (source_test, merge_test):
+    assert test["status"] == "succeeded" and test["execution"]["exit_code"] == 0
+    assert test["counts"]["passed"] == 2 and test["counts"]["skipped"] == 0
+retest = facts["independent_retest"]
+initial = facts["initial_independent_result"]
+assert retest["passed"] and initial["passed"]
+for field in ("commit", "baseline_sha256", "candidate_sha256"):
+    assert retest[field] == initial[field]
+assert retest["commit"] == commit
+artifact = old_trial.parent / "artifacts/feature-candidate-0023ad61/devdesk-host.signed"
+assert digest(artifact) == retest["candidate_sha256"]
+adoption = facts["adoption"]
+rollback = facts["rollback"]
+assert adoption["commit"] == commit and adoption["host_sha256"] == retest["candidate_sha256"]
+assert rollback["host_sha256"] == retest["baseline_sha256"]
+assert rollback["history_unchanged"] and rollback["capability_gap_visible_again"]
+assert facts["history_before"] == facts["history_after"]
+for trial in (facts["adopted_probe"],facts["restored_probe"]):
+    assert trial["record"]["id"] == adoption["original_probe"]
+    assert trial["record"]["data"]["status"] == "completed"
+proof = {
+    "mode": "verified_existing_release_receipt",
+    "publication": "已有真实试点 PR，当前隔离工作流仅转交已核对的原交付、采用与回退。",
+    "trial_branch": remote["base_branch"], "trial_pr": remote["url"], "commit": commit,
+    "candidate_sha256": retest["candidate_sha256"], "baseline_sha256": retest["baseline_sha256"],
+    "adoption_probe": adoption["original_probe"],
+    "adopted_probe_completed": True, "rollback_confirmed": True, "archived_history_identical": True,
+    "real_source_regression": source_test["counts"], "real_merge_candidate_regression": merge_test["counts"],
+    "human_confirmation_refs": {name: row["confirmation_ref"] for name,row in human.items()},
+    "independent_compatibility_tests": {key:retest[key] for key in (
+        "original_gap_reproduced","holdout_lightweight_compatible","legacy_package_accepted","project_rpc_compatible",
+    )},
+    "performance_retest": {name: {"summary":test["summary"],"p95_budget_ms":test["p95_budget_ms"],
+                                   "passed":test["passed"]} for name,test in retest["performance"].items()},
+    "source_sha256": {name:digest(path) for name,path in files.items()},
+}
+assert all(proof["independent_compatibility_tests"].values())
+save(out / "release-evidence.json", proof)
+save(out / "remote-trial-reference.json", {
+    "trial_branch": remote["base_branch"], "observed_tip": remote_now, "main_tracking_tip": main,
+})

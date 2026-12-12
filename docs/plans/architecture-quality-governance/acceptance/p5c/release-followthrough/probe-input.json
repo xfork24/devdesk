@@ -1,0 +1,12 @@
+{
+  "project_id": "c30e6cc8-f737-43b6-bdee-bff7df1eaf1f",
+  "epoch": 1,
+  "entity_id": "4f45a2c4-9d35-492c-b02a-6e6be8b2ed13",
+  "type_ref": "software-development.p5c-trial.probe:1",
+  "expected_revision": 0,
+  "command_id": "a9fcad59b371414f81385246c56aa625",
+  "data": {
+    "http_sha256": "4448bb5652c61d37a8e01f257d6acf13dea48aa934d7d70c72988c367870af75",
+    "observed": null
+  }
+}

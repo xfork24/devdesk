@@ -1,0 +1,222 @@
+{
+  "data": {
+    "attempt": 1,
+    "candidate": {
+      "diagnosis": "归属 L2，责任面是 DevDesk Host 的公开能力发现契约。冻结的 verify 失败记录显示，已认证的 GET /capabilities?detail=1 缺少 agent_improvement 描述符。外部 SDK 可以发现改进 RPC，但无法从详细目录获知 Host 支持的改进目标。该记录的错误为 domain_handler_rejected，effect 为 not_applied。请求的 editable_fields 为空，现有证据把缺口定位在 Host 输出，调整 Workflow 或扩大调用权限均无法满足同一已认证请求的预期。最小改动是补齐详细目录的描述符，并确保详细 CLI 与 HTTP 对其使用一致的公开契约。来源为 execution-input:fae8abf3-700f-7fec-5092-9c60feee8105:request，基线为 software-development.p5c-trial.inspect:1，实例为 26bc3025-310e-8df4-0598-7a9a75797e24，计划修订为 54be3afd-ff98-4e6c-b6ad-0459327b71b9，verify 执行为 c072e93e-f34a-e89c-0470-1390a31583f1。失败记录载明证据 SHA-256 为 4448bb5652c61d37a8e01f257d6acf13dea48aa934d7d70c72988c367870af75。流程检查、配置读取和项目记录读取均被平台权限拒绝，本轮未独立读取原始证据或复跑。",
+      "items": [
+        {
+          "initial_requirement": "在项目固定的仓库、立项类型和正式工程流程内，补齐 DevDesk Host 的详细能力发现契约。按冻结基线 software-development.p5c-trial.inspect:1 的 verify 场景，用同一 Host 和同等认证条件调用 GET /capabilities?detail=1。原行为以执行 c072e93e-f34a-e89c-0470-1390a31583f1 的失败记录为定位，预期 HTTP 详细目录包含 agent_improvement，schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform。使用项目维护的详细 CLI 入口读取同一 Host，验证两端该描述符在结构和值上相同。\n\n保留默认轻量目录的响应结构、内容和调用方式，保留详细目录既有发现字段的名称、类型和值语义，以及既有 RPC 的发现和认证行为。新增描述符须按公开契约作为兼容的新增项交付。轻量路径继续使用现有轻量查询路径，不因本次变更新增详细目录查询或权限检查。用相同环境和条件对照基线，记录轻量及详细查询的延迟和依赖调用，按已有性能门槛验收，并核查轻量路径有无新增查询成本。\n\n独立验收须在相同条件下复现基线缺失描述符的结果，再在候选构建上通过原场景及 CLI/HTTP 一致性检查。另保留一项独立任务，验证现有 SDK 或等效既有客户端仍能读取轻量目录、发现原有 RPC 并遵循原认证行为。保持冻结的独立断言、权限及验收条件。记录基线与候选的版本、执行 ID、实测响应和各项结果，关联原失败实例及证据摘要。交付、发布、采用和回退分别以各自实际回执为准。",
+          "summary": "详细 CLI 与 HTTP 目录均公开 schema_version 为 1 的 agent_improvement 描述符，使外部 SDK 能发现 workflow、skill 和 platform 三类目标。",
+          "title": "在 Host 详细能力目录中公开 Agent Improvement 支持的目标"
+        }
+      ],
+      "layer": "L2"
+    },
+    "delivery_execution_id": "b0f1b435-b7ce-7db2-f94b-1f6fed054600",
+    "delivery_receipt": {
+      "delivery": {
+        "agent_revision_id": null,
+        "digest": "4f252b56badd2793cc44bdf861b746d3bf5d5e39f18e1f541b0d9f792d9abb61",
+        "execution_id": "227fa8fa-4b1f-ea46-af7f-7329ff903398",
+        "output_id": "6447449d-fb60-5891-3b77-84d70b79c710",
+        "session_id": null,
+        "turn_id": null
+      },
+      "registration": {
+        "agent_revision_id": null,
+        "digest": "2c7d9aacf9aee0a6424a2e41490673a1421ab61ea416242b6f5eed604d554b9a",
+        "execution_id": "73f82929-bee3-2437-fde4-d276790c7aed",
+        "output_id": "64f29950-ff10-c247-bdbd-acbd9e1f65a5",
+        "session_id": null,
+        "turn_id": null
+      },
+      "result": {
+        "feature": {
+          "initial_requirement": "在项目固定的仓库、立项类型和正式工程流程内，补齐 DevDesk Host 的详细能力发现契约。按冻结基线 software-development.p5c-trial.inspect:1 的 verify 场景，用同一 Host 和同等认证条件调用 GET /capabilities?detail=1。原行为以执行 c072e93e-f34a-e89c-0470-1390a31583f1 的失败记录为定位，预期 HTTP 详细目录包含 agent_improvement，schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform。使用项目维护的详细 CLI 入口读取同一 Host，验证两端该描述符在结构和值上相同。\n\n保留默认轻量目录的响应结构、内容和调用方式，保留详细目录既有发现字段的名称、类型和值语义，以及既有 RPC 的发现和认证行为。新增描述符须按公开契约作为兼容的新增项交付。轻量路径继续使用现有轻量查询路径，不因本次变更新增详细目录查询或权限检查。用相同环境和条件对照基线，记录轻量及详细查询的延迟和依赖调用，按已有性能门槛验收，并核查轻量路径有无新增查询成本。\n\n独立验收须在相同条件下复现基线缺失描述符的结果，再在候选构建上通过原场景及 CLI/HTTP 一致性检查。另保留一项独立任务，验证现有 SDK 或等效既有客户端仍能读取轻量目录、发现原有 RPC 并遵循原认证行为。保持冻结的独立断言、权限及验收条件。记录基线与候选的版本、执行 ID、实测响应和各项结果，关联原失败实例及证据摘要。交付、发布、采用和回退分别以各自实际回执为准。",
+          "summary": "详细 CLI 与 HTTP 目录均公开 schema_version 为 1 的 agent_improvement 描述符，使外部 SDK 能发现 workflow、skill 和 platform 三类目标。",
+          "title": "在 Host 详细能力目录中公开 Agent Improvement 支持的目标"
+        },
+        "fixture": {
+          "adopted_probe_completed": true,
+          "adoption_probe": "9f055a90-aed5-11df-5b14-8ddd79387eb1",
+          "archived_history_identical": true,
+          "baseline_sha256": "a75b6f800b55d8dbc634c1d56f7f79025ab29332b7d459eed8df975b637ada87",
+          "candidate_sha256": "75899dadbb63b1cd4a09b501237428c6a9c0a476402662b20304bc7b2e74edf6",
+          "commit": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+          "human_confirmation_refs": {
+            "approval": "03975ae2-ba4e-f05f-48c5-213de9a8b856",
+            "design_review": "29a3d7c7-fc05-33ff-3128-9521f1d51926",
+            "plan_review": "d73c0005-6baa-d125-e1b5-44caafdc7dd0",
+            "requirements_review": "91c225f2-d232-13ff-a4b6-a723fdebfd88"
+          },
+          "independent_compatibility_tests": {
+            "holdout_lightweight_compatible": true,
+            "legacy_package_accepted": true,
+            "original_gap_reproduced": true,
+            "project_rpc_compatible": true
+          },
+          "mode": "verified_existing_release_receipt",
+          "performance_retest": {
+            "detailed": {
+              "p95_budget_ms": 2.6737,
+              "passed": true,
+              "summary": {
+                "baseline": {
+                  "median_response_bytes": 59481,
+                  "p50_ms": 1.1676045,
+                  "p95_ms": 1.39475,
+                  "samples": 200
+                },
+                "candidate": {
+                  "median_response_bytes": 59564,
+                  "p50_ms": 1.177875,
+                  "p95_ms": 1.445833,
+                  "samples": 200
+                }
+              }
+            },
+            "lightweight": {
+              "p95_budget_ms": 1.6548496,
+              "passed": true,
+              "summary": {
+                "baseline": {
+                  "median_response_bytes": 10732,
+                  "p50_ms": 0.469125,
+                  "p95_ms": 0.545708,
+                  "samples": 200
+                },
+                "candidate": {
+                  "median_response_bytes": 10732,
+                  "p50_ms": 0.46910399999999997,
+                  "p95_ms": 0.569666,
+                  "samples": 200
+                }
+              }
+            }
+          },
+          "publication": "已有真实试点 PR，当前隔离工作流仅转交已核对的原交付、采用与回退。",
+          "real_merge_candidate_regression": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 2,
+            "todo": 0,
+            "topLevel": 2
+          },
+          "real_source_regression": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 2,
+            "todo": 0,
+            "topLevel": 2
+          },
+          "rollback_confirmed": true,
+          "source_sha256": {
+            "adopted_probe": "e6bd383e067255ece3c8f83015454b11d176dc262d6dd3127487c369938dd7b0",
+            "adoption": "1d0f9a7a87c43d6796f7008800af8e74926a6948594451850b7e317bb17c10cc",
+            "engineering_delivery": "c4739578914e09dc3fe4d4c307069f5c9a7e81af6fbb2af5f5577868cc0466d7",
+            "history_after": "a87d2da217eb4d2bd01490b41b8d75b894347f9e8b9f8b9d3e754d0dd4202f25",
+            "history_before": "a87d2da217eb4d2bd01490b41b8d75b894347f9e8b9f8b9d3e754d0dd4202f25",
+            "human_confirmations": "ef624b6ba7fc05f2607179e985ae9d82766fd428ca958cc1774b2535f0e67bca",
+            "independent_retest": "233538ef8d23fffb46f91af3521deeddcadc44a527e7e2a1868a707f10607846",
+            "initial_independent_result": "038a3854c5c907afb3986416c7dfebb791bb5393babeeab6d998014e683efb76",
+            "restored_probe": "e6bd383e067255ece3c8f83015454b11d176dc262d6dd3127487c369938dd7b0",
+            "rollback": "ee887f34afab01479cacb94fb8fda752598856be41d3c32e478041c2c393f62e"
+          },
+          "trial_branch": "codex/p5c-trial-20261211",
+          "trial_pr": "https://github.com/xfork24/devdesk/pull/3"
+        }
+      },
+      "work": {
+        "id": "a96fbae6-e959-5957-a04b-53ef6997b0d0",
+        "kind": "entity",
+        "project": "c30e6cc8-f737-43b6-bdee-bff7df1eaf1f"
+      },
+      "workflow_ref": "software-development.p5c-trial.feedback-closure:1"
+    },
+    "delivery_work": {
+      "id": "a96fbae6-e959-5957-a04b-53ef6997b0d0",
+      "kind": "entity",
+      "project": "c30e6cc8-f737-43b6-bdee-bff7df1eaf1f"
+    },
+    "feedback_execution_id": "a8fcf1f8-5ebc-5ca3-2c33-e7458c6b4e6b",
+    "origin": {
+      "execution_id": "c072e93e-f34a-e89c-0470-1390a31583f1",
+      "failure": {
+        "code": "domain_handler_rejected",
+        "effect": "not_applied",
+        "kind": "business",
+        "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 4448bb5652c61d37a8e01f257d6acf13dea48aa934d7d70c72988c367870af75",
+        "source_ref": "c072e93e-f34a-e89c-0470-1390a31583f1"
+      },
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "instance_id": "26bc3025-310e-8df4-0598-7a9a75797e24",
+      "kind": "workflow_failure",
+      "plan_revision_id": "54be3afd-ff98-4e6c-b6ad-0459327b71b9",
+      "step": "verify",
+      "workflow_ref": "software-development.p5c-trial.inspect:1"
+    },
+    "outcome": "delivered",
+    "policy": {
+      "baseline_ref": "software-development.p5c-trial.inspect:1",
+      "editable_fields": {},
+      "enabled": true,
+      "failure_code": "domain_handler_rejected",
+      "failure_step": "verify",
+      "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+      "max_attempts": 1,
+      "platform": {
+        "delivery_workflow_ref": "software-development.p5c-trial.feedback-closure:1",
+        "entity_type_ref": "software-development.feature:1",
+        "package_digest": "0c4c2f5ba14000698aabf2723db8013ec6e5de1bb1222aeaf82a5e8650a439ba"
+      },
+      "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+      "proposer_ref": "builtin-devdesk-agent-administrator:2",
+      "required_skill_refs": [
+        "builtin-skill-agent-improvement:1",
+        "builtin-devdesk-skill-platform-improvement:1"
+      ],
+      "selection_ref": "c30e6cc8-f737-43b6-bdee-bff7df1eaf1f:1",
+      "verification_cases": []
+    },
+    "policy_revision": 1,
+    "proposal_execution_id": "095cc84b-5456-2184-9884-470ad9c75271",
+    "proposal_output": {
+      "agent_revision_id": "builtin-devdesk-agent-administrator:2",
+      "digest": "746e9891122309879994c9ff0fff34c64b6aabd13e92dbc621a4e324e989e323",
+      "execution_id": "fae8abf3-700f-7fec-5092-9c60feee8105",
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+      "native_session": "01a267c0-26f6-78f3-a341-856be3c9728e",
+      "output_id": "779d6c4b-d613-0c4c-cfb7-59cd337d5841",
+      "session_id": "8f7284fe-b577-dba3-8d53-a6bc8194ec31",
+      "tool_refs": [
+        "builtin-tool-codex-native:2",
+        "builtin-tool-configuration-catalog:2",
+        "builtin-tool-configuration-read:2",
+        "builtin-tool-workflow-inspect:3",
+        "builtin-tool-workflow-outputs-read:3",
+        "builtin-tool-project-overview:2",
+        "builtin-tool-project-record-read:2"
+      ],
+      "turn_id": "538c7e3e-145f-1216-7d70-15e7531a9c69"
+    },
+    "registration_receipt": {
+      "agent_revision_id": null,
+      "digest": "2c7d9aacf9aee0a6424a2e41490673a1421ab61ea416242b6f5eed604d554b9a",
+      "execution_id": "73f82929-bee3-2437-fde4-d276790c7aed",
+      "output_id": "64f29950-ff10-c247-bdbd-acbd9e1f65a5",
+      "session_id": null,
+      "turn_id": null
+    },
+    "rounds": [],
+    "status": "notifying"
+  },
+  "id": "workflow_improvement_request:c072e93e-f34a-e89c-0470-1390a31583f1",
+  "revision": 6
+}

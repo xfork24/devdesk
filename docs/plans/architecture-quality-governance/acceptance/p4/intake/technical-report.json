@@ -1,0 +1,326 @@
+{
+  "editorial_zip_sha256": "e1af79d1125013c543c2fe189af0255d032a005f180d8cef9b448a566aaedb81",
+  "software_human_gate": {
+    "key": "approval",
+    "name": "Approve Main Branch Merge",
+    "stage": "work",
+    "dependencies": [],
+    "executor": {
+      "type": "tool",
+      "tool_ref": "builtin-tool-materials-capture:2",
+      "arguments": {
+        "merge_regression": {
+          "type": "source",
+          "source": {
+            "step": "$input",
+            "port": "merge_regression",
+            "pointer": ""
+          }
+        },
+        "product_acceptance": {
+          "type": "source",
+          "source": {
+            "step": "$input",
+            "port": "product_acceptance",
+            "pointer": ""
+          }
+        },
+        "publication": {
+          "type": "source",
+          "source": {
+            "step": "$input",
+            "port": "publication",
+            "pointer": ""
+          }
+        },
+        "review": {
+          "type": "source",
+          "source": {
+            "step": "$input",
+            "port": "review",
+            "pointer": ""
+          }
+        },
+        "source_regression": {
+          "type": "source",
+          "source": {
+            "step": "$input",
+            "port": "source_regression",
+            "pointer": ""
+          }
+        }
+      }
+    },
+    "outputs": {
+      "result": {
+        "delivery_ref": "software-approval-pilot.approval-packet:1"
+      }
+    },
+    "confirmation": "human"
+  },
+  "unknown_binding": "devdesk-domain: deliveries/review-receipt 的操作 capture 无法使用已绑定能力 missing-operation:1",
+  "hosts": {
+    "default": {
+      "binary_sha256": "24a08dfcb500a6e09f3d5952bf05f7d4f142c3d706694869055be7aae8b15ec2",
+      "handlers": 58,
+      "rpc": 314,
+      "extensions": [
+        {
+          "core_inputs": [
+            "engineering.git.head",
+            "engineering.git.snapshot"
+          ],
+          "handlers": [
+            "workspace.current",
+            "workspace.snapshot",
+            "workspace.checkpoint",
+            "workspace.target",
+            "git.source.publish",
+            "git.delivery.open",
+            "git.delivery.merge",
+            "git.candidate",
+            "git.advance",
+            "git.publish"
+          ],
+          "hooks": [
+            "worktree_branch",
+            "pull_request_creation"
+          ],
+          "id": "engineering.git",
+          "provided_inputs": [],
+          "version": 1
+        },
+        {
+          "core_inputs": [],
+          "handlers": [
+            "tests.run",
+            "tests.project"
+          ],
+          "hooks": [
+            "test_discovery"
+          ],
+          "id": "engineering.tests",
+          "provided_inputs": [
+            "test_configuration"
+          ],
+          "version": 1
+        },
+        {
+          "core_inputs": [
+            "core.workspace.snapshot"
+          ],
+          "handlers": [
+            "core.workspace.prepare",
+            "core.workspace.write",
+            "core.workspace.snapshot",
+            "core.workspace.export"
+          ],
+          "hooks": [],
+          "id": "core.workspace",
+          "provided_inputs": [],
+          "version": 1
+        }
+      ],
+      "first": {
+        "receipt": {
+          "execution_id": "e1135df9-a408-0cd5-1896-56d25e0ee5fa",
+          "owner_id": "89f7c1c9-992c-45d8-b9d8-bf8539936dcc",
+          "project_id": "89dcc450-7461-439e-8f55-fea34080ba73"
+        },
+        "workflow": "editorial-review.approve:1",
+        "output": "5149addf-932c-f371-108c-ae61c36c6ccc",
+        "owner": "89f7c1c9-992c-45d8-b9d8-bf8539936dcc",
+        "signoff": {
+          "accepted": true,
+          "id": "e1135df9-a408-0cd5-1896-56d25e0ee5fa"
+        }
+      },
+      "next": {
+        "receipt": {
+          "execution_id": "0f2867d9-16ce-ac5c-2a5f-a42d42ff8357",
+          "owner_id": "ef9f1d1f-f524-45d8-8f2c-cae3f62fe401",
+          "project_id": "f8015868-cbe4-4d4e-b474-a1fbdf95be50"
+        },
+        "workflow": "editorial-review.approve:2",
+        "output": "b060d6dd-3285-a11d-3965-5e7b5e558231",
+        "owner": "ef9f1d1f-f524-45d8-8f2c-cae3f62fe401",
+        "signoff": {
+          "accepted": true,
+          "id": "0f2867d9-16ce-ac5c-2a5f-a42d42ff8357"
+        }
+      },
+      "engineering_package": 3
+    },
+    "core-only": {
+      "binary_sha256": "80a5a06e1140a9a28c005927ca409edf1c0461996a8e74e45f9bc35cb2f8b91f",
+      "handlers": 46,
+      "rpc": 289,
+      "extensions": [
+        {
+          "core_inputs": [
+            "core.workspace.snapshot"
+          ],
+          "handlers": [
+            "core.workspace.prepare",
+            "core.workspace.write",
+            "core.workspace.snapshot",
+            "core.workspace.export"
+          ],
+          "hooks": [],
+          "id": "core.workspace",
+          "provided_inputs": [],
+          "version": 1
+        }
+      ],
+      "first": {
+        "receipt": {
+          "execution_id": "fd818010-7aea-243e-5d06-868161eb9317",
+          "owner_id": "05a961d3-15e7-4499-a9f3-b674f01fdf26",
+          "project_id": "54c36db4-4432-4767-beeb-35b483673933"
+        },
+        "workflow": "editorial-review.approve:1",
+        "output": "85fda189-58ac-965c-aa3b-a1f07a7cf9d7",
+        "owner": "05a961d3-15e7-4499-a9f3-b674f01fdf26",
+        "signoff": {
+          "accepted": true,
+          "id": "fd818010-7aea-243e-5d06-868161eb9317"
+        }
+      },
+      "next": {
+        "receipt": {
+          "execution_id": "b24c0eb2-b5cf-f1da-da8a-78cec9f1ee56",
+          "owner_id": "7ed0207b-354d-46ee-aac7-46d93b3346d8",
+          "project_id": "0afc9cc0-62bb-41d1-83f7-a561e0cd29ba"
+        },
+        "workflow": "editorial-review.approve:2",
+        "output": "e067b590-0501-11c4-d813-4e2a4fa9877d",
+        "owner": "7ed0207b-354d-46ee-aac7-46d93b3346d8",
+        "signoff": {
+          "accepted": true,
+          "id": "b24c0eb2-b5cf-f1da-da8a-78cec9f1ee56"
+        }
+      },
+      "engineering_package": {
+        "code": -32000,
+        "data": {
+          "code": "handler_unsupported"
+        },
+        "message": "处理器 software-development.tests.discover 使用本 Host 没有的内核输入 engineering.git.snapshot"
+      }
+    },
+    "baseline": {
+      "binary_sha256": "b21d4e2054d6230e309f97a26d41d5d25498023622d4d0edd2408904733bea31",
+      "handlers": 58,
+      "rpc": 312,
+      "extensions": [
+        {
+          "core_inputs": [
+            "engineering.git.head",
+            "engineering.git.snapshot"
+          ],
+          "handlers": [
+            "workspace.current",
+            "workspace.snapshot",
+            "workspace.checkpoint",
+            "workspace.target",
+            "git.source.publish",
+            "git.delivery.open",
+            "git.delivery.merge",
+            "git.candidate",
+            "git.advance",
+            "git.publish"
+          ],
+          "hooks": [
+            "worktree_branch",
+            "pull_request_creation"
+          ],
+          "id": "engineering.git",
+          "provided_inputs": [],
+          "version": 1
+        },
+        {
+          "core_inputs": [],
+          "handlers": [
+            "tests.run",
+            "tests.project"
+          ],
+          "hooks": [
+            "test_discovery"
+          ],
+          "id": "engineering.tests",
+          "provided_inputs": [
+            "test_configuration"
+          ],
+          "version": 1
+        },
+        {
+          "core_inputs": [
+            "core.workspace.snapshot"
+          ],
+          "handlers": [
+            "core.workspace.prepare",
+            "core.workspace.write",
+            "core.workspace.snapshot",
+            "core.workspace.export"
+          ],
+          "hooks": [],
+          "id": "core.workspace",
+          "provided_inputs": [],
+          "version": 1
+        }
+      ],
+      "first": {
+        "receipt": {
+          "execution_id": "2bb49a38-da73-b7b7-30a8-ae1025188e9c",
+          "owner_id": "da6b3d5c-3c7d-4be7-bfd3-01e22518593b",
+          "project_id": "cedc5688-c7eb-467b-ad50-01cb0815508b"
+        },
+        "workflow": "editorial-review.approve:1",
+        "output": "421c042f-a317-9d24-df64-37b4488fdd5c",
+        "owner": "da6b3d5c-3c7d-4be7-bfd3-01e22518593b",
+        "signoff": {
+          "accepted": true,
+          "id": "2bb49a38-da73-b7b7-30a8-ae1025188e9c"
+        }
+      },
+      "next": {
+        "receipt": {
+          "execution_id": "ff24b376-db64-294e-da5d-8a0e0edbbe12",
+          "owner_id": "839363b5-d484-41a4-9919-40f62705e928",
+          "project_id": "b39b0ad4-a939-4a51-b7ba-4ba18a0dd54a"
+        },
+        "workflow": "editorial-review.approve:2",
+        "output": "cfac7ec0-d5ee-d2d3-a8b5-680c04b8fae8",
+        "owner": "839363b5-d484-41a4-9919-40f62705e928",
+        "signoff": {
+          "accepted": true,
+          "id": "ff24b376-db64-294e-da5d-8a0e0edbbe12"
+        }
+      },
+      "engineering_package": 3
+    }
+  },
+  "operator_authoring": [
+    {
+      "receipt": {
+        "project_id": "f37b8f2e-8d0f-4b43-91cf-bbde122ae57d",
+        "execution_id": "34ecca1c-238b-2c17-4633-98d33e79cc05"
+      },
+      "workflow": "b8b4af8a-1212-4c01-a0e0-b547ed535fdf:1",
+      "steps": [
+        "review"
+      ]
+    },
+    {
+      "receipt": {
+        "project_id": "1fe09d6d-556b-4276-b893-8b74c981b08a",
+        "execution_id": "65cee9a2-6052-a8e0-7103-823ebe81a47a"
+      },
+      "workflow": "b8b4af8a-1212-4c01-a0e0-b547ed535fdf:2",
+      "steps": [
+        "review",
+        "verify"
+      ]
+    }
+  ]
+}

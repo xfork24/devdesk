@@ -1,0 +1,1 @@
+fff1ee7875045b7c098600c393dd852e22be4d9f3deddece1374cb454de2e7cd  devdesk-domain-sdk-0.6.0.tar.gz

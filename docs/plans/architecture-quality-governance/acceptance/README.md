@@ -13,6 +13,11 @@
 
 复制的原件保留字节内容。JSON 内的输入按清单标注的字段提取，并记录源文件及归档内容各自的摘要。P4 使用固定模型样例，业务访谈稿留待真实接入场景。含本机连接信息或运行凭据的数据集仍随隔离试点留在本机运行目录。可用的完整工作流版本、会话和运行记录由各阶段回执反查。
 
+## P4 领域分析师访谈入口
+
+- [三 Host 与独立 SDK 复验](p4/intake/technical-report.json) · [首次访谈原题](p4/intake/intake-preflight-original-brief.txt) · [实际发送的输入](p4/intake/intake-preflight-input.json) · [接纳回执](p4/intake/intake-preflight-admission.json)
+- [真实模型会话](p4/intake/intake-preflight-session.json) · [分析师提出的核对问题](p4/intake/intake-preflight-replies.json) · [构建摘要](p4/intake/intake-preflight-build.json) · [初次能力声明拒绝](p4/intake/intake-preflight-invalid-capability.txt)
+
 ## P5c 原件
 
 ### 平台失败与立项
@@ -67,3 +72,17 @@
 - [提案与立项](p5c/main-feedback/proposal/register-outputs.json) · [实际本地交付](p5c/main-feedback/delivery/seal-outputs.json) · [反馈的冻结输入与执行](p5c/main-feedback/feedback/run.json) · [Agent 签收材料](p5c/main-feedback/feedback/acknowledge-outputs.json)
 - [完整状态流转](p5c/main-feedback/transitions.jsonl) · [签收前在线状态](p5c/main-feedback/notifying-live-storage.json) · [完成请求](p5c/main-feedback/terminal-request.json) · [终态工作包核对](p5c/main-feedback/finished-archive-storage.json) · [归档后读回](p5c/main-feedback/finished-after-archive.json)
 - [原试点记录核对](p5c/main-feedback/original-records-check.json) · [最终回归](p5c/main-feedback/checks.txt) · [早期试跑证据](p5c/main-feedback/attempts/)
+
+### 真实发布证据的自动反馈复验
+
+- [复验设计与证据核验脚本](p5c/release-followthrough/prepare-release-evidence.py.txt) · [初始平台探针输入](p5c/release-followthrough/probe-input.json) · [绑定策略](p5c/release-followthrough/policy-input.json) · [交付步骤定义](p5c/release-followthrough/delivery-fixture.json)
+- [确切远端合入引用](p5c/release-followthrough/remote-trial-reference.json) · [签名制品兼容与性能复验](p5c/release-followthrough/signed-retest-result.json) · [交付、采用与回退证据摘要](p5c/release-followthrough/release-evidence.json)
+- [原 Feature 与请求的只读核对](p5c/release-followthrough/original-intact.json) · [冻结反馈输入和实际执行](p5c/release-followthrough/feedback/run.json) · [实际 Agent 签收](p5c/release-followthrough/feedback/acknowledge-outputs.json) · [状态变化](p5c/release-followthrough/transitions.jsonl) · [工作包归档](p5c/release-followthrough/finished-archive-storage.json) · [归档读回](p5c/release-followthrough/finished-after-archive.json)
+
+## P4 订单接入试点
+
+- [验收方案](p4/order/plan.md) · [既有业务原话和资料依据](p4/intake/order-original-brief.txt) · [领域分析师访谈](p4/intake/order-interview-session.json) · [业务方确认的规则及用例](p4/order/confirmed-business-input.txt)
+- [第一稿模型](p4/order/order-model-01/model.json) · [独立 SDK 拒绝](p4/order/order-model-01/compile-result.txt) · [反馈原文](p4/order/compiler-feedback.txt) · [修订后的分析师会话](p4/order/order-model-02/interview-session.json) · [通过编译的模型](p4/order/order-model-02/model.json)
+- [SDK 集成输入](p4/order/sdk-integration.json) · [独立 Worker](p4/order/sdk-worker.mjs) · [两次构建摘要](p4/order/determinism.json) · [包审查、安装及激活](p4/order/order-run-01/domain-admission.json)
+- [两例实际输入](p4/order/order-run-01/trial.json) · [缺地址拒绝回执](p4/order/order-run-01/missing-address-result.json) · [被拒原订单读回](p4/order/order-run-01/missing-address-order.json) · [审核会话](p4/order/order-run-01/review-session.json) · [冻结审核输出](p4/order/order-run-01/complete-review-output.json) · [确认前销售订单查询](p4/order/order-run-01/sales-before-confirmation.json)
+- [业务批准原文与精确输入](p4/order/order-decision-01/confirmed-input.json) · [错误输出拒绝](p4/order/order-decision-01/wrong-output-rejection.txt) · [批准回执](p4/order/order-decision-01/confirmation-receipt.json) · [重复确认回执](p4/order/order-decision-01/confirmation-replay.json) · [完成回执](p4/order/order-decision-01/complete-after-confirmation.json) · [销售订单及关联](p4/order/order-decision-01/sales-after-confirmation.json) · [最终业务验收](p4/order/business-signoff.json)

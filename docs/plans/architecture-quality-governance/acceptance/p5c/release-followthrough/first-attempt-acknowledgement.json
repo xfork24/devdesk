@@ -1,0 +1,85 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "1026787b442636c13dfa13f38eebeff60d21e171c9f11e2b900cd6dbe9749f41",
+      "created_at": 1797036916845,
+      "data": {
+        "artifact_id": "39a0d71d-be77-ba9d-0fe0-4df2831f4fe6",
+        "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+        "execution_id": "24f83ab8-f37e-710b-3974-921aa15b2d29",
+        "input_digest": "fff0c9f5898eb658be7186cc0ef21cdf77d4c5d1b42e2bb95c639359126df805",
+        "input_manifest_ref": "workflow-inputs:24f83ab8-f37e-710b-3974-921aa15b2d29",
+        "port": "receipt",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "379b3a0f-6823-d59a-323a-4867cf77a7c6",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "98a60e0e-78d2-3f1e-e93d-0c41985c46ff",
+              "protocol_artifact": "0ae557d7-04aa-45b5-ac93-c3dc35a47ff4",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "f51c02c4-6fff-9151-84ab-cd85e089d859",
+              "turn_id": "cf0a7a6b-8821-3ded-f7ab-31b7d0f8c50a",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-workflow-improvement:1"
+          ],
+          "turn_id": "cf0a7a6b-8821-3ded-f7ab-31b7d0f8c50a",
+          "value_digest": "721d4efc7ee58b719f402676617412fe946bdc3946e9487d7508319febf86bdc"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "failure-evidence",
+              "kind": "semantic",
+              "name": "事实与归因",
+              "passed": null,
+              "spec_ref": "software-development.spec-workflow-improvement:1",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "candidate-scope",
+              "kind": "semantic",
+              "name": "授权范围",
+              "passed": null,
+              "spec_ref": "software-development.spec-workflow-improvement:1",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-workflow-feedback-ack:1",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-workflow-improvement:1"
+          ],
+          "structure_valid": true,
+          "value_digest": "721d4efc7ee58b719f402676617412fe946bdc3946e9487d7508319febf86bdc"
+        },
+        "value": {
+          "request_id": "workflow_improvement_request:1cf77592-c5ce-cd21-d9e7-e72431d3b0c7",
+          "summary": "依据冻结输入 execution-input:24f83ab8-f37e-710b-3974-921aa15b2d29:feedback。反馈所载立项执行 ID 为 0bdddcf0-209f-13b6-e6e4-d259433cef23，输出 ID 为 80f0c032-1485-6806-808d-a3cadb1463ba。工程交付执行 ID 为 08c7256d-832d-ee18-6ecc-a7c5adad6497，输出 ID 为 0b620850-7a3f-d38f-557c-9dc6937dfb53。当前权限仅允许读取显式输入及已转交材料，无法直接复读上述两个输出。\n\n原 verify 执行 1cf77592-c5ce-cd21-d9e7-e72431d3b0c7 对应冻结基线 software-development.p5c-trial.inspect:1。已认证 SDK 可发现改进 RPC，但 Host 的详细 HTTP 能力目录缺少 agent_improvement。立项要求 HTTP 和 CLI 复用 Host 能力定义并返回一致的描述符，schema_version 为整数 1，targets 至少包含 workflow、skill、platform，同时保留轻量发现、认证授权和项目确认契约。反馈转交的历史试点工程交付关联 PR https://github.com/xfork24/devdesk/pull/3 和提交 0023ad61b9f272d4887385c7f3ba708db9686e43。独立复测摘要记录原缺口已复现，轻量发现保留任务、旧版包和项目 RPC 兼容性均通过，原始版本和真实合并候选各有 2 项回归通过。两条路径的性能复测均通过，轻量响应大小维持 10732 字节，详细响应由 59481 增至 59564 字节。轻量与详细候选的 p95 分别为 0.569666 和 1.445833 毫秒，均低于记录门槛。\n\n历史采用探测 9f055a90-aed5-11df-5b14-8ddd79387eb1 已完成，历史回退已确认，回退前后的归档历史摘要一致。历史独立复测、采用和回退的 SHA-256 分别为 233538ef8d23fffb46f91af3521deeddcadc44a527e7e2a1868a707f10607846、1d0f9a7a87c43d6796f7008800af8e74926a6948594451850b7e317bb17c10cc 和 ee887f34afab01479cacb94fb8fda752598856be41d3c32e478041c2c393f62e。本轮反馈的 verification、adoption 和 use_receipt 均为空，亦未附独立发布制品回执。本回执确认已收到并核对工程交付反馈，发布、候选验证及采用状态以各自的独立回执为准。"
+        }
+      },
+      "definition_id": "24f83ab8-f37e-710b-3974-921aa15b2d29",
+      "id": "2c94a936-fbbe-5c85-f39f-ad005f2ce604",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"2c94a936-fbbe-5c85-f39f-ad005f2ce604\",\"pointer\":\"\",\"value_digest\":\"721d4efc7ee58b719f402676617412fe946bdc3946e9487d7508319febf86bdc\"}",
+      "name": "receipt",
+      "revision": 1,
+      "scope": "project:2f08b600-93b5-476d-8989-c0392d9aa102",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

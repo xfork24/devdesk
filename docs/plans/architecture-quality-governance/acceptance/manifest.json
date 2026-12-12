@@ -1520,6 +1520,538 @@
       "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/main-feedback-03/finished-archive-storage.json",
       "bytes": 231,
       "sha256": "9357461100c928f3b24affb7b2b7cddf44227577b961222b2d8aa1a426eeee5e"
+    },
+    {
+      "path": "p4/intake/technical-report.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/main-technical-check/report.json",
+      "bytes": 9503,
+      "sha256": "18bcbd5877b7ce1916812af9cc6a5b9a141d1b8964f1290bcc0e359566bec874"
+    },
+    {
+      "path": "p4/intake/sdk-package-sha256.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/devdesk-domain-sdk-0.6.0.tar.gz.sha256",
+      "bytes": 98,
+      "sha256": "48653e72d6ea48d874e5ea88a241e57231307b91fc853b4f029ae776a22551db"
+    },
+    {
+      "path": "p4/intake/intake-preflight-original-brief.txt",
+      "kind": "original_input",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/scaffold-preflight-brief.txt",
+      "bytes": 301,
+      "sha256": "e97c5bf2d2df00443bd9dd5c4a3beebe29da5a5b8da49572b042317c4ce5cbee"
+    },
+    {
+      "path": "p4/intake/intake-preflight-input.json",
+      "kind": "original_input",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/scaffold-preflight-02/interview-input.json",
+      "bytes": 379,
+      "sha256": "df4f8191b81788700ed635c47ddad19c716a0211ae081c9d02359cc79b165559"
+    },
+    {
+      "path": "p4/intake/intake-preflight-admission.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/scaffold-preflight-02/interview-admission.json",
+      "bytes": 129,
+      "sha256": "bafb78af437233e8342859cb27f222fd94999af8fc42eceb9cac6eebefa9e115"
+    },
+    {
+      "path": "p4/intake/intake-preflight-session.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/scaffold-preflight-02/interview-session.json",
+      "bytes": 43525,
+      "sha256": "62bf236d07101817a43ef994bc39d1bac09867b547b9ae917742ecb2f4f37afa"
+    },
+    {
+      "path": "p4/intake/intake-preflight-replies.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/scaffold-preflight-02/interview-replies.json",
+      "bytes": 4420,
+      "sha256": "5b88c2d08f96f1d60a3ccbb9bbaf84881b92f58cf66c38aae0752c451be15000"
+    },
+    {
+      "path": "p4/intake/intake-preflight-build.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/scaffold-preflight-02/build-context.json",
+      "bytes": 176,
+      "sha256": "3ba31019755a7d31aa1f63085028fe327fd23b461cb0a3f2d983373a61f90695"
+    },
+    {
+      "path": "p4/intake/intake-preflight-invalid-capability.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p4-domain-intake/scaffold-preflight-01.log",
+      "bytes": 1206,
+      "sha256": "4ddcf4409d5ab3954942ec347cf6d0cbfccf24005cf7f1b8608e2048a2d704de"
+    },
+    {
+      "path": "p5c/release-followthrough/release-evidence.json",
+      "kind": "original_input",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/release-evidence.json",
+      "bytes": 3343,
+      "sha256": "0da6319e16fd1472e4f26b3c20467e875ce827ac2fdeca0e0cd869f331f0d96b"
+    },
+    {
+      "path": "p5c/release-followthrough/remote-trial-reference.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/remote-trial-reference.json",
+      "bytes": 178,
+      "sha256": "b27c9fc6a26106c34b6474a8c827c2f7954a90e9c8810bafbd21c7096ac98860"
+    },
+    {
+      "path": "p5c/release-followthrough/prepare-release-evidence.py.txt",
+      "kind": "acceptance_design",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/prepare-release-evidence.py",
+      "bytes": 4645,
+      "sha256": "7662ca19cac61c29d99e1c1ae3e4613c861b23e685e00bfd317e4b747c556acf"
+    },
+    {
+      "path": "p5c/release-followthrough/original-intact.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/original-intact.json",
+      "bytes": 410,
+      "sha256": "245cd0c7e59f8ae24e43bf42593816014c316a3b27e9a028b19a67d75ccf37c7"
+    },
+    {
+      "path": "p5c/release-followthrough/signed-retest-result.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/retest-01/RESULT.json",
+      "bytes": 31240,
+      "sha256": "233538ef8d23fffb46f91af3521deeddcadc44a527e7e2a1868a707f10607846"
+    },
+    {
+      "path": "p5c/release-followthrough/retest/original-scene-baseline.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/retest-01/original-scene-baseline.json",
+      "bytes": 59481,
+      "sha256": "4d427a304925877bad292e6bfabca5ecaf4c0cca3747130a041d94d21e8ed0db"
+    },
+    {
+      "path": "p5c/release-followthrough/retest/original-scene-candidate.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/retest-01/original-scene-candidate.json",
+      "bytes": 59564,
+      "sha256": "a62eb15825462f0726d6a0b71147d008aeb7250d897993e6977f3443bcbcfacc"
+    },
+    {
+      "path": "p5c/release-followthrough/retest/legacy-review.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/retest-01/legacy-review.json",
+      "bytes": 12216,
+      "sha256": "8c0341a8d0efc3094643177364f12f5f441aab2e6c6070b9fe8fc9ded089f146"
+    },
+    {
+      "path": "p5c/release-followthrough/retest/held-out-unauthenticated.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/retest-01/held-out-unauthenticated.json",
+      "bytes": 390,
+      "sha256": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c"
+    },
+    {
+      "path": "p5c/release-followthrough/retest/baseline-project-compatibility.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/retest-01/baseline-project-compatibility.json",
+      "bytes": 2559,
+      "sha256": "443b175176cb13043235111b6fcb212b159d9644e8a344a412408d1e5deacbf9"
+    },
+    {
+      "path": "p5c/release-followthrough/retest/candidate-project-compatibility.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/retest-01/candidate-project-compatibility.json",
+      "bytes": 2559,
+      "sha256": "f5650f13bd08bc0df601ce17d955b46186d077ce8e02fd4d329416a437b4b68a"
+    },
+    {
+      "path": "p5c/release-followthrough/first-attempt-acknowledgement.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-01/feedback/acknowledge-outputs.json",
+      "bytes": 6242,
+      "sha256": "13c46cb74cbe8c030f0b5ddf517bb886a0c18452b6464d6de1fa4b54bd2044b9"
+    },
+    {
+      "path": "p5c/release-followthrough/first-attempt-output.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-01.log",
+      "bytes": 1043,
+      "sha256": "659584e4fa0f320f1f15d3881cdf5b2827e679c73004ddb9d94cc20c22658a56"
+    },
+    {
+      "path": "p5c/release-followthrough/run-output.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02.log",
+      "bytes": 480,
+      "sha256": "bae9e338bd5ed9fa0cff34e51b88d8d5fca575cdaa90e1135987d9d174e48fd4"
+    },
+    {
+      "path": "p5c/release-followthrough/build-context.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/build-context.json",
+      "bytes": 239,
+      "sha256": "77e51496f0f998936d2684aa46b658ed010b614144b3660a4e9ac9016fd17a65"
+    },
+    {
+      "path": "p5c/release-followthrough/probe-input.json",
+      "kind": "original_input",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/probe-input.json",
+      "bytes": 387,
+      "sha256": "a43c5f74b47e55b35ef74dc8382209171474db46cc53fd9ca26402fafe4d9f0a"
+    },
+    {
+      "path": "p5c/release-followthrough/delivery-fixture.json",
+      "kind": "original_input",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/delivery-fixture.json",
+      "bytes": 11516,
+      "sha256": "0477aa6617e82d9bb5e5707d127768150ec061d4be483079dbe48fc576aa60a3"
+    },
+    {
+      "path": "p5c/release-followthrough/policy-input.json",
+      "kind": "original_input",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/policy-input.json",
+      "bytes": 732,
+      "sha256": "2fe38ff7e06431fd933eccfc0efdd80214158f2a15213e2ef4105f3c8776f008"
+    },
+    {
+      "path": "p5c/release-followthrough/notifying-request.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/notifying-request.json",
+      "bytes": 14264,
+      "sha256": "422896557aeb286bf2aac92147c2e43aebec7131298a5a031d8b5d0dabcbf2ac"
+    },
+    {
+      "path": "p5c/release-followthrough/notifying-live-storage.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/notifying-live-storage.json",
+      "bytes": 116,
+      "sha256": "b1fb3f854c14dc0719262c15d66bab86637d530933a2a092e6b86581aa7e37e5"
+    },
+    {
+      "path": "p5c/release-followthrough/terminal-request.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/terminal-request.json",
+      "bytes": 15200,
+      "sha256": "ceb8ed40cb63f316673cee419196ab9a3f9100e76eff3479563eb7dd39956ccf"
+    },
+    {
+      "path": "p5c/release-followthrough/finished-archive-storage.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/finished-archive-storage.json",
+      "bytes": 231,
+      "sha256": "cafb0a8e9a6333e546af4ed3990f305a3678ac1dd819e2b62bd6669b3c52e262"
+    },
+    {
+      "path": "p5c/release-followthrough/finished-after-archive.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/finished-after-archive.json",
+      "bytes": 15200,
+      "sha256": "ceb8ed40cb63f316673cee419196ab9a3f9100e76eff3479563eb7dd39956ccf"
+    },
+    {
+      "path": "p5c/release-followthrough/transitions.jsonl",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/transitions.jsonl",
+      "bytes": 27290,
+      "sha256": "ee7e0245afd25f6009ca5ccee65b85aac3e07b14a8812464d277cc2e215aa1a4"
+    },
+    {
+      "path": "p5c/release-followthrough/feedback/run.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/feedback/run.json",
+      "bytes": 163459,
+      "sha256": "096a14cbc9e3aa672be3d41f763892d8edf89b780e40666a5c7beece7cd878b6"
+    },
+    {
+      "path": "p5c/release-followthrough/feedback/acknowledge-outputs.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/feedback/acknowledge-outputs.json",
+      "bytes": 6757,
+      "sha256": "4c18795e30ebe9bc63e6c0d169f5dd07750f11120c5a9f43f3796804416fda2f"
+    },
+    {
+      "path": "p5c/release-followthrough/feedback-session.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/final-followthrough/verified-native-feedback-02/feedback-session.json",
+      "bytes": 109428,
+      "sha256": "6ceecf84809695a5e50cd27b4f7d542f72f41c50d5fc548169156bfd6dbf8a79"
+    },
+    {
+      "path": "p4/intake/order-original-brief.txt",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-intake-original-brief.txt",
+      "bytes": 2336,
+      "sha256": "81cc0519c9249ba57f66af3f5c3b6aba0bbd87dd1cd43ce0686eca1fc6120d6a"
+    },
+    {
+      "path": "p4/intake/order-build-context.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-intake-01/build-context.json",
+      "bytes": 176,
+      "sha256": "3ba31019755a7d31aa1f63085028fe327fd23b461cb0a3f2d983373a61f90695"
+    },
+    {
+      "path": "p4/intake/order-interview-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-intake-01/interview-input.json",
+      "bytes": 2427,
+      "sha256": "878168a99337f302609d9d06b574806058780f095f9216ae762355ea5570a1c8"
+    },
+    {
+      "path": "p4/intake/order-interview-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-intake-01/interview-admission.json",
+      "bytes": 129,
+      "sha256": "cb9cd6616b3d79539dc3b0efcb1a8bad202ee16a688de398444e9cf40cf0708d"
+    },
+    {
+      "path": "p4/intake/order-interview-session.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-intake-01/interview-session.json",
+      "bytes": 56613,
+      "sha256": "479c6ed8f0e3cd184fde8b6ac6df9f8c71073995226efbd434cb22e4ac5dbe40"
+    },
+    {
+      "path": "p4/intake/order-interview-replies.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-intake-01/interview-replies.json",
+      "bytes": 12882,
+      "sha256": "a4fdebe8e80bf1b58fc3f2569c6c16075b3bbf73f4dab0667bffadcae8de3671"
+    },
+    {
+      "path": "p4/order/plan.md",
+      "kind": "original_plan",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-acceptance-plan.md",
+      "bytes": 1298,
+      "sha256": "9046f854782573df84013467562f58e12753dac308b099462355927a59da3c86"
+    },
+    {
+      "path": "p4/order/sdk-integration.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-wiring.json",
+      "bytes": 1146,
+      "sha256": "08b642258554b4ae8b3e0df8d1f856fe2c4ca068ca66625f93499159ebfe16a9"
+    },
+    {
+      "path": "p4/order/sdk-worker.mjs",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-worker.mjs",
+      "bytes": 1117,
+      "sha256": "a6ced9f00c4cc91e51b52417a81b13596772e21ea5f2bf790eef2e80512d63bf"
+    },
+    {
+      "path": "p4/order/determinism.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-packaging-recheck/determinism.json",
+      "bytes": 214,
+      "sha256": "ebda7ccb975760d49226c4db81606cf224a7c5ca7877830e3a109eb71f7eb3fb"
+    },
+    {
+      "path": "p4/order/confirmed-business-input.txt",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-confirmed-brief.txt",
+      "bytes": 2771,
+      "sha256": "2d90722d31c3caa60c8bfa989037825f0d1515e3023c7fb75b52b3dbd936414c"
+    },
+    {
+      "path": "p4/order/compiler-feedback.txt",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-correction-brief.txt",
+      "bytes": 716,
+      "sha256": "c7707183db35efa29ae8080e5e2426bcd584354667e966ac7be873b86de89c70"
+    },
+    {
+      "path": "p4/order/order-model-01/interview-input.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-01/interview-input.json",
+      "bytes": 2857,
+      "sha256": "a338a9c1d702fca28b23d1314c1bde229f5c8bfb447ad2fd5392a58d0b129ac9"
+    },
+    {
+      "path": "p4/order/order-model-01/interview-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-01/interview-admission.json",
+      "bytes": 129,
+      "sha256": "a4c30378e66cea2e9a7209f68470c8bb5f8ecc886c63e9b3b2eae149f05fbbbd"
+    },
+    {
+      "path": "p4/order/order-model-01/interview-session.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-01/interview-session.json",
+      "bytes": 110684,
+      "sha256": "dea84b2f09263a278e5c8852f03a514240d25424cc6a83b12b5bc7d9b34a1762"
+    },
+    {
+      "path": "p4/order/order-model-01/interview-replies.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-01/interview-replies.json",
+      "bytes": 12697,
+      "sha256": "096ce78d675ec56e0bb161429e50e7cb75e4e87e870f50d9deb216aace832e53"
+    },
+    {
+      "path": "p4/order/order-model-01/model.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-01/model.json",
+      "bytes": 2386,
+      "sha256": "e121574d007a7b2ec26bfdddfc741b7563d2754e31c33376bd96beba4e494acc"
+    },
+    {
+      "path": "p4/order/order-model-01/compile-result.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-01/compile-result.txt",
+      "bytes": 204,
+      "sha256": "fdc6e50da0e84510f982280290693df05fc5d2663588aaf07ff55a2edc4fa935"
+    },
+    {
+      "path": "p4/order/order-model-02/interview-input.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-02/interview-input.json",
+      "bytes": 794,
+      "sha256": "51dc07606314685124a47e5c34f4c56ffd52231078e3beec1c09cbbd0e0f89bc"
+    },
+    {
+      "path": "p4/order/order-model-02/interview-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-02/interview-admission.json",
+      "bytes": 129,
+      "sha256": "ab64b601adfc4a13f87e3132aa5a074ee9d4406ee9ec5990fe51bf9ac2543bb0"
+    },
+    {
+      "path": "p4/order/order-model-02/interview-session.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-02/interview-session.json",
+      "bytes": 136983,
+      "sha256": "94d148e8523f5b632bb4bb366b2187a6adc3bf0a2b63cab4ecebe71b1d775f4b"
+    },
+    {
+      "path": "p4/order/order-model-02/interview-replies.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-02/interview-replies.json",
+      "bytes": 12775,
+      "sha256": "30c58cd3658f07d3dabbe209c5082a888c6c9eeea5ae97979f4be5425ce9c96a"
+    },
+    {
+      "path": "p4/order/order-model-02/resume-context.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-02/resume-context.json",
+      "bytes": 205,
+      "sha256": "139dce596c08cd66acc5ca79abb6b0f384dfeec5182d92f908c04442ca19bf81"
+    },
+    {
+      "path": "p4/order/order-model-02/model.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-model-02/model.json",
+      "bytes": 2312,
+      "sha256": "299c4b58fb876d8ba252f0d68f1c7bfe7ebc1951a2d314502836a2b8ff307b6f"
+    },
+    {
+      "path": "p4/order/order-run-01/build-context.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/build-context.json",
+      "bytes": 258,
+      "sha256": "56fe6430941384564147f4c9e3aba313b9860a1a1b5e907ccd4d846d52745b78"
+    },
+    {
+      "path": "p4/order/order-run-01/domain-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/domain-admission.json",
+      "bytes": 58405,
+      "sha256": "243429a14d190d91aef708762afe39bdd38f26400b88bd37ad012c2dfbd343d2"
+    },
+    {
+      "path": "p4/order/order-run-01/trial.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/trial.json",
+      "bytes": 877,
+      "sha256": "7aceb6e57aa900231faa3715b4a39e0e030de4d004af1e9c1798c9e09eba448e"
+    },
+    {
+      "path": "p4/order/order-run-01/missing-address-result.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/missing-address-result.json",
+      "bytes": 136405,
+      "sha256": "1b59fd0fd3b3d31bfeb89cd56253e9791a0d2716dcefeecddbd5d960d0a3c51c"
+    },
+    {
+      "path": "p4/order/order-run-01/missing-address-order.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/missing-address-order.json",
+      "bytes": 307,
+      "sha256": "0e665e79267a67cc2f25f5d94f188a4114569a3a61fec8359aaba6f16f08894b"
+    },
+    {
+      "path": "p4/order/order-run-01/complete-before-confirmation.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/complete-before-confirmation.json",
+      "bytes": 147788,
+      "sha256": "09eb3192b8c38da5f577739807d59757bd1378e9c71a1f490fe5ebed5e5d73b2"
+    },
+    {
+      "path": "p4/order/order-run-01/complete-review-output.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/complete-review-output.json",
+      "bytes": 3811,
+      "sha256": "aca46bac9d50075c612e728ad6f26cbfce7e366e16af4bfb39a210123618f51e"
+    },
+    {
+      "path": "p4/order/order-run-01/review-session.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/review-session.json",
+      "bytes": 73495,
+      "sha256": "f61cd96793013bda0b92d7fed3ce09d79e2f5861e1491f1e626186ca6730fdc0"
+    },
+    {
+      "path": "p4/order/order-run-01/sales-before-confirmation.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-run-01/sales-before-confirmation.json",
+      "bytes": 3,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "p4/order/business-signoff.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-business-signoff.json",
+      "bytes": 707,
+      "sha256": "b54c93cae30e4231d6be69e5f8ef67f08843be5d5609c6369b8ff0baee034baa"
+    },
+    {
+      "path": "p4/order/order-decision-01/confirmed-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-decision-01/confirmed-input.json",
+      "bytes": 1149,
+      "sha256": "9c523ace4bb877cdba99ffaacb5162efb6e000698fbd8bb7abcb56c9ba6c3b22"
+    },
+    {
+      "path": "p4/order/order-decision-01/wrong-output-rejection.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-decision-01/wrong-output-rejection.txt",
+      "bytes": 84,
+      "sha256": "45456837a7b24954cbd21e47b703d3c03350eeda5de9c4e8c1bc4edcbbf4fe94"
+    },
+    {
+      "path": "p4/order/order-decision-01/confirmation-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-decision-01/confirmation-receipt.json",
+      "bytes": 71,
+      "sha256": "ec22a01aa824e20cb1a840d24e49a732644dec7b7309a117598dd4b9f69b1de5"
+    },
+    {
+      "path": "p4/order/order-decision-01/complete-after-confirmation.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-decision-01/complete-after-confirmation.json",
+      "bytes": 150700,
+      "sha256": "824c323ad0e6f807be80cc8d2831a3a9150f7523d9bdbfc0076e40338e93ac5a"
+    },
+    {
+      "path": "p4/order/order-decision-01/sales-after-confirmation.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-decision-01/sales-after-confirmation.json",
+      "bytes": 1524,
+      "sha256": "e89bacab5211ec3c0a85f6c51465dbc38c282cf6ee1045c648fa736f2d9132e6"
+    },
+    {
+      "path": "p4/order/order-decision-01/confirmation-replay.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p4-domain-intake/order-decision-01/confirmation-replay.json",
+      "bytes": 71,
+      "sha256": "ec22a01aa824e20cb1a840d24e49a732644dec7b7309a117598dd4b9f69b1de5"
     }
   ]
 }

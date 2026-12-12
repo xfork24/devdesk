@@ -1,0 +1,8 @@
+{
+  "confirmation_question": "P4 最终实测结果供你验收。P4-001 经你确认后流程完成，生成且仅生成 1 张 SO-P4-001，回查确认它关联原单 P4-001。重放同一确认仍只有 1 张，替换审核输出的确认被 Host 拒绝。P4-002 缺地址，跳过审核与生成，保留原单且无销售订单。是否确认这两例通过 P4 首段业务验收？",
+  "confirmation_answer": "确认两例通过，归档最终业务验收",
+  "scope": "原订单到销售订单，隔离 Host 与模拟数据",
+  "accepted_cases": ["P4-001", "P4-002"],
+  "accepted_execution": "64ac2178-69f6-4790-a4b6-746596158dfe",
+  "business_review_output": "3eca624f-d7a0-0cd2-344f-c988a1c8de75"
+}

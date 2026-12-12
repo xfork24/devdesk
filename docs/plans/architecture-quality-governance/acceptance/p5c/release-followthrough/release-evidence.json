@@ -1,0 +1,95 @@
+{
+  "mode": "verified_existing_release_receipt",
+  "publication": "已有真实试点 PR，当前隔离工作流仅转交已核对的原交付、采用与回退。",
+  "trial_branch": "codex/p5c-trial-20261211",
+  "trial_pr": "https://github.com/xfork24/devdesk/pull/3",
+  "commit": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+  "candidate_sha256": "75899dadbb63b1cd4a09b501237428c6a9c0a476402662b20304bc7b2e74edf6",
+  "baseline_sha256": "a75b6f800b55d8dbc634c1d56f7f79025ab29332b7d459eed8df975b637ada87",
+  "adoption_probe": "9f055a90-aed5-11df-5b14-8ddd79387eb1",
+  "adopted_probe_completed": true,
+  "rollback_confirmed": true,
+  "archived_history_identical": true,
+  "real_source_regression": {
+    "cancelled": 0,
+    "failed": 0,
+    "passed": 2,
+    "skipped": 0,
+    "suites": 0,
+    "tests": 2,
+    "todo": 0,
+    "topLevel": 2
+  },
+  "real_merge_candidate_regression": {
+    "cancelled": 0,
+    "failed": 0,
+    "passed": 2,
+    "skipped": 0,
+    "suites": 0,
+    "tests": 2,
+    "todo": 0,
+    "topLevel": 2
+  },
+  "human_confirmation_refs": {
+    "requirements_review": "91c225f2-d232-13ff-a4b6-a723fdebfd88",
+    "design_review": "29a3d7c7-fc05-33ff-3128-9521f1d51926",
+    "plan_review": "d73c0005-6baa-d125-e1b5-44caafdc7dd0",
+    "approval": "03975ae2-ba4e-f05f-48c5-213de9a8b856"
+  },
+  "independent_compatibility_tests": {
+    "original_gap_reproduced": true,
+    "holdout_lightweight_compatible": true,
+    "legacy_package_accepted": true,
+    "project_rpc_compatible": true
+  },
+  "performance_retest": {
+    "lightweight": {
+      "summary": {
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 0.469125,
+          "p95_ms": 0.545708,
+          "median_response_bytes": 10732.0
+        },
+        "candidate": {
+          "samples": 200,
+          "p50_ms": 0.46910399999999997,
+          "p95_ms": 0.569666,
+          "median_response_bytes": 10732.0
+        }
+      },
+      "p95_budget_ms": 1.6548496,
+      "passed": true
+    },
+    "detailed": {
+      "summary": {
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 1.1676045,
+          "p95_ms": 1.39475,
+          "median_response_bytes": 59481.0
+        },
+        "candidate": {
+          "samples": 200,
+          "p50_ms": 1.177875,
+          "p95_ms": 1.445833,
+          "median_response_bytes": 59564.0
+        }
+      },
+      "p95_budget_ms": 2.6737,
+      "passed": true
+    }
+  },
+  "source_sha256": {
+    "engineering_delivery": "c4739578914e09dc3fe4d4c307069f5c9a7e81af6fbb2af5f5577868cc0466d7",
+    "human_confirmations": "ef624b6ba7fc05f2607179e985ae9d82766fd428ca958cc1774b2535f0e67bca",
+    "initial_independent_result": "038a3854c5c907afb3986416c7dfebb791bb5393babeeab6d998014e683efb76",
+    "independent_retest": "233538ef8d23fffb46f91af3521deeddcadc44a527e7e2a1868a707f10607846",
+    "adoption": "1d0f9a7a87c43d6796f7008800af8e74926a6948594451850b7e317bb17c10cc",
+    "adopted_probe": "e6bd383e067255ece3c8f83015454b11d176dc262d6dd3127487c369938dd7b0",
+    "rollback": "ee887f34afab01479cacb94fb8fda752598856be41d3c32e478041c2c393f62e",
+    "restored_probe": "e6bd383e067255ece3c8f83015454b11d176dc262d6dd3127487c369938dd7b0",
+    "history_before": "a87d2da217eb4d2bd01490b41b8d75b894347f9e8b9f8b9d3e754d0dd4202f25",
+    "history_after": "a87d2da217eb4d2bd01490b41b8d75b894347f9e8b9f8b9d3e754d0dd4202f25"
+  }
+}

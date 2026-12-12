@@ -15,18 +15,18 @@ from uuid import uuid4
 from zipfile import ZipFile
 
 from p5a_improvement import capture_run, literal, src, tool_step
-from p5a_repository_delivery import Client, ROOT, digest, save, source
+from p5a_repository_delivery import Client, ROOT, digest, read, save, source
 from p5c_platform_improvement import ENTITY, NS, PROPOSER, ROLE, WORKFLOW, object_schema, package
 
 
 PROPOSAL = "software-development.workflow-platform-improvement-proposal:1"
 FEEDBACK = "software-development.workflow-platform-improvement-feedback:1"
 DELIVERY = NS + ".feedback-closure:1"
+LOCAL_RECEIPT = {"mode": "local_feedback_fixture", "published": False}
 
 
-def fixture():
+def fixture(receipt):
     result = NS + ".feedback-closure-result"
-    receipt = {"mode": "local_feedback_fixture", "published": False}
     seal = tool_step("seal", "Seal a local delivery receipt", "builtin-tool-materials-capture:2",
                      {"fixture": literal(receipt), "feature": src("$input", "feature")}, result + ":1")
     seal["executor"]["output_mapping"] = {"result": "/inputs"}
@@ -44,8 +44,9 @@ def fixture():
     return workflow, delivery
 
 
-def launch(output, binary, auth):
-    dataset = output / "data"
+def launch(output, binary, auth, *, dataset=None):
+    resumed = dataset is not None
+    dataset = dataset if resumed else output / "data"
     log = output / "host.log"
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DEVDESK_", "GITHUB_", "GH_"))
            and not k.endswith(("_TOKEN", "_API_KEY"))}
@@ -59,9 +60,10 @@ def launch(output, binary, auth):
         while child.poll() is None and time.monotonic() < deadline:
             address = re.search(r"http://127\.0\.0\.1:[1-9]\d*", log.read_text())
             if address:
-                private = dataset / "core/credentials/codex/auth.json"
-                private.touch(mode=0o600, exist_ok=False)
-                shutil.copyfile(auth, private)
+                if not resumed:
+                    private = dataset / "core/credentials/codex/auth.json"
+                    private.touch(mode=0o600, exist_ok=False)
+                    shutil.copyfile(auth, private)
                 return child, address.group()
             time.sleep(.1)
         raise RuntimeError(f"Host did not start: {log}")
@@ -122,7 +124,7 @@ def setup(client, output, archive):
     return owner["id"], Path(workspace["project_database"])
 
 
-def run(client, output, archive):
+def run(client, output, archive, expected_receipt):
     response = client.http.open(client.url + "/capabilities?detail=1").read()
     capabilities = json.loads(response)
     assert capabilities["discovery"]["schema_version"] == 1 and "agent_improvement" not in capabilities
@@ -172,10 +174,20 @@ def run(client, output, archive):
     if data["status"] == "awaiting_delivery_recovery":
         capture_run(client, output / "delivery", data["delivery_execution_id"])
     assert observed_notifying and data["status"] == "finished" and data["outcome"] == "delivered"
-    assert data["delivery_receipt"]["result"]["fixture"] == {"mode": "local_feedback_fixture", "published": False}
+    assert data["delivery_receipt"]["result"]["fixture"] == expected_receipt
     for name in ("proposal", "delivery", "feedback"):
         capture_run(client, output / name, data[f"{name}_execution_id"])
     receipt = data["feedback_output"]
+    exported = read(output / "feedback/acknowledge-outputs.json")
+    acknowledgement = next(row["data"]["value"] for row in exported["outputs"] if row["id"] == receipt["output_id"])
+    assert acknowledgement["request_id"] == request
+    if expected_receipt["mode"] == "verified_existing_release_receipt":
+        frozen = read(output / "feedback/run.json")["record"]["data"]["inputs"]["feedback"]
+        assert frozen["delivery_receipt"]["result"]["fixture"] == expected_receipt
+        # The binary digest is fixed in the input. The Agent identifies the release
+        # and the actual adopted execution in the signed response.
+        for field in ("commit", "adoption_probe"):
+            assert expected_receipt[field] in acknowledgement["summary"], field
     assert receipt["agent_revision_id"] == PROPOSER
     assert receipt["model_ref"] == "builtin-model-gpt-6-2-sol-high:1"
     assert receipt["harness_ref"] == "builtin-harness-codex-managed:2"
@@ -195,10 +207,16 @@ def main():
     parser.add_argument("--host", required=True, type=Path)
     parser.add_argument("--asset", type=Path, default=ROOT / "target/web/software")
     parser.add_argument("--auth", type=Path, default=Path.home() / ".codex/auth.json")
+    parser.add_argument("--release-evidence", type=Path,
+                        help="Verified evidence from an existing P5c release to deliver without publishing again")
     args = parser.parse_args()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    fixture_sources = fixture()
+    expected_receipt = LOCAL_RECEIPT
+    if args.release_evidence:
+        expected_receipt = json.loads(args.release_evidence.read_text())
+        assert expected_receipt["mode"] == "verified_existing_release_receipt"
+    fixture_sources = fixture(expected_receipt)
     save(output / "delivery-fixture.json", fixture_sources)
     archive = package(output, args.asset.resolve(), delivery_fixture=fixture_sources)
     save(output / "build-context.json", {
@@ -207,7 +225,7 @@ def main():
     })
     child, url = launch(output, args.host.resolve(), args.auth)
     try:
-        run(Client(url), output, archive)
+        run(Client(url), output, archive, expected_receipt)
     finally:
         shutdown(child)
 

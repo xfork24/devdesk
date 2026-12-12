@@ -1,0 +1,9 @@
+{
+  "request_id": "workflow_improvement_request:93c3031b-addd-83af-cb7b-7b19c21ff1ee",
+  "request_status": "notifying",
+  "feature_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+  "feature_workflow_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+  "feature_status": "completed",
+  "original_receipt_and_bindings_equal": true,
+  "control_digest": "1b8cda450ad3870f853032187e18054ed7ebca21ab8521dadca0cdeeade9b6e0"
+}
