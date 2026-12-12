@@ -12,7 +12,11 @@ pub const WORKFLOW_INSTANCE_SCHEMA: u64 = 6;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkflowDefinition {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "orchestrator_ref",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub orchestrator_role_ref: Option<Id>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub operation_evidence: BTreeMap<String, OperationEvidence>,
@@ -22,6 +26,7 @@ pub struct WorkflowDefinition {
     pub review_policies: BTreeMap<String, ReviewPolicy>,
     #[serde(default)]
     pub scheduling: WorkflowScheduling,
+    #[serde(deserialize_with = "workflow_integer")]
     pub schema_version: u64,
     #[serde(default)]
     pub action_requirements: BTreeMap<String, BTreeSet<String>>,
@@ -34,6 +39,29 @@ pub struct WorkflowDefinition {
     pub outputs: BTreeMap<String, PortSource>,
     #[serde(default)]
     pub completion: CompletionRule,
+}
+
+fn orchestrator_ref<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<Option<Id>, D::Error> {
+    let reference = Id::deserialize(d)?;
+    parse_source_reference(&reference).map_err(serde::de::Error::custom)?;
+    Ok(Some(reference))
+}
+
+// JSON Schema accepts 4.0 as integer. Keep native u64 values exact and check
+// the exclusive 2^64 boundary before converting an integral JSON float.
+pub(crate) fn workflow_integer<'de, D: serde::Deserializer<'de>, T: TryFrom<u64>>(
+    d: D,
+) -> std::result::Result<T, D::Error> {
+    let n = serde_json::Number::deserialize(d)?;
+    let whole = n.as_u64().or_else(|| {
+        let f = n.as_f64()?;
+        (f.fract() == 0.0 && (0.0..u64::MAX as f64).contains(&f)).then_some(f as u64)
+    });
+    whole
+        .and_then(|v| T::try_from(v).ok())
+        .ok_or_else(|| serde::de::Error::custom("expected an unsigned integer in range"))
 }
 
 /// Evidence a workflow declares for the operations it guards. The keys of `checks` name
@@ -717,6 +745,10 @@ impl WorkflowDefinition {
     }
 
     pub fn validate(&self) -> Result<Vec<String>> {
+        require(
+            self.schema_version > 0,
+            "Workflow schema_version 必须是正整数",
+        )?;
         self.scheduling.validate()?;
         require(
             !self.steps.is_empty() && self.steps.len() <= WORKFLOW_STEP_LIMIT,

@@ -44,22 +44,25 @@ const usageIndex = (arguments_) =>
   });
 
 test("SDK and Host agree on workflow structure", () => {
-  const { valid, invalid } = JSON.parse(readFileSync(
+  // Preserve integer-valued floats and both sides of the u64 boundary verbatim.
+  const { valid, accepted, invalid } = JSON.parse(readFileSync(
     path.join(repo, "tests/fixtures/configuration/workflow-contract.json"), "utf8",
-  ));
+  ), (_, value, context) => typeof value === "number" ? JSON.rawJSON(context.source) : value);
+  const positives = [valid, ...accepted.map((patch) => ({ ...valid, ...patch }))];
   const cases = Object.entries(invalid).map(([field, patch]) => [field, { ...valid, ...patch }]);
   cases.push(["steps", { ...valid, steps: undefined }]);
-  const input = [["valid", valid], ...cases].map(([label, instance]) => ({
+  const input = [...positives.map((v) => ["valid", v]), ...cases].map(([label, instance]) => ({
     label, instance, schema: "workflow.schema.json",
   }));
-  const [validError, ...errors] = JSON.parse(execFileSync(
+  const results = JSON.parse(execFileSync(
     python, [path.join(sdk, "lib/validate.py"), path.join(repo, "schemas")],
     { input: JSON.stringify(input), encoding: "utf8" },
   ));
-  assert.equal(validError, null);
+  assert.deepEqual(results.slice(0, positives.length), positives.map(() => null));
+  const errors = results.slice(positives.length);
   for (const [i, [field]] of cases.entries()) {
     assert.ok(errors[i]?.startsWith(field + ":"), "SDK accepted " + field);
-    assert.ok(errors[i].slice(field.length + 1).includes(field.split(".").at(-1)), errors[i]);
+    assert.ok(errors[i].slice(field.length + 1).includes(field.split("#")[0].split(".").at(-1)), errors[i]);
   }
 });
 

@@ -18,9 +18,12 @@ pub struct PlatformPermission {
 #[serde(default, deny_unknown_fields)]
 pub struct AgentSchedulingBudget {
     /// Legacy configuration metadata. Manager wakeups are no longer limited.
+    #[serde(deserialize_with = "workflow_integer")]
     pub max_turns_per_wakeup: u64,
     /// Legacy configuration metadata. Manager tool calls are no longer limited.
+    #[serde(deserialize_with = "workflow_integer")]
     pub max_tool_calls_per_turn: u64,
+    #[serde(deserialize_with = "workflow_integer")]
     pub timeout_seconds: u64,
 }
 impl Default for AgentSchedulingBudget {

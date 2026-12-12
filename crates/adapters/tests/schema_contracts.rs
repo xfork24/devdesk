@@ -195,20 +195,29 @@ fn workflow_contract_matches_host_and_sdk_inputs() {
     let saved = round_trip::<WorkflowDefinition>("WorkflowDefinition", workflow.clone());
     assert_eq!(saved["scheduling"]["max_concurrency"], 4);
     let schema = SCHEMAS.validator("workflow.schema.json");
-    let reject = |field: &str, input: Value| {
-        assert!(!schema.is_valid(&input), "schema accepted {field}");
-        assert!(
-            serde_json::from_value::<WorkflowDefinition>(input).is_err(),
-            "Host accepted {field}"
-        );
-    };
-    for (field, patch) in samples["invalid"].as_object().unwrap() {
+    let apply = |patch: &Value| {
         let mut input = workflow.clone();
         input
             .as_object_mut()
             .unwrap()
             .extend(patch.as_object().unwrap().clone());
-        reject(field, input);
+        input
+    };
+    for patch in samples["accepted"].as_array().unwrap() {
+        let document = round_trip::<WorkflowDefinition>("WorkflowDefinition", apply(patch));
+        serde_json::from_value::<WorkflowDefinition>(document)
+            .unwrap()
+            .validate()
+            .unwrap();
+    }
+    let reject = |field: &str, input: Value| {
+        assert!(!schema.is_valid(&input), "schema accepted {field}");
+        if let Ok(document) = serde_json::from_value::<WorkflowDefinition>(input) {
+            assert!(document.validate().is_err(), "Host accepted {field}");
+        }
+    };
+    for (field, patch) in samples["invalid"].as_object().unwrap() {
+        reject(field, apply(patch));
     }
     let mut missing = workflow;
     missing.as_object_mut().unwrap().remove("steps");

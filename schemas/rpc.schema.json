@@ -4930,7 +4930,8 @@
         },
         "schema_version": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 1,
+          "maximum": 18446744073709551615
         },
         "stages": {
           "type": "array",
