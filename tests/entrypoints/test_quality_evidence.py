@@ -98,11 +98,59 @@ class QualityEvidence(unittest.TestCase):
         self.assertEqual([r['status'] for r in row['history']], ['failed', 'passed'])
         self.assertIn('logs/probe.1.log', (self.out / 'report.md').read_text())
 
-    def test_minimum_alone_cannot_hide_a_missing_named_test(self):
+    def test_minimum_alone_cannot_hide_an_ignored_named_test(self):
         self.step.update(evidence='rust', minimum=1, required_names=['business_gate'])
-        self.step['command'][-1] = 'print("test other ... ok\\ntest result: ok. 1 passed; 0 failed; 0 ignored;")'
+        self.step['command'][-1] = ('print("test business_gate ... ignored, reason\\ntest other ... ok\\n'
+                                    'test result: ok. 1 passed; 0 failed; 1 ignored;")')
         self.assertEqual(self.invoke(), 1)
         self.assertEqual(self.report(1)['missing_evidence'], ['business_gate'])
+
+    def test_ignored_and_substituted_tests_cannot_supply_named_evidence(self):
+        self.step.update(evidence='node', minimum=1, required_names=['business gate'],
+                         command=['{python}', '-c', 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).read_text())',
+                                  '{out}/result'])
+        for log, code in (('ok 1 - business gate # SKIP\nok 2 - other\n# pass 1\n# fail 0\n# skipped 1', 1),
+                          ('ok 1 - another gate\n# pass 1\n# fail 0\n# skipped 0', 1),
+                          ('ok 1 - business gate\n# pass 1\n# fail 0\n# skipped 0', 0)):
+            (self.out / 'result').write_text(log)
+            self.assertEqual(self.invoke('--retry'), code)
+            self.assertEqual(self.report(code)['missing_evidence'], ['business gate'] if code else [])
+
+    def test_browser_requires_a_real_pass_not_just_a_title_or_count(self):
+        self.step.update(evidence='browser', minimum=1, required_names=['approval'])
+        test = {'expectedStatus': 'passed', 'status': 'expected', 'results': [{'status': 'passed'}]}
+        spec = {'title': 'approval', 'tests': [test]}
+        data = {'stats': dict(expected=1, unexpected=0, skipped=0, flaky=0),
+                'suites': [{'suites': [{'specs': [spec]}]}]}
+        self.step['command'] = ['{python}', '-c', "import os,shutil,sys; print('attempt'); "
+                                "shutil.copy(sys.argv[1], os.environ['PLAYWRIGHT_JSON_OUTPUT_FILE'])", '{out}/result']
+        for title, actual, code in (('replacement', test, 1),
+                                    ('approval', dict(test, status='skipped', results=[]), 1),
+                                    ('approval', dict(test, results=[{'status': 'failed'}]), 1),
+                                    ('approval', test, 0)):
+            spec.update(title=title, tests=[actual])
+            (self.out / 'result').write_text(json.dumps(data))
+            self.assertEqual(self.invoke('--retry'), code)
+            self.assertEqual(self.report(code)['missing_evidence'], ['approval'] if code else [])
+        (self.out / self.report(0)['playwright']).write_text('{}')
+        self.assertEqual(self.report(1)['status'], 'insufficient')
+
+    def test_command_runner_uses_inspected_id_only_for_its_own_process(self):
+        image = 'sha256:' + '1' * 64
+        name = 'docker-command-tests'
+        self.step.update(docker=True)
+        self.step['command'][-1] = (
+            "import os; e=os.environ; print('runner'); "
+            f"assert e['DEVDESK_TEST_CODEX_IMAGE']==e['DEVDESK_TEST_PROJECT_IMAGE']=={image!r}; "
+            "assert e['DEVDESK_PREFLIGHT_REVISION']=='b' and 'DEVDESK_PREFLIGHT_CONFIGURATION' not in e")
+        env = {'DEVDESK_TEST_CODEX_IMAGE': 'original', 'DEVDESK_PREFLIGHT_CONFIGURATION': 'override'}
+        with patch.dict(run.os.environ, env), patch.dict(run.PLAN['steps'], {name: self.step}), \
+                patch.object(run.subprocess, 'check_output', side_effect=['mutable:tag', image]):
+            failed = run.run_step(self.out, name, self.source)
+            self.assertEqual(failed['status'], 'failed')
+            self.assertNotIn('runner', (self.out / failed['log']).read_text())
+            self.assertEqual(run.run_step(self.out, name, self.source, retry=True)['status'], 'passed')
+            self.assertEqual(run.os.environ['DEVDESK_TEST_CODEX_IMAGE'], 'original')
 
     def test_regression_warning_and_denominator(self):
         row = dict(covered=12, lines=100)

@@ -1,11 +1,35 @@
 """Check production and public-entry ownership, selection closure and fallback."""
 from pathlib import Path
+import re
 import sys
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/quality'))
-from impact import MODULES, PLAN, RPC, STEPS, lookup, module_inventory, owner, selection
+from impact import MODULES, PLAN, ROOT, RPC, STEPS, lookup, module_inventory, owner, selection
+
+
+def selected_rust_tests(command):
+    """Check the selected integration binaries, including direct #[path] test modules."""
+    package = command[command.index('-p') + 1].removeprefix('devdesk-')
+    directory = ROOT / 'crates' / package / 'tests'
+    args = command[command.index('--') + 1:] if '--' in command else []
+    filters = [arg for arg in args if not arg.startswith('-')]
+    for i, flag in enumerate(command):
+        if flag != '--test':
+            continue
+        target = (directory / f'{command[i + 1]}.rs').read_text()
+        modules = re.findall(r'#\[path = "(support/[^"]+)"\]\s*mod (\w+);', target)
+        sources = [(name + '::', (directory / path).read_text()) for path, name in modules]
+        for prefix, text in [('', target), *sources]:
+            for ignored, test in re.findall(r'#\[test\]\s*(#\[ignore[^\n]*\])?\s*fn (\w+)\(', text):
+                if ignored and not {'--ignored', '--include-ignored'}.intersection(args):
+                    continue
+                if not ignored and '--ignored' in args:
+                    continue
+                full = prefix + test
+                if not filters or any(f == full if '--exact' in args else f in full for f in filters):
+                    yield test
 
 
 class Ownership(unittest.TestCase):
@@ -28,21 +52,44 @@ class Ownership(unittest.TestCase):
                 ('L2-SOFTWARE-POLICY', {'rust-exceptions', 'engineering-evidence', 'node-delivery',
                                          'rust-engineering-candidate', 'docker-delivery', 'browser-delivery'})):
             self.assertTrue(expected <= selection([method])['checks'].keys())
-        for step in STEPS.values():
-            if step.get('required_names'):
+        for name, step in STEPS.items():
+            if not step.get('required_names'):
+                continue
+            with self.subTest(step=name):
                 args = step['command']
-                if '--' not in args:
-                    # All tests in each explicit integration-test binary run.
-                    package = args[args.index('-p') + 1].removeprefix('devdesk-')
-                    directory = Path(__file__).resolve().parents[2] / 'crates' / package / 'tests'
-                    targets = [directory / f'{args[i + 1]}.rs'
-                               for i, flag in enumerate(args) if flag == '--test']
-                    for test in step['required_names']:
-                        self.assertTrue(any(f'fn {test}(' in path.read_text() for path in targets), test)
-                    continue
-                filters = args[args.index('--') + 1:]
-                for test in step['required_names']:
-                    self.assertTrue(any(pattern in test for pattern in filters), test)
+                required = set(step['required_names'])
+                if step['evidence'] == 'rust':
+                    self.assertFalse(required.difference(selected_rust_tests(args)))
+                else:
+                    files = [(ROOT / path) for path in args if path.endswith('.mjs')]
+                    if step['evidence'] == 'browser':
+                        grep = args[args.index('--grep') + 1]
+                        files = [ROOT / 'tests/browser/software-development' / path for path in args
+                                 if path.endswith('.spec.ts')]
+                        for test in required:
+                            self.assertRegex(test, grep)
+                    source = '\n'.join(path.read_text() for path in files)
+                    for test in required:
+                        self.assertIn(test, source)
+
+    def test_delivery_changes_select_real_runner_and_decision_cases(self):
+        for path, expected in (
+                ('crates/core/src/workflow/evidence/operation_evidence.rs', {'rust-orchestration'}),
+                ('crates/engineering/src/platform/delivery/mod.rs', {'rust-engineering-candidate'}),
+                ('crates/engineering-adapters/src/execution/command_tests.rs',
+                 {'docker-command-tests', 'docker-delivery'}),
+                ('plugins/software-development/web/src/FeatureBranchQueue.tsx', {'browser-delivery'}),
+                ('plugins/software-development/web/src/workflow/manager/delivery-review.ts',
+                 {'node-delivery', 'browser-delivery'})):
+            with self.subTest(path=path):
+                result = selection([path])
+                self.assertFalse(result['full_suite_reasons'])
+                self.assertTrue(expected <= result['checks'].keys())
+        for name, flag in (('docker-command-tests', '--ignored'),
+                           ('rust-engineering-candidate', '--include-ignored')):
+            command = list(STEPS[name]['command'])
+            command.remove(flag)
+            self.assertTrue(set(STEPS[name]['required_names']).difference(selected_rust_tests(command)))
 
     def test_shared_and_missing_paths_are_conservative(self):
         for path in ('unknown.extension', 'crates/host/src/not-yet-known.rs', 'query.workflow_typo',

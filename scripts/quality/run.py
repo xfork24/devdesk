@@ -57,6 +57,16 @@ def require_identity(output, baseline, profile="full"):
     return identity
 
 
+def passed_specs(suites):
+    for suite in suites:
+        yield from passed_specs(suite.get('suites', []))
+        for spec in suite.get('specs', []):
+            for test in spec['tests']:
+                if (test['status'] == 'expected' and test['expectedStatus'] == 'passed'
+                        and [r['status'] for r in test['results']] == ['passed']):
+                    yield spec['title']
+
+
 def evidence_counts(step, log, browser_report):
     kind = step.get('evidence')
     if kind == 'unittest':
@@ -66,25 +76,27 @@ def evidence_counts(step, log, browser_report):
         rows = re.findall(r'^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;',
                           log, re.MULTILINE)
         counts = dict(zip(('passed', 'failed', 'skipped'), (sum(map(int, col)) for col in zip(*rows))))
-        required = set(step.get('required_names', []))
-        for path, names in step.get('additional_tests', {}).items():
-            if (ROOT / path).is_file():
-                required.update(names)
-        if required:
-            names = {name.split('::')[-1] for name in re.findall(r'^test (\S+) \.\.\. ok$', log, re.MULTILINE)}
-            counts['missing_tests'] = sorted(required - names)
-        return counts
-    if kind == 'browser':
-        if not browser_report.is_file():
+        names = {name.split('::')[-1] for name in re.findall(r'^test (\S+) \.\.\. ok$', log, re.MULTILINE)}
+    elif kind == 'browser':
+        try:
+            report = read_json(browser_report)
+            stats = report['stats']
+            counts = {'passed': stats['expected'], 'failed': stats['unexpected'],
+                      'skipped': stats['skipped'], 'flaky': stats['flaky']}
+            names = set(passed_specs(report['suites']))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             return {}
-        stats = read_json(browser_report)['stats']
-        return {'passed': stats['expected'], 'failed': stats['unexpected'], 'skipped': stats['skipped'],
-                'flaky': stats['flaky']}
-    if kind == 'node':
+    elif kind == 'node':
         rows = dict(re.findall(r'^[ℹ#] (pass|fail|skipped) (\d+)$', log, re.MULTILINE))
-        return {name: int(rows[key]) for name, key in
-                (('passed', 'pass'), ('failed', 'fail'), ('skipped', 'skipped')) if key in rows}
-    return {}
+        counts = {name: int(rows[key]) for name, key in
+                  (('passed', 'pass'), ('failed', 'fail'), ('skipped', 'skipped')) if key in rows}
+        # Keep the full TAP title. A "# SKIP" or "# TODO" suffix must not match a required pass.
+        names = set(re.findall(r'^ok \d+ - (.+)$', log, re.MULTILINE))
+    else:
+        return {}
+    if required := step.get('required_names'):
+        counts['missing_tests'] = sorted(set(required) - names)
+    return counts
 
 
 def command_for(step, output, profile):
@@ -188,9 +200,19 @@ def run_step(output, name, identity, retry=False):
     try:
         with log.open('x') as stream:
             if step.get('docker'):
-                env['DEVDESK_ACCEPTANCE_NODE_IMAGE'] = subprocess.check_output(
+                image = subprocess.check_output(
                     ['docker', 'image', 'inspect', PROJECT_IMAGE, '--format', '{{.Id}}'], cwd=ROOT,
                     text=True, stderr=stream).strip()
+                if not re.fullmatch(r'sha256:[0-9a-f]{64}', image):
+                    raise OSError('Docker did not return an immutable image ID')
+                print(f'Project test image {image}', file=stream, flush=True)
+                if name == 'docker-command-tests':
+                    # Only this runner suite uses the project image in both test slots.
+                    env.update(DEVDESK_TEST_CODEX_IMAGE=image, DEVDESK_TEST_PROJECT_IMAGE=image,
+                               DEVDESK_PREFLIGHT_REVISION=identity['head'])
+                    env.pop('DEVDESK_PREFLIGHT_CONFIGURATION', None)
+                else:
+                    env['DEVDESK_ACCEPTANCE_NODE_IMAGE'] = image
             process = subprocess.run(command, cwd=ROOT, env=env, stdout=stream,
                                      stderr=subprocess.STDOUT, timeout=step.get('timeout_sec', 3600))
             code = process.returncode

@@ -62,6 +62,7 @@
       "checks": [
         "rust-engineering-candidate",
         "docker-delivery",
+        "docker-command-tests",
         "node-delivery",
         "browser-delivery",
         "rust-exceptions",
@@ -431,6 +432,7 @@
       "authority": "Revision-bound test receipts",
       "checks": [
         "docker-delivery",
+        "docker-command-tests",
         "rust-export"
       ],
       "families": [
@@ -482,7 +484,9 @@
       ],
       "authority": "Software workbench interaction and display",
       "checks": [
-        "browser-recovery"
+        "browser-recovery",
+        "node-delivery",
+        "browser-delivery"
       ],
       "depends_on": [
         "L0-WEB",
@@ -657,7 +661,7 @@
         "tests/entrypoints/test_quality_impact.py"
       ],
       "evidence": "unittest",
-      "minimum": 4
+      "minimum": 5
     },
     "quality-evidence": {
       "lane": "static",
@@ -666,7 +670,7 @@
         "tests/entrypoints/test_quality_evidence.py"
       ],
       "evidence": "unittest",
-      "minimum": 8
+      "minimum": 11
     },
     "size-contract": {
       "lane": "static",
@@ -844,17 +848,13 @@
         "d04_"
       ],
       "evidence": "rust",
-      "minimum": 1,
+      "minimum": 4,
       "required_names": [
-        "export_rejects_content_drift_without_touching_host_files_outside_the_execution_root"
-      ],
-      "additional_tests": {
-        "crates/engineering-adapters/tests/support/revision_exports.rs": [
-          "d03_explicit_scope_limits_and_preflight_match_dispatch",
-          "d04_partial_recovery_lost_receipt_foreign_stage_and_drift",
-          "d04_concurrent_exporters_publish_once_and_release_the_lease"
-        ]
-      }
+        "export_rejects_content_drift_without_touching_host_files_outside_the_execution_root",
+        "d03_explicit_scope_limits_and_preflight_match_dispatch",
+        "d04_partial_recovery_lost_receipt_foreign_stage_and_drift",
+        "d04_concurrent_exporters_publish_once_and_release_the_lease"
+      ]
     },
     "rust-unit": {
       "lane": "rust",
@@ -897,7 +897,8 @@
         "reassertion",
         "exact_current_business_gate",
         "exact_signature_across_reopen",
-        "d13_"
+        "d13_",
+        "d09_"
       ],
       "evidence": "rust",
       "minimum": 18,
@@ -907,7 +908,8 @@
         "a_pending_human_decision_signs_only_the_exact_current_business_gate",
         "d13_two_principals_sign_one_exact_revision_without_impersonation_or_replay",
         "d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_operator",
-        "d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive"
+        "d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive",
+        "d09_confirmation_guard_reads_the_actual_output_before_spending_the_signature"
       ]
     },
     "rust-commits": {
@@ -1013,12 +1015,14 @@
         "--test",
         "configured_workflows",
         "--",
+        "--include-ignored",
         "candidate"
       ],
       "evidence": "rust",
-      "minimum": 4,
+      "minimum": 6,
       "required_names": [
-        "configured_workspace_snapshot_and_candidate_use_actual_git_and_reject_forged_requests"
+        "configured_workspace_snapshot_and_candidate_use_actual_git_and_reject_forged_requests",
+        "incremental_repair_preserves_delivered_children_and_refreshes_candidate"
       ]
     },
     "docker-delivery": {
@@ -1036,12 +1040,50 @@
         "delivery_acceptance",
         "--",
         "--ignored",
-        "--nocapture"
+        "--show-output"
       ],
       "evidence": "rust",
       "minimum": 1,
       "docker": true,
-      "scope": "Pinned Docker, local Git and isolated project with actual source and merge candidate regression. Remote publish and Human merge decision are outside this fixture."
+      "scope": "Pinned Docker, local Git and isolated project with actual source and merge candidate regression. Remote publish and Human merge decision are outside this fixture.",
+      "required_names": [
+        "actual_docker_red_green_candidate_reports_and_git_diff_match_their_specs"
+      ]
+    },
+    "docker-command-tests": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-engineering-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "command_tests",
+        "--",
+        "--ignored",
+        "--show-output",
+        "--exact",
+        "actual_node_red_green_environment_failure_and_stopped_receipts",
+        "actual_read_only_observation_preserves_fast_test_completion",
+        "python_assertions_environment_errors_and_project_commands_have_real_receipts",
+        "actual_python_regression_and_missing_command_environment_keep_real_results",
+        "preflight_saved_project_recipe"
+      ],
+      "evidence": "rust",
+      "minimum": 5,
+      "docker": true,
+      "scope": "Only the isolated command runner tests use the pinned Node + Python project image for both runtime inputs. No Harness is launched.",
+      "required_names": [
+        "actual_node_red_green_environment_failure_and_stopped_receipts",
+        "actual_read_only_observation_preserves_fast_test_completion",
+        "python_assertions_environment_errors_and_project_commands_have_real_receipts",
+        "actual_python_regression_and_missing_command_environment_keep_real_results",
+        "preflight_saved_project_recipe"
+      ]
     },
     "rust-coverage": {
       "lane": "rust",
@@ -1074,7 +1116,8 @@
         "rust-pure-host",
         "rust-engineering-retry",
         "rust-engineering-candidate",
-        "docker-delivery"
+        "docker-delivery",
+        "docker-command-tests"
       ]
     },
     "build-artifacts": {
@@ -1148,11 +1191,18 @@
       "command": [
         "node",
         "--test",
+        "--test-reporter=tap",
         "tests/entrypoints/domain_delivery_evidence.mjs",
         "tests/entrypoints/domain_branches.mjs"
       ],
       "evidence": "node",
-      "minimum": 4
+      "minimum": 15,
+      "required_names": [
+        "D05 query pages preserve order, cursor and exact task membership",
+        "ordinary approval cannot release hold, and attention requires explicit per-risk current signatures",
+        "approval UI requires current material, a live request and one reason per pending risk",
+        "D09 checks the frozen packet before consuming the signature or dispatching a merge"
+      ]
     },
     "browser-recovery": {
       "lane": "web",
@@ -1231,17 +1281,27 @@
         "run",
         "test:e2e",
         "--",
+        "feature-human-confirmation.spec.ts",
+        "workflow-approvals.spec.ts",
         "workflow-read-isolation.spec.ts",
         "--grep",
-        "original draft versions|经理待接纳产物与真正的人工确认分别展示|经理 PR 摘要仅链接 PR",
+        "original draft versions|经理待接纳产物与真正的人工确认分别展示|经理 PR 摘要仅链接 PR|D05 真实 Host|manager and workflow approvals|nested human gates",
         "--reporter=json",
         "--output",
         "{out}/browser/browser-delivery"
       ],
       "evidence": "browser",
-      "minimum": 3,
+      "minimum": 6,
       "needs": [
         "build-artifacts"
+      ],
+      "required_names": [
+        "workflow approval keeps its original draft versions and command identity after progress changes",
+        "经理待接纳产物与真正的人工确认分别展示",
+        "经理 PR 摘要仅链接 PR 和三个提交，中文说明保持正文且点击到达确切地址",
+        "D05 真实 Host 分支队列隔离关联 Task 并拒绝旧游标",
+        "manager and workflow approvals both persist human decisions and continue the real driver",
+        "nested human gates are confirmed in the root manager card and resume the full tree"
       ]
     },
     "web-coverage": {
