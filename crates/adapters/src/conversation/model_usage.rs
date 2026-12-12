@@ -123,6 +123,11 @@ pub(super) fn page(
                     SELECT id FROM governance_records WHERE type='workflow_improvement_request'
                         AND owner_project=?1 AND id='workflow_improvement_request:'||runs.id
                     UNION
+                    SELECT item.value FROM governance_records feedback, json_each(feedback.data,'$.requests') item
+                        WHERE feedback.id='workflow_improvement_feedback:'||runs.id
+                          AND feedback.type='workflow_improvement_feedback' AND feedback.immutable=1
+                          AND feedback.owner_project=?1 AND item.type='text'
+                    UNION
                     SELECT id FROM request_runs WHERE root=runs.root
                 )
             ) AS improvements FROM runs

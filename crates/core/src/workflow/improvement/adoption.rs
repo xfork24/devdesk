@@ -222,7 +222,7 @@ pub(super) fn prepare(
     let mut preview = json!({
         "request_id":request,"action":if rollback{"rollback"}else{"adopt"},
         "asset":if role.is_string(){"skill"}else{"workflow"},"from_ref":from,"to_ref":to,"role_ref":role,
-        "project_id":project,"selection_id":current.id,"policy_revision":policy.revision,
+        "project_id":project,"selection_id":current.id,"policy_id":policy.definition_id,"policy_revision":policy.revision,
         "policy_digest":policy.content_hash,"evaluation_digest":receipt["verification_digest"],
         "approval_digest":receipt["approval_digest"],
         "candidate_digest":receipt["candidate_digest"],"selection_digest":configuration_hash(&expected),
@@ -299,6 +299,7 @@ struct Rollback {
     catalog: std::sync::Arc<ConfigurationCatalogSnapshot>,
     policy_row: ResourceSnapshot,
     policy: ConfigurationRecord,
+    grant: ImprovementPolicy,
     adopted: ResourceSnapshot,
     receipt: Value,
     plan: Plan,
@@ -313,18 +314,25 @@ impl Engine {
             proof.scope == Scope::project(project)
                 && proof.immutable
                 && proof.r#type == "project_improvement_adoption"
+                && proof.data["request_id"] == id
                 && read("rollback")?.value.is_none(),
             "采用回执不属于当前项目、不可用或已回退",
         )?;
         let receipt = proof.data;
+        let policy_id = text(&receipt, "policy_id")?;
+        matching::valid_id(&policy_id)?;
         let policy_row = one(
             self.store.as_ref(),
             "governance",
-            &policy_key(project, DEFAULT_IMPROVEMENT_POLICY),
+            &policy_key(project, &policy_id),
         )?;
         let policy = restored(self, &policy_row)?;
+        let grant: ImprovementPolicy = policy.decode()?;
         require(
             policy.scope == proof.scope
+                && policy.definition_id == policy_id
+                && grant.policy_id == policy_id
+                && !grant.matching.expired(now())
                 && policy.r#type == POLICY
                 && policy.data["enabled"] == true
                 && policy.data["delegation"] == receipt["delegation"]
@@ -342,6 +350,7 @@ impl Engine {
             catalog,
             policy_row,
             policy,
+            grant,
             adopted,
             receipt,
             plan,
@@ -377,6 +386,7 @@ impl Engine {
             catalog,
             policy_row,
             mut policy,
+            grant: mut next,
             adopted,
             receipt,
             plan,
@@ -404,7 +414,6 @@ impl Engine {
             configuration_hash(&selection["data"]) == plan.preview["selection_digest"],
             "回退超出预演范围",
         )?;
-        let mut next: ImprovementPolicy = policy.decode()?;
         if let Some(skill) = next.skill.as_mut() {
             require(
                 receipt["skill_ref"] == skill.skill_ref
@@ -426,7 +435,7 @@ impl Engine {
         update_record(&mut policy, json!(next));
         let origin = context.prepare_record("workflow.improvement.rollback", command);
         let result = json!({"request_id":id,"actor":actor,"command_context":origin.resource.id,
-            "policy_revision":policy.revision,"selection_id":selection["id"],
+            "policy_id":policy.definition_id,"policy_revision":policy.revision,"selection_id":selection["id"],
             "previous_selection_id":plan.preview["selection_id"],"adopted_selection_id":receipt["selection_id"],
             "preview_digest":plan.preview["preview_digest"],"from_ref":plan.preview["from_ref"],"to_ref":plan.preview["to_ref"]});
         let rollback = fact(&project, id, "rollback", result.clone());

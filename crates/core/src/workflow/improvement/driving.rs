@@ -1072,10 +1072,14 @@ impl Iteration<'_> {
             require(
                 delegation["project_id"] == project
                     && delegation["delegator"]["subject_id"].is_string()
+                    && policy_record.definition_id == self.policy.policy_id
+                    && next["adoption_preview"]["policy_id"] == self.policy.policy_id
                     && policy_record.data["delegation"] == *delegation,
                 "自动采用的委托与当前策略不符",
             )?;
             next["adoption"]["selection_id"] = json!(selection_id);
+            next["adoption"]["request_id"] = json!(self.request.id);
+            next["adoption"]["policy_id"] = json!(policy_record.definition_id);
             next["adoption"]["delegation"] = delegation.clone();
             next["adoption"]["actor"] = json!(actor);
             next["adoption"]["source_ref"] = next["adoption_preview"]["source_ref"].clone();

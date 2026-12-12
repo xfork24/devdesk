@@ -337,6 +337,15 @@ fn approval_cases() -> Vec<Value> {
 
 #[test]
 fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive() {
+    adoption_history(None);
+}
+
+#[test]
+fn t01_named_adoption_returns_to_its_exact_grant_after_archive() {
+    adoption_history(Some("review"));
+}
+
+fn adoption_history(named: Option<&str>) {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     let key = format!("workflow_improvement_request:{}", id());
@@ -461,6 +470,16 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         "proposal_workflow_ref":proposal,"evaluation":rule,"required_skill_refs":["builtin-skill-agent-improvement:1"],
         "feedback_workflow_ref":feedback,"failure_code":"invalid_output","failure_step":"capture",
         "verification_cases":cases,"editable_fields":{path:["devdesk-smoke"]},"max_attempts":1});
+    let deadline = 4_200_000_000_000_u64;
+    let mut selector = json!({"project_id":project});
+    let mut other = settings.clone();
+    other["enabled"] = json!(false);
+    if let Some(name) = named {
+        settings["policy_id"] = json!(name);
+        settings["matching"] = json!({"expires_at":deadline});
+        selector["policy_id"] = json!(name);
+        configure(&e, other.clone(), 0).unwrap();
+    }
     let mut forged = settings.clone();
     forged["delegation"] = json!({"delegator":"self"});
     assert!(
@@ -495,13 +514,7 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     let denied = configure(&e, unsafe_policy, 0).unwrap_err();
     assert!(denied.message.contains("只读运行权限"), "{denied:?}");
     let grant = configure(&e, settings.clone(), 0).unwrap();
-    let policy = e
-        .query(
-            "query.workflow_improvement",
-            &json!({"project_id":project}),
-            0,
-        )
-        .unwrap();
+    let policy = e.query("query.workflow_improvement", &selector, 0).unwrap();
     let mut request = extension_runtime::record(
         "workflow_improvement_request",
         project.clone(),
@@ -732,7 +745,18 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         payload: json!({"preview_digest":plan["preview_digest"]}),
     };
     let method = "workflow.improvement.rollback";
+    if named.is_some() {
+        // The default grant changes after archival. It cannot replace this request's authority.
+        configure(&e, other, 1).unwrap();
+        with_application_environment(Arc::new(improvement_matching::Clock(deadline)), || {
+            assert!(preview(&e, "rollback_preview").is_err());
+        });
+    }
     let stale = preview(&e, "rollback_preview").unwrap();
+    let expected_policy = named.unwrap_or(DEFAULT_IMPROVEMENT_POLICY);
+    assert_eq!(facts["adoption"]["policy_id"], expected_policy);
+    assert_eq!(facts["adoption_preview"]["policy_id"], expected_policy);
+    assert_eq!(stale["policy_id"], expected_policy);
     assert_eq!(stale["from_ref"], candidate);
     assert_eq!(stale["to_ref"], baseline);
     let auditor = InvocationContext::project_principal(
@@ -771,6 +795,18 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         .execute_in_context(method, command.clone(), &operator)
         .unwrap();
     assert_eq!(receipt["actor"]["subject_id"], "operator-a");
+    assert_eq!(receipt["policy_id"], expected_policy);
+    if named.is_some() {
+        let default = e
+            .query(
+                "query.workflow_improvement",
+                &json!({"project_id":project}),
+                0,
+            )
+            .unwrap();
+        assert_eq!(default["revision"], 2);
+        assert_eq!(default["data"]["enabled"], false);
+    }
     assert!(
         e.execute_in_context(method, rollback(&valid), &operator)
             .is_err()
@@ -792,13 +828,7 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     assert_eq!(restored.data["workflow_ref"], baseline);
     assert_eq!(restored.data["manager_turn_timeout_minutes"], 51);
     assert_eq!(restored.data["role_agent_bindings"][other], *agent);
-    let policy = e
-        .query(
-            "query.workflow_improvement",
-            &json!({"project_id":project}),
-            0,
-        )
-        .unwrap();
+    let policy = e.query("query.workflow_improvement", &selector, 0).unwrap();
     assert_eq!(policy["data"]["selection_ref"], restored.id);
     assert_eq!(policy["data"]["baseline_ref"], baseline);
     let execution = cmd(
@@ -1037,12 +1067,11 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             selection["data"]["workflow_ref"].clone()
         };
         let read = |id: Option<&str>| {
-            e.query(
-                "query.workflow_improvement",
-                &json!({"project_id":project,"id":id}),
-                0,
-            )
-            .unwrap()
+            let mut params = json!({"project_id":project});
+            if let Some(id) = id {
+                params["id"] = json!(id);
+            }
+            e.query("query.workflow_improvement", &params, 0).unwrap()
         };
         let cases = approval_cases();
         e.store

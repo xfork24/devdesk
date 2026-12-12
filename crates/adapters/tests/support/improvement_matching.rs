@@ -355,6 +355,23 @@ fn t02_ten_feedback_submissions_share_the_real_turn_and_request() {
     let request = &rows[0];
     let state = e.store.snapshot().unwrap();
     assert_eq!(state.turns.len(), 1);
+    let usage = e
+        .query(
+            "query.session",
+            &json!({"project_id":project, "id":input.target,
+        "view":"usage", "improvement_request_id":request.id}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(usage["turns"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        usage["turns"][0]["turn_id"],
+        request.data["origin"]["turn_id"]
+    );
+    assert_eq!(
+        usage["turns"][0]["improvement_request_ids"],
+        json!([request.id])
+    );
     let results = results.into_inner().unwrap();
     assert_eq!(results.len(), 10);
     assert_eq!(
@@ -458,7 +475,7 @@ fn t01_tie_defers_the_exact_failure_without_observing_trial_failures() {
     );
 }
 
-struct Clock(u64);
+pub(super) struct Clock(pub(super) u64);
 impl ports::ApplicationEnvironment for Clock {
     fn allocate_id(&self) -> String {
         uuid::Uuid::new_v4().to_string()

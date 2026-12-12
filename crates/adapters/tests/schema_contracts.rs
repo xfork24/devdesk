@@ -887,7 +887,15 @@ fn t01_policy_selectors_and_preview_never_grant_mutation() {
     assert!(probe(
         json!({"project_id":"p","view":"sources","id":"req","limit":16})
     ));
+    for view in ["adoption_preview", "rollback_preview"] {
+        assert!(probe(json!({"project_id":"p","id":"req","view":view})));
+        assert!(!probe(json!({"project_id":"p","view":view})));
+        assert!(!probe(
+            json!({"project_id":"p","view":view,"id":"req","policy_id":"other"})
+        ));
+    }
     for bad in [
+        json!({"project_id":"p","id":null}),
         json!({"project_id":"p","view":"sources"}),
         json!({"project_id":"p","view":"sources","id":"req","limit":17}),
         json!({"project_id":"p","view":"match"}),
