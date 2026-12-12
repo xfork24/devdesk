@@ -306,7 +306,7 @@ fn approval_flows(e: &Engine, role: &str) -> (Id, Id, Value) {
             {"schema_version":6,"stages":[{"key":"work","name":"Review"}],
        "inputs":{input:{"delivery_ref":delivery["id"]}},
        "steps":[{"key":step,"stage":"work","name":step,"task_instructions":"Review evidence",
-        "harness_permission_ref":(step=="review").then_some("builtin-permission-harness-read-only:2"),
+        "harness_permission_ref":(step=="review").then_some("builtin-permission-harness-confined-read:1"),
         "sandbox_permission_ref":(step=="review").then_some("builtin-permission-sandbox-read-only:1"),
         "inputs":{input:{"type":"source","source":{"step":"$input","port":input}}},
         "outputs":{output:{"delivery_ref":delivery["id"]}},
@@ -477,6 +477,23 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
             .message
             .contains("独立只读")
     );
+    // A review step without explicit permission profiles inherits the project's full access.
+    let mut inherited = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration(rule["review_workflow_ref"].as_str().unwrap())
+        .unwrap()
+        .data
+        .clone();
+    let review = inherited["steps"][0].as_object_mut().unwrap();
+    review.remove("harness_permission_ref");
+    review.remove("sandbox_permission_ref");
+    let mut unsafe_policy = settings.clone();
+    unsafe_policy["evaluation"]["review_workflow_ref"] =
+        json!(publish("Writable review", inherited));
+    let denied = configure(&e, unsafe_policy, 0).unwrap_err();
+    assert!(denied.message.contains("只读运行权限"), "{denied:?}");
     let grant = configure(&e, settings.clone(), 0).unwrap();
     let policy = e
         .query(

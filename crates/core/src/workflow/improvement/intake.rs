@@ -236,6 +236,16 @@ pub(crate) struct ImprovementLaunch {
     pub run: ImprovementRun,
 }
 
+// Check the project defaults at admission and recheck the actual compiled lock at launch.
+fn require_read_only_review(lock: &VersionedPermissionLock) -> Result<()> {
+    require(
+        profile_pair_workspace_access(&lock.harness.profile, &lock.sandbox.profile)
+            .0
+            .is_empty(),
+        "独立评审必须冻结只读运行权限",
+    )
+}
+
 impl ImprovementLaunch {
     pub(crate) fn seal_evaluation(
         &self,
@@ -256,16 +266,11 @@ impl ImprovementLaunch {
         // The compiled lock includes inherited project permissions. A step declaring
         // no writes can still receive a writable session through those defaults.
         if self.run == ImprovementRun::Review {
-            return require(
-                plan.permission_locks
-                    .get(&format!("{}:review", self.workflow_ref))
-                    .is_some_and(|lock| {
-                        profile_pair_workspace_access(&lock.harness.profile, &lock.sandbox.profile)
-                            .0
-                            .is_empty()
-                    }),
-                "独立评审必须冻结只读运行权限",
-            );
+            let lock = plan
+                .permission_locks
+                .get(&format!("{}:review", self.workflow_ref))
+                .ok_or_else(|| err("permission_denied", "独立评审缺少冻结权限"))?;
+            return require_read_only_review(lock);
         }
         let policy = ImprovementPolicy::deserialize(&self.request.data["policy"])
             .map_err(|e| err("storage", e.to_string()))?;

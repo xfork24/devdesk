@@ -68,7 +68,10 @@ impl ImprovementPolicy {
                         && step.access.tool_refs.is_empty()
                 }),
             "评审必须使用不同角色和模型族的独立只读 Agent，流程仅允许 review 步骤",
-        )
+        )?;
+        let selection = step_permission_selection(state, &document.steps[0])?;
+        let lock = resolve_scoped_permission_lock(state, &reviewer.harness_ref, &selection)?;
+        require_read_only_review(&lock)
     }
 }
 
