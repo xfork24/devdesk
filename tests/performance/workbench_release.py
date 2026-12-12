@@ -77,6 +77,10 @@ def web_manifest(path):
 
 
 def start(host, dataset, web, output):
+    if web is not None:
+        index = Path(web) / "index.html"
+        if not web or not index.is_file() or not index.stat().st_size:
+            raise ValueError(f"Missing or empty Web entry point: {index}")
     # The benchmark uses no external credential or developer .env. The documented
     # fixture is quiescent and runs from a different working directory.
     environment = {key: value for key, value in os.environ.items()
