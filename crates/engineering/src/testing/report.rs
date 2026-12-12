@@ -195,6 +195,11 @@ impl ReceiptVerifier for Report {
             _ => None,
         }
     }
+    fn matches_subject(&self, subject: &Value, receipt: &Value) -> bool {
+        subject["revision"]
+            .as_str()
+            .is_some_and(|revision| !revision.is_empty() && receipt["candidate"] == revision)
+    }
     fn diagnostics(&self, value: &Value) -> Value {
         let mut details = Vec::new();
         for line in value["report"].as_str().unwrap_or("").lines() {
@@ -252,6 +257,9 @@ mod tests {
             "status":"succeeded","assertion_failed":false,"expected_failure":false,
             "counts":{"tests":1,"passed":1,"failed":0}});
         bind_report(&mut r, false);
+        assert!(REPORT.matches_subject(&args["workspace"], &r));
+        assert!(!REPORT.matches_subject(&json!({"revision":"other"}), &r));
+        assert!(!REPORT.matches_subject(&Value::Null, &Value::Null));
         assert_eq!(
             REPORT.assess(&args, &r).unwrap().outcome,
             EvaluationOutcome::Passed

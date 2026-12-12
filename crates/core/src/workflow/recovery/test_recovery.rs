@@ -205,7 +205,12 @@ impl Engine {
         else {
             return Ok(None);
         };
-        let StepExecutor::Tool { arguments, .. } = &green.executor else {
+        let StepExecutor::Tool {
+            tool_ref,
+            arguments,
+            ..
+        } = &green.executor
+        else {
             return Ok(None);
         };
         let Some(InputBinding::Source { source: recipe }) = arguments.get("recipe") else {
@@ -227,6 +232,19 @@ impl Engine {
         let historic_row = restored(self, &historic)?;
         let report = one(self.store.as_ref(), "governance", &report_id)?;
         let output = restored(self, &report)?;
+        let Some(verifier) = root
+            .instance
+            .plan
+            .definitions
+            .get(tool_ref)
+            .and_then(|tool| tool.data["qualified_name"].as_str())
+            .filter(|handler| output.data["provenance"]["tool"] == *handler)
+            .and_then(crate::handler_semantics)
+            .filter(|s| s.supports_test_recovery)
+            .and_then(|s| s.verifier)
+        else {
+            return Ok(None);
+        };
         if historic_row.r#type != "workflow_execution_history"
             || historic_row.data["workflow_instance_id"] != root.record.id
             || historic_row.data["step"] != green.key
@@ -238,16 +256,8 @@ impl Engine {
                 .as_object()
                 .is_some_and(|ports| ports.values().any(|id| id == &report_id))
             || output.scope != root.record.scope
-            || !output.data["provenance"]["tool"]
-                .as_str()
-                .and_then(crate::handler_registry::handler_semantics)
-                .is_some_and(|s| s.supports_test_recovery)
             || !matches!(
-                output.data["provenance"]["tool"]
-                    .as_str()
-                    .and_then(crate::handler_semantics)
-                    .and_then(|s| s.verifier)
-                    .and_then(|v| v.recovery(&Value::Null, &output.data["value"])),
+                verifier.recovery(&Value::Null, &output.data["value"]),
                 Some(RecoveryAdvice::Assertion | RecoveryAdvice::Environment)
             )
         {
@@ -279,7 +289,7 @@ impl Engine {
             || !revision
                 .value
                 .as_ref()
-                .is_some_and(|r| r["revision"] == output.data["value"]["candidate"])
+                .is_some_and(|r| verifier.matches_subject(r, &output.data["value"]))
         {
             return Ok(None);
         }

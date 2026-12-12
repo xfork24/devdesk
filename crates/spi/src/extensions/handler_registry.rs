@@ -52,6 +52,10 @@ pub trait ReceiptVerifier: Send + Sync + std::fmt::Debug {
     fn recovery(&self, _arguments: &Value, _receipt: &Value) -> Option<RecoveryAdvice> {
         None
     }
+    /// A recovery may only target the subject witnessed by this verifier.
+    fn matches_subject(&self, _subject: &Value, _receipt: &Value) -> bool {
+        false
+    }
     fn diagnostics(&self, _receipt: &Value) -> Value {
         Value::Null
     }
