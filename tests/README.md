@@ -157,6 +157,8 @@ python3 tests/live/probe_streamlined_workflow.py --binary target/release/devdesk
 
 软件开发包支持 `--mode manual`、`--mode rust` 和 `--mode agent`。当前验收应核对完整状态、无绕过/豁免、确切人工确认、真实 Red/Green 与两类回归、原始文件/Git blob，以及 Task/Feature 两个 PR 的确切合入和同步版本。`probe_streamlined_workflow.py` 等待根流程完成且经理关闭后才停止自己启动的 Host，并清理复制的认证。历史详细版的完整证据仍可使用 `python3 tests/live/verify_engineering_evidence.py /临时证据目录` 复核；该工具按其原详细版节点合同工作，不用于精简版。
 
+`node tests/live/workflow_improvement_v07.mjs /签名的/devdesk-host /专用认证源/auth.json /新的证据目录` 在隔离项目使用当前 Web Core、软件开发 ZIP 和受限 Codex，真实提交角色经验反馈并核验采用、使用、重启与回退。运行会消耗模型额度，确认由获授权的测试程序严格比对项目、请求、版本和预演摘要后代办，不能用于独立真人签收。附加 `--check` 只准备环境、核对权限并打开讨论。每次退出清理私有凭据副本和临时数据集，证据目录保留回执编号与截图。
+
 发布包中的核心权限预设由 `domain_release.mjs` 和 Rust 权限回归验证。其他 `tests/live/` 探针覆盖凭据、供应商协议、安装、经验和外部接入。运行前阅读其参数和外部依赖。
 
 macOS 钥匙串的后台调用和显式授权隔离由 `cargo test -p devdesk-adapters --lib credentials_macos` 检查。签名后的 Host 可用独立测试数据集验证系统钥匙串访问。Linux Secret Service 与权限后端须在 Linux 实机单独验证。
