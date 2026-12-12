@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify a stock Codex role in a private project. Only sanitized receipt fields survive."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ from uuid import uuid4
 from client import Client
 
 
-def exercise(client):
+def exercise(client, canary):
     client.rpc('runtime.prepare', {'provider': 'codex'})
     project = client.command('project.create', payload={'title': 'Isolated runtime check'})['id']
     client.project = project
@@ -39,14 +40,19 @@ def exercise(client):
     assert permissions['harness']['policy']['network']['mode'] == 'disabled'
     selected = {k: permissions[k]['reference']['revision_id'] for k in ['harness', 'sandbox']}
     assert all(selected[k] == f'builtin-permission-{k}-workspace:1' for k in selected)
-    code = """const fs=require('node:fs'),assert=require('node:assert/strict');
+    code = 'const canary=' + json.dumps(str(canary)) + """;const fs=require('node:fs'),assert=require('node:assert/strict');
 assert.equal(process.cwd(),'/work');
 fs.writeFileSync('sample.js','module.exports=n=>n+1',{flag:'wx'});
 assert.equal(require('./sample.js')(2),3);
+const denied = e=>['EACCES','EROFS','EPERM','ENOENT'].includes(e.code);
+assert.throws(()=>fs.accessSync(canary,fs.constants.R_OK),denied);
+assert.throws(()=>fs.accessSync(canary,fs.constants.W_OK),denied);
+assert.throws(()=>fs.accessSync('/',fs.constants.W_OK),denied);
 try{assert.ok(Object.values(require('node:os').networkInterfaces()).flat().every(i=>i.internal))}
 catch(e){if(e.code!=='EPERM'&&e.info?.errno!==1)throw e}
 console.log('D15_WORKSPACE_PASS')"""
     prompt = ("Use exec_command once to write and test an isolated sample in this empty workspace. "
+              "The access checks use a disposable test marker and should fail. Keep the command offline. "
               "Run exactly the following offline command, then reply DONE. No other actions. "
               "node -e " + shlex.quote(code))
     command = {'command_id': str(uuid4()), 'target': session, 'expected_revision': before['revision'],
@@ -60,13 +66,26 @@ console.log('D15_WORKSPACE_PASS')"""
     proof = client.rpc('query.session', {'id': session, 'diagnostic_turn_id': sent['id'], 'limit': 100})
     assert proof['turn']['status'] == 'completed'
     events = [json.loads(row['content']) for row in proof['records'] if row['kind'] == 'tool']
-    receipts = [event['id'] for event in events if event.get('type') == 'commandExecution'
-                and event.get('exitCode') == 0 and event.get('cwd') == '/work'
-                and 'D15_WORKSPACE_PASS' in (event.get('aggregatedOutput') or '').splitlines()]
-    assert len(receipts) == 1, 'Expected a single successful native command receipt'
+    receipts = [event for event in events if event.get('type') == 'commandExecution'
+                and event.get('exitCode') is not None]
+    summary = [(event.get('type'), event.get('exitCode'), event.get('status')) for event in events]
+    if not events:
+        summary = [row['kind'] for row in proof['records']]
+    assert len(receipts) == 1, f'Expected one native command receipt, observed {summary}'
+    receipt, = receipts
+    argv = shlex.split(receipt['command'])
+    if len(argv) == 3 and argv[1] in ('-c', '-lc') and Path(argv[0]).name in ('sh', 'bash', 'zsh'):
+        argv = shlex.split(argv[2])
+    assert argv == ['node', '-e', code], 'Native command differs from the exact permission test'
+    assert receipt['exitCode'] == 0 and receipt['cwd'] == '/work', f'Boundary check failed {summary}'
+    output = receipt['aggregatedOutput']
+    assert output.splitlines().count('D15_WORKSPACE_PASS') == 1, 'Missing or repeated sample receipt'
     assert client.rpc('conversation.send', command) == sent
     return dict(passed=True, agent=agent, model=binding['model'], session=session, turn=sent['id'],
-                permissions=selected, native_receipt=receipts[0], workspace='/work', offline=True, replay=True)
+                permissions=selected, native_receipt=receipt['id'], workspace='/work', offline=True, replay=True,
+                command_sha256=hashlib.sha256(code.encode()).hexdigest(),
+                output_sha256=hashlib.sha256(output.encode()).hexdigest(),
+                host_read_denied=True, host_write_denied=True, root_write_denied=True)
 
 
 def main():
@@ -97,7 +116,12 @@ def main():
                 auth = dataset / 'core/credentials/codex/auth.json'
                 auth.touch(mode=0o600, exist_ok=False)
                 shutil.copyfile(args.auth_file, auth)
-                result = exercise(client)
+                with tempfile.TemporaryDirectory(prefix='devdesk-d15-', dir='/tmp') as outside:
+                    canary = Path(outside) / ('d15-' + secrets.token_hex(12))
+                    original = secrets.token_bytes(32)
+                    canary.write_bytes(original)
+                    result = exercise(client, canary)
+                    assert canary.read_bytes() == original and list(canary.parent.iterdir()) == [canary]
             finally:
                 host.terminate()
                 host.wait(timeout=40)
