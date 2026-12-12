@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { ChevronRight } from "lucide-react";
 import { displayText } from "../sdk/display-text";
 import { ActionButton } from "../sdk/ActionFeedback";
@@ -25,6 +31,13 @@ type Props = {
   projectId: string;
   refresh: () => Promise<void>;
   onDiscussion?: (id: string, owner: string, turnId?: string) => void;
+  renderConfirmation?: (props: {
+    execution: Row;
+    ownerId: string;
+    disabled: boolean;
+    beginDraft: () => void;
+    confirm: (reason: string, acknowledgements?: Row[]) => Promise<void>;
+  }) => ReactNode;
   target?: Row;
   ownerId?: string;
 };
@@ -218,6 +231,7 @@ export function WorkflowInstanceView({
   projectId,
   refresh,
   onDiscussion,
+  renderConfirmation,
   target = {},
   ownerId,
 }: Props) {
@@ -787,6 +801,38 @@ export function WorkflowInstanceView({
                       (recovery.kind === "review_rework" &&
                         recovery.status === "exhausted" &&
                         recovery.allow_human_approval === true));
+                  const canSubmit =
+                    !busy && activeData.qualifiedSteps.has(execution.id);
+                  const confirm = (reason: string, acknowledgements?: Row[]) =>
+                    act(
+                      unmet
+                        ? "workflow.step.approve"
+                        : definition.confirmation === "human"
+                          ? "workflow.step.confirm"
+                          : "workflow.step.accept",
+                      {
+                        step: execution.step,
+                        execution_id: execution.id,
+                        input_digest: execution.input_digest,
+                        outputs: execution.outputs,
+                        accept_result: completion?.human_can_accept === true,
+                        reason,
+                        acknowledgements,
+                      },
+                      execution,
+                    );
+                  const customConfirmation =
+                    showApproval &&
+                    definition.confirmation === "human" &&
+                    !unmet
+                      ? renderConfirmation?.({
+                          execution,
+                          ownerId: runtime.owner_id,
+                          disabled: !canSubmit,
+                          beginDraft: () => beginDraft(execution),
+                          confirm,
+                        })
+                      : null;
                   const safeTechnicalFailure =
                     completion?.manual_technical_retry === true;
                   const platformMaterial =
@@ -1003,60 +1049,47 @@ export function WorkflowInstanceView({
                           role="group"
                           aria-label="步骤审批"
                         >
-                          <label>
-                            {displayText(
-                              unmet
-                                ? "手动批准理由（必填）"
-                                : definition.confirmation === "human"
-                                  ? "确认说明"
-                                  : "接纳说明",
-                            )}
-                            <textarea
-                              value={reasons[execution.id] || ""}
-                              onChange={(event) => {
-                                beginDraft(execution);
-                                setReasons((previous) => ({
-                                  ...previous,
-                                  [execution.id]: event.target.value,
-                                }));
-                              }}
-                            />
-                          </label>
-                          <ActionButton
-                            type="button"
-                            disabled={
-                              busy ||
-                              !activeData.qualifiedSteps.has(execution.id) ||
-                              (unmet && !reasons[execution.id]?.trim())
-                            }
-                            onClick={() =>
-                              void act(
-                                unmet
-                                  ? "workflow.step.approve"
-                                  : definition.confirmation === "human"
-                                    ? "workflow.step.confirm"
-                                    : "workflow.step.accept",
-                                {
-                                  step: execution.step,
-                                  execution_id: execution.id,
-                                  input_digest: execution.input_digest,
-                                  outputs: execution.outputs,
-                                  accept_result:
-                                    completion?.human_can_accept === true,
-                                  reason: reasons[execution.id] || "",
-                                },
-                                execution,
-                              )
-                            }
-                          >
-                            {displayText(
-                              unmet
-                                ? "手动 Approve 此版本"
-                                : definition.confirmation === "human"
-                                  ? "确认此版本结果"
-                                  : "接纳此版本结果",
-                            )}
-                          </ActionButton>
+                          {customConfirmation ?? (
+                            <>
+                              <label>
+                                {displayText(
+                                  unmet
+                                    ? "手动批准理由（必填）"
+                                    : definition.confirmation === "human"
+                                      ? "确认说明"
+                                      : "接纳说明",
+                                )}
+                                <textarea
+                                  value={reasons[execution.id] || ""}
+                                  onChange={(event) => {
+                                    beginDraft(execution);
+                                    setReasons((previous) => ({
+                                      ...previous,
+                                      [execution.id]: event.target.value,
+                                    }));
+                                  }}
+                                />
+                              </label>
+                              <ActionButton
+                                type="button"
+                                disabled={
+                                  !canSubmit ||
+                                  (unmet && !reasons[execution.id]?.trim())
+                                }
+                                onClick={() =>
+                                  void confirm(reasons[execution.id] || "")
+                                }
+                              >
+                                {displayText(
+                                  unmet
+                                    ? "手动 Approve 此版本"
+                                    : definition.confirmation === "human"
+                                      ? "确认此版本结果"
+                                      : "接纳此版本结果",
+                                )}
+                              </ActionButton>
+                            </>
+                          )}
                         </div>
                       )}
                       {stepOpen ? (
@@ -1356,6 +1389,7 @@ export function WorkflowInstanceView({
                                     projectId={projectId}
                                     refresh={refresh}
                                     onDiscussion={onDiscussion}
+                                    renderConfirmation={renderConfirmation}
                                   />
                                 </div>
                               ) : null}

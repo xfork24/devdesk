@@ -215,6 +215,8 @@ pub enum RepositoryAction {
     Connect {
         repository: String,
         mainline: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch_namespace: Option<String>,
     },
     CreateWorktree {
         owner: Id,
@@ -535,7 +537,114 @@ pub struct ChangeRequestParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projection: Option<DeliveryProjection>,
 }
+/// An opt-in worktree namespace is the exact connected target. Default
+/// projects keep devdesk/{features,tasks,candidates}/<uuid>.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeliveryBranch<'a> {
+    pub namespace: Option<&'a str>,
+    pub kind: WorkspaceSlotKind,
+    pub owner: &'a str,
+}
+impl DeliveryBranch<'_> {
+    pub fn namespace_for(connection: &serde_json::Value, mainline: &str) -> Result<Option<String>> {
+        connection
+            .get("branch_namespace")
+            .map(|name| {
+                require(
+                    name.as_str() == Some(mainline)
+                        && Self::valid_namespace(mainline)
+                        && Self::parse(mainline).is_none(),
+                    "分支命名空间必须是已指定的完整主目标分支",
+                )?;
+                Ok(mainline.to_string())
+            })
+            .transpose()
+    }
+    pub fn valid_namespace(name: &str) -> bool {
+        name.len() <= 150
+            && name.contains('/')
+            && !name.starts_with('-')
+            && !name.contains("..")
+            && name.split('/').all(|part| {
+                !part.is_empty()
+                    && !part.starts_with('.')
+                    && !part.ends_with('.')
+                    && !part.ends_with(".lock")
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+            })
+    }
+    pub fn parse(branch: &str) -> Option<DeliveryBranch<'_>> {
+        let (stem, owner) = branch.rsplit_once('/')?;
+        uuid::Uuid::parse_str(owner).ok()?;
+        let (namespace, folder) = if let Some(folder) = stem
+            .strip_prefix("devdesk/")
+            .filter(|s| matches!(*s, "features" | "tasks" | "candidates"))
+        {
+            (None, folder)
+        } else {
+            let (name, folder) = stem.rsplit_once('-')?;
+            if !Self::valid_namespace(name) {
+                return None;
+            }
+            (Some(name), folder)
+        };
+        let kind = match folder {
+            "features" => WorkspaceSlotKind::Primary,
+            "tasks" => WorkspaceSlotKind::Child,
+            "candidates" => WorkspaceSlotKind::Candidate,
+            _ => return None,
+        };
+        Some(DeliveryBranch {
+            namespace,
+            kind,
+            owner,
+        })
+    }
+    pub fn named(namespace: &str, kind: WorkspaceSlotKind, owner: &str) -> Result<String> {
+        require(
+            Self::valid_namespace(namespace) && uuid::Uuid::parse_str(owner).is_ok(),
+            "工作分支命名空间或归属无效",
+        )?;
+        let folder = match kind {
+            WorkspaceSlotKind::Primary => "features",
+            WorkspaceSlotKind::Child => "tasks",
+            WorkspaceSlotKind::Candidate => "candidates",
+            WorkspaceSlotKind::Mainline => {
+                return Err(err("invalid_params", "工作分支不可覆盖主目标"));
+            }
+        };
+        Ok(format!("{namespace}-{folder}/{owner}"))
+    }
+    pub fn is(branch: &str, kind: WorkspaceSlotKind) -> bool {
+        Self::parse(branch).is_some_and(|b| b.kind == kind)
+    }
+    pub fn permits(self, base: &str) -> bool {
+        let parent = Self::parse(base);
+        if self.kind == WorkspaceSlotKind::Child {
+            parent.is_some_and(|b| {
+                b.kind == WorkspaceSlotKind::Primary
+                    && b.namespace == self.namespace
+                    && b.owner != self.owner
+            })
+        } else {
+            parent.is_none() && self.namespace.is_none_or(|name| name == base)
+        }
+    }
+}
 impl ChangeRequestParams {
+    pub fn valid_delivery_branch(&self) -> bool {
+        DeliveryBranch::parse(&self.head_branch).is_some_and(|b| {
+            (b.kind != WorkspaceSlotKind::Candidate || b.owner == self.merge)
+                && b.permits(&self.base_branch)
+        })
+    }
+    pub fn owns_body(&self, body: &str) -> bool {
+        let marker = self.marker();
+        body.matches("<!-- devdesk:project=").count() == 1
+            && body.lines().any(|line| line == marker)
+    }
     pub fn marker(&self) -> String {
         format!(
             "<!-- devdesk:project={}:merge={} -->",
@@ -560,13 +669,7 @@ impl ChangeRequestCreation {
                 && !self.title.trim().is_empty()
                 && self.title.len() <= 256
                 && self.body.len() <= 16 * 1024
-                && self.body.matches("<!-- devdesk:project=").count() == 1
-                && self
-                    .body
-                    .lines()
-                    .filter(|line| *line == request.marker())
-                    .count()
-                    == 1,
+                && request.owns_body(&self.body),
             "PR 创建策略必须绑定原分支和唯一操作标记",
         )
     }

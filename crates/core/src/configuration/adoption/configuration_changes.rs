@@ -390,6 +390,7 @@ impl Engine {
                         &command,
                         &mut candidate,
                         actor,
+                        None,
                     )?;
                     results.push(value);
                 }
@@ -434,6 +435,7 @@ impl Engine {
                         &command,
                         &mut candidate,
                         actor,
+                        None,
                     )?);
                 }
                 ConfigurationOperation::SelectProject {
@@ -500,7 +502,7 @@ impl Engine {
                         }
                         json!(row)
                     } else {
-                        self.apply_command(method, &command, &mut candidate, actor)?
+                        self.apply_command(method, &command, &mut candidate, actor, None)?
                     };
                     results.push(value);
                 }

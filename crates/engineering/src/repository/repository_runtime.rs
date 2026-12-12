@@ -174,7 +174,25 @@ impl<'a> RepositoryRuntime<'a> {
             existing.value.is_none(),
             "该工作已有原始工作副本操作，请核对原操作",
         )?;
-        commit.witness([version(&existing)])?;
+        let connection = read_key(
+            self.0.store.as_ref(),
+            ledger_key("extension_op_by_dedup", project, CONNECTION_DEDUP),
+        )?;
+        commit.witness([version(&existing), version(&connection)])?;
+        let action = connection.value.as_ref().map(|op| &op["action"]);
+        let branch = action
+            .and_then(|a| a.get("branch_namespace"))
+            .map(|name| {
+                let namespace = name
+                    .as_str()
+                    .ok_or_else(|| err("storage", "仓库命名空间无效"))?;
+                require(
+                    action.is_some_and(|a| a["mainline"] == namespace),
+                    "仓库目标分支已变化",
+                )?;
+                DeliveryBranch::named(namespace, kind, owner)
+            })
+            .transpose()?;
         let op = RepositoryOperation {
             id: commit.object_id(&format!("worktree:{owner}"))?,
             project_id: project.into(),
@@ -182,7 +200,7 @@ impl<'a> RepositoryRuntime<'a> {
                 owner: owner.into(),
                 worktree_kind: kind,
                 base: base.into(),
-                branch: None,
+                branch,
             },
             status: RepositoryOperationStatus::Prepared,
             receipt: None,
@@ -287,9 +305,11 @@ impl<'a> RepositoryRuntime<'a> {
             )?;
             let mainline = opt(&c.payload, "mainline").unwrap_or_else(|| "main".into());
             require(!mainline.is_empty(), "主干分支不可为空")?;
+            let branch_namespace = DeliveryBranch::namespace_for(&c.payload, &mainline)?;
             RepositoryAction::Connect {
                 repository,
                 mainline,
+                branch_namespace,
             }
         } else {
             let worktree = read_workspace_owner(self.0.store.as_ref(), target, target)?;
@@ -565,6 +585,7 @@ impl<'a> RepositoryRuntime<'a> {
         let RepositoryAction::Connect {
             repository,
             mainline,
+            ..
         } = &op.action
         else {
             unreachable!("only connect updates the repository binding");
@@ -1148,6 +1169,7 @@ impl<'a> RepositoryRuntime<'a> {
                 RepositoryAction::Connect {
                     repository,
                     mainline,
+                    ..
                 },
                 RepositoryReceipt::Connected {
                     export,

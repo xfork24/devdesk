@@ -52,6 +52,8 @@ pub struct EvidenceFact {
     pub platform_call_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human_confirmation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub human_acknowledgements: Option<Value>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

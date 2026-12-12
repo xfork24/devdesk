@@ -129,6 +129,10 @@ impl GitHubPullRequests {
         operation: impl FnOnce(&DeliveryClient<'_>) -> Result<T>,
     ) -> Result<(T, GitHubPublicationEvidence)> {
         Self::validate_repository_branch(&request.repository, &request.base_branch)?;
+        require(
+            request.valid_delivery_branch(),
+            "PR 源分支和目标不属于同一交付范围",
+        )?;
         let (token, revision, source) = self.effective_credential()?;
         let call = |method: &str, endpoint: &str, input| {
             let mut command = Self::github_api();
@@ -409,14 +413,7 @@ impl DeliveryClient<'_> {
         require(
             uuid::Uuid::parse_str(&r.project).is_ok()
                 && uuid::Uuid::parse_str(&r.merge).is_ok()
-                && (r.head_branch == format!("devdesk/candidates/{}", r.merge)
-                    || ["devdesk/tasks/", "devdesk/features/"]
-                        .iter()
-                        .any(|prefix| {
-                            r.head_branch
-                                .strip_prefix(prefix)
-                                .is_some_and(|owner| uuid::Uuid::parse_str(owner).is_ok())
-                        }))
+                && r.valid_delivery_branch()
                 && [r.candidate.as_str(), r.expected_target.as_str()]
                     .iter()
                     .all(|v| v.len() == 40 && v.bytes().all(|b| b.is_ascii_hexdigit())),
@@ -426,7 +423,7 @@ impl DeliveryClient<'_> {
         if let Some(projection) = &r.projection {
             projection.validate()?;
             require(
-                r.head_branch == format!("devdesk/candidates/{}", r.merge)
+                DeliveryBranch::is(&r.head_branch, WorkspaceSlotKind::Candidate)
                     && projection.target_revision == r.expected_target,
                 "投影 PR 的候选分支或冻结目标不符",
             )?;
@@ -436,7 +433,7 @@ impl DeliveryClient<'_> {
             &format!("repos/{}/git/commits/{}", r.repository, r.candidate),
             None,
         )?;
-        if r.head_branch.starts_with("devdesk/candidates/") {
+        if DeliveryBranch::is(&r.head_branch, WorkspaceSlotKind::Candidate) {
             require(
                 commit["parents"]
                     .as_array()
@@ -545,6 +542,23 @@ impl DeliveryClient<'_> {
             None,
         )
     }
+    // A list entry can omit merge fields. Bind its number before retrieving
+    // and validating the definitive PR so a changed detail cannot be adopted.
+    fn listed_receipt(
+        &self,
+        request: &ChangeRequestParams,
+        row: &Value,
+    ) -> Result<ChangeRequestReceipt> {
+        let mut original = request.clone();
+        original.number = Some(
+            row["number"]
+                .as_u64()
+                .filter(|number| *number > 0)
+                .ok_or_else(|| err("adapter_contract", "GitHub PR number 缺失"))?,
+        );
+        self.receipt(&original, &self.delivery_pr(&original)?)
+    }
+
     fn delivery_target_head(&self, r: &ChangeRequestParams) -> Result<String> {
         // PR.base.sha can remain the creation snapshot while the branch moves.
         // Read the actual branch. Unprotected targets additionally compare
@@ -580,38 +594,38 @@ impl DeliveryClient<'_> {
             .as_array()
             .ok_or_else(|| err("adapter_contract", "PR 列表无效"))?;
         require(rows.len() < 100, "交付 PR 列表未完整读取，不推测归属")?;
-        let matching = rows
-            .iter()
-            .filter(|row| {
-                row["body"]
-                    .as_str()
-                    .is_some_and(|body| body.contains(&r.marker()))
-            })
-            .collect::<Vec<_>>();
-        require(matching.len() <= 1, "当前交付的 PR 不唯一，不推测归属")?;
-        let row = if let Some(row) = matching.first() {
-            self.delivery_api(
-                "GET",
-                &format!(
-                    "repos/{}/pulls/{}",
-                    r.repository,
-                    row["number"]
-                        .as_u64()
-                        .ok_or_else(|| err("adapter_contract", "PR number 缺失"))?
-                ),
-                None,
-            )?
-        } else if inspect {
+        let marker = r.marker();
+        let mut matching = None;
+        for row in rows {
+            let body = match row.get("body") {
+                Some(Value::String(s)) => s.as_str(),
+                Some(Value::Null) => "",
+                _ => return Err(err("adapter_contract", "PR 列表缺少正文，无法核对归属")),
+            };
+            if body.contains(&marker) {
+                require(
+                    r.owns_body(body) && matching.is_none(),
+                    "当前交付的 PR 标记有歧义，不推测归属",
+                )?;
+                matching = Some(row);
+            }
+        }
+        if let Some(row) = matching {
+            return self.listed_receipt(r, row).map(Some);
+        }
+        if inspect {
             return Ok(None);
-        } else {
+        }
+        let row = {
             require(
-                !r.head_branch.starts_with("devdesk/candidates/") || r.projection.is_some(),
+                !DeliveryBranch::is(&r.head_branch, WorkspaceSlotKind::Candidate)
+                    || r.projection.is_some(),
                 "历史 candidates 发布不能新建 PR；请以原开发分支重新发布",
             )
             .map_err(|error| error.technical_not_applied())?;
             require(
-                rows.iter().all(|row| row["state"] != "open"),
-                "此源分支已有其他交付的未关闭 PR，请先核对归属",
+                rows.iter().all(|row| row["state"] == "closed"),
+                "此源分支存在未确认关闭的其他 PR，请先核对归属",
             )
             .map_err(|error| error.technical_not_applied())?;
             let branch = self.delivery_api(
@@ -659,21 +673,13 @@ impl DeliveryClient<'_> {
             .ok_or_else(|| blocked("GitHub PR 列表结构不完整"))?;
         require(rows.len() <= 1, "旧版发布 PR 列表不唯一或分页不完整")?;
         if let Some(row) = rows.first() {
-            let mut original = request.clone();
-            original.number = Some(
-                row["number"]
-                    .as_u64()
-                    .ok_or_else(|| blocked("GitHub PR number 缺失"))?,
-            );
-            return self
-                .receipt(&original, &self.delivery_pr(&original)?)
-                .map(Some);
+            return self.listed_receipt(request, row).map(Some);
         }
         if inspect {
             return Ok(None);
         }
         require(
-            !request.head_branch.starts_with("devdesk/candidates/"),
+            !DeliveryBranch::is(&request.head_branch, WorkspaceSlotKind::Candidate),
             "历史 candidates PR 仅支持核对；请从原开发分支发布",
         )
         .map_err(|error| error.technical_not_applied())?;
@@ -912,12 +918,140 @@ mod tests {
             projection: None,
         }
     }
+    #[test]
+    fn scoped_publication_is_bound_to_the_exact_connected_target_before_any_remote_call() {
+        let mut r = request();
+        let target = "sandbox/rehearsal-a";
+        let other = "sandbox/rehearsal-b";
+        assert!(DeliveryBranch::namespace_for(&json!({"branch_namespace":target}), other).is_err());
+        assert!(DeliveryBranch::namespace_for(&json!({"branch_namespace":target}), target).is_ok());
+        for invalid in [
+            "main",
+            "owner/../other",
+            "test/.private",
+            "team/test.lock",
+            "team/*",
+        ] {
+            assert!(!DeliveryBranch::valid_namespace(invalid));
+        }
+        let feature =
+            DeliveryBranch::named(target, WorkspaceSlotKind::Primary, &r.project).unwrap();
+        let task = DeliveryBranch::named(target, WorkspaceSlotKind::Child, &r.merge).unwrap();
+        let projection =
+            DeliveryBranch::named(target, WorkspaceSlotKind::Candidate, &r.merge).unwrap();
+        let api = |_: &str, _: &str, _: Option<Value>| {
+            panic!("cross-scope request must never reach the remote")
+        };
+        for (head, base) in [
+            (&feature, target),
+            (&task, feature.as_str()),
+            (&projection, target),
+        ] {
+            r.head_branch = head.clone();
+            r.base_branch = base.into();
+            assert!(r.valid_delivery_branch());
+            for wrong in ["main", other, &base.replace(target, other)] {
+                r.base_branch = wrong.into();
+                assert!(!r.valid_delivery_branch());
+                assert!(DeliveryClient { api: &api }.delivery_request(&r).is_err());
+            }
+        }
+    }
     fn pr(request: &ChangeRequestParams, merged: bool, state: &str) -> Value {
-        json!({"number":7,"html_url":"https://github.com/owner/repo/pull/7","body":request.marker(),"head":{"repo":{"full_name":request.repository},"ref":request.head_branch,"sha":request.candidate},"base":{"repo":{"full_name":request.repository},"ref":request.base_branch,"sha":request.expected_target},"merged":merged,"merge_commit_sha":if merged {Some(request.candidate.clone())} else {None},"mergeable":true,"mergeable_state":state})
+        json!({"number":7,"state":if merged {"closed"} else {"open"},"draft":false,"html_url":"https://github.com/owner/repo/pull/7","body":request.marker(),"head":{"repo":{"full_name":request.repository},"ref":request.head_branch,"sha":request.candidate},"base":{"repo":{"full_name":request.repository},"ref":request.base_branch,"sha":request.expected_target},"merged":merged,"merge_commit_sha":if merged {Some(request.candidate.clone())} else {None},"mergeable":true,"mergeable_state":state})
     }
     fn candidate(request: &ChangeRequestParams) -> Value {
         json!({"parents":[{"sha":request.expected_target}],"tree":{"sha":"tested-tree"}})
     }
+    #[test]
+    fn d10_ambiguous_or_inactive_pr_details_never_reach_a_write() {
+        let request = request();
+        let marker = request.marker();
+        let merge = ChangeRequestMergeRequest {
+            request: request.clone(),
+            tree: "tested-tree".into(),
+            merge_revision: None,
+        };
+        for (field, value) in [
+            ("body", json!(format!("quoted {marker}"))),
+            ("body", json!(format!("{marker} appended"))),
+            ("body", json!(format!("{marker}\n{marker}"))),
+            (
+                "body",
+                json!(format!(
+                    "{marker}\n<!-- devdesk:project=other:merge=other -->"
+                )),
+            ),
+            ("number", json!(0)),
+            ("draft", json!(true)),
+            ("draft", Value::Null),
+            ("state", json!("closed")),
+            ("state", Value::Null),
+            ("merged", Value::Null),
+            ("merged", json!("false")),
+            ("merged", json!(true)),
+            ("merged_at", json!("2026-01-01T00:00:00Z")),
+        ] {
+            let mut row = pr(&request, false, "clean");
+            if value.is_null() {
+                row.as_object_mut().unwrap().remove(field);
+            } else {
+                row[field] = value;
+            }
+            let api = |method: &str, endpoint: &str, _: Option<Value>| match (method, endpoint) {
+                ("GET", path) if path.contains("/git/commits/") => Ok(candidate(&request)),
+                ("GET", "repos/owner/repo/pulls/7") => Ok(row.clone()),
+                _ => panic!("ambiguous {field} must stop before {method} {endpoint}"),
+            };
+            let client = DeliveryClient { api: &api };
+            assert!(client.delivery_ensure(&request, false, None).is_err());
+            assert!(client.delivery_candidate(&request).is_err());
+            assert!(client.delivery_ready(&merge).is_err());
+            assert!(client.delivery_merge(&merge, false).is_err());
+            assert!(client.delivery_report_status(&merge, false).is_err());
+        }
+        let mut merged = pr(&request, true, "clean");
+        merged["merge_commit_sha"] = Value::Null;
+        assert!(GitHubPullRequests::receipt(&request, &merged).is_err());
+    }
+
+    #[test]
+    fn d10_pr_list_only_locates_one_marker_and_detail_must_confirm_the_same_number() {
+        let mut request = request();
+        request.number = None;
+        request.head_branch = format!("devdesk/features/{}", uuid::Uuid::new_v4());
+        let marker = request.marker();
+        let listed = json!({"number":7,"body":format!("title\r\n{marker}\r\nnotes")});
+        let read = |rows: Value, detail: Value| {
+            let api = |method: &str, endpoint: &str, _: Option<Value>| match (method, endpoint) {
+                ("GET", path) if path.contains("/git/commits/") => Ok(candidate(&request)),
+                ("GET", path) if path.contains("/pulls?") => Ok(rows.clone()),
+                ("GET", "repos/owner/repo/pulls/7") => Ok(detail.clone()),
+                _ => panic!("list reconciliation must not attempt {method} {endpoint}"),
+            };
+            DeliveryClient { api: &api }.delivery_ensure(&request, false, None)
+        };
+        let open = pr(&request, false, "clean");
+        let closed = pr(&request, true, "clean");
+        assert!(!read(json!([listed]), open.clone()).unwrap().unwrap().merged);
+        assert!(read(json!([listed]), closed).unwrap().unwrap().merged);
+        let mut replaced = open.clone();
+        replaced["number"] = json!(8);
+        assert!(read(json!([listed]), replaced).is_err());
+        let mut withdrawn = open.clone();
+        withdrawn["state"] = json!("closed");
+        assert!(read(json!([listed]), withdrawn).is_err());
+        for rows in [
+            json!([listed, listed]),
+            json!([{"number":7,"body":format!("{marker}\n{marker}"),"state":"closed"}]),
+            json!([{"number":7,"body":format!("note: {marker}"),"state":"closed"}]),
+            json!([{"number":7,"body":"other"}]),
+            json!([{"number":7,"state":"closed"}]),
+        ] {
+            assert!(read(rows, open.clone()).is_err());
+        }
+    }
+
     #[test]
     fn legacy_pr_encodes_query_checks_exact_refs_and_recovers_without_reposting() {
         let mut request = request();
@@ -1480,8 +1614,22 @@ mod tests {
     }
     #[test]
     fn direct_source_merge_advances_only_the_frozen_test_merge_and_recovers_once() {
+        let feature = format!("team/example-features/{}", uuid::Uuid::new_v4());
+        for (source, target) in [
+            (format!("devdesk/features/{}", uuid::Uuid::new_v4()), "main"),
+            (feature.clone(), "team/example"),
+            (
+                format!("team/example-tasks/{}", uuid::Uuid::new_v4()),
+                &feature,
+            ),
+        ] {
+            verify_direct_delivery(source, target);
+        }
+    }
+    fn verify_direct_delivery(source: String, target: &str) {
         let mut request = request();
-        request.head_branch = format!("devdesk/tasks/{}", uuid::Uuid::new_v4());
+        request.head_branch = source;
+        request.base_branch = target.into();
         let candidate_sha = "c".repeat(40);
         let tree = "d".repeat(40);
         let merged = Cell::new(false);
@@ -1502,16 +1650,18 @@ mod tests {
                 row["merge_commit_sha"] = json!(candidate_sha);
                 Ok(row)
             }
-            ("GET", "repos/owner/repo/branches/main") => Ok(
-                json!({"protected":false,"commit":{"sha":if merged.get(){&candidate_sha}else{&request.expected_target}}}),
-            ),
+            ("GET", path) if path == format!("repos/owner/repo/branches/{}", segment(target)) => {
+                Ok(
+                    json!({"protected":false,"commit":{"sha":if merged.get(){&candidate_sha}else{&request.expected_target}}}),
+                )
+            }
             ("GET", "repos/owner/repo") => Ok(json!({"node_id":"repository-id"})),
             ("POST", "graphql") => {
                 let update = &input.as_ref().unwrap()["variables"]["input"]["refUpdates"][0];
                 assert_eq!(update["beforeOid"], request.expected_target);
                 assert_eq!(update["afterOid"], candidate_sha);
                 assert_eq!(update["force"], false);
-                assert_eq!(update["name"], "refs/heads/main");
+                assert_eq!(update["name"], format!("refs/heads/{target}"));
                 writes.set(writes.get() + 1);
                 merged.set(true);
                 Ok(json!({"data":{"updateRefs":{"clientMutationId":request.merge}}}))

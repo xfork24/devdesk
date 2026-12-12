@@ -1,0 +1,115 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-project-test-configuration",
+  "revision": 3,
+  "name": "Project Test Configuration",
+  "scope": "global",
+  "data": {
+    "body": "正式交付须冻结非空项目回归配方，源分支和合入候选均须真实执行并通过。仅明确授权的探索项目可冻结带项目、签署人与请求号的回归豁免，普通跳过不能接纳。独立 Red/Green 测试始终必需。",
+    "format": "json",
+    "producer": {
+      "kind": "agent"
+    },
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "independent_runner",
+        "regression"
+      ],
+      "properties": {
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "independent_runner": {
+          "enum": [
+            "node_test",
+            "python_unittest"
+          ]
+        },
+        "regression": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "waiver": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "reason",
+            "authorization"
+          ],
+          "properties": {
+            "mode": {
+              "const": "exploration"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "authorization": {
+              "type": "object",
+              "required": [
+                "project_id",
+                "subject_id",
+                "command_id"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "project_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "subject_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "command_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "regression": {
+              "type": "object",
+              "required": [
+                "runner",
+                "files",
+                "timeout_seconds"
+              ]
+            }
+          },
+          "not": {
+            "required": [
+              "waiver"
+            ]
+          }
+        },
+        {
+          "properties": {
+            "regression": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "waiver"
+          ]
+        }
+      ]
+    }
+  },
+  "spec_refs": [
+    "software-development.spec-platform-evidence:2"
+  ]
+}

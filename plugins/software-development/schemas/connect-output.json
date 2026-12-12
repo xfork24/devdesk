@@ -10,6 +10,11 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
     },
+    "branch_namespace": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 150
+    },
     "mainline": {
       "type": "string",
       "minLength": 1,

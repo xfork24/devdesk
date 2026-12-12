@@ -17,48 +17,11 @@
         "git.source.publish",
         "git.delivery.open",
         "git.delivery.merge",
+        "$confirmation",
         "$completion"
       ]
     },
-    "context": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "source_revision",
-        "source_branch",
-        "destination",
-        "candidate_revision",
-        "test_configuration"
-      ],
-      "properties": {
-        "source_revision": {
-          "type": "string",
-          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
-        },
-        "source_branch": {
-          "type": "string",
-          "minLength": 1
-        },
-        "destination": {
-          "enum": [
-            "mainline",
-            "parent_work"
-          ]
-        },
-        "candidate_revision": {
-          "type": [
-            "null",
-            "string"
-          ]
-        },
-        "test_configuration": {
-          "type": [
-            "null",
-            "object"
-          ]
-        }
-      }
-    },
+    "context": {"type":"object"},
     "facts": {
       "type": "object",
       "minProperties": 1,
@@ -103,6 +66,16 @@
             "type": "string",
             "minLength": 1
           },
+          "human_acknowledgements": {
+            "type": "object",
+            "required": ["subject_id", "reason", "items"],
+            "properties": {
+              "subject_id": {"type":"string","minLength":1},
+              "reason": {"type":"string","minLength":1},
+              "items": {"type":"array"}
+            },
+            "additionalProperties": false
+          },
           "human_confirmation": {
             "type": "string",
             "minLength": 1
@@ -110,5 +83,51 @@
         }
       }
     }
-  }
+  },
+  "if": {"properties":{"operation":{"const":"$confirmation"}}},
+  "then": {"properties":{"context":{
+    "type":"object","required":["test_configuration"],"additionalProperties":false,
+    "properties":{"test_configuration":{"type":"object"}}
+  }}},
+  "else": {"properties":{
+    "context": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_revision",
+        "source_branch",
+        "destination",
+        "candidate_revision",
+        "test_configuration"
+      ],
+      "properties": {
+        "source_revision": {
+          "type": "string",
+          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "source_branch": {
+          "type": "string",
+          "minLength": 1
+        },
+        "destination": {
+          "enum": [
+            "mainline",
+            "parent_work"
+          ]
+        },
+        "candidate_revision": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "test_configuration": {
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      }
+    }
+  }}
 }

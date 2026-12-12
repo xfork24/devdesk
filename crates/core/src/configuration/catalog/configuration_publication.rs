@@ -503,7 +503,7 @@ impl Engine {
                 .0;
             json!({"id":c.command_id,"accepted":true,"published_refs":preview["published_refs"],"selections":preview["selections"]})
         } else {
-            self.apply_command(method, c, &mut next, context.actor())?
+            self.apply_command(method, c, &mut next, context.actor(), Some(context))?
         };
         register_template_members(&mut next, template_catalog_generation(&before.state));
         let candidate =

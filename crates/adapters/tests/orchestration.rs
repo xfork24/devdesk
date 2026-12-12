@@ -5106,6 +5106,95 @@ fn native_decision_read_preserves_signed_feedback_for_pending_and_human_referenc
 }
 
 #[test]
+fn d09_confirmation_guard_reads_the_actual_output_before_spending_the_signature() {
+    struct Verifier;
+    impl ports::DomainReader for Verifier {
+        fn read(&self, _: &str, handler: &str, input: Value) -> Result<Value> {
+            assert_eq!(handler, "fixture.validate");
+            assert_eq!(input["operation"], "$confirmation");
+            let fact = &input["facts"]["item"];
+            assert_eq!(fact["result"]["inputs"]["material"]["version"], "v1");
+            assert_eq!(fact["output_digest"], configuration_hash(&fact["result"]));
+            assert!(fact["human_confirmation"].is_null());
+            let proposed = &fact["human_acknowledgements"];
+            Ok(
+                json!({"allowed": proposed["items"] == json!([{"version":"v1"}])
+                && proposed["subject_id"] == "local-engine" && proposed["reason"] == "checked"}),
+            )
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let mut doc = document();
+    let step = &mut doc["steps"][0];
+    step["confirmation"] = json!("human");
+    step["executor"] = json!({"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
+        "arguments":{"material":{"type":"constant","value":{"version":"v1"}}}});
+    step["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    doc["operation_evidence"] = json!({"fixture.signature":{
+        "verifier":"fixture.validate","checks":{"$confirmation":["item"]},
+        "sources":{"item":{"source":{"step":"one","port":"result","pointer":""},"human_confirmation":true}}
+    }});
+    let root = start(&e, doc);
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    let intent = e
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.data["method"] == "workflow.tool.execute")
+        .unwrap();
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+    let result = e.enqueue_prepared_platform_tool(&command, prepared.request(), &prepared);
+    e.observe_workflow_intent(&intent, &result).unwrap();
+    result.unwrap();
+    e.drive_platform_tools().unwrap();
+    e.evaluate_workflows().unwrap();
+    let inbox = e.workflow_driver_query(&json!({"id":root})).unwrap();
+    let mut args = inbox["approvals"][0]["arguments"].clone();
+    args["reason"] = json!("checked");
+    let sign =
+        |e: &Engine, args: &Value| cmd(e, "workflow.step.confirm", Some(&root), args.clone());
+    assert_eq!(sign(&e, &args).unwrap_err().code, "domain_inactive");
+    e.domain_reader = Some(Arc::new(Verifier));
+    for wrong in [Value::Null, json!([]), json!([{"version":"v0"}])] {
+        args["acknowledgements"] = wrong;
+        assert_eq!(
+            sign(&e, &args).unwrap_err().code,
+            "domain_evidence_rejected"
+        );
+    }
+    assert!(
+        !e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|r| r.r#type == "workflow_confirmation")
+    );
+    args["acknowledgements"] = json!([{"version":"v1"}]);
+    sign(&e, &args).unwrap();
+    assert!(sign(&e, &args).is_err());
+    let snapshot = e.store.snapshot().unwrap();
+    let confirmations: Vec<_> = snapshot
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "workflow_confirmation")
+        .collect();
+    assert_eq!(confirmations.len(), 1);
+    assert_eq!(
+        confirmations[0].data["acknowledgements"],
+        args["acknowledgements"]
+    );
+}
+
+#[test]
 fn workflow_confirmation_settles_the_same_request_and_accepts_the_exact_result() {
     let directory = tempfile::tempdir().unwrap();
     let e = engine(directory.path());

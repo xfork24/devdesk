@@ -46,6 +46,7 @@ export function discoverTests({ revision, files, paths, omitted, matches }) {
     } catch {
       throw refuse("tests_json_invalid", ".devdesk/tests.json 格式无效");
     }
+    if (configured?.waiver) throw refuse("tests_waiver_invalid", "仓库不得代替用户选择回归豁免");
     if (configured?.regression?.image && !/^sha256:[0-9a-f]{64}$/.test(configured.regression.image)) {
       throw refuse("tests_image_invalid", ".devdesk/tests.json 的镜像标识无效");
     }
@@ -81,7 +82,7 @@ export function discoverTests({ revision, files, paths, omitted, matches }) {
   if (files["go.mod"] !== undefined) {
     result.configuration.language = "Go";
     return paths.some((path) => path.endsWith("_test.go"))
-      ? command("go.mod", "Go", ["go", "test", "./..."], "运行环境需要 Go 工具链与项目依赖。")
+      ? command("go.mod", "Go", ["go", "test", "-v", "./..."], "运行环境需要 Go 工具链与项目依赖。")
       : result;
   }
   const pythonManifests = ["pytest.ini", "pyproject.toml", "setup.cfg"];
@@ -132,6 +133,10 @@ export function connectProject(input) {
   const mainline = (input.mainline ?? "main").trim();
   if (!mainline || mainline.startsWith("-") || /\s/.test(mainline)) {
     throw refuse("branch_invalid", "Invalid target branch");
+  }
+  if (input.branch_namespace !== undefined) {
+    if (input.branch_namespace !== mainline) throw refuse("branch_invalid", "Namespace must equal the target branch");
+    return { repository, mainline, branch_namespace: mainline };
   }
   return { repository, mainline };
 }
@@ -213,53 +218,132 @@ export const handlers = {
 // operation, the fields the contract declares (operation_evidence.context of the workflow)
 // and the facts. The repository delivery contract asks for the source and candidate
 // revisions, the source branch, the destination and the project's test configuration.
-export function authorizeDelivery({ contract, operation, context, facts }) {
-  if (operation === "$completion") {
-    // The kernel witnessed the delivery receipt of a real merged delivery before asking.
-    return { allowed: true };
+// Regression absence is never a passing test. Only the signed, frozen exploration
+// choice permits an unexecuted project regression. Independent checks always run.
+const present = (value) => typeof value === "string" && value.trim().length > 0;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const command = item => item ? [item.argv, item.cwd ?? ".", item.environment ?? {}] : null;
+
+function tested(fact, revision, project, config, red = false) {
+  const value = fact?.result;
+  if (!present(revision) || fact?.platform_operation !== (project ? "tests.project" : "tests.run")
+    || value?.status !== "succeeded" || value.candidate !== revision || !present(value.operation_id)
+    || value.expected_failure !== red || value.assertion_failed !== red || value.writer_revoked !== true) return false;
+  if (project && config?.regression === null) {
+    const waiver = config.waiver;
+    const signer = waiver?.authorization;
+    return waiver?.mode === "exploration" && present(waiver.reason)
+      && present(signer?.subject_id) && present(signer.project_id) && present(signer.command_id)
+      && value.skipped === true && value.waived === true && value.reason === "exploration"
+      && value.execution === null && value.exit_code === null && value.counts?.tests === 0
+      && same(value.waiver, waiver);
   }
-  const { source_revision, source_branch, destination, candidate_revision,
-    test_configuration } = context;
-  const regression_configured = test_configuration == null || test_configuration.regression !== null;
-  const result = (name) => facts[name]?.result;
-  const deny = (reason) => ({ allowed: false, reason });
-  const tested = (name, revision, projectRegression) => {
-    const fact = facts[name];
-    const value = fact?.result;
-    return fact?.platform_operation === (projectRegression ? "tests.project" : "tests.run")
-      && value?.status === "succeeded" && value.candidate === revision
-      && value.expected_failure === false && value.writer_revoked === true
-      && (value.skipped !== true
-        || (projectRegression && !regression_configured && value.reason === "no_regression_configured"));
-  };
-  if (!result("review") || facts.review.workspace_revision !== source_revision) {
-    return deny("独立代码评审必须绑定确切源版本");
+  const execution = value.execution;
+  const counts = value.counts;
+  if (value.skipped || value.waived || value.failure_type || value.origin !== "external"
+    || !Number.isSafeInteger(counts?.tests) || counts.tests < 1
+    || ![counts.passed, counts.failed].every(n => Number.isSafeInteger(n) && n >= 0)
+    || counts.tests !== counts.passed + counts.failed
+    || counts.skipped || counts.cancelled || counts.todo
+    || !Number.isInteger(value.exit_code) || execution?.exit_code !== value.exit_code
+    || execution.termination?.writer_revoked !== true || execution.termination.timed_out !== false
+    || execution.termination.cancelled !== false || !/^[0-9a-f]{64}$/.test(execution.recipe_digest)
+    || !present(value.image_digest) || value.recipe?.image !== value.image_digest
+    || !present(value.container_id)) return false;
+  if (!project && (!Array.isArray(execution.files) || !execution.files.length
+    || execution.files.some(file => !present(file?.path) || !/^[0-9a-f]{64}$/.test(file.sha256)))) return false;
+  if (red) return value.exit_code !== 0 && counts.failed > 0;
+  if (value.exit_code !== 0 || counts.failed !== 0) return false;
+  if (!project) return config?.independent_runner === value.recipe.runner;
+  const selected = config?.regression;
+  return selected && !config.waiver && selected.runner === value.recipe.runner
+    && same(selected.files, value.recipe.files) && selected.timeout_seconds === value.recipe.timeout_seconds
+    && same((selected.preparation ?? []).map(command), (value.recipe.preparation ?? []).map(command))
+    && same(command(selected.command), command(value.recipe.command))
+    && (!selected.image || selected.image === value.image_digest);
+}
+
+function approvalDecision(approval, config) {
+  const packet = approval?.result?.inputs;
+  const candidate = packet?.publication?.revision;
+  const original = packet?.source_regression, merged = packet?.merge_regression;
+  const opinion = packet?.product_acceptance;
+  const deny = reason => ({ allowed: false, reason });
+  // Validate the captured packet before its one signature is consumed.
+  // The merge path separately witnesses both platform operations and the signature.
+  const regression = (result, sha) => tested({platform_operation:"tests.project", result}, sha, true, config);
+  if (packet?.review?.approve !== true || !regression(original, packet?.publication?.source_revision)
+    || !regression(merged, candidate) || merged.operation_id === original.operation_id
+    || merged.execution?.recipe_digest !== original.execution?.recipe_digest) {
+    return deny("签署材料缺少当前候选的评审或两份独立回归证据");
+  }
+  const risks = opinion?.open_issues;
+  if (!Array.isArray(risks) || !["ready", "needs_attention"].includes(opinion?.recommendation)) {
+    return deny("产品意见缺失或要求暂停。请先处理问题并重新评估");
+  }
+  if (opinion.recommendation === "needs_attention" || risks.length) {
+    const signed = approval.human_acknowledgements;
+    if (!risks.length || !present(signed?.subject_id) || !present(signed.reason)
+      || signed.items?.length !== risks.length || risks.some((risk, i) => {
+        const item = signed.items[i];
+        return !present(risk) || item?.issue !== risk || item.candidate !== candidate
+          || item.decision !== "accept_risk" || !present(item.reason);
+      })) return deny("需逐项签署本次候选的产品风险及理由，普通批准无法代替");
+  }
+  return { allowed:true };
+}
+
+export function authorizeDelivery({ operation, context, facts }) {
+  if (operation === "$confirmation") return approvalDecision(facts?.approval, context?.test_configuration);
+  // The kernel only requests completion after witnessing the guarded merge.
+  if (operation === "$completion") return { allowed: true };
+  const { source_revision: source, source_branch: branch, destination,
+    candidate_revision: candidate, test_configuration: config } = context;
+  const deny = reason => ({ allowed: false, reason });
+  if (facts.review?.result?.approve !== true || facts.review.workspace_revision !== source) {
+    return deny("独立代码评审必须通过并绑定确切源版本");
   }
   if (operation === "workspace.target") return { allowed: true };
-  if (!["git.source.publish", "git.delivery.open", "git.delivery.merge"].includes(operation)) {
-    return deny("未知交付操作");
-  }
-  if (!tested("source_regression", source_revision, true)) {
-    return deny("源版本需要真实、已停止的项目回归");
+  if (!["git.source.publish", "git.delivery.open", "git.delivery.merge"].includes(operation)
+    || !["mainline", "parent_work"].includes(destination)) return deny("未知交付操作或目标");
+  const original = facts.source_regression?.result;
+  if (!tested(facts.source_regression, source, true, config)) return deny("源版本缺少有效项目回归或探索授权");
+  if (destination === "parent_work") {
+    const red = facts.red?.result, green = facts.green?.result;
+    if (!tested(facts.red, red?.candidate, false, config, true)
+      || !tested(facts.green, source, false, config) || red.operation_id === green.operation_id
+      || red.candidate === source || red.execution.recipe_digest !== green.execution.recipe_digest
+      || !same(red.recipe, green.recipe) || !same(red.execution.files, green.execution.files)) {
+      return deny("Task 需要同一独立测试配方和文件先发生预期断言失败，再在源版本通过");
+    }
   }
   if (operation === "git.source.publish") return { allowed: true };
-  const publication = result("source_publication");
-  if (facts.source_publication?.platform_operation !== "git.source.publish"
-      || publication?.branch !== source_branch || publication.revision !== source_revision) {
+  const publication = facts.source_publication;
+  if (publication?.platform_operation !== "git.source.publish"
+      || publication.result?.branch !== branch || publication.result?.revision !== source) {
     return deny("候选必须来自已推送的确切源分支");
   }
-  if (!["mainline", "parent_work"].includes(destination)) return deny("未知交付上级");
-  if (destination === "mainline" && !result("children")) {
+  const children = facts.children?.result;
+  if (destination === "mainline" && (!Array.isArray(children) || !children.length
+    || children.some(child => child.synchronized !== true || child.pull_request?.merged !== true))) {
     return deny("正式交付需要已接纳并同步的 Task 汇合");
   }
   if (operation === "git.delivery.open") return { allowed: true };
-  if (!tested("candidate_regression", candidate_revision, true)) {
-    return deny("合入需要确切候选版本的真实、已停止回归");
+  const merged = facts.candidate_regression?.result;
+  if (!tested(facts.candidate_regression, candidate, true, config)
+    || merged.operation_id === original.operation_id
+    || merged.execution?.recipe_digest !== original.execution?.recipe_digest) {
+    return deny("合入候选需要同一冻结配方的独立回归回执或探索授权");
   }
   if (destination === "mainline") {
-    if (!facts.approval?.human_confirmation) return deny("正式合入需要确切候选的真实人工批准");
-  } else if (!tested("green", source_revision, false)) {
-    return deny("Task 自动合入需要同一源版本的独立 Green");
+    const approval = facts.approval;
+    const packet = approval?.result?.inputs;
+    const opinion = facts.candidate_advisory?.result;
+    if (!present(approval?.human_confirmation) || packet?.publication?.revision !== candidate
+      || packet.publication.source_revision !== source || !same(packet.source_regression, original)
+      || !same(packet.merge_regression, merged) || !same(packet.product_acceptance, opinion)
+      || !same(packet.review, facts.review.result)) return deny("正式合入需要本次候选和全部材料的真实人工签署");
+    return approvalDecision(approval, config);
   }
   return { allowed: true };
 }

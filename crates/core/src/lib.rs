@@ -662,6 +662,7 @@ impl Engine {
         c: &Command,
         s: &mut ProjectState,
         actor: &WorkflowActor,
+        authority: Option<&InvocationContext>,
     ) -> Result<Value> {
         if let Some(result) = self.configuration_change_command(method, c, s, actor)? {
             return Ok(result);
@@ -669,7 +670,7 @@ impl Engine {
         if let Some(result) = self.standard_command(method, c, s)? {
             return Ok(result);
         }
-        if let Some(result) = self.configured_workflow_command(method, c, s)? {
+        if let Some(result) = self.configured_workflow_command(method, c, s, authority)? {
             return Ok(result);
         }
 

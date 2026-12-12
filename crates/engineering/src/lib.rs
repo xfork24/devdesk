@@ -851,13 +851,49 @@ impl EngineExtension for EngineeringEngineExtension {
             })
             .cloned()
             .map_or_else(
-                || discover_project_tests(engine).map(|found| json!(found.configuration)),
+                || {
+                    let found = discover_project_tests(engine)?;
+                    require(
+                        found.configuration.waiver.is_none(),
+                        "仓库文件无权授予项目回归豁免",
+                    )?;
+                    Ok(json!(found.configuration))
+                },
                 Ok,
             )?;
         serde_json::from_value::<VerificationConfiguration>(tests.clone())
             .map_err(|e| err("invalid_params", e.to_string()))?
             .validate()?;
         Ok(Some(tests))
+    }
+
+    fn authorize_project_selection(
+        &self,
+        source: &str,
+        value: &mut Value,
+        command: &Command,
+        authority: Option<&InvocationContext>,
+    ) -> Result<()> {
+        if source != "verification_configuration" || value["waiver"].is_null() {
+            return Ok(());
+        }
+        let operator = authority
+            .filter(|ctx| ctx.can_sign_human_decision())
+            .and_then(|ctx| ctx.operator_identity())
+            .ok_or_else(|| err("permission_denied", "探索回归豁免需要已验证的项目签署人"))?;
+        let explicit = command.payload["extension_configurations"]
+            .get("test_configuration")
+            .filter(|v| !v.is_null())
+            .unwrap_or(&command.payload["test_configuration"]);
+        require(
+            explicit.get("waiver").is_some_and(Value::is_object)
+                && explicit["waiver"]["authorization"].is_null(),
+            "请明确申请探索豁免，不能复用或指定签署凭据",
+        )?;
+        value["waiver"]["authorization"] = json!({
+            "subject_id":operator.subject_id, "project_id":command.target, "command_id":command.command_id
+        });
+        Ok(())
     }
 
     fn validate_provided_input(&self, source: &str, value: &Value) -> Result<()> {
@@ -1029,9 +1065,9 @@ impl EngineExtension for EngineeringEngineExtension {
         project_id: &str,
         connection: &Value,
     ) -> Result<()> {
-        let Ok((repository, mainline)) = git_connection(connection) else {
+        if git_connection(connection).is_err() {
             return Ok(());
-        };
+        }
         let state = repository_ledger::project_status(engine.store.as_ref(), project_id)?;
         if state
             .value
@@ -1044,8 +1080,23 @@ impl EngineExtension for EngineeringEngineExtension {
                     command_id: format!("domain-project-connect:{project_id}"),
                     target: Some(project_id.into()),
                     expected_revision: Some(engine.store.project_metadata()?.revision),
-                    payload: json!({"repository": repository, "mainline": mainline}),
+                    payload: connection.clone(),
                 },
+            )?;
+        } else if let Some(requested) = connection.get("branch_namespace") {
+            let saved = repository_ledger::read_key(
+                engine.store.as_ref(),
+                repository_ledger::ledger_key(
+                    "extension_op_by_dedup",
+                    project_id,
+                    repository_ledger::CONNECTION_DEDUP,
+                ),
+            )?;
+            require(
+                saved
+                    .value
+                    .is_some_and(|v| v["action"]["branch_namespace"] == *requested),
+                "已绑定的项目分支命名空间不同，不能复用",
             )?;
         }
         Ok(())
@@ -1191,10 +1242,9 @@ pub fn git_connection(connection: &Value) -> Result<(String, String)> {
             .map(str::to_owned)
             .ok_or_else(|| err("domain_contract", missing))
     };
-    Ok((
-        field("repository", "连接缺少仓库")?,
-        field("mainline", "连接缺少目标分支")?,
-    ))
+    let mainline = field("mainline", "连接缺少目标分支")?;
+    DeliveryBranch::namespace_for(connection, &mainline)?;
+    Ok((field("repository", "连接缺少仓库")?, mainline))
 }
 
 #[cfg(test)]

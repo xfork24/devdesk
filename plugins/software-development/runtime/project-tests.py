@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -29,21 +30,97 @@ def run_command(command):
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     diagnostic(result.stdout)
     diagnostic(result.stderr, 'test:stderr')
-    return result.returncode
+    return result
+
+
+def command_runner(command, cwd):
+    # Select the protocol from the frozen invocation, never from arbitrary output.
+    argv = command['argv']
+    if {'PATH', 'NODE_OPTIONS', 'NODE_PATH', 'RUSTC_WRAPPER'} & command.get('environment', {}).keys():
+        raise ValueError('test runner overrides are not supported')
+    if argv == ['npm', 'test']:
+        scripts = json.loads((cwd / 'package.json').read_text())['scripts']
+        if not (scripts.get('pretest') or scripts.get('posttest')) and re.fullmatch(
+                r'node --test(?: [\w./*?-]+)*', scripts['test']):
+            argv = scripts['test'].split()
+    for prefix, runner in [
+        (['node', '--test'], 'node'), (['cargo', 'test'], 'cargo'),
+        (['go', 'test', '-v'], 'go'), (['python3', '-m', 'unittest'], 'unittest'),
+        (['python3', '-m', 'pytest'], 'pytest'), (['pytest'], 'pytest'),
+    ]:
+        if argv[:len(prefix)] == prefix:
+            if runner == 'node' and any(arg.startswith('-') and arg != '--test-reporter=tap'
+                                        for arg in argv[2:]):
+                break
+            return runner
+    raise ValueError('unsupported test command, use a direct test runner')
+
+
+def command_counts(runner, result):
+    '''Check one runner's own complete, non-skipped success report.'''
+    text = result.stdout + '\n' + result.stderr
+    lines = text.splitlines()
+
+    def require(condition):
+        if not condition:
+            raise ValueError('missing, ambiguous, skipped or failed project tests')
+
+    if runner == 'cargo':
+        # A workspace emits a separate libtest report per binary, including doctests.
+        reports = [line for line in lines if line.startswith('test result:')]
+        passed = 0
+        for line in reports:
+            match = re.fullmatch(r'test result: ok\. (\d+) passed; 0 failed; 0 ignored; '
+                                 r'0 measured; \d+ filtered out; finished in [\d.]+s', line)
+            require(match)
+            passed += int(match[1])
+        require(len(reports) == len(re.findall(r'^running \d+ tests?$', text, re.M))
+                and passed == len(re.findall(r'^test .+ \.\.\. ok$', text, re.M)))
+    elif runner == 'go':
+        require('PASS' in lines and not re.search(r'^\s*(?:--- (?:SKIP|FAIL):|FAIL\b)', text, re.M))
+        names = re.findall(r'^\s*--- PASS: (\S+) ', text, re.M)
+        require(sorted(names) == sorted(re.findall(r'^=== RUN\s+(\S+)$', text, re.M)))
+        passed = len(names)
+    elif runner == 'unittest':
+        matches = re.findall(r'^Ran (\d+) tests? in [\d.]+s$', text, re.M)
+        require(len(matches) == 1 and result.stderr.rstrip().endswith('\nOK'))
+        passed = int(matches[0])
+    elif runner == 'pytest':
+        matches = re.findall(r'^(?:=+ )?(\d+) passed in [\d.]+s(?: =+)?$', text, re.M)
+        require(len(matches) == 1 and not re.search(
+            r'\d+ (?:skipped|failed|xfailed|xpassed|errors?|deselected)\b', text))
+        passed = int(matches[0])
+    else:
+        # With no registered tests Node reports the file itself as a success.
+        # Both built-in TAP and spec expose that placeholder as a path.
+        require(not re.search(r'^(?:ok \d+ - |✔ ).+\.[cm]?[jt]s(?: \([\d.]+ms\))?$',
+                              text, re.M))
+        rows = re.findall(r'^(?:#|ℹ) (tests|pass|fail|skipped|cancelled|todo) (\d+)$', text, re.M)
+        fields = dict(rows)
+        require(len(rows) == len(fields) == 6 and fields['tests'] == fields['pass']
+                and all(fields[key] == '0' for key in ('fail', 'skipped', 'cancelled', 'todo')))
+        passed = int(fields['pass'])
+    require(passed > 0)
+    return dict(tests=passed, passed=passed, failed=0)
 
 
 def main(recipe):
     for command in recipe.get('preparation', []):
-        if run_command(command) != 0:
+        if run_command(command).returncode != 0:
             emit('fail', classification='environment')
-            emit('summary', counts=dict(tests=1, failed=1, passed=0))
+            emit('summary', counts=dict(tests=0, failed=0, passed=0))
             return 1
     if recipe['runner'] == 'command':
-        code = run_command(recipe['command'])
-        if code:
+        command = recipe['command']
+        runner = command_runner(command, Path('/work') / command.get('cwd', '.'))
+        result = run_command(command)
+        counts = command_counts(runner, result)
+        if result.returncode or not counts['tests'] or counts['failed']:
             emit('fail', classification='environment')
-        emit('summary', counts=dict(tests=1, failed=int(code != 0), passed=int(code == 0)))
-        return int(code != 0)
+            emit('summary', counts=counts)
+            return 1
+        emit('summary', counts=counts)
+        return 0
     suite = unittest.TestSuite()
     captured = io.StringIO()
     with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(captured):
@@ -77,6 +154,6 @@ if __name__ == '__main__':
         code = main(json.loads(sys.argv[1]))
     except Exception as error:
         emit('fail', classification='environment', diagnostic={'message': repr(error)})
-        emit('summary', counts=dict(tests=1, failed=1, passed=0))
+        emit('summary', counts=dict(tests=0, failed=0, passed=0))
         code = 1
     sys.exit(code)

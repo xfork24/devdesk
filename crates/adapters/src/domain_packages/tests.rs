@@ -401,6 +401,9 @@ fn the_software_verifier_describes_the_kernel_s_fact() {
         platform_operation: Some("git.source.publish".into()),
         platform_call_id: Some("call".into()),
         human_confirmation: Some("confirmation".into()),
+        human_acknowledgements: Some(
+            json!({"subject_id":"reviewer","reason":"accepted","items":[]}),
+        ),
     };
     assert!(validator.is_valid(&json!(bound)), "{bound:?}");
     let sealed = devdesk_core::EvidenceFact {
@@ -408,6 +411,7 @@ fn the_software_verifier_describes_the_kernel_s_fact() {
         platform_operation: None,
         platform_call_id: None,
         human_confirmation: None,
+        human_acknowledgements: None,
         ..bound
     };
     assert!(validator.is_valid(&json!(sealed)), "{sealed:?}");

@@ -91,6 +91,16 @@ impl Engine {
                 &configuration.scope,
                 Some(&bindings),
             )?;
+            let mut provided = BTreeMap::new();
+            self.fill_provided_inputs(&project, &plan, configuration, &mut provided)?;
+            for (name, value) in provided {
+                let port = &plan.document.inputs[&name];
+                self.enforce_delivery_value(
+                    &selected,
+                    &plan.definitions[&port.delivery_ref],
+                    &value,
+                )?;
+            }
             if let Some(id) = configuration.data["standard_ref"].as_str() {
                 let entry = configuration.data["base_workflow_ref"]
                     .as_str()
@@ -127,6 +137,7 @@ impl Engine {
         method: &str,
         command: &Command,
         state: &mut ProjectState,
+        authority: Option<&InvocationContext>,
     ) -> Result<Option<Value>> {
         let p = &command.payload;
         let document = p.get("document");
@@ -439,6 +450,12 @@ impl Engine {
                             value = resolved;
                         }
                         if !value.is_null() {
+                            ext.authorize_project_selection(
+                                provider_source,
+                                &mut value,
+                                command,
+                                authority,
+                            )?;
                             ext.validate_provided_input(provider_source, &value)?;
                             extension_configurations.insert(slot_key.to_owned(), value.clone());
                         }

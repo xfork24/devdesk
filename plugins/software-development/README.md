@@ -1,10 +1,10 @@
 # 软件开发领域 ZIP
 
-软件开发包 `0.6.56` 提供 Engineering Standard v18，包含 Feature v18、Task v15、Repository Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 可选作根工作流调度者。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
+软件开发包 `0.6.57` 提供 Engineering Standard v19，包含 Feature v19、Task v16、Repository Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 可选作根工作流调度者。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 
-新项目默认采用 Engineering Standard v18。Codex 团队主管负责调度，Codex 项目经理负责产品验收与发布意见。架构师默认使用 DSH，需求分析师、开发者、评审者和测试工程师默认使用 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
+新项目默认采用 Engineering Standard v19。Codex 团队主管负责调度，Codex 项目经理负责产品验收与发布意见。架构师默认使用 DSH，需求分析师、开发者、评审者和测试工程师默认使用 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
 
 7 个岗位各提供 23 种受支持的 Harness 与模型组合，共 161 个 Agent 和 161 个岗位 Capability。目录另提供 23 个通用工程 Capability。Project Manager 使用对应 Harness 的原生工具，并引用 Engineering Context、Deliverable Validation 和 Product Acceptance Opinion Specification。
 

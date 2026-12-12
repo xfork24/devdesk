@@ -1,5 +1,6 @@
 import { type Request, Row, displayText, ActionButton } from "@devdesk/web-sdk";
 
+import { incrementalRepair } from "./incremental-repair";
 import { useEffect, useId, useRef, useState } from "react";
 
 import {
@@ -295,6 +296,7 @@ function WorkStandardEditor({
     }
   }
   const ended = runtime && ["completed", "cancelled"].includes(runtime.status);
+  const repairing = preview?.changeset?.operations?.[0]?.type === "upsert_step";
   return (
     <>
       {error ? (
@@ -426,8 +428,9 @@ function WorkStandardEditor({
       {instance && !ended ? (
         <div className="sd-work-standard-actions">
           <label>
-            规范切换原因
+            变更原因或增量修复范围
             <input
+              disabled={busy}
               value={reason}
               onChange={(e) => {
                 setReason(e.target.value);
@@ -466,9 +469,76 @@ function WorkStandardEditor({
           >
             预演规范切换
           </ActionButton>
+          {!runtime.parent_execution_id && (
+            <ActionButton
+              disabled={busy || !reason.trim()}
+              onClick={() =>
+                void run(async () => {
+                  setPreview(undefined);
+                  const current = (
+                    await request("query.workflow_instance", {
+                      project_id: projectId,
+                      id: instance.id,
+                    })
+                  ).record;
+                  if (
+                    current.revision !== instance.revision ||
+                    current.data.active_plan_revision_id !==
+                      runtime.active_plan_revision_id
+                  )
+                    throw new Error("工作流已变化，请刷新后再预演。");
+                  const repair = incrementalRepair(current.data, reason);
+                  if (!repair)
+                    throw new Error(
+                      "请先完成当前 Task 汇合，并确认没有未决或已完成的最终合入。",
+                    );
+                  const result = await request(
+                    "query.workflow_change_preview",
+                    {
+                      project_id: projectId,
+                      id: instance.id,
+                      changeset: repair,
+                    },
+                  );
+                  if (
+                    result.affected.some((key: string) =>
+                      current.data.steps.some(
+                        (step: Row) =>
+                          step.step === key &&
+                          step.status === "completed" &&
+                          /(^|_)implementation$/.test(key),
+                      ),
+                    ) ||
+                    ![
+                      "review",
+                      "regression",
+                      "publication",
+                      "merge_regression",
+                      "product_acceptance",
+                      "approval",
+                      "merge",
+                    ].every((key) => result.affected.includes(key))
+                  )
+                    throw new Error(
+                      "影响范围不安全。请检查已合入 Task 与后续验收范围。",
+                    );
+                  setPreview(result);
+                })
+              }
+            >
+              预演追加修复任务
+            </ActionButton>
+          )}
           {preview ? (
             <>
-              <StandardDiff diff={preview.standard_diff} />
+              {repairing ? (
+                <p>
+                  保留已合入的
+                  Task，重新规划增量任务，经独立评审和人工签署后执行。修复后重新评审、回归和签署候选。
+                </p>
+              ) : (
+                <StandardDiff diff={preview.standard_diff} />
+              )}
               <p>
                 受影响步骤：{displayText(preview.affected.join("、") || "无")}
               </p>
@@ -496,7 +566,7 @@ function WorkStandardEditor({
                   })
                 }
               >
-                应用规范切换
+                {repairing ? "追加增量修复计划" : "应用规范切换"}
               </ActionButton>
             </>
           ) : null}

@@ -159,6 +159,7 @@ impl Engine {
                 platform_operation: None,
                 platform_call_id: None,
                 human_confirmation: None,
+                human_acknowledgements: None,
             };
             if let Some(producer) = &evidence.platform_operation {
                 plan.basis = plan.basis.merge(self.witnessed_platform_evidence(
@@ -172,12 +173,10 @@ impl Engine {
                 fact.platform_call_id = execution.tool_call_id.clone();
             }
             if evidence.human_confirmation {
-                fact.human_confirmation = Some(self.witnessed_human_confirmation(
-                    resources,
-                    execution,
-                    confirmed_input,
-                    plan,
-                )?);
+                let (id, signed) =
+                    self.witnessed_human_confirmation(resources, execution, confirmed_input, plan)?;
+                fact.human_confirmation = Some(id);
+                fact.human_acknowledgements = signed;
             }
             facts.insert(name.clone(), json!(fact));
         }
@@ -352,8 +351,69 @@ impl Engine {
         })
     }
 
-    /// The verifier's answer to completing a workflow its contract guards.
-    pub(crate) fn completion_evidence_decision(
+    /// Verify an immutable output before spending its one human confirmation.
+    /// This is a read-only package call during command preparation. No write
+    /// transaction is open. The output and step versions guard the later commit.
+    pub(crate) fn verify_confirmation(
+        &self,
+        commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        reason: &Value,
+    ) -> Result<()> {
+        let execution = &resources.execution;
+        for (contract, binding) in &resources.instance.plan.document.operation_evidence {
+            let Some(names) = binding.checks.get("$confirmation") else {
+                continue;
+            };
+            let name = names
+                .first()
+                .ok_or_else(|| err("invalid_workflow", "缺少人工确认产物"))?;
+            let evidence = &binding.sources[name];
+            if evidence.source.step != execution.step {
+                continue;
+            }
+            let mut selection = crate::workflow_facts::FactSelection::default();
+            selection.source(&evidence.source);
+            let selected = resources.selected_facts(self.store.as_ref(), &selection)?;
+            commit.witness(selected.reads.versions().iter().cloned())?;
+            let result = selected
+                .facts
+                .value(&evidence.source)
+                .ok_or_else(|| err("blocked", "无法核对本次签署的产物"))?;
+            let mut fact = json!({"step":execution.step,"execution_id":execution.id,
+                "input_digest":execution.input_digest,"output_digest":configuration_hash(result),"result":result});
+            let items = &commit.command.payload["acknowledgements"];
+            if !items.is_null() {
+                fact["human_acknowledgements"] = json!({
+                  "subject_id": commit.context.operator_identity().map(|op|&op.subject_id),
+                  "reason": reason, "items":items
+                });
+            }
+            // The future guarded operation has no arguments yet. Disclose
+            // only inputs declared by the frozen contract for this instance.
+            let mut context = serde_json::Map::new();
+            for (key, source) in &binding.context {
+                if matches!(source.from, ContextOrigin::Input) {
+                    let value = source
+                        .port
+                        .as_ref()
+                        .and_then(|port| resources.instance.inputs.get(port))
+                        .and_then(|v| json_pointer(v, &source.pointer))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    context.insert(key.clone(), value);
+                }
+            }
+            self.read_evidence_decision(
+                &resources.instance.project_id,
+                &binding.verifier,
+                json!({"contract":contract,"operation":"$confirmation","context":context,"facts":{name:fact}}),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn read_evidence_decision(
         &self,
         project: &str,
         verifier: &str,
@@ -367,7 +427,7 @@ impl Engine {
         if decision["allowed"] != true {
             return Err(err(
                 "domain_evidence_rejected",
-                decision["reason"].as_str().unwrap_or("领域拒绝完成流程"),
+                decision["reason"].as_str().unwrap_or("领域证据核对未通过"),
             ));
         }
         Ok(decision)
@@ -381,7 +441,7 @@ impl Engine {
         execution: &StepExecution,
         confirmed_input: Option<&Value>,
         plan: &mut PlatformPlan,
-    ) -> Result<String> {
+    ) -> Result<(String, Option<Value>)> {
         require(
             execution.status == StepExecutionStatus::Completed
                 && confirmed_input
@@ -412,6 +472,10 @@ impl Engine {
                 .any(|step| step.id == execution.id),
             "人工决定执行身份不符",
         )?;
-        text(confirmation, "id")
+        let saved = &confirmation["data"];
+        let signed = saved["acknowledgements"].is_array().then(|| json!({
+            "subject_id":saved["operator"]["subject_id"], "reason":saved["reason"], "items":saved["acknowledgements"]
+        }));
+        Ok((text(confirmation, "id")?, signed))
     }
 }

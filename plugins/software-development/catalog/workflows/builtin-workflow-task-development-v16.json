@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "software-development.workflow-task-development",
-  "revision": 15,
+  "revision": 16,
   "name": "Task Development",
   "scope": "global",
   "data": {
@@ -42,7 +42,7 @@
         "delivery_ref": "software-development.delivery-design-document:4"
       },
       "test_configuration": {
-        "delivery_ref": "software-development.delivery-project-test-configuration:2",
+        "delivery_ref": "software-development.delivery-project-test-configuration:3",
         "provided_by": "engineering.tests/1"
       },
       "requirements": {
@@ -1049,6 +1049,14 @@
               "pointer": ""
             },
             "platform_operation": "tests.run"
+          },
+          "red": {
+            "source": {
+              "step": "red",
+              "port": "result",
+              "pointer": ""
+            },
+            "platform_operation": "tests.run"
           }
         },
         "checks": {
@@ -1057,18 +1065,23 @@
           ],
           "git.source.publish": [
             "review",
-            "source_regression"
+            "source_regression",
+            "red",
+            "green"
           ],
           "git.delivery.open": [
             "review",
             "source_publication",
-            "source_regression"
+            "source_regression",
+            "red",
+            "green"
           ],
           "git.delivery.merge": [
             "review",
             "source_publication",
             "source_regression",
             "candidate_regression",
+            "red",
             "green"
           ],
           "$completion": [

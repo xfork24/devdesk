@@ -1036,6 +1036,17 @@ pub trait EngineExtension: Send + Sync {
         Ok(None)
     }
 
+    /// Stamp exceptional selections only from the verified invocation, never RPC fields.
+    fn authorize_project_selection(
+        &self,
+        _source: &str,
+        _selection: &mut Value,
+        _command: &crate::Command,
+        _authority: Option<&crate::InvocationContext>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
     fn validate_provided_input(&self, _source: &str, _value: &Value) -> Result<()> {
         Ok(())
     }

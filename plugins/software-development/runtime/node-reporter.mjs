@@ -19,6 +19,10 @@ function diagnostic(value, seen = new WeakSet()) {
 }
 export default async function* reporter(source) {
   for await (const event of source) {
+    if (event.type === 'test:pass' && event.data.line === 1 && event.data.column === 1
+        && (event.data.file === event.data.name || event.data.file?.endsWith('/' + event.data.name))) {
+      yield JSON.stringify({devdesk_test_report:1,event:'fail',classification:'environment',reason:'empty_test_file'})+'\n';
+    }
     if (event.type === 'test:fail') {
       const codes = []; let error = event.data.details?.error;
       for (let depth = 0; error && depth < 8; depth++, error = error.cause) codes.push(error.code || error.name || 'unknown');
@@ -26,6 +30,6 @@ export default async function* reporter(source) {
       yield JSON.stringify({devdesk_test_report:1,event:'fail',classification,codes,diagnostic:diagnostic(event.data)})+'\n';
     }
     if (['test:stdout', 'test:stderr', 'test:diagnostic'].includes(event.type)) yield JSON.stringify({devdesk_test_report:1,event:'diagnostic',source:event.type,diagnostic:diagnostic(event.data)})+'\n';
-    if (event.type === 'test:summary') yield JSON.stringify({devdesk_test_report:1,event:'summary',counts:event.data.counts})+'\n';
+    if (event.type === 'test:summary' && !event.data.file) yield JSON.stringify({devdesk_test_report:1,event:'summary',counts:event.data.counts})+'\n';
   }
 }

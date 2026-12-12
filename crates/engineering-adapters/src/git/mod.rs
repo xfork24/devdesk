@@ -394,10 +394,22 @@ impl CliGit {
                     .ok_or_else(|| err("storage", "工作副本路径无效"))?;
                 references.insert(format!("refs/heads/devdesk/{kind}/{owner}"));
                 references.insert(format!("refs/remotes/origin/devdesk/{kind}/{owner}"));
-                if listed
-                    .lines()
-                    .any(|line| line.strip_prefix("worktree ") == Some(tree))
-                {
+                if let Some(entry) = listed.split("\n\n").find(|record| {
+                    record
+                        .lines()
+                        .next()
+                        .and_then(|line| line.strip_prefix("worktree "))
+                        == Some(tree)
+                }) {
+                    if let Some(branch) = entry
+                        .lines()
+                        .find_map(|line| line.strip_prefix("branch refs/heads/"))
+                        && DeliveryBranch::parse(branch)
+                            .is_some_and(|b| b.namespace.is_some() && b.owner == *owner)
+                    {
+                        references.insert(format!("refs/heads/{branch}"));
+                        references.insert(format!("refs/remotes/origin/{branch}"));
+                    }
                     self.output(&repo, &["worktree", "remove", "--force", "--", tree])?;
                 } else {
                     require(
@@ -1366,8 +1378,8 @@ impl CliGit {
         let tree = if let Some(resolution) = resolution {
             require(
                 c.source.owner != c.target.owner
-                    && c.source.branch.starts_with("devdesk/tasks/")
-                    && c.target.branch.starts_with("devdesk/features/")
+                    && DeliveryBranch::is(&c.source.branch, WorkspaceSlotKind::Child)
+                    && DeliveryBranch::is(&c.target.branch, WorkspaceSlotKind::Primary)
                     && resolution.source_revision == expected
                     && resolution.paths.iter().all(|name| {
                         allowed_paths
@@ -1651,15 +1663,33 @@ impl CliGit {
             valid_oid(revision) && expected.is_none_or(valid_oid),
             "远端操作缺少固定 SHA",
         )?;
+        let source = DeliveryBranch::parse(&c.source.branch);
+        let candidate = DeliveryBranch::parse(branch).is_some_and(|b| {
+            b.kind == WorkspaceSlotKind::Candidate
+                && b.namespace == source.and_then(|s| s.namespace)
+        });
+        if let Some(source) = source
+            && let Some(name) = source.namespace
+        {
+            require(
+                name == c.workspace.mainline
+                    && source.owner == c.source.owner
+                    && source.permits(&c.target.branch)
+                    && (c.target.owner == c.project
+                        || DeliveryBranch::parse(&c.target.branch)
+                            .is_some_and(|b| b.owner == c.target.owner)),
+                "发布必须限制在原项目命名空间及冻结的上级工作",
+            )?;
+        }
         require(
             branch == c.target.branch
-                || branch.starts_with("devdesk/candidates/")
+                || candidate
                 || (stage == PublishStage::Source
                     && branch == c.source.branch
                     && c.source.owner != c.project),
             "发布分支不属于冻结上下文",
         )?;
-        if branch.starts_with("devdesk/candidates/") && stage != PublishStage::DeliveryProjection {
+        if candidate && stage != PublishStage::DeliveryProjection {
             let actual = self.remote_head(&repo, c, branch)?;
             if actual.as_deref() == Some(revision) {
                 return Ok(RepositoryReceipt::PublishedRef {
@@ -1681,10 +1711,8 @@ impl CliGit {
             require(
                 c.target.owner == c.project
                     && c.target.branch == c.workspace.mainline
-                    && c.source.branch.starts_with("devdesk/features/")
-                    && branch
-                        .strip_prefix("devdesk/candidates/")
-                        .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok()),
+                    && DeliveryBranch::is(&c.source.branch, WorkspaceSlotKind::Primary)
+                    && candidate,
                 "只有 Feature 正式交付可发布专用 candidates 分支",
             )?;
         }
@@ -1702,10 +1730,8 @@ impl CliGit {
                     PublishStage::DeliveryBase => {
                         branch == c.target.branch && c.target.owner != c.project
                     }
-                    PublishStage::DeliveryCandidate => branch.starts_with("devdesk/candidates/"),
-                    PublishStage::DeliveryProjection => {
-                        c.target.owner == c.project && branch.starts_with("devdesk/candidates/")
-                    }
+                    PublishStage::DeliveryCandidate => candidate,
+                    PublishStage::DeliveryProjection => c.target.owner == c.project && candidate,
                     _ => false,
                 },
                 "精简发布不能直接写入正式目标",
@@ -2149,6 +2175,7 @@ impl CliGit {
             RepositoryAction::Connect {
                 repository,
                 mainline,
+                ..
             } => {
                 let policy = self.github.diagnose_connection(repository, mainline)?;
                 require(
@@ -2330,6 +2357,7 @@ impl CliGit {
             RepositoryAction::Connect {
                 repository,
                 mainline,
+                ..
             } => {
                 let Some(receipt @ RepositoryReceipt::Connected { .. }) = saved else {
                     return Ok(None);
@@ -2929,14 +2957,17 @@ impl ports::Git for CliGit {
                 && branch == &context.source.branch
                 && branch != &context.target.branch
                 && branch != &context.workspace.mainline
-                && branch
-                    .strip_prefix("devdesk/tasks/")
-                    .or_else(|| branch.strip_prefix("devdesk/features/"))
-                    .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+                && DeliveryBranch::parse(branch).is_some_and(|b| {
+                    b.kind != WorkspaceSlotKind::Candidate
+                        && b.owner == context.source.owner
+                        && b.namespace
+                            .is_none_or(|name| name == context.workspace.mainline)
+                        && b.permits(&context.target.branch)
+                })
                 && valid_oid(revision)
                 && expected.as_deref().is_none_or(valid_oid)
                 && (expected.is_none()
-                    || (branch.starts_with("devdesk/tasks/")
+                    || (DeliveryBranch::is(branch, WorkspaceSlotKind::Child)
                         && context.target.owner != context.project)),
             "补发分支或提交与冻结的开发工作区不符",
         )?;
@@ -3017,6 +3048,7 @@ impl ports::Git for CliGit {
         let RepositoryAction::Connect {
             repository,
             mainline: branch,
+            ..
         } = &op.action
         else {
             return Ok(None);

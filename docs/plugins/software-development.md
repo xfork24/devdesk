@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.56`，出厂目录版本 `software-development-17`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.57`，出厂目录版本 `software-development-18`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[三层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -10,7 +10,7 @@
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.56"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.57"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
   - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。隔离页面通过 `query.repository` 读取当前项目的仓库接入状态。
@@ -33,8 +33,8 @@
 | --- | --- | --- | --- |
 | `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:1`（输入 `repository`，输出 `test_configuration`） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:18`（输入 `feature`） |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance` | `workflow-task-development:15`（输入 `item`） |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:19`（输入 `feature`） |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance` | `workflow-task-development:16`（输入 `item`） |
 
 ### 永久删除 Feature（`domain.entity.purge`）
 
@@ -48,7 +48,7 @@
 
 ### 7 个核心岗位与出厂默认绑定
 
-项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v18`**（`software-development.standard-engineering-delivery:18`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
+项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v19`**（`software-development.standard-engineering-delivery:19`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
 
 | 岗位（Role） | 核心职责 | 出厂默认绑定 Agent | 默认 Harness + 模型 |
 | --- | --- | --- | --- |
@@ -73,9 +73,9 @@
 
 ## 三条核心工作流
 
-Engineering Standard `v18` 将 `workflow-feature-development:18` 与 `workflow-task-development:15` 注册为根工作流（默认启动 Feature `v18`），另有一条挂接在仓库对象上的 `repository-preflight:1`。
+Engineering Standard `v19` 将 `workflow-feature-development:19` 与 `workflow-task-development:16` 注册为根工作流（默认启动 Feature `v19`），另有一条挂接在仓库对象上的 `repository-preflight:1`。
 
-### 1. Feature Development `v18`（5 阶段 / 20 步骤）
+### 1. Feature Development `v19`（5 阶段 / 20 步骤）
 
 调度者为 `role-team-manager:2`，默认并行上限 `max_concurrency: 4`：
 
@@ -89,7 +89,7 @@ Engineering Standard `v18` 将 `workflow-feature-development:18` 与 `workflow-t
 | **3. 任务规划 (`planning`)** | `planning` | Agent (`architect`) | 产出无环任务 DAG `task-plan:4` |
 | | `plan_review` | Agent (`reviewer`) | `approve == true` + `independent(planning, plan_review)` + **人工确认** |
 | | `tasks` | Tool (`builtin-tool-entities-create:1`) | 将已批准任务注册为正式 `software-development.task:1` 实体（绑定 `feature: [$owner]`） |
-| **4. 实施 (`implementation`)** | `implementation` | 子工作流 (`workflow-task-development:15`) | 按任务 DAG 并行 `foreach` 调度（`max_concurrency: 4`），产出 `task-merge-receipts:2` |
+| **4. 实施 (`implementation`)** | `implementation` | 子工作流 (`workflow-task-development:16`) | 按任务 DAG 并行 `foreach` 调度（`max_concurrency: 4`），产出 `task-merge-receipts:2` |
 | **5. Feature 交付 (`delivery`)** | `workspace_current` | Tool (`workspace-current:2`) | 读取汇合全部 Task 后的 Feature 工作区 |
 | | `workspace` | Tool (`checkpoint:2`) | 封存代码检查点 `code-checkpoint:2` 与相对于基线的 `diff`/`scope_diff` |
 | | `review` | Agent (`reviewer`) | Feature 级整体只读代码评审，`approve == true` + `independent(design, review)` |
@@ -102,7 +102,7 @@ Engineering Standard `v18` 将 `workflow-feature-development:18` 与 `workflow-t
 | | `approval` | Tool (`materials-capture:2`) | 汇总 PR、评审、源/候选回归与产品验收意见为审批包，**必须人工确认 (`human`)** |
 | | `merge` | Tool (`delivery-merge:2`) | 合并 PR 至主干并同步本地工作区，工作流完成条件要求 `synchronized == true` 且 `pull_request.merged == true` |
 
-### 2. Task Development `v15`（5 阶段 / 14 步骤）
+### 2. Task Development `v16`（5 阶段 / 14 步骤）
 
 每个 Task 实体在独立 worktree 中运行 14 步（4 + 3 + 2 + 3 + 2）：
 
@@ -153,21 +153,39 @@ Task 完成条件（`completion`）由内核强制校验 5 条规则：
   2. `Cargo.toml`（命中 `rust_tests` 搜索或含 `[[test]]` 或 `tests/*.rs`）→ `cargo test --workspace`
   3. `go.mod`（存在 `*_test.go`）→ `go test ./...`
   4. Python 仓库（`pytest.ini` / `pyproject.toml` 含 `[tool.pytest.ini_options]` / `setup.cfg` 含 `[tool:pytest]` → `python3 -m pytest`；否则扫描根目录及 `tests/` 下最多 100 个 `test*.py` → `python_unittest`）
-  5. 若均未命中，返回 `source: "unconfigured"`、`regression: null`（默认 `independent_runner: "node_test"`）；此时若确无项目回归配方，平台会出具带 `skipped: true` 与 `reason: "no_regression_configured"` 的回执，证据验证器仅在此配置下放行跳过。
+  5. 若均未命中，返回 `source: "unconfigured"`、`regression: null`（默认 `independent_runner: "node_test"`）；正式项目在启动前必须补齐配方。普通跳过、空套件与环境错误均不能通过交付验证。
+
+项目设置中保存的测试配置优先于自动发现。启动时从同一配置解析并冻结，之后修改项目设置仅影响新工作流。仓库不能授予豁免。仅探索项目可由具备真实签署权限的操作者显式选择豁免并填写理由，服务端记录主体、项目与命令。每个版本均单独显示已执行、已跳过或已豁免。独立测试和独立评审始终必需。
+
+**提交前离线预检**。仓库发现只读取清单，不执行项目内容。对本仓使用以下显式命令验证已保存的配方。预检在临时项目里通过正式 Git 导出和 Docker 测试执行器运行，检查本地已安装镜像、独立测试运行器、依赖准备、项目入口退出码与实际用例数。只读取当前检出的本地提交，不会推送、触发 PR 或授予豁免。
+
+```bash
+# 取实际冻结的 Docker 镜像 ID 和项目配置保存回执。receipt.json 是 project.configuration.update 的 result。
+export DEVDESK_TEST_CODEX_IMAGE='sha256:…'
+export DEVDESK_PREFLIGHT_REVISION="$(git rev-parse HEAD)"
+export DEVDESK_PREFLIGHT_CONFIGURATION="$(python3 -c 'import json;print(json.dumps(json.load(open("receipt.json"))["data"]["test_configuration"]))')"
+cargo test --locked -p devdesk-engineering-adapters --features test-fixtures --test command_tests preflight_saved_project_recipe -- --ignored --nocapture
+```
+
+不传 `DEVDESK_PREFLIGHT_CONFIGURATION` 时，仅运行隔离样例和本仓最小 Node 回归。预检回执单独标记 `preflight`，后续交付仍要对实际源和合入候选分别测试。容器中缺少依赖或命令不受支持时应先修正配方或环境。
+
+项目可在连接时指定与目标分支完全相同的 `branch_namespace`。例如目标为 `test/run-42` 时，仅允许该目标及其 `-features/`、`-tasks/`、`-candidates/` 前缀分支参与本项目交付。未设置时沿用原有命名。
 
 ---
 
 ## 交付证据链与受保护分支合并
 
-Feature `v18` 与 Task `v15` 均在工作流中声明 `operation_evidence["git.delivery"]`，将关键 Git/交付操作的放行权交由领域验证器 **`software-development.delivery.authorize`**（纯函数，读取内核封存的 `context` 与 `facts`）：
+Feature `v19` 与 Task `v16` 均在工作流中声明 `operation_evidence["git.delivery"]`，将关键 Git/交付操作的放行权交由领域验证器 **`software-development.delivery.authorize`**（纯函数，读取内核封存的 `context` 与 `facts`）：
 
-| 受控操作 | Feature `v18` 必需证据 | Task `v15` 必需证据 | 验证器校验要点 |
+| 受控操作 | Feature `v19` 必需证据 | Task `v16` 必需证据 | 验证器校验要点 |
 | --- | --- | --- | --- |
 | `workspace.target` | `review` | `review` | 独立评审结果存在且 `facts.review.workspace_revision === source_revision` |
-| `git.source.publish` | `review`、`source_regression` | `review`、`source_regression` | 源版本具有真实、已停止（`writer_revoked: true`）且 `candidate === source_revision` 的 `tests.project` 通过回执 |
-| `git.delivery.open` | `review`、`source_publication`、`source_regression`、`children` | `review`、`source_publication`、`source_regression` | 源分支与提交精确匹配 `git.source.publish` 回执；主干交付（`destination: "mainline"`）还要求所有子 Task 汇合回执 `children` |
-| `git.delivery.merge` | 上述全部 + `candidate_regression` + `approval` | 上述全部 + `candidate_regression` + `green` | 候选版本具备 `tests.project` 回归通过回执；主干合入必须有针对确切候选的真实人工确认（`facts.approval.human_confirmation`）；Task 自动合入则要求同一源版本的独立 `green`（`tests.run`）回执 |
+| `git.source.publish` | `review`、`source_regression` | `review`、`source_regression`、`red`、`green` | 源版本具有真实、已停止（`writer_revoked: true`）且 `candidate === source_revision` 的 `tests.project` 通过回执 |
+| `git.delivery.open` | `review`、`source_publication`、`source_regression`、`children` | `review`、`source_publication`、`source_regression`、`red`、`green` | 源分支与提交精确匹配 `git.source.publish` 回执；主干交付（`destination: "mainline"`）还要求所有子 Task 汇合回执 `children` |
+| `git.delivery.merge` | 上述全部 + `candidate_regression` + `candidate_advisory` + `approval` | 上述全部 + `candidate_regression` | 候选版本具备 `tests.project` 回归通过回执；主干合入必须有针对确切候选的真实人工确认（`facts.approval.human_confirmation`）；Task 自动合入则要求同一源版本的独立 `green`（`tests.run`）回执 |
 | `$completion` | `delivery_receipt` | `delivery_receipt` | 内核已见证真实的 `git.delivery.merge` 合并同步回执 |
+
+`hold` 必须先处理和复评。对 `needs_attention` 以及任何未解决风险，签署人逐条填写接受理由并确认当前候选。产品意见、回归回执或候选变化后旧签署失效。例外不能代替独立评审、必需测试或人工签核。
 
 当目标仓库主干开启 GitHub 分支保护规则（如要求线性历史或 PR Rebase Merge）时，平台通过 `engineering-tool-delivery-open:3` 与 `engineering-tool-delivery-merge:2` 驱动真实的 PR 创建、候选试合并与远端合并，并在合并后同步本地工作区，确保既有仓库保护规则与 DevDesk 证据链同时生效。
 
@@ -179,12 +197,16 @@ Feature `v18` 与 Task `v15` 均在工作流中声明 `operation_evidence["git.d
 
 两条核心工作流均为每个评审门禁配置了受控返工策略，统一上限 **`max_reworks: 5`**，并允许在确需人工裁决时启用 `allow_human_approval: true`：
 
-- **Feature `v18`**：
+- **Feature `v19`**：
   - `feature_requirements`（入口 `requirements`）、`feature_design`（入口 `design`）、`feature_planning`（入口 `planning`）：允许回退至 `producer_step` 或 `after_confirmed_checkpoint`；
   - `feature_delivery`（入口 `workspace`）：额外允许定位到 `child_workflow`（将缺陷下发至具体 Task 子工作流返工）。
-- **Task `v15`**：
+- **Task `v16`**：
   - `task_implementation`（入口 `implementation`）：允许回退至 `producer_step`、`after_confirmed_checkpoint` 或 `child_workflow`。
 - **增量修订约束**：返工轮次的 Agent 必须先通过 `workflow.outputs.read` 完整读取上一轮被拒输出与评审报告，在保留已通过部分的基础上做增量修复，严禁重写丢弃已有共识。
+
+### 已合入 Task 的增量修复
+
+在 Feature 的「采用的规范」中填写新授权的修复范围，选择「预演追加修复任务」。Host 保留每个已合入 Task 的汇合记录，阻止直接返工或通过上游节点间接重跑已经合入的工作。若合入结果未知，先核对外部操作。预演会列出待重跑的交付节点，确认后使用当前工作区重新规划、独立评审并人工签署，再登记额外任务。修复汇合后，重新读取工作区、评审、执行源与候选回归、取得产品意见与人工确认。每次追加都引用上一组已完成的结果。旧计划和旧签署不能用于新候选。
 
 ### `delivery_conflict`：架构师诊断与隔离 Git Rebase
 
@@ -210,11 +232,11 @@ Feature `v18` 与 Task `v15` 均在工作流中声明 `operation_evidence["git.d
 
 | 处理器名称 | 声明的核心快照（`core`） | 职责与拒绝码 |
 | --- | --- | --- |
-| `software-development.tests.discover` | `engineering.git.snapshot` | 读取 `.devdesk/tests.json` 与主流语言清单（含 `*.rs` 测试标记搜索），返回测试配置；拒绝码 `tests_json_invalid`、`tests_image_invalid` |
+| `software-development.tests.discover` | `engineering.git.snapshot` | 读取 `.devdesk/tests.json` 与主流语言清单（含 `*.rs` 测试标记搜索），返回测试配置；拒绝码 `tests_json_invalid`、`tests_image_invalid`、`tests_waiver_invalid` |
 | `software-development.branch.plan` | 无 | 将 `kind`（`primary`/`feature` → `features`，`child`/`task` → `tasks`，`candidate` → `candidates`）与 `owner` 映射为 `devdesk/<dir>/<owner>`；拒绝码 `worktree_kind_unknown` |
 | `software-development.project.connect` | 无 | 规范化 GitHub 仓库地址（支持 `https://github.com/owner/repo[.git]` 或 `owner/repo`）与默认主干分支（默认 `main`）；拒绝码 `repository_invalid`、`branch_invalid` |
 | `software-development.pull-request.create` | 无 | 生成绑定 `marker`、源 SHA、交付 SHA、已验证目标 SHA 的 PR 标题与正文；区分 Feature 纯代码投影（标注剔除的 `validation_paths`）与 Task 源分支直提 |
-| `software-development.delivery.authorize` | 无 | `operation_evidence["git.delivery"]` 验签函数，校验评审、源/候选回归、源分支发布、子 Task 汇合、独立 Green 与人工审批 |
+| `software-development.delivery.authorize` | 无 | `operation_evidence["git.delivery"]` 验签函数，校验评审、源/候选回归、源分支发布、子 Task 汇合、独立 Red/Green、产品意见与逐条风险签署 |
 | `software-development.branches.list` | `domain.entities` | 按 `feature_id` 读取目标，再用 `feature` 关系取最多 50 条 Task。续页把 `next_after` 传给 `after`，过期重读。分支、候选和 PR 只取同项目、归属和最近一次执行的发布回执。缺失时给出原因，PR 链接须与当前仓库一致 |
 
 ---
@@ -252,7 +274,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.56.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.57.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试

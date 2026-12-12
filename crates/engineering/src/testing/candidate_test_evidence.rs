@@ -113,7 +113,6 @@ impl Eng<'_> {
             return Ok(None);
         };
         let regression_step = document.require_delivery_evidence_step("candidate_regression")?;
-        let children_step = document.require_delivery_evidence_step("children")?;
         let input = advisory
             .inputs
             .iter()
@@ -197,50 +196,13 @@ impl Eng<'_> {
                 && context.source.owner == instance.owner_id,
             "候选 Git 意图跨项目或流程",
         )?;
-        let children = parent.step(self, children_step)?;
-        *reads = reads.merge(children.reads.versions().iter().cloned())?;
-        require(
-            children.execution.status == StepExecutionStatus::Completed,
-            "子流程尚未完成汇总",
-        )?;
-        let group = one(
-            self.store.as_ref(),
-            "workflow_children_source",
-            &children.execution.id,
-        )?;
-        *reads = reads.merge([version(&group)])?;
-        require(
-            plan.basis.versions().contains(&version(&group)),
-            "子流程集合与该候选发布时冻结的集合不符",
-        )?;
-        let members = group
-            .value
-            .as_ref()
-            .filter(|row| row["type"] == "workflow_children" && row["immutable"] == true)
-            .and_then(|row| row["data"]["children"].as_array())
-            .ok_or_else(|| err("evidence_scope", "缺少冻结的子流程集合"))?;
-        require(members.len() <= WORKFLOW_STEP_LIMIT, "子流程集合超过预算")?;
+        let members = self.delivery_members(parent, reads, Some(&plan.basis))?;
         let excluded_paths = published
             .projection
             .as_ref()
             .map_or(&[][..], |projection| projection.validation_paths.as_slice());
         let mut tasks = Vec::with_capacity(members.len());
-        for id in members {
-            let child = WorkflowHeaderFacts::read(
-                self,
-                id.as_str()
-                    .ok_or_else(|| err("storage", "子流程 ID 无效"))?,
-            )?;
-            require(
-                child.instance.project_id == instance.project_id
-                    && child.instance.root_instance_id == instance.root_instance_id
-                    && child.instance.parent_execution_id.as_deref()
-                        == Some(children.execution.id.as_str())
-                    && child.instance.status == StepExecutionStatus::Completed
-                    && plan.basis.versions().contains(&version(&child.header)),
-                "子流程与候选发布时冻结的执行不符",
-            )?;
-            *reads = reads.merge([version(&child.header)])?;
+        for child in members {
             let mut task =
                 json!({"owner_id":child.instance.owner_id,"instance_id":child.record.id});
             if let Some(green_key) = child.instance.plan.document.delivery_evidence_step("green") {

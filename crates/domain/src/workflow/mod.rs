@@ -37,8 +37,8 @@ pub struct WorkflowDefinition {
 }
 
 /// Evidence a workflow declares for the operations it guards. The keys of `checks` name
-/// them: a tool's qualified name or `$completion`. Before a guarded operation, and before
-/// the workflow completes, the verifier receives `{contract, operation, context, facts}`
+/// them: a tool's qualified name, `$confirmation` (before a human signature) or
+/// `$completion`. The verifier receives `{contract, operation, context, facts}`
 /// and answers `{allowed, reason}`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -764,12 +764,21 @@ impl WorkflowDefinition {
                     )?;
                 }
             }
-            for names in evidence.checks.values() {
+            for (operation, names) in &evidence.checks {
                 require(
                     !names.is_empty()
                         && names.iter().all(|name| evidence.sources.contains_key(name)),
                     "操作引用了未声明的证据",
                 )?;
+                if operation == "$confirmation" {
+                    require(
+                        names.len() == 1
+                            && names
+                                .iter()
+                                .all(|name| evidence.sources[name].human_confirmation),
+                        "签署前核对必须声明一个不可豁免的人工确认产物",
+                    )?;
+                }
             }
         }
         require(

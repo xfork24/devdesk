@@ -1,5 +1,6 @@
-import { type Row, displayText, ActionButton } from "@devdesk/web-sdk";
+import { type Request, type Row, displayText } from "@devdesk/web-sdk";
 
+import { DecisionForm } from "./DecisionForm";
 import { materialTitle } from "@devdesk/web-kit";
 import { useState } from "react";
 
@@ -16,7 +17,12 @@ type Props = {
   ownerId: string;
   status?: string;
   busy: boolean;
-  onDecide?: (approved: boolean, reason: string) => Promise<void>;
+  delivery?: { request: Request; outputId: string };
+  onDecide?: (
+    approved: boolean,
+    reason: string,
+    acknowledgements?: Row[],
+  ) => Promise<void>;
   requireReason?: boolean;
   awaitingInput?: boolean;
   expanded?: boolean;
@@ -29,6 +35,7 @@ function ManagerMarkdown({ text }: { text: string }) {
 
 export function ManagerInteraction({
   interaction: latestInteraction,
+  delivery,
   stepOutputs,
   basis,
   projectId,
@@ -41,7 +48,6 @@ export function ManagerInteraction({
   expanded = false,
   feedback = [],
 }: Props) {
-  const [reason, setReason] = useState("");
   const [original, setOriginal] = useState<{
     interaction: Row;
     stepOutputs?: Props["stepOutputs"];
@@ -71,16 +77,6 @@ export function ManagerInteraction({
       });
   };
 
-  const [error, setError] = useState("");
-  async function decide(approved: boolean) {
-    setError("");
-    try {
-      capture();
-      await onDecide?.(approved, reason);
-    } catch (e) {
-      setError(String(e));
-    }
-  }
   const ready = Boolean(
     interaction.title &&
     interaction.requested_action &&
@@ -322,42 +318,22 @@ export function ManagerInteraction({
               </ul>
             </>
           )}
-          {onDecide && status === "pending" && (
-            <>
-              <label>
-                意见或修改要求
-                <textarea
-                  aria-label="意见或修改要求"
-                  value={reason}
-                  onChange={(e) => {
-                    capture();
-                    setReason(e.target.value);
-                  }}
-                />
-              </label>
-              <div className="actions">
-                <ActionButton
-                  disabled={busy || !ready || (requireReason && !reason.trim())}
-                  onClick={() => void decide(true)}
-                >
-                  确认：{displayText(interaction.title || "当前事项")}
-                </ActionButton>
-                <ActionButton
-                  disabled={busy || !ready || !reason.trim()}
-                  onClick={() => void decide(false)}
-                >
-                  退回并反馈意见
-                </ActionButton>
-              </div>
-              {requireReason && (
-                <p className="muted">完成条件未满足，手动批准必须填写理由。</p>
-              )}
-              {error && (
-                <p role="alert" className="error">
-                  {displayText(error)}
-                </p>
-              )}
-            </>
+          {onDecide && (
+            <DecisionForm
+              key={delivery?.outputId}
+              active={status === "pending"}
+              title={`确认：${displayText(interaction.title || "当前事项")}`}
+              disabled={busy || !ready}
+              canReject
+              {...{
+                projectId,
+                ownerId,
+                delivery,
+                capture,
+                requireReason,
+                onDecide,
+              }}
+            />
           )}
           {status === "stale" && (
             <p role="status">

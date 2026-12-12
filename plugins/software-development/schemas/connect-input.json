@@ -10,6 +10,11 @@
       "minLength": 1,
       "maxLength": 300
     },
+    "branch_namespace": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 150
+    },
     "mainline": {
       "type": "string",
       "minLength": 1,
