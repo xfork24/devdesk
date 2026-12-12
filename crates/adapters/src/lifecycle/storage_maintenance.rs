@@ -330,7 +330,8 @@ pub(crate) fn maintain(data: &Path, root: &Path, connection: &Connection) -> Res
     let execution = root.join("execution");
     let sessions = cache_subdir(&execution, "sessions")?;
     let dependencies = cache_subdir(&execution, "isolated-dependency-cache")?;
-    if !sessions.is_dir() && !dependencies.is_dir() {
+    let tests = cache_subdir(&execution, "tests")?;
+    if !sessions.is_dir() && !dependencies.is_dir() && !tests.is_dir() {
         return Ok(());
     }
     // A worker left behind by a previous Host may still own or later reopen
@@ -340,7 +341,6 @@ pub(crate) fn maintain(data: &Path, root: &Path, connection: &Connection) -> Res
     }
     retire_sealed_protocols(root, connection)?;
     collect_dependency_caches(&execution)?;
-    let tests = cache_subdir(&execution, "tests")?;
     let mut completed = connection
         .prepare(
             "SELECT json_extract(data,'$.request.operation_id') FROM governance_records

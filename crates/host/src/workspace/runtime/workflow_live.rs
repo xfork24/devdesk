@@ -241,6 +241,30 @@ fn actual_git_docker_workflow_handoffs() {
         );
         std::thread::sleep(Duration::from_millis(75));
     }
+    // A test-only project has no session directory. Simulate a failed local
+    // scratch removal after the platform recorded a completed cleanup.
+    let execution = SqliteStore::project_path(&root, &project)
+        .unwrap()
+        .join("execution");
+    assert!(!execution.join("sessions").exists());
+    let tests = execution.join("tests");
+    let job = std::fs::read_dir(&tests)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.join("result.json").is_file())
+        .unwrap();
+    let result = std::fs::read(job.join("result.json")).unwrap();
+    let scratch = job.join("state/runtime");
+    std::fs::create_dir_all(&scratch).unwrap();
+    let unknown = tests.join(devdesk_core::id()).join("state");
+    std::fs::create_dir_all(&unknown).unwrap();
+    drop(e);
+    drop(w);
+    let store = SqliteStore::open_project(&root, &project).unwrap();
+    store.maintain_runtime_storage(&root);
+    assert!(!scratch.exists());
+    assert!(unknown.exists() && job.join("job.json").is_file());
+    assert_eq!(std::fs::read(job.join("result.json")).unwrap(), result);
     println!(
         "actual workflow completed in {:.3}s; {} ticks; evidence {}",
         started.elapsed().as_secs_f64(),
