@@ -31,7 +31,9 @@ impl ProjectGrant {
             | "workflow.pause"
             | "workflow.resume"
             | "workflow.step.dispatch" => self.role == ProjectRole::Operator,
-            "workflow.decision.resolve" => self.role == ProjectRole::Approver,
+            "workflow.decision.resolve"
+            | "query.discussion_rules"
+            | "conversation.confirm_rules" => self.role == ProjectRole::Approver,
             _ => false,
         }
     }
@@ -311,6 +313,7 @@ impl InvocationContext {
                 | "domain.project.remove"
                 | "domain.entity.purge"
                 | "role.revise"
+                | "conversation.confirm_rules"
                 | "proposal.adopt"
                 | "proposal.reject"
                 | "integration.project.bind"

@@ -337,8 +337,18 @@ impl Engine {
     pub fn open_prepared_session_in_context(
         &self,
         resources: &dyn ports::SessionResources,
+        command: Command,
+        context: &InvocationContext,
+    ) -> Result<Value> {
+        self.prepare_session_once(resources, command, context, None)
+    }
+
+    fn prepare_session_once(
+        &self,
+        resources: &dyn ports::SessionResources,
         mut command: Command,
         context: &InvocationContext,
+        expected_binding: Option<&RuntimeBinding>,
     ) -> Result<Value> {
         let e = self;
         context.authorize_method("session.open", self.store.project_id().as_deref())?;
@@ -364,6 +374,10 @@ impl Engine {
             )?;
         }
         let formal = e.prepare_formal_session(&command)?;
+        let retry = (formal.is_none()
+            && expected_binding.is_none()
+            && command.payload["agent"].is_string())
+        .then(|| command.clone());
         let configured = formal.as_ref().map(|prepared| prepared.request.clone());
         e.resolve_session_composition_at(resources, &mut command, formal.as_ref())?;
         let catalog = e.store.configuration_snapshot()?;
@@ -416,47 +430,24 @@ impl Engine {
             !model.trim().is_empty() && model.len() <= 160,
             "模型 ID 无效",
         )?;
-        let policy = if let Some(configured) = &configured {
-            if configured.access.writable_paths.is_empty() {
-                ToolPolicy::ReadOnly
-            } else if configured.access.writable_paths == ["."] {
-                ToolPolicy::WorkspaceWrite
-            } else {
-                ToolPolicy::ScopedWrite
-            }
-        } else {
-            ToolPolicy::ReadOnly
-        };
         require(
-            command.payload.get("writable_paths").is_none(),
-            "写目录只能由正式工程入口解析",
+            command.payload.get("writable_paths").is_none()
+                && command.payload.get("permission_overrides").is_none(),
+            "写目录和权限只由冻结绑定解析",
         )?;
-        let writable_paths: Vec<String> = if let Some(configured) = &configured {
-            configured.access.writable_paths.clone()
-        } else if policy == ToolPolicy::ReadOnly {
-            vec![]
-        } else {
-            serde_json::from_value(command.payload["writable_paths"].clone())
-                .map_err(|_| err("invalid_params", "缺少冻结写目录"))?
-        };
-        let read_only_paths = if let Some(configured) = &configured {
-            configured.access.read_only_paths.clone()
-        } else {
-            vec![]
-        };
-        require(
-            command.payload.get("permission_overrides").is_none(),
-            "旧权限覆盖已移除",
-        )?;
-        let lock = if let Some(configured) = &configured {
-            configured.permissions.clone()
+        let (lock, writable_paths, read_only_paths) = if let Some(c) = &configured {
+            (
+                c.permissions.clone(),
+                c.access.writable_paths.clone(),
+                c.access.read_only_paths.clone(),
+            )
         } else {
             let composition = state.resolve_agent(agent)?;
-            resolve_permission_lock(
-                state,
-                &composition.harness_ref,
-                &permission_selection(state)?,
-            )?
+            (
+                discussion_permission_lock(state, &composition)?,
+                vec![],
+                vec![],
+            )
         };
         resources.verify_permissions(state, &lock, &installation)?;
         let resolved_permissions = resources.compile_permissions(
@@ -525,6 +516,20 @@ impl Engine {
             credential_ref,
         };
         binding.configuration_digest = resources.runtime_digest(definition, &binding)?;
+        // First-use installation can publish catalog facts while the runtime is
+        // prepared. Resolve once more before admitting a session. Never replay a
+        // write or accept a different effective agent, policy or installation.
+        if expected_binding.is_some_and(|first| first != &binding) {
+            return Err(err(
+                "revision_conflict",
+                "会话准备期间绑定已变化，请重新核对",
+            ));
+        }
+        if let Some(original) = retry
+            && self.store.catalog_revision()? != catalog.revision
+        {
+            return self.prepare_session_once(resources, original, context, Some(&binding));
+        }
         command.payload["binding"] = json!(binding);
         command.payload["prepared_catalog_revision"] = json!(catalog.revision);
         if let Some(formal) = formal.as_ref() {

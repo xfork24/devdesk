@@ -50,6 +50,15 @@ impl Engine {
             )?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
+        if !matches!(context.actor(), WorkflowActor::Human) || client.starts_with("agent-mail:") {
+            require(
+                !discussion_rules::analyst(
+                    &self.store.configuration_snapshot()?.state,
+                    &session.agent,
+                ),
+                "自动消息不能作为分析师的人工业务材料",
+            )?;
+        }
         let state = rows[1]
             .value
             .as_ref()

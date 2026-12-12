@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-domain-analyst",
+  "revision": 1,
+  "name": "领域业务分析师",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-domain-analyst:1",
+  "capability_ref": "builtin-devdesk-capability-domain-analyst:1",
+  "data": {}
+}

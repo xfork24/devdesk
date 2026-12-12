@@ -55,6 +55,8 @@ type Props = {
   workItemLabel?: string;
   roleAliases?: Readonly<Record<string, string>>;
   preferredAgentId?: string;
+  discussionRole?: string;
+  renderReview?: (session: string, latest: Row) => import("react").ReactNode;
   showWorkflowReferences?: boolean;
   workflowHref?: (session: Row) => string | undefined;
   configurations?: Row[];
@@ -88,6 +90,8 @@ export function RoleConversation({
   workItemLabel,
   roleAliases,
   preferredAgentId,
+  discussionRole,
+  renderReview,
   showWorkflowReferences,
   workflowHref,
   configurations = [],
@@ -322,8 +326,14 @@ export function RoleConversation({
   const displayedCapability =
     exactCapability?.id === capabilityRef ? exactCapability : capability;
   const roles = useMemo(
-    () => catalog.filter((r) => r.type === "role" && !r.archived),
-    [catalog],
+    () =>
+      catalog.filter(
+        (r) =>
+          r.type === "role" &&
+          !r.archived &&
+          (!discussionRole || r.definition_id === discussionRole),
+      ),
+    [catalog, discussionRole],
   );
   const roleOf = useCallback(
     (record: Row | undefined) => {
@@ -1023,33 +1033,35 @@ export function RoleConversation({
         </div>
       </div>
       <div className="actions">
-        <label>
-          讨论范围
-          <ActionSelect
-            aria-label="讨论范围"
-            disabled={busy}
-            value={owner}
-            onChange={(e) => {
-              captureFeedback();
-              clearSelectedSession();
-              setSelectedRole("");
-              setAgent("");
-              setOwner(e.target.value);
-            }}
-          >
-            <option value="global">全局 / 跨项目</option>
-            {project.id !== "global" && (
-              <option value={project.id}>
-                项目 · {displayText(project.title)}
-              </option>
-            )}
-            {relatedOwners.map(({ record, label }) => (
-              <option key={record.id} value={record.id}>
-                {label} · {displayText(record.title)}
-              </option>
-            ))}
-          </ActionSelect>
-        </label>
+        {!discussionRole && (
+          <label>
+            讨论范围
+            <ActionSelect
+              aria-label="讨论范围"
+              disabled={busy}
+              value={owner}
+              onChange={(e) => {
+                captureFeedback();
+                clearSelectedSession();
+                setSelectedRole("");
+                setAgent("");
+                setOwner(e.target.value);
+              }}
+            >
+              <option value="global">全局 / 跨项目</option>
+              {project.id !== "global" && (
+                <option value={project.id}>
+                  项目 · {displayText(project.title)}
+                </option>
+              )}
+              {relatedOwners.map(({ record, label }) => (
+                <option key={record.id} value={record.id}>
+                  {label} · {displayText(record.title)}
+                </option>
+              ))}
+            </ActionSelect>
+          </label>
+        )}
         <label>
           角色
           <ActionSelect
@@ -1165,6 +1177,11 @@ export function RoleConversation({
               </div>
             </section>
           )}
+          {roleId === discussionRole &&
+            detail &&
+            lastCompleted &&
+            !detail.active_turn &&
+            renderReview?.(sessionId, lastCompleted)}
           <RoleExperience
             revision={lastCompleted?.id}
             key={`${global ? "global" : project.id}:${roleId}`}

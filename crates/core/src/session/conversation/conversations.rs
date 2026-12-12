@@ -23,6 +23,9 @@ fn recorded_sender(value: &Value) -> Option<Value> {
 
 impl Engine {
     pub(crate) fn conversation_query(&self, method: &str, p: &Value) -> Option<Result<Value>> {
+        if method == "query.discussion_rules" {
+            return Some(self.preview_rules(p));
+        }
         matches!(method, "query.sessions" | "query.session").then(|| {
             let mut value = self.store.conversation_query(method, p)?;
             if method == "query.session"

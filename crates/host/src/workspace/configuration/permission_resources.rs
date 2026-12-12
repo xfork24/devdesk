@@ -71,9 +71,6 @@ impl Workspace {
             return e.send_with_permission_binding(c, next).map(Some);
         }
         let a = s.resolve_agent(&session.agent)?;
-        let selection = permission_selection(s)
-            .ok()
-            .ok_or_else(|| err("invalid_configuration", "缺少命名权限选择"))?;
         let frozen = rows[3]
             .value
             .as_ref()
@@ -85,7 +82,7 @@ impl Workspace {
                 .and_then(|p| p.binding_lock.clone())
                 .ok_or_else(|| err("permission_unconfigured", "步骤会话缺少冻结 Profile"))?
         } else {
-            resolve_permission_lock(s, &a.harness_ref, &selection)?
+            devdesk_core::discussion_permission_lock(s, &a)?
         };
         devdesk_adapters::permission_profiles::verify_permission_installation(
             s,
@@ -207,8 +204,7 @@ impl Workspace {
             .configuration(&session.agent)
             .ok()
             .and_then(|r| s.resolve_agent(&r.id).ok())
-            .and_then(|a| permission_selection(s).ok().map(|choice| (a, choice)))
-            .map(|(a, choice)| resolve_permission_lock(s, &a.harness_ref, &choice));
+            .map(|a| devdesk_core::discussion_permission_lock(s, &a));
         let active = rows[2].value.as_ref().is_some_and(|v| v["active"] == true);
         let status = if pending.is_some_and(|r| r.data["status"] == "needs_reconciliation") {
             "needs_reconciliation"
@@ -849,6 +845,48 @@ mod tests {
                 > selected["revision"].as_u64().unwrap()
         );
         assert_eq!(restored["bindings"], bindings);
+    }
+
+    #[test]
+    fn analyst_send_retains_the_read_only_lock_under_writable_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters()).unwrap();
+        let project = w
+            .dispatch(
+                "project.create",
+                json!({"command_id":id(),"payload":{"title":"Rule scope"}}),
+            )
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let e = w.project_engine(Some(&project)).unwrap();
+        w.sync_configuration(&e).unwrap();
+        let opened = e
+            .open_prepared_session(
+                &crate::test_runtime::ResourceFixture {
+                    store: e.store.as_ref(),
+                },
+                Command {
+                    command_id: id(),
+                    target: Some(project.clone()),
+                    expected_revision: Some(e.store.snapshot().unwrap().projects[0].revision),
+                    payload: json!({"agent":"builtin-devdesk-agent-domain-analyst:1"}),
+                },
+            )
+            .unwrap();
+        let sid = opened["id"].as_str().unwrap();
+        let status = w.permission_session_status(&e, sid).unwrap();
+        let sent=w.dispatch("conversation.send",json!({"project_id":project,"command_id":id(),"target":sid,"expected_revision":1,"payload":{"input":"Discuss a draft","client_message_id":id()}})).unwrap();
+        assert_eq!(sent["effective_session_id"].as_str().unwrap_or(sid), sid);
+        assert_eq!(status["status"], "adopted");
+        let detail = w
+            .dispatch("query.session", json!({"project_id":project,"id":sid}))
+            .unwrap();
+        let binding = &detail["session"]["runtime_binding"];
+        assert_eq!(binding["tool_policy"], "read_only");
+        assert_eq!(binding["agent_configuration"]["tool_revisions"], json!([]));
+        assert_eq!(binding["writable_paths"], json!([]));
     }
 
     #[cfg(feature = "builtin-engineering")]

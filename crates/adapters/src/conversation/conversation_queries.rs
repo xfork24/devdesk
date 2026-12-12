@@ -723,6 +723,34 @@ fn entity_owner(conn: &rusqlite::Connection, id: &str) -> Result<Value> {
     })
 }
 
+// Internal preview only. Do not walk the public session pages or load older transcripts.
+fn rule_history(conn: &Connection, sid: &str, tid: &str) -> Result<Value> {
+    // Each confirmation is a new immutable v1 receipt. Use the (type, definition, version)
+    // and (project, session) indexes to seek backwards in insertion order, even on time ties.
+    let signed = selected(conn, "governance_records",
+        "id=(SELECT g.id FROM governance_records g
+         JOIN turns t ON t.id=json_extract(g.data,'$.basis.turn_id') AND t.session_id=?1
+         WHERE g.type='discussion_rules' AND g.definition_id=?1 AND g.version=1 AND g.immutable=1
+           AND t.rowid < (SELECT rowid FROM turns WHERE session_id=?1 AND id=?2)
+           AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || t.id)
+           AND NOT EXISTS(SELECT 1 FROM json_each(g.data,'$.basis.rules.sources') src
+               WHERE NOT EXISTS(SELECT 1 FROM turns material
+                   WHERE material.session_id=?1 AND material.id=json_extract(src.value,'$.turn_id')
+                   AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || material.id)))
+         ORDER BY g.rowid DESC LIMIT 1)", &[&sid, &tid])?.pop();
+    let prior = selected(conn, "conversation_events",
+        "id=(SELECT e.id FROM conversation_events e WHERE e.session_id=?1 AND e.kind='assistant'
+           AND e.turn_id=(SELECT t.id FROM turns t WHERE t.session_id=?1 AND t.status='completed'
+             AND t.project_id=(SELECT project_id FROM turns WHERE id=?2)
+             AND t.client_message_id<>'' AND t.client_message_id NOT GLOB 'agent-mail:*'
+             AND t.rowid < (SELECT rowid FROM turns WHERE session_id=?1 AND id=?2)
+             AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || t.id)
+             ORDER BY t.rowid DESC LIMIT 1)
+           AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-rules:' || e.turn_id)
+           ORDER BY e.sequence DESC LIMIT 1)", &[&sid, &tid])?.pop();
+    Ok(json!({"confirmed":signed.as_ref().map(|r|&r["data"]),"draft":prior}))
+}
+
 pub(super) fn query(
     pool: &ConnectionPool,
     catalog: &ConfigurationCatalogSnapshot,
@@ -1119,6 +1147,11 @@ pub(super) fn query(
             json!({"session":session,"agent_name":agent_name,"predecessor_available":predecessor_available,"controller":controller,"current_runtime_binding":session["runtime_binding"],"workflow_context":workflow,"formal_execution":binding.is_some()||workflow.is_some(),"output_contract":null,"agent_instance_id":instance(&session),"experience_reads":experience,"turns":turns,"active_turn":active_turn,"delivery_receipts":delivery_receipts,"total_turns":total,"events":events,"next_cursor":next,"controller_actions":actions,"controller_replies":replies,"interactions":interactions,"proposals":proposals,"executions":executions})
         }
     };
+    if method == "query.discussion_rules"
+        && let (Some(sid), Some(tid)) = (p["id"].as_str(), p["events_turn_id"].as_str())
+    {
+        result["rule_history"] = rule_history(&conn, sid, tid)?;
+    }
     // Use only the original admitted user ledger to display compact task inputs.
     let mut task_inputs = std::collections::BTreeMap::<String, Value>::new();
     if let Some(turn) = result.get("turn")

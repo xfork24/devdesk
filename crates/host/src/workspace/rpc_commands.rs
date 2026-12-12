@@ -205,6 +205,8 @@ impl Workspace {
                 "query.tool_calls",
                 "conversation.send",
                 "conversation.cancel",
+                "conversation.confirm_rules",
+                "query.discussion_rules",
                 "conversation.delete_turn",
                 "session.delete",
                 "execution.retry_cleanup",
