@@ -23,7 +23,11 @@ impl RequestOrigin<'_> {
                     if project.as_ref() != Some(&grant.project_id) {
                         return Err(err("invalid_scope", "项目授权与目标不一致"));
                     }
-                    InvocationContext::project_principal(principal.subject.clone(), grant.clone())
+                    InvocationContext::project_member(
+                        principal.subject.clone(),
+                        grant.clone(),
+                        principal.membership.clone(),
+                    )
                 }
                 None => Ok(InvocationContext::operator(
                     project,
