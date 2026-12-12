@@ -10,7 +10,7 @@ from impact import MODULES, PLAN, ROOT, RPC, STEPS, lookup, module_inventory, ow
 
 
 def rust_test_sources(command):
-    """Locate inline library tests and the selected integration binaries and their direct modules."""
+    """Locate library tests and the selected integration binaries and their direct modules."""
     package = command[command.index('-p') + 1].removeprefix('devdesk-')
     crate = ROOT / 'crates' / package
     if '--bin' in command:
@@ -25,9 +25,13 @@ def rust_test_sources(command):
             module = path.relative_to(src).with_suffix('').parts
             if module[-1] in ('lib', 'mod'):
                 module = module[:-1]
-            _, marker, tests = path.read_text().partition('mod tests {')
+            source, marker, tests = path.read_text().partition('mod tests {')
             if marker:
                 yield '::'.join((*module, 'tests', '')), tests
+            elif re.search(r'^mod tests;$', source, re.MULTILINE):
+                sibling = src.joinpath(*module, 'tests.rs')
+                if sibling.is_file():
+                    yield '::'.join((*module, 'tests', '')), sibling.read_text()
     directory = crate / 'tests'
     for i, flag in enumerate(command):
         if flag != '--test':

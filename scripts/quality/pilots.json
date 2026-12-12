@@ -793,7 +793,10 @@
         "feature_pack::tests"
       ],
       "evidence": "rust",
-      "minimum": 4
+      "minimum": 5,
+      "required_names": [
+        "snapshot_keeps_frozen_source_ancestry_without_following_literal_inputs"
+      ]
     },
     "rust-drivers": {
       "lane": "rust",
@@ -1494,7 +1497,7 @@
         "test_*.py"
       ],
       "evidence": "unittest",
-      "minimum": 95
+      "minimum": 104
     }
   },
   "shared": [
