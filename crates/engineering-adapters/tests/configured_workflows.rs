@@ -3061,6 +3061,39 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
         after = next["next_after"].as_str().map(str::to_owned);
     }
     assert_eq!(seen, items);
+    let cursor = page(&["sample.item:1"], None, 1)["next_after"].clone();
+    let resume = |types: &str, epoch, digest: &str, filter| {
+        engine.domain_entities_at(
+            EntityQuery {
+                types: vec![types.to_owned()],
+                after: cursor.as_str().map(str::to_owned),
+                limit: 1,
+            },
+            filter,
+            digest,
+            epoch,
+        )
+    };
+    for (kind, epoch, digest) in [
+        ("sample.note:1", 0, ""),
+        ("sample.item:1", 1, ""),
+        ("sample.item:1", 0, "different"),
+    ] {
+        assert_eq!(
+            resume(kind, epoch, digest, Default::default())
+                .unwrap_err()
+                .code,
+            "entity_cursor_stale"
+        );
+    }
+    let changed = devdesk_core::EntityFilter {
+        related_to: vec![first.clone()],
+        ..Default::default()
+    };
+    assert_eq!(
+        resume("sample.item:1", 0, "", changed).unwrap_err().code,
+        "entity_cursor_stale"
+    );
     // A handler's kernel input is the same read with a bound.
     let input = |max_items| {
         devdesk_core::handler_entities(
@@ -3069,6 +3102,7 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
             &EntitySelection {
                 types: vec!["sample.item:1".into()],
                 max_items,
+                scope: None,
             },
         )
         .unwrap()
@@ -3080,6 +3114,66 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
     assert_eq!(whole["entities"].as_array().unwrap().len(), 2);
     assert_eq!(whole["truncated"], false);
     assert_eq!(whole["entities"][0]["id"], bounded["entities"][0]["id"]);
+    let scoped = |scope: Value, params: Value| {
+        let selection = serde_json::from_value(json!({
+            "types":["sample.item:1"], "max_items":1, "scope":scope
+        }))
+        .unwrap();
+        devdesk_core::handler_entities_for(
+            engine.store.as_ref(),
+            &project,
+            &selection,
+            &params,
+            ("package-digest", 1),
+        )
+    };
+    let scope = json!({"key":"/ids"});
+    let both = json!({"ids":[first, second]});
+    assert_eq!(
+        scoped(scope.clone(), both.clone()).unwrap_err().code,
+        "evidence_incomplete"
+    );
+    assert_eq!(
+        scoped(scope.clone(), json!({"ids":[]})).unwrap_err().code,
+        "invalid_params"
+    );
+    let targeted = scoped(scope.clone(), json!({"ids":second})).unwrap();
+    assert_eq!(targeted["entities"][0]["id"], second);
+    assert_eq!(targeted["truncated"], false);
+    let paged = json!({"key":"/ids","page_after":"/after"});
+    let one = scoped(paged.clone(), both.clone()).unwrap();
+    let mut rest = both.clone();
+    rest["after"] = one["next_after"].clone();
+    let two = scoped(paged, rest).unwrap();
+    assert_ne!(one["entities"][0]["id"], two["entities"][0]["id"]);
+    assert_eq!(two["next_after"], Value::Null);
+    put("sample.item:1", json!({"title":"insert between pages"}));
+    let guarded = Command {
+        command_id: id(),
+        target: Some(id()),
+        expected_revision: Some(0),
+        payload: json!({"type_ref":"sample.item:1","data":{"title":"conditional"},
+            "expected_event_cursor":targeted["event_cursor"]}),
+    };
+    let write = |cmd: &Command| {
+        engine.write_domain_entity(
+            "package-digest",
+            &Default::default(),
+            cmd,
+            &InvocationContext::human(Some(project.clone())),
+        )
+    };
+    assert_eq!(write(&guarded).unwrap_err().code, "revision_conflict");
+    let mut current = guarded;
+    current.payload["expected_event_cursor"] = input(1)["event_cursor"].clone();
+    let saved = write(&current).unwrap();
+    assert_eq!(write(&current).unwrap(), saved);
+    assert_eq!(
+        resume("sample.item:1", 0, "", Default::default())
+            .unwrap_err()
+            .code,
+        "entity_cursor_stale"
+    );
     for query in [
         EntityQuery {
             types: vec![],
@@ -3116,6 +3210,7 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
             &EntitySelection {
                 types: vec!["sample.item:1".into()],
                 max_items: 201,
+                scope: None,
             },
         )
         .is_err()

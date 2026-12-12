@@ -121,16 +121,24 @@ pub(super) fn page(
     let _span = performance::Span::new("read_model.domain_entity_page");
     let conn = pool.read()?;
     let tx = conn.unchecked_transaction().map_err(storage)?;
-    let cursor = tx
-        .query_row("SELECT coalesce(max(id),0) FROM events", [], |row| {
-            row.get(0)
-        })
-        .map_err(storage)?;
+    let cursor = crate::store_changes::cursor(&tx)?;
     let types = json!(query.types).to_string();
     let search = query.filter.search.as_ref();
     let fields = search.map(|search| json!(search.fields).to_string());
+    let keys: Vec<_> = query
+        .filter
+        .ids
+        .iter()
+        .map(|id| devdesk_domain::domain_entity_key(project, id))
+        .collect();
+    let by_id = if keys.is_empty() {
+        ""
+    } else {
+        "AND e.id IN (SELECT value FROM json_each(?7,'$.keys'))"
+    };
     let related =
-        (!query.filter.related_to.is_empty()).then(|| json!(query.filter.related_to).to_string());
+        json!({"keys":keys, "targets":query.filter.related_to, "field":query.filter.relation})
+            .to_string();
     // The entity is inside the row as a JSON string; its id and type are read from there.
     let payload = "json_extract(e.data,'$.payload')";
     let owner = format!("json_extract({payload},'$.id')");
@@ -173,10 +181,12 @@ pub(super) fn page(
            SELECT 1 FROM json_each({payload},'$.data') field
            WHERE field.key IN (SELECT value FROM json_each(?6)) AND field.type='text'
            AND instr(lower(field.value), lower(?5))>0))
-         AND (?7 IS NULL OR EXISTS (
+         {by_id}
+         AND (json_array_length(?7,'$.targets')=0 OR EXISTS (
            SELECT 1 FROM json_each({payload},'$.relations') relation
            JOIN json_each(relation.value) target
-           WHERE target.value IN (SELECT value FROM json_each(?7))))",
+           WHERE (json_extract(?7,'$.field') IS NULL OR relation.key=json_extract(?7,'$.field'))
+           AND target.value IN (SELECT value FROM json_each(?7,'$.targets'))))",
         active_root_workflows(&owner, Some("?1"))
     );
     let limit = i64::try_from(query.limit + 1)
