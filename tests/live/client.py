@@ -28,17 +28,28 @@ class Client:
   return self.rpc(method,{'command_id':command_id or str(uuid.uuid4()),'target':target,'expected_revision':revision,'payload':payload or {}})
  def open(self,project):
   self.rpc('query.ui_bootstrap',{'project_id':project});self.project=project
- def start_domain_feature(self, *, title, requirement, workflow_ref, mode):
+ def start_domain_feature(self, *, title, requirement, workflow_ref, mode, configuration_id=None, target_branch=None, evidence=None):
   request_scope = {'epoch': self.domain_epoch, 'project_id': self.project}
+  data = {'title': title, 'initial_requirement': requirement}
+  if target_branch:
+      data['target_branch'] = target_branch
   feature = self.rpc('domain.entity.put', {
       **request_scope, 'entity_id': str(uuid.uuid4()), 'type_ref': 'software-development.feature:1',
       'command_id': str(uuid.uuid4()), 'expected_revision': 0,
-      'data': {'title': title, 'initial_requirement': requirement}, 'relations': {},
+      'data': data, 'relations': {},
   })
+  selection = {'workflow_ref': workflow_ref, 'mode': mode}
+  if configuration_id:
+      view = self.rpc('query.work_configuration', {'owner_id': feature['id'], 'view': 'start'})
+      if view['configuration']['id'] != configuration_id:
+          raise RuntimeError('Effective work configuration differs from saved project revision')
+      selection = {'work_configuration_ref': configuration_id}
   started = self.rpc('domain.workflow.start', {
       **request_scope, 'entity_id': feature['id'], 'expected_revision': feature['revision'],
-      'workflow_ref': workflow_ref, 'mode': mode, 'command_id': str(uuid.uuid4()), 'inputs': {},
+      **selection, 'command_id': str(uuid.uuid4()), 'inputs': {},
   })
+  if evidence:
+      (evidence / 'start-receipt.json').write_text(json.dumps(started, ensure_ascii=False, indent=2))
   return feature['id'], started['execution_id']
  def feature(self,feature):return self.rpc('query.workspace',{'feature_id':feature,'limit':100})['detail']
  def discuss(self,owner,revision,role,provider,prompt,timeout=240,work_type='discussion'):

@@ -11,6 +11,7 @@ import signal
 import subprocess
 import time
 from client import Client
+from delivery_target import delivery_target, require, usage_snapshot, verify_target
 from workflow_observer import read_workflow_tree, observe_human_request, check_human_request, workflow_settled
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -18,6 +19,7 @@ parser.add_argument('--binary', type=Path, required=True)
 parser.add_argument('--codex-auth-source', type=Path)
 parser.add_argument('--github-repo', required=True)
 parser.add_argument('--mainline', default='main')
+parser.add_argument('--initial-sha', help='Exact initial SHA on the dedicated self-delivery branch')
 parser.add_argument('--mode', choices=('manual', 'rust', 'agent'), default='agent')
 parser.add_argument('--manager-harness', choices=('codex', 'dsh'), default='codex',
                     help='Prepare the Harness selected for the root manager')
@@ -37,13 +39,25 @@ parser.add_argument('--performance', action='store_true', help='Record native ti
 args = parser.parse_args()
 if args.existing_project and not args.url:
     parser.error('--existing-project requires a running Host via --url')
-if not args.existing_project and not args.resume and 'test' not in args.github_repo.lower():
-    parser.error('use a dedicated test repository or explicitly identify an existing test project')
+connection = delivery_target(args.github_repo, args.mainline, args.initial_sha)
+isolated = 'branch_namespace' in connection
+if isolated and (args.url or args.existing_project or (not args.resume and not args.test_configuration)):
+    parser.error('Self delivery requires its own Host, dataset and explicit regression recipe')
 if not args.url and not args.codex_auth_source:
     parser.error('--codex-auth-source is required when the probe starts its own Host')
 out = args.report_directory.resolve()
 out.mkdir(parents=True, exist_ok=True)
-assert args.resume == (out / 'context.json').exists()
+require(args.resume == (out / 'context.json').exists(), 'Probe directory and resume mode disagree')
+verify_target(connection, args.initial_sha, out, args.resume)
+domain_archive = args.domain_zip.read_bytes()
+domain_digest = hashlib.sha256(domain_archive).hexdigest()
+if args.resume:
+    context = json.loads((out / 'context.json').read_text())
+    require(context['domain_digest'] == domain_digest and context.get('mode', 'agent') == args.mode,
+            'Resume must retain the original domain digest and driver mode')
+    if isolated:
+        require(context['binary_sha256'] == hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+                'Resume must retain the original Host')
 private = out / 'devdesk-host'
 replacement = out / ('devdesk-host.' + str(time.time_ns()))
 shutil.copy2(args.binary.resolve(), replacement)
@@ -56,12 +70,11 @@ if not archive.exists():
     shutil.copy2(private, archive)
 attempt = out / 'attempts' / str(time.time_ns())
 attempt.mkdir(parents=True)
-for filename in ['probe_streamlined_workflow.py', 'client.py', 'workflow_observer.py']:
+for filename in ['probe_streamlined_workflow.py', 'delivery_target.py', 'client.py', 'workflow_observer.py']:
     shutil.copy2(Path(__file__).parent / filename, attempt / filename)
 (attempt / 'identity.json').write_text(json.dumps({'binary_sha256': identity, 'resume': args.resume, 'performance': args.performance, 'time': time.time()}))
-domain_archive = args.domain_zip.read_bytes()
-domain_digest = hashlib.sha256(domain_archive).hexdigest()
 web = ['--web-dir', str(args.web_dir.resolve())] if args.web_dir else []
+auth = None
 child = None if args.url else subprocess.Popen([str(private), '--data', str(out / 'data'), '--port', '0', *web],
                          stdout=(out / ('host-' + str(time.time_ns()) + '.log')).open('w'), stderr=subprocess.STDOUT, env={**os.environ, **({'DEVDESK_PERF_LOG': '1'} if args.performance else {})})
 try:
@@ -77,17 +90,17 @@ try:
         time.sleep(.1)
     client = Client(urls[0])
     if child is not None:
-        auth = out / 'data/core/credentials/codex/auth.json'
-        auth.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(args.codex_auth_source.resolve(), auth)
-        auth.chmod(0o600)
+        target = out / 'data/core/credentials/codex/auth.json'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.touch(mode=0o600, exist_ok=False)
+        auth = target
+        shutil.copyfile(args.codex_auth_source.resolve(), auth)
     if args.resume:
-        context = json.loads((out / 'context.json').read_text())
-        assert context['domain_digest'] == domain_digest, 'Resume must retain the original domain digest'
         client.project = context['project']
         client.domain_epoch = context.get('domain_epoch')
         context['url'] = urls[0]
-        assert context.get('mode', 'agent') == args.mode, 'Resume must retain the original driver mode'
+        workspace = client.rpc('query.workspace')['active_project']['workspace_definition']
+        require(all(workspace[k] == connection[k] for k in ('repository', 'mainline')), 'Resume target changed')
         context.setdefault('resumptions', []).append({'binary_sha256': identity, 'time': time.time()})
     else:
         status = client.rpc('query.domain.active')
@@ -96,15 +109,18 @@ try:
         else:
             assert status['active'] is None, 'new dataset must start in the empty domain'
         if (status['active'] or {}).get('digest') != domain_digest:
-            installed = client.rpc('domain.install', {'archive': base64.b64encode(domain_archive).decode()})
-            assert installed['digest'] == domain_digest
+            archive_params = {'archive': base64.b64encode(domain_archive).decode()}
+            review = client.rpc('domain.review', archive_params)
+            (out / 'domain-review.json').write_text(json.dumps(review, ensure_ascii=False, indent=2))
+            installed = client.rpc('domain.install', {**archive_params, 'approved_review_digest': review['review_digest']})
+            require(installed['digest'] == domain_digest, 'Installed archive differs from reviewed package')
             status = client.rpc('domain.activate', {'digest': domain_digest, 'epoch': status['epoch']})
         client.domain_epoch = status['epoch']
         defaults = status['defaults']
         project = args.existing_project or client.rpc('domain.project.create', {
             'epoch': status['epoch'], 'command_id': 'software-domain-live-project',
             'title': 'Software domain acceptance',
-            'connection': {'repository': args.github_repo, 'mainline': args.mainline},
+            'connection': connection,
         })['id']
         assert defaults['workflow_ref'].rsplit(':', 1)[0] == 'software-development.workflow-feature-development'
         assert defaults['task_workflow_ref'].rsplit(':', 1)[0] == 'software-development.workflow-task-development'
@@ -119,7 +135,7 @@ try:
             # sources into the existing project before selecting its Standard.
             reopened = client.rpc('domain.project.create', {
                 'epoch': status['epoch'], 'command_id': 'adopt-domain-' + domain_digest[:16] + '-' + project,
-                'title': existing['title'], 'connection': {'repository': args.github_repo, 'mainline': args.mainline},
+                'title': existing['title'], 'connection': connection,
                 'reuse_connection': True,
             })
             assert reopened['id'] == project, 'GitHub reopen did not reuse the requested project'
@@ -129,6 +145,8 @@ try:
         client.timeout = 180
         discovery = client.rpc('query.project_test_configuration')
         (out / 'test-discovery.json').write_text(json.dumps(discovery, ensure_ascii=False, indent=2))
+        if isolated:
+            require(discovery['revision'] == args.initial_sha, 'Project was checked out at an unexpected commit')
         current = client.rpc('query.workspace')['active_project']
         if not args.existing_project:
             client.command('project.update', project, current['revision'], {'concurrency': 4})
@@ -141,22 +159,29 @@ try:
             configured['standard_ref'] = args.standard_ref
         if args.bindings:
             configured['role_agent_bindings'] = json.loads(args.bindings.read_text())
+        elif isolated and args.manager_harness == 'codex':
+            configured['role_agent_bindings'] = {**defaults['role_agent_bindings'],
+                'software-development.role-architect:2': 'software-development.agent-gpt-6-2-sol-architect:10'}
         if args.test_configuration:
             configured['test_configuration'] = json.loads(args.test_configuration.read_text())
         configured['orchestration'] = {**configured['orchestration'], 'mode': args.mode}
         configuration = client.command('project.configuration.update', project, current['revision'], configured)
+        (out / 'adoption-receipt.json').write_text(json.dumps(configuration, ensure_ascii=False, indent=2))
         test_configuration = configuration['data']['test_configuration']
-        if args.existing_project:
-            assert test_configuration and test_configuration['regression'], 'Existing acceptance project must have actual regression tests configured'
+        require(test_configuration and test_configuration.get('regression') and not test_configuration.get('waiver'),
+                'Acceptance projects require actual regression tests')
         feature, root = client.start_domain_feature(
             title=args.title, requirement=args.requirement_file.read_text(),
             workflow_ref=configuration['data']['workflow_ref'], mode=args.mode,
+            configuration_id=configuration['id'], target_branch=args.mainline, evidence=out,
         )
         context = {'url': urls[0], 'project': project, 'feature': feature, 'root': root, 'binary_sha256': identity,
                    'defaults': defaults, 'domain_epoch': client.domain_epoch, 'domain_digest': domain_digest, 'test_configuration': test_configuration, 'suite': 'streamlined', 'mainline': args.mainline, 'mode': args.mode, 'human_decisions_by_probe': 0}
         context['workflow_ref'] = configuration['data']['workflow_ref']
         context['standard_ref'] = configuration['data']['standard_ref']
         context['github_repo'] = args.github_repo
+        context.update(branch_namespace=connection.get('branch_namespace'), initial_sha=args.initial_sha,
+                       configuration_id=configuration['id'], role_agent_bindings=configuration['data']['role_agent_bindings'])
     (out / 'context.json').write_text(json.dumps(context, ensure_ascii=False, indent=2))
     def manual_actions(tree):
         # This client only drives the public manual scheduling actions. Human
@@ -225,6 +250,8 @@ try:
         complete = (workflow_settled(tree, manager, context['root']) if args.mode == 'agent'
                     else all(view['runtime']['status'] == 'completed' for view in tree.values()))
         if complete:
+            pages = usage_snapshot(client, context['root'])
+            (attempt / 'usage.json').write_text(json.dumps(pages, ensure_ascii=False, indent=2))
             (out / 'completed.json').write_text(json.dumps({'time': time.time(), 'root': context['root'],
                 'mode': args.mode, 'controller_status': 'closed' if args.mode == 'agent' else None,
                 'human_decisions_by_probe': 0}))
@@ -244,7 +271,7 @@ finally:
                     child.terminate()
                     child.wait(timeout=15)
         finally:
-            for private_auth in (out / 'data').rglob('auth.json'):
-                private_auth.unlink(missing_ok=True)
+            if auth:
+                auth.unlink(missing_ok=True)
     (attempt / 'observation-ended.json').write_text(json.dumps({'time_ms': round(time.time() * 1000)}))
     (out / 'observation-ended.json').write_text((attempt / 'observation-ended.json').read_text())
