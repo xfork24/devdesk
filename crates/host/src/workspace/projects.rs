@@ -226,8 +226,20 @@ impl Workspace {
                 let w = local
                     .upgrade()
                     .ok_or_else(|| err("peer_disabled", "Host 已停止"))?;
-                w.project_engine(Some(&request.project_id))?
-                    .receive_peer_packet(source, request)
+                let project = &request.project_id;
+                w.require_listed_project(project)?;
+                let engine = w.project_engine(Some(project))?;
+                if let Some(packages) = w.domains.get() {
+                    require(
+                        packages
+                            .as_ref()
+                            .map_err(Clone::clone)?
+                            .permits_project(project)?,
+                        "通信项目已停用",
+                    )?;
+                }
+                w.sync_configuration(&engine)?;
+                engine.receive_peer_packet(source, request)
             })?;
         }
         Ok(workspace)

@@ -290,19 +290,33 @@ impl Engine {
             revision: 0,
         }];
         let mut changes = vec![provenance];
-        let (row, revision) = if c.payload == json!({"revoke":true}) {
+        let updating =
+            c.payload == json!({"revoke":true}) || c.payload.get("result_review").is_some();
+        let (row, revision) = if updating {
             let (mut row, basis) = self.peer_record(&project, sid)?;
             if c.expected_revision != Some(basis.revision) {
                 return Err(err("revision_conflict", "通信记录已变化，请重新核对"));
             }
-            require(row.data["operator"] == json!(who), "仅原授权人可撤销通信")?;
+            require(
+                row.data["operator"] == json!(who),
+                "仅原授权人可撤销通信或核验结果",
+            )?;
             let mut current = channel(&row, &project)?;
             require(current.revoked_at.is_none(), "通信已撤销")?;
-            current.revoked_at = Some(now());
-            current.stop_pending("revoked");
-            row.data["revoked_by"] = json!(who);
-            if current.peers[1].host != "local" {
-                row.data["withdraw"] = json!("pending");
+            if let Some(review) = c.payload.get("result_review") {
+                require(
+                    context.can_sign_human_decision(),
+                    "签收跨端结果需要已认证的原授权人",
+                )?;
+                crate::read_models::fields(&c.payload, &["result_review"])?;
+                relay::review_result(&mut row, &current, sid, review, &c.command_id)?;
+            } else {
+                current.revoked_at = Some(now());
+                current.stop_pending("revoked");
+                row.data["revoked_by"] = json!(who);
+                if current.peers[1].host != "local" {
+                    row.data["withdraw"] = json!("pending");
+                }
             }
             save(&mut row, &current);
             guards.push(version(&basis));
@@ -447,8 +461,11 @@ impl Engine {
             .and_then(|e| e.message.reply_to.as_ref())
             .and_then(|id| ledger.messages.iter().find(|r| &r.id == id));
         for receipt in entry.into_iter().chain(original) {
-            if ledger.peers[1].host != "local" && receipt.sender == ledger.peers[1].session_id {
-                continue;
+            if ledger.peers[1].host != "local" {
+                if receipt.sender == ledger.peers[1].session_id {
+                    continue;
+                }
+                markers.push(deleted_turn(&receipt.turn_id));
             }
             for material in &receipt.message.materials {
                 require(
@@ -681,12 +698,6 @@ impl Engine {
         let mut row = restored(self, &basis)?;
         let mut ledger = channel(&row, &project)?;
         if relay::pending(&row.data) {
-            if self
-                .extension_service::<peer_transport::PeerLink>()
-                .is_none()
-            {
-                return Err(err("session_busy", "跨端通信已停用"));
-            }
             return self.flush_remote(row, &basis, ledger);
         }
         let Some((index, sid)) = ledger.messages.iter().enumerate().find_map(|(i, m)| {

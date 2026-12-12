@@ -27,6 +27,47 @@ pub(super) fn pending(data: &Value) -> bool {
             .is_some_and(|m| m.values().any(|v| v["state"] == "pending"))
 }
 
+/// A remote result remains a report. Only its originator can record
+/// whether this precise signed delivery satisfies the local criteria.
+pub(super) fn review_result(
+    row: &mut ConfigurationRecord,
+    ch: &PeerChannel,
+    sid: &str,
+    review: &Value,
+    command: &str,
+) -> Result<()> {
+    crate::read_models::fields(review, &["message_id", "digest", "accepted", "reason"])?;
+    ch.authorized(now())?;
+    let id = text(review, "message_id")?;
+    let operator = row.data["operator"].clone();
+    let proof = &mut row.data["inbox"][&id];
+    require(
+        ch.peers[1].host != "local"
+            && ch.peers[0].session_id == sid
+            && proof["digest"].is_string()
+            && proof["digest"] == review["digest"]
+            && proof["review"].is_null()
+            && review["accepted"].is_boolean()
+            && text(review, "reason")?.len() <= 2048
+            && ch.messages.iter().any(|m| {
+                m.id == id
+                    && m.message.kind == PeerAction::Result
+                    && m.recipient == sid
+                    && m.stopped.is_none()
+                    && ch.messages.iter().any(|original| {
+                        Some(&original.id) == m.message.reply_to.as_ref()
+                            && original.sender == sid
+                            && original.message.kind == PeerAction::Delegate
+                            && original.stopped.is_none()
+                    })
+            }),
+        "请核验本会话尚未签收的原委托结果和确切摘要",
+    )?;
+    proof["review"] =
+        json!({"decision":review,"at":now(),"command_id":command,"operator":operator});
+    Ok(())
+}
+
 fn approved_text(body: &str) -> bool {
     !body.trim().is_empty() && body.len() <= 2048 && !body.contains(['/', '\\', '\0'])
 }
@@ -140,7 +181,7 @@ impl Engine {
             excerpts.push(offer.excerpt.clone());
         }
         require(
-            approved_text(&entry.message.text),
+            approved_text(&entry.message.text) && approved_text(&entry.message.message_id),
             "跨端消息只允许简短文字，不传路径",
         )?;
         let origin = ch
@@ -276,6 +317,7 @@ impl Engine {
                 && !letter.call_id.is_empty()
                 && letter.sent_at < ch.expires_at
                 && approved_text(&letter.message.text)
+                && approved_text(&letter.message.message_id)
                 && (letter.excerpts.is_empty() || row.data["allow_excerpts"] == true)
                 && letter.excerpts.len() == letter.message.materials.len()
                 && letter.excerpts.iter().all(|s| approved_text(s))
@@ -399,7 +441,6 @@ impl Engine {
         basis: &ResourceSnapshot,
         mut ch: PeerChannel,
     ) -> Result<()> {
-        let link = self.link(&ch)?;
         let key = format!("peer-retry:{}", row.id);
         if self
             .runtime_cursor_get(&key)?
@@ -411,6 +452,7 @@ impl Engine {
         let withdraw = row.data["withdraw"] == "pending";
         let mut guards = vec![];
         let mut attempt = || -> Result<(Id, Ack)> {
+            let link = self.link(&ch)?;
             require(row.data["host"] == link.0.hosts()[0], "本端通信身份已变化")?;
             if withdraw {
                 return Ok((

@@ -7895,6 +7895,11 @@
             "project_id": {"type": "string"}, "target": {"type": "string"},
             "expected_revision": {"type": "integer", "minimum": 0},
             "payload": {"oneOf": [
+              {"type": "object", "additionalProperties": false, "required": ["result_review"],
+               "properties": {"result_review": {"type": "object", "additionalProperties": false,
+                 "required": ["message_id", "digest", "accepted", "reason"],
+                 "properties": {"message_id": {"type": "string"}, "digest": {"type": "string"},
+                   "accepted": {"type": "boolean"}, "reason": {"type": "string", "minLength": 1, "maxLength": 2048}}}}},
               {"const": {"revoke": true}},
               {"type": "object", "additionalProperties": false,
                "required": ["peer_session_id", "expires_at", "budget"],

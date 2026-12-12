@@ -104,12 +104,7 @@ fn open_site(dir: &Path, index: usize) -> Site {
     };
     let weak = Arc::downgrade(&e);
     link.link
-        .listen(move |source, p| {
-            weak.upgrade()
-                .unwrap()
-                .receive_peer_packet(source, p)
-                .inspect_err(|err| eprintln!("reject {} {}", err.code, err.message))
-        })
+        .listen(move |source, p| weak.upgrade().unwrap().receive_peer_packet(source, p))
         .unwrap();
     Site {
         e,
@@ -152,6 +147,14 @@ impl Site {
     fn send(&self, message: Value) {
         settle(&self.e);
         say(&self.e, &self.addr.session_id, json!({"message":message}));
+    }
+    fn usage(&self) -> Value {
+        let view=self.e.store.conversation_query("query.session",
+            &json!({"id":self.addr.session_id,"project_id":self.addr.project_id,"view":"usage","limit":16})).unwrap();
+        assert_eq!(view["scope_totals"]["turn_count"], self.turns());
+        assert_eq!(view["scope_totals"]["unknown_cost_turns"], self.turns());
+        assert!(view["cost_micros_by_currency"].is_null());
+        view
     }
     fn turns(&self) -> usize {
         self.e
@@ -330,13 +333,35 @@ fn t19_signed_delivery_after_lost_receipt_is_idempotent_through_both_restarts() 
             .map(|m| m["id"].clone())
             .collect::<Vec<_>>()
     );
-    let counts = [a.turns(), b.turns()];
+    settle(&a.e);
+    settle(&b.e);
+    let result = a.messages()[6]["id"].as_str().unwrap().to_string();
+    let proof = a.view();
+    let review = json!({"result_review":{"message_id":result,"digest":proof["data"]["inbox"][&result]["digest"],"accepted":true,"reason":"已核对本次委托结果及对方接单轮次"}});
+    let revision = proof["revision"].as_u64().unwrap();
+    assert!(a.configure(review.clone(), revision - 1).is_err());
+    let mut wrong = review.clone();
+    wrong["result_review"]["digest"] = json!("other");
+    assert!(a.configure(wrong, revision).is_err());
+    assert_eq!(a.view(), proof);
+    a.configure(review.clone(), revision).unwrap();
+    assert_eq!(
+        a.view()["data"]["inbox"][&result]["review"]["decision"]["accepted"],
+        true
+    );
+    assert!(a.configure(review, revision + 1).is_err());
+    let counts = [a.usage(), b.usage()];
     assert_eq!(ack, replay(sent));
     for _ in 0..3 {
         step(&a.e);
         step(&b.e);
     }
-    assert_eq!(counts, [a.turns(), b.turns()]);
+    assert_eq!(counts, [a.usage(), b.usage()]);
+    eprintln!(
+        "T19 ledger rows before and after replay: {} / {}, all prices unknown",
+        a.turns(),
+        b.turns()
+    );
 }
 #[test]
 fn t20_excerpts_and_post_acceptance_require_current_bilateral_authority() {
@@ -384,4 +409,187 @@ fn t20_excerpts_and_post_acceptance_require_current_bilateral_authority() {
         )
         .success
     );
+}
+
+#[test]
+fn t20_disabled_transport_and_expired_grants_never_start_local_or_remote_work() {
+    struct Deadline(u64);
+    impl ApplicationEnvironment for Deadline {
+        fn allocate_id(&self) -> Id {
+            panic!("no new work expected")
+        }
+        fn unix_millis(&self) -> u64 {
+            self.0
+        }
+    }
+    let dirs = [0, 1].map(|_| tempfile::tempdir().unwrap());
+    let [a, b] = prepare_sites(&dirs);
+    let before = b.view();
+    let lookup = || Packet {
+        project_id: b.addr.project_id.clone(),
+        session_id: b.addr.session_id.clone(),
+        binding: before["data"]["binding"].as_str().unwrap().into(),
+        id: "absent".into(),
+        digest: "unused".into(),
+        operation: Exchange::Lookup,
+    };
+    assert_eq!(a.link.exchange(&lookup()).unwrap(), Ack::Missing);
+    let mut other = lookup();
+    other.project_id = a.addr.project_id.clone();
+    assert!(matches!(a.link.exchange(&other), Ok(Ack::Rejected(_))));
+    other = lookup();
+    other.binding = "another".into();
+    assert!(matches!(a.link.exchange(&other), Ok(Ack::Rejected(_))));
+    assert!(b.e.receive_peer_packet("unpaired", lookup()).is_err());
+    let expiry = before["data"]["channel"]["expires_at"].as_u64().unwrap();
+    let expired = with_application_environment(Arc::new(Deadline(expiry)), || {
+        b.e.receive_peer_packet(&a.addr.host, lookup())
+    })
+    .unwrap_err();
+    assert_eq!(expired.code, "permission_denied");
+    let settings = dirs[0].path().join("link.json");
+    let mut misconfigured: Value =
+        serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    misconfigured["peer_public_key"] =
+        json!(STANDARD.encode(SigningKey::from_bytes(&[71; 32]).verifying_key().to_bytes()));
+    std::fs::write(&settings, misconfigured.to_string()).unwrap();
+    let wrong = Loopback::open(&settings).unwrap();
+    assert_eq!(wrong.exchange(&lookup()).unwrap_err().code, "peer_identity");
+    let sid = a.addr.session_id.clone();
+    drop(a);
+    let harness = Arc::new(Peers::default());
+    let disabled = create(&dirs[0].path().join("dataset"), &harness);
+    let denied = post(
+        &disabled,
+        &harness,
+        &sid,
+        json!({"message_id":"new","kind":"question","text":"disabled"}),
+    );
+    assert!(!denied.success);
+    assert_eq!(denied.error.unwrap()["error"]["code"], "peer_disabled");
+    assert_eq!(b.view(), before);
+    assert_eq!(b.turns(), 1);
+}
+
+#[test]
+fn t20_material_withdrawn_after_receipt_never_becomes_a_remote_turn() {
+    let dirs = [0, 1].map(|_| tempfile::tempdir().unwrap());
+    let [a, b] = prepare_sites(&dirs);
+    a.send(
+        json!({"message_id":"source","kind":"question","text":"Verify","materials":[a.material]}),
+    );
+    settle(&a.e);
+    assert_eq!(b.messages()[0]["queued_for"], b.addr.session_id);
+    let before = b.usage();
+    let snapshot = a.e.store.snapshot().unwrap();
+    let session = snapshot
+        .sessions
+        .iter()
+        .find(|s| s.id == a.addr.session_id)
+        .unwrap();
+    let source = snapshot
+        .turns
+        .iter()
+        .find(|t| t.id == a.material.turn_id)
+        .unwrap();
+    a.e.execute(
+        "conversation.delete_turn",
+        Command {
+            target: Some(session.id.clone()),
+            expected_revision: Some(session.revision),
+            ..cmd(json!({"turn_id":source.id,"turn_revision":source.revision}))
+        },
+    )
+    .unwrap();
+    settle(&b.e);
+    assert_eq!(b.messages()[0]["stopped"], "permission_denied");
+    assert!(b.messages()[0]["admitted_turn"].is_null());
+    assert_eq!(before, b.usage());
+}
+
+#[test]
+fn t20_late_receipt_does_not_restore_revoked_work_or_block_local_discussions() {
+    let dirs = [0, 1].map(|_| tempfile::tempdir().unwrap());
+    let [a, b] = prepare_sites(&dirs);
+    a.link.lost.store(true, Ordering::SeqCst);
+    a.send(json!({"message_id":"lost","kind":"delegate","text":"summarize"}));
+    for _ in 0..24 {
+        step(&a.e);
+        if a.view()["data"]["unconfirmed"] == "ack_lost" {
+            break;
+        }
+    }
+    let key = b.messages()[0]["id"].as_str().unwrap().to_string();
+    let proof = b.view()["data"]["inbox"][&key].clone();
+    let state = a.view();
+    assert_eq!(state["data"]["unconfirmed"], "ack_lost");
+    a.link.offline.store(true, Ordering::SeqCst);
+    a.configure(json!({"revoke":true}), state["revision"].as_u64().unwrap())
+        .unwrap();
+    // Reuse both local restricted roles outside the remote link.
+    let project = &a.addr.project_id;
+    let sessions = a.e.store.snapshot().unwrap().sessions;
+    let local = sessions
+        .iter()
+        .map(|s| {
+            let agent = s
+                .runtime_binding
+                .as_ref()
+                .unwrap()
+                .agent_configuration
+                .as_ref()
+                .unwrap();
+            queue_peer(
+                &a.e,
+                project,
+                &agent.agent_revision_id,
+                &agent.agent_instance_id,
+                a.e.store.as_ref(),
+            )
+        })
+        .collect::<Vec<_>>();
+    let drain = || {
+        for _ in 0..24 {
+            step(&a.e);
+            if a.e
+                .store
+                .snapshot()
+                .unwrap()
+                .turns
+                .iter()
+                .all(|t| t.status == TurnStatus::Completed)
+            {
+                return;
+            }
+        }
+        panic!("local progress blocked");
+    };
+    drain();
+    let who = open(&a.e, project, &local[0], &local[1]);
+    say(
+        &a.e,
+        &local[0],
+        json!({"message":{"message_id":"local","kind":"question","text":"ready?"}}),
+    );
+    for _ in 0..20 {
+        step(&a.e)
+    }
+    let response =
+        a.e.query_agent_messages(&json!({"project_id":project,"session_id":local[0]}), &who)
+            .unwrap();
+    assert_eq!(
+        response["data"]["channel"]["messages"][1]["message"]["kind"],
+        "answer"
+    );
+    assert_eq!(a.view()["data"]["withdraw"], "pending");
+    assert_eq!(a.view()["data"]["outbox"][&key]["state"], "pending");
+    a.link.offline.store(false, Ordering::SeqCst);
+    std::thread::sleep(Duration::from_millis(1050));
+    until(&a, &b, || {
+        a.view()["data"]["outbox"][&key]["state"] == "received"
+    });
+    assert_eq!(a.view()["data"]["withdraw"], "confirmed");
+    assert_eq!(b.view()["data"]["inbox"][&key], proof);
+    assert_eq!(b.turns(), 1);
+    assert!(b.messages()[0]["stopped"].is_string());
 }
