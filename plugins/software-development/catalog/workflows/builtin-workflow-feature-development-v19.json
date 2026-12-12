@@ -1507,6 +1507,9 @@
             "candidate_advisory",
             "approval"
           ],
+          "$confirmation": [
+            "approval"
+          ],
           "$completion": [
             "delivery_receipt"
           ]

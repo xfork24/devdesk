@@ -267,3 +267,45 @@ test("target advances after approval, forcing new candidate evidence and a fresh
   deny(input);
   assert.deepEqual(authorizeDelivery(sign(input)),{allowed:true});
 });
+
+test("D09 checks the frozen packet before consuming the signature or dispatching a merge", () => {
+  const workflow = JSON.parse(readFileSync(new URL(
+    "../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v19.json",
+    import.meta.url)));
+  const binding = workflow.data.operation_evidence["git.delivery"];
+  assert.deepEqual(binding.checks.$confirmation, ["approval"]);
+  assert.equal(binding.sources.approval.human_confirmation, true);
+  const { context, facts } = feature();
+  const approval = facts.approval;
+  delete approval.human_confirmation;
+  const input = {contract: "git.delivery", operation: "$confirmation",
+    context: {test_configuration:context.test_configuration}, facts: {approval}};
+  const packet = approval.result.inputs;
+  const allowed = () => authorizeDelivery(input).allowed;
+  assert.equal(allowed(), true);
+  for (const mutation of [
+    p => { p.review.approve = false; },
+    p => { p.merge_regression.candidate = baseline; },
+    p => { p.merge_regression.operation_id = p.source_regression.operation_id; },
+    p => { p.merge_regression.skipped = true; },
+    p => { p.product_acceptance.recommendation = "hold"; },
+  ]) {
+    const changed = structuredClone(input);
+    mutation(changed.facts.approval.result.inputs);
+    deny(changed);
+  }
+  packet.product_acceptance = {recommendation: "needs_attention", open_issues: ["A","B"]};
+  deny(input);
+  const detail = {record:{id:"result"},output:{value:approval.result}};
+  const ui = deliveryReview("result", detail, true, ["only prototype", "limited sample"]);
+  const signed = approval.human_acknowledgements = {subject_id:"reviewer",reason:"narrow scope",items:ui.signed};
+  assert.equal(allowed(),true);
+  signed.items[0].candidate = source;
+  deny(input);
+  signed.items[0].candidate = candidate;
+  signed.items[0].issue = "B";
+  deny(input);
+  signed.items[0].issue = "A";
+  signed.items[1].reason = " ";
+  deny(input);
+});

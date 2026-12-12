@@ -263,7 +263,38 @@ function tested(fact, revision, project, config, red = false) {
     && (!selected.image || selected.image === value.image_digest);
 }
 
+function approvalDecision(approval, config) {
+  const packet = approval?.result?.inputs;
+  const candidate = packet?.publication?.revision;
+  const original = packet?.source_regression, merged = packet?.merge_regression;
+  const opinion = packet?.product_acceptance;
+  const deny = reason => ({ allowed: false, reason });
+  // Validate the captured packet before its one signature is consumed.
+  // The merge path separately witnesses both platform operations and the signature.
+  const regression = (result, sha) => tested({platform_operation:"tests.project", result}, sha, true, config);
+  if (packet?.review?.approve !== true || !regression(original, packet?.publication?.source_revision)
+    || !regression(merged, candidate) || merged.operation_id === original.operation_id
+    || merged.execution?.recipe_digest !== original.execution?.recipe_digest) {
+    return deny("签署材料缺少当前候选的评审或两份独立回归证据");
+  }
+  const risks = opinion?.open_issues;
+  if (!Array.isArray(risks) || !["ready", "needs_attention"].includes(opinion?.recommendation)) {
+    return deny("产品意见缺失或要求暂停。请先处理问题并重新评估");
+  }
+  if (opinion.recommendation === "needs_attention" || risks.length) {
+    const signed = approval.human_acknowledgements;
+    if (!risks.length || !present(signed?.subject_id) || !present(signed.reason)
+      || signed.items?.length !== risks.length || risks.some((risk, i) => {
+        const item = signed.items[i];
+        return !present(risk) || item?.issue !== risk || item.candidate !== candidate
+          || item.decision !== "accept_risk" || !present(item.reason);
+      })) return deny("需逐项签署本次候选的产品风险及理由，普通批准无法代替");
+  }
+  return { allowed:true };
+}
+
 export function authorizeDelivery({ operation, context, facts }) {
+  if (operation === "$confirmation") return approvalDecision(facts?.approval, context?.test_configuration);
   // The kernel only requests completion after witnessing the guarded merge.
   if (operation === "$completion") return { allowed: true };
   const { source_revision: source, source_branch: branch, destination,
@@ -312,19 +343,7 @@ export function authorizeDelivery({ operation, context, facts }) {
       || packet.publication.source_revision !== source || !same(packet.source_regression, original)
       || !same(packet.merge_regression, merged) || !same(packet.product_acceptance, opinion)
       || !same(packet.review, facts.review.result)) return deny("正式合入需要本次候选和全部材料的真实人工签署");
-    const risks = opinion?.open_issues;
-    if (!Array.isArray(risks) || !["ready", "needs_attention"].includes(opinion?.recommendation)) {
-      return deny("产品意见缺失或要求暂停。请先处理问题并重新评估");
-    }
-    if (opinion.recommendation === "needs_attention" || risks.length) {
-      const signed = approval.human_acknowledgements;
-      if (!risks.length || !present(signed?.subject_id) || !present(signed.reason)
-        || signed.items?.length !== risks.length || risks.some((risk, i) => {
-          const item = signed.items[i];
-          return !present(risk) || item?.issue !== risk || item.candidate !== candidate
-            || item.decision !== "accept_risk" || !present(item.reason);
-        })) return deny("需逐项签署本次候选的产品风险及理由，普通批准无法代替");
-    }
+    return approvalDecision(approval, config);
   }
   return { allowed: true };
 }

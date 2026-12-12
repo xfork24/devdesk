@@ -351,8 +351,69 @@ impl Engine {
         })
     }
 
-    /// The verifier's answer to completing a workflow its contract guards.
-    pub(crate) fn completion_evidence_decision(
+    /// Verify an immutable output before spending its one human confirmation.
+    /// This is a read-only package call during command preparation. No write
+    /// transaction is open. The output and step versions guard the later commit.
+    pub(crate) fn verify_confirmation(
+        &self,
+        commit: &mut crate::workflow_commits::WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        reason: &Value,
+    ) -> Result<()> {
+        let execution = &resources.execution;
+        for (contract, binding) in &resources.instance.plan.document.operation_evidence {
+            let Some(names) = binding.checks.get("$confirmation") else {
+                continue;
+            };
+            let name = names
+                .first()
+                .ok_or_else(|| err("invalid_workflow", "缺少人工确认产物"))?;
+            let evidence = &binding.sources[name];
+            if evidence.source.step != execution.step {
+                continue;
+            }
+            let mut selection = crate::workflow_facts::FactSelection::default();
+            selection.source(&evidence.source);
+            let selected = resources.selected_facts(self.store.as_ref(), &selection)?;
+            commit.witness(selected.reads.versions().iter().cloned())?;
+            let result = selected
+                .facts
+                .value(&evidence.source)
+                .ok_or_else(|| err("blocked", "无法核对本次签署的产物"))?;
+            let mut fact = json!({"step":execution.step,"execution_id":execution.id,
+                "input_digest":execution.input_digest,"output_digest":configuration_hash(result),"result":result});
+            let items = &commit.command.payload["acknowledgements"];
+            if !items.is_null() {
+                fact["human_acknowledgements"] = json!({
+                  "subject_id": commit.context.operator_identity().map(|op|&op.subject_id),
+                  "reason": reason, "items":items
+                });
+            }
+            // The future guarded operation has no arguments yet. Disclose
+            // only inputs declared by the frozen contract for this instance.
+            let mut context = serde_json::Map::new();
+            for (key, source) in &binding.context {
+                if matches!(source.from, ContextOrigin::Input) {
+                    let value = source
+                        .port
+                        .as_ref()
+                        .and_then(|port| resources.instance.inputs.get(port))
+                        .and_then(|v| json_pointer(v, &source.pointer))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    context.insert(key.clone(), value);
+                }
+            }
+            self.read_evidence_decision(
+                &resources.instance.project_id,
+                &binding.verifier,
+                json!({"contract":contract,"operation":"$confirmation","context":context,"facts":{name:fact}}),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn read_evidence_decision(
         &self,
         project: &str,
         verifier: &str,
@@ -366,7 +427,7 @@ impl Engine {
         if decision["allowed"] != true {
             return Err(err(
                 "domain_evidence_rejected",
-                decision["reason"].as_str().unwrap_or("领域拒绝完成流程"),
+                decision["reason"].as_str().unwrap_or("领域证据核对未通过"),
             ));
         }
         Ok(decision)
