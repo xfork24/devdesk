@@ -287,10 +287,14 @@ fn nested_sandbox_cannot_broaden_the_outer_test_directory_write_grant() {
     let operation = id();
     let sandbox = DockerSandbox::new(root.path())
         .unwrap()
-        .with_runtime_cache(root.path().join("runtime-cache"));
+        .with_runtime_cache(root.path().canonicalize().unwrap().join("runtime-cache"));
     let script = "set -eu; printf scope-ok > /work/tests/allowed/proof; cp /bin/true \"$DEVDESK_RUNTIME_CACHE/native-tool\"; \"$DEVDESK_RUNTIME_CACHE/native-tool\"; printf runtime-ok > \"$DEVDESK_RUNTIME_DIR/native-proof\"; (! touch /work/src/forbidden 2>/dev/null); (! touch /work/forbidden 2>/dev/null)";
     let spec = ContainerSpec {
         host_gateway: false,
+        command: devdesk_adapters::permissions::codex_command(
+            &plan,
+            &["sandbox", "--", "/bin/sh", "-c", script],
+        ),
         permissions: Some(plan),
         purpose: ContainerPurpose::Harness,
         project_id: id(),
@@ -312,14 +316,6 @@ fn nested_sandbox_cannot_broaden_the_outer_test_directory_write_grant() {
         command_output_directory: None,
         sensitive_output: false,
         profile_target: None,
-        command: vec![
-            "codex".into(),
-            "sandbox".into(),
-            "--".into(),
-            "/bin/sh".into(),
-            "-c".into(),
-            script.into(),
-        ],
     };
     sandbox.create(&spec).unwrap();
     sandbox.start(&operation).unwrap();

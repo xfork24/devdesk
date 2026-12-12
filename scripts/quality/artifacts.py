@@ -25,6 +25,9 @@ def build(out):
         subprocess.run(cmd, cwd=cwd, env=env, check=True)
 
     run('cargo', 'build', '--release', '--locked', '-p', 'devdesk-host')
+    host = ROOT / 'target/release/devdesk-host'
+    if sys.platform == 'darwin':
+        run('./scripts/platform/macos/sign-macos.sh', str(host))
     run('npm', '--prefix', 'web', 'run', 'build:core')
     archives = []
     for domain in ('software-development', 'ecommerce-outbound'):
@@ -40,7 +43,6 @@ def build(out):
     package = maps / 'software-development.zip'
     run(sys.executable, 'plugins/software-development/build.py', str(package), '--web-dir', str(maps / 'software'))
 
-    host = ROOT / 'target/release/devdesk-host'
     (artifacts / 'host-capabilities.json').write_bytes(subprocess.check_output([host, 'capabilities', '--print']))
     files = [host, *archives, *sorted((ROOT / 'web/dist/core').rglob('*'))]
     identity = {'regular': {str(p.relative_to(ROOT)): sha(p) for p in files if p.is_file()},
