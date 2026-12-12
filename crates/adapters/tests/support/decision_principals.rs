@@ -1903,6 +1903,9 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         .clone();
     let steps = &original["steps"];
     let mut doc = json!({"schema_version":6,"stages":[original["stages"][0]],"inputs":original["inputs"],"steps":[steps[0],steps[1],steps[2],steps[6]]});
+    let workspace = &mut doc["steps"][0]["executor"];
+    workspace["tool_ref"] = json!("engineering-tool-trial-snapshot:1");
+    workspace["arguments"] = json!({"trial_owner_id":workspace["arguments"]["owner_id"]});
     doc["steps"][1]["required_skill_refs"] = json!([]);
     let verifier = &mut doc["steps"][3];
     assert_eq!(verifier["key"], "green");
@@ -2000,6 +2003,20 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         probe["plan"]["document"]["steps"].as_array().unwrap().len(),
         4
     );
+    let source = probe["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "workspace")
+        .expect("workspace step");
+    let resources = devdesk_core::extension_runtime::WorkflowResources::read(
+        e.store.as_ref(),
+        run,
+        source["id"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert!(e.skill_trial_witness(&resources, false).unwrap().is_some());
+    assert!(e.skill_trial_witness(&resources, true).unwrap().is_none());
     cmd(
         &e,
         "workflow.cancel",

@@ -1,0 +1,25 @@
+{
+  "type": "tool",
+  "identity": "engineering-tool-trial-snapshot",
+  "revision": 1,
+  "name": "Fork an Isolated Evaluation Snapshot",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workspace.snapshot",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "trial_owner_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": ["trial_owner_id"]
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

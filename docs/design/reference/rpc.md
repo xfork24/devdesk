@@ -112,6 +112,8 @@
 
 Skill 策略可用 `skill.agent_ref` 指定与提案者同角色的项目日常 Agent。候选从该岗位派生，只改指定 Skill 的正文，保持模型、Harness、工具、规范和权限。流程明确要求该 Skill 时，同次采用或回退一并更新岗位引用和 Standard 的调用关系。含外部交付或子流程时，用 `skill.evaluation_workflow_ref` 选择独立配对验收流程，保留同一岗位的任务、输入、产物与权限，排除交付操作。无工作区写入的岗位可省略整组 `failure_evidence_step` 和 `failure_evidence_port`，每例须核对该岗位的确切产物。独立流程完成配对并采用后，请求等待下一项正常工作接纳，再按冻结版本和实际接纳决定记录使用回执。
 
+工程岗位配对时，验收流程用工具 `engineering-tool-trial-snapshot:1` 的 `trial_owner_id` 指定本项目已注册的任务。每次运行从该任务创建时的提交分叉，保留工作区版本和调用来源，拒绝正式工作副本。测试检查点只允许新增或修改 `tests/.devdesk/<任务 ID>/` 下配方声明的普通文件。业务代码、环境、镜像或运行器改变时不按同一条件比较。独立测试结束后按原清理授权回收干净的试验副本，提交和回执继续可查。中断、存在未封存改动或缺少清理证明时保留现场核对。
+
 - 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。
 - 自动采用先写入 `data.adoption_preview`。`evaluation_digest` 绑定候选执行数组，`approval_digest` 绑定独立评审回执及其来源。评审中的 `evidence_digest` 同时覆盖基线、候选、任务与配对报告。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。
 - 已认证项目操作员用 `workflow.improvement.rollback` 提交 `project_id`、新 `command_id`、`target` 为原请求 ID、`expected_revision` 为回退预演的 `policy_revision`，并在 `payload.preview_digest` 传入本次回退摘要。项目变化后须重新预演。策略撤销、目标被其他版本替换或重复回退均拒绝。原命令同一主体可重放，回执中的 `selection_id` 指向回退后的新项目选择。

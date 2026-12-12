@@ -24,6 +24,8 @@ mod repository_runtime;
 #[path = "extension/runtime_support.rs"]
 mod runtime_support;
 pub mod testing;
+#[path = "workspace/trial_workspaces.rs"]
+mod trial_workspaces;
 #[path = "workspace/workspace_continuation.rs"]
 mod workspace_continuation;
 #[path = "workspace/workspace_views.rs"]
@@ -672,6 +674,13 @@ impl EngineExtension for EngineeringEngineExtension {
         if let Some(view) = view {
             let view: FrozenCode =
                 serde_json::from_value(view).map_err(|e| err("storage", e.to_string()))?;
+            if let Some(trial) = commit.engine.skill_trial_witness(resources, false)? {
+                require(
+                    trial_workspaces::trial_id(&view.context.source).is_some(),
+                    "岗位对照不得挂载正式工作副本",
+                )?;
+                commit.witness([trial])?;
+            }
             let checkpoint_id = if rework.is_some() {
                 None
             } else if interrupted_agent_retry_safe(execution) {

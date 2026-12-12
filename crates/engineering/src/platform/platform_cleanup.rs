@@ -149,7 +149,19 @@ impl Eng<'_> {
                                 }
                             }),
                     }
-                };
+                }
+                .and_then(|mut receipt| {
+                    if let Some(code) = &request.code
+                        && let Some(id) = crate::trial_workspaces::trial_id(&code.source)
+                    {
+                        self.git()
+                            .release_trial(code, &request.candidate, id, fresh)?;
+                        if let Some(result) = receipt.as_mut() {
+                            result["trial_released"] = json!(id);
+                        }
+                    }
+                    Ok(receipt)
+                });
                 let observed = self.platform_observe(
                     &grant,
                     if fresh { "cleanup" } else { "cleanup-proof" },

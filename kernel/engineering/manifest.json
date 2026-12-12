@@ -17,6 +17,7 @@
     "sandbox": [],
     "tool": [
       "tools/engineering-tool-workspace-current-v2.json",
+      "tools/engineering-tool-trial-snapshot-v1.json",
       "tools/engineering-tool-tests-run-v3.json",
       "tools/engineering-tool-project-tests-v3.json",
       "tools/engineering-tool-checkpoint-v2.json",

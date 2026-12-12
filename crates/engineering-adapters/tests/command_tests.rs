@@ -180,16 +180,50 @@ fn v06_paired_test_checkpoints_keep_real_git_and_docker_evidence() {
         let runtime = request.runtime.as_mut().unwrap();
         runtime.operation_id.clone_from(&request.operation_id);
         runtime.id.clone_from(&request.environment);
-        git(repo, &["switch", "-c", name, &seed.candidate]);
+        let trial = id();
+        let operation = RepositoryOperation {
+            id: trial.clone(),
+            project_id: code.project.clone(),
+            action: RepositoryAction::CreateWorktree {
+                owner: trial.clone(),
+                worktree_kind: WorkspaceSlotKind::Candidate,
+                base: seed.candidate.clone(),
+                branch: Some(format!("devdesk-trials/{trial}")),
+            },
+            status: RepositoryOperationStatus::Dispatched,
+            receipt: None,
+            reason: String::new(),
+            revision: 1,
+        };
+        let RepositoryReceipt::WorkspaceSlot { worktree } =
+            cli.repository_operation(&operation).unwrap()
+        else {
+            panic!("missing trial")
+        };
+        assert_eq!(worktree.owner_id, trial);
+        assert_eq!(worktree.base, seed.candidate);
+        assert!(
+            cli.inspect_repository_operation(&operation)
+                .unwrap()
+                .is_some()
+        );
+        let work = Path::new(&worktree.path);
+        assert_ne!(repo, work);
+        assert_eq!(git(work, &["rev-parse", "HEAD"]), seed.candidate);
+        assert!(!work.join("tests/.devdesk").exists());
+        let mut fork = code.clone();
+        fork.source.worktree = worktree.path.clone();
+        fork.source.branch = worktree.branch;
+        request.code = Some(fork.clone());
         let file = format!("tests/.devdesk/{owner}/{name}.test.mjs");
-        fs::create_dir_all(repo.join(&file).parent().unwrap()).unwrap();
-        fs::write(repo.join(&file), format!("import {{test}} from 'node:test'; import assert from 'node:assert/strict'; import {{answer}} from '../../actual.test.mjs'; test('answer',()=>assert.equal(answer,{expected}));")).unwrap();
-        git(repo, &["add", &file]);
-        git(repo, &["commit", "-m", name]);
-        request.candidate = git(repo, &["rev-parse", "HEAD"]);
+        fs::create_dir_all(work.join(&file).parent().unwrap()).unwrap();
+        fs::write(work.join(&file), format!("import {{test}} from 'node:test'; import assert from 'node:assert/strict'; import {{answer}} from '../../actual.test.mjs'; test('answer',()=>assert.equal(answer,{expected}));")).unwrap();
+        request.candidate = cli
+            .snapshot_worktree(&fork, &seed.candidate, &id())
+            .unwrap();
         let recipe = request.recipe.as_mut().unwrap();
         recipe.files = vec![file];
-        cli.verify_test_checkpoint(code, &seed.candidate, &request.candidate, &recipe.files)
+        cli.verify_test_checkpoint(&fork, &seed.candidate, &request.candidate, &recipe.files)
             .unwrap();
         let args = serde_json::json!({"workspace":{"owner_id":owner,"revision":request.candidate,
             "changes":{"base_revision":seed.candidate,"revision":request.candidate}},"recipe":recipe});
@@ -203,6 +237,30 @@ fn v06_paired_test_checkpoints_keep_real_git_and_docker_evidence() {
             "{name} {} {}",
             assessment.environment, assessment.observation
         );
+        assert!(
+            cli.release_trial(&fork, &request.candidate, &trial, false)
+                .is_err()
+        );
+        assert!(
+            cli.release_trial(code, &request.candidate, &trial, true)
+                .is_err()
+        );
+        let pending = work.join("pending-change");
+        fs::write(&pending, "uncommitted").unwrap();
+        assert!(
+            cli.release_trial(&fork, &request.candidate, &trial, true)
+                .is_err()
+        );
+        fs::remove_file(pending).unwrap();
+        cli.release_trial(&fork, &request.candidate, &trial, true)
+            .unwrap();
+        cli.release_trial(&fork, &request.candidate, &trial, false)
+            .unwrap();
+        assert!(!work.exists());
+        assert_eq!(git(repo, &["rev-parse", "HEAD"]), seed.candidate);
+        assert!(git(repo, &["status", "--porcelain"]).is_empty());
+        assert_eq!(git(repo, &["cat-file", "-t", &request.candidate]), "commit");
+        eprintln!("retired {trial} without changing {}", seed.candidate);
         assessment
     };
     let old = run("baseline", 41);

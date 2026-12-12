@@ -422,7 +422,8 @@ pub fn validate_repositories(before: &ProjectState, after: &ProjectState) -> Res
                         if s.id != turn.session_id {
                             return false;
                         }
-                        if s.owner_id == view.context.source.owner {
+                        let trial = crate::trial_workspaces::trial_id(&view.context.source);
+                        if trial.is_none() && s.owner_id == view.context.source.owner {
                             return true;
                         }
                         let task = after
@@ -433,6 +434,18 @@ pub fn validate_repositories(before: &ProjectState, after: &ProjectState) -> Res
                                     && r.definition_id == turn.id
                             })
                             .map(|r| &r.data["task"]);
+                        if let Some(id) = trial {
+                            return task.is_some_and(|task| {
+                                s.owner_id == turn.project_id
+                                    && crate::trial_workspaces::matches_trial_view(
+                                        after,
+                                        &after_worktrees,
+                                        &view,
+                                        task,
+                                        id,
+                                    )
+                            });
+                        }
                         let grant = task.and_then(|task| {
                             task["authorization"]["workspace_input"]
                                 .as_str()

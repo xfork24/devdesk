@@ -2762,6 +2762,79 @@ impl ports::Git for CliGit {
         require(valid_oid(&result), "没有唯一可核验的共同祖先")?;
         Ok(result)
     }
+    fn release_trial(
+        &self,
+        c: &RepositoryContext,
+        revision: &str,
+        id: &str,
+        fresh: bool,
+    ) -> Result<()> {
+        checked_uuid(id)?;
+        let repo = self.context(c)?;
+        let project = self.project(&c.project)?;
+        let dir = project.join("execution/worktrees/candidates").join(id);
+        self.check_worktree_location(&project, &dir)?;
+        let branch = format!("devdesk-trials/{id}");
+        let reference = format!("refs/heads/{branch}");
+        let original = project
+            .join("execution/git-operations")
+            .join(format!("repository_receipt-{id}.json"));
+        reject_symlink(&original)?;
+        let raw: Value =
+            serde_json::from_slice(&fs::read(&original).map_err(storage)?).map_err(storage)?;
+        let receipt = &raw["receipt"]["worktree"];
+        require(
+            valid_oid(revision)
+                && c.source.branch == branch
+                && Path::new(&c.source.worktree) == dir
+                && raw["kind"] == "repository_receipt"
+                && raw["receipt"]["kind"] == "workspace_slot"
+                && receipt["project_id"] == c.project
+                && receipt["operation_id"] == id
+                && receipt["owner_id"] == id
+                && receipt["kind"] == "candidate"
+                && receipt["branch"] == branch
+                && receipt["path"] == c.source.worktree
+                && json!(self.commit_parents(c, revision)?) == json!([receipt["base"]])
+                && !self
+                    .output(
+                        &repo,
+                        &[
+                            "for-each-ref",
+                            "--format=%(refname)",
+                            "--points-at",
+                            revision,
+                            "refs/devdesk/snapshots/",
+                        ],
+                    )?
+                    .is_empty(),
+            "回收需要确切的试验副本与封存提交",
+        )?;
+        if fresh {
+            self.verify_worktree(&repo, &dir, &branch)?;
+            require(
+                self.oid(&dir, "HEAD")? == revision
+                    && self
+                        .output(
+                            &dir,
+                            &[
+                                "status",
+                                "--porcelain",
+                                "--untracked-files=all",
+                                "--ignored",
+                            ],
+                        )?
+                        .is_empty(),
+                "试验副本已变化，保留现场供核对",
+            )?;
+            self.output(&repo, &["worktree", "remove", "--", &c.source.worktree])?;
+            self.output(&repo, &["update-ref", "-d", &reference, revision])?;
+        }
+        require(
+            !dir.exists() && self.existing_ref(&repo, &reference)?.is_none(),
+            "原试验副本删除未获确认，不重新执行",
+        )
+    }
     fn verify_test_checkpoint(
         &self,
         context: &RepositoryContext,

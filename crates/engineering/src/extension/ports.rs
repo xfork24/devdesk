@@ -180,6 +180,17 @@ pub trait Git: Send + Sync {
     ) -> Result<()> {
         Err(err("unsupported", "Git 适配器未提供独立测试变更核对"))
     }
+    /// A fresh disposal grant may remove only a private, sealed test trial.
+    /// A resumed grant is strictly observational.
+    fn release_trial(
+        &self,
+        _context: &RepositoryContext,
+        _revision: &str,
+        _id: &str,
+        _fresh: bool,
+    ) -> Result<()> {
+        Err(err("unsupported", "Git 适配器未提供岗位对照回收"))
+    }
     fn diff(&self, _context: &RepositoryContext, _base: &str, _head: &str) -> Result<String> {
         Err(err("unsupported", "Git 适配器未提供固定版本 diff"))
     }

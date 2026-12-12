@@ -416,11 +416,12 @@ impl SkillTarget {
 }
 
 impl Engine {
-    /// Only the selected evidence step of an active Skill trial may vary its
-    /// evaluated work product. Other steps keep their normal identity checks.
-    pub fn skill_evaluation_witness(
+    /// Only the registered trial and its current slot may use evaluation resources.
+    /// Verifiers must also bind the exact evidence step.
+    pub fn skill_trial_witness(
         &self,
         resources: &WorkflowResources,
+        evidence: bool,
     ) -> Result<Option<ResourceVersion>> {
         let Some(id) = resources
             .record
@@ -434,7 +435,7 @@ impl Engine {
         let request = restored(self, &row)?;
         let skill = &request.data["policy"]["skill"];
         if skill["evaluation_workflow_ref"] != resources.instance.workflow_ref
-            || skill["failure_evidence_step"] != resources.execution.step
+            || (evidence && skill["failure_evidence_step"] != resources.execution.step)
         {
             return Ok(None);
         }
