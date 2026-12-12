@@ -263,7 +263,7 @@ async fn revoke_session(State(app): State<Arc<App>>, headers: HeaderMap) -> Resp
     if let Some(lease) = previous
         && app
             .sessions
-            .audit(Some(&lease.principal), "session.logout", "revoked", None)
+            .audit(Some(&lease.principal), "identity.logout", "revoked", None)
             .is_err()
     {
         return (

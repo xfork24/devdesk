@@ -12,7 +12,7 @@ fn removed_project_only_ignores_parked_repository_connections() {
     let workspace =
         Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
     let opened = workspace
-        .create_project(
+        .create_project(crate::workspace::RequestOrigin::Fixture,
             Command {
                 command_id: id(),
                 target: None,

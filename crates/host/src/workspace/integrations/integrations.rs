@@ -238,6 +238,7 @@ impl Workspace {
         &self,
         method: &str,
         params: &Value,
+        origin: RequestOrigin<'_>,
     ) -> Option<Result<Value>> {
         if !(method.starts_with("integration.")
             || method.starts_with("tool.call.")
@@ -385,7 +386,7 @@ impl Workspace {
             let mut c: Command = serde_json::from_value(params.clone())
                 .map_err(|e| err("invalid_params", e.to_string()))?;
             let fp = command_fingerprint(method, &c);
-            let context = InvocationContext::human(e.store.project_id());
+            let context = origin.context(e.store.project_id())?;
             if ["skill.import_package", "integration.discover"].contains(&method) {
                 if let Some(value) = e.replay_integration_operation(method, &c, &context)? {
                     return Ok(value);
@@ -455,7 +456,12 @@ impl Workspace {
                     }
                 }
                 c.payload["tools"] = json!(tools);
-                return e.execute_resolved("integration.tools.publish", c, &fp);
+                return e.execute_resolved_in_context(
+                    "integration.tools.publish",
+                    c,
+                    &fp,
+                    &context,
+                );
             }
             if method == "skill.import_package" {
                 let operation = match e.prepare_integration_operation(method, &c, json!({"source":c.payload["source"],"git_url":c.payload["git_url"],"commit":c.payload["commit"],"package_hash":configuration_hash(&c.payload)}), &context)? {
@@ -514,10 +520,11 @@ impl Workspace {
                     }
                     c.payload["package"] = json!(package);
                     c.command_id = format!("{}:adopt", c.command_id);
-                    e.execute_resolved(
+                    e.execute_resolved_in_context(
                         "skill.import",
                         c.clone(),
                         &command_fingerprint("skill.import_package.adopt", &c),
+                        &context,
                     )
                 })();
                 e.finish_integration_operation(&operation, &result)?;
@@ -665,7 +672,12 @@ impl Workspace {
                     });
                 }
                 c.payload["tools"] = json!(tools);
-                return e.execute_resolved("integration.tools.publish", c, &fp);
+                return e.execute_resolved_in_context(
+                    "integration.tools.publish",
+                    c,
+                    &fp,
+                    &context,
+                );
             }
             if method == "integration.delete" {
                 let catalog = e.store.configuration_snapshot()?;
@@ -683,7 +695,7 @@ impl Workspace {
                     Ok(())
                 })?;
             }
-            e.execute(method, c)
+            e.execute_in_context(method, c, &context)
         })())
     }
 }

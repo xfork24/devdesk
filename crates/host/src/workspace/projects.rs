@@ -308,8 +308,9 @@ impl Workspace {
         self.global.publish_project(project)
     }
 
-    pub(super) fn create_project_metadata(
+    fn create_project_metadata(
         &self,
+        origin: RequestOrigin<'_>,
         engine: &Engine,
         command: &Command,
     ) -> Result<Value> {
@@ -318,7 +319,7 @@ impl Workspace {
         devdesk_core::project_creation::create_with_concurrency(
             engine.store.as_ref(),
             command,
-            &InvocationContext::human(engine.store.project_id()),
+            &origin.context(engine.store.project_id())?,
             settings.default_project_concurrency,
         )
         .map(|receipt| receipt.result)
@@ -326,15 +327,16 @@ impl Workspace {
 
     pub(crate) fn create_project(
         &self,
+        origin: RequestOrigin<'_>,
         command: Command,
         prepare: impl FnOnce(&str) -> Result<()>,
     ) -> Result<Value> {
         let id = self
             .global
-            .reserve_project(&command, &InvocationContext::human(None))?;
+            .reserve_project(&command, &origin.context(None)?)?;
         prepare(&id)?;
         let engine = self.load_project(&id, true)?;
-        let result = self.create_project_metadata(&engine, &command)?;
+        let result = self.create_project_metadata(origin, &engine, &command)?;
         self.publish_new_project(&engine)?;
         Ok(result)
     }

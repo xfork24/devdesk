@@ -213,7 +213,7 @@ impl Sessions {
                 return Err(ExchangeError::Limited);
             }
             *attempts += 1;
-            self.audit(None, "session.login", "invalid", None)
+            self.audit(None, "identity.login", "invalid", None)
                 .map_err(|_| ExchangeError::Full)?;
             return Err(ExchangeError::Invalid);
         };
@@ -229,7 +229,7 @@ impl Sessions {
         if state.active.len() >= MAX_SESSIONS {
             return Err(ExchangeError::Full);
         }
-        self.audit(Some(&principal), "session.login", "accepted", None)
+        self.audit(Some(&principal), "identity.login", "accepted", None)
             .map_err(|_| ExchangeError::Full)?;
         let token = random_key();
         let (revoke, revoked) = watch::channel(false);

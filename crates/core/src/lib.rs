@@ -527,6 +527,20 @@ impl Engine {
         c: Command,
         original_fingerprint: &str,
     ) -> Result<Value> {
+        self.execute_resolved_in_context(
+            method,
+            c,
+            original_fingerprint,
+            &InvocationContext::local_engine(self.store.project_id()),
+        )
+    }
+    pub fn execute_resolved_in_context(
+        &self,
+        method: &str,
+        c: Command,
+        original_fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Value> {
         require(
             [
                 "session.open",
@@ -537,12 +551,7 @@ impl Engine {
             .contains(&method),
             "该命令不支持绑定解析",
         )?;
-        self.execute_internal(
-            method,
-            c,
-            Some(original_fingerprint),
-            &InvocationContext::local_engine(self.store.project_id()),
-        )
+        self.execute_internal(method, c, Some(original_fingerprint), context)
     }
     pub fn execute_in_context(
         &self,
@@ -597,6 +606,8 @@ impl Engine {
                 | "workflow.step.confirm"
                 | "workflow.step.approve"
                 | "workflow.step.human_review"
+                | "workflow.improvement.configure"
+                | "orchestration.input"
         ) && let Some(operator) = context.operator_identity()
         {
             configuration_hash(&(fingerprint, operator))

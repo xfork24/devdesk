@@ -2934,6 +2934,12 @@
       "precondition": "current_session_cookie"
     },
     {
+      "method": "GET",
+      "path": "/session/audit",
+      "access": "read",
+      "precondition": "current_auditor_or_operator_session"
+    },
+    {
       "method": "POST",
       "path": "/rpc",
       "access": "dispatch",

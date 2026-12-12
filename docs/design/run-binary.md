@@ -155,9 +155,9 @@ export DEVDESK_OPERATOR_ID="operations"
 
 | 角色 | 额外权限 |
 |---|---|
-| `operator` | 派发步骤、暂停和恢复流程，通过 `workflow.decision.request` 提交确切请求 |
+| `operator` | 派发步骤、暂停和恢复流程，通过 `workflow.decision.request` 提交确切请求，读写本项目的工作流改进策略 |
 | `approver` | 通过 `workflow.decision.resolve` 对指定请求和修订批准或拒绝 |
-| `auditor` | 通过 `GET /session/audit?offset=0` 追溯本项目个人主体的登录、写请求与拒绝记录 |
+| `auditor` | 通过 `GET /session/audit?offset=0` 追溯本项目个人主体的登录、写请求与拒绝记录，通过 `query.workflow_improvement` 查改进委托 |
 | `service` | 只读工作流，不能代签 |
 
 启用后，全 Host 的工作流人工确认都需经过独立审批。原部署密钥保留管理能力，不能直接确认、处理审批请求或通过经理消息代签。新请求绑定提交者、计划修订和交付内容。同一主体即使更换会话或角色也不能自签。未启用时，保留本机单人操作模式，决定回执标明是否同人处理。启用个人授权时已提交的个人请求不能通过关闭此设置改用部署密钥签署。

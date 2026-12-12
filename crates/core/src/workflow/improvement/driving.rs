@@ -883,9 +883,24 @@ impl Iteration<'_> {
                 output["data"] == expected,
                 "自动采用超出了项目委托的 Workflow 或 Agent 绑定范围",
             )?;
-            next["adoption"]["selection_id"] = json!(selection_id);
-            policy.selection_ref = Some(selection_id);
             let mut policy_record = restored(self.engine, &self.policy_row)?;
+            let delegation = self
+                .policy
+                .delegation
+                .as_ref()
+                .ok_or_else(|| err("permission_denied", "自动采用缺少冻结委托"))?;
+            require(
+                delegation["project_id"] == project
+                    && delegation["delegator"]["subject_id"].is_string()
+                    && policy_record.data["delegation"] == *delegation,
+                "自动采用的委托与当前策略不符",
+            )?;
+            next["adoption"]["selection_id"] = json!(selection_id);
+            next["adoption"]["delegation"] = delegation.clone();
+            next["adoption"]["actor"] = json!(actor);
+            next["adoption"]["verification_digest"] =
+                json!(configuration_hash(&next["verification"]));
+            policy.selection_ref = Some(selection_id);
             update_record(&mut policy_record, json!(policy));
             changes.push(ResourceChange {
                 resource: self.policy_row.resource.clone(),
@@ -958,6 +973,7 @@ mod tests {
         );
         let policy = ImprovementPolicy {
             enabled: true,
+            delegation: None,
             baseline_ref: base.id.clone(),
             skill: None,
             platform: None,

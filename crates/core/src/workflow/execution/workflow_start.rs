@@ -100,23 +100,30 @@ impl Engine {
         c: &Command,
         binding: &DomainWorkflowBinding,
     ) -> Result<Value> {
-        let context = InvocationContext::human(self.store.project_id());
-        let fingerprint = configuration_hash(&("domain.workflow.start", c, binding, &context));
-        self.start_domain_workflow_with_fingerprint(c, binding, &fingerprint)
+        self.start_domain_workflow_in_context(
+            c,
+            binding,
+            None,
+            &InvocationContext::local_engine(self.store.project_id()),
+        )
     }
 
     /// Configured launches keep their request identity independently of configuration lookup.
-    pub fn start_domain_workflow_with_fingerprint(
+    pub fn start_domain_workflow_in_context(
         &self,
         c: &Command,
         binding: &DomainWorkflowBinding,
-        fingerprint: &str,
+        fingerprint: Option<&str>,
+        context: &InvocationContext,
     ) -> Result<Value> {
-        let context = InvocationContext::human(self.store.project_id());
+        context.authorize_method("domain.workflow.start", self.store.project_id().as_deref())?;
+        let fingerprint = fingerprint
+            .map(str::to_owned)
+            .unwrap_or_else(|| configuration_hash(&("domain.workflow.start", c, binding, context)));
         // A neighboring start can publish its plan while this request is compiling.
         // Rebuild from the current catalog, retaining the original owner version and command ID.
         for attempt in 0..3 {
-            match self.start_workflow(c, fingerprint, &context, Some(binding), None) {
+            match self.start_workflow(c, &fingerprint, context, Some(binding), None) {
                 Err(error)
                     if attempt < 2
                         && error.code == "revision_conflict"

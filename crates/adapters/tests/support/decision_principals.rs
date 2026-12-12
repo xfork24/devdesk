@@ -152,3 +152,54 @@ fn d13_two_principals_sign_one_exact_revision_without_impersonation_or_replay() 
         1
     );
 }
+
+#[test]
+fn d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_operator() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let _root = start(&e, document());
+    let project = e.store.project_id().unwrap();
+    let method = "workflow.improvement.configure";
+    let operator = InvocationContext::project_principal(
+        "alice".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 1,
+        },
+    )
+    .unwrap();
+    let mut command = Command {
+        command_id: id(),
+        target: Some(project.clone()),
+        expected_revision: Some(0),
+        payload: json!({
+            "enabled":false,"baseline_ref":"test","proposer_ref":"test","proposal_workflow_ref":"test",
+            "required_skill_refs":[],"failure_step":"test","failure_code":"test","feedback_workflow_ref":"test",
+            "verification_cases":[],"max_attempts":1
+        }),
+    };
+    command.payload["delegation"] = json!({"delegator":{"subject_id":"other"}});
+    assert!(
+        e.execute_in_context(method, command.clone(), &operator)
+            .is_err()
+    );
+    command
+        .payload
+        .as_object_mut()
+        .unwrap()
+        .remove("delegation");
+    let configured = e
+        .execute_in_context(method, command.clone(), &operator)
+        .unwrap();
+    let delegation = &configured["policy"]["delegation"];
+    assert_eq!(delegation["delegator"]["subject_id"], "alice");
+    assert_eq!(delegation["project_id"], project);
+    assert_eq!(delegation["configured_revision"], 1);
+    let state = e.store.snapshot().unwrap();
+    let source = state
+        .configuration(delegation["command_context"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(source.data["operator"], delegation["delegator"]);
+    assert_eq!(source.data["request_digest"], delegation["request_digest"]);
+}

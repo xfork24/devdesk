@@ -23,7 +23,11 @@ impl ProjectGrant {
             "query.workflow_instance" | "query.workflow_record" | "query.workflow_executions" => {
                 true
             }
+            "query.workflow_improvement" => {
+                matches!(self.role, ProjectRole::Operator | ProjectRole::Auditor)
+            }
             "workflow.decision.request"
+            | "workflow.improvement.configure"
             | "workflow.pause"
             | "workflow.resume"
             | "workflow.step.dispatch" => self.role == ProjectRole::Operator,

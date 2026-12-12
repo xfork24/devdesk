@@ -213,7 +213,7 @@ impl Workspace {
             ]
             .contains(&method)
         {
-            return self.global_conversation_dispatch(method, params, domain_epoch);
+            return self.global_conversation_dispatch(method, params, domain_epoch, origin);
         }
         if let Some(result) = self.model_provider_api(method, &params) {
             return result;
@@ -244,7 +244,7 @@ impl Workspace {
                 .configuration
                 .query(method, &params, self.global.concurrency()?);
         }
-        if let Some(result) = self.integration_dispatch(method, &params) {
+        if let Some(result) = self.integration_dispatch(method, &params, origin) {
             return result;
         }
         if let Some(result) = self.governance_dispatch(method, &params, domain_epoch, origin) {
@@ -284,7 +284,7 @@ impl Workspace {
             }
             return Ok(json!(self.ensure_runtime(provider, None)?));
         }
-        if let Some(result) = self.permission_resource_api(method, &params) {
+        if let Some(result) = self.permission_resource_api_at(method, &params, None, None, origin) {
             return result;
         }
         if method == "runtime.discover_codex" {
@@ -404,7 +404,7 @@ impl Workspace {
         if method == "project.create" {
             let command: Command =
                 serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?;
-            return self.create_project(command, |_project| {
+            return self.create_project(origin, command, |_project| {
                 #[cfg(test)]
                 if let Some(Ok(packages)) = self.domains.get()
                     && let Some(digest) = packages.active_digest_for_test()?
@@ -472,18 +472,18 @@ impl Workspace {
         if method == "conversation.send" {
             let command: Command = serde_json::from_value(params.clone())
                 .map_err(|e| err("invalid_params", e.to_string()))?;
-            if let Some(result) = self.send_permission_conversation(&e, command)? {
+            if let Some(result) = self.send_permission_conversation(&e, command, origin)? {
                 return Ok(result);
             }
             return Err(err("adapter_contract", "讨论输入未由原生入口处理"));
         }
         if method == "experience.restore" {
-            return self.restore_experience(&params, &e, domain_epoch);
+            return self.restore_experience(&params, &e, domain_epoch, origin);
         }
         if method == "session.open" {
             let command = serde_json::from_value(params)
                 .map_err(|_| err("invalid_params", "无效 Session Command"))?;
-            return self.open_conversation(&e, command);
+            return self.open_conversation(&e, command, origin);
         }
         if ["session.list", "session.read"].contains(&method) {
             let _cache = feature_read_scope(Path::new(&e.store.root()), method, &params);
