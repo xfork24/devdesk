@@ -113,7 +113,7 @@
 项目操作员可在命名改进策略中使用 `diagnosis`。按 `baseline_ref` 及可选的 `matching.failure_kind` 匹配一类错误，也可从授权经验讨论发起。省略 `failure_step`、`failure_code` 和 `feedback_workflow_ref`。诊断不能预选候选、编辑字段或验收集，`lifecycle.can_write` 为假。正常的改进策略继续按确切步骤和错误码登记。
 
 - `proposer_ref` 和 `proposal_workflow_ref` 指定首位读者和流程，`diagnosis.delegates` 是最多八组接收 Agent 修订到流程修订的映射。每位读者都须具备受委托的改进能力，角色不能重复。流程只有一个只读 `diagnose` 步骤，接收 `request`，交付 `report`。项目繁忙时沿用原有项目工作占用规则。`max_attempts` 包含首轮，最多三轮。每轮通过原有启动、计量、会话和产物见证。
-- `query.workflow_improvement` 的 `data.origin` 是原失败或经验来源。失败事实包含执行、冻结输入和运行环境摘要、能力与观察引用。已证实重试完成时返回 `recovered` 及原执行、新执行和产物。外部结果未核对时先转 `reconcile`，已记录的执行预检缺口转 `preflight`。预检快照不能用作当前的执行授权。
+- `query.workflow_improvement` 的 `data.origin` 是原失败或经验来源。失败事实包含执行、冻结输入和运行环境摘要、能力与观察引用。已证实重试完成时返回 `recovered` 及原执行、新执行和产物。外部结果未核对时先转 `reconcile`，已记录的执行预检缺口转 `preflight`。若原项目、执行和 Agent 完全匹配且会话尚未建立，预检可指出配置负责人，仍以 `requires_reconciliation` 保留核对要求。预检快照不能用作当前的执行授权。
 - 读者的报告包含 `evidence_digest`、`reason` 和 `action`。按 `action.type` 选择 `transfer`（附 `agent_ref`）、`method`、`handoff`、`capability`（附 `operation` 和 `reproduction`）、`clarify` 或 `unknown`。拒绝越权、循环和超限转交。请求保留 `rounds` 和最终的 `diagnosis`，升级记录只登记一次。已登记的能力仍要核对实际调用，目录中没有该操作时转平台复核。角色方法、流程与平台的正式修订仍各自需要操作授权和独立验收。
 - 业务决定使用 `needs_input`，按 `input_kind=business_decision` 提问。`summary` 是包含 `question` 和 2 至 5 个 `options` 的 JSON 文本，逐项写明 `answer` 和 `impact`。通过原有 `workflow.decision.request` 和 `workflow.decision.resolve` 批准精确的 `workflow.step.input` 参数，再原样附上 `decision_ref` 继续同一执行。未签署、变更选项或以平台材料代替回答均不放行。
 

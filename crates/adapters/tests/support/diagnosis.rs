@@ -130,7 +130,7 @@ fn setup(path: &std::path::Path) -> (Engine, Value) {
     (e, policy)
 }
 
-fn fail(e: &Engine, message: &str, effect: &str) -> (Id, Id) {
+fn dispatch(e: &Engine) -> Id {
     let pid = e.store.project_id().unwrap();
     let root = cmd(e, "workflow.start", Some(&pid), json!({})).unwrap()["id"]
         .as_str()
@@ -143,11 +143,25 @@ fn fail(e: &Engine, message: &str, effect: &str) -> (Id, Id) {
         json!({"step":"capture"}),
     )
     .unwrap();
+    root
+}
+
+fn fail(e: &Engine, message: &str, effect: &str) -> (Id, Id) {
+    let root = dispatch(e);
     let intent = e.pending_workflow_intents().unwrap().pop().unwrap();
-    let mut failure:Error=serde_json::from_value(json!({"code":if message=="Retryable interruption" {"retryable_fixture".into()}else{id()},"message":message,
-        "execution_failure":{"kind":"technical","effect":effect}})).unwrap();
-    if message == "Sign-in required" {
-        failure=failure.with_context("execution_preflight", json!({"gap":"credential","owner":"credential_owner","action":"configure_provider","grants_authority":false,"checked_at":12345}));
+    let code = if message == "Retryable interruption" {
+        "retryable_fixture".to_owned()
+    } else {
+        id()
+    };
+    let mut failure: Error = serde_json::from_value(json!({"code":code, "message":message,
+        "execution_failure":{"kind":"technical","effect":effect}}))
+    .unwrap();
+    if effect == "unknown" {
+        // A setup note about a different step cannot resolve the original tool call.
+        failure = failure.with_context("execution_preflight",json!({"gap":"credential","owner":"credential_owner",
+            "action":"configure_provider","grants_authority":false,"scope":{"operation":"session.open",
+                "project_id":e.store.project_id(),"step_execution_id":id()}}));
     }
     e.observe_workflow_intent(&intent, &Err(failure)).unwrap();
     for _ in 0..8 {
@@ -249,6 +263,12 @@ fn finish(e: &Engine, request: &str) -> Value {
                 row["reason"], row["last_feedback"]
             );
             assert!(row["adoption"].is_null());
+            eprintln!(
+                "diagnosis-evidence {}",
+                json!({"request":request,"source_id":row["source_id"],
+                "origin":row["origin"],"rounds":row["rounds"],"diagnosis":row["diagnosis"],
+                "status":row["status"],"lifecycle":row["lifecycle"],"escalation":row["escalation"]})
+            );
             return row;
         }
     }
@@ -269,7 +289,6 @@ fn t03_held_out_failures_reach_authorized_readers_without_preselected_codes() {
     save(&e, &policy, 0).unwrap();
     for (message, expected, count) in [
         ("Unexpected reply", "escalate", 1),
-        ("Sign-in required", "preflight", 0),
         ("Report contains a cached record", "workflow", 1),
         ("Review missed the currency rule", "skill", 2),
         ("Missing capture?", "verify_existing", 1),
@@ -296,9 +315,6 @@ fn t03_held_out_failures_reach_authorized_readers_without_preselected_codes() {
         if count == 2 {
             assert_ne!(rounds[0]["from"], rounds[1]["from"]);
         }
-        if expected == "preflight" {
-            assert_eq!(facts["escalation"]["owner"], "credential_owner");
-        }
         if expected == "clarify" {
             let answer = &facts["diagnosis"]["decision"];
             assert_eq!(answer["options"].as_array().unwrap().len(), 2);
@@ -306,7 +322,7 @@ fn t03_held_out_failures_reach_authorized_readers_without_preselected_codes() {
             assert!(answer["decision_ref"].is_string());
         }
     }
-    assert_eq!(requests(&e).len(), 7);
+    assert_eq!(requests(&e).len(), 6);
 }
 
 #[test]
@@ -342,6 +358,7 @@ fn t04_unconfirmed_results_and_excess_handoffs_escalate_just_once() {
     let (root, id) = fail(&e, "Lost external response", "unknown");
     let facts = finish(&e, &id);
     assert_eq!(facts["diagnosis"]["route"], "reconcile");
+    assert_eq!(facts["escalation"]["owner"], "operator");
     assert!(facts["rounds"].as_array().unwrap().is_empty());
     for _ in 0..5 {
         drive_manager(&e);
@@ -357,30 +374,11 @@ fn t04_unconfirmed_results_and_excess_handoffs_escalate_just_once() {
 #[test]
 fn t04_only_the_pre_authorized_driver_can_retry_and_report_real_recovery() {
     let temp = tempfile::tempdir().unwrap();
-    let (e, mut policy) = setup(temp.path());
-    let mut doc = e
-        .store
-        .snapshot()
-        .unwrap()
-        .configuration(FLOW)
-        .unwrap()
-        .data
-        .clone();
-    doc["scheduling"] = json!({"max_concurrency":1,"max_actions_per_tick":16,"lease_seconds":60,"max_retries":1,"retry_error_codes":["retryable_fixture"]});
-    doc["steps"][0]["confirmation"] = json!("automatic");
-    let draft = cmd(
-        &e,
-        "workflow.create",
-        None,
-        json!({"name":"Recover receipt","document":doc}),
-    )
-    .unwrap();
-    let flow = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
-    policy["baseline_ref"] = flow["id"].clone();
-    cmd(&e,"project.configuration.update",e.store.project_id().as_deref(),json!({"workflow_ref":flow["id"],"role_agent_bindings":{},
-        "harness_permission_ref":"builtin-permission-harness-full-access:2","sandbox_permission_ref":"builtin-permission-sandbox-full-access:2",
-        "orchestration":{"mode":"manual"}})).unwrap();
-    save(&e, &policy, 0).unwrap();
+    let (e, policy) = setup(temp.path());
+    select(&e, policy, |doc| {
+        doc["scheduling"] = json!({"max_concurrency":1,"max_actions_per_tick":16,"lease_seconds":60,"max_retries":1,"retry_error_codes":["retryable_fixture"]});
+        doc["steps"][0]["confirmation"] = json!("automatic");
+    });
     let (root, request) = fail(&e, "Retryable interruption", "not_applied");
     cmd(
         &e,
@@ -402,4 +400,122 @@ fn t04_only_the_pre_authorized_driver_can_retry_and_report_real_recovery() {
     assert!(result["diagnosis"]["outputs"]["receipt"].is_string());
     assert!(result["rounds"].as_array().unwrap().is_empty());
     assert_eq!(requests(&e).len(), 1);
+}
+fn select(e: &Engine, mut policy: Value, edit: impl FnOnce(&mut Value)) {
+    let mut doc = e
+        .store
+        .snapshot()
+        .unwrap()
+        .configuration(FLOW)
+        .unwrap()
+        .data
+        .clone();
+    edit(&mut doc);
+    let draft = cmd(
+        e,
+        "workflow.create",
+        None,
+        json!({"name":"Inspect capture","document":doc}),
+    )
+    .unwrap();
+    let flow = cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    policy["baseline_ref"] = flow["id"].clone();
+    cmd(e,"project.configuration.update",e.store.project_id().as_deref(),json!({"workflow_ref":flow["id"],"role_agent_bindings":{(ROLES[0]):policy["proposer_ref"]},
+        "harness_permission_ref":"builtin-permission-harness-full-access:2","sandbox_permission_ref":"builtin-permission-sandbox-full-access:2",
+        "orchestration":{"mode":"manual"}})).unwrap();
+    save(e, &policy, 0).unwrap();
+}
+
+#[test]
+fn t03_credential_gap_uses_the_original_session_preflight_without_retry() {
+    let temp = tempfile::tempdir().unwrap();
+    let (e, policy) = setup(temp.path());
+    select(&e, policy, |doc| {
+        doc["steps"][0]["executor"] = json!({"type":"agent","role_ref":ROLES[0]});
+        doc["steps"][0]["task_instructions"] = json!("Record a receipt");
+        doc["steps"][0]["outputs"] =
+            json!({"receipt":{"delivery_ref":"fixture-delivery-object:1"}});
+        doc["steps"][0]["confirmation"] = json!("automatic");
+    });
+    let root = dispatch(&e);
+    let intent = e.pending_workflow_intents().unwrap().pop().unwrap();
+    assert_eq!(intent.data["method"], "session.open");
+    let mut c: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    c.payload.as_object_mut().unwrap().remove("binding");
+    let result = e.open_prepared_session(
+        &runtime::ConfigurableResources::<true, false> {
+            store: e.store.as_ref(),
+        },
+        c,
+    );
+    let reason = result.as_ref().unwrap_err();
+    assert_eq!(reason.code, "credential_required");
+    e.observe_workflow_intent(&intent, &result).unwrap();
+    for _ in 0..6 {
+        e.evaluate_workflows().unwrap();
+    }
+    let request = requests(&e).pop().unwrap();
+    let facts = finish(&e, &request.id);
+    assert_eq!(facts["origin"]["instance_id"], root);
+    assert_eq!(facts["diagnosis"]["route"], "preflight");
+    assert_eq!(facts["escalation"]["owner"], "credential_owner");
+    assert_eq!(facts["diagnosis"]["requires_reconciliation"], true);
+    assert_eq!(
+        facts["origin"]["facts"]["preflight"]["before_session"],
+        true
+    );
+    assert_eq!(facts["origin"]["facts"]["preflight"]["gap"], "credential");
+    assert_eq!(
+        runtime(&e, &root)["runtime"]["steps"][0]["status"],
+        "needs_reconciliation"
+    );
+    assert!(e.pending_workflow_intents().unwrap().is_empty());
+    assert!(facts["rounds"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn t04_lost_response_with_a_committed_receipt_resolves_without_a_second_call() {
+    let temp = tempfile::tempdir().unwrap();
+    let (e, policy) = setup(temp.path());
+    save(&e, &policy, 0).unwrap();
+    let root = dispatch(&e);
+    let intent = e.pending_workflow_intents().unwrap().pop().unwrap();
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+    let receipt = e
+        .enqueue_prepared_platform_tool(&command, prepared.request(), &prepared)
+        .unwrap();
+    let lost = err("response_missing", "Missing response").technical_unknown();
+    e.observe_workflow_intent(&intent, &Err(lost)).unwrap();
+    for _ in 0..5 {
+        assert!(e.pending_workflow_intents().unwrap().is_empty());
+        e.drive_platform_tools().unwrap();
+        e.evaluate_workflows().unwrap();
+    }
+    let state = e.store.snapshot().unwrap();
+    let calls = state
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "platform_call")
+        .collect::<Vec<_>>();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].id, receipt["id"]);
+    let observation = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "workflow_intent_observation" && r.data["intent_id"] == intent.id)
+        .unwrap();
+    let value = &observation.data["value"];
+    assert_eq!(value["status"], "completed");
+    assert_eq!(value["result"]["id"], receipt["id"]);
+    assert_eq!(value["reported"]["error"]["code"], "response_missing");
+    let step = &runtime(&e, &root)["runtime"]["steps"][0];
+    assert_eq!(step["tool_call_id"], receipt["id"]);
+    assert!(step["outputs"]["receipt"].is_string());
+    assert!(requests(&e).is_empty());
+    eprintln!(
+        "observed-receipt {}",
+        json!({"instance":root,"intent":intent.id,
+        "calls":calls.len(),"receipt":receipt["id"],"observed":value,"output":step["outputs"]["receipt"]})
+    );
 }

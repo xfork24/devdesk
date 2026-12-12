@@ -108,9 +108,28 @@ pub(in super::super) fn facts(
                 .map(|c| &c["details"])
                 && probe["grants_authority"] == false
                 && probe["gap"].is_string()
+                && probe["owner"].is_string()
+                && probe["action"].is_string()
+                && engine
+                    .store
+                    .project_id()
+                    .is_some_and(|id| probe["scope"]["project_id"] == id)
             {
+                // Only the original session preparation, before any turn started, may
+                // identify the setup owner while the executor still requires reconciliation.
+                let scope = &probe["scope"];
+                let before_session = data["method"] == "session.open"
+                    && scope["operation"] == data["method"]
+                    && scope["step_execution_id"] == step.id
+                    && data["observation_id"].is_string()
+                    && step
+                        .agent_revision_id
+                        .as_ref()
+                        .is_some_and(|id| scope["agent_revision_id"] == *id)
+                    && step.session_id.is_none()
+                    && step.turn_id.is_none();
                 facts["preflight"] = json!({"gap":probe["gap"],"owner":probe["owner"],"action":probe["action"],
-                    "checked_at":probe["checked_at"],"digest":configuration_hash(probe)});
+                    "checked_at":probe["checked_at"],"before_session":before_session,"digest":configuration_hash(probe)});
             }
         }
     }
@@ -282,18 +301,22 @@ impl Iteration<'_> {
                         reads.merge(current.reads.versions().iter().cloned())?,
                     );
                 }
-                if facts["state"] == "needs_reconciliation"
-                    || origin["failure"]["effect"] != "not_applied"
+                let unresolved = facts["state"] == "needs_reconciliation"
+                    || origin["failure"]["effect"] != "not_applied";
+                let probe = &facts["preflight"];
+                if let Some(gap) = probe["gap"].as_str()
+                    && (!unresolved || probe["before_session"] == true)
                 {
+                    let route = json!({"route":"preflight","escalate_to":probe["owner"],"reason":gap,
+                        "action":probe["action"],"requires_reconciliation":unresolved});
+                    return conclude(next, route, reads);
+                }
+                if unresolved {
                     return conclude(
                         next,
                         json!({"route":"reconcile","escalate_to":"operator","reason":"先核对原操作的实际结果，禁止重复执行"}),
                         reads,
                     );
-                }
-                if let Some(gap) = facts["preflight"]["gap"].as_str() {
-                    let route = json!({"route":"preflight","escalate_to":facts["preflight"]["owner"],"reason":gap,"action":facts["preflight"]["action"]});
-                    return conclude(next, route, reads);
                 }
             }
             let mut shared = origin.clone();
