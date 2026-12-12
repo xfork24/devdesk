@@ -426,8 +426,15 @@ pub fn codex_command(p: &ExecutionPermissions, args: &[&str]) -> Vec<String> {
     let mut command = if p.isolation.credential_boundary == "confined-tools" {
         vec!["/bin/sh".into(),"-ec".into(),r#"
 dir=$(mktemp -d /tmp/devdesk-launch.XXXXXXXX)
-ln -s /usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-*/vendor/*/bin/codex "$dir/codex-linux-sandbox"
-test -x "$dir/codex-linux-sandbox"
+for alias in codex-linux-sandbox apply_patch applypatch; do
+    ln -s /usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-*/vendor/*/bin/codex "$dir/$alias"
+    test -x "$dir/$alias"
+done
+# The pinned app-server otherwise hard-codes an alias beneath /state.
+# Reserve only its alias slot so both exec and patch use the pinned PATH.
+mkdir -p "$CODEX_HOME/tmp"
+slot="$CODEX_HOME/tmp/arg0-linux"
+test ! -L "$slot" && { test -f "$slot" || (set -C; : > "$slot"); } || exit 1
 export PATH="$dir:$PATH"
 exec codex "$@"
 "#.into(),"devdesk-codex".into()]

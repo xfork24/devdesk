@@ -1428,9 +1428,14 @@ done"#;
             "--workdir=/work".into(),
         ]);
         if routes.is_empty() {
+            let bridge = spec.network
+                && !spec
+                    .permissions
+                    .as_ref()
+                    .is_some_and(|p| p.isolation.credential_boundary == "confined-tools");
             args.extend([
                 "--network".into(),
-                if spec.network { "bridge" } else { "none" }.into(),
+                if bridge { "bridge" } else { "none" }.into(),
             ]);
         } else {
             // Docker's embedded DNS must not relay arbitrary worker queries.
