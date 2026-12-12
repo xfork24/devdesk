@@ -266,6 +266,17 @@ impl Engine {
             return Err(err("permission_denied", "仅通信授权人或项目审计员可查看"));
         }
         let ledger = channel(&row, &project)?;
+        let auditor = who
+            .grant
+            .as_ref()
+            .is_some_and(|g| g.role == ProjectRole::Auditor);
+        if params["view"] == "audit"
+            || params.get("compare").is_some()
+            || (auditor && who.membership.is_some())
+        {
+            let audit = delegation::audit(&row, &ledger, params.get("compare"))?;
+            return Ok(json!({"id":row.id,"revision":basis.revision,"audit":audit}));
+        }
         let delegations = delegation::entries(&row, &ledger);
         Ok(json!({"id":row.id,"revision":basis.revision,"data":row.data,"delegations":delegations}))
     }

@@ -171,6 +171,32 @@ async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
             "execution_id":step["id"],"step":"confirm","input_digest":step["input_digest"],"outputs":step["outputs"]}}});
     let pending = call(&app, &operator, "workflow.decision.request", &request).await;
     assert!(pending["result"]["id"].is_string(), "{pending}");
+    let work = json!({"project_id":project,"view":"operations","root_instance_id":run["id"]});
+    let read = "query.project_workflow_summary";
+    let personal = call(&app, &approver, read, &work).await;
+    let task = &personal["result"]["tasks"][0];
+    assert_eq!(
+        task["decisions"][0]["id"], pending["result"]["id"],
+        "{personal}"
+    );
+    assert!(task.get("usage").is_none());
+    assert!(
+        call(&app, &reader, read, &work).await["result"]["tasks"][0]
+            .get("usage")
+            .is_some()
+    );
+    assert!(
+        call(&app, &delegated, read, &work)
+            .await
+            .get("error")
+            .is_some()
+    );
+    assert!(
+        call(&app, &approver, read, &json!({"project_id":project}))
+            .await
+            .get("error")
+            .is_some()
+    );
     let sign = json!({"project_id":project,"command_id":id(),"target":pending["result"]["id"],"expected_revision":1,
         "payload":{"approved":true,"reason":"Accepted this revision"}});
     let method = "workflow.decision.resolve";

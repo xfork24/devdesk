@@ -71,6 +71,10 @@ impl Workspace {
             .as_str()
             .or_else(|| params["payload"]["project_id"].as_str())
             .map(str::to_owned);
+        let projection = (method == "query.project_workflow_summary"
+            && params["view"] == "operations")
+            .then(|| origin.context(project.clone()))
+            .transpose()?;
         let defaults = if method == "query.configuration_defaults"
             && let Some(epoch) = epoch
         {
@@ -97,6 +101,9 @@ impl Workspace {
             && let Some(selection) = reply.value.as_object_mut()
         {
             selection.extend(defaults.clone());
+        }
+        if let Some(context) = projection {
+            reply.value = context.project_operations(reply.value)?;
         }
         Ok(reply)
     }

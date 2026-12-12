@@ -23,6 +23,7 @@ impl ProjectGrant {
             "query.workflow_instance" | "query.workflow_record" | "query.workflow_executions" => {
                 true
             }
+            "query.project_workflow_summary" => self.role != ProjectRole::Service,
             "query.agent_messages" | "query.workflow_improvement" => {
                 matches!(self.role, ProjectRole::Operator | ProjectRole::Auditor)
             }

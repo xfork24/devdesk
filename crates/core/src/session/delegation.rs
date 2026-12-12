@@ -96,3 +96,45 @@ pub(super) fn entries(row: &ConfigurationRecord, ch: &PeerChannel) -> Vec<Value>
         })
         .collect()
 }
+
+/// Cross-project export is an allowlist. Text, attachments, account grants
+/// and raw tool inputs never enter the comparison document.
+pub(super) fn audit(
+    row: &ConfigurationRecord,
+    ch: &PeerChannel,
+    peer: Option<&Value>,
+) -> Result<Value> {
+    let data = &row.data;
+    let mut records = Vec::new();
+    for m in &ch.messages {
+        let out = &data["outbox"][&m.id];
+        let incoming = &data["inbox"][&m.id];
+        let proof = if incoming.is_object() { incoming } else { out };
+        records.push(json!({"id":m.id,"kind":m.message.kind,"reply_to":m.message.reply_to,
+            "direction":if ch.peers[1].host=="local"{"local"}else if incoming.is_object(){"incoming"}else{"outgoing"},
+            "digest":proof["digest"],"sent_at":incoming["sent_at"].as_u64().unwrap_or(m.sent_at),
+            "received_at":proof["at"],"turn_id":m.turn_id,"call_id":m.call_id,
+            "admission":m.admitted_turn,"stopped":m.stopped,"state":proof["state"],
+            "reviewed_at":proof["review"]["at"],"accepted":proof["review"]["decision"]["accepted"]}));
+    }
+    let mut result = json!({"channel_id":row.id,"binding":data["binding"],
+        "contract_digest":data["contract"].is_object().then(||configuration_hash(&data["contract"])),
+        "expires_at":ch.expires_at,"revoked_at":ch.revoked_at,"records":records});
+    if let Some(other) = peer {
+        crate::read_models::fields(other, &["binding", "id", "digest"])?;
+        let id = text(other, "id")?;
+        let digest = text(other, "digest")?;
+        require(
+            other["binding"] == data["binding"] && other["binding"].is_string(),
+            "通信授权不匹配",
+        )?;
+        let item = records
+            .iter()
+            .find(|r| r["id"] == id)
+            .ok_or_else(|| err("not_found", "缺少本端原件"))?;
+        require(item["digest"] == digest, "双边摘要不一致")?;
+        result["comparison"] =
+            json!({"id":id,"digest_matches":true,"receipt_recorded":item["received_at"].is_u64()});
+    }
+    Ok(result)
+}
