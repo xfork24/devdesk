@@ -68,12 +68,15 @@
           {"if":{"required":["structure"]},"then":{
             "required":["evaluation"],"not":{"anyOf":[{"required":["skill"]},{"required":["platform"]}]},
             "properties":{"editable_fields":{"maxProperties":0}}}},
-          {"if":{"required":["evaluation"]},"then":{"not":{"required":["platform"]},
+          {"if":{"required":["evaluation"]},"then":{
             "properties":{"verification_cases":{"minItems":5,"items":{"required":["class"]}}}},
             "else":{"properties":{"verification_cases":{"maxItems":4}}}},
           {"if": {"required": ["platform"]},
             "then": {"not": {"required": ["skill"]},
-              "properties": {"verification_cases": {"maxItems": 0}, "editable_fields": {"maxProperties": 0}, "max_attempts": {"const": 1}}},
+              "if":{"properties":{"platform":{"required":["release"]}}},
+              "then":{"required":["evaluation"]},
+              "else":{"properties":{"verification_cases":{"maxItems":0}}},
+              "properties": {"editable_fields": {"maxProperties": 0}, "max_attempts": {"const": 1}}},
             "else": {"properties": {"verification_cases": {"minItems": 2}},
               "if": {"required": ["skill"]},
               "then": {"properties": {"editable_fields": {"maxProperties": 0}, "verification_cases": {"items": {"required": ["baseline_passes"]}}}},
@@ -103,14 +106,34 @@
         "failure_code": {"type": "string", "minLength": 1},
         "skill": {
           "type": "object", "additionalProperties": false,
-          "required": ["skill_ref", "evaluation_step", "evaluation_port", "failure_evidence_step", "failure_evidence_port"],
-          "properties": {"skill_ref": {"type": "string"}, "evaluation_step": {"type": "string"}, "evaluation_port": {"type": "string"},
-            "failure_evidence_step": {"type": "string"}, "failure_evidence_port": {"type": "string"}}
+          "required": ["skill_ref", "evaluation_step", "evaluation_port"],
+          "oneOf": [
+            {"required": ["failure_evidence_step", "failure_evidence_port"]},
+            {"required": ["evaluation_workflow_ref"], "not": {"anyOf": [{"required": ["failure_evidence_step"]}, {"required": ["failure_evidence_port"]}]}}
+          ],
+          "properties": {"agent_ref": {"type": "string", "minLength": 1}, "evaluation_workflow_ref": {"type": "string", "minLength": 1},
+            "skill_ref": {"type": "string"}, "evaluation_step": {"type": "string"}, "evaluation_port": {"type": "string"},
+            "failure_evidence_step": {"type": "string", "minLength": 1}, "failure_evidence_port": {"type": "string", "minLength": 1}}
         },
         "platform": {
           "type": "object", "additionalProperties": false,
           "required": ["entity_type_ref", "delivery_workflow_ref"],
-          "properties": {"entity_type_ref": {"type": "string"}, "delivery_workflow_ref": {"type": "string"}}
+          "properties": {"entity_type_ref": {"type": "string"}, "delivery_workflow_ref": {"type": "string"},
+            "release":{"type":"object","additionalProperties":false,
+              "required":["executor_key","executor_signature","limits","publisher_key","baseline","port","dataset_digest","recipe_digest","source_pointer"],
+              "properties":{
+                "executor_key":{"type":"string","pattern":"^[A-Za-z0-9+/]{43}=$"},
+                "executor_signature":{"type":"string","pattern":"^[A-Za-z0-9+/]{86}==$"},
+                "limits":{"type":"object","minProperties":1,"maxProperties":16,"additionalProperties":{"type":"integer","minimum":1}},
+                "publisher_key":{"type":"string","pattern":"^[A-Za-z0-9+/]{43}=$"},
+                "port":{"type":"integer","minimum":1,"maximum":65535},
+                "dataset_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+                "recipe_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+                "source_pointer":{"type":"string","pattern":"^/"},
+                "baseline":{"type":"object","additionalProperties":false,"required":["source","sha256","signature"],
+                  "properties":{"source":{"type":"string","minLength":1},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+                    "signature":{"type":"string","pattern":"^[A-Za-z0-9+/]{86}==$"}}}
+              }}}
         },
         "structure": {
           "type":"object","additionalProperties":false,"required":["editable_steps","max_added_steps"],
@@ -8022,6 +8045,22 @@
             }
           }
         }
+      }
+    },
+    {
+      "if": {"properties": {"method": {"const": "workflow.improvement.release"}}},
+      "then": {
+        "required": ["params"],
+        "properties": {"params": {
+          "$ref": "#/$defs/Command",
+          "required": ["project_id","target","expected_revision","payload"],
+          "properties": {
+            "project_id": {"type":"string","minLength":1}, "target": {"type":"string","minLength":1},
+            "expected_revision":{"type":"integer","minimum":1},
+            "payload":{"type":"object","additionalProperties":false,"required":["statement","signature"],
+              "properties":{"statement":{"type":"string","minLength":1},"signature":{"type":"string","pattern":"^[A-Za-z0-9+/]{86}==$"}}}
+          }
+        }}
       }
     },
     {

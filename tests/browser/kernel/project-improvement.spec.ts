@@ -167,7 +167,10 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
               },
             ],
           },
-          policy: { proposer_ref: "proposer:2" },
+          policy: {
+            proposer_ref: "proposer:2",
+            skill: { agent_ref: "daily:1", evaluation_workflow_ref: "probe:2" },
+          },
           evaluation_report: {
             decision: "eligible",
             reason: "reproduced_and_resolved",
@@ -196,11 +199,15 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
           ],
           adoption: {
             previous_skill_ref: "revision:1",
+            agent_ref: "daily:2",
             skill_ref: "revision:2",
             workflow_ref: "baseline-workflow:17",
           },
-          use_receipt: { passed: true },
-          feedback_output: { status: "completed" },
+          use_receipt: { decision_id: "decision:3" },
+          feedback_output: {
+            status: "completed",
+            agent_revision_id: "proposer:2",
+          },
         },
         rollback: restored ? receipt : undefined,
       });
@@ -238,6 +245,9 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
     "独立评审通过 · reviewer:2",
   );
   await expect(panel).toContainText("revision:1 → revision:2");
+  await expect(panel).toContainText("原执行 Agent daily:1 → daily:2");
+  await expect(panel).toContainText("后续工作已接纳");
+  await expect(panel).toContainText("接收人 proposer:2");
   await panel.getByRole("button", { name: "预演回退" }).click();
   await expect(panel).toContainText("revision:2 → revision:1");
   expect(command).toBe("");

@@ -312,6 +312,7 @@ impl Sessions {
             | "agent.channel.configure"
             | "workflow.improvement.configure"
             | "workflow.improvement.rollback"
+            | "workflow.improvement.release"
             | "identity.login"
             | "identity.logout"
             | "identity.authorize"

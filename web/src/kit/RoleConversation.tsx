@@ -201,8 +201,12 @@ export function RoleConversation({
   const events = visible?.events;
   const [input, setInput] = useState("");
   const [approvalNotice, setApprovalNotice] = useState("");
-  const [improvementRef, setImprovementRef] = useState("");
-  const [improvementSubject, setImprovementSubject] = useState("流程");
+  const [improvement, setImprovement] = useState<Row>();
+  const improvementSubject = improvement?.platform
+    ? "平台能力"
+    : improvement?.skill
+      ? "Skill"
+      : "流程";
   const [submitted, setSubmitted] = useState<{ session: string; id: string }>();
   const improvementReceipt =
     submitted?.session === sessionKey
@@ -266,20 +270,11 @@ export function RoleConversation({
     )
       .then((receipt) => {
         if (!cancellation.signal.aborted) {
-          setImprovementRef(
-            receipt.data?.enabled ? receipt.data.proposer_ref : "",
-          );
-          setImprovementSubject(
-            receipt.data?.platform
-              ? "平台能力"
-              : receipt.data?.skill
-                ? "Skill"
-                : "流程",
-          );
+          setImprovement(receipt.data?.enabled ? receipt.data : undefined);
         }
       })
       .catch(() => {
-        if (!cancellation.signal.aborted) setImprovementRef("");
+        if (!cancellation.signal.aborted) setImprovement(undefined);
       });
     return () => cancellation.abort();
   }, [
@@ -478,6 +473,13 @@ export function RoleConversation({
   const formalWorkflowHref = detail && workflowHref?.(detail.session);
   const controller = detail?.controller;
   const acceptsExperience = !formalOutput && !controller;
+  const dailyAgent =
+    improvement?.skill?.agent_ref ||
+    improvement?.delegation?.manager?.agent_ref;
+  const improvementRef =
+    dailyAgent && detail?.session.agent === dailyAgent
+      ? dailyAgent
+      : improvement?.proposer_ref;
   const improvementAgent = canReadImprovement
     ? agentChoices.find((row) => row.id === improvementRef && !row.archived)
     : undefined;

@@ -127,9 +127,23 @@
 - 读者的报告包含 `evidence_digest`、`reason` 和 `action`。按 `action.type` 选择 `transfer`（附 `agent_ref`）、`method`、`handoff`、`capability`（附 `operation` 和 `reproduction`）、`clarify` 或 `unknown`。拒绝越权、循环和超限转交。请求保留 `rounds` 和最终的 `diagnosis`，升级记录只登记一次。已登记的能力仍要核对实际调用，目录中没有该操作时转平台复核。角色方法、流程与平台的正式修订仍各自需要操作授权和独立验收。
 - 业务决定使用 `needs_input`，按 `input_kind=business_decision` 提问。`summary` 是包含 `question` 和 2 至 5 个 `options` 的 JSON 文本，逐项写明 `answer` 和 `impact`。通过原有 `workflow.decision.request` 和 `workflow.decision.resolve` 批准精确的 `workflow.step.input` 参数，再原样附上 `decision_ref` 继续同一执行。未签署、变更选项或以平台材料代替回答均不放行。
 
+### 平台制品委托
+
+项目操作员可在 `workflow.improvement.configure` 中同时指定 `platform.release`、`verification_cases` 和 `evaluation`。未配置发布时，平台请求仅提供交付和签收。发布委托固定执行器与发布者的不同 Ed25519 公钥、签名基线、配方和数据集摘要、服务端口、正式交付结果中的来源指针和各项测量上限。
+
+授权执行器读取 `query.workflow_improvement` 中的 `data.release.intent`，用项目操作员身份向 `workflow.improvement.release` 提交 `project_id`、`command_id`、`target` 请求 ID 和 `expected_revision`。载荷包含 JSON 文本 `statement` 和 Base64 签名 `signature`。签名消息为 UTF-8 的 `devdesk-release-v1`、换行符和未经改写的原文。原文包括 `project_id`、`request_id`、`operation_id`、`action`、`revision`、`recipe_digest`、`status` 和 `observation`。操作之前提交 `claim`，以新版本提交 `observed`。结果不明时转为 `unknown`，仅接受同一操作核对后的 `reconciled`。提交 `claim` 或 `unknown` 时观测值必须为 null。
+
+请求在 `awaiting_release` 等待，期间不能封包。已有能力可解决的请求保留原因并停止。确有平台缺口时由原提案 Agent 登记工作。交付、签名制品、配对测量、独立评审、采用、原例复跑和签收分别保留在 `delivery_receipt`、`release.candidate`、`evaluation_report`、`independent_review`、`release.adoption`、`use_receipt` 和 `feedback_output`。签收时产生独立的 `restore`，仅交付已封包且历史摘要一致时可用该记录自己的修订和意图发起切回，原请求保持不变。切回回执见 `restore.data.rollback`。
+
 ### 项目采用与回退
 
-`workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。Skill 候选只替换对应角色的 Agent，校验有效模型、Harness、工具和规范。原有项目权限保持不变。
+`workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。原有项目权限保持不变。
+
+若提案 Agent 与基线主管同属一个 Role，Host 在委托中记录项目日常主管。实际工作触发改进时，优先沿用原工作的冻结主管与运行时覆盖。项目经验讨论可向受托提案人或该项目日常岗位发起。请求保留原工作、执行、输入与失败证据，单独展示提案人与反馈签收人。
+
+Skill 策略可用 `skill.agent_ref` 指定与提案者同角色的项目日常 Agent。候选从该岗位派生，只改指定 Skill 的正文，保持模型、Harness、工具、规范和权限。流程明确要求该 Skill 时，同次采用或回退一并更新岗位引用和 Standard 的调用关系。含外部交付或子流程时，用 `skill.evaluation_workflow_ref` 选择独立配对验收流程，保留同一岗位的任务、输入、产物与权限，排除交付操作。无工作区写入的岗位可省略整组 `failure_evidence_step` 和 `failure_evidence_port`，每例须核对该岗位的确切产物。独立流程完成配对并采用后，请求等待下一项正常工作接纳，再按冻结版本和实际接纳决定记录使用回执。
+
+工程岗位配对时，验收流程用工具 `engineering-tool-trial-snapshot:1` 的 `trial_owner_id` 指定本项目已注册的任务。每次运行从该任务创建时的提交分叉，保留工作区版本和调用来源，拒绝正式工作副本。测试检查点只允许新增或修改 `tests/.devdesk/<任务 ID>/` 下配方声明的普通文件。业务代码、环境、镜像或运行器改变时不按同一条件比较。独立测试结束后按原清理授权回收干净的试验副本，提交和回执继续可查。中断、存在未封存改动或缺少清理证明时保留现场核对。
 
 - 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。
 - 自动采用先写入 `data.adoption_preview`。`evaluation_digest` 绑定候选执行数组，`approval_digest` 绑定独立评审回执及其来源。评审中的 `evidence_digest` 同时覆盖基线、候选、任务与配对报告。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。

@@ -285,6 +285,12 @@ export function ImprovementReceipt({
   }, [projectId, watch, retry]);
   const origin = data?.origin;
   const adopted = data?.adoption;
+  const dailyAgent =
+    origin?.manager?.agent_ref || data?.policy?.skill?.agent_ref;
+  const awaitingWork =
+    data?.status === "using" &&
+    data.policy?.skill?.evaluation_workflow_ref &&
+    !data.use_execution_id;
   const rollback = value?.rollback;
   return (
     <section className="improvement-panel" aria-label="改进请求详情">
@@ -304,10 +310,20 @@ export function ImprovementReceipt({
       {data && (
         <>
           <p role="status">
-            {rollback ? "已回退" : progress[data.status] || data.status} ·
-            策略版本 {data.granted_policy_revision} ·{" "}
+            {rollback
+              ? "已回退"
+              : awaitingWork
+                ? "等待下一项工作使用新 Skill"
+                : progress[data.status] || data.status}{" "}
+            · 策略版本 {data.granted_policy_revision} · 提案人{" "}
             {data.policy?.proposer_ref}
           </p>
+          {dailyAgent && (
+            <p>
+              原执行 Agent {dailyAgent}
+              {adopted?.agent_ref && <> → {adopted.agent_ref}</>}
+            </p>
+          )}
           {(data.reason_code || data.reason) && (
             <p>
               {data.reason} {reason[data.reason_code] || data.reason_code}
@@ -383,7 +399,11 @@ export function ImprovementReceipt({
               <li>
                 <Evidence
                   label={
-                    data.use_receipt.passed ? "实际使用通过" : "实际使用未通过"
+                    data.use_receipt.decision_id
+                      ? "后续工作已接纳"
+                      : data.use_receipt.passed
+                        ? "实际使用通过"
+                        : "实际使用未通过"
                   }
                   value={data.use_receipt}
                 />
@@ -391,6 +411,9 @@ export function ImprovementReceipt({
             )}
             {data.feedback_output && (
               <li>
+                {data.feedback_output.agent_revision_id && (
+                  <p>接收人 {data.feedback_output.agent_revision_id}</p>
+                )}
                 <Evidence label="已签收反馈" value={data.feedback_output} />
               </li>
             )}

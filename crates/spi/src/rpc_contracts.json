@@ -1974,6 +1974,15 @@
       ]
     },
     {
+      "method": "workflow.improvement.release",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/improvement/release.rs"
+      ]
+    },
+    {
       "method": "workflow.improvement.rollback",
       "access": "mutation",
       "scope": "explicit",

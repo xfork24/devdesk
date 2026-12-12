@@ -1009,6 +1009,10 @@ impl<T> ProjectStore for T where
 pub trait QueryObservation {}
 impl QueryObservation for () {}
 pub trait ArtifactStore: Send + Sync {
+    /// Authenticate detached evidence against a public key frozen by the operator.
+    fn verify_signature(&self, _key: &str, _message: &[u8], _signature: &str) -> Result<()> {
+        Err(err("unsupported", "产物存储没有签名核验能力"))
+    }
     fn seal_prepared(&self, _seal: &devdesk_domain::ArtifactSeal, _body: &str) -> Result<Artifact> {
         Err(err("unsupported", "产物存储未提供预分配身份封存"))
     }

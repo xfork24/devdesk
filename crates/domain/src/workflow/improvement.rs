@@ -43,6 +43,7 @@ pub enum ImprovementStatus {
     Proposing,
     Delivering,
     AwaitingDeliveryRecovery,
+    AwaitingRelease,
     Verifying,
     Using,
     Notifying,
@@ -54,6 +55,7 @@ pub enum ImprovementStatus {
 #[serde(rename_all = "snake_case")]
 pub enum ImprovementReason {
     DeliveryInterrupted,
+    ExistingCapability,
     PolicyChanged,
     PolicyExpired,
     SelectionChanged,
@@ -100,6 +102,12 @@ pub enum ImprovementEvent {
     Interrupted,
     Recovered,
     Delivered,
+    ReleaseProgress,
+    ReleaseRequired,
+    GapConfirmed,
+    EvidenceReady,
+    ReleaseApproved,
+    RerunConfirmed,
     Published,
     CaseChecked,
     EvaluationClosed,
@@ -119,6 +127,7 @@ pub enum ImprovementHandler {
     Proposer,
     Delivery,
     Recovery,
+    Release,
     Evaluator,
     None,
 }
@@ -135,11 +144,12 @@ pub struct ImprovementLifecycle<'a> {
 }
 
 impl ImprovementStatus {
-    pub const ACTIVE: [Self; 7] = [
+    pub const ACTIVE: [Self; 8] = [
         Self::Pending,
         Self::Proposing,
         Self::Delivering,
         Self::AwaitingDeliveryRecovery,
+        Self::AwaitingRelease,
         Self::Verifying,
         Self::Using,
         Self::Notifying,
@@ -152,6 +162,7 @@ impl ImprovementStatus {
             Self::Pending => (Handler::Coordinator, None),
             Self::Proposing => (Handler::Proposer, Some(Run::Proposal)),
             Self::Delivering => (Handler::Delivery, Some(Run::Delivery)),
+            Self::AwaitingRelease => (Handler::Release, None),
             Self::AwaitingDeliveryRecovery => (Handler::Recovery, Some(Run::Delivery)),
             Self::Verifying => (
                 Handler::Evaluator,
@@ -168,7 +179,7 @@ impl ImprovementStatus {
             Self::Finished | Self::Blocked => (Handler::None, None),
         };
         let archivable = handler == Handler::None;
-        let can_advance = !archivable && handler != Handler::Recovery;
+        let can_advance = !archivable && !matches!(handler, Handler::Recovery | Handler::Release);
         ImprovementLifecycle {
             handler,
             can_advance,
@@ -244,6 +255,17 @@ impl ImprovementRequest {
                 Delivering
             }
             (Delivering, Delivered) if platform => Notifying,
+            (Delivering, ReleaseRequired) if platform => AwaitingRelease,
+            (AwaitingRelease, Stop(Reason::ExistingCapability)) if platform => {
+                self.reason_code = Some(Reason::ExistingCapability);
+                Blocked
+            }
+            (AwaitingRelease, GapConfirmed) if platform => Pending,
+            (AwaitingRelease, ReleaseProgress) if platform => AwaitingRelease,
+            (AwaitingRelease, EvidenceReady) if platform => Verifying,
+            (Verifying, Launch(Run::Review) | CaseChecked) if platform => Verifying,
+            (Verifying, ReleaseApproved) if platform => AwaitingRelease,
+            (AwaitingRelease, RerunConfirmed) if platform => Notifying,
             (Proposing, Published) if !platform => Verifying,
             (
                 Verifying,
@@ -251,7 +273,7 @@ impl ImprovementRequest {
                 | CaseChecked
                 | AdoptionPrepared,
             ) if !platform => Verifying,
-            (Verifying, EvaluationClosed) if !platform => {
+            (Verifying, EvaluationClosed) => {
                 self.reason_code = Some(Reason::EvaluationStopped);
                 Notifying
             }

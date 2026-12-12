@@ -155,6 +155,128 @@ fn export_rejects_content_drift_without_touching_host_files_outside_the_executio
 }
 #[test]
 #[ignore = "requires the pinned Linux Node image and actual Docker daemon"]
+fn v06_paired_test_checkpoints_keep_real_git_and_docker_evidence() {
+    use devdesk_core::handler_registry::EvaluationOutcome;
+    use devdesk_engineering::ports::Git;
+    let root = tempfile::tempdir().unwrap();
+    let tests = CommandTests::new(root.path()).unwrap();
+    let cli = CliGit::new(root.path()).unwrap();
+    let seed = fixture(root.path(), "export const answer = 42;", "green");
+    let code = seed.code.as_ref().unwrap();
+    let repo = Path::new(&code.source.worktree);
+    let owner = &code.source.owner;
+    let verifier = tests_extension()
+        .handlers
+        .into_iter()
+        .find(|h| h.name == "tests.run")
+        .unwrap()
+        .semantics
+        .verifier
+        .unwrap();
+    let run = |name: &str, expected: i32| {
+        let mut request = seed.clone();
+        request.operation_id = id();
+        request.environment = id();
+        let runtime = request.runtime.as_mut().unwrap();
+        runtime.operation_id.clone_from(&request.operation_id);
+        runtime.id.clone_from(&request.environment);
+        let trial = id();
+        let operation = RepositoryOperation {
+            id: trial.clone(),
+            project_id: code.project.clone(),
+            action: RepositoryAction::CreateWorktree {
+                owner: trial.clone(),
+                worktree_kind: WorkspaceSlotKind::Candidate,
+                base: seed.candidate.clone(),
+                branch: Some(format!("devdesk-trials/{trial}")),
+            },
+            status: RepositoryOperationStatus::Dispatched,
+            receipt: None,
+            reason: String::new(),
+            revision: 1,
+        };
+        let RepositoryReceipt::WorkspaceSlot { worktree } =
+            cli.repository_operation(&operation).unwrap()
+        else {
+            panic!("missing trial")
+        };
+        assert_eq!(worktree.owner_id, trial);
+        assert_eq!(worktree.base, seed.candidate);
+        assert!(
+            cli.inspect_repository_operation(&operation)
+                .unwrap()
+                .is_some()
+        );
+        let work = Path::new(&worktree.path);
+        assert_ne!(repo, work);
+        assert_eq!(git(work, &["rev-parse", "HEAD"]), seed.candidate);
+        assert!(!work.join("tests/.devdesk").exists());
+        let mut fork = code.clone();
+        fork.source.worktree = worktree.path.clone();
+        fork.source.branch = worktree.branch;
+        request.code = Some(fork.clone());
+        let file = format!("tests/.devdesk/{owner}/{name}.test.mjs");
+        fs::create_dir_all(work.join(&file).parent().unwrap()).unwrap();
+        fs::write(work.join(&file), format!("import {{test}} from 'node:test'; import assert from 'node:assert/strict'; import {{answer}} from '../../actual.test.mjs'; test('answer',()=>assert.equal(answer,{expected}));")).unwrap();
+        request.candidate = cli
+            .snapshot_worktree(&fork, &seed.candidate, &id())
+            .unwrap();
+        let recipe = request.recipe.as_mut().unwrap();
+        recipe.files = vec![file];
+        cli.verify_test_checkpoint(&fork, &seed.candidate, &request.candidate, &recipe.files)
+            .unwrap();
+        let args = serde_json::json!({"workspace":{"owner_id":owner,"revision":request.candidate,
+            "changes":{"base_revision":seed.candidate,"revision":request.candidate}},"recipe":recipe});
+        let mut plan = serde_json::json!({"Test":request});
+        plan["Test"]["test_base"] = serde_json::json!(seed.candidate);
+        let receipt = finish(&tests, &request);
+        let assessment = verifier.assess_planned(&args, &receipt, &plan).unwrap();
+        assert_eq!(assessment.observation["candidate"], request.candidate);
+        assert_eq!(assessment.observation["test_base"], seed.candidate);
+        eprintln!(
+            "{name} {} {}",
+            assessment.environment, assessment.observation
+        );
+        assert!(
+            cli.release_trial(&fork, &request.candidate, &trial, false)
+                .is_err()
+        );
+        assert!(
+            cli.release_trial(code, &request.candidate, &trial, true)
+                .is_err()
+        );
+        let pending = work.join("pending-change");
+        fs::write(&pending, "uncommitted").unwrap();
+        assert!(
+            cli.release_trial(&fork, &request.candidate, &trial, true)
+                .is_err()
+        );
+        fs::remove_file(pending).unwrap();
+        cli.release_trial(&fork, &request.candidate, &trial, true)
+            .unwrap();
+        cli.release_trial(&fork, &request.candidate, &trial, false)
+            .unwrap();
+        assert!(!work.exists());
+        assert_eq!(git(repo, &["rev-parse", "HEAD"]), seed.candidate);
+        assert!(git(repo, &["status", "--porcelain"]).is_empty());
+        assert_eq!(git(repo, &["cat-file", "-t", &request.candidate]), "commit");
+        eprintln!("retired {trial} without changing {}", seed.candidate);
+        assessment
+    };
+    let old = run("baseline", 41);
+    let new = run("revision", 42);
+    assert_eq!(old.outcome, EvaluationOutcome::Failed);
+    assert_eq!(new.outcome, EvaluationOutcome::Passed);
+    assert_ne!(
+        old.observation["container_id"],
+        new.observation["container_id"]
+    );
+    assert_ne!(old.observation["candidate"], new.observation["candidate"]);
+    assert_eq!(old.environment, new.environment);
+}
+
+#[test]
+#[ignore = "requires the pinned Linux Node image and actual Docker daemon"]
 fn actual_node_red_green_environment_failure_and_stopped_receipts() {
     let root = tempfile::tempdir().unwrap();
     let tests = CommandTests::new(root.path()).unwrap();

@@ -131,6 +131,7 @@
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
 | [src/workflow/improvement/matching.rs](../../../crates/core/src/workflow/improvement/matching.rs) | Project-local policy membership and deterministic, read-only trigger matching. |
 | [src/workflow/improvement/platform.rs](../../../crates/core/src/workflow/improvement/platform.rs) | Platform changes enter a pre-authorized delivery workflow and retain its sealed receipt. |
+| [src/workflow/improvement/release.rs](../../../crates/core/src/workflow/improvement/release.rs) | A project-authorized executor observes a precommitted action. No process runs inside the Host. |
 | [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |
 | [src/workflow/improvement/sources.rs](../../../crates/core/src/workflow/improvement/sources.rs) | A source is immutable. The per-cause cursor carries no execution authority. |
 | [src/workflow/improvement/tests.rs](../../../crates/core/src/workflow/improvement/tests.rs) | `candidate_changes_only_explicit_values_on_the_frozen_base`、`replay`、`improvement_replay_preserves_every_prefix_across_restarts_conflicts_and_late_receipts` |

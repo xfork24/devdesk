@@ -74,9 +74,12 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
                 "waiting_confirmation",
                 matches!(phase, Pending | AwaitingDeliveryRecovery),
             ),
-            ("failed", active && phase != AwaitingDeliveryRecovery),
-            ("completed", active),
-            ("cancelled", active),
+            (
+                "failed",
+                active && !matches!(phase, AwaitingDeliveryRecovery | AwaitingRelease),
+            ),
+            ("completed", active && phase != AwaitingRelease),
+            ("cancelled", active && phase != AwaitingRelease),
         ] {
             db.execute(
                 "UPDATE governance_records SET data=json_set(data,'$.status',?1) WHERE id='run'",

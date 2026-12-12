@@ -25,12 +25,13 @@ class SizeContract(unittest.TestCase):
 
     def test_new_roots_tests_and_excluded_package(self):
         for path in ('crates/a/src/main.rs', 'crates/a/build.rs', 'scripts/rust/catalog_build.rs',
+                     'scripts/release/platform-release.mjs',
                      'plugins/sample/runtime/task.py', 'plugins/sample/web/entry.tsx', 'sql/init.sql'):
             self.assertTrue(product(Path(path)), path)
         for path in ('tests/entrypoints/check.py', 'crates/a/tests/workflow.rs'):
             self.assertFalse(product(Path(path)), path)
         source = Path('web/src/a.ts')
-        for name in ('app/a.ts', 'scripts/moved.ts', 'backend/new.mts', 'web/src/new.unknown'):
+        for name in ('app/a.ts', 'scripts/moved.ts', 'scripts/release/unknown.mjs', 'backend/new.mts', 'web/src/new.unknown'):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'outside'):
                 check_scope({source}, {Path(name)})
         target = Path('tests/a.ts')

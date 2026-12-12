@@ -1,6 +1,10 @@
 //! A method candidate can replace one Skill body while preserving the Agent's execution authority.
 use super::*;
-use crate::handler_registry::{EvaluationOutcome, ReceiptAssessment};
+use crate::{
+    handler_registry::{EvaluationOutcome, ReceiptAssessment},
+    platform_facts::{PlatformAction, PlatformPlan},
+    workflow_resources::WorkflowResources,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -19,6 +23,29 @@ pub(super) struct SkillSources {
 }
 
 impl ImprovementPolicy {
+    pub(super) fn skill_agent(&self) -> &str {
+        self.skill
+            .as_ref()
+            .and_then(|target| target.agent_ref.as_deref())
+            .unwrap_or(&self.proposer_ref)
+    }
+
+    pub(super) fn switch_skill(&mut self, agent: Id, skill: Id) {
+        let target = self.skill.as_mut().expect("Skill adoption");
+        // A dedicated proposal capability is not the capability being improved.
+        if target.agent_ref.is_some() {
+            target.agent_ref = Some(agent);
+        } else {
+            for reference in &mut self.required_skill_refs {
+                if *reference == target.skill_ref {
+                    *reference = skill.clone();
+                }
+            }
+            self.proposer_ref = agent;
+        }
+        target.skill_ref = skill;
+    }
+
     pub(super) fn require_skill_binding(
         &self,
         state: &ProjectState,
@@ -45,46 +72,106 @@ impl SkillTarget {
         state: &ProjectState,
         scope: &Scope,
         workflow: &ConfigurationRecord,
-        proposer: &AgentComposition,
+        subject: &AgentComposition,
     ) -> Result<()> {
         let skill = reference(state, &self.skill_ref, "skill", scope)?;
         require(
-            proposer.skills.contains(&self.skill_ref)
-                && proposer.capability_ref.is_some()
-                && proposer.runtime_override.is_none()
+            subject.skills.contains(&self.skill_ref)
+                && subject.capability_ref.is_some()
                 && skill.data["body"].is_string(),
-            "待改进 Skill 必须属于提案 Agent 的确切 Capability",
+            "待改进 Skill 必须属于项目岗位的确切 Capability",
         )?;
-        let has_step = |key: &str, port: &str, executor: &str| {
-            workflow.data["steps"].as_array().is_some_and(|steps| {
-                steps.iter().any(|step| {
-                    step["key"] == key
-                        && step["outputs"][port]["delivery_ref"].is_string()
-                        && step["executor"]["type"] == executor
-                        && (executor != "agent"
-                            || step["executor"]["role_ref"].as_str()
-                                == proposer.role_ref.as_deref())
-                })
-            })
-        };
-        let runner = workflow.data["steps"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|step| step["key"] == self.failure_evidence_step)
-            .and_then(|step| step["executor"]["tool_ref"].as_str())
-            .and_then(|id| state.configuration(id).ok())
-            .and_then(|tool| tool.data["qualified_name"].as_str())
-            .and_then(crate::handler_semantics);
+        let document = state.resolve_workflow_source(workflow)?;
+        let step = document
+            .steps
+            .iter()
+            .find(|s| s.key == self.evaluation_step)
+            .ok_or_else(|| err("invalid_params", "未找到被评测的岗位步骤"))?;
         require(
-            runner.is_some_and(|tool| tool.verifier.is_some())
-                && has_step(&self.evaluation_step, &self.evaluation_port, "agent")
-                && has_step(
-                    &self.failure_evidence_step,
-                    &self.failure_evidence_port,
-                    "tool",
-                ),
-            "Skill 验收必须同时绑定角色产物和独立工具证据",
+            matches!(&step.executor, StepExecutor::Agent {role_ref} if role_ref == &subject.role_ref)
+                && step.outputs.contains_key(&self.evaluation_port),
+            "岗位产物与待改进的角色不符",
+        )?;
+        let handler = |id: &str| {
+            state
+                .configuration(id)
+                .ok()
+                .and_then(|tool| tool.data["qualified_name"].as_str())
+                .and_then(crate::handler_semantics)
+        };
+        let evidence = |doc: &WorkflowDefinition| {
+            doc.steps
+                .iter()
+                .find(|s| s.key == self.failure_evidence_step)
+                .and_then(|s| match &s.executor {
+                    StepExecutor::Tool { tool_ref, .. }
+                        if s.outputs.contains_key(&self.failure_evidence_port)
+                            && doc.ancestors(s).contains(self.evaluation_step.as_str()) =>
+                    {
+                        handler(tool_ref)?
+                            .verifier
+                            .map(|v| (tool_ref.clone(), v.contract()))
+                    }
+                    _ => None,
+                })
+        };
+        let verifier = evidence(&document);
+        let outputs_only =
+            self.failure_evidence_step.is_empty() && self.failure_evidence_port.is_empty();
+        require(
+            verifier.is_some()
+                || (outputs_only
+                    && self.evaluation_workflow_ref.is_some()
+                    && step.access.workspace_input.is_none()
+                    && step.access.writable_paths.is_empty()),
+            "该岗位需要与其产物相关联的独立校验器",
+        )?;
+        let Some(id) = &self.evaluation_workflow_ref else {
+            return require(
+                document.steps.iter().all(|s| match &s.executor {
+                    StepExecutor::Workflow { .. } => false,
+                    StepExecutor::Tool { tool_ref, .. } => {
+                        state
+                            .configuration(tool_ref)
+                            .is_ok_and(|tool| tool.data["implementation"] == "domain")
+                            || handler(tool_ref).is_some_and(|h| {
+                                !h.requires_network && h.reconciliation == Default::default()
+                            })
+                    }
+                    _ => true,
+                }),
+                "含外部交付或子流程的工作需另选独立岗位验收流程",
+            );
+        };
+        let probe = state.resolve_workflow_source(reference(state, id, "workflow", scope)?)?;
+        let trial = probe
+            .steps
+            .iter()
+            .find(|s| s.key == step.key)
+            .ok_or_else(|| err("invalid_params", "验收流程缺少原岗位步骤"))?;
+        // The evaluator may change workflow topology, never the job itself.
+        let mut expected = step.clone();
+        expected.node_id.clone_from(&trial.node_id);
+        expected.stage.clone_from(&trial.stage);
+        expected.dependencies.clone_from(&trial.dependencies);
+        expected
+            .required_skill_refs
+            .retain(|id| *id != self.skill_ref);
+        require(
+            *trial == expected
+                && evidence(&probe) == verifier
+                && probe.steps.iter().all(|s| match &s.executor {
+                    StepExecutor::Agent { .. } => s.key == step.key,
+                    StepExecutor::Tool { tool_ref, .. } => handler(tool_ref).is_some_and(|h| {
+                        !h.requires_network
+                            && h.reconciliation == Default::default()
+                            && (h.read_only_agent_call
+                                || h.produces_workspace_snapshot
+                                || h.verifier.is_some())
+                    }),
+                    _ => false,
+                }),
+            "验收须保留原岗位任务、输入、权限与产物合同，不得启动其他岗位或正式交付",
         )
     }
 
@@ -94,11 +181,13 @@ impl SkillTarget {
         root: &WorkflowHeaderFacts,
         proposer: &str,
     ) -> Result<Option<(Value, ReadSet)>> {
-        if !root.instance.steps.iter().any(|step| {
-            step.step == self.evaluation_step
-                && step.agent_revision_id.as_deref() == Some(proposer)
-                && step.status == StepExecutionStatus::Completed
-        }) {
+        if self.failure_evidence_step.is_empty()
+            || !root.instance.steps.iter().any(|step| {
+                step.step == self.evaluation_step
+                    && step.agent_revision_id.as_deref() == Some(proposer)
+                    && step.status == StepExecutionStatus::Completed
+            })
+        {
             return Ok(None);
         }
         let Some((mut evidence, reads, decision)) = self.observation(engine, root)? else {
@@ -176,13 +265,85 @@ impl SkillTarget {
                 && call.data["receipt"] == value,
             "评价证据与冻结的实际调用不一致",
         )?;
-        let decision = verifier.assess(&request["arguments"], &value)?;
+        let (decision, reads) = if root.record.refs.contains_key("improvement_evaluation") {
+            let row = one(
+                engine.store.as_ref(),
+                "governance",
+                &text(&call.data, "effect_id")?,
+            )?;
+            let effect = restored(engine, &row)?;
+            let frozen: PlatformToolRequest = serde_json::from_value(request.clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+            let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+            require(
+                effect.r#type == "platform_effect_intent"
+                    && effect.immutable
+                    && effect.scope == call.scope
+                    && effect.definition_id == call.id
+                    && effect.data["request_digest"] == configuration_hash(&frozen),
+                "评价缺少对应调用的冻结执行计划",
+            )?;
+            let decision = match plan.action {
+                PlatformAction::EngineExtension {
+                    handler: actual,
+                    plan,
+                    ..
+                }
+                | PlatformAction::Extension {
+                    handler: actual,
+                    plan,
+                    ..
+                } => {
+                    require(actual == handler, "独立评价工具与原操作不符")?;
+                    verifier.assess_planned(&frozen.arguments, &value, &plan)?
+                }
+                _ => verifier.assess(&frozen.arguments, &value)?,
+            };
+            (decision, reads.merge([version(&row)])?)
+        } else {
+            (verifier.assess(&request["arguments"], &value)?, reads)
+        };
         Ok(Some((
             json!({"output_id":id,"execution_id":step.id,"call_id":call_id,"input_digest":step.input_digest,
             "digest":configuration_hash(&value),"verifier":verifier.contract(),"handler":handler}),
             reads.merge([version(&source)])?,
             decision,
         )))
+    }
+
+    // A required Skill is part of the immutable Workflow. Rewrite only its
+    // declarations on the authorized role, keeping the other steps unchanged.
+    pub(super) fn workflow(
+        &self,
+        base: &ConfigurationRecord,
+        role: &str,
+        candidate: &str,
+        scope: &Scope,
+    ) -> Result<Option<SourceDefinition>> {
+        let mut document: WorkflowDefinition = base.decode()?;
+        document.assign_node_ids(&base.id);
+        let mut changed = false;
+        for step in &mut document.steps {
+            if matches!(&step.executor, StepExecutor::Agent{role_ref:Some(r)} if r == role) {
+                for id in &mut step.required_skill_refs {
+                    if *id == self.skill_ref {
+                        *id = candidate.into();
+                        changed = true;
+                    }
+                }
+            }
+        }
+        let (source, _) = parse_source_reference(candidate)?;
+        Ok(changed.then(|| SourceDefinition {
+            r#type: "workflow".into(),
+            identity: format!("{source}.workflow"),
+            revision: 1,
+            name: base.name.clone(),
+            scope: scope.clone(),
+            refs: base.refs.clone(),
+            data: json!(document),
+        }))
     }
 
     pub(super) fn candidate(
@@ -251,5 +412,119 @@ impl SkillTarget {
             agent_ref,
             digest,
         })
+    }
+}
+
+impl Engine {
+    /// Only the registered trial and its current slot may use evaluation resources.
+    /// Verifiers must also bind the exact evidence step.
+    pub fn skill_trial_witness(
+        &self,
+        resources: &WorkflowResources,
+        evidence: bool,
+    ) -> Result<Option<ResourceVersion>> {
+        let Some(id) = resources
+            .record
+            .refs
+            .get("improvement_evaluation")
+            .and_then(Value::as_str)
+        else {
+            return Ok(None);
+        };
+        let row = one(self.store.as_ref(), "governance", id)?;
+        let request = restored(self, &row)?;
+        let skill = &request.data["policy"]["skill"];
+        if skill["evaluation_workflow_ref"] != resources.instance.workflow_ref
+            || (evidence && skill["failure_evidence_step"] != resources.execution.step)
+        {
+            return Ok(None);
+        }
+        require(
+            request.r#type == REQUEST
+                && request.scope == resources.record.scope
+                && [ImprovementRun::Baseline, ImprovementRun::Verification]
+                    .iter()
+                    .any(|run| request.data[run.field()] == resources.record.id),
+            "岗位核验不属于当前授权的对照执行",
+        )?;
+        Ok(Some(version(&row)))
+    }
+
+    /// Observe normal work after a bounded evaluation. Never replay the delivery
+    /// workflow as a test just to obtain a first-use receipt.
+    pub(crate) fn observe_improvement_use(
+        &self,
+        root: &WorkflowHeaderFacts,
+        decision: &str,
+        commit: &mut WorkflowCommit<'_>,
+    ) -> Result<()> {
+        if root.record.refs.contains_key("improvement_evaluation") {
+            return Ok(());
+        }
+        let instance = &root.instance;
+        for row in self.pending_runtime_records(REQUEST, "using")? {
+            let mut request = restored(self, &row)?;
+            let data = &request.data;
+            let skill = &data["policy"]["skill"];
+            let adopted = &data["adoption"];
+            if !skill["evaluation_workflow_ref"].is_string()
+                || data["use_execution_id"].is_string()
+                || adopted["workflow_ref"] != instance.workflow_ref
+                || request.scope != root.record.scope
+                || !instance.steps.iter().any(|s| {
+                    skill["evaluation_step"] == s.step
+                        && s.status == StepExecutionStatus::Completed
+                        && s.agent_revision_id.as_deref() == adopted["agent_ref"].as_str()
+                })
+            {
+                continue;
+            }
+            let Some(mut id) = instance.plan.work_configuration_ref.as_deref() else {
+                continue;
+            };
+            let catalog = self.store.configuration_snapshot()?;
+            for _ in 0..WORKFLOW_DEPTH_LIMIT {
+                let selected = &catalog.state.configuration(id)?.data;
+                if selected["execution_only"] == true {
+                    break;
+                }
+                let Some(parent) = selected["source_configuration_ref"].as_str() else {
+                    break;
+                };
+                id = parent;
+                if adopted["selection_id"] == id {
+                    break;
+                }
+            }
+            if adopted["selection_id"] != id {
+                continue;
+            }
+            let policy = one(
+                self.store.as_ref(),
+                "governance",
+                &text(data, "policy_ref")?,
+            )?;
+            if data["policy_revision"] != policy.revision {
+                continue;
+            }
+            let event = ImprovementEvent::Launch(ImprovementRun::Use);
+            let command = driving::command_id(&request, event);
+            request.data["use_decision_id"] = json!(decision);
+            let launch = ImprovementLaunch {
+                selected: row,
+                policy,
+                request,
+                workflow_ref: instance.workflow_ref.clone(),
+                run: ImprovementRun::Use,
+            };
+            commit.witness([version(&launch.selected), version(&launch.policy)])?;
+            let resource = launch.selected.resource.clone();
+            let admitted = launch.admitted(&root.record.id, &command)?;
+            commit.change(ResourceChange {
+                resource,
+                value: self.store.encode_runtime_record(&admitted)?,
+            })?;
+        }
+        Ok(())
     }
 }

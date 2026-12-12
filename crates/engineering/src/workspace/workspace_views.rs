@@ -139,7 +139,18 @@ impl Eng<'_> {
         )
         .map_err(|e| err("storage", e.to_string()))?;
         let mut guards = ReadSet::new(rows.iter().map(version).collect())?;
-        let allowed = if workspace.owner_id == instance.owner_id
+        let trial = grant.get("trial_id");
+        let allowed = if trial.is_some() {
+            guards = guards.merge([self.platform_receipt_proof(
+                &instance.root_instance_id,
+                "workspace.snapshot",
+                grant,
+            )?])?;
+            workspace.kind == WorkspaceSlotKind::Child
+                && workspace.owner_id == grant["owner_id"]
+                && workspace.base == revision
+                && instance.owner_id == instance.project_id
+        } else if workspace.owner_id == instance.owner_id
             || workspace.owner_id == instance.project_id
         {
             true
@@ -173,18 +184,28 @@ impl Eng<'_> {
                     )),
             "正式代码工作空间不属于实际执行范围",
         )?;
+        let repo = project
+            .workspace_definition
+            .ok_or_else(|| err("configuration_required", "项目仓库未登记"))?;
+        let source = if trial.is_some() {
+            crate::trial_workspaces::trial_source(
+                &repo,
+                &workspace.owner_id,
+                &text(grant, "trial_id")?,
+            )?
+        } else {
+            CodeLocation {
+                owner: workspace.owner_id,
+                branch: workspace.branch,
+                worktree: workspace.path,
+            }
+        };
         let view = FrozenCode {
             revision,
             context: RepositoryContext {
                 project: instance.project_id.clone(),
-                workspace: project
-                    .workspace_definition
-                    .ok_or_else(|| err("configuration_required", "项目仓库未登记"))?,
-                source: CodeLocation {
-                    owner: workspace.owner_id,
-                    branch: workspace.branch,
-                    worktree: workspace.path,
-                },
+                workspace: repo,
+                source,
                 target: CodeLocation {
                     owner: target.owner_id,
                     branch: target.branch,

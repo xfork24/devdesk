@@ -150,7 +150,10 @@ impl ImprovementPolicy {
                 proposer_ref,
                 role_ref,
             } => {
-                if proposer_ref != &self.proposer_ref {
+                if proposer_ref != &self.proposer_ref
+                    && proposer_ref != self.skill_agent()
+                    && self.manager()["agent_ref"].as_str() != Some(proposer_ref.as_str())
+                {
                     return false;
                 }
                 (Source::Discussion, Some(role_ref))

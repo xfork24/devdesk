@@ -3,6 +3,8 @@
 use super::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+type RawFile = (String, String, [String; 2]);
+
 const INLINE_BYTES: u64 = 256 * 1024;
 const FILE_BYTES: u64 = 96 * 1024;
 const COMPLETE_BYTES: u64 = 384 * 1024;
@@ -81,13 +83,12 @@ impl CliGit {
         Ok(())
     }
 
-    pub fn diff(&self, context: &RepositoryContext, base: &str, head: &str) -> Result<String> {
+    pub(super) fn raw_files(&self, repo: &Path, base: &str, head: &str) -> Result<Vec<RawFile>> {
         require(valid_oid(base) && valid_oid(head), "diff 必须使用固定对象")?;
-        let repo = self.context(context)?;
         // Raw records contain only modes, object IDs, status and paths. They
         // never inflate binary patches or invoke a worktree's filters.
         let raw = self.git(
-            &repo,
+            repo,
             &[
                 "diff",
                 "--raw",
@@ -108,7 +109,6 @@ impl CliGit {
         )?;
         let mut parts = raw.stdout.split(|b| *b == 0).filter(|v| !v.is_empty());
         let mut files = Vec::new();
-        let mut objects = BTreeSet::new();
         while let Some(metadata) = parts.next() {
             let metadata = std::str::from_utf8(metadata).map_err(storage)?;
             let path = std::str::from_utf8(
@@ -123,11 +123,21 @@ impl CliGit {
             for id in &ids {
                 if id.bytes().any(|b| b != b'0') {
                     require(valid_oid(id), "Git 差异对象身份无效")?;
-                    objects.insert(id.clone());
                 }
             }
             files.push((path.to_owned(), metadata.to_owned(), ids));
         }
+        Ok(files)
+    }
+
+    pub fn diff(&self, context: &RepositoryContext, base: &str, head: &str) -> Result<String> {
+        let repo = self.context(context)?;
+        let mut files = self.raw_files(&repo, base, head)?;
+        let objects: BTreeSet<_> = files
+            .iter()
+            .flat_map(|(_, _, ids)| ids)
+            .filter(|id| id.bytes().any(|b| b != b'0'))
+            .collect();
         let mut sizes = BTreeMap::new();
         if !objects.is_empty() {
             let input = objects

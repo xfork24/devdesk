@@ -249,6 +249,67 @@ fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() 
 }
 
 #[test]
+fn v06_only_the_current_tasks_declared_test_files_can_vary() {
+    let (_directory, adapter, context, base) = snapshot_worktree_fixture();
+    let work = Path::new(&context.source.worktree);
+    let file = format!("tests/.devdesk/{}/case.test.mjs", context.source.owner);
+    fs::create_dir_all(work.join(&file).parent().unwrap()).unwrap();
+    fs::write(work.join(&file), "assert.equal(answer, 42);").unwrap();
+    let revision = adapter.snapshot_worktree(&context, &base, &id()).unwrap();
+    let files = std::slice::from_ref(&file);
+    adapter
+        .verify_test_checkpoint(&context, &base, &revision, files)
+        .unwrap();
+    for path in [
+        "source.txt".to_string(),
+        format!("tests/.devdesk/{}/case.test.mjs", id()),
+        file.replace("case.test", "../case.test"),
+        file.replace("case.test", "other.test"),
+    ] {
+        assert!(
+            adapter
+                .verify_test_checkpoint(&context, &base, &revision, &[path])
+                .is_err()
+        );
+    }
+    fs::write(work.join("--"), "unrelated change").unwrap();
+    let other = adapter
+        .snapshot_worktree(&context, &revision, &id())
+        .unwrap();
+    assert!(
+        adapter
+            .verify_test_checkpoint(&context, &revision, &other, files)
+            .is_err()
+    );
+    assert_eq!(
+        adapter
+            .same_changed_paths(&context, &revision, &other, &revision, &[])
+            .unwrap(),
+        Some(false),
+    );
+    fs::write(work.join("source.txt"), "not tests").unwrap();
+    fs::write(work.join(&file), "assert.equal(answer, 43);").unwrap();
+    let mixed = adapter.snapshot_worktree(&context, &other, &id()).unwrap();
+    assert!(
+        adapter
+            .verify_test_checkpoint(&context, &other, &mixed, files)
+            .is_err()
+    );
+    assert!(
+        adapter
+            .verify_test_checkpoint(&context, &base, &mixed, files)
+            .is_err()
+    );
+    fs::remove_file(work.join(&file)).unwrap();
+    let deletion = adapter.snapshot_worktree(&context, &mixed, &id()).unwrap();
+    assert!(
+        adapter
+            .verify_test_checkpoint(&context, &mixed, &deletion, files)
+            .is_err()
+    );
+}
+
+#[test]
 fn conflict_checkpoint_preserves_both_parents_and_target_only_files() {
     check_conflict_checkpoint(false);
 }

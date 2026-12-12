@@ -471,6 +471,7 @@ impl Workspace {
                     | "agent.channel.configure"
                     | "workflow.improvement.configure"
                     | "workflow.improvement.rollback"
+                    | "workflow.improvement.release"
                     | "workflow.start"
                     | "session.open"
                     | "conversation.send"
