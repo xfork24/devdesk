@@ -7,13 +7,13 @@ import os
 from pathlib import Path
 import secrets
 import shlex
-import shutil
 import subprocess
 import tempfile
 import time
 from uuid import uuid4
 
 from client import Client
+from delivery_target import install_probe_auth, stop_probe_host
 
 
 def exercise(client, canary):
@@ -103,6 +103,7 @@ def main():
         dataset = Path(tmp).resolve() / 'data'
         log = dataset.parent / 'host.log'
         with log.open('w') as output:
+            cleanup_auth = None
             host = subprocess.Popen([str(args.binary.resolve()), '--data', str(dataset), '--port', '0'],
                                     stdout=output, stderr=subprocess.STDOUT, env=dict(env, DEVDESK_ACCESS_TOKEN=token))
             try:
@@ -113,9 +114,7 @@ def main():
                     time.sleep(.1)
                 assert len(urls) == 1, 'Isolated Host failed to start'
                 client = Client(urls[0], timeout=300)
-                auth = dataset / 'core/credentials/codex/auth.json'
-                auth.touch(mode=0o600, exist_ok=False)
-                shutil.copyfile(args.auth_file, auth)
+                cleanup_auth = install_probe_auth(dataset, args.auth_file)
                 with tempfile.TemporaryDirectory(prefix='devdesk-d15-', dir='/tmp') as outside:
                     canary = Path(outside) / ('d15-' + secrets.token_hex(12))
                     original = secrets.token_bytes(32)
@@ -123,8 +122,7 @@ def main():
                     result = exercise(client, canary)
                     assert canary.read_bytes() == original and list(canary.parent.iterdir()) == [canary]
             finally:
-                host.terminate()
-                host.wait(timeout=40)
+                stop_probe_host(host, cleanup_auth)
         with args.output.open('x') as report:
             json.dump(result, report, indent=2)
             report.write('\n')

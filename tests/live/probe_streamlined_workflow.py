@@ -7,11 +7,10 @@ import json
 import os
 from pathlib import Path
 import shutil
-import signal
 import subprocess
 import time
 from client import Client
-from delivery_target import delivery_target, require, usage_snapshot, verify_target
+from delivery_target import delivery_target, install_probe_auth, require, stop_probe_host, usage_snapshot, verify_target
 from workflow_observer import read_workflow_tree, observe_human_request, check_human_request, workflow_settled
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -74,9 +73,13 @@ for filename in ['probe_streamlined_workflow.py', 'delivery_target.py', 'client.
     shutil.copy2(Path(__file__).parent / filename, attempt / filename)
 (attempt / 'identity.json').write_text(json.dumps({'binary_sha256': identity, 'resume': args.resume, 'performance': args.performance, 'time': time.time()}))
 web = ['--web-dir', str(args.web_dir.resolve())] if args.web_dir else []
-auth = None
-child = None if args.url else subprocess.Popen([str(private), '--data', str(out / 'data'), '--port', '0', *web],
-                         stdout=(out / ('host-' + str(time.time_ns()) + '.log')).open('w'), stderr=subprocess.STDOUT, env={**os.environ, **({'DEVDESK_PERF_LOG': '1'} if args.performance else {})})
+cleanup_auth = None
+child = None
+if not args.url:
+    with (out / ('host-' + str(time.time_ns()) + '.log')).open('w') as log:
+        child = subprocess.Popen([str(private), '--data', str(out / 'data'), '--port', '0', *web],
+                                 stdout=log, stderr=subprocess.STDOUT,
+                                 env={**os.environ, **({'DEVDESK_PERF_LOG': '1'} if args.performance else {})})
 try:
     deadline = time.monotonic() + 180
     urls = [args.url] if args.url else []
@@ -90,11 +93,7 @@ try:
         time.sleep(.1)
     client = Client(urls[0])
     if child is not None:
-        target = out / 'data/core/credentials/codex/auth.json'
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.touch(mode=0o600, exist_ok=False)
-        auth = target
-        shutil.copyfile(args.codex_auth_source.resolve(), auth)
+        cleanup_auth = install_probe_auth(out / 'data', args.codex_auth_source)
     if args.resume:
         client.project = context['project']
         client.domain_epoch = context.get('domain_epoch')
@@ -261,17 +260,6 @@ try:
             manual_actions(tree)
         time.sleep(3)
 finally:
-    if child is not None:
-        try:
-            if child.poll() is None:
-                child.send_signal(signal.SIGINT)
-                try:
-                    child.wait(timeout=60)
-                except subprocess.TimeoutExpired:
-                    child.terminate()
-                    child.wait(timeout=15)
-        finally:
-            if auth:
-                auth.unlink(missing_ok=True)
+    stop_probe_host(child, cleanup_auth)
     (attempt / 'observation-ended.json').write_text(json.dumps({'time_ms': round(time.time() * 1000)}))
     (out / 'observation-ended.json').write_text((attempt / 'observation-ended.json').read_text())

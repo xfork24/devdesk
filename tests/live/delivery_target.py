@@ -1,12 +1,95 @@
 """Fail closed before booting a test Host, including on a resumed delivery."""
+import hashlib
 import json
+import os
 import re
+import signal
+import subprocess
+import tempfile
 from collections import Counter
 
 
 def require(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+def _codex_account(home, data):
+    # Match CodexAuthentication::credential_reference across token refreshes.
+    try:
+        tokens = json.loads(data)['tokens']
+        account = tokens['account_id']
+        owner = tokens.get('login_owner_id')
+        require(isinstance(account, str) and account, 'Missing Codex account')
+        key = [str(home), account, owner if isinstance(owner, str) else account]
+        return hashlib.sha256(json.dumps(key, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+    except (ValueError, TypeError, KeyError):
+        raise ValueError('Invalid Codex account credentials') from None
+
+
+def install_probe_auth(dataset, source):
+    """Install one private copy. Return its cleanup to call after the Host exits."""
+    home = dataset / 'core/credentials/codex'
+    require(home.resolve() == home and home.is_dir(), 'Expected a private Codex home')
+    with source.open('rb') as credentials:
+        original = os.fstat(credentials.fileno())
+        data = credentials.read()
+    account = _codex_account(home, data)
+    directory = home.parent / 'codex-accounts' / account
+    primary = home / 'auth.json'
+    paths = (directory / 'auth.pending', directory / 'auth.json', primary)
+    require(all(p.resolve() == p and not p.exists() for p in paths),
+            'Refusing to replace existing probe credentials')
+
+    def cleanup():
+        conflict = False
+        for path in paths:
+            try:
+                require(path.resolve() == path, 'Redirected credential path')
+                if not path.exists():
+                    continue
+                current = path.stat()
+                require(path.is_file() and current.st_nlink == 1 and not os.path.samestat(current, original),
+                        'Unexpected credential file')
+                body = path.read_bytes()
+                # An interrupted Host can leave a prefix of the current primary copy.
+                partial = False
+                if path.name == 'auth.pending' and primary.resolve() == primary and primary.is_file():
+                    active = primary.read_bytes()
+                    partial = active.startswith(body) and _codex_account(home, active) == account
+                require(partial or _codex_account(home, body) == account, 'Credential owner changed')
+                path.unlink()
+            except (OSError, ValueError, RuntimeError):
+                conflict = True
+        require(not conflict, 'Could not safely clean private Codex credentials')
+
+    # Publish only complete bytes, exclusively, with the temporary file's 0600 mode.
+    with tempfile.NamedTemporaryFile(dir=home) as pending:
+        pending.write(data)
+        pending.flush()
+        os.link(pending.name, primary)
+    return cleanup
+
+
+def stop_probe_host(child, cleanup):
+    """Drain only our child before removing credentials that it can recreate."""
+    if child is None:
+        return
+    try:
+        if child.poll() is None:
+            child.send_signal(signal.SIGINT)
+            try:
+                child.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                child.terminate()
+                try:
+                    child.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+    finally:
+        if cleanup is not None:
+            cleanup()
 
 
 def is_self_target(repository, branch, revision):
