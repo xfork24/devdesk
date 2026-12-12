@@ -246,161 +246,15 @@ impl Engine {
             None => None,
         };
         let mut commit = WorkflowCommit::new(self, "workflow.start", c, context)?;
-        commit.witness(owner.read_set.versions().iter().cloned())?;
-        let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
-        require(
-            active.value.as_ref().is_some_and(|v| v["active"] == false),
-            "同一工作已有未结束根流程",
-        )?;
-        commit.witness([version(&active)])?;
-        if let Some(launch) = &improvement {
-            require(
-                (if domain.is_some() {
-                    launch.run == ImprovementRun::Delivery
-                        && launch.request.data["delivery_work"]["id"] == owner.id
-                        && launch.request.data["delivery_work"]["project"] == owner.project
-                } else {
-                    owner.id == owner.project
-                }) && matches!(context.actor(), WorkflowActor::Coordinator { source_id } if source_id == &launch.request.id)
-                    && launch.request.scope == Scope::project(&owner.project)
-                    && c.payload["workflow_ref"]
-                        .as_str()
-                        .is_none_or(|r| r == launch.workflow_ref),
-                "改进流程启动必须匹配冻结的项目和策略",
-            )?;
-            commit.witness([version(&launch.selected), version(&launch.policy)])?;
-            commit.coordinator_origin =
-                Some(json!({"kind":"workflow_improvement","request_id":launch.request.id}));
-        } else if !matches!(context.actor(), WorkflowActor::Human) {
-            let WorkflowActor::Controller {
-                controller_id,
-                session_id,
-                turn_id,
-                epoch,
-            } = context.actor()
-            else {
-                return Err(err("permission_denied", "此来源不能启动新的工作根"));
-            };
-            let source = one(self.store.as_ref(), "governance", controller_id)?;
-            let row = restored(self, &source)?;
-            let controller: WorkflowController = row.decode()?;
-            require(
-                row.r#type == "workflow_controller"
-                    && controller.project_id == owner.project
-                    && controller.owner_id == owner.id
-                    && controller.session_id.as_deref() == Some(session_id)
-                    && controller.epoch == *epoch
-                    && controller.status == "active",
-                "原经理不拥有此工作",
-            )?;
-            controller.policy.permits("start")?;
-            require(
-                !controller.policy.human_operations.contains("start"),
-                "启动需要实际人类决定",
-            )?;
-            let governed = one(self.store.as_ref(), "workflow_governed_owner", &owner.id)?;
-            require(
-                governed.revision == 0,
-                "受人工决策保护的工作需要人类启动后继流程",
-            )?;
-            let lease = one(
-                self.store.as_ref(),
-                "controller_lease_active",
-                &json!([controller_id, epoch]).to_string(),
-            )?;
-            require(lease.revision == 1, "经理租约已失效")?;
-            let workers = one(self.store.as_ref(), "session_live_workers", session_id)?;
-            let actual = workers
-                .value
-                .as_ref()
-                .and_then(Value::as_array)
-                .ok_or_else(|| err("storage", "经理原生 worker 缺失"))?;
-            let native = actual
-                .iter()
-                .filter(|w| w["kind"] == "harness")
-                .collect::<Vec<_>>();
-            require(native.len() == 1, "经理需要唯一原生 worker")?;
-            let guards =
-                self.native_worker_guards(session_id, turn_id, &text(native[0], "operation_id")?)?;
-            commit.witness(guards.versions().iter().cloned())?;
-            commit.witness([
-                version(&source),
-                version(&lease),
-                version(&workers),
-                version(&governed),
-            ])?;
-        }
+        self.witness_start_authority(&mut commit, &owner, domain, improvement.as_ref())?;
         let before = self.store.configuration_snapshot()?;
         let mut catalog = before.state.as_ref().clone();
-        let current_configuration = || {
-            crate::standards::current_work_configuration(&before.state, &owner.id, &owner.project)
-        };
-        let requested_configuration = c.payload["work_configuration_ref"].as_str();
-        let inherited = match requested_configuration {
-            Some(id) => Some(before.state.configuration(id)?.clone()),
-            None => current_configuration().cloned(),
-        };
-        if let Some(row) = &inherited {
-            require(
-                (row.r#type == "work_configuration" && row.definition_id == owner.id)
-                    || (row.r#type == "project_configuration"
-                        && row.definition_id == owner.project),
-                "工作配置不属于此工作",
-            )?;
-        }
-        let work = owner.work_reference();
-        let pinned_domain_selection = domain.is_some() && requested_configuration.is_some();
-        if pinned_domain_selection {
-            let selected = inherited
-                .as_ref()
-                .expect("explicit configuration was resolved");
-            let mode = selected.data["orchestration"]["mode"]
-                .as_str()
-                .unwrap_or("manual");
-            if current_configuration().map(|row| row.id.as_str()) != Some(selected.id.as_str())
-                || c.payload["workflow_ref"] != selected.data["workflow_ref"]
-                || c.payload["orchestration"]["mode"] != mode
-            {
-                return Err(err(
-                    "revision_conflict",
-                    "启动时工作配置已变化，请重新读取执行规范后启动",
-                ));
-            }
-        }
-        // Domain starts use package bindings as defaults for roles the owner has not configured.
-        let mut selection_override = domain.map(|_| c.payload.clone());
-        if let Some(selection) = &mut selection_override {
-            if let Some(configured) = inherited
-                .as_ref()
-                .and_then(|row| row.data["role_agent_bindings"].as_object())
-                && let Some(defaults) = c.payload["role_agent_bindings"].as_object()
-            {
-                let mut bindings = defaults.clone();
-                bindings.extend(configured.clone());
-                selection["role_agent_bindings"] = Value::Object(bindings);
-            }
-            if pinned_domain_selection {
-                selection.as_object_mut().unwrap().remove("orchestration");
-            }
-        } else if matches!(context.actor(), WorkflowActor::Controller { .. })
-            && inherited.is_none()
-            && c.payload.get("orchestration").is_none()
-        {
-            // A controller creating the first project run must be able to control it.
-            let mut selection = c.payload.clone();
-            selection["orchestration"] = json!({"mode":"agent"});
-            selection_override = Some(selection);
-        }
-        let selection_payload = selection_override.as_ref().unwrap_or(&c.payload);
-        let instance_id =
-            stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
-        let configuration = crate::standards::select_work_configuration_for_run(
+        let (instance_id, configuration) = self.select_launch_configuration(
+            &commit,
+            &owner,
             &mut catalog,
-            &work,
-            &owner.scope,
-            selection_payload,
-            inherited.as_ref(),
-            improvement.as_ref().map(|_| instance_id.as_str()),
+            domain,
+            improvement.as_ref(),
         )?;
         let selected =
             crate::standards::work_selection_state(&catalog, &configuration.data, &owner.scope)?;
@@ -429,31 +283,14 @@ impl Engine {
             .map(str::to_owned);
         plan.document_override = catalog.configuration(&workflow.id).is_err();
         plan.work_configuration_ref = Some(configuration.id.clone());
-        let mut inputs: BTreeMap<String, Value> =
-            serde_json::from_value(c.payload.get("inputs").cloned().unwrap_or(json!({})))
-                .map_err(|e| err("invalid_params", e.to_string()))?;
-        if let Some((binding, entity)) = &frozen_entity {
-            if let Some(saved) = entity["workflow_inputs"].as_object() {
-                for (name, value) in saved {
-                    inputs.entry(name.clone()).or_insert_with(|| value.clone());
-                }
-            }
-            require(
-                !inputs.contains_key(&binding.input),
-                "工作流输入不可覆盖冻结的领域对象",
-            )?;
-            require(
-                binding.outputs.keys().all(|port| {
-                    plan.document.outputs.get(port).is_some_and(|source| {
-                        source.pointer.is_empty() && !source.step.starts_with('$')
-                    })
-                }),
-                "领域交付必须绑定完整的已接纳步骤产物",
-            )?;
-            inputs.insert(binding.input.clone(), entity["data"].clone());
-        }
-        self.fill_provided_inputs(&owner.project, &plan, &configuration, &mut inputs)?;
-        self.validate_workflow_inputs(&catalog, &plan, &inputs)?;
+        let inputs = self.bind_launch_inputs(
+            c,
+            &owner.project,
+            &catalog,
+            &configuration,
+            &plan,
+            frozen_entity.as_ref(),
+        )?;
         let steps = plan
             .document
             .steps
@@ -570,5 +407,220 @@ impl Engine {
         let result = self.store.encode_configuration_record(&candidate, &row)?;
         let receipt = commit.finish(fingerprint, result)?;
         self.store.restore_runtime_record(&receipt)
+    }
+
+    fn witness_start_authority(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        owner: &WorkOwnerFacts,
+        domain: Option<&DomainWorkflowBinding>,
+        improvement: Option<&ImprovementLaunch>,
+    ) -> Result<()> {
+        let c = commit.command;
+        let context = commit.context;
+        commit.witness(owner.read_set.versions().iter().cloned())?;
+        let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
+        require(
+            active.value.as_ref().is_some_and(|v| v["active"] == false),
+            "同一工作已有未结束根流程",
+        )?;
+        commit.witness([version(&active)])?;
+        if let Some(launch) = improvement {
+            require(
+                (if domain.is_some() {
+                    launch.run == ImprovementRun::Delivery
+                        && launch.request.data["delivery_work"]["id"] == owner.id
+                        && launch.request.data["delivery_work"]["project"] == owner.project
+                } else {
+                    owner.id == owner.project
+                }) && matches!(context.actor(), WorkflowActor::Coordinator { source_id } if source_id == &launch.request.id)
+                    && launch.request.scope == Scope::project(&owner.project)
+                    && c.payload["workflow_ref"]
+                        .as_str()
+                        .is_none_or(|r| r == launch.workflow_ref),
+                "改进流程启动必须匹配冻结的项目和策略",
+            )?;
+            commit.witness([version(&launch.selected), version(&launch.policy)])?;
+            commit.coordinator_origin =
+                Some(json!({"kind":"workflow_improvement","request_id":launch.request.id}));
+        } else if !matches!(context.actor(), WorkflowActor::Human) {
+            let WorkflowActor::Controller {
+                controller_id,
+                session_id,
+                turn_id,
+                epoch,
+            } = context.actor()
+            else {
+                return Err(err("permission_denied", "此来源不能启动新的工作根"));
+            };
+            let source = one(self.store.as_ref(), "governance", controller_id)?;
+            let row = restored(self, &source)?;
+            let controller: WorkflowController = row.decode()?;
+            require(
+                row.r#type == "workflow_controller"
+                    && controller.project_id == owner.project
+                    && controller.owner_id == owner.id
+                    && controller.session_id.as_deref() == Some(session_id)
+                    && controller.epoch == *epoch
+                    && controller.status == "active",
+                "原经理不拥有此工作",
+            )?;
+            controller.policy.permits("start")?;
+            require(
+                !controller.policy.human_operations.contains("start"),
+                "启动需要实际人类决定",
+            )?;
+            let governed = one(self.store.as_ref(), "workflow_governed_owner", &owner.id)?;
+            require(
+                governed.revision == 0,
+                "受人工决策保护的工作需要人类启动后继流程",
+            )?;
+            let lease = one(
+                self.store.as_ref(),
+                "controller_lease_active",
+                &json!([controller_id, epoch]).to_string(),
+            )?;
+            require(lease.revision == 1, "经理租约已失效")?;
+            let workers = one(self.store.as_ref(), "session_live_workers", session_id)?;
+            let actual = workers
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .ok_or_else(|| err("storage", "经理原生 worker 缺失"))?;
+            let native = actual
+                .iter()
+                .filter(|w| w["kind"] == "harness")
+                .collect::<Vec<_>>();
+            require(native.len() == 1, "经理需要唯一原生 worker")?;
+            let guards =
+                self.native_worker_guards(session_id, turn_id, &text(native[0], "operation_id")?)?;
+            commit.witness(guards.versions().iter().cloned())?;
+            commit.witness([
+                version(&source),
+                version(&lease),
+                version(&workers),
+                version(&governed),
+            ])?;
+        }
+        Ok(())
+    }
+
+    fn select_launch_configuration(
+        &self,
+        commit: &WorkflowCommit<'_>,
+        owner: &WorkOwnerFacts,
+        catalog: &mut ProjectState,
+        domain: Option<&DomainWorkflowBinding>,
+        improvement: Option<&ImprovementLaunch>,
+    ) -> Result<(Id, ConfigurationRecord)> {
+        let c = commit.command;
+        let context = commit.context;
+        let current_configuration =
+            || crate::standards::current_work_configuration(catalog, &owner.id, &owner.project);
+        let requested_configuration = c.payload["work_configuration_ref"].as_str();
+        let inherited = match requested_configuration {
+            Some(id) => Some(catalog.configuration(id)?.clone()),
+            None => current_configuration().cloned(),
+        };
+        if let Some(row) = &inherited {
+            require(
+                (row.r#type == "work_configuration" && row.definition_id == owner.id)
+                    || (row.r#type == "project_configuration"
+                        && row.definition_id == owner.project),
+                "工作配置不属于此工作",
+            )?;
+        }
+        let work = owner.work_reference();
+        let pinned_domain_selection = domain.is_some() && requested_configuration.is_some();
+        if pinned_domain_selection {
+            let selected = inherited
+                .as_ref()
+                .expect("explicit configuration was resolved");
+            let mode = selected.data["orchestration"]["mode"]
+                .as_str()
+                .unwrap_or("manual");
+            if current_configuration().map(|row| row.id.as_str()) != Some(selected.id.as_str())
+                || c.payload["workflow_ref"] != selected.data["workflow_ref"]
+                || c.payload["orchestration"]["mode"] != mode
+            {
+                return Err(err(
+                    "revision_conflict",
+                    "启动时工作配置已变化，请重新读取执行规范后启动",
+                ));
+            }
+        }
+        // Domain starts use package bindings as defaults for roles the owner has not configured.
+        let mut selection_override = domain.map(|_| c.payload.clone());
+        if let Some(selection) = &mut selection_override {
+            if let Some(configured) = inherited
+                .as_ref()
+                .and_then(|row| row.data["role_agent_bindings"].as_object())
+                && let Some(defaults) = c.payload["role_agent_bindings"].as_object()
+            {
+                let mut bindings = defaults.clone();
+                bindings.extend(configured.clone());
+                selection["role_agent_bindings"] = Value::Object(bindings);
+            }
+            if pinned_domain_selection {
+                selection.as_object_mut().unwrap().remove("orchestration");
+            }
+        } else if matches!(context.actor(), WorkflowActor::Controller { .. })
+            && inherited.is_none()
+            && c.payload.get("orchestration").is_none()
+        {
+            // A controller creating the first project run must be able to control it.
+            let mut selection = c.payload.clone();
+            selection["orchestration"] = json!({"mode":"agent"});
+            selection_override = Some(selection);
+        }
+        let selection_payload = selection_override.as_ref().unwrap_or(&c.payload);
+        let instance_id =
+            stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
+        let configuration = crate::standards::select_work_configuration_for_run(
+            catalog,
+            &work,
+            &owner.scope,
+            selection_payload,
+            inherited.as_ref(),
+            improvement.map(|_| instance_id.as_str()),
+        )?;
+        Ok((instance_id, configuration))
+    }
+
+    fn bind_launch_inputs(
+        &self,
+        c: &Command,
+        project: &str,
+        catalog: &ProjectState,
+        configuration: &ConfigurationRecord,
+        plan: &ConfiguredWorkflowPlan,
+        frozen_entity: Option<&(&DomainWorkflowBinding, Value)>,
+    ) -> Result<BTreeMap<String, Value>> {
+        let mut inputs: BTreeMap<String, Value> =
+            serde_json::from_value(c.payload.get("inputs").cloned().unwrap_or(json!({})))
+                .map_err(|e| err("invalid_params", e.to_string()))?;
+        if let Some((binding, entity)) = frozen_entity {
+            if let Some(saved) = entity["workflow_inputs"].as_object() {
+                for (name, value) in saved {
+                    inputs.entry(name.clone()).or_insert_with(|| value.clone());
+                }
+            }
+            require(
+                !inputs.contains_key(&binding.input),
+                "工作流输入不可覆盖冻结的领域对象",
+            )?;
+            require(
+                binding.outputs.keys().all(|port| {
+                    plan.document.outputs.get(port).is_some_and(|source| {
+                        source.pointer.is_empty() && !source.step.starts_with('$')
+                    })
+                }),
+                "领域交付必须绑定完整的已接纳步骤产物",
+            )?;
+            inputs.insert(binding.input.clone(), entity["data"].clone());
+        }
+        self.fill_provided_inputs(project, plan, configuration, &mut inputs)?;
+        self.validate_workflow_inputs(catalog, plan, &inputs)?;
+        Ok(inputs)
     }
 }
