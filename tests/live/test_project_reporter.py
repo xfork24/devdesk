@@ -1,6 +1,7 @@
 """Project commands must prove actual regression coverage, including in the packaged reporter."""
 from pathlib import Path
 import runpy
+import subprocess
 from subprocess import CompletedProcess
 import tempfile
 import unittest
@@ -11,6 +12,22 @@ REPORTER = runpy.run_path(str(SOURCE))
 
 
 class ProjectCommandReport(unittest.TestCase):
+    def test_real_empty_node_file_is_not_a_test(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / 'empty.test.mjs'
+            (root / 'package.json').write_text('{"scripts":{"test":"node --test"}}')
+            for body, empty in [('', True), ("import test from 'node:test'; test('real', () => {});", False)]:
+                source.write_text(body)
+                for argv in (['node', '--test'], ['node', '--test', '--test-reporter=tap'], ['npm', 'test']):
+                    runner = REPORTER['command_runner']({'argv': argv}, root)
+                    result = subprocess.run(argv, cwd=root, capture_output=True, text=True, check=True)
+                    if empty:
+                        with self.assertRaises(ValueError):
+                            REPORTER['command_counts'](runner, result)
+                    else:
+                        self.assertEqual(REPORTER['command_counts'](runner, result)['tests'], 1)
+
     def test_disallow_echo_and_runner_overrides(self):
         self.assertEqual(SOURCE.read_bytes(), (ROOT / 'tests/fixtures/reporters/project-tests.py').read_bytes())
         runner = REPORTER['command_runner']

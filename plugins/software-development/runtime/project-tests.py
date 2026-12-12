@@ -91,6 +91,10 @@ def command_counts(runner, result):
             r'\d+ (?:skipped|failed|xfailed|xpassed|errors?|deselected)\b', text))
         passed = int(matches[0])
     else:
+        # With no registered tests Node reports the file itself as a success.
+        # Both built-in TAP and spec expose that placeholder as a path.
+        require(not re.search(r'^(?:ok \d+ - |✔ ).+\.[cm]?[jt]s(?: \([\d.]+ms\))?$',
+                              text, re.M))
         rows = re.findall(r'^(?:#|ℹ) (tests|pass|fail|skipped|cancelled|todo) (\d+)$', text, re.M)
         fields = dict(rows)
         require(len(rows) == len(fields) == 6 and fields['tests'] == fields['pass']
