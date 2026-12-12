@@ -46,49 +46,22 @@ fn project_regression_failure(
     receipt: &Value,
 ) -> Option<WorkflowFailure> {
     let request = &call.data["request"];
-    let candidate = request["arguments"]["workspace"]["revision"].as_str()?;
-    if call.r#type != "platform_call"
-        || !call.data["handler"]
-            .as_str()
-            .and_then(crate::handler_semantics)
-            .is_some_and(|s| s.evaluates_external_test_failure)
+    let handler = call.data["handler"].as_str()?;
+    let semantics = crate::handler_semantics(handler)?;
+    if !semantics.evaluates_external_test_failure
+        || call.r#type != "platform_call"
         || call.data["status"] != "succeeded"
+        || request["definition"]["qualified_name"] != handler
         || request["execution_id"] != execution.id
         || request["instance_id"] != execution.workflow_instance_id
         || call.scope.project_id() != request["project_id"].as_str()
-        || receipt["operation_id"] != call.id
-        || receipt["candidate"] != candidate
-        || receipt["status"] != "failed"
-        || receipt["origin"] != "external"
-        || receipt["writer_revoked"] != true
-        || receipt["expected_failure"] != false
-        || !receipt["exit_code"].as_i64().is_some_and(|code| code != 0)
+        || call.data["receipt"] != *receipt
     {
         return None;
     }
-    let (code, message, kind) = match (
-        receipt["failure_type"].as_str(),
-        receipt["assertion_failed"].as_bool(),
-    ) {
-        (Some("environment"), Some(false)) => (
-            "project_regression_environment",
-            "项目回归测试环境失败；原报告已保留。修复运行环境后可按原额度重试。",
-            ExecutionFailureKind::Technical,
-        ),
-        (Some("assertion"), Some(true)) => (
-            "project_regression_assertion",
-            "项目回归测试断言失败；原报告已保留。核对原因后可按原额度复测同一候选。",
-            ExecutionFailureKind::Business,
-        ),
-        _ => return None,
-    };
-    Some(WorkflowFailure {
-        code: code.into(),
-        message: message.into(),
-        source_ref: call.id.clone(),
-        kind,
-        effect: ExecutionFailureEffect::NotApplied,
-    })
+    semantics
+        .verifier?
+        .execution_failure(&call.id, &request["arguments"], receipt)
 }
 
 impl Engine {
@@ -257,7 +230,9 @@ impl Engine {
             let call_id = execution.tool_call_id.as_deref().unwrap();
             let selected = one(self.store.as_ref(), "governance", call_id)?;
             let call = restored(self, &selected)?;
-            if call.data["receipt"]["status"] != "failed" {
+            let receipt = &call.data["receipt"];
+            let mut failure = project_regression_failure(&call, execution, receipt);
+            if failure.is_none() {
                 return Ok(());
             }
             let checked_id = format!("workflow-regression-observed-v2:{}:{call_id}", execution.id);
@@ -268,8 +243,6 @@ impl Engine {
                 return Ok(());
             }
             commit.witness([version(&selected)])?;
-            let receipt = &call.data["receipt"];
-            let mut failure = project_regression_failure(&call, execution, receipt);
             if failure.is_some() {
                 let mut sealed = false;
                 for id in execution.outputs.values() {

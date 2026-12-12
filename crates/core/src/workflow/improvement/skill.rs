@@ -1,5 +1,6 @@
 //! A method candidate can replace one Skill body while preserving the Agent's execution authority.
 use super::*;
+use crate::handler_registry::{EvaluationOutcome, ReceiptAssessment};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,22 +16,6 @@ pub(super) struct SkillSources {
     pub skill_ref: Id,
     pub agent_ref: Id,
     pub digest: String,
-}
-
-pub(super) fn native_test_report(value: &Value) -> bool {
-    value["origin"] == "external"
-        && value["writer_revoked"] == true
-        && value["expected_failure"] == false
-        && value["candidate"].is_string()
-        && value["image_digest"].is_string()
-        && value["report_sha256"].is_string()
-        && value["counts"]["tests"]
-            .as_u64()
-            .is_some_and(|total| total > 0)
-        && (value["status"] == "succeeded" && value["exit_code"] == 0
-            || value["status"] == "failed"
-                && value["assertion_failed"] == true
-                && value["failure_type"] == "assertion")
 }
 
 impl ImprovementPolicy {
@@ -97,9 +82,8 @@ impl SkillTarget {
             .and_then(|tool| tool.data["qualified_name"].as_str())
             .and_then(crate::handler_semantics);
         require(
-            runner.is_some_and(|tool| {
-                tool.supports_independent_red_authoring || tool.evaluates_external_test_failure
-            }) && has_step(&self.evaluation_step, &self.evaluation_port, "agent")
+            runner.is_some_and(|tool| tool.verifier.is_some())
+                && has_step(&self.evaluation_step, &self.evaluation_port, "agent")
                 && has_step(
                     &self.failure_evidence_step,
                     &self.failure_evidence_port,
@@ -122,6 +106,27 @@ impl SkillTarget {
         }) {
             return Ok(None);
         }
+        let Some((mut evidence, reads, decision)) = self.observation(engine, root)? else {
+            return Ok(None);
+        };
+        if decision.outcome != EvaluationOutcome::Failed {
+            return Ok(None);
+        }
+        evidence.as_object_mut().expect("evidence").extend(
+            decision
+                .observation
+                .as_object()
+                .ok_or_else(|| err("adapter_contract", "校验器缺少结构化观察"))?
+                .clone(),
+        );
+        Ok(Some((evidence, reads)))
+    }
+
+    pub(super) fn observation(
+        &self,
+        engine: &Engine,
+        root: &WorkflowHeaderFacts,
+    ) -> Result<Option<(Value, ReadSet, ReceiptAssessment)>> {
         let Some(step) = root.instance.steps.iter().find(|step| {
             step.step == self.failure_evidence_step
                 && step.status == StepExecutionStatus::Completed
@@ -143,33 +148,45 @@ impl SkillTarget {
             .steps
             .iter()
             .find(|source| source.key == step.step);
-        let semantics = descriptor
+        let handler = descriptor
             .and_then(|definition| match &definition.executor {
                 StepExecutor::Tool { tool_ref, .. } => root.instance.plan.definitions.get(tool_ref),
                 _ => None,
             })
             .and_then(|tool| tool.data["qualified_name"].as_str())
-            .and_then(crate::handler_semantics);
-        if !semantics.is_some_and(|tool| {
-            tool.supports_independent_red_authoring || tool.evaluates_external_test_failure
-        }) || output.data["execution_id"] != step.id
-            || output.data["provenance"]["kind"] != "platform"
-            || value["status"] != "failed"
-            || !native_test_report(&value)
-        {
-            return Ok(None);
-        }
-        let report = value["report"]
-            .as_str()
-            .unwrap_or_default()
-            .chars()
-            .take(4096)
-            .collect::<String>();
+            .ok_or_else(|| err("invalid_evidence", "评价工具未冻结"))?;
+        let verifier = crate::handler_semantics(handler)
+            .and_then(|s| s.verifier)
+            .ok_or_else(|| err("extension_unavailable", "评价扩展未安装"))?;
+        let call_id = step
+            .tool_call_id
+            .as_deref()
+            .ok_or_else(|| err("invalid_evidence", "评价工具没有真实调用"))?;
+        let source = one(engine.store.as_ref(), "governance", call_id)?;
+        let call = restored(engine, &source)?;
+        let request = &call.data["request"];
+        require(
+            output.data["execution_id"] == step.id
+                && output.data["input_digest"] == step.input_digest
+                && output.data["provenance"]["kind"] == "platform"
+                && output.data["provenance"]["tool"] == handler
+                && output.data["provenance"]["call_id"] == call_id
+                && call.r#type == "platform_call"
+                && call.scope == output.scope
+                && call.data["status"] == "succeeded"
+                && call.data["handler"] == handler
+                && request["execution_id"] == step.id
+                && request["instance_id"] == root.record.id
+                && request["project_id"] == root.instance.project_id
+                && call.data["receipt"] == value,
+            "评价证据与冻结的实际调用不一致",
+        )?;
+        let decision = verifier.assess(&request["arguments"], &value)?;
         Ok(Some((
-            json!({"output_id":id,"execution_id":step.id,"candidate":value["candidate"],
-            "image_digest":value["image_digest"],"report_sha256":value["report_sha256"],
-            "counts":value["counts"],"recipe":value["recipe"],"assertion_failed":true,"report_excerpt":report}),
-            reads,
+            json!({"output_id":id,"execution_id":step.id,"call_id":call_id,"input_digest":step.input_digest,
+            "digest":configuration_hash(&value),"verifier":verifier.contract(),"handler":handler}),
+            reads.merge([version(&source)])?,
+            decision,
         )))
     }
 

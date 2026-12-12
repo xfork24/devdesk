@@ -184,6 +184,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
                 semantics: ToolSemantics {
                     read_only_agent_call: true,
                     requires_runtime_lease: true,
+                    verifier: Some(&testing::report::REPORT),
                     supports_test_recovery: true,
                     supports_independent_red_authoring: true,
                     ..ToolSemantics::standard()
@@ -192,6 +193,7 @@ pub fn tests_extension() -> ExtensionDescriptor {
             RegisteredHandler {
                 name: "tests.project".into(),
                 semantics: ToolSemantics {
+                    verifier: Some(&testing::report::REPORT),
                     evaluates_external_test_failure: true,
                     optional_when_input_field_null: Some(("test_configuration", "regression")),
                     ..ToolSemantics::standard()

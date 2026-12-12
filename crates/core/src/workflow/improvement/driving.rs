@@ -1,5 +1,6 @@
 //! Execute proposal, verification, adoption, use and feedback from a sealed request.
 use super::*;
+use crate::handler_registry::EvaluationOutcome;
 use ImprovementEvent as Event;
 use ImprovementReason as Reason;
 use ImprovementRun as Run;
@@ -623,30 +624,27 @@ impl Iteration<'_> {
                     && definitions.contains_key(skill_ref),
                 "验收冻结的 Agent 未装载确切 Skill 修订",
             )?;
-            let (test, guards, output) = self.source_output(
-                &run,
-                &skill.failure_evidence_step,
-                &skill.failure_evidence_port,
-                "",
-            )?;
+            let (output, guards, decision) = skill
+                .observation(self.engine, &run)?
+                .ok_or_else(|| err("invalid_evidence", "方法验收缺少正式验证回执"))?;
             require(
-                super::skill::native_test_report(&test),
-                "方法验收缺少实际隔离测试或测试发生环境故障",
+                matches!(
+                    decision.outcome,
+                    EvaluationOutcome::Passed | EvaluationOutcome::Failed
+                ),
+                "方法验收环境异常或缺少可归因证据",
             )?;
-            let environment = json!({"candidate":test["candidate"],"image_digest":test["image_digest"],
-                "runner":test["recipe"]["runner"],"permissions":test["permissions"]});
             if !baseline {
                 require(
-                    environment
+                    decision.environment
                         == self.request.data["baseline_verification"][index]["test_evidence"]["environment"],
-                    "新旧方法必须测试同一提交、镜像、执行器和权限",
+                    "新旧方法必须在相同环境中验证",
                 )?;
             }
-            passed &= test["status"] == "succeeded";
+            passed &= decision.outcome == EvaluationOutcome::Passed;
             reads = reads.merge(guards.versions().iter().cloned())?;
-            test_evidence = json!({"environment":environment,"output":output,"status":test["status"],
-                "assertion_failed":test["assertion_failed"],"counts":test["counts"],
-                "report_sha256":test["report_sha256"],"recipe":test["recipe"]});
+            test_evidence = json!(decision);
+            test_evidence["output"] = output;
         }
         let mut observations = Vec::new();
         for check in &case.checks {
