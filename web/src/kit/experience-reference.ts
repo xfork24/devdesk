@@ -20,3 +20,14 @@ export function experienceSelectionKey(entry: Row) {
       ])}`
     : experienceKey(entry);
 }
+
+// Keep only a project-scoped lookup key. All display and command inputs come from the Host.
+export function rememberedRequest(projectId: string, id?: string) {
+  const key = "devdesk:improvement:" + projectId;
+  try {
+    if (id) sessionStorage.setItem(key, id);
+    return sessionStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+}

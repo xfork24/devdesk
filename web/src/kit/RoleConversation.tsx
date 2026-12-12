@@ -23,6 +23,7 @@ import { loadCatalog } from "./configuration-state";
 import { MarkdownField } from "./configuration-ui";
 
 import { RoleExperience } from "./RoleExperience";
+import { ImprovementReceipt } from "./ImprovementReceipt";
 import {
   interactionMessages,
   conversationTimeline,
@@ -32,6 +33,7 @@ import {
   experienceKey,
   experienceSelectionKey,
   experienceTitle,
+  rememberedRequest,
 } from "./experience-reference";
 import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
@@ -194,7 +196,13 @@ export function RoleConversation({
   const [approvalNotice, setApprovalNotice] = useState("");
   const [improvementRef, setImprovementRef] = useState("");
   const [improvementSubject, setImprovementSubject] = useState("流程");
-  const [improvementReceipt, setImprovementReceipt] = useState("");
+  const [submitted, setSubmitted] = useState<{ session: string; id: string }>();
+  const improvementReceipt =
+    submitted?.session === sessionKey
+      ? submitted.id
+      : sessionId
+        ? rememberedRequest(sessionKey)
+        : "";
   const messageDrafts = useRef(
     new Map<
       string,
@@ -227,7 +235,7 @@ export function RoleConversation({
     setConversation(undefined);
     setInput("");
     setExperienceRefs([]);
-    setImprovementReceipt("");
+    setSubmitted(undefined);
     cursor.current = 0;
   }
   const generation = useRef(0);
@@ -274,21 +282,6 @@ export function RoleConversation({
     request,
     streamGeneration,
   ]);
-  const improvement = useReading(
-    request,
-    "query.workflow_improvement",
-    { project_id: project.id, id: improvementReceipt },
-    Boolean(canReadImprovement && improvementReceipt),
-    streamGeneration,
-  );
-  const progress = improvement.value?.data;
-  const lifecycle = progress?.lifecycle;
-  const watch = lifecycle?.observed_execution_id;
-  const refreshImprovement = improvement.retry;
-  useEffect(() => {
-    if (!watch || lifecycle?.archivable) return;
-    return subscribeRuntime(project.id, watch, true, refreshImprovement);
-  }, [project.id, watch, lifecycle?.archivable, refreshImprovement]);
   const selectedOwner = global
     ? globalOwner
     : owner === project.id
@@ -918,8 +911,17 @@ export function RoleConversation({
       }
       messageDrafts.current.delete(messageKey);
       setInput("");
-      if (result.workflow_improvement_id)
-        setImprovementReceipt(result.workflow_improvement_id);
+      if (result.workflow_improvement_id) {
+        const id = result.workflow_improvement_id;
+        const session = JSON.stringify([
+          project.id,
+          owner,
+          result.effective_session_id || sessionId,
+        ]);
+        rememberedRequest(project.id, id);
+        rememberedRequest(session, id);
+        setSubmitted({ session, id });
+      }
     });
   }
   function removeReference(entry: Row) {
@@ -952,6 +954,12 @@ export function RoleConversation({
           );
         })}
       </ul>
+      {improvementAgent &&
+        experienceRefs.some((entry) => entry.project_id !== project.id) && (
+          <p role="alert">
+            改进反馈只接受当前项目的经验。请移除其他项目的引用。
+          </p>
+        )}
       {improvementAgent && !isImprovementSession && (
         <ActionButton
           disabled={busy}
@@ -1760,40 +1768,27 @@ export function RoleConversation({
                   busy ||
                   !!active ||
                   requiresContinuation ||
-                  experienceRefs.length > 5
+                  experienceRefs.length > 5 ||
+                  experienceRefs.some(
+                    (entry) => entry.project_id !== project.id,
+                  )
                 }
               >
                 发送为{improvementSubject}改进反馈
               </ActionButton>
             )}
           </ActionForm>
-          {improvementReceipt && (
-            <p role="status">
-              已登记{improvementSubject}改进反馈 · {improvementReceipt}
-              {lifecycle && (
-                <>
-                  {" · "}第 {progress.attempt} 次尝试 ·{" "}
-                  {lifecycle.archivable
-                    ? progress.feedback_output
-                      ? "已签收"
-                      : "已停止"
-                    : lifecycle.can_advance
-                      ? "处理中"
-                      : "等待恢复"}
-                  {progress.reason && <> · {progress.reason}</>}
-                </>
-              )}
-              {improvement.error && <> · 进度读取失败，{improvement.error}</>}
-              {!lifecycle?.archivable && (
-                <ActionButton
-                  type="button"
-                  disabled={improvement.loading}
-                  onClick={refreshImprovement}
-                >
-                  刷新进度
-                </ActionButton>
-              )}
-            </p>
+          {canReadImprovement && improvementReceipt && (
+            <details key={improvementReceipt} className="improvement-panel">
+              <summary>已登记改进反馈 · 查看请求详情</summary>
+              <ImprovementReceipt
+                request={request}
+                projectId={project.id}
+                id={improvementReceipt}
+                streamGeneration={streamGeneration}
+                onLocateExperience={onLocateExperience}
+              />
+            </details>
           )}
           {controller && (
             <p className="muted">

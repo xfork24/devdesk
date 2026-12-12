@@ -93,6 +93,7 @@
       "workflow.events.read",
       "workflow.execution.inspect",
       "workflow.execution.reconcile",
+      "workflow.improvement.configure",
       "workflow.inspect",
       "workflow.outputs.read",
       "workflow.pause",

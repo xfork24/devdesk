@@ -3,6 +3,9 @@ import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
 import { RoleConversation } from "../kit/RoleConversation";
+import { ProjectImprovement } from "../kit/ProjectImprovement";
+import { useReading } from "../kit/reading-state";
+import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import { WorkbenchSettings } from "../kit/WorkbenchSettings";
 import { ConfigurationScope } from "../kit/configuration-scope";
 import { deferPage } from "../sdk/deferred-page";
@@ -64,6 +67,18 @@ function CoreConfiguration({
   streamGeneration: number;
 }) {
   const [data, setData] = useState<Row>();
+  const [projectId, selectProject] = useState("");
+  const [offset, setOffset] = useState(0);
+  const scoped = page === "settings" || page === "discussion";
+  const directory = useReading(
+    request,
+    "query.project_directory",
+    { limit: 100, project_offset: offset },
+    scoped,
+    streamGeneration,
+  );
+  const projects: Row[] = directory.value?.projects || [];
+  const selected = projects.find((row) => row.id === projectId);
   const [error, setError] = useState("");
   const refresh = useCallback(async () => {
     setData(await request("query.ui_bootstrap", {}, { fresh: true }));
@@ -144,8 +159,64 @@ function CoreConfiguration({
           refresh={refresh}
         />
       )}
-      {page === "discussion" && (
+      {scoped && directory.error && (
+        <p role="alert">
+          {directory.error}{" "}
+          <ActionButton type="button" onClick={directory.retry}>
+            刷新项目
+          </ActionButton>
+        </p>
+      )}
+      {scoped && (projects.length > 0 || offset > 0) && (
+        <div className="actions">
+          <label>
+            项目范围
+            <ActionSelect
+              value={selected?.id || ""}
+              onChange={(event) => selectProject(event.target.value)}
+            >
+              <option value="">全局</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.title || project.id}
+                </option>
+              ))}
+            </ActionSelect>
+          </label>
+          {offset > 0 && (
+            <ActionButton
+              type="button"
+              onClick={() => {
+                selectProject("");
+                setOffset(offset - 100);
+              }}
+            >
+              上一页项目
+            </ActionButton>
+          )}
+          {offset + projects.length < directory.value?.total_projects && (
+            <ActionButton
+              type="button"
+              onClick={() => {
+                selectProject("");
+                setOffset(offset + 100);
+              }}
+            >
+              下一页项目
+            </ActionButton>
+          )}
+        </div>
+      )}
+      {scoped && projectId && !selected && !directory.loading && (
+        <p role="alert">已选项目不可用，请重新选择项目。</p>
+      )}
+      {page === "settings" && selected && (
+        <ProjectImprovement request={request} projectId={selected.id} />
+      )}
+      {page === "discussion" && (!projectId || selected) && (
         <RoleConversation
+          key={selected?.id || "global"}
+          project={selected}
           streamGeneration={streamGeneration}
           request={request}
           refresh={refresh}
