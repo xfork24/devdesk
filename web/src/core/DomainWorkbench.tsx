@@ -26,6 +26,7 @@ import {
 import { exchangeKernelSession } from "../kit/kernel-session";
 import type { DomainDestination, DomainRoute } from "../sdk/context";
 import { RpcError } from "../sdk/rpc-types";
+import { standaloneRequest } from "../sdk/workbench-request";
 import { DomainManagementPage } from "./DomainManagementPage";
 import { DomainPageHost } from "./DomainPageHost";
 import { DomainSwitcher } from "./DomainSwitcher";
@@ -52,6 +53,11 @@ import {
   type Package,
 } from "./workbench-domain";
 
+const OperationsPage = lazy(() =>
+  import("../kit/ProjectOperations").then(({ OperationsPage }) => ({
+    default: OperationsPage,
+  })),
+);
 const CorePages = lazy(() =>
   import("./CorePages").then(({ CorePages }) => ({ default: CorePages })),
 );
@@ -119,6 +125,7 @@ export function AppRoot() {
   const [directoryError, setDirectoryError] = useState("");
   const [connectionError, setConnectionError] = useState("");
   const [streamGeneration, setStreamGeneration] = useState(0);
+  const [restricted, setRestricted] = useState(false);
   const [auth, setAuth] = useState(false);
   const connectionKey = useRef<string>(undefined);
   const [needsDataset, setNeedsDataset] = useState(false);
@@ -187,6 +194,11 @@ export function AppRoot() {
           setConnectionError("");
           return;
         }
+        if (response.status === 403) {
+          setRestricted(true);
+          return "restricted";
+        }
+        setRestricted(false);
         if (!response.ok)
           throw new Error(`无法连接内核 · HTTP ${response.status}`);
         connected = true;
@@ -529,8 +541,12 @@ export function AppRoot() {
           ? coreTab
           : "core"
         : undefined;
+  const operations = selected === "operations" || restricted;
   const platformView =
-    selected === "packages" || !!corePage || (!home && selected === "workflow");
+    operations ||
+    selected === "packages" ||
+    !!corePage ||
+    (!home && selected === "workflow");
   const contribution =
     contributions?.find((item) => item.id === selected) ??
     (!platformView
@@ -563,8 +579,21 @@ export function AppRoot() {
         }}
       />
     );
+  const worklist = (
+    <Suspense fallback={<p role="status">正在读取工作…</p>}>
+      <OperationsPage
+        request={standaloneRequest}
+        projectId={project}
+        route={route}
+        selectProject={(id) => navigate({ view: "operations", project: id })}
+      />
+    </Suspense>
+  );
+  if (restricted) return <main>{worklist}</main>;
   const navigationDomain =
-    selected === "packages" || corePage ? undefined : activeDomain?.id;
+    operations || selected === "packages" || corePage
+      ? undefined
+      : activeDomain?.id;
   const fallbackNavigation =
     !activeDirectory || bound ? undefined : (
       <nav aria-label="工作台导航">
@@ -639,19 +668,28 @@ export function AppRoot() {
   return (
     <WorkbenchLayout
       navigation={(outlet) => (
-        <DomainSwitcher
-          domains={enabledDomains}
-          activeId={navigationDomain}
-          management={selected === "packages"}
-          onManagement={() => select("packages")}
-          onSelect={enterDomain}
-          domainNavigation={
-            <>
-              {fallbackNavigation}
-              {outlet}
-            </>
-          }
-        />
+        <>
+          <ActionButton
+            className={operations ? "nav active" : "nav"}
+            aria-current={operations ? "page" : undefined}
+            onClick={() => navigate({ view: "operations", project })}
+          >
+            <LayoutDashboard size={18} aria-hidden="true" /> 工作与待办
+          </ActionButton>
+          <DomainSwitcher
+            domains={enabledDomains}
+            activeId={navigationDomain}
+            management={selected === "packages"}
+            onManagement={() => select("packages")}
+            onSelect={enterDomain}
+            domainNavigation={
+              <>
+                {fallbackNavigation}
+                {outlet}
+              </>
+            }
+          />
+        </>
       )}
       fallbackNavigation={navigationDomain ? undefined : fallbackNavigation}
     >
@@ -693,6 +731,8 @@ export function AppRoot() {
             ) : directoryError ? null : (
               <p role="status">正在连接工作台…</p>
             )
+          ) : operations ? (
+            worklist
           ) : corePage ? (
             <PageBoundary
               key={corePage}
