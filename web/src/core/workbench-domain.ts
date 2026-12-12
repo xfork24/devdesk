@@ -46,6 +46,7 @@ export type DomainView = {
   entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
 };
 export type Directory = {
+  trust_sensitive?: boolean;
   epoch: number;
   domains?: DomainView[];
   active: Package | null;

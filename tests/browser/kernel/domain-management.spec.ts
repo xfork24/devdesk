@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
+import type { Route } from "@playwright/test";
 import { test, expect, type Kernel } from "../support/kernel";
-
 const zipModule = new URL("../../../sdk/domain/lib/zip.mjs", import.meta.url);
 const signModule = new URL("../../../sdk/domain/lib/sign.mjs", import.meta.url);
 const scaffoldModule = new URL(
@@ -229,11 +229,8 @@ test("等待样式后挂载，跨领域刷新不重插样式，崩溃后可重�
   const key = generateKeyPair();
   const keyId = "browser-inline-style";
   const publisher = "工作台验收";
-  const trusted = await kernel.rpc("domain.trust.add", {
-    key_id: keyId,
-    publisher,
-    public_key: key.publicKeyBase64,
-  });
+  const grant = { key_id: keyId, publisher, public_key: key.publicKeyBase64 };
+  const trusted = await kernel.rpc("domain.trust.add", grant);
   expect(trusted.error).toBeUndefined();
   const unsigned = await domainArchive(
     "styled-domain",
@@ -256,6 +253,7 @@ test("等待样式后挂载，跨领域刷新不重插样式，崩溃后可重�
         if (broken) throw new Error("验收页面渲染失败");
         return createElement("section", null,
           createElement("h1", { className: "fixture-heading" }, "带样式的页面"),
+          createElement("input", { "aria-label": "未提交编辑" }),
           createElement("button", { onClick: () => setBroken(true) }, "触发渲染错误"));
       }`,
     },
@@ -348,16 +346,57 @@ test("等待样式后挂载，跨领域刷新不重插样式，崩溃后可重�
     "same",
   );
 
+  const sandboxHeading = page
+    .frameLocator("iframe.domain-sandbox-frame")
+    .getByRole("heading", { name: "带样式的页面" });
+  const pauseStream = async () => {
+    let ready!: (route: Route) => void;
+    const request = new Promise<Route>((resolve) => {
+      ready = resolve;
+    });
+    await page.route("**/domain-events?**", ready, { times: 1 });
+    return { request };
+  };
+  for (const path of ["shared", "initial", "reconnect"]) {
+    if (path === "initial") {
+      // Only a page-owned EventSource can be paused before the Host subscribes.
+      await page.addInitScript(() => {
+        Object.defineProperty(window, "SharedWorker", { value: undefined });
+      });
+    }
+    if (path !== "shared") {
+      await page.goto("about:blank");
+      expect(
+        (await kernel.rpc("domain.trust.add", grant)).error,
+      ).toBeUndefined();
+    }
+    const initial = path === "shared" ? undefined : await pauseStream();
+    await page.goto(`/?domain=styled-domain&view=${contribution}`);
+    await expect(heading).toBeVisible();
+    let stream = await initial?.request;
+    if (path === "reconnect" && stream) {
+      const draft = page.getByLabel("未提交编辑");
+      await draft.fill("保留");
+      const retry = await pauseStream();
+      await stream.abort("connectionreset");
+      stream = await retry.request;
+      await expect(draft).toHaveValue("保留");
+    }
+    const removed = await kernel.rpc("domain.trust.remove", { key_id: keyId });
+    expect(removed.error).toBeUndefined();
+    expect(removed.result?.removed).toBe(true);
+    await stream?.continue();
+    await expect(heading).toHaveCount(0);
+    await expect(sandboxHeading).toBeVisible();
+  }
+  const initial = await pauseStream();
   await page.goto(`/?domain=styled-domain&view=${contribution}`);
+  await expect(sandboxHeading).toBeVisible();
+  const stream = await initial.request;
+  expect((await kernel.rpc("domain.trust.add", grant)).error).toBeUndefined();
+  await stream.continue();
   await expect(heading).toBeVisible();
-  const removed = await kernel.rpc("domain.trust.remove", { key_id: keyId });
-  expect(removed.error).toBeUndefined();
-  await expect(heading).toHaveCount(0);
-  await expect(
-    page
-      .frameLocator("iframe.domain-sandbox-frame")
-      .getByRole("heading", { name: "带样式的页面" }),
-  ).toBeVisible();
+  await expect(page.locator("iframe.domain-sandbox-frame")).toHaveCount(0);
 });
 
 test("Core Pages 合并 200 毫秒内的资源刷新事件", async ({ page }) => {

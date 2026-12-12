@@ -254,17 +254,18 @@ impl DomainPackages {
 
     pub fn status_for(&self, domain_id: Option<&str>) -> Result<Value> {
         let (clock_epoch, primary_domain, enabled) = self.enabled_snapshot()?;
-        let trusted = if std::env::var_os("DEVDESK_FORCE_DOMAIN_IFRAME").is_some_and(|v| v == "1") {
-            Vec::new()
-        } else if enabled.iter().any(|(_, entry)| {
-            entry
-                .package
-                .manifest
-                .ui
-                .iter()
-                .flat_map(|ui| &ui.targets)
-                .any(|target| matches!(target.isolation, Some(UiIsolation::Inline)))
-        }) {
+        let trust_sensitive = !std::env::var_os("DEVDESK_FORCE_DOMAIN_IFRAME")
+            .is_some_and(|v| v == "1")
+            && enabled.iter().any(|(_, entry)| {
+                entry
+                    .package
+                    .manifest
+                    .ui
+                    .iter()
+                    .flat_map(|ui| &ui.targets)
+                    .any(|target| matches!(target.isolation, Some(UiIsolation::Inline)))
+            });
+        let trusted = if trust_sensitive {
             self.trusted_keys().unwrap_or_default()
         } else {
             Vec::new()
@@ -325,6 +326,7 @@ impl DomainPackages {
         let package = selected.map(|(_, entry)| entry.package.as_ref());
         Ok(json!({
             "epoch": clock_epoch,
+            "trust_sensitive": trust_sensitive,
             "domains": domains,
             "active": package.map(|p| p.summary()),
             "contributions": package.map(|p| &p.contributions),

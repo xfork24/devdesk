@@ -56,6 +56,16 @@ const CorePages = lazy(() =>
   import("./CorePages").then(({ CorePages }) => ({ default: CorePages })),
 );
 
+function inlineTargets(directory: Directory) {
+  const inline: string[] = [];
+  for (const { id, targets } of enabledDomainsOf(directory)) {
+    targets?.forEach(({ isolation }, index) => {
+      if (isolation === "inline") inline.push(`${id}:${index}`);
+    });
+  }
+  return inline.join("|");
+}
+
 export function AppRoot() {
   const [directory, setDirectory] = useState<Directory>();
   const [packages, setPackages] = useState<Package[]>([]);
@@ -116,7 +126,7 @@ export function AppRoot() {
   const lifecycleRef = useRef<Lifecycle | undefined>(undefined);
   lifecycleRef.current = lifecycle;
   const loadedHost = useRef<string | undefined>(undefined);
-  const directoryEpoch = useRef<number | undefined>(undefined);
+  const directorySnapshot = useRef<Directory>(undefined);
   const packageRefresh = useRef({ started: 0, applied: 0 });
   const [stopped, setStopped] = useState(false);
   const stoppedRef = useRef(false);
@@ -132,10 +142,10 @@ export function AppRoot() {
     if (stoppedRef.current || signal?.aborted) return next;
     if (
       replace ||
-      directoryEpoch.current === undefined ||
-      directoryEpoch.current <= next.epoch
+      !directorySnapshot.current ||
+      directorySnapshot.current.epoch <= next.epoch
     )
-      directoryEpoch.current = next.epoch;
+      directorySnapshot.current = next;
     setDirectory((previous) =>
       !replace && previous && previous.epoch > next.epoch ? previous : next,
     );
@@ -190,7 +200,7 @@ export function AppRoot() {
         if (cancelled()) return;
         setLifecycle(capabilities.lifecycle);
         if (capabilities.setup_required) {
-          directoryEpoch.current = undefined;
+          directorySnapshot.current = undefined;
           setDirectory(undefined);
           setPackages([]);
           setNeedsDataset(true);
@@ -263,6 +273,32 @@ export function AppRoot() {
       }, delay);
       delay = Math.min(delay * 2, 5000);
     }
+    // A trust change in the gap between reading the directory and subscribing
+    // does not advance its epoch. Only packages requesting inline mode depend on trust.
+    async function checkTrust(events: EventSource, snapshot: Directory) {
+      const before = inlineTargets(snapshot);
+      if (!snapshot.trust_sensitive && !before) return;
+      const signal = AbortSignal.any([
+        lifetime.signal,
+        AbortSignal.timeout(10000),
+      ]);
+      const next = await rpc<Directory>(
+        "query.domain.active",
+        {},
+        signal,
+      ).catch(() => null);
+      if (
+        eventsRef.current !== events ||
+        directorySnapshot.current !== snapshot
+      )
+        return;
+      if (
+        !next ||
+        next.epoch !== snapshot.epoch ||
+        inlineTargets(next) !== before
+      )
+        void synchronize(true);
+    }
     function openEvents() {
       const events = sharedEvents(directoryEvents);
       eventsRef.current = events;
@@ -291,8 +327,10 @@ export function AppRoot() {
             epoch = Number(event.data);
           }
         }
-        if (receivedDirectory || epoch !== directoryEpoch.current)
+        const snapshot = directorySnapshot.current;
+        if (receivedDirectory || epoch !== snapshot?.epoch)
           void synchronize(true);
+        else void checkTrust(events, snapshot);
         receivedDirectory = true;
       });
       events.onerror = () => {

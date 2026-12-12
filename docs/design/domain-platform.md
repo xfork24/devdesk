@@ -143,6 +143,8 @@ flowchart TB
 
 目标可声明 `isolation: "inline"`。Host 仅对当前受信任签名启用该选项。`DEVDESK_FORCE_DOMAIN_IFRAME=1` 统一使用 iframe。审阅安装包时，领域管理页展示清单申报的 RPC。
 
+`query.domain.active` 返回的 `trust_sensitive` 表示已启用的目标中有申请内联加载且未强制隔离的页面。实际加载方式以 Host 回传的 `targets[].isolation` 为准。信任变更不推进领域代次。工作台在目录读取后接通事件流时，对这类页面重新核对一次生效的隔离方式，覆盖订阅前授予或撤销信任的情况。
+
 领域页面可声明角色讨论所需的 RPC。项目讨论继续校验项目归属。无项目的讨论使用共享讨论库，Host 按当前领域包中的 Role 核对 Agent、会话、轮次和角色经验。会话列表按确切 Agent 修订限域。新版本保留该 Role 时，升级后仍可读取原会话。隔离页面的 Role 修订也只适用于包拥有的 Role，指定项目可见性时继续校验项目归属。
 
 ### 扩展组与 `core_inputs`
