@@ -27,6 +27,8 @@ function PolicyEditor({
   reload: () => void;
 }) {
   const saved = current.data;
+  const rule = saved?.evaluation;
+  const [paired, setPaired] = useState(Boolean(rule));
   const [target, setTarget] = useState(
     saved?.platform ? "platform" : saved?.skill ? "skill" : "workflow",
   );
@@ -88,8 +90,11 @@ function PolicyEditor({
           </p>
           <p>
             独立评价角色{" "}
-            {saved.evaluator_ref || saved.evaluator_role_ref || "未指定"} ·
-            反馈流程 {saved.feedback_workflow_ref}
+            {rule?.reviewer_ref ||
+              saved.evaluator_ref ||
+              saved.evaluator_role_ref ||
+              (saved.platform ? "以发布门禁为准" : "仅试跑")}{" "}
+            · 反馈流程 {saved.feedback_workflow_ref}
           </p>
           {allowed && (
             <ActionButton
@@ -125,12 +130,37 @@ function PolicyEditor({
                   max_attempts: Number(source("attempts")),
                   verification_cases: JSON.parse(source("cases")),
                 };
+                if (!Array.isArray(payload.verification_cases))
+                  throw new Error();
                 for (const key of Object.keys(fields))
                   payload[key] = source(key);
                 for (const key of ["skill", "platform", "editable_fields"])
                   delete payload[key];
                 payload[target === "workflow" ? "editable_fields" : target] =
                   JSON.parse(source("target"));
+                delete payload.evaluation;
+                if (paired && target !== "platform") {
+                  if (Boolean(source("currency")) !== Boolean(source("cost"))) {
+                    setError("币种和费用上限需要同时填写或同时留空。");
+                    setPending(undefined);
+                    return;
+                  }
+                  payload.evaluation = {
+                    reviewer_ref: source("reviewer"),
+                    review_workflow_ref: source("reviewFlow"),
+                    repetitions: Number(source("repeats")),
+                    max_elapsed_ms: Number(source("elapsed")),
+                    max_tokens: Number(source("tokens")),
+                    ...(source("currency")
+                      ? {
+                          cost_limit: {
+                            currency: source("currency"),
+                            max_micros: Number(source("cost")),
+                          },
+                        }
+                      : {}),
+                  };
+                }
                 preview(payload);
               } catch {
                 setPending(undefined);
@@ -207,6 +237,102 @@ function PolicyEditor({
                 )}
               />
             </label>
+            {target !== "platform" && (
+              <>
+                <label>
+                  <input
+                    name="paired"
+                    type="checkbox"
+                    checked={paired}
+                    onChange={(e) => setPaired(e.target.checked)}
+                  />
+                  配对评价与独立评审
+                </label>
+                {paired ? (
+                  <>
+                    <p>
+                      填写 5 到 16
+                      个不同输入。首例为原失败，另需至少两个留出例和两个原已通过的回归例。用例的
+                      class 分别填写
+                      original、holdout、retained，baseline_passes
+                      表示基线是否应通过。
+                    </p>
+                    <label>
+                      独立评审 Agent 修订
+                      <input
+                        name="reviewer"
+                        required
+                        defaultValue={rule?.reviewer_ref}
+                      />
+                    </label>
+                    <label>
+                      只读评审流程修订
+                      <input
+                        name="reviewFlow"
+                        required
+                        defaultValue={rule?.review_workflow_ref}
+                      />
+                    </label>
+                    <label>
+                      每例每版重复次数
+                      <input
+                        name="repeats"
+                        type="number"
+                        required
+                        min={3}
+                        max={12}
+                        defaultValue={rule?.repetitions ?? 3}
+                      />
+                    </label>
+                    <label>
+                      总耗时上限（毫秒）
+                      <input
+                        name="elapsed"
+                        type="number"
+                        required
+                        min={1}
+                        max={Number.MAX_SAFE_INTEGER}
+                        defaultValue={rule?.max_elapsed_ms}
+                      />
+                    </label>
+                    <label>
+                      总 Token 上限
+                      <input
+                        name="tokens"
+                        type="number"
+                        required
+                        min={0}
+                        max={Number.MAX_SAFE_INTEGER}
+                        defaultValue={rule?.max_tokens}
+                      />
+                    </label>
+                    <label>
+                      计价币种（可选）
+                      <input
+                        name="currency"
+                        pattern="[A-Z]{3}"
+                        placeholder="CNY"
+                        defaultValue={rule?.cost_limit?.currency}
+                      />
+                    </label>
+                    <label>
+                      费用上限（百万分之一货币单位）
+                      <input
+                        name="cost"
+                        type="number"
+                        min={0}
+                        max={Number.MAX_SAFE_INTEGER}
+                        defaultValue={rule?.cost_limit?.max_micros}
+                      />
+                    </label>
+                  </>
+                ) : (
+                  <p>
+                    仅试跑，不能自动采用。要自动采用，请先登记配对用例、独立评审人和预算。
+                  </p>
+                )}
+              </>
+            )}
             <ActionButton type="submit" disabled={busy}>
               预览策略变更
             </ActionButton>
@@ -230,6 +356,16 @@ function PolicyEditor({
           <p>
             当前操作员将作为授权人记录。已发起的请求保留原授权版本，变更可能阻止继续采用。
           </p>
+          {pending.payload.evaluation && (
+            <p>
+              独立评审由 {pending.payload.evaluation.reviewer_ref}{" "}
+              负责。预计执行{" "}
+              {pending.payload.verification_cases.length *
+                pending.payload.evaluation.repetitions *
+                2}{" "}
+              次，含基线和候选。
+            </p>
+          )}
           <details>
             <summary>本次提交的完整规则</summary>
             <pre>{JSON.stringify(pending.payload, null, 2)}</pre>
@@ -301,6 +437,7 @@ function ProjectView({
             · 策略版本 {policy.value.revision}
           </p>
           <PolicyEditor
+            key={policy.value.revision}
             request={request}
             projectId={projectId}
             current={policy.value}

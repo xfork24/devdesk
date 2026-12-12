@@ -30,11 +30,23 @@ const data = join(privateRoot, "data");
 const access_token = randomUUID() + randomUUID();
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([k]) =>
-    ["PATH", "HOME", "TMPDIR", "USER", "LANG", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG"].includes(k),
+    [
+      "PATH",
+      "HOME",
+      "TMPDIR",
+      "USER",
+      "LANG",
+      "DOCKER_HOST",
+      "DOCKER_CONTEXT",
+      "DOCKER_CONFIG",
+      "DEVDESK_ENV_FILE",
+    ].includes(k),
   ),
 );
 const report = {
   host_sha256: digest(readFileSync(binary)),
+  core_sha256: digest(readFileSync("web/dist/core/index.html")),
+  script_sha256: digest(readFileSync(new URL(import.meta.url))),
   package_sha256: digest(archive),
   actions_by: "delegated browser automation",
   checks: [],
@@ -49,7 +61,10 @@ async function start() {
   host = spawn(
     resolve(binary),
     ["--data", data, "--port", origin ? new URL(origin).port : "0", "--web-dir", resolve("web/dist/core")],
-    { env: { ...env, DEVDESK_ACCESS_TOKEN: access_token }, stdio: ["ignore", "pipe", "ignore"] },
+    {
+      env: { ...env, DEVDESK_ACCESS_TOKEN: access_token },
+      stdio: ["ignore", "pipe", "ignore"],
+    },
   );
   const channel = createInterface({ input: host.stdout });
   let address;
@@ -60,7 +75,9 @@ async function start() {
   assert(address, "Signed Host startup failed");
   if (origin) assert.equal(address, origin);
   origin = address;
-  const session = await page.request.post(origin + "/session", { data: { access_token } });
+  const session = await page.request.post(origin + "/session", {
+    data: { access_token },
+  });
   assert(session.ok(), "Host authentication failed");
   for (let i = 0; i < 600; i++) {
     const status = await (await page.request.get(origin + "/capabilities")).json();
@@ -101,6 +118,114 @@ const team = "software-development.role-team-manager";
 const proposer = "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:2";
 const panel = () => page.frameLocator("iframe").first();
 const button = (root, name) => root.getByRole("button", { name, exact: true });
+const tasks = [
+  ["original", "original", { action: "create", title: "标记发布材料" }],
+  ["rename", "holdout", { action: "update", previous: "draft", title: "正式版" }],
+  ["retry", "holdout", { action: "retry", previous: "timeout", attempt: 2 }],
+  ["attachments", "retained", { action: "create", files: ["notes.md", "test.log"] }],
+  ["archive", "retained", { action: "archive", tags: [], locked: true }],
+].map(([key, kind, scenario]) => {
+  const check = (pointer, equals) => ({
+    step: "capture",
+    port: "receipt",
+    pointer,
+    equals,
+  });
+  const checks = [check("/inputs/scenario", scenario)];
+  if (kind !== "retained") checks.push(check("/inputs/probe", "devdesk-smoke"));
+  return {
+    key,
+    class: kind,
+    inputs: { scenario },
+    checks,
+    baseline_passes: kind === "retained",
+  };
+});
+const repetitions = 3;
+const workflowInput = (port) => ({ type: "source", source: { step: "$input", port } });
+async function configureReview() {
+  const provider = "minimax-cn";
+  const harness = "builtin-harness-dsh-multi-provider:3";
+  const status = await rpc("credentials.status", { provider: "dsh", model_provider: provider }, false);
+  assert(
+    status.configured && status.provider_ref === "builtin-model-provider-minimax-cn:1",
+    "Missing isolated MiniMax reviewer credentials",
+  );
+  await rpc("runtime.prepare_harness", { id: harness }, false);
+  const create = async (kind, data, extra = {}) =>
+    (await command(kind + ".create", { name: "独立配对评审", data, ...extra })).id;
+  const model_ref = "builtin-model-minimax-m3-1-flash:1";
+  const role_ref = await create("role", {
+    instructions:
+      "独立复查改进提案与全部基线和候选配对回执。仅依据证据判断是否复现并解决问题、有无回归。禁止调用工具。",
+  });
+  const capability_ref = await create(
+    "capability",
+    {},
+    {
+      role_refs: [role_ref],
+      model_ref,
+      harness_ref: harness,
+      skills: [],
+      tools: [],
+    },
+  );
+  const reviewer_ref = await create("agent", {}, { role_ref, capability_ref });
+  const objectType = (schema) =>
+    create(
+      "delivery_type",
+      { format: "json", content_schema: schema },
+      { spec_refs: ["builtin-devdesk-spec-workflow-smoke:1"] },
+    );
+  const delivery_ref = await objectType({ type: "object" });
+  const properties = {
+    request_id: { type: "string" },
+    candidate_digest: { type: "string" },
+    evidence_digest: { type: "string" },
+    approve: { type: "boolean" },
+    reason: { type: "string" },
+  };
+  const receipt = await objectType({
+    type: "object",
+    required: Object.keys(properties),
+    properties,
+    additionalProperties: false,
+  });
+  const draft = await command("workflow.create", {
+    name: "独立复核配对结果",
+    document: {
+      schema_version: 6,
+      stages: [{ key: "work", name: "复核" }],
+      inputs: { feedback: { delivery_ref } },
+      steps: [
+        {
+          key: "review",
+          stage: "work",
+          name: "复核配对证据",
+          task_instructions:
+            "复核 feedback 中基线与候选的全部执行结果，按证据决定 approve 并给出 reason。逐字复制 request_id、candidate_digest 和 evidence_digest，输出 receipt。",
+          harness_permission_ref: "builtin-permission-harness-confined-read:1",
+          sandbox_permission_ref: "builtin-permission-sandbox-read-only:1",
+          inputs: { feedback: workflowInput("feedback") },
+          outputs: { receipt: { delivery_ref: receipt } },
+          executor: { type: "agent", role_ref },
+        },
+      ],
+    },
+  });
+  const review = await command("workflow.publish", {}, draft.id, draft.revision);
+  return {
+    delivery_ref,
+    evaluation: {
+      reviewer_ref,
+      review_workflow_ref: review.id,
+      repetitions,
+      max_tokens: 0,
+      max_elapsed_ms: 240000,
+      cost_limit: { currency: "CNY", max_micros: 0 },
+    },
+  };
+}
 async function setup() {
   const active = await rpc("query.domain.active", {}, false);
   const installed = await rpc("domain.install", { archive: archive.toString("base64") }, false);
@@ -118,21 +243,26 @@ async function setup() {
       false,
     );
   project = (await create("改进验收")).id;
+  const { delivery_ref, evaluation } = await configureReview();
   const draft = await command("workflow.create", {
     name: "回执探针",
     document: {
       schema_version: 6,
+      inputs: { scenario: { delivery_ref } },
       stages: [{ key: "sample", name: "采样" }],
       steps: [
         {
           key: "capture",
           stage: "sample",
           name: "生成探针回执",
-          outputs: { receipt: { delivery_ref: "builtin-devdesk-delivery-workflow-smoke:1" } },
+          outputs: { receipt: { delivery_ref } },
           executor: {
             type: "tool",
             tool_ref: "builtin-tool-materials-capture:2",
-            arguments: { probe: { type: "constant", value: "stale" } },
+            arguments: {
+              scenario: workflowInput("scenario"),
+              probe: { type: "constant", value: "stale" },
+            },
             output_mapping: { receipt: "" },
           },
         },
@@ -146,7 +276,10 @@ async function setup() {
     "project.configuration.update",
     {
       workflow_ref: base,
-      role_agent_bindings: { ...defaults.role_agent_bindings, [team + ":2"]: proposer },
+      role_agent_bindings: {
+        ...defaults.role_agent_bindings,
+        [team + ":2"]: proposer,
+      },
       harness_permission_ref: defaults.harness_permission_ref,
       sandbox_permission_ref: defaults.sandbox_permission_ref,
       orchestration: { mode: "rust" },
@@ -168,21 +301,11 @@ async function setup() {
       feedback_workflow_ref: "software-development.workflow-improvement-feedback:2",
       failure_code: "invalid_output",
       failure_step: "capture",
-      editable_fields: { "/steps/0/executor/arguments/probe/value": ["devdesk-smoke"] },
-      verification_cases: [
-        {
-          key: "original",
-          inputs: {},
-          checks: [{ step: "capture", port: "receipt", pointer: "/inputs/probe", equals: "devdesk-smoke" }],
-        },
-        {
-          key: "holdout",
-          inputs: {},
-          checks: [
-            { step: "capture", port: "receipt", pointer: "/inputs", equals: { probe: "devdesk-smoke" } },
-          ],
-        },
-      ],
+      editable_fields: {
+        "/steps/0/executor/arguments/probe/value": ["devdesk-smoke"],
+      },
+      verification_cases: tasks,
+      evaluation,
       max_attempts: 2,
     },
     project,
@@ -222,18 +345,24 @@ async function setup() {
     harness: permissions.harness.reference.revision_id,
     sandbox: permissions.sandbox.reference.revision_id,
   });
-  const visible = await rpc("query.sessions", { owner_id: project, agent: proposer });
+  const visible = await rpc("query.sessions", {
+    owner_id: project,
+    agent: proposer,
+  });
   assert.equal(before.agent, proposer);
   assert(
     visible.sessions.some((s) => s.id === sid),
     "Session unavailable to proposer",
   );
-  return { base, sid, read, before };
+  return { base, sid, read, before, evaluation };
 }
 async function run() {
   await start();
   const credential = join(data, "core/credentials/codex/auth.json");
-  writeFileSync(credential, readFileSync(authFile), { flag: "wx", mode: 0o600 });
+  writeFileSync(credential, readFileSync(authFile), {
+    flag: "wx",
+    mode: 0o600,
+  });
   assert.equal(statSync(credential).mode & 0o777, 0o600);
   const state = await setup();
   await page.goto(origin + "/?domain=software-development&tab=discussion&project_id=" + project);
@@ -266,7 +395,7 @@ try {
   }
 }
 
-async function exercise({ base, sid, read, before }, app, open) {
+async function exercise({ base, sid, read, before, evaluation }, app, open) {
   const first = await command(
     "conversation.send",
     {
@@ -288,7 +417,10 @@ async function exercise({ base, sid, read, before }, app, open) {
   }
   let source;
   for (let n = 0; n < 20 && !source; n++) {
-    const table = await rpc("query.role_experience", { role_id: team, limit: 20 });
+    const table = await rpc("query.role_experience", {
+      role_id: team,
+      limit: 20,
+    });
     source = table.records.find((row) => row.session_id === sid && row.kind === "conversation_completed");
     if (!source) await sleep(500);
   }
@@ -357,7 +489,10 @@ async function exercise({ base, sid, read, before }, app, open) {
   for (let n = 0; n < 500; n++) {
     const { data } = await query();
     if (previous !== data.status) {
-      mark("request-" + data.status, { attempt: data.attempt, reason: data.reason_code });
+      mark("request-" + data.status, {
+        attempt: data.attempt,
+        reason: data.reason_code,
+      });
       previous = data.status;
     }
     if (data.status === "finished") {
@@ -372,17 +507,64 @@ async function exercise({ base, sid, read, before }, app, open) {
     "Missing adoption, first use or feedback",
   );
   const candidate = completed.candidate_ref;
-  assert.deepEqual(
-    completed.verification.map((r) => [r.case, r.passed]),
-    [
-      ["original", true],
-      ["holdout", true],
-    ],
-  );
-  const plan = await rpc("query.workflow_improvement", { id, view: "adoption_preview" });
+  const { evaluation_report: resultSet, independent_review: independent } = completed;
+  assert.equal(resultSet.decision, "eligible");
+  assert.equal(resultSet.reason, "reproduced_and_resolved");
+  assert.equal(resultSet.cases.length, tasks.length);
+  assert.equal(resultSet.interventions, 0);
+  assert.equal(resultSet.tokens, 0);
+  assert.equal(resultSet.cost_micros, 0);
+  assert.equal(resultSet.currency, "CNY");
+  assert(resultSet.elapsed_ms <= evaluation.max_elapsed_ms);
+  const runs = new Set();
+  for (const [side, rows] of [
+    ["baseline", completed.baseline_verification],
+    ["candidate", completed.verification],
+  ]) {
+    assert.equal(rows.length, tasks.length * repetitions);
+    for (const [i, row] of rows.entries()) {
+      const task = tasks[Math.floor(i / repetitions)];
+      const expected = side === "candidate" || task.baseline_passes;
+      const comparison = resultSet.cases[Math.floor(i / repetitions)];
+      assert.equal(comparison.case, task.key);
+      assert.equal(comparison.class, task.class);
+      assert.equal(comparison[side].attempts, repetitions);
+      assert.equal(comparison[side].successes, expected ? repetitions : 0);
+      assert.equal(row.case, task.key);
+      assert.equal(row.passed, expected);
+      assert.equal(row.measurement.ordinal, i * 2 + ((i + Number(side === "candidate")) % 2));
+      assert.equal(row.measurement.task_digest, comparison.task_digest);
+      assert.equal(row.run_id, row.measurement.run_id);
+      assert(row.run_id && !runs.has(row.run_id));
+      runs.add(row.run_id);
+    }
+  }
+  assert(!runs.has(completed.use_receipt.run_id));
+  const { output: review, receipt: verdict } = independent;
+  assert.equal(review.read_only, true);
+  assert.equal(review.agent_revision_id, evaluation.reviewer_ref);
+  assert.equal(review.model_identity.model, "MiniMax-M3.1-Flash");
+  assert(review.session_id && review.session_id !== sid && review.turn_id);
+  assert.equal(verdict.request_id, id);
+  assert.equal(verdict.candidate_digest, completed.candidate_digest);
+  assert.match(verdict.evidence_digest, /^[0-9a-f]{64}$/);
+  assert(verdict.approve === true && verdict.reason.trim());
+  mark("paired-review", {
+    result: resultSet,
+    independent,
+    observations: [...completed.baseline_verification, ...completed.verification]
+      .map((r) => r.measurement)
+      .sort((a, b) => a.ordinal - b.ordinal),
+    baseline: completed.baseline_verification.map((r) => r.run_id),
+  });
+  const plan = await rpc("query.workflow_improvement", {
+    id,
+    view: "adoption_preview",
+  });
   assert.equal(plan.from_ref, base);
   assert.equal(plan.to_ref, candidate);
   assert.equal(plan.preview_digest, completed.adoption.preview_digest);
+  assert(plan.approval_digest && plan.approval_digest === completed.adoption.approval_digest);
   mark("accepted", {
     base,
     candidate,
@@ -400,16 +582,29 @@ async function exercise({ base, sid, read, before }, app, open) {
   await settings.getByLabel("改进请求 ID").fill(id);
   await button(settings, "打开请求").click();
   await expect(card).toContainText(candidate);
+  const comparison = card.getByRole("region", { name: "配对评价" });
+  await expect(comparison).toContainText("原问题已复现，候选通过全部用例");
+  await expect(comparison).toContainText("original · 基线 0/3 → 候选 3/3");
+  await expect(comparison).toContainText("archive · 基线 3/3 → 候选 3/3");
+  const decision = card.getByRole("region", { name: "独立评审" });
+  await expect(decision).toContainText("独立评审通过");
+  await expect(decision).toContainText(evaluation.reviewer_ref);
+  await expect(decision).toContainText(verdict.reason);
   await expect(card).toContainText(source.snapshot_id);
   await card.getByText("冻结的采用预演", { exact: true }).click();
   const after = (await query()).data;
   assert.deepEqual(after.use_receipt, completed.use_receipt);
   assert.deepEqual(after.adoption, completed.adoption);
+  assert.deepEqual(after.independent_review, independent);
+  assert.deepEqual(after.evaluation_report, resultSet);
   assert.equal(after.origin.experience[0].digest, frozen.digest);
   mark("restarted", { id, candidate });
   await button(card, "预演回退").click();
   await expect(card).toContainText(candidate + " → " + base);
-  const rollback = await rpc("query.workflow_improvement", { id, view: "rollback_preview" });
+  const rollback = await rpc("query.workflow_improvement", {
+    id,
+    view: "rollback_preview",
+  });
   assert.equal(rollback.to_ref, base);
   const refused = await rpc(
     "workflow.improvement.rollback",
@@ -454,7 +649,9 @@ async function exercise({ base, sid, read, before }, app, open) {
   assert.equal(original.project_id, project);
   assert.equal(original.target, id);
   assert.equal(original.expected_revision, rollback.policy_revision);
-  assert.deepEqual(original.payload, { preview_digest: rollback.preview_digest });
+  assert.deepEqual(original.payload, {
+    preview_digest: rollback.preview_digest,
+  });
   const prompt = "授权领域操作\n\n" + method + "\n" + JSON.stringify(original, null, 2);
   page.once("dialog", async (dialog) => {
     if (dialog.type() === "confirm" && dialog.message() === prompt) await dialog.accept();

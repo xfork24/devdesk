@@ -160,7 +160,7 @@ python3 tests/live/probe_streamlined_workflow.py --binary target/release/devdesk
 
 软件开发包支持 `--mode manual`、`--mode rust` 和 `--mode agent`。当前验收应核对完整状态、无绕过或豁免、确切人工确认、真实 Red/Green 与两类回归、原始文件和 Git blob，以及每个 Task 和 Feature 的 PR 合入与同步版本。`probe_streamlined_workflow.py` 等待根流程完成且经理关闭后才停止自己启动的 Host，并清理复制的认证。通过 `python3 tests/live/verify_engineering_evidence.py /临时证据目录` 离线复核，`context.json` 的 `suite=streamlined` 选择当前工作流，其余保留原合同。外置数据目录用 `--data-root`，要求已切换至封包读取时加 `--require-pack`。在线回归另用 `verify_project_regression.py --context /临时证据目录/context.json`，远端签收须另查 GitHub 实际回执。
 
-`node tests/live/workflow_improvement_v07.mjs /签名的/devdesk-host /专用认证源/auth.json /新的证据目录` 在隔离项目使用当前 Web Core、软件开发 ZIP 和受限 Codex，真实提交角色经验反馈并核验采用、使用、重启与回退。运行会消耗模型额度，确认由获授权的测试程序严格比对项目、请求、版本和预演摘要后代办，不能用于独立真人签收。附加 `--check` 只准备环境、核对权限并打开讨论。每次退出清理私有凭据副本和临时数据集，证据目录保留回执编号与截图。
+`node tests/live/workflow_improvement_v07.mjs /签名的/devdesk-host /专用认证源/auth.json /新的证据目录` 在隔离项目使用当前 Web Core、软件开发 ZIP 和受限 Codex 提交经验反馈。签名调试 Host 通过显式设置的 `DEVDESK_ENV_FILE` 读取已配置的 MiniMax 凭据，DSH 使用 MiniMax-M3.1-Flash 独立评审。评审只读，工具禁网。原失败、两条留出任务、两条保留任务在两侧各运行三次。30 次纯工具运行的预算独立于模型提案、评审和反馈费用。核对真实回执、首次使用、重启后的配对结果和回退。运行会消耗模型额度，确认由获授权的测试程序严格比对项目、请求、版本和预演摘要后代办，不能用于独立真人签收。附加 `--check` 只准备环境、核对权限并打开讨论。每次退出清理私有凭据副本和临时数据集，证据目录保留回执编号与截图。
 
 发布包中的核心权限预设由 `domain_release.mjs` 和 Rust 权限回归验证。其他 `tests/live/` 探针覆盖凭据、供应商协议、安装、经验和外部接入。运行前阅读其参数和外部依赖。
 

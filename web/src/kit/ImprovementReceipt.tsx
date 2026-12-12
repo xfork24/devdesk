@@ -27,6 +27,7 @@ const reason: Record<string, string> = {
   baseline_mismatch: "基线与验收预期不符，请核对原问题。",
   execution_failed: "执行失败，请核对本轮执行回执。",
   cancelled: "本次请求已取消。",
+  evaluation_stopped: "请核对配对结果、预算和独立评审意见。",
 };
 
 type Props = {
@@ -46,6 +47,63 @@ function Evidence({ label, value }: { label: string; value: unknown }) {
   );
 }
 
+function Evaluation({ row }: { row: Row }) {
+  const report = row.evaluation_report;
+  const review = row.independent_review;
+  const decisions: Record<string, string> = {
+    eligible: "满足配对条件",
+    rejected: "未通过",
+    blocked: "已阻塞",
+    inconclusive: "无法判定",
+  };
+  const reasons: Record<string, string> = {
+    missing_metering: "缺少用量或费用记录",
+    budget_exceeded: "超出预算",
+    conditions_changed: "评价条件变化或有人介入",
+    baseline_already_passes: "基线已通过",
+    intermittent_baseline: "原问题未稳定复现",
+    candidate_regression: "候选未通过全部用例",
+    reproduced_and_resolved: "原问题已复现，候选通过全部用例",
+  };
+  if (!report && !review) return null;
+  return (
+    <>
+      {report && (
+        <section aria-label="配对评价">
+          <p>
+            {decisions[report.decision] || "待判定"} ·{" "}
+            {reasons[report.reason] || report.reason}
+          </p>
+          <p>
+            用时 {report.elapsed_ms} 毫秒 · 人工干预 {report.interventions} 次 ·
+            Token {report.tokens ?? "未知"} · 费用{" "}
+            {report.cost_micros == null
+              ? "未知"
+              : `${report.cost_micros / 1_000_000} ${report.currency}`}
+          </p>
+          {report.cases.map((c: Row) => (
+            <p key={c.case}>
+              {c.case} · 基线 {c.baseline.successes}/{c.baseline.attempts} →
+              候选 {c.candidate.successes}/{c.candidate.attempts}
+            </p>
+          ))}
+          <Evidence label="配对样本与置信区间" value={report} />
+        </section>
+      )}
+      {review && (
+        <section aria-label="独立评审">
+          <p>
+            独立评审{review.receipt?.approve === true ? "通过" : "未通过"} ·{" "}
+            {review.output?.agent_revision_id}
+          </p>
+          <p>{review.receipt?.reason}</p>
+          <Evidence label="只读评审原件与依据" value={review} />
+        </section>
+      )}
+    </>
+  );
+}
+
 function Attempt({ row }: { row: Row }) {
   return (
     <li>
@@ -60,6 +118,7 @@ function Attempt({ row }: { row: Row }) {
         </p>
       )}
       <Evidence label="候选内容与修改依据" value={row.candidate} />
+      <Evaluation row={row} />
       {[...(row.baseline_verification || []), ...(row.verification || [])].map(
         (test: Row, index) => (
           <details key={test.run_id || index}>

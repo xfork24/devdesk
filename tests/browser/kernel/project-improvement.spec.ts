@@ -41,7 +41,44 @@ test("真实 Host 保存项目改进策略，拒绝越权目标、过期修订�
   ]) {
     await panel.getByLabel(label).fill("disabled-fixture:1");
   }
-  await panel.getByRole("button", { name: "预览策略变更" }).click();
+  const paired = panel.getByLabel("配对评价与独立评审");
+  await expect(panel).toContainText("仅试跑");
+  await paired.check();
+  await panel.getByLabel("独立评审 Agent 修订").fill("reviewer:1");
+  await panel.getByLabel("只读评审流程修订").fill("review:1");
+  await panel.getByLabel("总耗时上限").fill("60000");
+  await panel.getByLabel("总 Token 上限").fill("0");
+  const cases = panel.getByLabel("验收用例（JSON）");
+  await cases.fill(
+    JSON.stringify(
+      ["original", "holdout", "holdout", "retained", "retained"].map(
+        (kind, i) => ({
+          key: "c" + i,
+          class: kind,
+          baseline_passes: i !== 0,
+          inputs: { i },
+          checks: [
+            { step: "review", port: "receipt", pointer: "/i", equals: i },
+          ],
+        }),
+      ),
+    ),
+  );
+  const preview = panel.getByRole("button", { name: "预览策略变更" });
+  await panel.getByLabel("计价币种").fill("CNY");
+  await preview.click();
+  await expect(panel).toContainText("币种和费用上限需要同时填写");
+  await panel.getByLabel("费用上限").fill("0");
+  await preview.click();
+  await expect(
+    panel.getByRole("region", { name: "策略变更预览" }),
+  ).toContainText("预计执行 30 次");
+  await paired.uncheck();
+  await expect(panel.getByRole("region", { name: "策略变更预览" })).toHaveCount(
+    0,
+  );
+  await cases.fill("[]");
+  await preview.click();
   const inspect = () =>
     kernel.rpc("query.workflow_improvement", { project_id: project });
   expect((await inspect()).result?.revision).toBe(0);
@@ -131,6 +168,25 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
             ],
           },
           policy: { proposer_ref: "proposer:2" },
+          evaluation_report: {
+            decision: "eligible",
+            reason: "reproduced_and_resolved",
+            elapsed_ms: 120,
+            interventions: 0,
+            tokens: 0,
+            cost_micros: null,
+            cases: [
+              {
+                case: "original",
+                baseline: { successes: 0, attempts: 3 },
+                candidate: { successes: 3, attempts: 3 },
+              },
+            ],
+          },
+          independent_review: {
+            output: { agent_revision_id: "reviewer:2", read_only: true },
+            receipt: { approve: true, reason: "输入与验收规则相符" },
+          },
           rounds: [
             {
               attempt: 1,
@@ -175,6 +231,12 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
   await expect(panel).toContainText("agent:4");
   await expect(panel).toContainText("frozen-snapshot");
   await expect(panel).toContainText("holdout · 未通过");
+  const report = panel.getByRole("region", { name: "配对评价" });
+  await expect(report).toContainText("基线 0/3 → 候选 3/3");
+  await expect(report).toContainText("Token 0 · 费用 未知");
+  await expect(panel.getByRole("region", { name: "独立评审" })).toContainText(
+    "独立评审通过 · reviewer:2",
+  );
   await expect(panel).toContainText("revision:1 → revision:2");
   await panel.getByRole("button", { name: "预演回退" }).click();
   await expect(panel).toContainText("revision:2 → revision:1");
