@@ -1,4 +1,5 @@
 //! Application assembly of immutable Agent/Session choices. Environment facts arrive via ports.
+use crate::platform_preflight::Gap;
 use crate::*;
 impl Engine {
     /// Import only the selected identity and exact source closure for detached discussion.
@@ -389,8 +390,14 @@ impl Engine {
         )?;
         let provider: HarnessProvider = serde_json::from_value(command.payload["provider"].clone())
             .map_err(|_| err("invalid_configuration", "Agent 缺少 Harness 后端"))?;
-        let installation =
-            resources.ensure_runtime(provider, command.payload["installation_id"].as_str())?;
+        let trace = |gap: Gap, e: Error| {
+            gap.explain(e,json!({"operation":"session.open","project_id":self.store.project_id(),
+            "agent_revision_id":agent,"provider":provider,"installation_id":command.payload["installation_id"],
+            "step_execution_id":command.payload["configured_execution_id"]}))
+        };
+        let installation = resources
+            .ensure_runtime(provider, command.payload["installation_id"].as_str())
+            .map_err(|e| trace(Gap::Image, e))?;
         if let Some(agent) = command.payload["agent_configuration"]["harness_revision_id"].as_str()
         {
             let h: HarnessDefinition = state.configuration(agent)?.decode()?;
@@ -403,11 +410,16 @@ impl Engine {
                 )?;
             }
         }
-        resources.validate_installation(&installation)?;
+        resources
+            .validate_installation(&installation)
+            .map_err(|e| trace(Gap::Image, e))?;
         require(
-            resources.runtime_verified(&installation.id)?,
+            resources
+                .runtime_verified(&installation.id)
+                .map_err(|e| trace(Gap::Image, e))?,
             "运行时镜像内容或平台未通过核验",
-        )?;
+        )
+        .map_err(|e| trace(Gap::Image, e))?;
         let model = command.payload["model"]
             .as_str()
             .ok_or_else(|| err("invalid_configuration", "Agent 缺少 Model 修订"))?
@@ -458,7 +470,9 @@ impl Engine {
                 &permission_selection(state)?,
             )?
         };
-        resources.verify_permissions(state, &lock, &installation)?;
+        resources
+            .verify_permissions(state, &lock, &installation)
+            .map_err(|e| trace(Gap::Role, e))?;
         let resolved_permissions = resources.compile_permissions(
             state,
             &lock,
@@ -502,8 +516,9 @@ impl Engine {
         } else {
             None
         };
-        let credential_ref =
-            resources.credential_reference(provider, model_connection.as_ref(), state)?;
+        let credential_ref = resources
+            .credential_reference(provider, model_connection.as_ref(), state)
+            .map_err(|e| trace(Gap::Credential, e))?;
         let model_profile_digest = model_connection
             .as_ref()
             .map(|c| resources.model_profile_digest(provider, c, &model))

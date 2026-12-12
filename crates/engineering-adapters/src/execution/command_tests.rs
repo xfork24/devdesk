@@ -372,44 +372,8 @@ impl CommandTests {
         log: &str,
         timed_out: bool,
     ) -> Result<Value> {
-        let mut assertions = 0;
-        let mut environment = false;
-        let mut summary = None;
-        for line in log.lines() {
-            match serde_json::from_str::<Value>(line) {
-                Ok(value) if value["devdesk_test_report"] == 1 => match value["event"].as_str() {
-                    Some("fail") => match value["classification"].as_str() {
-                        Some("assertion") => assertions += 1,
-                        Some("aggregate") => {}
-                        _ => environment = true,
-                    },
-                    Some("summary") if summary.is_none() => summary = Some(value["counts"].clone()),
-                    Some("diagnostic")
-                        if value["source"].as_str().is_some_and(|source| {
-                            ["test:stdout", "test:stderr", "test:diagnostic"].contains(&source)
-                        }) => {}
-                    _ => environment = true,
-                },
-                _ => environment = true,
-            }
-        }
-        let counts = summary.unwrap_or(Value::Null);
-        let failed = counts["failed"].as_u64().unwrap_or(0);
-        let total = counts["tests"].as_u64().unwrap_or(0);
-        environment |= timed_out
-            || total == 0
-            || counts["failed"].as_u64().is_none()
-            || counts["passed"]
-                .as_u64()
-                .and_then(|n| n.checked_add(failed))
-                != Some(total)
-            || ["skipped", "cancelled", "todo"]
-                .iter()
-                .any(|key| counts.get(key).is_some_and(|n| n.as_u64() != Some(0)))
-            || (failed == 0 && assertions != 0)
-            || (receipt.exit_code == 0 && failed > 0)
-            || (receipt.exit_code != 0 && failed == 0)
-            || (failed > 0 && assertions == 0);
+        let (counts, environment) = parse_test_report(log, receipt.exit_code, timed_out);
+        let failed = counts["failed"].as_u64().unwrap_or_default();
         let assertion_failed = !environment && failed > 0;
         let expected_failure = r.expect_assertion_failure && assertion_failed;
         let passed = !environment

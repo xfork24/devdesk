@@ -158,6 +158,7 @@ flowchart TB
 ### 领域工具与 `operation_evidence` 门禁
 
 - **领域工具（`implementation: "domain"`）**：位于领域包命名空间下，`handler` 指向包内注册的处理器，输入 Schema 与处理器对齐。既可作为工作流 `tool` 步骤执行，也可被 Capability 采纳后以 `devdesk_<qualified_name>` 暴露给 Agent 调用（在冻结工具锁中独立成类，经与平台只读工具相同的准入后在沙箱 Worker 中运行）。
+- **工具预检与回执解释**。平台准备记录项目、包摘要与激活代次、工具及角色授权。派发和外部操作授权前重查。会话另核验镜像与凭据。失败上下文 `execution_preflight` 给出缺口、责任方、修复动作与本次诊断有效期，诊断本身不授予任何权限。扩展通过 [ReceiptVerifier](../../crates/spi/src/extensions/handler_registry.rs) 解释本扩展组确切版本的回执。L0 核对执行、调用和不可变产物，L1 的[工程验证器](../../crates/engineering/src/testing/report.rs) 解释候选版本、容器、报告摘要、计数和恢复建议，L2 声明目标、断言与签署要求。
 - **操作证据门禁（`operation_evidence`）**：工作流可为受守护工具的 `qualified_name` 或 `$completion` 绑定本包注册的 `verifier` 处理器。执行前或完成前，内核组装 `{contract, operation, context, facts}`（其中 `facts` 由内核从封存步骤产物构建，并按配置核对 `platform_operation` 或 `human_confirmation` 记录；`context` 支持从 `owner`、`input`、`arguments`、`platform` 按 JSON Pointer 取值）交给 `verifier` 求值。返回 `{allowed: false, reason}` 时阻止操作并保留原因；回答按事实摘要缓存，事实未变时不重复调用。
 
 ## 沙箱化领域 Worker 隔离

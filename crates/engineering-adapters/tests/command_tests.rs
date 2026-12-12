@@ -181,6 +181,13 @@ fn actual_node_red_green_environment_failure_and_stopped_receipts() {
             None,
         ),
         (
+            "green",
+            "import {test} from 'node:test'; import assert from 'node:assert/strict'; test('regression',()=>assert.equal(2+2,5));",
+            "failed",
+            false,
+            Some("assertion"),
+        ),
+        (
             "red",
             "import './missing-implementation.mjs';",
             "failed",
@@ -224,6 +231,32 @@ fn actual_node_red_green_environment_failure_and_stopped_receipts() {
         assert_eq!(result["candidate"], r.candidate);
         assert_eq!(result["image_digest"], support::image("codex"));
         assert_eq!(result["writer_revoked"], true);
+        let verifier = tests_extension()
+            .handlers
+            .into_iter()
+            .find(|h| h.name == "tests.run")
+            .unwrap()
+            .semantics
+            .verifier
+            .unwrap();
+        let args = serde_json::json!({"workspace":{"revision":r.candidate}});
+        let assessed = verifier.assess(&args, &result);
+        if expected {
+            assert!(
+                assessed.is_err(),
+                "expected red is not a passing evaluation"
+            );
+        } else {
+            use devdesk_core::handler_registry::EvaluationOutcome;
+            assert_eq!(
+                assessed.unwrap().outcome,
+                match failure {
+                    Some("assertion") => EvaluationOutcome::Failed,
+                    Some(_) => EvaluationOutcome::Environment,
+                    None => EvaluationOutcome::Passed,
+                }
+            );
+        }
         let raw = &result["execution"];
         assert_eq!(raw["stdout"], result["report"]);
         assert_eq!(raw["exit_code"], result["exit_code"]);

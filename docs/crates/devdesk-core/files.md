@@ -55,6 +55,7 @@
 | [src/lib.rs](../../../crates/core/src/lib.rs) | [Engine、端口与资源提交](engine-and-ports.md)（`Engine` 与 9 个 `SchedulingStage`） |
 | [src/platform/platform_facts.rs](../../../crates/core/src/platform/platform_facts.rs) | A platform action's actual, finite authorization facts and original updates. |
 | [src/platform/platform_observations.rs](../../../crates/core/src/platform/platform_observations.rs) | Platform requests are admitted from the literal provider journal against actual worker/Turn/step/controller leases. Rejections are kernel facts. |
+| [src/platform/platform_preflight.rs](../../../crates/core/src/platform/platform_preflight.rs) | Diagnostic snapshots explain one action. They are never authority to execute it. |
 | [src/platform/platform_preparation.rs](../../../crates/core/src/platform/platform_preparation.rs) | Freeze a platform request before image preparation. A later live lease may admit that same request; it never recomputes arguments or changes its origin. |
 | [src/platform/platform_reads.rs](../../../crates/core/src/platform/platform_reads.rs) | Read-only platform tools use exact source contracts and selected records. |
 | [src/platform/platform_reconciliation.rs](../../../crates/core/src/platform/platform_reconciliation.rs) | A new explicit inspection may adopt a positive original physical receipt. It cannot dispatch the old operation or overwrite newer business resources. |
@@ -120,6 +121,7 @@
 | [src/workflow/execution/workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs) | Work start compiles only the complete configuration catalog. Native owner and active-root predicates protect creation, plan publication and source heads. |
 | [src/workflow/improvement/adoption.rs](../../../crates/core/src/workflow/improvement/adoption.rs) | Derive a single reversible change against the current saved selection. Project Standard overrides remain expressed against the original graph. |
 | [src/workflow/improvement/driving.rs](../../../crates/core/src/workflow/improvement/driving.rs) | Execute proposal, verification, adoption, use and feedback from a sealed request. |
+| [src/workflow/improvement/evaluation.rs](../../../crates/core/src/workflow/improvement/evaluation.rs) | Only completed, sealed workflow outputs and Host session bindings can authorize adoption. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
 | [src/workflow/improvement/platform.rs](../../../crates/core/src/workflow/improvement/platform.rs) | Platform changes enter a pre-authorized delivery workflow and retain its sealed receipt. |
 | [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |

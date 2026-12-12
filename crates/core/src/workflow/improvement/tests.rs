@@ -27,6 +27,7 @@ fn candidate_changes_only_explicit_values_on_the_frozen_base() {
         editable_fields: BTreeMap::from([(path.into(), vec![json!("candidate")])]),
         feedback_workflow_ref: "ack:1".into(),
         verification_cases: vec![],
+        evaluation: None,
         max_attempts: 2,
     };
     let mut candidate = Candidate {

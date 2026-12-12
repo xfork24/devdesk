@@ -14,6 +14,9 @@ mod configuration;
 pub use configuration::*;
 #[path = "workflow/improvement.rs"]
 mod improvement;
+#[path = "workflow/paired_evaluation.rs"]
+mod paired_evaluation;
+pub use paired_evaluation::*;
 #[path = "workflow/orchestration.rs"]
 mod orchestration;
 #[path = "configuration/template_catalog.rs"]

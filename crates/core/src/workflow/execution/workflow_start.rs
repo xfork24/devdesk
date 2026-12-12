@@ -525,6 +525,7 @@ impl Engine {
         );
         row.id = instance_id;
         if let Some(launch) = improvement {
+            launch.seal_evaluation(self, &mut commit, &mut row, &instance.plan)?;
             let resource = launch.selected.resource.clone();
             let admitted = launch.admitted(&row.id, &c.command_id)?;
             commit.change(ResourceChange {

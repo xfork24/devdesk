@@ -149,6 +149,8 @@ mod orchestration;
 mod platform_facts;
 #[path = "platform/platform_observations.rs"]
 mod platform_observations;
+#[path = "platform/platform_preflight.rs"]
+mod platform_preflight;
 #[path = "platform/platform_preparation.rs"]
 mod platform_preparation;
 #[path = "platform/platform_reads.rs"]

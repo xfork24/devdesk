@@ -3340,6 +3340,9 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
 struct EnabledReader(Option<devdesk_adapters::domain_packages::DomainPackages>);
 
 impl ports::DomainReader for EnabledReader {
+    fn project_package_revision(&self, _: &str) -> Result<Option<(String, u64)>> {
+        Ok(Some(("fixture-package".into(), 1)))
+    }
     fn read(&self, _project: &str, _handler: &str, _input: Value) -> Result<Value> {
         Err(err("unsupported", "this fixture has no handler"))
     }
@@ -3368,6 +3371,9 @@ struct EchoReader {
 }
 
 impl ports::DomainReader for EchoReader {
+    fn project_package_revision(&self, _: &str) -> Result<Option<(String, u64)>> {
+        Ok(Some(("echo-package".into(), 1)))
+    }
     fn read(&self, _project: &str, handler: &str, input: Value) -> Result<Value> {
         self.calls
             .lock()
@@ -3626,6 +3632,79 @@ fn a_platform_handler_requires_its_extension_in_the_current_project() {
         json!({"step":"current"}),
     )
     .unwrap();
+    control_fixture::evaluate(&engine).unwrap();
+    let intent = engine
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.data["method"] == "workflow.tool.execute")
+        .unwrap();
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let error = engine.configured_platform_request(&command).unwrap_err();
+    assert_eq!(error.context.last().unwrap().details["gap"], "package");
+    let details = &error.context.last().unwrap().details;
+    assert_eq!(details["scope"]["binding"]["package"][0], "echo-package");
+    assert_eq!(details["grants_authority"], false);
+    assert_eq!(details["owner"], "package_author");
+    assert!(details["action"].is_string());
+    assert!(details["valid_until"].as_u64().unwrap() > details["checked_at"].as_u64().unwrap());
+
+    // An installed handler and a valid preview do not authorize a different package activation.
+    struct Activated(u64);
+    impl ports::DomainReader for Activated {
+        fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
+            panic!("must not dispatch")
+        }
+        fn project_package_revision(&self, _: &str) -> Result<Option<(String, u64)>> {
+            Ok((self.0 != 0).then(|| ("fixed-package".into(), self.0)))
+        }
+        fn extension_enabled(&self, _: &str, _: &str) -> Result<bool> {
+            Ok(true)
+        }
+    }
+    engine.domain_reader = Some(Arc::new(Activated(0)));
+    let error = engine.configured_platform_request(&command).unwrap_err();
+    assert_eq!(error.context.last().unwrap().details["gap"], "package");
+    engine.domain_reader = Some(Arc::new(Activated(1)));
+    let prepared = engine
+        .prepare_configured_platform(&command)
+        .unwrap()
+        .unwrap();
+    let mut missing = prepared.request().clone();
+    missing.definition.qualified_name = "missing.extension".into();
+    assert_eq!(
+        engine
+            .platform_preflight(&missing, None)
+            .unwrap_err()
+            .context
+            .last()
+            .unwrap()
+            .details["gap"],
+        "extension"
+    );
+    let mut unconfigured = prepared.request().clone();
+    unconfigured.definition_ref = None;
+    unconfigured.execution_id.clear();
+    let error = engine.platform_preflight(&unconfigured, None).unwrap_err();
+    assert_eq!(
+        error.context.last().unwrap().details["scope"]["gaps"],
+        json!(["configuration", "reconciliation"])
+    );
+    let mut altered = engine.platform_preflight(prepared.request(), None).unwrap();
+    altered["runtime_digest"] = json!("other");
+    let error = engine
+        .platform_preflight(prepared.request(), Some(&altered))
+        .unwrap_err();
+    assert_eq!(error.context.last().unwrap().details["gap"], "image");
+    engine.domain_reader = Some(Arc::new(Activated(2)));
+    let error = engine
+        .enqueue_prepared_platform_tool(&command, prepared.request(), &prepared)
+        .unwrap_err();
+    assert_eq!(error.context.last().unwrap().details["gap"], "package");
+    assert!(engine.replay_workflow_tool(&command).unwrap().is_none());
+    engine
+        .observe_workflow_intent(&intent, &Err(error))
+        .unwrap();
     drive(&engine, 6);
     assert_eq!(
         instance(&engine, &run["id"])["steps"][0]["failure"]["code"],
@@ -7080,6 +7159,14 @@ fn agent_platform_case(reject_schema: bool, cancel: bool, reject_receipt: bool, 
                     .unwrap()
                     .unwrap();
                 assert!(expected.caller.is_some());
+                let mut revoked = expected.clone();
+                revoked.caller.as_mut().unwrap().tool_ref = "other-role-only:1".into();
+                let error = engine.platform_preflight(&revoked, None).unwrap_err();
+                assert_eq!(error.context.last().unwrap().details["gap"], "role");
+                let mut stale = expected.clone();
+                stale.caller.as_mut().unwrap().operation_id = id();
+                let error = engine.platform_preflight(&stale, None).unwrap_err();
+                assert_eq!(error.context.last().unwrap().details["gap"], "lease");
                 let mut forged = expected.clone();
                 forged.arguments = json!({"note":"篡改参数"});
                 assert!(engine.enqueue_platform_tool(&invocation, &forged).is_err());

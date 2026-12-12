@@ -1,5 +1,8 @@
 //! Execute proposal, verification, adoption, use and feedback from a sealed request.
 use super::*;
+#[path = "evaluation.rs"]
+mod evaluation;
+use crate::handler_registry::EvaluationOutcome;
 use ImprovementEvent as Event;
 use ImprovementReason as Reason;
 use ImprovementRun as Run;
@@ -134,6 +137,7 @@ pub(super) fn transition(
                     && request.data["adoption_preview"]["preview_digest"].is_string()
                     && request.data["adoption_preview"] == data["adoption_preview"]
             }
+            Event::EvaluationClosed => true,
             Event::Stop(_) => true,
             _ => observing.is_some(),
         },
@@ -311,6 +315,30 @@ impl Iteration<'_> {
                 step.agent_revision_id.as_deref() == Some(&runtime.agent_revision_id),
                 "提案产物与模型会话不一致",
             )?;
+            let binding = session.runtime_binding.as_ref().expect("bound agent");
+            let catalog = self.engine.store.configuration_snapshot()?;
+            let identity = evaluation::identity(
+                &catalog.state,
+                &runtime.model_revision_id,
+                &runtime.harness_revision_id,
+            )?;
+            require(
+                identity["model"] == binding.model
+                    && identity["provider"] == runtime.model_provider
+                    && session.agent == runtime.agent_revision_id
+                    && session.project_id.as_deref() == Some(self.project()?),
+                "实际运行模型或服务来源与冻结修订不符",
+            )?;
+            receipt["model_identity"] = identity;
+            receipt["read_only"] = json!(
+                binding.tool_policy == ToolPolicy::ReadOnly && binding.writable_paths.is_empty()
+            );
+            receipt["environment_digest"] = json!(configuration_hash(&(
+                &binding.installation,
+                &binding.permissions,
+                &binding.adapter_version,
+                &runtime.model_parameters
+            )));
             receipt["model_ref"] = json!(runtime.model_revision_id);
             receipt["harness_ref"] = json!(runtime.harness_revision_id);
             receipt["tool_refs"] = json!(runtime.tool_revisions);
@@ -434,8 +462,8 @@ impl Iteration<'_> {
         next["candidate_ref"] = json!(candidate_ref);
         if let Some(agent) = candidate_agent_ref {
             next["candidate_agent_ref"] = json!(agent);
-            next["baseline_verification"] = json!([]);
         }
+        next["baseline_verification"] = json!([]);
         next["candidate_digest"] = json!(digest);
         next["proposal_output"] = output;
         next["verification"] = json!([]);
@@ -547,12 +575,19 @@ impl Iteration<'_> {
     fn verify_candidate(&self, adopted_use: bool) -> Result<()> {
         let candidate = text(&self.request.data, "candidate_ref")?;
         let skill = self.policy.skill.as_ref();
-        let baseline_index = self.request.data["baseline_verification"]
-            .as_array()
-            .map_or(0, Vec::len);
-        let baseline = skill.is_some()
-            && !adopted_use
-            && baseline_index < self.policy.verification_cases.len();
+        let count = |name: &str| self.request.data[name].as_array().map_or(0, Vec::len);
+        let ordinal = count("verification") + count("baseline_verification");
+        let (index, baseline) = if adopted_use {
+            (0, false)
+        } else if let Some(plan) = &self.policy.evaluation {
+            plan.slot(ordinal)
+        } else if skill.is_some()
+            && count("baseline_verification") < self.policy.verification_cases.len()
+        {
+            (count("baseline_verification"), true)
+        } else {
+            (count("verification"), false)
+        };
         let (workflow, agent) = if skill.is_some() {
             (
                 &self.policy.baseline_ref,
@@ -562,21 +597,13 @@ impl Iteration<'_> {
                     text(&self.request.data, "candidate_agent_ref")?
                 }),
             )
+        } else if baseline {
+            (&self.policy.baseline_ref, None)
         } else {
             (&candidate, None)
         };
-        let checked = self.request.data["verification"]
-            .as_array()
-            .ok_or_else(|| err("storage", "验收回执类型错误"))?;
-        let index = if adopted_use {
-            0
-        } else if baseline {
-            baseline_index
-        } else {
-            checked.len()
-        };
         let Some(case) = self.policy.verification_cases.get(index) else {
-            return self.adopt();
+            return self.evaluate_for_adoption();
         };
         let slot = if adopted_use {
             Run::Use
@@ -648,30 +675,20 @@ impl Iteration<'_> {
                     && definitions.contains_key(skill_ref),
                 "验收冻结的 Agent 未装载确切 Skill 修订",
             )?;
-            let (test, guards, output) = self.source_output(
-                &run,
-                &skill.failure_evidence_step,
-                &skill.failure_evidence_port,
-                "",
-            )?;
+            let (output, guards, decision) = skill
+                .observation(self.engine, &run)?
+                .ok_or_else(|| err("invalid_evidence", "方法验收缺少正式验证回执"))?;
             require(
-                super::skill::native_test_report(&test),
-                "方法验收缺少实际隔离测试或测试发生环境故障",
+                matches!(
+                    decision.outcome,
+                    EvaluationOutcome::Passed | EvaluationOutcome::Failed
+                ),
+                "方法验收环境异常或缺少可归因证据",
             )?;
-            let environment = json!({"candidate":test["candidate"],"image_digest":test["image_digest"],
-                "runner":test["recipe"]["runner"],"permissions":test["permissions"]});
-            if !baseline {
-                require(
-                    environment
-                        == self.request.data["baseline_verification"][index]["test_evidence"]["environment"],
-                    "新旧方法必须测试同一提交、镜像、执行器和权限",
-                )?;
-            }
-            passed &= test["status"] == "succeeded";
+            passed &= decision.outcome == EvaluationOutcome::Passed;
             reads = reads.merge(guards.versions().iter().cloned())?;
-            test_evidence = json!({"environment":environment,"output":output,"status":test["status"],
-                "assertion_failed":test["assertion_failed"],"counts":test["counts"],
-                "report_sha256":test["report_sha256"],"recipe":test["recipe"]});
+            test_evidence = json!(decision);
+            test_evidence["output"] = output;
         }
         let mut observations = Vec::new();
         for check in &case.checks {
@@ -682,7 +699,9 @@ impl Iteration<'_> {
                     passed &= matched;
                     observations.push(json!({"output":output,"step":check.step,"port":check.port,"matched":matched}));
                 }
-                Err(error) if error.code == "output_missing" => {
+                Err(error)
+                    if error.code == "output_missing" && self.policy.evaluation.is_none() =>
+                {
                     passed = false;
                     observations.push(json!({"step":check.step,"port":check.port,"matched":false,"reason":error.message}));
                 }
@@ -701,21 +720,6 @@ impl Iteration<'_> {
             receipt["agent_output"] = runtime;
             receipt["test_evidence"] = test_evidence;
         }
-        if baseline {
-            let mut next = self.request.data.clone();
-            if Some(passed) != case.baseline_passes {
-                next["outcome"] = json!("rejected");
-                next["last_feedback"] =
-                    json!({"reason":"原方法未重现冻结的对照预期", "receipt":receipt});
-                return self.save(Event::BaselineMismatch, next, reads);
-            }
-            next["baseline_verification"]
-                .as_array_mut()
-                .ok_or_else(|| err("storage", "缺少基线验收回执"))?
-                .push(receipt);
-            next[field] = Value::Null;
-            return self.save(Event::CaseChecked, next, reads);
-        }
         if adopted_use {
             let mut next = self.request.data.clone();
             next["outcome"] = json!(if passed {
@@ -726,14 +730,26 @@ impl Iteration<'_> {
             next["use_receipt"] = receipt;
             return self.save(Event::Used, next, reads);
         }
-        if !passed {
+        if let Some(plan) = &self.policy.evaluation {
+            self.sample(&run, case, &mut receipt, ordinal, plan)?;
+        } else if baseline && Some(passed) != case.baseline_passes {
+            let mut next = self.request.data.clone();
+            next["outcome"] = json!("rejected");
+            next["last_feedback"] =
+                json!({"reason":"原方法未重现冻结的对照预期", "receipt":receipt});
+            return self.save(Event::BaselineMismatch, next, reads);
+        } else if !baseline && !passed {
             return self.reject(receipt, reads);
         }
         let mut next = self.request.data.clone();
-        next["verification"]
-            .as_array_mut()
-            .expect("validated receipt array")
-            .push(receipt);
+        next[if baseline {
+            "baseline_verification"
+        } else {
+            "verification"
+        }]
+        .as_array_mut()
+        .expect("validated receipt array")
+        .push(receipt);
         next[field] = Value::Null;
         self.save(Event::CaseChecked, next, reads)
     }
@@ -758,31 +774,9 @@ impl Iteration<'_> {
                 }])?,
             );
         }
-        let expected = &self.policy.verification_cases;
+        self.verify_delegation()?;
         let candidate = text(&self.request.data, "candidate_ref")?;
         let skill = self.policy.skill.as_ref();
-        let verified = self.request.data["verification"]
-            .as_array()
-            .is_some_and(|rows| {
-                let mut runs = BTreeSet::new();
-                !expected.is_empty()
-                    && rows.len() == expected.len()
-                    && rows.iter().zip(expected).all(|(r, case)| {
-                        r["case"] == case.key
-                            && r["run_id"].as_str().is_some_and(|id| runs.insert(id))
-                            && r[if skill.is_some() {
-                                "skill_ref"
-                            } else {
-                                "workflow_ref"
-                            }] == candidate
-                            && r["passed"] == true
-                    })
-            });
-        require(
-            verified
-                && self.request.data["verification_digest"] == self.policy.verification_digest(),
-            "采用需要冻结用例和全部独立验收回执",
-        )?;
         let source = reference(
             &before.state,
             &candidate,
@@ -851,6 +845,8 @@ impl Iteration<'_> {
             policy.baseline_ref = candidate;
         }
         next["adoption"]["verification_digest"] = json!(configuration_hash(&next["verification"]));
+        next["adoption"]["approval_digest"] =
+            json!(configuration_hash(&next["independent_review"]));
         let plan = adoption::prepare(
             &before,
             &self.request.id,
@@ -896,7 +892,7 @@ impl Iteration<'_> {
             return self.launch(&self.policy.feedback_workflow_ref, BTreeMap::new(), Some(json!({
                 "request_id":self.request.id, "outcome":self.request.data["outcome"],
                 "adoption":self.request.data["adoption"], "use_receipt":self.request.data["use_receipt"],
-                "verification":self.request.data["verification"], "last_feedback":self.request.data["last_feedback"],
+                "verification":if self.policy.evaluation.is_some(){self.request.data["evaluation_report"]["cases"].clone()}else{self.request.data["verification"].clone()}, "last_feedback":self.request.data["last_feedback"],
                 "delivery_receipt":self.request.data["delivery_receipt"],
             })), Run::Feedback, None);
         };

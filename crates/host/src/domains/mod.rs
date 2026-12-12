@@ -22,6 +22,12 @@ impl DomainReader for ProjectReader {
         self.packages.has_hook(project, group, hook)
     }
 
+    fn project_package_revision(
+        &self,
+        project: &str,
+    ) -> devdesk_domain::Result<Option<(String, u64)>> {
+        self.packages.project_package_revision(project)
+    }
     fn extension_enabled(&self, project: &str, group: &str) -> devdesk_domain::Result<bool> {
         self.packages.extension_enabled(project, group)
     }

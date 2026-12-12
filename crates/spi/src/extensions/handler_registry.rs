@@ -34,6 +34,69 @@ pub enum ReconciliationKind {
     RemotePublish,
 }
 
+/// Only a verifier registered for the exact handler group can interpret a receipt.
+/// Call ownership, role authority and immutable output identity stay in the engine.
+pub trait ReceiptVerifier: Send + Sync + std::fmt::Debug {
+    fn contract(&self) -> &'static str;
+    fn assess(&self, arguments: &Value, receipt: &Value) -> Result<ReceiptAssessment>;
+
+    fn execution_failure(
+        &self,
+        _call: &str,
+        _arguments: &Value,
+        _receipt: &Value,
+    ) -> Option<devdesk_domain::WorkflowFailure> {
+        None
+    }
+
+    fn recovery(&self, _arguments: &Value, _receipt: &Value) -> Option<RecoveryAdvice> {
+        None
+    }
+    /// A recovery may only target the subject witnessed by this verifier.
+    fn matches_subject(&self, _subject: &Value, _receipt: &Value) -> bool {
+        false
+    }
+    fn diagnostics(&self, _receipt: &Value) -> Value {
+        Value::Null
+    }
+    fn original_contract(&self, _value: &Value) -> Option<Value> {
+        None
+    }
+}
+
+impl PartialEq for dyn ReceiptVerifier {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+    }
+}
+impl Eq for dyn ReceiptVerifier {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EvaluationOutcome {
+    Passed,
+    Failed,
+    Environment,
+    InsufficientEvidence,
+    Inconclusive,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct ReceiptAssessment {
+    pub outcome: EvaluationOutcome,
+    pub reason: String,
+    pub environment: Value,
+    pub observation: Value,
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub enum RecoveryAdvice {
+    MissingCoverage,
+    Environment,
+    Assertion,
+    ExpectedFailure,
+}
+
 /// Domain-neutral semantic attributes declared by a platform handler.
 /// Replaces hardcoded tool-name string comparisons in the core workflow engine (M-2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,6 +111,7 @@ pub struct ToolSemantics {
     pub produces_workspace_snapshot: bool,
     /// Preserves a workspace continuation checkpoint across rework / supplemental input.
     pub is_workspace_checkpoint: bool,
+    pub verifier: Option<&'static dyn ReceiptVerifier>,
     /// Emits a structured test report eligible for automated test recovery & rework analysis.
     pub supports_test_recovery: bool,
     /// Emits a structured external verification failure that triggers workflow step failure evaluation.
@@ -69,6 +133,7 @@ impl ToolSemantics {
             requires_runtime_lease: false,
             produces_workspace_snapshot: false,
             is_workspace_checkpoint: false,
+            verifier: None,
             supports_test_recovery: false,
             evaluates_external_test_failure: false,
             supports_independent_red_authoring: false,
@@ -351,6 +416,14 @@ impl PlatformRegistry {
             ));
         }
         for handler in &descriptor.handlers {
+            if let Some(verifier) = handler.semantics.verifier
+                && verifier.contract() != reference
+            {
+                return Err(err(
+                    "verifier_contract_mismatch",
+                    format!("校验器版本与扩展组 {reference} 不符"),
+                ));
+            }
             if self.handler_index.contains_key(handler.name.as_ref()) {
                 return Err(err(
                     "duplicate_handler",
@@ -738,12 +811,43 @@ mod tests {
             vec![".codex", ".agents"]
         );
 
+        #[derive(Debug)]
+        struct Balance;
+        impl ReceiptVerifier for Balance {
+            fn contract(&self) -> &'static str {
+                "sample.ext/1"
+            }
+            fn assess(&self, args: &Value, receipt: &Value) -> Result<ReceiptAssessment> {
+                let account = args["account"]
+                    .as_str()
+                    .ok_or_else(|| err("invalid_evidence", "缺账户"))?;
+                if receipt["account"] != account {
+                    return Err(err("invalid_evidence", "账户不符"));
+                }
+                let outcome = if receipt["debits"]
+                    .as_u64()
+                    .zip(receipt["credits"].as_u64())
+                    .is_some_and(|(a, b)| a == b)
+                {
+                    EvaluationOutcome::Passed
+                } else {
+                    EvaluationOutcome::Failed
+                };
+                Ok(ReceiptAssessment {
+                    outcome,
+                    reason: "balanced".into(),
+                    environment: args.clone(),
+                    observation: receipt.clone(),
+                })
+            }
+        }
         let ext = ExtensionDescriptor {
             id: "sample.ext".into(),
             version: 1,
             handlers: vec![RegisteredHandler {
                 name: "custom.ext.op".into(),
                 semantics: ToolSemantics {
+                    verifier: Some(&Balance),
                     requires_network: true,
                     reconciliation: ReconciliationKind::RemotePublish,
                     ..ToolSemantics::standard()
@@ -760,7 +864,35 @@ mod tests {
             protected_workspace_paths: vec![".sample".into()],
             privileged: true,
         };
+        let mut wrong = ext.clone();
+        wrong.version = 2;
+        assert_eq!(
+            registry.register_extension(wrong).unwrap_err().code,
+            "verifier_contract_mismatch"
+        );
+        assert!(!registry.handler_known("custom.ext.op"));
         registry.register_extension(ext.clone()).unwrap();
+        let verifier = registry
+            .handler_semantics("custom.ext.op")
+            .unwrap()
+            .verifier
+            .unwrap();
+        let args = serde_json::json!({"account":"A"});
+        let mut receipt = serde_json::json!({"account":"A","debits":2,"credits":2});
+        assert_eq!(
+            verifier.assess(&args, &receipt).unwrap().outcome,
+            EvaluationOutcome::Passed
+        );
+        receipt["credits"] = 3.into();
+        assert_eq!(
+            verifier.assess(&args, &receipt).unwrap().outcome,
+            EvaluationOutcome::Failed
+        );
+        assert!(
+            verifier
+                .assess(&serde_json::json!({"account":"B"}), &receipt)
+                .is_err()
+        );
         assert!(registry.handler_known("custom.ext.op"));
         assert!(
             registry

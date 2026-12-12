@@ -1,5 +1,6 @@
 //! A manager can reopen the producer of an independently observed test failure
 //! inside its original frozen plan. Model prose is never a test receipt.
+use crate::handler_registry::RecoveryAdvice;
 use crate::{
     platform_facts::{one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
@@ -29,19 +30,6 @@ impl TestRecovery {
         }
         impacted
     }
-}
-
-fn red_without_assertion(arguments: &Value, receipt: &Value) -> bool {
-    let counts = &receipt["counts"];
-    arguments["expect_assertion_failure"] == true
-        && receipt["status"] == "succeeded"
-        && receipt["exit_code"] == 0
-        && receipt["assertion_failed"] == false
-        && receipt["expected_failure"] == false
-        && receipt["failure_type"].is_null()
-        && counts["passed"].as_u64().is_some_and(|passed| {
-            passed > 0 && counts["tests"].as_u64() == Some(passed) && counts["failed"] == 0
-        })
 }
 
 impl Engine {
@@ -106,28 +94,29 @@ impl Engine {
             return Ok(None);
         }
         let independent_green = document.delivery_evidence_step("green") == Some(step.key.as_str());
-        let red_without_assertion =
-            red_without_assertion(&row.data["request"]["arguments"], receipt);
-        let failed = receipt["status"] == "failed";
-        let (producer_key, kind) = match receipt["failure_type"].as_str() {
-            _ if !independent_green && red_without_assertion => {
-                let Some(InputBinding::Source { source }) = arguments.get("recipe") else {
-                    return Ok(None);
-                };
-                (&source.step, "red_coverage")
-            }
-            Some("environment") if failed && !independent_green => {
-                let Some(InputBinding::Source { source }) = arguments.get("recipe") else {
-                    return Ok(None);
-                };
-                (&source.step, "test_support")
-            }
-            Some("assertion" | "environment")
-                if failed
-                    && independent_green
-                    && (receipt["assertion_failed"] == true
-                        || receipt["failure_type"] == "environment") =>
+        let verifier = row.data["handler"]
+            .as_str()
+            .filter(|name| instance.plan.definitions[tool_ref].data["qualified_name"] == *name)
+            .and_then(crate::handler_semantics)
+            .and_then(|s| s.verifier);
+        let advice = verifier.and_then(|v| v.recovery(&row.data["request"]["arguments"], receipt));
+        let (producer_key, kind) = match advice {
+            Some(RecoveryAdvice::MissingCoverage | RecoveryAdvice::Environment)
+                if !independent_green =>
             {
+                let Some(InputBinding::Source { source }) = arguments.get("recipe") else {
+                    return Ok(None);
+                };
+                (
+                    &source.step,
+                    if advice == Some(RecoveryAdvice::MissingCoverage) {
+                        "red_coverage"
+                    } else {
+                        "test_support"
+                    },
+                )
+            }
+            Some(RecoveryAdvice::Assertion | RecoveryAdvice::Environment) if independent_green => {
                 let Some(InputBinding::Source { source }) = arguments.get("workspace") else {
                     return Ok(None);
                 };
@@ -216,7 +205,12 @@ impl Engine {
         else {
             return Ok(None);
         };
-        let StepExecutor::Tool { arguments, .. } = &green.executor else {
+        let StepExecutor::Tool {
+            tool_ref,
+            arguments,
+            ..
+        } = &green.executor
+        else {
             return Ok(None);
         };
         let Some(InputBinding::Source { source: recipe }) = arguments.get("recipe") else {
@@ -238,6 +232,19 @@ impl Engine {
         let historic_row = restored(self, &historic)?;
         let report = one(self.store.as_ref(), "governance", &report_id)?;
         let output = restored(self, &report)?;
+        let Some(verifier) = root
+            .instance
+            .plan
+            .definitions
+            .get(tool_ref)
+            .and_then(|tool| tool.data["qualified_name"].as_str())
+            .filter(|handler| output.data["provenance"]["tool"] == *handler)
+            .and_then(crate::handler_semantics)
+            .filter(|s| s.supports_test_recovery)
+            .and_then(|s| s.verifier)
+        else {
+            return Ok(None);
+        };
         if historic_row.r#type != "workflow_execution_history"
             || historic_row.data["workflow_instance_id"] != root.record.id
             || historic_row.data["step"] != green.key
@@ -249,13 +256,9 @@ impl Engine {
                 .as_object()
                 .is_some_and(|ports| ports.values().any(|id| id == &report_id))
             || output.scope != root.record.scope
-            || !output.data["provenance"]["tool"]
-                .as_str()
-                .and_then(crate::handler_registry::handler_semantics)
-                .is_some_and(|s| s.supports_test_recovery)
             || !matches!(
-                output.data["value"]["failure_type"].as_str(),
-                Some("assertion" | "environment")
+                verifier.recovery(&Value::Null, &output.data["value"]),
+                Some(RecoveryAdvice::Assertion | RecoveryAdvice::Environment)
             )
         {
             return Ok(None);
@@ -286,7 +289,7 @@ impl Engine {
             || !revision
                 .value
                 .as_ref()
-                .is_some_and(|r| r["revision"] == output.data["value"]["candidate"])
+                .is_some_and(|r| verifier.matches_subject(r, &output.data["value"]))
         {
             return Ok(None);
         }
@@ -308,7 +311,6 @@ impl Engine {
                 .and_then(|tool| tool.data["qualified_name"].as_str())
                 .and_then(crate::handler_registry::handler_semantics)
                 .is_some_and(|s| s.supports_test_recovery)
-                || !matches!(arguments.get("expect_assertion_failure"), Some(InputBinding::Constant{value}) if value==true)
                 || !matches!(arguments.get("recipe"), Some(InputBinding::Source{source}) if source.step==recipe.step && source.port==recipe.port && source.pointer==recipe.pointer)
                 || !document
                     .ancestors(implementation)
@@ -330,9 +332,14 @@ impl Engine {
                 || row.data["status"] != "succeeded"
                 || row.data["request"]["instance_id"] != root.record.id
                 || row.data["request"]["execution_id"] != red.execution.id
-                || receipt["status"] != "succeeded"
-                || receipt["expected_failure"] != true
-                || receipt["assertion_failed"] != true
+                || row.data["handler"]
+                    != root.instance.plan.definitions[tool_ref].data["qualified_name"]
+                || row.data["handler"]
+                    .as_str()
+                    .and_then(crate::handler_semantics)
+                    .and_then(|s| s.verifier)
+                    .and_then(|v| v.recovery(&row.data["request"]["arguments"], receipt))
+                    != Some(RecoveryAdvice::ExpectedFailure)
             {
                 continue;
             }
@@ -608,30 +615,14 @@ impl Engine {
         )?;
         commit.witness([version(&source)])?;
         let value = &report.data["value"];
-        let mut details = Vec::new();
-        for line in value["report"].as_str().unwrap_or("").lines() {
-            let Ok(event) = serde_json::from_str::<Value>(line) else {
-                continue;
-            };
-            let diagnostic = &event["diagnostic"];
-            let message = match event["event"].as_str() {
-                Some("fail") => diagnostic
-                    .pointer("/details/error/message")
-                    .and_then(Value::as_str),
-                Some("diagnostic") => diagnostic["message"]
-                    .as_str()
-                    .filter(|s| s.contains("Error") || s.contains("MODULE_NOT_FOUND")),
-                _ => None,
-            };
-            if let Some(message) = message {
-                details.push(json!({"test":diagnostic["name"],"file":diagnostic["file"],"message":message.chars().take(512).collect::<String>()}));
-                if details.len() == 8 {
-                    break;
-                }
-            }
-        }
-        let mut evidence = json!({"report_id":id,"candidate":value["candidate"],"kind":rework.assessment["kind"],
-            "counts":value["counts"],"diagnostics":details});
+        let verifier = report.data["provenance"]["tool"]
+            .as_str()
+            .and_then(crate::handler_semantics)
+            .and_then(|s| s.verifier)
+            .ok_or_else(|| err("extension_unavailable", "原工具校验器不可用"))?;
+        let mut evidence = verifier.diagnostics(value);
+        evidence["report_id"] = json!(id);
+        evidence["kind"] = rework.assessment["kind"].clone();
         if matches!(
             rework.assessment["kind"].as_str(),
             Some("test_support" | "red_coverage")
@@ -643,9 +634,8 @@ impl Engine {
                 if original.r#type == "workflow_output"
                     && original.immutable
                     && original.definition_id == rework.previous_execution_id
-                    && value["recipe"].is_object()
+                    && let Some(contract) = verifier.original_contract(value)
                 {
-                    let contract = json!({"cases":value["cases"],"interfaces":value["interfaces"],"recipe":value["recipe"]});
                     let usage = if contract.to_string().len() <= 16384 {
                         contract
                     } else {
@@ -703,32 +693,5 @@ impl Engine {
             }
         }
         Ok(if remaining == u64::MAX { 1 } else { remaining })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn passing_red_candidate_needs_coverage_audit() {
-        let arguments = json!({"expect_assertion_failure":true});
-        let receipt = json!({"status":"succeeded","exit_code":0,"assertion_failed":false,
-            "expected_failure":false,"counts":{"tests":4,"passed":4,"failed":0}});
-        assert!(red_without_assertion(&arguments, &receipt));
-        assert!(!red_without_assertion(&json!({}), &receipt));
-        for (key, value) in [
-            ("expected_failure", json!(true)),
-            ("failure_type", json!("environment")),
-            ("counts", json!({"tests":0,"passed":0,"failed":0})),
-            (
-                "counts",
-                json!({"tests":4,"passed":3,"failed":0,"skipped":1}),
-            ),
-        ] {
-            let mut invalid = receipt.clone();
-            invalid[key] = value;
-            assert!(!red_without_assertion(&arguments, &invalid));
-        }
     }
 }

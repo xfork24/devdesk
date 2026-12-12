@@ -1,5 +1,7 @@
 //! Frozen test commands are explicit engineering input, independent of a model's success claim.
+pub(crate) mod report;
 use devdesk_domain::{Id, Origin, Result, err, require};
+pub use report::parse_test_report;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 

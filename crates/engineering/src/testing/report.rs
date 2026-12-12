@@ -1,0 +1,344 @@
+//! Trusted interpretation of the engineering.tests/1 receipt.
+use devdesk_core::handler_registry::{
+    EvaluationOutcome, ReceiptAssessment, ReceiptVerifier, RecoveryAdvice,
+};
+use devdesk_domain::{
+    ExecutionFailureEffect, ExecutionFailureKind, Result, WorkflowFailure, require,
+};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+#[derive(Debug)]
+pub(crate) struct Report;
+pub(crate) static REPORT: Report = Report;
+
+fn red_without_assertion(arguments: &Value, receipt: &Value) -> bool {
+    let counts = &receipt["counts"];
+    arguments["expect_assertion_failure"] == true
+        && receipt["status"] == "succeeded"
+        && receipt["exit_code"] == 0
+        && receipt["assertion_failed"] == false
+        && receipt["expected_failure"] == false
+        && receipt["failure_type"].is_null()
+        && counts["passed"].as_u64().is_some_and(|passed| {
+            passed > 0 && counts["tests"].as_u64() == Some(passed) && counts["failed"] == 0
+        })
+}
+
+/// Parse the same native stream at capture and at independent assessment.
+/// A diagnostic emitted by the test itself is never a runner summary.
+pub fn parse_test_report(log: &str, exit_code: i64, timed_out: bool) -> (Value, bool) {
+    let mut assertions = 0;
+    let mut environment = false;
+    let mut summary = None;
+    for line in log.lines() {
+        match serde_json::from_str::<Value>(line) {
+            Ok(value) if value["devdesk_test_report"] == 1 => match value["event"].as_str() {
+                Some("fail") => match value["classification"].as_str() {
+                    Some("assertion") => assertions += 1,
+                    Some("aggregate") => {}
+                    _ => environment = true,
+                },
+                Some("summary") if summary.is_none() => summary = Some(value["counts"].clone()),
+                Some("diagnostic")
+                    if value["source"].as_str().is_some_and(|source| {
+                        ["test:stdout", "test:stderr", "test:diagnostic"].contains(&source)
+                    }) => {}
+                _ => environment = true,
+            },
+            _ => environment = true,
+        }
+    }
+    let counts = summary.unwrap_or(Value::Null);
+    let failed = counts["failed"].as_u64().unwrap_or(0);
+    let total = counts["tests"].as_u64().unwrap_or(0);
+    environment |= timed_out
+        || total == 0
+        || counts["failed"].as_u64().is_none()
+        || counts["passed"]
+            .as_u64()
+            .and_then(|n| n.checked_add(failed))
+            != Some(total)
+        || ["skipped", "cancelled", "todo"]
+            .iter()
+            .any(|key| counts.get(key).is_some_and(|n| n.as_u64() != Some(0)))
+        || (failed == 0 && assertions != 0)
+        || (exit_code == 0 && failed > 0)
+        || (exit_code != 0 && failed == 0)
+        || (failed > 0 && assertions == 0);
+    (counts, environment)
+}
+
+impl ReceiptVerifier for Report {
+    fn contract(&self) -> &'static str {
+        crate::ENGINEERING_TESTS
+    }
+
+    fn assess(&self, arguments: &Value, r: &Value) -> Result<ReceiptAssessment> {
+        let candidate = r["candidate"].as_str().unwrap_or_default();
+        let log = r["report"].as_str().unwrap_or_default();
+        let runner = &r["recipe"]["runner"];
+        let digest = |id: &str| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit());
+        let (observed, environment) = parse_test_report(
+            log,
+            r["exit_code"].as_i64().unwrap_or(-1),
+            r["failure_type"] == "timeout",
+        );
+        require(
+            r["origin"] == "external"
+                && r["writer_revoked"] == true
+                && r["expected_failure"] == false
+                && r["report"].is_string()
+                && observed == r["counts"]
+                && matches!(candidate.len(), 40 | 64)
+                && candidate.bytes().all(|b| b.is_ascii_hexdigit())
+                && arguments["workspace"]["revision"] == candidate
+                && r["report_sha256"] == format!("{:x}", Sha256::digest(log.as_bytes()))
+                && r["container_id"].as_str().is_some_and(digest)
+                && r["image_digest"]
+                    .as_str()
+                    .and_then(|s| s.strip_prefix("sha256:"))
+                    .is_some_and(digest)
+                && serde_json::from_value::<super::TestRunner>(runner.clone()).is_ok()
+                && r["permissions"] == json!(devdesk_domain::isolated_test_permissions()),
+            "独立验证缺少原工作版本、真实容器、权限或报告摘要",
+        )?;
+        let counts = &r["counts"];
+        let total = counts["tests"].as_u64().unwrap_or(0);
+        let failed = counts["failed"].as_u64();
+        let complete = !environment
+            && total > 0
+            && counts["passed"]
+                .as_u64()
+                .zip(failed)
+                .is_some_and(|(p, f)| p.checked_add(f) == Some(total));
+        let (outcome, reason) = match self.recovery(arguments, r) {
+            Some(RecoveryAdvice::Environment) if environment => {
+                (EvaluationOutcome::Environment, "environment")
+            }
+            Some(RecoveryAdvice::Assertion)
+                if complete
+                    && failed > Some(0)
+                    && r["exit_code"].as_i64().is_some_and(|code| code != 0) =>
+            {
+                (EvaluationOutcome::Failed, "assertion")
+            }
+            None if complete
+                && failed == Some(0)
+                && r["status"] == "succeeded"
+                && r["exit_code"] == 0
+                && r["assertion_failed"] == false
+                && r["failure_type"].is_null() =>
+            {
+                (EvaluationOutcome::Passed, "passed")
+            }
+            _ => (EvaluationOutcome::InsufficientEvidence, "incomplete_report"),
+        };
+        Ok(ReceiptAssessment {
+            outcome,
+            reason: reason.into(),
+            environment: json!({"candidate":candidate,"image_digest":r["image_digest"],"runner":runner,"permissions":r["permissions"]}),
+            observation: json!({"container_id":r["container_id"],"candidate":candidate,"image_digest":r["image_digest"],
+                "status":r["status"],"counts":counts,"recipe":r["recipe"],"assertion_failed":r["assertion_failed"],
+                "report_sha256":r["report_sha256"],"report_excerpt":log.chars().take(4096).collect::<String>()}),
+        })
+    }
+
+    fn execution_failure(
+        &self,
+        call: &str,
+        args: &Value,
+        receipt: &Value,
+    ) -> Option<WorkflowFailure> {
+        let candidate = args["workspace"]["revision"].as_str()?;
+        if receipt["operation_id"] != call
+            || receipt["candidate"] != candidate
+            || receipt["status"] != "failed"
+            || receipt["origin"] != "external"
+            || receipt["writer_revoked"] != true
+            || receipt["expected_failure"] != false
+            || !receipt["exit_code"].as_i64().is_some_and(|code| code != 0)
+        {
+            return None;
+        }
+        let (code, message, kind) = match self.recovery(args, receipt)? {
+            RecoveryAdvice::Environment => (
+                "project_regression_environment",
+                "项目回归测试环境失败，原报告已保留。修复运行环境后可按原额度重试。",
+                ExecutionFailureKind::Technical,
+            ),
+            RecoveryAdvice::Assertion => (
+                "project_regression_assertion",
+                "项目回归测试断言失败，原报告已保留。核对原因后可按原额度复测同一候选。",
+                ExecutionFailureKind::Business,
+            ),
+            _ => return None,
+        };
+        Some(WorkflowFailure {
+            code: code.into(),
+            message: message.into(),
+            source_ref: call.into(),
+            kind,
+            effect: ExecutionFailureEffect::NotApplied,
+        })
+    }
+
+    fn recovery(&self, args: &Value, receipt: &Value) -> Option<RecoveryAdvice> {
+        match (
+            receipt["status"].as_str()?,
+            receipt["failure_type"].as_str(),
+            receipt["assertion_failed"].as_bool(),
+        ) {
+            ("failed", Some("environment" | "timeout"), Some(false)) => {
+                Some(RecoveryAdvice::Environment)
+            }
+            ("failed", Some("assertion"), Some(true)) => Some(RecoveryAdvice::Assertion),
+            ("succeeded", None, Some(true))
+                if args["expect_assertion_failure"] == true
+                    && receipt["expected_failure"] == true =>
+            {
+                Some(RecoveryAdvice::ExpectedFailure)
+            }
+            _ if red_without_assertion(args, receipt) => Some(RecoveryAdvice::MissingCoverage),
+            _ => None,
+        }
+    }
+    fn matches_subject(&self, subject: &Value, receipt: &Value) -> bool {
+        subject["revision"]
+            .as_str()
+            .is_some_and(|revision| !revision.is_empty() && receipt["candidate"] == revision)
+    }
+    fn diagnostics(&self, value: &Value) -> Value {
+        let mut details = Vec::new();
+        for line in value["report"].as_str().unwrap_or("").lines() {
+            let Ok(event) = serde_json::from_str::<Value>(line) else {
+                continue;
+            };
+            let diagnostic = &event["diagnostic"];
+            let message = match event["event"].as_str() {
+                Some("fail") => diagnostic
+                    .pointer("/details/error/message")
+                    .and_then(Value::as_str),
+                Some("diagnostic") => diagnostic["message"]
+                    .as_str()
+                    .filter(|s| s.contains("Error") || s.contains("MODULE_NOT_FOUND")),
+                _ => None,
+            };
+            if let Some(message) = message {
+                details.push(json!({"test":diagnostic["name"],"file":diagnostic["file"],"message":message.chars().take(512).collect::<String>()}));
+                if details.len() == 8 {
+                    break;
+                }
+            }
+        }
+        json!({"candidate":value["candidate"],"counts":value["counts"],"diagnostics":details})
+    }
+
+    fn original_contract(&self, value: &Value) -> Option<Value> {
+        value["recipe"].is_object().then(|| json!({"cases":value["cases"],"interfaces":value["interfaces"],"recipe":value["recipe"]}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signed_context_and_native_report_are_required_for_an_attributable_outcome() {
+        let candidate = "a".repeat(40);
+        let args = json!({"workspace":{"revision":candidate}});
+        let bind_report = |r: &mut Value, assertion: bool| {
+            let failure = if assertion {
+                r#"{"devdesk_test_report":1,"event":"fail","classification":"assertion"}
+"#
+            } else {
+                ""
+            };
+            let summary = json!({"devdesk_test_report":1,"event":"summary","counts":r["counts"]});
+            let log = format!("{failure}{summary}");
+            r["report_sha256"] = json!(format!("{:x}", Sha256::digest(log.as_bytes())));
+            r["report"] = json!(log);
+        };
+        let mut r = json!({"candidate":candidate,"image_digest":format!("sha256:{}", "c".repeat(64)),
+            "container_id":"b".repeat(64),"permissions":devdesk_domain::isolated_test_permissions(),
+            "recipe":{"runner":"node_test"},"origin":"external","writer_revoked":true,"exit_code":0,
+            "status":"succeeded","assertion_failed":false,"expected_failure":false,
+            "counts":{"tests":1,"passed":1,"failed":0}});
+        bind_report(&mut r, false);
+        assert!(REPORT.matches_subject(&args["workspace"], &r));
+        assert!(!REPORT.matches_subject(&json!({"revision":"other"}), &r));
+        assert!(!REPORT.matches_subject(&Value::Null, &Value::Null));
+        assert_eq!(
+            REPORT.assess(&args, &r).unwrap().outcome,
+            EvaluationOutcome::Passed
+        );
+        for (key, value) in [
+            ("counts", json!({"tests":7,"passed":7,"failed":0})),
+            ("image_digest", json!("sha256:abc")),
+            ("container_id", json!("runner1")),
+            ("permissions", json!({})),
+            ("recipe", json!({"runner":"unregistered"})),
+        ] {
+            let mut forged = r.clone();
+            forged[key] = value;
+            assert!(REPORT.assess(&args, &forged).is_err(), "forged {key}");
+        }
+        for key in [
+            "candidate",
+            "report",
+            "report_sha256",
+            "container_id",
+            "image_digest",
+            "recipe",
+            "permissions",
+            "origin",
+            "writer_revoked",
+        ] {
+            let mut forged = r.clone();
+            forged[key] = Value::Null;
+            assert!(REPORT.assess(&args, &forged).is_err(), "{key}");
+        }
+        r["status"] = json!("failed");
+        r["failure_type"] = json!("assertion");
+        r["exit_code"] = json!(1);
+        r["assertion_failed"] = json!(true);
+        assert_eq!(
+            REPORT.assess(&args, &r).unwrap().outcome,
+            EvaluationOutcome::InsufficientEvidence
+        );
+        r["counts"] = json!({"tests":1,"passed":0,"failed":1});
+        bind_report(&mut r, true);
+        assert_eq!(
+            REPORT.assess(&args, &r).unwrap().outcome,
+            EvaluationOutcome::Failed
+        );
+        r["failure_type"] = json!("environment");
+        r["assertion_failed"] = json!(false);
+        bind_report(&mut r, false);
+        assert_eq!(
+            REPORT.assess(&args, &r).unwrap().outcome,
+            EvaluationOutcome::Environment
+        );
+    }
+    #[test]
+    fn passing_red_candidate_needs_coverage_audit() {
+        let arguments = json!({"expect_assertion_failure":true});
+        let receipt = json!({"status":"succeeded","exit_code":0,"assertion_failed":false,
+            "expected_failure":false,"counts":{"tests":4,"passed":4,"failed":0}});
+        assert!(red_without_assertion(&arguments, &receipt));
+        assert!(!red_without_assertion(&json!({}), &receipt));
+        for (key, value) in [
+            ("expected_failure", json!(true)),
+            ("failure_type", json!("environment")),
+            ("counts", json!({"tests":0,"passed":0,"failed":0})),
+            (
+                "counts",
+                json!({"tests":4,"passed":3,"failed":0,"skipped":1}),
+            ),
+        ] {
+            let mut invalid = receipt.clone();
+            invalid[key] = value;
+            assert!(!red_without_assertion(&arguments, &invalid));
+        }
+    }
+}

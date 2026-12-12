@@ -4,6 +4,7 @@ use crate::{
     concurrency::*,
     governance::{record, update_record},
     material_commands::stable_object_id,
+    platform_preflight::Gap,
     tool_calls::WorkflowToolAuthority,
     workflow_resources::{WorkflowResources, version},
     *,
@@ -229,11 +230,10 @@ impl Engine {
             request.owner_id == resources.instance.owner_id
                 && request.project_id == resources.instance.project_id
                 && request.runtime.is_none()
-                // The kernel runs a platform handler or the handler of a domain tool.
-                && (crate::handler_registry::handler_known(&request.definition.qualified_name)
-                    || request.definition.implementation == "domain"),
+                && request.definition.kernel_executed(),
             "平台请求归属或处理器不符",
         )?;
+        let preflight = self.platform_preflight(&request, None)?;
         self.tool_executor
             .as_ref()
             .ok_or_else(|| err("unsupported", "缺少结构校验器"))?
@@ -288,7 +288,7 @@ impl Engine {
             "冻结平台调用".into(),
             1,
             None,
-            json!({"status":"prepared","command":c,"fingerprint":fingerprint,"request":request,"authority":authority,"source_basis":basis,"origin":origin,"runtime_operation_id":operation,"root_instance_id":resources.instance.root_instance_id,"regression_not_configured":optional_unconfigured}),
+            json!({"status":"prepared","preflight":preflight,"command":c,"fingerprint":fingerprint,"request":request,"authority":authority,"source_basis":basis,"origin":origin,"runtime_operation_id":operation,"root_instance_id":resources.instance.root_instance_id,"regression_not_configured":optional_unconfigured}),
             false,
         );
         grant.id = key.id.clone();
@@ -380,6 +380,9 @@ impl Engine {
             json!(literal) == json!(prepared.request),
             "平台请求改变了原冻结依据",
         )?;
+        let preflight =
+            self.platform_preflight(request, Some(&prepared.grant.data["preflight"]))?;
+        let explain = |gap: Gap, e: Error| gap.explain(e, preflight["binding"].clone());
         if let Some(runtime) = &request.runtime {
             let source = request
                 .definition
@@ -397,9 +400,11 @@ impl Engine {
                         .as_ref()
                         .is_some_and(|i| !i.is_empty()),
                 "平台运行环境改变了原确切源或操作身份",
-            )?;
+            )
+            .map_err(|e| explain(Gap::Image, e))?;
         } else {
-            require(!prepared.runtime_required(), "工具需要原冻结运行环境")?;
+            require(!prepared.runtime_required(), "工具需要原冻结运行环境")
+                .map_err(|e| explain(Gap::Image, e))?;
         }
         let authority: WorkflowToolAuthority =
             serde_json::from_value(prepared.grant.data["authority"].clone())
@@ -413,7 +418,7 @@ impl Engine {
                 "原流程暂停，平台准备保持原请求",
             ));
         }
-        require(live.allowed, "平台原执行资格已失效")?;
+        require(live.allowed, "平台原执行资格已失效").map_err(|e| explain(Gap::Lease, e))?;
         let basis: ReadSet = serde_json::from_value(prepared.grant.data["source_basis"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
         let origin: ResourceChange = serde_json::from_value(prepared.grant.data["origin"].clone())
@@ -432,7 +437,8 @@ impl Engine {
         ])?;
         if let Some(caller) = &request.caller {
             reads = reads.merge(
-                self.platform_caller_guards(caller)?
+                self.platform_caller_guards(caller)
+                    .map_err(|e| explain(Gap::Lease, e))?
                     .versions()
                     .iter()
                     .cloned(),
@@ -446,6 +452,7 @@ impl Engine {
         }
         let mut call_data = json!({
             "status": "prepared",
+            "preflight": preflight,
             "request": request,
             "handler": request.definition.qualified_name,
             "root_instance_id": prepared.grant.data["root_instance_id"],

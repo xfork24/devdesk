@@ -224,6 +224,7 @@ pub(super) fn prepare(
         "asset":if role.is_string(){"skill"}else{"workflow"},"from_ref":from,"to_ref":to,"role_ref":role,
         "project_id":project,"selection_id":current.id,"policy_revision":policy.revision,
         "policy_digest":policy.content_hash,"evaluation_digest":receipt["verification_digest"],
+        "approval_digest":receipt["approval_digest"],
         "candidate_digest":receipt["candidate_digest"],"selection_digest":configuration_hash(&expected),
         "source_ref":source,"previous_override":prior_override,"standard_ref":original["standard_ref"],
         "entry_before":original["workflow_ref"],"entry_after":expected["workflow_ref"],

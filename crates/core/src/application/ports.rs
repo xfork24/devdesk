@@ -305,6 +305,11 @@ pub trait DomainReader: Send + Sync {
         Ok(false)
     }
 
+    /// A preflight may never authorize another activation of the package.
+    fn project_package_revision(&self, _project: &str) -> Result<Option<(String, u64)>> {
+        Ok(None)
+    }
+
     /// Whether the package of `project` declared that it requires the extension `group`.
     fn extension_enabled(&self, _project: &str, _group: &str) -> Result<bool> {
         Ok(false)
