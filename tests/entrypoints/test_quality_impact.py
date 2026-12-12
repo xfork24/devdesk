@@ -31,6 +31,15 @@ class Ownership(unittest.TestCase):
         for step in STEPS.values():
             if step.get('required_names'):
                 args = step['command']
+                if '--' not in args:
+                    # All tests in each explicit integration-test binary run.
+                    package = args[args.index('-p') + 1].removeprefix('devdesk-')
+                    directory = Path(__file__).resolve().parents[2] / 'crates' / package / 'tests'
+                    targets = [directory / f'{args[i + 1]}.rs'
+                               for i, flag in enumerate(args) if flag == '--test']
+                    for test in step['required_names']:
+                        self.assertTrue(any(f'fn {test}(' in path.read_text() for path in targets), test)
+                    continue
                 filters = args[args.index('--') + 1:]
                 for test in step['required_names']:
                     self.assertTrue(any(pattern in test for pattern in filters), test)
