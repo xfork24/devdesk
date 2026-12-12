@@ -1586,6 +1586,28 @@ fn global_discussion_with(agent: &str, response: &'static str, compare: bool) {
         expected_revision: Some(1),
         payload: json!({"client_message_id":id(),"input":"Remember this cross-project planning question"}),
     };
+    if agent == ANALYST {
+        let absent = InvocationContext::human(None);
+        let frame = InvocationContext::domain_frame(None, "test-package".into());
+        for context in [&absent, &frame] {
+            let initial = e.store.snapshot().unwrap();
+            let session = initial.sessions.iter().find(|s| s.id == sid).unwrap();
+            let binding = session.runtime_binding.clone().unwrap();
+            let denied = e
+                .send_with_permission_binding_at(
+                    c.clone(),
+                    binding,
+                    e.store.catalog_revision().unwrap(),
+                    context,
+                )
+                .unwrap_err();
+            assert_eq!(denied.code, "permission_denied");
+            let denied = e
+                .execute_in_context("conversation.send", c.clone(), context)
+                .unwrap_err();
+            assert_eq!(denied.code, "permission_denied");
+        }
+    }
     let sent = e.execute("conversation.send", c.clone()).unwrap();
     assert_eq!(e.execute("conversation.send", c).unwrap(), sent);
     e.tick_conversations(0).unwrap();
