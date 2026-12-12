@@ -431,10 +431,7 @@ impl Engine {
                     };
                 let mut config_data = json!({"orchestration":orchestration,"manager_turn_timeout_minutes":manager_turn_timeout_minutes,"schema_version":4,"workflow_ref":workflow.id,"role_agent_bindings":bindings,"standard_ref":standard_ref,
                     "base_workflow_ref":project_standard.as_ref().map(|standard| &standard.base_entry),
-                    "standard_provenance":project_standard.as_ref().map(|standard|json!({
-                        "base_standard_ref":standard.standard.id,"overrides":standard.provenance["overrides"],
-                        "source_rewrites":standard.rewrites,"snapshot_digest":standard.provenance["snapshot_digest"]
-                    })),
+                    "standard_provenance":project_standard.as_ref().map(|standard|standard.selection_provenance()),
                     "orchestrator_role_ref":legacy_role,"harness_permission_ref":p["harness_permission_ref"],"sandbox_ref":permission_selection(&selected_state)?.sandbox_ref,"sandbox_permission_ref":p["sandbox_permission_ref"]});
                 for ext in crate::registered_engine_extensions() {
                     for &(slot_key, provider_source) in ext.provided_configuration_slots() {

@@ -1,0 +1,466 @@
+//! Derive a single reversible change against the current saved selection.
+//! Project Standard overrides remain expressed against the original graph.
+use super::*;
+use crate::project_standards::{ProjectStandard, StandardOverride, materialize_project_standard};
+
+pub(super) fn current<'a>(
+    state: &'a ProjectState,
+    project: &str,
+) -> Result<&'a ConfigurationRecord> {
+    crate::standards::project_configuration(state, project)
+        .ok_or_else(|| err("work_configuration_required", "请先保存项目的工作流选择"))
+}
+
+fn resolve(
+    state: &ProjectState,
+    selection: &ConfigurationRecord,
+) -> Result<Option<ProjectStandard>> {
+    let data = &selection.data;
+    let Some(base) = data["standard_ref"].as_str() else {
+        return Ok(None);
+    };
+    let resolved = materialize_project_standard(
+        state,
+        &selection.definition_id,
+        base,
+        &data["standard_provenance"]["overrides"],
+    )?;
+    require(
+        data["workflow_ref"] == resolved.entry
+            && data["standard_provenance"] == resolved.selection_provenance(),
+        "已保存的规范来源或默认入口与当前解析不符",
+    )?;
+    Ok(Some(resolved))
+}
+
+pub(super) fn effective(
+    state: &ProjectState,
+    selection: &ConfigurationRecord,
+    baseline: &str,
+) -> Result<ProjectState> {
+    let mut catalog = state.clone();
+    if let Some(project) = resolve(state, selection)? {
+        require(
+            project
+                .snapshot
+                .root_workflow_refs
+                .iter()
+                .any(|r| r == baseline),
+            "改进基线不属于当前项目规范的有效入口",
+        )?;
+        catalog.governance.extend(project.sources);
+    } else {
+        require(
+            selection.data["workflow_ref"] == baseline,
+            "改进基线不是当前项目所选版本",
+        )?;
+    }
+    Ok(catalog)
+}
+
+pub(super) struct Plan {
+    pub selection: Value,
+    pub preview: Value,
+}
+
+fn roles(
+    state: &ProjectState,
+    current: &Value,
+    receipt: &Value,
+    rollback: bool,
+) -> Result<(Id, Id, Value)> {
+    let role = text(receipt, "role_ref")?;
+    let (from, to) = if rollback {
+        ("agent_ref", "previous_agent_ref")
+    } else {
+        ("previous_agent_ref", "agent_ref")
+    };
+    let from = text(receipt, from)?;
+    let to = text(receipt, to)?;
+    require(
+        current["role_agent_bindings"][&role] == from,
+        "目标角色已切换到其他 Agent",
+    )?;
+    let binding: Option<AgentRuntimeBinding> =
+        serde_json::from_value(current["role_runtime_bindings"][&role].clone())
+            .map_err(|e| err("invalid_configuration", e.to_string()))?;
+    let old = state.resolve_agent_with_runtime(&from, binding.as_ref())?;
+    let new = state.resolve_agent_with_runtime(&to, binding.as_ref())?;
+    require(
+        old.role_ref.as_deref() == Some(&role)
+            && new.role_ref == old.role_ref
+            && old.model_ref == new.model_ref
+            && old.harness_ref == new.harness_ref
+            && old.tools == new.tools
+            && old.instructions == new.instructions
+            && old.spec_refs == new.spec_refs,
+        "候选改变了角色、运行时、工具、规范或岗位指令，需独立授权",
+    )?;
+    let mut skills = old.skills.clone();
+    let (original, candidate) = if rollback {
+        ("skill_ref", "previous_skill_ref")
+    } else {
+        ("previous_skill_ref", "skill_ref")
+    };
+    for reference in &mut skills {
+        if receipt[original] == *reference {
+            *reference = text(receipt, candidate)?;
+        }
+    }
+    require(
+        skills == new.skills && old.skills != new.skills,
+        "角色候选没有精确替换授权 Skill",
+    )?;
+    Ok((
+        from,
+        to,
+        json!({"model_ref":old.model_ref,"harness_ref":old.harness_ref,"tools":old.tools,"override":binding}),
+    ))
+}
+
+pub(super) fn prepare(
+    catalog: &ConfigurationCatalogSnapshot,
+    request: &str,
+    policy: &ConfigurationRecord,
+    receipt: &Value,
+    rollback: bool,
+) -> Result<Plan> {
+    let project = policy
+        .scope
+        .project_id()
+        .ok_or_else(|| err("invalid_scope", "改进策略缺少项目"))?;
+    let state = &catalog.state;
+    let current = current(state, project)?;
+    let original = &current.data;
+    let mut expected = original.clone();
+    let selected = resolve(state, current)?;
+    let mut before = selected.as_ref().map(|s| s.snapshot.clone());
+    let mut after = before.clone();
+    let mut prior_override = Value::Null;
+    let mut source = Value::Null;
+    let role = &receipt["role_ref"];
+    let (from, to, runtime) = if let Some(role) = role.as_str() {
+        let (from, to, runtime) = roles(state, original, receipt, rollback)?;
+        expected["role_agent_bindings"][role] = json!(to);
+        (from, to, runtime)
+    } else {
+        let candidate = text(receipt, "workflow_ref")?;
+        let previous = text(receipt, "previous_workflow_ref")?;
+        let (from, to) = if rollback {
+            (candidate, previous)
+        } else {
+            (previous, candidate)
+        };
+        if let Some(resolved) = selected {
+            let base = &resolved.standard.id;
+            let base_graph = standard_snapshot(state, base, &policy.scope)?;
+            let matching = base_graph
+                .root_workflow_refs
+                .iter()
+                .filter(|id| resolved.rewrites.get(*id).unwrap_or(id).as_str() == from)
+                .collect::<Vec<_>>();
+            require(
+                matching.len() == 1,
+                "改进基线须唯一对应当前规范的一个根入口",
+            )?;
+            let target = matching[0];
+            source = json!(target);
+            let mut overrides: Vec<StandardOverride> =
+                serde_json::from_value(resolved.provenance["overrides"].clone())
+                    .map_err(|e| err("invalid_configuration", e.to_string()))?;
+            if let Some(pos) = overrides.iter().position(|o| o.source_ref == *target) {
+                prior_override = json!(overrides.remove(pos).replacement_ref);
+            }
+            let replacement = if rollback {
+                require(
+                    receipt["source_ref"] == *target && prior_override == from,
+                    "目标覆盖已被其他修订替换",
+                )?;
+                receipt["previous_override"].as_str()
+            } else {
+                Some(to.as_str())
+            };
+            if let Some(replacement_ref) = replacement {
+                overrides.push(StandardOverride {
+                    source_ref: target.clone(),
+                    replacement_ref: replacement_ref.into(),
+                });
+            }
+            let next = materialize_project_standard(state, project, base, &json!(overrides))?;
+            require(
+                next.rewrites.get(target).unwrap_or(target) == &to,
+                "其他覆盖与候选冲突，无法保证实际采用的是已验收修订",
+            )?;
+            expected["workflow_ref"] = json!(next.entry);
+            expected["standard_provenance"] = next.selection_provenance();
+            after = Some(next.snapshot);
+        } else {
+            require(
+                original["workflow_ref"] == from && receipt["source_ref"].is_null(),
+                "项目入口已切换",
+            )?;
+            expected["workflow_ref"] = json!(to);
+            before = Some(resolve_standard_sources(
+                state,
+                std::slice::from_ref(&from),
+                &policy.scope,
+            )?);
+            after = Some(resolve_standard_sources(
+                state,
+                std::slice::from_ref(&to),
+                &policy.scope,
+            )?);
+        }
+        (from, to, Value::Null)
+    };
+    let roots = |snapshot: &Option<StandardSnapshot>| {
+        snapshot.as_ref().map_or_else(
+            || json!([original["workflow_ref"]]),
+            |s| json!(s.root_workflow_refs),
+        )
+    };
+    let mut preview = json!({
+        "request_id":request,"action":if rollback{"rollback"}else{"adopt"},
+        "asset":if role.is_string(){"skill"}else{"workflow"},"from_ref":from,"to_ref":to,"role_ref":role,
+        "project_id":project,"selection_id":current.id,"policy_revision":policy.revision,
+        "policy_digest":policy.content_hash,"evaluation_digest":receipt["verification_digest"],
+        "candidate_digest":receipt["candidate_digest"],"selection_digest":configuration_hash(&expected),
+        "source_ref":source,"previous_override":prior_override,"standard_ref":original["standard_ref"],
+        "entry_before":original["workflow_ref"],"entry_after":expected["workflow_ref"],
+        "roots_before":roots(&before),"roots_after":roots(&after),"runtime":runtime,
+        "closure_before":before.as_ref().map(|s|&s.snapshot_digest),
+        "closure_after":after.as_ref().map(|s|&s.snapshot_digest),
+        "diff":before.as_ref().zip(after.as_ref()).map(|(a,b)|diff_standard_snapshots(a,b)),
+        "permission_changes":[],"catalog_digest":catalog.fingerprint,
+        "origins":{"from":catalog.origin(&from),"to":catalog.origin(&to),
+            "standard":original["standard_ref"].as_str().and_then(|id|catalog.origin(id))}
+    });
+    preview["preview_digest"] = json!(configuration_hash(&preview));
+    expected["source_configuration_id"] = json!(current.id);
+    if expected["standard_ref"].is_string() {
+        expected["standard_overrides"] = expected["standard_provenance"]["overrides"].clone();
+    }
+    Ok(Plan {
+        selection: expected,
+        preview,
+    })
+}
+
+// Independent of the archived request. This proof is immutable and never
+// authorizes a second use of the original delegated write.
+pub(super) fn fact_id(kind: &str, id: &str) -> String {
+    format!("project_improvement_{kind}:{}", configuration_hash(&id))
+}
+
+pub(super) fn fact(project: &str, id: &str, kind: &str, data: Value) -> ResourceChange {
+    let mut row = record(
+        &format!("project_improvement_{kind}"),
+        project.into(),
+        Scope::project(project),
+        kind.into(),
+        1,
+        None,
+        data,
+        true,
+    );
+    row.id = fact_id(kind, id);
+    ResourceChange {
+        resource: ResourceKey::new("governance", &row.id),
+        value: row.to_storage(),
+    }
+}
+
+pub(super) fn publication(
+    engine: &Engine,
+    before: &ConfigurationCatalogSnapshot,
+    operations: Vec<ConfigurationOperation>,
+    actor: &WorkflowActor,
+) -> Result<(
+    crate::configuration_publication::ConfigurationPublication,
+    Vec<Value>,
+)> {
+    let (candidate, _, outputs) = engine.configuration_candidate_with(
+        &before.state,
+        &ConfigurationChangeSet { operations },
+        actor,
+        &BTreeMap::new(),
+    )?;
+    let after =
+        ConfigurationCatalogSnapshot::new(candidate, before.revision, before.repository_ready)?;
+    let mut publish = prepare_configuration_publication(engine.store.as_ref(), before, &after)?;
+    publish.read_set = publish
+        .read_set
+        .merge([configuration_transfer_witness(engine.store.as_ref())?])?;
+    Ok((publish, outputs))
+}
+
+struct Rollback {
+    catalog: std::sync::Arc<ConfigurationCatalogSnapshot>,
+    policy_row: ResourceSnapshot,
+    policy: ConfigurationRecord,
+    adopted: ResourceSnapshot,
+    receipt: Value,
+    plan: Plan,
+}
+
+impl Engine {
+    fn rollback_basis(&self, project: &str, id: &str) -> Result<Rollback> {
+        let read = |kind| one(self.store.as_ref(), "governance", &fact_id(kind, id));
+        let adopted = read("adoption")?;
+        let proof = restored(self, &adopted)?;
+        require(
+            proof.scope == Scope::project(project)
+                && proof.immutable
+                && proof.r#type == "project_improvement_adoption"
+                && read("rollback")?.value.is_none(),
+            "采用回执不属于当前项目、不可用或已回退",
+        )?;
+        let receipt = proof.data;
+        let policy_row = one(
+            self.store.as_ref(),
+            "governance",
+            &policy_key(project, DEFAULT_IMPROVEMENT_POLICY),
+        )?;
+        let policy = restored(self, &policy_row)?;
+        require(
+            policy.scope == proof.scope
+                && policy.r#type == POLICY
+                && policy.data["enabled"] == true
+                && policy.data["delegation"] == receipt["delegation"]
+                && policy.data["selection_ref"] == receipt["selection_id"]
+                && policy.data["baseline_ref"] == receipt["workflow_ref"]
+                && receipt["policy_revision"]
+                    .as_u64()
+                    .and_then(|v| v.checked_add(1))
+                    == Some(policy.revision),
+            "当前策略或采用基线已变化，不能沿用旧授权回退",
+        )?;
+        let catalog = self.store.configuration_snapshot()?;
+        let plan = prepare(&catalog, id, &policy, &receipt, true)?;
+        Ok(Rollback {
+            catalog,
+            policy_row,
+            policy,
+            adopted,
+            receipt,
+            plan,
+        })
+    }
+
+    pub(super) fn rollback_preview(&self, project: &str, id: &str) -> Result<Value> {
+        Ok(self.rollback_basis(project, id)?.plan.preview)
+    }
+
+    pub(crate) fn rollback_improvement(
+        &self,
+        command: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Value> {
+        let project = self
+            .store
+            .project_id()
+            .ok_or_else(|| err("project_required", "回退需要明确项目"))?;
+        context.require_project(&project)?;
+        let actor = context
+            .operator_identity()
+            .ok_or_else(|| err("permission_denied", "仅已认证的项目操作员可回退"))?;
+        if let Some(receipt) = self.store.replay_commit(&command.command_id, fingerprint)? {
+            return Ok(receipt.result);
+        }
+        let id = command
+            .target
+            .as_deref()
+            .ok_or_else(|| err("invalid_params", "回退缺少改进请求"))?;
+        let Rollback {
+            catalog,
+            policy_row,
+            mut policy,
+            adopted,
+            receipt,
+            plan,
+        } = self.rollback_basis(&project, id)?;
+        if command.expected_revision != Some(policy_row.revision)
+            || command.payload != json!({"preview_digest":plan.preview["preview_digest"]})
+        {
+            return Err(err("revision_conflict", "回退预演或策略已变化，请重新核对"));
+        }
+        let owner = crate::work_owners::WorkOwnerFacts::read(self.store.as_ref(), &project)?;
+        let (mut publish, outputs) = publication(
+            self,
+            &catalog,
+            vec![ConfigurationOperation::SelectProject {
+                project_id: project.clone(),
+                expected_revision: owner.owner.revision,
+                selection: plan.selection,
+            }],
+            context.actor(),
+        )?;
+        let selection = outputs
+            .first()
+            .ok_or_else(|| err("storage", "项目回退缺少回执"))?;
+        require(
+            configuration_hash(&selection["data"]) == plan.preview["selection_digest"],
+            "回退超出预演范围",
+        )?;
+        let mut next: ImprovementPolicy = policy.decode()?;
+        if let Some(skill) = next.skill.as_mut() {
+            require(
+                receipt["skill_ref"] == skill.skill_ref
+                    && receipt["agent_ref"] == next.proposer_ref,
+                "待回退角色不匹配",
+            )?;
+            let previous = text(&receipt, "previous_skill_ref")?;
+            for r in &mut next.required_skill_refs {
+                if *r == skill.skill_ref {
+                    *r = previous.clone();
+                }
+            }
+            skill.skill_ref = previous;
+            next.proposer_ref = text(&receipt, "previous_agent_ref")?;
+        } else {
+            next.baseline_ref = text(&receipt, "previous_workflow_ref")?;
+        }
+        next.selection_ref = Some(text(selection, "id")?);
+        update_record(&mut policy, json!(next));
+        let origin = context.prepare_record("workflow.improvement.rollback", command);
+        let result = json!({"request_id":id,"actor":actor,"command_context":origin.resource.id,
+            "policy_revision":policy.revision,"selection_id":selection["id"],
+            "previous_selection_id":plan.preview["selection_id"],"adopted_selection_id":receipt["selection_id"],
+            "preview_digest":plan.preview["preview_digest"],"from_ref":plan.preview["from_ref"],"to_ref":plan.preview["to_ref"]});
+        let rollback = fact(&project, id, "rollback", result.clone());
+        let guards = publish
+            .read_set
+            .merge(owner.read_set.versions().iter().cloned().chain([
+                version(&policy_row),
+                version(&adopted),
+                ResourceVersion {
+                    resource: origin.resource.clone(),
+                    revision: 0,
+                },
+                ResourceVersion {
+                    resource: rollback.resource.clone(),
+                    revision: 0,
+                },
+            ]))?;
+        publish.changes.extend([
+            origin,
+            rollback,
+            ResourceChange {
+                resource: policy_row.resource,
+                value: policy.to_storage(),
+            },
+        ]);
+        Ok(self
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id: command.command_id.clone(),
+                fingerprint: fingerprint.into(),
+                read_set: guards,
+                changes: publish.changes,
+                result,
+                time: now() as i64,
+            })?
+            .result)
+    }
+}

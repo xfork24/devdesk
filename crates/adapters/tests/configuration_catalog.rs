@@ -295,3 +295,135 @@ fn indexed_membership_retirement_and_heads_match_authoritative_rules() {
     assert!(catalog.is_current(&role));
     assert!(catalog.is_retired(&role));
 }
+
+#[test]
+fn improvement_revocation_after_restart_commits_one_stop_and_keeps_frozen_policy() {
+    use devdesk_core::{
+        Command, InvocationContext, ProjectGrant, ProjectRole, concurrency::*,
+        extension_runtime::record, id,
+    };
+    let root = tempfile::tempdir().unwrap();
+    let project = id();
+    let open = || {
+        initialized(Arc::new(
+            SqliteStore::open_project(root.path(), &project).unwrap(),
+        ))
+    };
+    let engine = open();
+    engine
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"improvement"}),
+            },
+        )
+        .unwrap();
+    let policy_id = DEFAULT_IMPROVEMENT_POLICY;
+    let mut policy = record(
+        "workflow_improvement_policy",
+        policy_id.into(),
+        Scope::project(&project),
+        "policy".into(),
+        1,
+        None,
+        json!({"enabled":true,"baseline_ref":"workflow:1","proposer_ref":"agent:1","proposal_workflow_ref":"proposal:1",
+            "required_skill_refs":["skill:1"],"failure_step":"check","failure_code":"failed",
+            "feedback_workflow_ref":"feedback:1","verification_cases":[],"max_attempts":2}),
+        false,
+    );
+    policy.id = format!("workflow_improvement_policy:{project}:{policy_id}");
+    let mut request = record(
+        "workflow_improvement_request",
+        project.clone(),
+        Scope::project(&project),
+        "pending".into(),
+        1,
+        None,
+        json!({"policy_id":policy_id,"policy_ref":policy.id,"policy_revision":1,"policy":policy.data,
+          "origin":{"kind":"workflow_failure"},"attempt":1,"asset":"workflow","status":"pending",
+          "lifecycle":ImprovementStatus::Pending.lifecycle(&json!({}))}),
+        false,
+    );
+    request.id = format!("workflow_improvement_request:{}", id());
+    let changes: Vec<_> = [&policy, &request]
+        .into_iter()
+        .map(|r| ResourceChange {
+            resource: ResourceKey::new("governance", &r.id),
+            value: r.to_storage(),
+        })
+        .collect();
+    let prepared = PreparedChangeSet {
+        command_id: id(),
+        fingerprint: id(),
+        read_set: ReadSet::new(
+            changes
+                .iter()
+                .map(|c| ResourceVersion {
+                    resource: c.resource.clone(),
+                    revision: 0,
+                })
+                .collect(),
+        )
+        .unwrap(),
+        changes,
+        result: json!({"id":request.id}),
+        time: 1,
+    };
+    let admitted = engine.store.commit_changes(&prepared).unwrap();
+    assert_eq!(
+        admitted.cursor,
+        engine.store.commit_changes(&prepared).unwrap().cursor
+    );
+    let read = |e: &Engine| {
+        e.query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"id":request.id}),
+            0,
+        )
+        .unwrap()
+    };
+    assert_eq!(read(&engine)["data"]["status"], "pending");
+    let mut revoked = policy.data.clone();
+    revoked["enabled"] = json!(false);
+    let operator = InvocationContext::project_principal(
+        "revoker".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 2,
+        },
+    )
+    .unwrap();
+    let disable = Command {
+        command_id: id(),
+        target: Some(project.clone()),
+        expected_revision: Some(1),
+        payload: revoked,
+    };
+    let saved = engine
+        .execute_in_context("workflow.improvement.configure", disable.clone(), &operator)
+        .unwrap();
+    assert_eq!(saved["policy_id"], policy_id);
+    assert_eq!(saved["revision"], 2);
+    assert_eq!(
+        engine
+            .execute_in_context("workflow.improvement.configure", disable, &operator)
+            .unwrap(),
+        saved
+    );
+    drop(engine);
+    let restarted = open();
+    restarted.evaluate_workflows().unwrap();
+    let stopped = read(&restarted);
+    assert_eq!(stopped["revision"], 2);
+    assert_eq!(stopped["data"]["reason_code"], "policy_changed");
+    assert_eq!(stopped["data"]["status"], "blocked");
+    assert_eq!(stopped["data"]["policy"], policy.data);
+    assert_eq!(stopped["data"]["lifecycle"]["can_write"], false);
+    assert_eq!(stopped["data"]["lifecycle"]["archivable"], true);
+    restarted.evaluate_workflows().unwrap();
+    assert_eq!(read(&restarted), stopped);
+}

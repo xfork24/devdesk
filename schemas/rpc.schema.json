@@ -7842,11 +7842,29 @@
       }
     },
     {
+      "if": {"properties": {"method": {"const": "workflow.improvement.rollback"}}},
+      "then": {
+        "required": ["params"],
+        "properties": {"params": {
+          "$ref": "#/$defs/Command",
+          "required": ["project_id","target","expected_revision","payload"],
+          "properties": {
+            "project_id": {"type":"string","minLength":1}, "target": {"type":"string","minLength":1},
+            "expected_revision":{"type":"integer","minimum":1},
+            "payload":{"type":"object","additionalProperties":false,"required":["preview_digest"],
+              "properties":{"preview_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}
+          }
+        }}
+      }
+    },
+    {
       "if": {"properties": {"method": {"const": "query.workflow_improvement"}}},
       "then": {
         "required": ["params"],
         "properties": {"params": {"type": "object", "required": ["project_id"],
-          "properties": {"project_id": {"type": "string"}, "id": {"type": "string"}}}}
+          "dependentRequired":{"view":["id"]},
+          "properties": {"project_id": {"type": "string"}, "id": {"type": "string"},
+            "view":{"enum":["adoption_preview","rollback_preview"]}}}}
       }
     },
     {

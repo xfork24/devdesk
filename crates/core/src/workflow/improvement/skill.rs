@@ -46,13 +46,8 @@ impl ImprovementPolicy {
                 .role_ref
                 .ok_or_else(|| err("configuration_required", "改进 Agent 缺少角色"))?;
             require(
-                selection.data["role_agent_bindings"][&role] == agent
-                    && selection.data["role_runtime_bindings"][&role].is_null(),
-                "请选择确切的方法改进 Agent，试点的 Model 和 Harness 由 Agent 版本固定",
-            )?;
-            require(
-                selection.data["orchestration"]["mode"] == "rust",
-                "方法验证要求独立的 Rust 流程调度",
+                selection.data["role_agent_bindings"][&role] == agent,
+                "项目角色没有选择待改进的确切 Agent",
             )?;
         }
         Ok(())

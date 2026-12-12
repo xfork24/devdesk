@@ -635,10 +635,12 @@
       ],
       "entry": [
         "workflow.improvement.configure",
+        "workflow.improvement.rollback",
         "query.workflow_improvement"
       ],
       "authority": "Improvement requests, proposals and adoption feedback",
       "checks": [
+        "rust-orchestration",
         "rust-archive",
         "browser-workspace"
       ],
@@ -923,18 +925,20 @@
         "exact_current_business_gate",
         "exact_signature_across_reopen",
         "d13_",
-        "d09_"
+        "d09_",
+        "v02_replace_task"
       ],
       "evidence": "rust",
-      "minimum": 18,
-      "scope": "Workflow retries, reconciliation and exact business signatures after reopening",
+      "minimum": 20,
+      "scope": "Workflow retries, reconciliation, exact business signatures after reopening and versioned improvement adoption and rollback across both project roots",
       "required_names": [
         "delegated_human_execution_waits_for_an_exact_signature_across_reopen",
         "a_pending_human_decision_signs_only_the_exact_current_business_gate",
         "d13_two_principals_sign_one_exact_revision_without_impersonation_or_replay",
         "d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_operator",
         "d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive",
-        "d09_confirmation_guard_reads_the_actual_output_before_spending_the_signature"
+        "d09_confirmation_guard_reads_the_actual_output_before_spending_the_signature",
+        "v02_replace_task_then_feature_across_both_project_roots"
       ]
     },
     "rust-commits": {
@@ -1342,21 +1346,27 @@
         "--",
         "core-workbench.spec.ts",
         "domain-management.spec.ts",
+        "project-improvement.spec.ts",
+        "agent-context.spec.ts",
         "--grep",
-        "管理员基础流程生成回执|可在编辑器和列表删除草稿|等待样式后挂载",
+        "管理员基础流程生成回执|可在编辑器和列表删除草稿|等待样式后挂载|改进策略|项目操作员可启停策略|窄屏固定合同保留改进来源|固定合约下从当前项目经验",
         "--reporter=json",
         "--output",
         "{out}/browser/browser-workspace"
       ],
       "evidence": "browser",
-      "minimum": 3,
+      "minimum": 7,
       "needs": [
         "build-artifacts"
       ],
       "required_names": [
         "可在编辑器和列表删除草稿，已发布流程保留精确修订并保护在用引用",
         "空领域默认提供共享页面，管理员基础流程生成回执并接受人工确认",
-        "等待样式后挂载，跨领域刷新不重插样式，崩溃后可重试或返回管理"
+        "等待样式后挂载，跨领域刷新不重插样式，崩溃后可重试或返回管理",
+        "真实 Host 保存项目改进策略，拒绝越权目标、过期修订和无效启用",
+        "窄屏固定合同保留改进来源与失败证据，回退核对确切预演并按原命令重试",
+        "真实 Host 核验改进授权和选择版本，项目操作员可启停策略",
+        "固定合约下从当前项目经验提交改进反馈，重试复用请求，来源删除后仍可追溯"
       ]
     },
     "browser-delivery": {

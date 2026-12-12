@@ -1922,6 +1922,15 @@
       ]
     },
     {
+      "method": "workflow.improvement.rollback",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/improvement/adoption.rs"
+      ]
+    },
+    {
       "method": "query.workflow_improvement",
       "access": "read",
       "scope": "explicit",

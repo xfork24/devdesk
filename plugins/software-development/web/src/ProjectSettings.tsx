@@ -15,6 +15,7 @@ import {
   loadCatalogWithStandardHistory,
   useDraft,
   RevisionSelect,
+  ProjectImprovement,
 } from "@devdesk/web-kit";
 
 import { ProjectIntegrationBindings } from "./ProjectIntegrationBindings";
@@ -1056,6 +1057,9 @@ export function ProjectSettings({
         <p role="status" className="notice">
           {displayText(message)}
         </p>
+      )}
+      {project && (
+        <ProjectImprovement request={request} projectId={project.id} />
       )}
       {project && (
         <ProjectIntegrationBindings

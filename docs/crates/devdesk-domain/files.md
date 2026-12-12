@@ -34,6 +34,7 @@
 | [src/permission_profile.rs](../../../crates/domain/src/permission_profile.rs) | Versioned permission profiles and exact runtime bindings. |
 | [src/permissions/permission.rs](../../../crates/domain/src/permissions/permission.rs) | Versioned access policies. Container isolation and approval are separate concerns. |
 | [src/records/mod.rs](../../../crates/domain/src/records/mod.rs) | Project state and the records shared across configuration and runtime. |
+| [src/workflow/improvement.rs](../../../crates/domain/src/workflow/improvement.rs) | The request owns execution facts. A policy revision grants authority, never progress. |
 | [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
 | [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |
 | [src/workflow/tests.rs](../../../crates/domain/src/workflow/tests.rs) | `workflow`、`arbitrary_business_steps_inherit_roles_without_named_actions`、`ports_dependencies_tasks_and_resource_ranges_are_real_constraints` |

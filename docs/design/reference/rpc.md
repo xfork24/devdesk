@@ -99,6 +99,19 @@
 - **经理历史来源补录**：`orchestration.input.attribute` 允许用户授权为历史缺失来源的已派发经理输入补录有证据的 `message_source`（支持 `supersedes` 订正）。
 - **项目工作流改进**。操作员用 `workflow.improvement.configure` 按策略修订配置确切工作流、Agent、允许的参数变更与独立验收规则。`query.workflow_improvement` 查询策略，附 `id` 可读取请求及其提案、验证、采用和后继回执。`platform` 策略另固定允许创建的领域对象类型、正式交付 Workflow 和安装包摘要，立项后按领域绑定启动交付。普通讨论的 `conversation.send` 可显式传入 `payload.workflow_improvement: true` 与 `experience_refs`，成功时返回 `workflow_improvement_id`。 [P5a 项目改进试点](../../plans/architecture-quality-governance/P5A.md#devdesk-产品闭环试点)
 
+改进策略在项目内用稳定的 `policy_id` 标识。当前操作的是 `default`，保存后以返回的 `revision` 作为下一次配置的预期修订。请求保留登记时的 `policy`、`granted_policy_revision` 和验收用例摘要。自动采用会原子更新当前策略及该请求的 `policy_revision`，后续各次派发都要核对授权修订。操作员另行修订或停用策略后，旧请求以 `policy_changed` 停止。
+
+按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待原提案 Agent 签收。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。
+
+### 项目采用与回退
+
+`workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。Skill 候选只替换对应角色的 Agent，校验有效模型、Harness、工具和规范。原有项目权限保持不变。
+
+- 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。
+- 自动采用先写入 `data.adoption_preview`。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。
+- 已认证项目操作员用 `workflow.improvement.rollback` 提交 `project_id`、新 `command_id`、`target` 为原请求 ID、`expected_revision` 为回退预演的 `policy_revision`，并在 `payload.preview_digest` 传入本次回退摘要。项目变化后须重新预演。策略撤销、目标被其他版本替换或重复回退均拒绝。原命令同一主体可重放，回执中的 `selection_id` 指向回退后的新项目选择。
+- 按请求 ID 查询仍可读取原始 `data.adoption`、`data.use_receipt` 和反馈。回退后顶层另有 `rollback`，记录操作员、之前与之后的选择、原采用版本和摘要。工作包可归档原请求，项目采用凭证随项目保留。
+
 ### 项目模型用量与计价
 
 项目内的 `query.sessions` 和 `query.session` 接受 `view="usage"` 与 `project_id`，后者还需会话 `id`。可按 `root_instance_id`、`step_execution_id`、`improvement_request_id`、`role_ref`、`agent` 和 `agent_instance_id` 交叉筛选。失败、取消、未完成和未上报轮次均保留。

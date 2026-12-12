@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.57",
+  "version": "0.6.58",
   "requires": {
     "rpc": [
       "context.update",
@@ -93,6 +93,8 @@
       "workflow.events.read",
       "workflow.execution.inspect",
       "workflow.execution.reconcile",
+      "workflow.improvement.configure",
+      "workflow.improvement.rollback",
       "workflow.inspect",
       "workflow.outputs.read",
       "workflow.pause",

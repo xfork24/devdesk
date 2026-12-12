@@ -20,6 +20,13 @@ pub(crate) struct ProjectStandard {
     pub rewrites: BTreeMap<Id, Id>,
 }
 
+impl ProjectStandard {
+    pub(crate) fn selection_provenance(&self) -> Value {
+        json!({"base_standard_ref":self.standard.id,"overrides":self.provenance["overrides"],
+            "source_rewrites":self.rewrites,"snapshot_digest":self.snapshot.snapshot_digest})
+    }
+}
+
 fn derived_source(
     state: &mut ProjectState,
     scope: &Scope,

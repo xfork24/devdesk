@@ -2421,3 +2421,20 @@ pre {
   padding: 12px;
   margin-block: 12px;
 }
+.improvement-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.improvement-panel pre {
+  white-space: pre-wrap;
+}
+.improvement-panel summary {
+  cursor: pointer;
+  padding: var(--devdesk-space-4) 0;
+}
+.improvement-panel ol {
+  padding-inline-start: 1.5em;
+}
+.improvement-panel li + li {
+  margin-block-start: var(--devdesk-space-5);
+}
