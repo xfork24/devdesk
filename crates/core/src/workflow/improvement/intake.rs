@@ -87,6 +87,10 @@ impl ImprovementPolicy {
         }
     }
 
+    fn manager(&self) -> &Value {
+        &self.delegation.as_ref().unwrap_or(&Value::Null)["manager"]
+    }
+
     fn require_improvement_capability(&self, catalog: &ProjectState) -> Result<()> {
         let proposer = catalog.resolve_agent(&self.proposer_ref)?;
         let reference = proposer
@@ -417,6 +421,24 @@ impl Engine {
             let effective = adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
             policy.validate(self, &effective, &scope)?;
             policy.require_improvement_capability(&snapshot.state)?;
+            if policy.asset() == ImprovementAsset::Workflow
+                && let Ok(role) = crate::configuration::workflow_orchestration_role(
+                    &effective,
+                    effective.configuration(&policy.baseline_ref)?,
+                    current.data["orchestrator_role_ref"].as_str(),
+                )
+                && effective
+                    .resolve_agent(&policy.proposer_ref)?
+                    .role_ref
+                    .as_ref()
+                    == Some(&role.id)
+                && let Some(agent) = current.data["role_agent_bindings"][&role.id].as_str()
+            {
+                policy.delegation.as_mut().expect("operator grant")["manager"] = json!({
+                    "role_ref":role.id,"agent_ref":agent,
+                    "runtime":current.data["role_runtime_bindings"][&role.id],
+                });
+            }
             if let Some(target) = &mut policy.platform {
                 target.package_digest = None;
                 target.package_digest = Some(target.binding(self, &project)?.digest);
@@ -593,7 +615,8 @@ impl Engine {
             .ok_or_else(|| err("configuration_required", "对话缺少冻结 Agent"))?;
         require(
             (agent.agent_revision_id == policy.1.proposer_ref
-                || agent.agent_revision_id == policy.1.skill_agent())
+                || agent.agent_revision_id == policy.1.skill_agent()
+                || policy.1.manager()["agent_ref"] == agent.agent_revision_id)
                 && session.scope != Some(SessionScope::Global),
             "请选择项目配置的改进 Agent",
         )?;
@@ -633,7 +656,7 @@ impl Engine {
             &policy,
             &turn,
             json!({"kind":"discussion", "session_id":session.id, "turn_id":turn, "agent_ref":agent.agent_revision_id,
-            "input":text(&command.payload,"input")?, "experience":evidence}),
+            "manager":policy.1.manager(), "input":text(&command.payload,"input")?, "experience":evidence}),
         )
     }
 
@@ -671,13 +694,23 @@ impl Engine {
             let mut origin = json!({"kind":"workflow_failure",
                 "workflow_ref": root.instance.workflow_ref, "instance_id":root.record.id,
                 "plan_revision_id":step.plan_revision_id, "execution_id":step.id, "input_digest":step.input_digest,
+                "owner_id":root.instance.owner_id,"work_configuration_ref":root.instance.plan.work_configuration_ref,
                 "failure":failure, "step":step.step});
+            if let Some(role) = policy.1.manager()["role_ref"].as_str() {
+                // A pre-existing work selection can bind a different Agent of this role.
+                let Some(agent) = root.instance.role_agent_bindings.get(role) else {
+                    continue;
+                };
+                origin["manager"] = json!({"role_ref":role, "agent_ref":agent,
+                    "runtime":root.instance.plan.role_runtime_bindings.get(role)});
+            }
             if let Some(target) = &policy.1.skill {
                 let Some((evidence, reads)) =
                     target.failure_evidence(self, root, policy.1.skill_agent())?
                 else {
                     continue;
                 };
+                origin["agent_ref"] = json!(policy.1.skill_agent());
                 origin["test_evidence"] = evidence;
                 commit.witness(reads.versions().iter().cloned())?;
             }
