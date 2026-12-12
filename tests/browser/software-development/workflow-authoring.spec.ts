@@ -72,7 +72,16 @@ test("内置 Delivery 全部关联内容标准并可查看确切规范", async (
   expect(listedDeliveries.length).toBeLessThanOrEqual(
     manifest.types.delivery_type.length,
   );
-  expect(deliveries).toHaveLength(listedDeliveries.length);
+  // The installed package retains old references for replay. The catalog
+  // exposes one current revision of each public Delivery.
+  const latest = new Map<string, number>();
+  for (const { id } of listedDeliveries) {
+    const [identity, revision] = id.split(":");
+    latest.set(identity, Math.max(latest.get(identity) ?? 0, Number(revision)));
+  }
+  expect(deliveries.map((row: any) => row.id).sort()).toEqual(
+    [...latest].map(([identity, revision]) => `${identity}:${revision}`).sort(),
+  );
   expect(deliveries.some((r: any) => r.name === "结构化材料")).toBe(false);
   for (const delivery of deliveries) {
     expect(delivery.spec_refs.length).toBeGreaterThan(0);
@@ -119,7 +128,12 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     page.getByText("默认配置已准备好", { exact: true }),
   ).toBeVisible();
   const defaults = await domainDefaults(page);
-  const expectedRoleBindings = Object.keys(defaults.role_agent_bindings);
+  const { ["builtin-devdesk-role-administrator:1"]: administrator, ...roles } =
+    defaults.role_agent_bindings;
+  expect(administrator).toMatch(
+    /^builtin-devdesk-agent-administrator:[1-9]\d*$/,
+  );
+  const expectedRoleBindings = Object.keys(roles);
   expect(expectedRoleBindings).toHaveLength(7);
   expect(expectedRoleBindings).toContain(
     "software-development.role-product-project-manager:1",
@@ -162,7 +176,18 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     expect(expectedNative, row.harness_ref).toBeTruthy();
     expect(row.tools).toContain(expectedNative);
     const [role, harness, model, extra] = row.name.split(" · ");
-    expect(role, row.id).toMatch(/(?:Capability|Product Project Management)$/);
+    if (row.data.improvement) {
+      const targets: Record<string, string[]> = {
+        "Agent Improvement": ["workflow", "skill"],
+        "Workflow Improvement": ["workflow"],
+        "Test Engineering Improvement": ["skill"],
+      };
+      expect(row.data.improvement.targets, row.id).toEqual(targets[role]);
+    } else {
+      expect(role, row.id).toMatch(
+        /(?:Capability|Product Project Management)$/,
+      );
+    }
     expect(harness, row.id).toBe(harnessNames[row.harness_ref]);
     expect(model, row.id).toBe(
       defaults.records.find((r: any) => r.id === row.model_ref).name,
@@ -179,8 +204,16 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
       (row: any) => row.id === agent.capability_ref,
     );
     const role = defaults.records.find((row: any) => row.id === agent.role_ref);
-    const [, harness, model] = capability.name.split(" · ");
-    expect(agent.name, agent.id).toBe(`${role.name} · ${harness} · ${model}`);
+    const [name, harness, model] = capability.name.split(" · ");
+    const duty =
+      name === "Workflow Improvement"
+        ? " · Workflow Improvement"
+        : name === "Test Engineering Improvement"
+          ? " · Method Improvement"
+          : "";
+    expect(agent.name, agent.id).toBe(
+      `${role.name}${duty} · ${harness} · ${model}`,
+    );
   }
   const manager = defaults.records.find(
     (r: any) =>

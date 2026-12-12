@@ -241,12 +241,14 @@ fn actual_git_docker_workflow_handoffs() {
         );
         std::thread::sleep(Duration::from_millis(75));
     }
+    w.background.drain(|| false).unwrap();
     // A test-only project has no session directory. Simulate a failed local
     // scratch removal after the platform recorded a completed cleanup.
     let execution = SqliteStore::project_path(&root, &project)
         .unwrap()
         .join("execution");
     assert!(!execution.join("sessions").exists());
+    assert!(!execution.join("isolated-dependency-cache").exists());
     let tests = execution.join("tests");
     let job = std::fs::read_dir(&tests)
         .unwrap()
