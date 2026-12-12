@@ -60,7 +60,7 @@ pub(super) fn runtime(
             "会话引用需要较新的不可变源目录",
         ));
     }
-    let turn = conn.query_row("SELECT json_object('id',id,'session_id',session_id,'project_id',project_id,'revision',revision,'status',status,'external_message',external_message,'external_turn',external_turn,'consumed',json(CASE WHEN consumed=1 THEN 'true' ELSE 'false' END),'cancel_requested',json(CASE WHEN cancel_requested=1 THEN 'true' ELSE 'false' END),'input_digest',input_digest) FROM turns WHERE id=?1 AND status NOT IN ('queued','completed','failed','cancelled')",[tid],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
+    let turn = conn.query_row("SELECT json_object('id',id,'session_id',session_id,'project_id',project_id,'revision',revision,'status',status,'external_message',external_message,'external_turn',external_turn,'consumed',json(CASE WHEN consumed=1 THEN 'true' ELSE 'false' END),'cancel_requested',json(CASE WHEN cancel_requested=1 THEN 'true' ELSE 'false' END),'input_digest',input_digest,'client_message_id',client_message_id) FROM turns WHERE id=?1 AND status NOT IN ('queued','completed','failed','cancelled')",[tid],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
     let Some(turn) = turn else {
         conn.execute_batch("COMMIT;").map_err(storage)?;
         return Ok(None);

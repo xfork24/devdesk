@@ -8,6 +8,11 @@ impl Workspace {
         domain_epoch: Option<u64>,
         origin: RequestOrigin<'_>,
     ) -> Result<Value> {
+        if method == "query.agent_messages" {
+            let engine = self.project_engine(params["project_id"].as_str())?;
+            return engine
+                .query_agent_messages(&params, &origin.context(engine.store.project_id())?);
+        }
         if method == "query.ui_bootstrap" {
             return self.ui_bootstrap(&params, domain_epoch);
         }
@@ -463,6 +468,7 @@ impl Workspace {
             && matches!(
                 method,
                 "project.configuration.update"
+                    | "agent.channel.configure"
                     | "workflow.improvement.configure"
                     | "workflow.start"
                     | "session.open"
@@ -470,6 +476,27 @@ impl Workspace {
             )
         {
             self.sync_configuration(&e)?;
+        }
+        if matches!(
+            method,
+            "session.read"
+                | "query.session"
+                | "conversation.send"
+                | "session.delete"
+                | "conversation.delete_turn"
+                | "session.open"
+        ) && let Some(sid) = match method {
+            "session.read" | "query.session" => params["id"]
+                .as_str()
+                .or_else(|| params["session_id"].as_str()),
+            "session.open" => params["payload"]["continue_from"]["session_id"].as_str(),
+            _ => params["target"].as_str(),
+        } {
+            let principal = match origin {
+                RequestOrigin::Client => None,
+                _ => Some(origin.context(e.store.project_id())?),
+            };
+            e.require_peer_authority(sid, principal.as_ref())?;
         }
         if method == "conversation.send" {
             let command: Command = serde_json::from_value(params.clone())

@@ -484,3 +484,6 @@ fn historical_outputs_are_read_from_the_source_without_starting_its_workflow() {
     assert!(reader.workflow_outputs(&other, None, &params).is_err());
     assert_eq!(configuration_hash(&e.store.snapshot().unwrap()), before);
 }
+
+#[path = "support/agent_messages.rs"]
+mod agent_messages;

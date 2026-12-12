@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v9"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、107 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v9"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、108 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,7 +15,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 107 条）
+## 2. 分类总览（15 类 / 108 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -33,8 +33,8 @@
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
 | `permission_profile` | 7 | v2 不可变权限预设（Harness 4 条 + Sandbox 3 条） |
-| `tool` | 48 | 6 条 `harness.native` 原生工具 + 42 条通用 `platform` 平台工具 |
-| **合计** | **107** | |
+| `tool` | 49 | 6 条 `harness.native` 原生工具 + 43 条通用 `platform` 平台工具 |
+| **合计** | **108** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
@@ -147,9 +147,9 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，48 条）
+## 9. 工具定义（`tool`，49 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 42 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 43 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -162,7 +162,13 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，42 条）
+### 9.2 通用平台工具（`implementation: "platform"`，43 条）
+
+#### 同一 Host 内的讨论通信（1 条）
+
+| `qualified_name` | 源标识与修订 | 名称 |
+|---|---|---|
+| `agent.message` | `builtin-tool-agent-message:1` | Agent Message |
 
 #### 配置目录与迁移（9 条）
 

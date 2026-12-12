@@ -22,6 +22,7 @@ import { ExecutionTaskDetails } from "./WorkflowTaskPreview";
 import { loadCatalog } from "./configuration-state";
 import { MarkdownField } from "./configuration-ui";
 
+import { AgentMessages } from "./AgentMessages";
 import { RoleExperience } from "./RoleExperience";
 import {
   interactionMessages,
@@ -65,6 +66,7 @@ type Props = {
   initialOwner?: string;
   initialSession?: string;
   initialTurn?: string;
+  locateDiscussion?: (session: string, turn: string) => void;
   request: Request;
   refresh: () => Promise<void>;
   streamGeneration?: number;
@@ -100,6 +102,7 @@ export function RoleConversation({
   initialOwner,
   initialSession,
   initialTurn,
+  locateDiscussion,
   request: parentRequest,
   refresh,
   streamGeneration,
@@ -1033,7 +1036,7 @@ export function RoleConversation({
         </div>
       </div>
       <div className="actions">
-        {!discussionRole && (
+        {!discussionRole && !locateDiscussion && (
           <label>
             讨论范围
             <ActionSelect
@@ -1236,6 +1239,23 @@ export function RoleConversation({
         </p>
       )}
       {!detail && references}
+      {locateDiscussion &&
+        !global &&
+        detail &&
+        detail.session.owner_id === project.id &&
+        currentBinding?.agent_configuration?.tool_revisions?.includes(
+          "builtin-tool-agent-message:1",
+        ) &&
+        !detail?.formal_execution && (
+          <AgentMessages
+            key={sessionId}
+            request={request}
+            project={project.id}
+            session={detail.session}
+            name={(ref) => catalog.find((r) => r.id === ref)?.name || ref}
+            locate={locateDiscussion}
+          />
+        )}
       {detail?.experience_reads?.length > 0 && (
         <details>
           <summary>Agent 在本次讨论中读取的经验</summary>

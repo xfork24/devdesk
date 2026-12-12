@@ -101,7 +101,9 @@ impl Engine {
             "权限后继不能替换正式任务来源",
         )?;
         require(
-            text(&c.payload, "input")?.len() <= 65536
+            !text(&c.payload, "client_message_id")?
+                .starts_with(crate::agent_messages::CLIENT_PREFIX)
+                && text(&c.payload, "input")?.len() <= 65536
                 && text(&c.payload, "client_message_id")?.len() <= 160,
             "原输入或客户端身份超出限制",
         )?;
@@ -250,15 +252,17 @@ impl Engine {
                 false,
             );
             intent.id = intent_key.id.clone();
-            let reads = basis.merge([
-                version(&rows[1]),
-                version(&rows[4]),
-                version(&intent_row),
-                ResourceVersion {
-                    resource: ResourceKey::new("catalog_clock", "configuration"),
-                    revision: catalog_revision,
-                },
-            ])?;
+            let reads = basis
+                .merge(self.require_peer_authority(sid, None)?)?
+                .merge([
+                    version(&rows[1]),
+                    version(&rows[4]),
+                    version(&intent_row),
+                    ResourceVersion {
+                        resource: ResourceKey::new("catalog_clock", "configuration"),
+                        revision: catalog_revision,
+                    },
+                ])?;
             self.store.commit_changes(&PreparedChangeSet {
                 command_id: format!("{}:permission-freeze", c.command_id),
                 fingerprint: configuration_hash(&("permission-freeze/v1", &c)),

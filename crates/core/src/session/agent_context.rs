@@ -233,6 +233,7 @@ impl Engine {
         let instance = invocation["agent_instance_id"].as_str().unwrap_or("");
         let origin = call.data["origin_project"].as_str();
         let result = match definition.qualified_name.as_str() {
+            "agent.message" => self.agent_message(call, session, arguments),
             "agent.experience.list" | "agent.experience.read" => {
                 let (owner, _) = self.session_work_owner(session)?;
                 let mut scoped = arguments.clone();

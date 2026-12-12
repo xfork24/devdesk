@@ -112,6 +112,7 @@
         "kind": "reference"
       }
     ],
+    "builtin-tool-agent-message:1": [],
     "builtin-tool-codex-native:2": [
       {
         "reference": "builtin-capability-agent-improvement:1",

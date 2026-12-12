@@ -57,6 +57,7 @@
       "sandboxes/builtin-sandbox-docker-v2.json"
     ],
     "tool": [
+      "tools/builtin-tool-agent-message-v1.json",
       "tools/builtin-tool-codex-native-v2.json",
       "tools/builtin-tool-configuration-catalog-v2.json",
       "tools/builtin-tool-configuration-change-apply-v2.json",

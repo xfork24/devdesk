@@ -19,6 +19,12 @@ def rust_test_sources(command):
         for source in (crate / 'src').rglob('*.rs'):
             for path in re.findall(r'#\[path = "([^"]+\.rs)"\]\s*mod \w+;', source.read_text()):
                 yield '', (source.parent / path).read_text()
+            # Unit modules next to mod.rs or main.rs can use Rust's default path.
+            if source.name in ('mod.rs', 'main.rs'):
+                for name in re.findall(r'^mod (\w+_tests);$', source.read_text(), re.MULTILINE):
+                    sibling = source.with_name(name + '.rs')
+                    if sibling.is_file():
+                        yield '', sibling.read_text()
     if '--lib' in command:
         src = crate / 'src'
         for path in src.rglob('*.rs'):

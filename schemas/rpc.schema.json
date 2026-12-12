@@ -7826,6 +7826,51 @@
       }
     },
     {
+      "if": {"properties": {"method": {"const": "query.agent_messages"}}},
+      "then": {
+        "required": ["params"],
+        "properties": {"params": {"type": "object", "required": ["project_id", "session_id"],
+          "properties": {"project_id": {"type": "string"}, "session_id": {"type": "string"}}}}
+      }
+    },
+    {
+      "if": {"properties": {"method": {"const": "agent.channel.configure"}}},
+      "then": {
+        "required": ["params"],
+        "properties": {"params": {
+          "$ref": "#/$defs/Command",
+          "required": ["project_id", "target", "expected_revision", "payload"],
+          "properties": {
+            "project_id": {"type": "string"}, "target": {"type": "string"},
+            "expected_revision": {"type": "integer", "minimum": 0},
+            "payload": {"oneOf": [
+              {"const": {"revoke": true}},
+              {"type": "object", "additionalProperties": false,
+               "required": ["peer_session_id", "expires_at", "budget"],
+               "properties": {
+                 "peer_session_id": {"type": "string"},
+                 "expires_at": {"type": "integer", "minimum": 1},
+                 "budget": {"type": "object", "additionalProperties": false,
+                   "required": ["max_messages", "max_turns", "max_bytes", "allow_delegation"],
+                   "properties": {
+                     "max_messages": {"type": "integer", "minimum": 2, "maximum": 32},
+                     "max_turns": {"type": "integer", "minimum": 0, "maximum": 32},
+                     "max_bytes": {"type": "integer", "minimum": 1, "maximum": 65536},
+                     "allow_delegation": {"type": "boolean"},
+                     "spend": {"type": "object", "additionalProperties": false,
+                       "required": ["currency", "max_micros"],
+                       "properties": {
+                         "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+                         "max_micros": {"type": "integer", "minimum": 1}
+                       }}
+                   }}
+               }}
+            ]}
+          }
+        }}
+      }
+    },
+    {
       "if": {"properties": {"method": {"const": "workflow.improvement.configure"}}},
       "then": {
         "required": ["params"],

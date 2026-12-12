@@ -298,14 +298,12 @@ impl Engine {
             return render_project_record(&self.store.project_records(method, p)?, p);
         }
         if method == "project.artifact.read" {
-            let selected =
-                crate::platform_facts::one(self.store.as_ref(), "artifact", &text(p, "id")?)?;
-            let artifact: Artifact = serde_json::from_value(
-                selected
-                    .value
-                    .ok_or_else(|| err("not_found", "原产物缺失"))?,
-            )
-            .map_err(|e| err("storage", e.to_string()))?;
+            let selected = self.store.project_records(
+                "project.record.read",
+                &json!({"kind":"artifacts","id":text(p,"id")?}),
+            )?;
+            let artifact: Artifact = serde_json::from_value(selected["record"].clone())
+                .map_err(|e| err("storage", e.to_string()))?;
             return render_project_artifact(&artifact, self.artifacts.read(&artifact)?, p);
         }
         let catalog = self.store.configuration_snapshot()?;

@@ -4,15 +4,27 @@
 
 ## 发布目录与授权层次
 
-- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 48 个 `builtin-` 工具定义，其中 **42 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
+- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 49 个 `builtin-` 工具定义，其中 **43 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
 - **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **8 个** `engineering-` 工具定义，仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L217)
-- **已注册平台处理器**。默认 Host 共有 58 个，来自 L0 的 42 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。Git 组的 `workspace.snapshot`、`git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
+- **已注册平台处理器**。默认 Host 共有 59 个，来自 L0 的 43 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。Git 组的 `workspace.snapshot`、`git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
 - **领域工具**：由领域包发布（`implementation: "domain"`），名称位于包命名空间下，`handler` 指向包内注册的处理器，参数由处理器输入 Schema 定义（示例：[`software-development.detect-test-entry-v1.json`](../../../plugins/software-development/catalog/tools/software-development.detect-test-entry-v1.json)）。
 
 平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
-## 1. 内核平台工具（42 个）
+## 1. 内核平台工具（43 个）
+
+### 同一 Host 内的 Agent 讨论（1 个）
+
+| 工具 | 完整定义 | Schema 必需字段 |
+|---|---|---|
+| `agent.message` | [Agent Message](../../../kernel/core/tools/builtin-tool-agent-message-v1.json) | `{}` 读通信记录，发送时 `message` 需要 `message_id`、`kind`、`text`，答复另附原回执 ID `reply_to` |
+
+在同一项目中为两个不同 Agent 实例各开一个普通项目讨论。两个 Capability 仅配上述平台工具，分别选择只读 Sandbox 和只读、禁网的 Harness。操作员通过 `agent.channel.configure` 指定发起会话、对端会话、过期时间和额度，初始版本为 0。每个会话只能加入一组，重新授权需新会话。授权人可按最新修订撤销。双方凭原消息工具读写，授权人和项目审计员通过 `query.agent_messages` 核查。通信会话的控制权保留给原授权人。后继讨论不会继承私有快照，通信内容也不会自动进入共享经验。
+
+问题和委托各触发一次答复机会，接单再触发一次独立的只读工作准入。建议、答复、拒绝、进度、结果、取消不会自动派发。接单回执、工作轮次和结果分别可查。工作结果仅表明接单者报告完成，不会改变正式工作流。材料仅可引用本会话已完成、尚未删除轮次的摘要。发送身份来自原生调用，拒绝伪造来源、自动转委托和未结束任务上的循环委托。
+
+授权最长 24 小时，最多 32 条消息，全部消息 JSON 总共最多 65536 字节，按最大自动轮次控制调度。额度用尽可另发一条不带材料、正文最多 256 字节的取消。可选 `spend` 覆盖双方会话累计的已核算模型估价，按币种及百万分之一货币单位在准入前检查，缺价或币种不符时停止投递。计量存在延迟，单次在途调用可能超过预估额度。撤权、取消或过期后停止新增执行，保留原投递与已发生的效果。
 
 ### 项目读取与内容检查（6 个）
 

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
-import { RoleConversation } from "../kit/RoleConversation";
 import { WorkbenchSettings } from "../kit/WorkbenchSettings";
 import { ConfigurationScope } from "../kit/configuration-scope";
 import { deferPage } from "../sdk/deferred-page";
@@ -11,7 +10,7 @@ import type { DomainRoute } from "../sdk/context";
 import type { Row } from "../sdk/rpc-types";
 import { standaloneRequest as request } from "../sdk/workbench-request";
 import { CoreSmokeWorkflow } from "./CoreSmokeWorkflow";
-import { AnalystDiscussion } from "./AnalystDiscussion";
+import { CoreDiscussion } from "./CoreDiscussion";
 
 const { Page: CallHistory } = deferPage(() =>
   import("../kit/Integrations").then((module) => module.CallHistory),
@@ -145,19 +144,13 @@ function CoreConfiguration({
           refresh={refresh}
         />
       )}
-      {page === "analysis" && (
-        <AnalystDiscussion
+      {(page === "analysis" || page === "discussion") && (
+        <CoreDiscussion
+          key={page}
+          analyst={page === "analysis"}
           route={route}
           refresh={refresh}
           streamGeneration={streamGeneration}
-        />
-      )}
-      {page === "discussion" && (
-        <RoleConversation
-          streamGeneration={streamGeneration}
-          request={request}
-          refresh={refresh}
-          preferredAgentId="builtin-devdesk-agent-administrator"
         />
       )}
       {page === "actors" && (

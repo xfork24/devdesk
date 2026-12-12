@@ -309,6 +309,7 @@ impl Sessions {
             "workflow.step.dispatch"
             | "workflow.pause"
             | "workflow.resume"
+            | "agent.channel.configure"
             | "workflow.improvement.configure"
             | "identity.login"
             | "identity.logout"

@@ -16,7 +16,7 @@
 | `PageBoundary.tsx` | 捕获页面错误，提供页内重试与返回领域管理 |
 | `WorkbenchSetup.tsx` | 数据集初始化和无首页领域的工作流查询 |
 | `CorePages.tsx` | 通用核心页与空领域工作台视图（基础组件、流程与规范、角色讨论、角色与代理、历史记录、设置） |
-| `AnalystDiscussion.tsx` / `DiscussionScope.ts` | 选择独立或单项目材料，核对原文、正反例、待决问题和版本差异。项目失效时停止打开讨论 |
+| `CoreDiscussion.tsx` / `DiscussionScope.ts` | 普通讨论与领域业务分析师共用分页项目选择。普通角色可核对双方信件与来源，分析师核对原文、正反例、待决问题和版本差异。项目失效时停止打开讨论 |
 | `CoreSmokeWorkflow.tsx` | 空领域下验证内核可用性的内建基础测试（运行 `builtin-devdesk-workflow-smoke:1`） |
 | `style.css` | 全局布局样式与 `--devdesk-*` 设计令牌（Design Tokens） |
 

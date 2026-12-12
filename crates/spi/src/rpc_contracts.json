@@ -2,6 +2,16 @@
   "description": "Reviewed ingress inventory; access describes intended side effects. Production enforcement is introduced in P2. Non-method literals are explicitly accounted for.",
   "entries": [
     {
+      "method": "agent.channel.configure",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/lib.rs",
+        "crates/core/src/session/agent_messages.rs"
+      ]
+    },
+    {
       "method": "agent.create",
       "access": "mutation",
       "scope": "explicit",
@@ -58,6 +68,15 @@
       "precondition": "catalog_and_head",
       "sites": [
         "crates/core/src/entity/governance.rs"
+      ]
+    },
+    {
+      "method": "agent.message",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/session/agent_context.rs"
       ]
     },
     {
@@ -1264,6 +1283,15 @@
         "crates/core/src/entity/governance.rs",
         "crates/host/src/configuration_read.rs",
         "crates/host/src/governance.rs"
+      ]
+    },
+    {
+      "method": "query.agent_messages",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
     {

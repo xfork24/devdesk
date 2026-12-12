@@ -82,6 +82,11 @@ fn call(
         raw.value.ok_or_else(|| err("not_found", "调用不存在"))?,
     )?;
     record.data = source_views::restore(&catalog.state, &record.data)?;
+    if record.r#type == "agent_context_call"
+        && record.data["invocation"]["tool"]["revision_id"] == "builtin-tool-agent-message:1"
+    {
+        return call(conn, catalog, id, true, engineering);
+    }
     if record.r#type == "platform_call" {
         let request = &record.data["request"];
         let caller = &request["caller"];

@@ -117,7 +117,7 @@ fn stages(
         ),
         (
             S::Platform,
-            "EXISTS(SELECT 1 FROM governance_records WHERE (type IN ('platform_call','platform_test_cleanup','agent_context_call') AND json_extract(data,'$.status') IN ('prepared','running')) OR (type='platform_reply_work' AND json_extract(data,'$.status')='pending'))",
+            "EXISTS(SELECT 1 FROM governance_records WHERE (type IN ('platform_call','platform_test_cleanup','agent_context_call') AND json_extract(data,'$.status') IN ('prepared','running')) OR (type='agent_channel' AND json_extract(data,'$.status')='queued') OR (type='platform_reply_work' AND json_extract(data,'$.status')='pending'))",
         ),
         (S::Extensions, extensions),
         (
