@@ -1031,7 +1031,25 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if args.first().is_some_and(|command| command == "storage") {
-        use devdesk_adapters::schema_migration::{Action, run};
+        use devdesk_adapters::schema_migration::{Action, online, run};
+        if let [_, operation, data, path, option, value] = args.as_slice()
+            && data == "--data"
+            && !path.is_empty()
+            && !value.is_empty()
+        {
+            let path = std::path::Path::new(path);
+            let result = match (operation.as_str(),option.as_str()) {
+                ("backup","--out") => online::backup(path,std::path::Path::new(value)),
+                ("restore","--from") => online::restore(std::path::Path::new(value),path),
+                ("admit","--reconciliation") => online::admit(path,std::path::Path::new(value)),
+                _ => return Err("Usage: storage backup|restore|admit --data PATH --out|--from|--reconciliation PATH".into()),
+            };
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&result.map_err(|e| e.to_string())?)?
+            );
+            return Ok(());
+        }
         let usage = "Usage: devdesk-host storage plan|migrate|upgrade-global|rollback --data PATH";
         let [_, operation, option, path] = args.as_slice() else {
             return Err(usage.into());

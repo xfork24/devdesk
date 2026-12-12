@@ -3,6 +3,13 @@ use super::*;
 /// Resolve the parent selected at Host startup or in Web setup.
 pub fn core_data_root(base: &Path) -> Result<PathBuf> {
     let base = data_parent(base)?;
+    require(
+        !base
+            .join(".devdesk-recovery")
+            .try_exists()
+            .map_err(storage)?,
+        "隔离恢复尚未核对在途效果，请先完成恢复确认",
+    )?;
     let core = base.join("core");
     reject_symlink(&core)?;
     require(

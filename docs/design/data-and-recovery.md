@@ -131,3 +131,17 @@ flowchart LR
 - **优雅停机与重启恢复**：Host 收到停机信号（`POST /shutdown` 或 `Ctrl+C`）后，停止接收新调度，等待当前阶段收敛并核对受管 worker 的停止状态（不会回滚已发生的远端 Git 操作，也不删除共享镜像）。重新启动时，Host 先核对残留容器与未决 Intent；仅在确认执行目录无关联容器后才清理会话缓存与归档日志（Docker 离线时原地保留，待 Docker 恢复后自动复查继续）。
 
 实现细节：[存储与编解码手册](../crates/devdesk-adapters/storage-and-source-codecs.md) · [工作流变更与恢复](../crates/devdesk-core/workflow-changes.md)。
+
+## 在线备份与隔离恢复
+
+从带权限的运维终端执行。以下三个命令使用同版本的发行 Host。每次选择新的目标目录。备份与恢复副本都是受限业务数据，需要独立保存和访问控制。
+
+```sh
+devdesk-host storage backup --data /data/team --out /backup/team-01
+devdesk-host storage restore --data /rehearsal/team --from /backup/team-01
+devdesk-host storage admit --data /rehearsal/team --reconciliation /rehearsal/decision.json
+```
+
+1. 备份对全局、登记、项目及讨论库短暂取得写入屏障，固定同一时点的只读事务，释放屏障后再复制。返回切点、屏障耗时、待核对清单和 manifest 摘要。繁忙、迁移未完成、文件变化或引用缺失时保留上一份已封存备份，以新目录重试。校验制品、正文、历史、工作包、库完整性和外键。外部领域目录以独立归属标记保存。系统凭据、外部仓库与运行环境需另行保管。
+2. 恢复只写新目录。正式打开前先核实清单与源备份摘要，重新绑定副本中的领域存储，核对实际项目。存在 `.devdesk-recovery` 时 Host 拒绝启动。不要直接删除该文件。查看返回的 `pending`，逐项从外部系统及业务记录核对真实结果。先隔离外发、停止原写者、核对切点以后的已确认写入和外部回执并重新授权。离线核对不等于自动重放增量，缺失已确认写入时改用补齐后取得的新快照。无法证明时继续隔离。
+3. 操作员提供独立保存的核对记录。JSON 应包含恢复输出的 `manifest`、`copy`、实际 `operator`、原始证据引用 `evidence`，以及经核对为真的 `old_writer_stopped`、`journal_checked`、`reauthorized`。`resolutions` 是从每个待核对 ID 到对应核对回执的对象。无待核对项时传空对象。准入重新计算副本摘要并保留本次运维决定，外部事实由操作员负责核实。准入后仍按正常 Host 权限和未决操作核对流程接续，禁止重发效果未知的操作。
