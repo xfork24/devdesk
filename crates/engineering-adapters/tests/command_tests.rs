@@ -239,7 +239,10 @@ fn actual_node_red_green_environment_failure_and_stopped_receipts() {
             .semantics
             .verifier
             .unwrap();
-        let args = serde_json::json!({"workspace":{"revision":r.candidate}});
+        let args = serde_json::json!({
+            "workspace":{"revision":r.candidate},
+            "expect_assertion_failure":r.expect_assertion_failure
+        });
         let assessed = verifier.assess(&args, &result);
         if expected {
             assert!(
@@ -247,12 +250,22 @@ fn actual_node_red_green_environment_failure_and_stopped_receipts() {
                 "expected red is not a passing evaluation"
             );
         } else {
-            use devdesk_core::handler_registry::EvaluationOutcome;
+            use devdesk_core::handler_registry::{EvaluationOutcome, RecoveryAdvice};
+            let assessment = assessed.unwrap();
+            if failure == Some("unexpected_pass") {
+                assert_eq!(
+                    verifier.recovery(&args, &result),
+                    Some(RecoveryAdvice::MissingCoverage)
+                );
+                assert_eq!(assessment.reason, "missing_coverage");
+            }
             assert_eq!(
-                assessed.unwrap().outcome,
+                assessment.outcome,
                 match failure {
                     Some("assertion") => EvaluationOutcome::Failed,
-                    Some(_) => EvaluationOutcome::Environment,
+                    Some("unexpected_pass") => EvaluationOutcome::InsufficientEvidence,
+                    Some("environment") => EvaluationOutcome::Environment,
+                    Some(other) => panic!("unclassified fixture {other}"),
                     None => EvaluationOutcome::Passed,
                 }
             );

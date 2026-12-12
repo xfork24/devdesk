@@ -15,14 +15,21 @@ pub(crate) static REPORT: Report = Report;
 fn red_without_assertion(arguments: &Value, receipt: &Value) -> bool {
     let counts = &receipt["counts"];
     arguments["expect_assertion_failure"] == true
-        && receipt["status"] == "succeeded"
+        && ((receipt["status"] == "failed" && receipt["failure_type"] == "unexpected_pass")
+            || (receipt["status"] == "succeeded" && receipt["failure_type"].is_null()))
         && receipt["exit_code"] == 0
         && receipt["assertion_failed"] == false
         && receipt["expected_failure"] == false
-        && receipt["failure_type"].is_null()
+        && !has_unrun_tests(counts)
         && counts["passed"].as_u64().is_some_and(|passed| {
             passed > 0 && counts["tests"].as_u64() == Some(passed) && counts["failed"] == 0
         })
+}
+
+fn has_unrun_tests(counts: &Value) -> bool {
+    ["skipped", "cancelled", "todo"]
+        .iter()
+        .any(|key| counts.get(key).is_some_and(|n| n.as_u64() != Some(0)))
 }
 
 /// Parse the same native stream at capture and at independent assessment.
@@ -59,9 +66,7 @@ pub fn parse_test_report(log: &str, exit_code: i64, timed_out: bool) -> (Value, 
             .as_u64()
             .and_then(|n| n.checked_add(failed))
             != Some(total)
-        || ["skipped", "cancelled", "todo"]
-            .iter()
-            .any(|key| counts.get(key).is_some_and(|n| n.as_u64() != Some(0)))
+        || has_unrun_tests(&counts)
         || (failed == 0 && assertions != 0)
         || (exit_code == 0 && failed > 0)
         || (exit_code != 0 && failed == 0)
@@ -105,6 +110,9 @@ impl ReceiptVerifier for Report {
         )?;
         let failed = observed["failed"].as_u64();
         let (outcome, reason) = match self.recovery(arguments, r) {
+            Some(RecoveryAdvice::MissingCoverage) if !environment => {
+                (EvaluationOutcome::InsufficientEvidence, "missing_coverage")
+            }
             Some(RecoveryAdvice::Environment) if environment => {
                 (EvaluationOutcome::Environment, "environment")
             }
@@ -336,9 +344,23 @@ mod tests {
             "expected_failure":false,"counts":{"tests":4,"passed":4,"failed":0}});
         assert!(red_without_assertion(&arguments, &receipt));
         assert!(!red_without_assertion(&json!({}), &receipt));
+        let mut unexpected = receipt.clone();
+        unexpected["status"] = json!("failed");
+        unexpected["failure_type"] = json!("unexpected_pass");
+        assert_eq!(
+            REPORT.recovery(&arguments, &unexpected),
+            Some(RecoveryAdvice::MissingCoverage)
+        );
+        assert_eq!(REPORT.recovery(&json!({}), &unexpected), None);
+        unexpected["status"] = json!("succeeded");
+        assert_eq!(REPORT.recovery(&arguments, &unexpected), None);
         for (key, value) in [
             ("expected_failure", json!(true)),
             ("failure_type", json!("environment")),
+            (
+                "counts",
+                json!({"tests":4,"passed":4,"failed":0,"skipped":1}),
+            ),
             ("counts", json!({"tests":0,"passed":0,"failed":0})),
             (
                 "counts",
