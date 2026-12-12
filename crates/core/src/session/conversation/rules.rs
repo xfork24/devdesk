@@ -33,6 +33,19 @@ struct Rule {
     positive: String,
     negative: String,
     source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    material: Option<Material>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    within_minutes: Option<u32>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Material {
+    version: String,
+    owner: String,
+    scope: String,
+    expires_at: Option<u64>,
 }
 
 impl Rule {
@@ -166,7 +179,32 @@ fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> R
         if r.needs.iter().collect::<BTreeSet<_>>().len() != r.needs.len() {
             report("前置规则重复");
         }
-        graph.push((r.id.clone(), r.needs.clone()));
+        if let Some(m) = &r.material {
+            if !known(&m.version)
+                || !known(&m.owner)
+                || !matches!(m.scope.as_str(), "local" | "package")
+            {
+                report("请核对材料版本、责任人和允许使用的范围");
+            }
+            if m.expires_at
+                .is_some_and(|at| at <= now() || at > 8_640_000_000_000_000)
+            {
+                report("材料使用期限无效或已到期，请更新授权");
+            }
+        }
+        if r.within_minutes.is_some_and(|v| !(1..=525600).contains(&v)) {
+            report("请明确不超过一年的处理时限");
+        }
+        // State dependencies constrain clarification, generation and execution alike.
+        let mut required: BTreeSet<_> = r.needs.iter().cloned().collect();
+        required.extend(
+            draft
+                .rules
+                .iter()
+                .filter(|p| p.object == r.object && p.to == r.from)
+                .map(|p| p.id.clone()),
+        );
+        graph.push((r.id.clone(), required.into_iter().collect()));
         let mut origins = turns.clone().filter(|t| {
             !r.source.trim().is_empty()
                 && t["status"] == "completed"
@@ -189,7 +227,10 @@ fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> R
         issues.push("规则标识重复、缺少前置规则或存在循环依赖".into());
         vec![]
     });
-    Ok(json!({"version":1,"draft":draft,"sources":sources,"order":order,"issues":issues}))
+    let obligations: BTreeMap<_, _> = graph.into_iter().collect();
+    Ok(
+        json!({"version":1,"draft":draft,"sources":sources,"order":order,"issues":issues,"dependencies":obligations}),
+    )
 }
 
 // Display-only context. Group by ID without dropping duplicates in invalid drafts.
@@ -209,8 +250,35 @@ fn changes(old: &Value, current: &Value, turn: &Value) -> Value {
         .keys()
         .chain(right.keys())
         .filter(|id| left.get(*id) != right.get(*id))
+        .copied()
         .collect::<BTreeSet<_>>();
-    json!({"turn_id":turn,"rule_ids":ids,"goal":old["goal"]!=current["goal"],"questions":old["questions"]!=current["questions"]})
+    let mut affected = ids.clone();
+    loop {
+        let size = affected.len();
+        for (&id, rules) in &right {
+            for rule in rules {
+                if rule["needs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|d| d.as_str().is_some_and(|k| affected.contains(&k)))
+                    || affected.iter().any(|key| {
+                        right
+                            .get(key)
+                            .into_iter()
+                            .flatten()
+                            .any(|p| p["object"] == rule["object"] && p["to"] == rule["from"])
+                    })
+                {
+                    affected.insert(id);
+                }
+            }
+        }
+        if affected.len() == size {
+            break;
+        }
+    }
+    json!({"turn_id":turn,"rule_ids":ids,"affected":affected,"goal":old["goal"]!=current["goal"],"questions":old["questions"]!=current["questions"]})
 }
 
 fn comparisons(history: &Value, basis: &Value, turns: &[Value]) -> (Option<Value>, Option<Value>) {
@@ -267,7 +335,11 @@ pub fn discussion_permission_lock(
 ) -> Result<VersionedPermissionLock> {
     let mut selection = permission_selection(state)?;
     if analyst_role(state, agent.role_ref.as_deref()) {
-        require(agent.tools.is_empty(), "分析师不允许绑定操作工具")?;
+        require(
+            agent.tools.is_empty()
+                || matches!(agent.tools.as_slice(),[t] if t==crate::agent_messages::TOOL),
+            "分析师只能绑定经授权的问答通信",
+        )?;
         selection.harness = PermissionSelection::Profile {
             permission_revision_id: READ_HARNESS.into(),
         };
@@ -321,7 +393,10 @@ impl Engine {
                 && session["agent"] == *agent
                 && binding["work_type"] == "discussion"
                 && binding["tool_policy"] == "read_only"
-                && binding["agent_configuration"]["tool_revisions"] == json!([])
+                && (binding["agent_configuration"]["tool_revisions"] == json!([])
+                    || (project.is_some()
+                        && binding["agent_configuration"]["tool_revisions"]
+                            == json!([crate::agent_messages::TOOL])))
                 && detail["formal_execution"] == false
                 && detail["controller"].is_null()
                 && (session["scope"] == "global") == project.is_none()
@@ -352,12 +427,22 @@ impl Engine {
             .find(|e| e["kind"] == "assistant" && e["turn_id"] == tid)
             .ok_or_else(|| err("not_found", "尚无分析师回复"))?;
         let compiled = compile(&text(reply, "content")?, turns.iter())?;
+        let identity = configuration_hash(&(&project, sid));
         let basis = json!({"project_id":project,"session_id":sid,"turn_id":tid,"event_id":reply["id"],
+            "domain_id": format!("rules-{}", &identity[..24]), "domain_revision":detail["next_cursor"],
             "agent_ref":agent,"binding_digest":binding["configuration_digest"],"rules":compiled});
         let digest = configuration_hash(&basis);
         let saved = one(store, "governance", &format!("discussion-rules:{tid}"))?;
         let (changes, draft_changes) = comparisons(&detail["rule_history"], &basis, turns);
-        let mut guards = vec![version(&prior), version(&saved)];
+        let session_row = one(store, "session", sid)?;
+        require(
+            session_row
+                .value
+                .as_ref()
+                .is_some_and(|s| s["revision"] == session["revision"]),
+            "会话绑定已变化，请刷新",
+        )?;
+        let mut guards = vec![version(&prior), version(&saved), version(&session_row)];
         for id in compiled["sources"]
             .as_object()
             .into_iter()
@@ -623,6 +708,24 @@ fn confirmed_rules_bind_obligations_to_required_outputs_predecessors_and_human_d
             assert_ne!(issues(&text), json!([]), "{text}");
         }
     }
+    let mut changed = rules["draft"].clone();
+    changed["rules"][0]["material"] =
+        json!({"version":"v1","owner":"编辑","scope":"local","expires_at":1});
+    let delta = changes(&rules["draft"], &changed, &json!("prior"));
+    assert_eq!(delta["affected"], json!(["draft", "review"]));
+    let material = json!({"input":"原文 author:1 reader:2","client_message_id":"operator-input","status":"completed","id":"user-turn","input_digest":"input-hash"});
+    let analyze = |draft: &Value| {
+        compile(
+            &reply.replace(&rules["draft"].to_string(), &draft.to_string()),
+            std::iter::once(&material),
+        )
+        .unwrap()
+    };
+    assert_ne!(analyze(&changed)["issues"], json!([]));
+    changed["rules"][0]["material"]["expires_at"] = Value::Null;
+    assert_eq!(analyze(&changed)["issues"], json!([]));
+    changed["rules"][1]["to"] = json!("submitted");
+    assert_ne!(analyze(&changed)["issues"], json!([]));
     let mut absent = doc.clone();
     absent.steps.pop();
     assert!(
