@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Verify a completed one-Task domain release against recorded receipts and actual Git/GitHub."""
+"""Verify a completed domain release against recorded receipts and actual Git/GitHub."""
 import argparse
+import atexit
 import hashlib
 import io
 import json
 import re
 import sqlite3
 import subprocess
+from contextlib import ExitStack, closing
 from pathlib import Path
 from urllib.parse import quote
 from zipfile import ZipFile
 
-from export_evidence import evidence_roots
-from verify_project_regression import check_test
+from engineering_evidence import check_publication, check_scope, check_tree
+from export_evidence import evidence_roots, feature_database, read_payload, record_reader
+from verify_project_regression import check_merge, verify
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("report", type=Path)
@@ -21,14 +24,23 @@ parser.add_argument("--data-root", type=Path, help="Existing Host dataset used b
 parser.add_argument("--require-packaged-handlers", action="store_true")
 parser.add_argument("--require-delivery-evidence", action="store_true")
 args = parser.parse_args()
+if not __debug__:
+    parser.error("Evidence verification requires enabled assertions")
 root = args.report.resolve()
 context = json.loads((root / "context.json").read_text())
 views = json.loads((root / "latest-tree.json").read_text())
-dataset, project = evidence_roots(args.data_root or root / "data", context["project"])
-db = sqlite3.connect(f"file:{project / 'project.sqlite3'}?mode=ro", uri=True)
 repo = args.github_repo
-assert context.get("github_repo") == repo or "test" in repo.lower(), "use the exact designated acceptance repository"
-assert len(views) == 2
+check_scope(context, repo)
+check_tree(views, context["root"], context["project"])
+data_root = args.data_root or root / "data"
+verified = verify(None, context['root'], data_root, context=context, saved=root)
+dataset, project = evidence_roots(data_root, context["project"])
+stack = ExitStack()
+atexit.register(stack.close)
+hot = stack.enter_context(closing(sqlite3.connect((project / 'project.sqlite3').as_uri() + '?mode=ro', uri=True)))
+hot.execute('BEGIN')
+db = stack.enter_context(feature_database(hot, project, context["feature"]))
+stored = record_reader(db, project, context["feature"])
 seen = set()
 with sqlite3.connect(f"{(dataset / 'domain-packages.sqlite3').as_uri()}?mode=ro", uri=True) as registry:
     original_digest, = registry.execute(
@@ -51,25 +63,7 @@ reporter_paths = (manifest.get("extensions", {}).get("engineering.tests/1", {}).
                   or manifest["runtime"].get("test_reporters", {}))
 
 def payload(value):
-    if not isinstance(value, dict) or "$devdesk_project_payload_v1" not in value:
-        return value
-    ref = value["$devdesk_project_payload_v1"]
-    sha = ref["sha256"]
-    assert re.fullmatch("[a-f0-9]{64}", sha)
-    file = project / "payloads" / "objects" / sha[:2] / sha[2:4] / sha
-    if ref.get("artifact"):
-        rel, = db.execute("SELECT relative_path FROM artifacts WHERE id=?", (ref["artifact"],)).fetchone()
-        file = project / rel
-    if file.is_file():
-        body = file.read_bytes()
-    else:
-        pack, start, size = db.execute("SELECT pack,offset,bytes FROM payload_pack_objects WHERE sha256=?", (sha,)).fetchone()
-        assert size == ref["bytes"]
-        with (project / "payloads" / "packs" / (pack + ".pack")).open("rb") as stream:
-            stream.seek(start)
-            body = stream.read(size)
-    assert len(body) == ref["bytes"] and hashlib.sha256(body).hexdigest() == sha
-    return json.loads(body)
+    return read_payload(hot, db, project, value)
 
 def gh(path):
     return json.loads(subprocess.check_output(["gh", "api", "repos/" + repo + "/" + path], text=True))
@@ -79,23 +73,10 @@ def outputs(v):
     for step in v["runtime"]["steps"]:
         assert step["status"] in ("completed", "skipped")
         for key, identifier in step["outputs"].items():
-            record, = db.execute("SELECT data FROM governance_records WHERE id=? AND type='workflow_output'", (identifier,)).fetchone()
-            item = json.loads(record)
+            item = stored("workflow_output", identifier)
             assert item["execution_id"] == step["id"] and item["port"] == key
             result[step["step"], key] = payload(item["value"])
     return result
-
-def check_frozen_test(receipt, revision, *, red=False, configured_files=None):
-    check_test(receipt, revision, red=red)
-    assert receipt["origin"] == "external" and receipt["recipe"]["image"] == receipt["image_digest"]
-    files = receipt["execution"]["files"]
-    declared = receipt["recipe"]["files"] if configured_files is None else configured_files
-    assert sorted(file["path"] for file in files) == sorted(declared)
-    for file in files:
-        actual = subprocess.check_output(["git", "-C", str(project / "repository"),
-                                          "show", revision + ":" + file["path"]])
-        assert actual == file["content"].encode(), file["path"]
-        assert hashlib.sha256(actual).hexdigest() == file["sha256"], file["path"]
 
 def read_packaged_configuration(installed, ref, expected_kind=None):
     source, revision = ref.rsplit(":", 1)
@@ -167,11 +148,7 @@ root_flow = views[context["root"]]
 root_ref = context.get("workflow_ref") or context["defaults"]["workflow_ref"]
 root_steps = packaged_workflow(root_ref)["steps"]
 task_ref = next(step["executor"]["workflow_ref"] for step in root_steps if step["key"] == "implementation")
-parent_step = next(step for step in root_flow["runtime"]["steps"] if step["step"] == "implementation")
-child_id, = (key for key in views if key != context["root"])
-child = views[child_id]
-assert child["runtime"]["parent_execution_id"] == parent_step["id"]
-packaged_refs = {context["root"]: root_ref, child_id: task_ref}
+packaged_refs = {key: root_ref if key == context["root"] else task_ref for key in views}
 plan_lineages = {key: verify_plan_lineage(view, packaged_refs[key]) for key, view in views.items()}
 
 def bound_model(binding, agent_ref):
@@ -256,29 +233,36 @@ for ident, view in views.items():
     source_regression = values["regression", "result"]
     candidate_regression = values["merge_regression", "result"]
     pr = publication["pull_request"]
-    assert pr["repository"] == repo and pr["number"] not in seen
+    check_publication(context, ident, view["runtime"], publication, context["feature"])
+    check_merge(merged, publication)
+    assert pr["number"] not in seen
     seen.add(pr["number"])
-    assert source_regression["candidate"] == publish["revision"] == publication["source_revision"]
-    assert candidate_regression["candidate"] == publication["revision"]
-    configured = ((context.get("test_configuration") or {}).get("regression") or {}).get("files")
-    for receipt, tested in ((source_regression, publish["revision"]), (candidate_regression, publication["revision"])):
-        check_frozen_test(receipt, tested, configured_files=configured)
-    assert merged["synchronized"] and merged["sync"]["synchronized"]
-    assert merged["sync"]["revision"] == merged["revision"] == publication["revision"]
-    assert merged["sync"]["previous"] == publication["target_revision"]
-    assert merged["pull_request"]["number"] == pr["number"]
-    assert merged["pull_request"]["merged"] and merged["pull_request"]["merge_commit"] == merged["revision"]
     remote = gh(f"pulls/{pr['number']}")
     assert remote["merged"] and remote["merge_commit_sha"] == merged["revision"]
     assert remote["head"]["sha"] == pr["head"] and remote["base"]["ref"] == pr["base_branch"]
+    assert remote["head"]["ref"] == pr["head_branch"]
+    assert remote["base"]["repo"]["full_name"] == remote["head"]["repo"]["full_name"] == repo
     commit = gh("git/commits/" + merged["revision"])
     assert commit["tree"]["sha"] == publication["tree"]
     assert commit["parents"][0]["sha"] == publication["target_revision"]
     reference = gh("branches/" + quote(pr["base_branch"], safe=""))
-    assert reference["commit"]["sha"] == merged["revision"]
-    path, = db.execute("SELECT unique_key FROM extension_resources WHERE extension_id='engineering.git' AND resource_type='workspace' AND json_extract(data,'$.branch')=?", (pr["base_branch"],)).fetchone()
-    assert subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip() == merged["revision"]
-    assert not subprocess.check_output(["git", "-C", path, "status", "--porcelain"], text=True)
+    tip = reference["commit"]["sha"]
+    if ident == context["root"]:
+        assert tip == merged["revision"]
+        workspace = hot
+    else:
+        # A later Task may have advanced the same Feature branch.
+        subprocess.run(["git", "-C", str(project / "repository"), "merge-base", "--is-ancestor",
+                        merged["revision"], tip], timeout=20, check=True)
+        workspace = db
+    checkout = workspace.execute("SELECT unique_key FROM extension_resources WHERE extension_id='engineering.git' AND resource_type='workspace' AND json_extract(data,'$.branch')=?", (pr["base_branch"],)).fetchone()
+    if checkout and Path(checkout[0]).is_dir():
+        path = Path(checkout[0]).resolve()
+        assert path.is_relative_to(project.resolve())
+        assert subprocess.check_output(["git", "-C", path, "rev-parse", "HEAD"], text=True).strip() == tip
+        assert not subprocess.check_output(["git", "-C", path, "status", "--porcelain"], text=True)
+    else:
+        assert verified["sealed"], "Missing synchronized workspace"
     row = {"instance": ident, "flow": view["runtime"]["workflow_ref"], "pr": pr["number"], "url": pr["url"],
            "source": publish["revision"], "candidate": publication["revision"], "target": publication["target_revision"],
            "merged": merged["revision"], "tree": publication["tree"], "base_branch": pr["base_branch"],
@@ -289,12 +273,6 @@ for ident, view in views.items():
            "synchronized": True}
     if ident != context["root"]:
         red, green = values["red", "result"], values["green", "result"]
-        check_frozen_test(red, values["tests_snapshot", "result"]["revision"], red=True)
-        check_frozen_test(green, publish["revision"])
-        assert red["candidate"] != green["candidate"]
-        assert green["counts"]["tests"] == red["counts"]["tests"] and red["recipe"] == green["recipe"]
-        assert green["container_id"] != red["container_id"]
-        assert red["execution"]["files"] == green["execution"]["files"]
         row["red"] = {"failed": red["counts"]["failed"], "operation": red["operation_id"], "revision":red["candidate"]}
         row["green"] = {"passed":green["counts"]["passed"], "operation":green["operation_id"], "revision":green["candidate"]}
     else:
@@ -324,22 +302,7 @@ for (raw,) in db.execute(
 if args.require_delivery_evidence:
     expected = {"manual": {"human"}, "rust": {"driver"}, "agent": {"controller", "segment"}}[mode]
     assert dispatch_actors and set(dispatch_actors) <= expected
-execution_ids = {step["id"] for view in views.values() for step in view["runtime"]["steps"]}
-confirmations = {item["execution_id"]: item for (raw,) in db.execute(
-    "SELECT data FROM governance_records WHERE type='workflow_confirmation'")
-    if (item := json.loads(raw))["execution_id"] in execution_ids}
-root_steps = views[context["root"]]["runtime"]["steps"]
-for step in root_steps:
-    if step["step"] in {"requirements_review", "design_review", "plan_review", "approval"}:
-        confirmed = confirmations[step["id"]]
-        assert confirmed["input_digest"] == step["input_digest"]
-        assert confirmed["outputs"] == step["outputs"]
-        assert confirmed["override_completion"] is False and confirmed["actor"]["kind"] == "human"
-authorizations = [item for (raw,) in db.execute("SELECT data FROM governance_records WHERE type='workflow_human_decision'")
-                  if (item := json.loads(raw))["request"].get("arguments", {}).get("instance_id") in views]
-if mode == "agent":
-    assert all(item["actor"]["kind"] == "human" for item in authorizations)
-    assert sum(item["approved"] is True for item in authorizations) >= 4
+signers = next(entry['signers'] for entry in verified['instances'] if entry['id'] == context['root'])
 creation_plans = []
 for (record,) in db.execute("SELECT data FROM governance_records WHERE type='platform_publish_stage'"):
     action = payload(json.loads(record)["action"])
@@ -382,15 +345,18 @@ for effect, call, record in db.execute(
                 assert re.fullmatch("[a-f0-9]{64}", fact["output_digest"])
                 assert fact["execution_id"]
             evidence_decisions[instance][operation] = effect
-    if action.get("Test",{}).get("reporter"):
-        test = action["Test"]
+    # The production engineering adapter seals the concrete test under EngineExtension.plan.
+    test = action.get("EngineExtension", {}).get("plan", action).get("Test", {})
+    if test.get("reporter"):
         reporter = test["reporter"]
         reporter_path = reporter_paths[test["recipe"]["runner"]]
         assert (hashlib.sha256(reporter["content"].encode()).hexdigest()
                 == reporter["digest"] == manifest["files"][reporter_path])
         reporters[test["operation_id"]] = reporter["digest"]
 if args.require_packaged_handlers:
-    assert len(creation_plans) == 2 and len(reporters) >= 6
+    assert set(creation_plans) == set(views)
+    assert all(row[key] in reporters for row in stages for key in ("source_regression", "candidate_regression"))
+    assert all(row[phase]["operation"] in reporters for row in stages if "red" in row for phase in ("red", "green"))
 if args.require_delivery_evidence:
     for identity, view in views.items():
         frozen = packaged_workflow(packaged_refs[identity])
@@ -410,12 +376,13 @@ if args.require_delivery_evidence:
         )]
         assert any(row["contract"] == "git.delivery" and row["decision"]["allowed"] is True
                    for row in completion), "Missing authorized workflow completion"
-    for verified in evidence_decisions.values():
-        assert set(verified) == {"workspace.target", "git.source.publish", "git.delivery.open", "git.delivery.merge"}
+    for operations in evidence_decisions.values():
+        assert set(operations) == {"workspace.target", "git.source.publish", "git.delivery.open", "git.delivery.merge"}
 result = {"domain_digest": package_digest, "domain_version": manifest["version"],
           "root":context["root"], "repository":repo, "mode":mode,
           "workflows":stages,"published_creation_plans":creation_plans,"frozen_reporters":reporters,
-          "human_decisions":len(authorizations),"step_confirmations":len(confirmations),
+          "human_decisions":sum(bool(s['request_id']) for s in signers.values()),"step_confirmations":len(signers),
+          "signers":signers,"sealed":verified["sealed"],
           "dispatch_actors":dispatch_actors,"plan_lineages":plan_lineages,
           "domain_evidence_decisions":evidence_decisions}
 if (context.get("standard_ref") or "").rsplit(":", 1)[0] == "software-development.standard-mixed-harness-engineering":
