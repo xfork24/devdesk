@@ -618,3 +618,6 @@ fn say(e: &Engine, sid: &str, payload: Value) {
     )
     .unwrap();
 }
+
+#[path = "scoped_segments.rs"]
+mod scoped_segments;

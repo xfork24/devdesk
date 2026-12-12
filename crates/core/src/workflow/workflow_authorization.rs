@@ -8,6 +8,7 @@ use crate::{
 };
 impl WorkflowCommit<'_> {
     pub fn authorize(&mut self, root: &WorkflowHeaderFacts) -> Result<()> {
+        crate::workflow_segments::guard_scope_action(self, root)?;
         let mut human_input = false;
         let mut manager_diagnosis = false;
         if self.method == "workflow.step.input" {
@@ -208,8 +209,7 @@ impl WorkflowCommit<'_> {
                     segment["type"] == "workflow_segment"
                         && segment["data"]["status"] == "active"
                         && segment["definition_id"] == root.record.id
-                        && segment["data"]["plan_revision_id"]
-                            == root.instance.active_plan_revision_id
+                        && crate::workflow_segments::compatible(root, &segment["data"])
                         && crate::workflow_segments::segment_driver_matches(
                             selected,
                             &segment["data"],
@@ -308,6 +308,7 @@ impl WorkflowCommit<'_> {
                     }
                 }
                 let original = restored(self.engine, &row)?;
+                crate::workflow_segments::authorize_scope(self, root, &original)?;
                 let mut data = original.data.clone();
                 data["operations"] = json!(operations + 1);
                 self.replace_record(&row, original, data)?;

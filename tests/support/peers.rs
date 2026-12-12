@@ -10,6 +10,8 @@ use std::sync::Mutex;
 #[derive(Default)]
 pub struct Peers {
     pub pending: Mutex<HashMap<Id, Vec<ConversationObservation>>>,
+    pub planning_barrier: Mutex<std::collections::HashSet<Id>>,
+    pub schedules: Mutex<HashMap<Id, Value>>,
     pub replies: Mutex<Vec<ToolReceipt>>,
 }
 impl devdesk_core::ports::Harness for Peers {
@@ -76,7 +78,17 @@ impl devdesk_core::ports::Harness for Peers {
                 "accept" => ("result", "delivered", &body["message"]["reply_to"]),
                 _ => panic!("unexpected automatic dispatch"),
             };
-            json!({"message":{"message_id":turn,"kind":kind,"text":text,"reply_to":reference}})
+            if kind == "result" {
+                self.planning_barrier.lock().unwrap().remove(sid);
+            }
+            let planned = self
+                .schedules
+                .lock()
+                .unwrap()
+                .get(sid)
+                .filter(|_| kind == "result")
+                .map(Value::to_string);
+            json!({"message":{"message_id":turn,"kind":kind,"text":planned.as_deref().unwrap_or(text),"reply_to":reference}})
         } else {
             body
         };
@@ -93,12 +105,11 @@ impl devdesk_core::ports::Harness for Peers {
         Ok(())
     }
     fn poll_session(&self, s: &Session) -> Result<Vec<ConversationObservation>> {
-        Ok(self
-            .pending
-            .lock()
-            .unwrap()
-            .remove(&s.id)
-            .unwrap_or_default())
+        let mut pending = self.pending.lock().unwrap();
+        if !self.planning_barrier.lock().unwrap().is_empty() && pending.get(&s.id).is_some_and(|events|events.iter().any(|event|matches!(event,ConversationObservation::ToolCall{arguments,..} if arguments["message"]["kind"]=="result"))) {
+            return Ok(vec![])
+        }
+        Ok(pending.remove(&s.id).unwrap_or_default())
     }
     fn answer_tool_call(&self, s: &Session, request: &Value, r: &ToolReceipt) -> Result<()> {
         self.replies.lock().unwrap().push(r.clone());

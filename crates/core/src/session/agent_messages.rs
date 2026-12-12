@@ -390,7 +390,7 @@ impl Engine {
     // Check membership and any referenced input against the current archive.
     // Pin deletion markers as well as content: deleting a discussion leaves
     // its original immutable proof intact, but revokes its use as material.
-    fn peer_sources(
+    pub(crate) fn peer_sources(
         &self,
         ledger: &PeerChannel,
         entry: Option<&PeerReceipt>,
@@ -856,5 +856,21 @@ impl Engine {
             },
         )
         .map(|_| ())
+    }
+}
+
+impl Engine {
+    pub(crate) fn schedule_channel(
+        &self,
+        project: &str,
+        sid: &str,
+    ) -> Result<(ConfigurationRecord, PeerChannel, Vec<ResourceVersion>)> {
+        let (row, basis) = self.peer_record(project, sid)?;
+        let ledger = channel(&row, project)?;
+        ledger.authorized(now())?;
+        require(ledger.budget.allow_delegation, "通信未授予委托权")?;
+        let mut guards = self.peer_sources(&ledger, None)?;
+        guards.push(version(&basis));
+        Ok((row, ledger, guards))
     }
 }
