@@ -72,6 +72,17 @@ export function AnalystDiscussion({
   );
 }
 
+function RuleChanges({ label, delta }: { label: string; delta?: Row }) {
+  if (!delta) return null;
+  return (
+    <p>
+      与{label}相比，{delta.goal && "目标有变更，"}
+      {delta.questions && "待决问题有变更，"}
+      变更规则 {delta.rule_ids.join("、") || "无"}。
+    </p>
+  );
+}
+
 function Rules({ session, project }: { session: string; project: string }) {
   const [preview, setPreview] = useState<Row>();
   const [error, setError] = useState("");
@@ -142,12 +153,10 @@ function Rules({ session, project }: { session: string; project: string }) {
     <section aria-label="最新业务规则" className="business-rules">
       <h3>最新业务规则</h3>
       <p>{draft.goal}</p>
-      {preview.changes && (
-        <p>
-          与上一轮确认版相比，{preview.changes.goal ? "目标有变更，" : ""}
-          变更规则 {preview.changes.rule_ids.join("、") || "无"}
-          。本轮须单独确认。
-        </p>
+      <RuleChanges label="最近可见的确认版" delta={preview.changes} />
+      <RuleChanges label="上一轮未确认草稿" delta={preview.draft_changes} />
+      {!confirmation && (preview.changes || preview.draft_changes) && (
+        <p>本轮须单独确认。</p>
       )}
       {draft.rules.map((r: Row, index: number) => (
         <article key={index}>
@@ -193,7 +202,10 @@ function Rules({ session, project }: { session: string; project: string }) {
       <details>
         <summary>查看 DSL 与版本依据</summary>
         <p>本轮摘要 {digest}</p>
-        {preview.changes && <p>上一轮确认摘要 {preview.changes.digest}</p>}
+        {preview.changes && <p>最近可见的确认摘要 {preview.changes.digest}</p>}
+        {preview.draft_changes && (
+          <p>未确认草稿轮次 {preview.draft_changes.turn_id}</p>
+        )}
         <pre>{JSON.stringify(basis, null, 2)}</pre>
       </details>
       {confirmation ? (

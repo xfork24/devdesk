@@ -1428,21 +1428,26 @@ fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_sna
     );
 }
 
-#[test]
-fn v18_v19_analyst_freezes_only_the_current_reply_with_authenticated_confirmation() {
-    global_discussion_with(
-        "builtin-devdesk-agent-domain-analyst:1",
-        r#"Completed cross-project work
+const ANALYST: &str = "builtin-devdesk-agent-domain-analyst:1";
+const RULES: &str = r#"Completed cross-project work
 ```devdesk-rules
 {"goal":"发布文稿","questions":[],"rules":[{"id":"review","object":"draft","role":"editor","from":"draft","to":"accepted","needs":[],"permission":"write","decision_by":"主编","delivery":"report","accept":"有署名","reject":"没有署名","exception":"退回","positive":"署名 A","negative":"未署名","source":"cross-project planning question"}]}
-```"#,
-        true,
-    );
+```"#;
+
+#[test]
+fn v18_v19_analyst_freezes_only_the_current_reply_with_authenticated_confirmation() {
+    global_discussion_with(ANALYST, RULES, false);
 }
 
-fn global_discussion_with(agent: &str, response: &'static str, analyst: bool) {
+#[test]
+fn v19_compares_visible_confirmation_and_unsigned_draft_across_pages_and_withdrawal() {
+    global_discussion_with(ANALYST, RULES, true);
+}
+
+fn global_discussion_with(agent: &str, response: &'static str, compare: bool) {
+    let analyst = agent == ANALYST;
     let dir = tempfile::tempdir().unwrap();
-    struct CompletionHarness(std::sync::Mutex<Option<Id>>, &'static str);
+    struct CompletionHarness(std::sync::Mutex<Option<Id>>, Arc<std::sync::Mutex<String>>);
     impl ports::Harness for CompletionHarness {
         fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
             Ok(ports::SessionReceipt {
@@ -1464,7 +1469,7 @@ fn global_discussion_with(agent: &str, response: &'static str, analyst: bool) {
                 ports::ConversationObservation::Admitted {
                     turn: turn.clone(),
                     message: None,
-                    external_turn: Some("offline-turn".into()),
+                    external_turn: Some(turn.clone()),
                 },
                 ports::ConversationObservation::Consumed {
                     turn: turn.clone(),
@@ -1472,11 +1477,11 @@ fn global_discussion_with(agent: &str, response: &'static str, analyst: bool) {
                 },
                 ports::ConversationObservation::Message {
                     turn: turn.clone(),
-                    key: "answer".into(),
-                    content: self.1.into(),
+                    key: format!("answer-{turn}"),
+                    content: self.1.lock().unwrap().clone(),
                     kind: ConversationEventKind::Assistant,
                     mode: MessageMode::Full,
-                    item: "answer".into(),
+                    item: format!("answer-{turn}"),
                 },
                 ports::ConversationObservation::Terminal {
                     turn,
@@ -1496,7 +1501,11 @@ fn global_discussion_with(agent: &str, response: &'static str, analyst: bool) {
         }
     }
     let mut adapters = runtime::adapters();
-    adapters.harness = Arc::new(CompletionHarness(std::sync::Mutex::new(None), response));
+    let reply = Arc::new(std::sync::Mutex::new(response.to_string()));
+    adapters.harness = Arc::new(CompletionHarness(
+        std::sync::Mutex::new(None),
+        reply.clone(),
+    ));
     let e = Engine::new(
         Arc::new(SqliteStore::open(dir.path()).unwrap()),
         Arc::new(FileArtifacts::new(dir.path().into())),
@@ -1583,6 +1592,10 @@ fn global_discussion_with(agent: &str, response: &'static str, analyst: bool) {
             )
             .is_err()
         );
+        if compare {
+            compare_rule_versions(&e, sid, &reply, &saved);
+            return;
+        }
     }
     drop(e);
     let e = Engine::new(
@@ -1640,6 +1653,111 @@ fn global_discussion_with(agent: &str, response: &'static str, analyst: bool) {
     );
     assert_eq!(detail["session"]["scope"], "global");
     assert!(e.store.snapshot().unwrap().projects.is_empty());
+}
+
+fn compare_rule_versions(e: &Engine, sid: &str, reply: &std::sync::Mutex<String>, saved: &Value) {
+    // Put the confirmed version beyond the session's 100-turn window.
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let mut gap = state.turns[0].clone();
+            gap.status = TurnStatus::Cancelled;
+            gap.external_turn = None;
+            gap.started = gap.started.map(|v| v + 1);
+            for _ in 0..101 {
+                gap.id = id();
+                gap.client_message_id = id();
+                state.turns.push(gap.clone());
+            }
+            Ok(Value::Null)
+        })
+        .unwrap();
+    let read = || e.query("query.discussion_rules", &json!({"id":sid}), 1);
+    let round = |input: &str, answer: String| {
+        *reply.lock().unwrap() = answer;
+        let session = e
+            .query("query.session", &json!({"id":sid,"limit":1}), 1)
+            .unwrap();
+        e.execute(
+            "conversation.send",
+            Command {
+                command_id: id(),
+                target: Some(sid.into()),
+                expected_revision: session["session"]["revision"].as_u64(),
+                payload: json!({"client_message_id":id(),"input":input}),
+            },
+        )
+        .unwrap();
+        for _ in 0..4 {
+            e.tick_conversations(1).unwrap();
+        }
+        read()
+    };
+    assert!(round("clarify", "```devdesk-rules\n{".into()).is_err());
+    let pending = round(
+        "署名待确认",
+        RULES
+            .replace("cross-project planning question", "署名待确认")
+            .replace("\"主编\"", "null")
+            .replace("\"questions\":[]", "\"questions\":[\"谁签署？\"]"),
+    )
+    .unwrap();
+    assert_eq!(pending["changes"]["digest"], saved["digest"]);
+    assert!(pending["draft_changes"].is_null());
+    assert!(
+        !pending["basis"]["rules"]["issues"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    let final_view = round(
+        "主编确认须双签",
+        RULES
+            .replace("cross-project planning question", "主编确认须双签")
+            .replace("有署名", "须双签"),
+    )
+    .unwrap();
+    assert_eq!(final_view["changes"]["digest"], saved["digest"]);
+    assert_eq!(final_view["changes"]["questions"], false);
+    let draft = &final_view["draft_changes"];
+    assert_eq!(draft["turn_id"], pending["basis"]["turn_id"]);
+    assert_eq!(draft["rule_ids"], json!(["review"]));
+    assert_eq!(draft["questions"], true);
+    assert!(final_view["confirmation"].is_null());
+    let sign = |digest: &Value| {
+        e.execute_in_context(
+            "conversation.confirm_rules",
+            Command {
+                command_id: id(),
+                target: Some(sid.into()),
+                expected_revision: final_view["revision"].as_u64(),
+                payload: json!({"digest":digest}),
+            },
+            &InvocationContext::operator(None, "reviewer-1".into(), "local"),
+        )
+    };
+    assert!(sign(&saved["digest"]).is_err());
+    let state = e.store.snapshot().unwrap();
+    // Withdrawing the signed origin only removes the comparison, not the current draft.
+    let origin = state
+        .turns
+        .iter()
+        .find(|turn| turn.id == saved["turn_id"])
+        .unwrap();
+    e.execute(
+        "conversation.delete_turn",
+        Command {
+            command_id: id(),
+            target: Some(sid.into()),
+            expected_revision: Some(state.sessions[0].revision),
+            payload: json!({"turn_id":origin.id,"turn_revision":origin.revision}),
+        },
+    )
+    .unwrap();
+    let visible = read().unwrap();
+    assert!(visible["changes"].is_null());
+    assert_eq!(visible["draft_changes"], *draft);
+    assert_eq!(visible["digest"], final_view["digest"]);
+    sign(&visible["digest"]).unwrap();
 }
 
 #[test]

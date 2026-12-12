@@ -58,7 +58,7 @@ fn known(value: &str) -> bool {
     )
 }
 
-fn compile(reply: &str, turns: &[Value]) -> Result<Value> {
+fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> Result<Value> {
     const MARK: &str = "```devdesk-rules";
     let (_, body) = reply
         .split_once(MARK)
@@ -115,7 +115,7 @@ fn compile(reply: &str, turns: &[Value]) -> Result<Value> {
             report("前置规则重复");
         }
         graph.push((r.id.clone(), r.needs.clone()));
-        let mut origins = turns.iter().filter(|t| {
+        let mut origins = turns.clone().filter(|t| {
             !r.source.trim().is_empty()
                 && t["status"] == "completed"
                 && human_input(t)
@@ -138,6 +138,54 @@ fn compile(reply: &str, turns: &[Value]) -> Result<Value> {
         vec![]
     });
     Ok(json!({"version":1,"draft":draft,"sources":sources,"order":order,"issues":issues}))
+}
+
+// Display-only context. Group by ID without dropping duplicates in invalid drafts.
+fn changes(old: &Value, current: &Value, turn: &Value) -> Value {
+    fn grouped(draft: &Value) -> BTreeMap<&str, Vec<&Value>> {
+        let mut rules = BTreeMap::new();
+        for rule in draft["rules"].as_array().into_iter().flatten() {
+            if let Some(id) = rule["id"].as_str() {
+                rules.entry(id).or_insert_with(Vec::new).push(rule);
+            }
+        }
+        rules
+    }
+    let left = grouped(old);
+    let right = grouped(current);
+    let ids = left
+        .keys()
+        .chain(right.keys())
+        .filter(|id| left.get(*id) != right.get(*id))
+        .collect::<BTreeSet<_>>();
+    json!({"turn_id":turn,"rule_ids":ids,"goal":old["goal"]!=current["goal"],"questions":old["questions"]!=current["questions"]})
+}
+
+fn comparisons(history: &Value, basis: &Value, turns: &[Value]) -> (Option<Value>, Option<Value>) {
+    let current = &basis["rules"]["draft"];
+    let receipt = &history["confirmed"];
+    let prior = &receipt["basis"];
+    let signed = (prior["session_id"] == basis["session_id"]
+        && prior["project_id"] == basis["project_id"]
+        && receipt["digest"] == configuration_hash(prior))
+    .then(|| {
+        let mut delta = changes(&prior["rules"]["draft"], current, &prior["turn_id"]);
+        delta["digest"] = receipt["digest"].clone();
+        delta
+    });
+    let event = &history["draft"];
+    let draft = event["content"].as_str().and_then(|reply| {
+        let earlier = turns.iter().filter(|t| t["id"] != basis["turn_id"]);
+        let compiled = compile(reply, earlier).ok()?;
+        let old = &compiled["draft"];
+        // Incomplete but readable drafts can be compared. Never reveal withdrawn material.
+        old["rules"]
+            .as_array()?
+            .iter()
+            .all(|r| !compiled["sources"][r["id"].as_str().unwrap_or("")].is_null())
+            .then(|| changes(old, current, &event["turn_id"]))
+    });
+    (signed, draft)
 }
 
 fn analyst_role(state: &ProjectState, role: Option<&str>) -> bool {
@@ -188,7 +236,7 @@ struct Preview {
 }
 
 impl Engine {
-    fn business_rules(&self, sid: &str) -> Result<Preview> {
+    fn business_rules(&self, sid: &str, preview: bool) -> Result<Preview> {
         let store = self.store.as_ref();
         let prior = one(store, "session_latest_turn", sid)?;
         let turn = prior
@@ -197,7 +245,11 @@ impl Engine {
             .ok_or_else(|| err("not_found", "尚无讨论轮次"))?;
         let tid = text(turn, "id")?;
         let detail = store.conversation_query(
-            "query.session",
+            if preview {
+                "query.discussion_rules"
+            } else {
+                "query.session"
+            },
             &json!({
                 "id":sid,"events_turn_id":tid,"compact_completed_events":true,"limit":100
             }),
@@ -244,28 +296,12 @@ impl Engine {
             .rev()
             .find(|e| e["kind"] == "assistant" && e["turn_id"] == tid)
             .ok_or_else(|| err("not_found", "尚无分析师回复"))?;
-        let compiled = compile(&text(reply, "content")?, turns)?;
+        let compiled = compile(&text(reply, "content")?, turns.iter())?;
         let basis = json!({"project_id":project,"session_id":sid,"turn_id":tid,"event_id":reply["id"],
             "agent_ref":agent,"binding_digest":binding["configuration_digest"],"rules":compiled});
         let digest = configuration_hash(&basis);
         let saved = one(store, "governance", &format!("discussion-rules:{tid}"))?;
-        // Show the prior version without trusting any draft supplied by the client.
-        let previous = turns
-            .iter()
-            .find(|t| t["id"] != tid && t["status"] == "completed")
-            .and_then(|t| t["id"].as_str())
-            .map(|id| one(store, "governance", &format!("discussion-rules:{id}")))
-            .transpose()?
-            .and_then(|v| v.value);
-        let changed = previous.as_ref().map(|p|{
-            let old=&p["data"]["basis"]["rules"]["draft"];
-            let by_id=|v: &Value| v["rules"].as_array().into_iter().flatten()
-                .filter_map(|r|Some((r["id"].as_str()?.to_owned(),r.clone()))).collect::<BTreeMap<_,_>>();
-            let left=by_id(old);
-            let right=by_id(&compiled["draft"]);
-            let ids=left.keys().chain(right.keys()).filter(|id| left.get(*id)!=right.get(*id)).collect::<BTreeSet<_>>();
-            json!({"digest":p["data"]["digest"],"rule_ids":ids,"goal":old["goal"]!=compiled["draft"]["goal"]})
-        });
+        let (changes, draft_changes) = comparisons(&detail["rule_history"], &basis, turns);
         let mut guards = vec![version(&prior), version(&saved)];
         for id in compiled["sources"]
             .as_object()
@@ -301,14 +337,14 @@ impl Engine {
         )?;
         Ok(Preview {
             view: json!({"basis":basis,"digest":digest,"revision":prior.revision,
-            "changes":changed,"confirmation":confirmation.map(|data|&data["operator"])}),
+            "changes":changes,"draft_changes":draft_changes,"confirmation":confirmation.map(|data|&data["operator"])}),
             guards,
             receipt: saved.resource,
         })
     }
 
     pub(crate) fn preview_rules(&self, params: &Value) -> Result<Value> {
-        self.business_rules(&text(params, "id")?)
+        self.business_rules(&text(params, "id")?, true)
             .map(|preview| preview.view)
     }
 
@@ -335,7 +371,7 @@ impl Engine {
             view,
             mut guards,
             receipt,
-        } = self.business_rules(sid)?;
+        } = self.business_rules(sid, false)?;
         require(
             view["basis"]["rules"]["issues"] == json!([]),
             "请先解决规则冲突和待决问题",

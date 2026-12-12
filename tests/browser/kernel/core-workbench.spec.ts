@@ -288,3 +288,81 @@ test("空领域可讨论业务规则，项目范围切换和失效不会回退�
   await scope.selectOption("");
   await expect(open).toBeEnabled();
 });
+
+test("固定合同区分最近确认版、相邻未签草稿和当前签署依据", async ({ page }) => {
+  const session = {
+    id: "analyst-session",
+    owner_id: "global",
+    revision: 7,
+    agent: "builtin-devdesk-agent-domain-analyst:1",
+    runtime_binding: {
+      model: "fixture",
+      installation: { key: { provider: "codex" } },
+      agent_configuration: {},
+    },
+  };
+  const preview = {
+    revision: 9,
+    digest: "current",
+    basis: {
+      rules: {
+        draft: { goal: "审核约定", rules: [] },
+        issues: ["待澄清"],
+        sources: {},
+      },
+    },
+    changes: { digest: "confirmed", goal: true, rule_ids: ["approve"] },
+    draft_changes: {
+      turn_id: "previous",
+      questions: true,
+      rule_ids: ["review"],
+    },
+  };
+  await page.route("**/rpc", async (route) => {
+    const { id, method } = route.request().postDataJSON();
+    let result;
+    switch (method) {
+      case "query.sessions":
+        result = { sessions: [session], total: 1 };
+        break;
+      case "query.session":
+        result = {
+          session,
+          turns: [{ id: "latest", status: "completed", revision: 1 }],
+          events: [],
+          interactions: [],
+          proposals: [],
+          executions: [],
+          next_cursor: 0,
+        };
+        break;
+      case "query.discussion_rules":
+        result = preview;
+        break;
+      default:
+        return route.continue();
+    }
+    return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "领域业务分析师", exact: true })
+    .click();
+  const panel = page.getByRole("region", { name: "最新业务规则" });
+  await expect(panel).toContainText(
+    "与最近可见的确认版相比，目标有变更，变更规则 approve",
+  );
+  await expect(panel).toContainText(
+    "与上一轮未确认草稿相比，待决问题有变更，变更规则 review",
+  );
+  await expect(
+    panel.getByRole("button", { name: "确认当前规则" }),
+  ).toBeDisabled();
+  await panel.getByText("查看 DSL 与版本依据").click();
+  for (const value of [
+    "本轮摘要 current",
+    "最近可见的确认摘要 confirmed",
+    "未确认草稿轮次 previous",
+  ])
+    await expect(panel.getByText(value)).toBeVisible();
+});
