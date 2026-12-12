@@ -10,9 +10,12 @@
       "minLength": 1,
       "maxLength": 128
     },
-    "task_offset": {
-      "type": "integer",
-      "minimum": 0
+    "after": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 192
     }
   }
 }

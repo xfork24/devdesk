@@ -302,7 +302,8 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
     for (const ref of refs) {
       const type = types?.[ref];
       if (!type || (scope.index && !type.indexes?.includes(scope.index)) ||
-          (scope.relation && !Object.hasOwn(type.relations ?? {}, scope.relation)))
+          (scope.relation && !Object.hasOwn(type.relations ?? {}, scope.relation)) ||
+          (scope.target_type && type.relations?.[scope.relation]?.target !== scope.target_type))
         problems.push(`${name} 的对象范围引用了 ${ref} 未声明的类型、索引或关系`);
     }
   }

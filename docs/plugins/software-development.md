@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.55`，出厂目录版本 `software-development-17`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.56`，出厂目录版本 `software-development-17`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[三层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -10,7 +10,7 @@
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.55"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.56"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
   - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。隔离页面通过 `query.repository` 读取当前项目的仓库接入状态。
@@ -215,7 +215,7 @@ Feature `v18` 与 Task `v15` 均在工作流中声明 `operation_evidence["git.d
 | `software-development.project.connect` | 无 | 规范化 GitHub 仓库地址（支持 `https://github.com/owner/repo[.git]` 或 `owner/repo`）与默认主干分支（默认 `main`）；拒绝码 `repository_invalid`、`branch_invalid` |
 | `software-development.pull-request.create` | 无 | 生成绑定 `marker`、源 SHA、交付 SHA、已验证目标 SHA 的 PR 标题与正文；区分 Feature 纯代码投影（标注剔除的 `validation_paths`）与 Task 源分支直提 |
 | `software-development.delivery.authorize` | 无 | `operation_evidence["git.delivery"]` 验签函数，校验评审、源/候选回归、源分支发布、子 Task 汇合、独立 Green 与人工审批 |
-| `software-development.branches.list` | `domain.entities`（最多 200 条） | 查询指定 `feature_id` 的分支及所属 Task 分支列表（分页大小 50，返回 `next_task_offset`）；拒绝码 `not_found` |
+| `software-development.branches.list` | `domain.entities` | 按 `feature_id` 读取目标，再用 `feature` 关系取最多 50 条 Task。续页把 `next_after` 传给 `after`，过期重读。分支、候选和 PR 只取同项目、归属和最近一次执行的发布回执。缺失时给出原因，PR 链接须与当前仓库一致 |
 
 ---
 
@@ -252,7 +252,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.55.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.56.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试

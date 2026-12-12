@@ -182,7 +182,7 @@ jobs:
           python3 scripts/release/archives.py compare dist/ecommerce-outbound-*.zip independent/ecommerce-outbound.zip
       - run: ./web/node_modules/.bin/playwright install --with-deps chromium
       - run: python3 tests/entrypoints/prepare_domain_worker_runtime.py
-      - run: node --test tests/entrypoints/domain_delivery_evidence.mjs
+      - run: node --test tests/entrypoints/domain_delivery_evidence.mjs tests/entrypoints/domain_branches.mjs
       - name: Validate the published archives and version rollback
         run: node tests/entrypoints/domain_release.mjs dist
       - name: Validate hot loading from empty Core with both clients

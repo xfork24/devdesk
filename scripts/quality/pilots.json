@@ -690,7 +690,8 @@
         "node",
         "--test",
         "tests/entrypoints/quality_coverage.mjs",
-        "tests/entrypoints/domain_delivery_evidence.mjs"
+        "tests/entrypoints/domain_delivery_evidence.mjs",
+        "tests/entrypoints/domain_branches.mjs"
       ],
       "evidence": "node",
       "minimum": 5
@@ -716,7 +717,9 @@
       "evidence": "rust",
       "minimum": 5,
       "required_names": [
-        "scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit"
+        "scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit",
+        "d05_scoped_queues_match_sqlite_membership_and_their_last_page",
+        "d08_delivery_receipts_are_bound_to_project_owner_run_and_candidate"
       ]
     },
     "rust-access": {
@@ -920,7 +923,10 @@
         "resource_commits"
       ],
       "evidence": "rust",
-      "minimum": 10
+      "minimum": 10,
+      "required_names": [
+        "d07_actor_races_survive_process_exit_and_lost_commit_responses"
+      ]
     },
     "rust-freeze": {
       "lane": "rust",
@@ -1142,7 +1148,8 @@
       "command": [
         "node",
         "--test",
-        "tests/entrypoints/domain_delivery_evidence.mjs"
+        "tests/entrypoints/domain_delivery_evidence.mjs",
+        "tests/entrypoints/domain_branches.mjs"
       ],
       "evidence": "node",
       "minimum": 4

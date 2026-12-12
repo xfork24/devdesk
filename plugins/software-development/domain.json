@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.55",
+  "version": "0.6.56",
   "requires": {
     "rpc": [
       "context.update",
@@ -205,11 +205,15 @@
       "software-development.branches.list": {
         "core": "domain.entities",
         "entities": {
-          "types": [
-            "software-development.feature:1",
-            "software-development.task:1"
-          ],
-          "max_items": 200
+          "types": ["software-development.task:1"],
+          "max_items": 50,
+          "scope": {
+            "key": "/feature_id",
+            "relation": "feature",
+            "target_type": "software-development.feature:1",
+            "page_after": "/after",
+            "workflow_receipts": true
+          }
         },
         "input_schema": {
           "$file": "schemas/branches-input.json"

@@ -48,7 +48,11 @@
                   "scope": {
                     "type": "object", "additionalProperties": false, "required": ["key"],
                     "not": { "required": ["index", "relation"] },
+                    "if": { "required": ["target_type"] },
+                    "then": { "required": ["relation"] },
                     "properties": {
+                      "target_type": { "type": "string", "minLength": 1, "maxLength": 128 },
+                      "workflow_receipts": { "type": "boolean" },
                       "key": { "type": "string", "pattern": "^/", "maxLength": 256 },
                       "index": { "type": "string", "minLength": 1, "maxLength": 64 },
                       "relation": { "type": "string", "minLength": 1, "maxLength": 64 },

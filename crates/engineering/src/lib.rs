@@ -1088,77 +1088,72 @@ impl EngineExtension for EngineeringEngineExtension {
             return Ok(None);
         };
         let row = ConfigurationRecord::from_storage(raw)?;
-        if row.r#type != "workflow_delivery" || row.scope.project_id() != Some(project) {
+        if row.r#type != "workflow_delivery"
+            || row.scope.project_id() != Some(project)
+            || row.id != key
+            || row.definition_id != instance_id
+        {
             return Ok(None);
         }
-        let trunc = |v: Option<&str>, limit: usize| -> Option<String> {
-            v.map(|s| s.chars().take(limit).collect())
+        let publication = &row.data["publication"];
+        let Ok(published) = serde_json::from_value::<DeliveryPublication>(publication.clone())
+        else {
+            return Ok(None);
         };
-        let pull_request_url = trunc(
-            row.data["publication"]["pull_request"]["url"].as_str(),
-            1024,
-        );
-        let pull_request_number = row.data["publication"]["pull_request"]["number"].as_u64();
-        let source_revision = trunc(row.data["publication"]["source_revision"].as_str(), 64);
-        let target_revision = trunc(row.data["publication"]["target_revision"].as_str(), 64);
-        let candidate_revision = trunc(row.data["publication"]["revision"].as_str(), 64);
-        let mut merged_revision = trunc(row.data["completion"]["revision"].as_str(), 64);
-        let mut merged = row.data["completion"]["pull_request"]["merged"].as_bool() == Some(true);
-        let synchronized = row.data["synchronized"].as_bool() == Some(true);
-
-        if !merged
-            && let Some(candidate) = candidate_revision.as_deref()
-            && let Ok(inst) = one(store, "governance", instance_id)
-            && let Some(inst_val) = inst.value
-            && let Some(steps) = inst_val["data"]["steps"].as_array()
+        let pr = &published.pull_request;
+        let expected = if pr.head_branch == published.source_branch {
+            &published.source_revision
+        } else {
+            &published.revision
+        };
+        if pr.marker != format!("<!-- devdesk:project={project}:merge={instance_id} -->")
+            || &pr.head != expected
+            || pr.base != published.target_revision
+            || pr.number == 0
+            || pr.merged
         {
-            'steps: for step in steps.iter().rev() {
-                let Some(call_id) = step["tool_call_id"].as_str() else {
-                    continue;
-                };
-                let Ok(call) = one(store, "governance", call_id) else {
-                    continue;
-                };
-                let Some(call_val) = call.value else {
-                    continue;
-                };
-                if call_val["type"] != "platform_call"
-                    || call_val["data"]["handler"] != "git.delivery.merge"
-                {
-                    continue;
-                }
-                let Some(effect_id) = call_val["data"]["effect_id"].as_str() else {
-                    continue;
-                };
-                let stage = format!("platform-publish-stage:{effect_id}:merge");
-                for phase in ["recovery_merge", "result"] {
-                    if let Ok(obs) = one(
-                        store,
-                        "platform_observation_head",
-                        &json!([stage, phase]).to_string(),
-                    ) && let Some(obs_val) = obs.value
-                    {
-                        let ok_res = &obs_val["data"]["result"]["Ok"];
-                        if ok_res["merged"].as_bool() == Some(true)
-                            && ok_res["head"].as_str() == Some(candidate)
-                        {
-                            merged = true;
-                            merged_revision = trunc(ok_res["merge_commit"].as_str(), 64);
-                            break 'steps;
-                        }
-                    }
-                }
+            return Ok(None);
+        }
+        // A remote observation may still be awaiting reconciliation. Only the
+        // committed completion binds the PR, merge commit and local sync.
+        let completion = &row.data["completion"];
+        let merged = !completion.is_null();
+        if row.data["synchronized"] != merged {
+            return Ok(None);
+        }
+        if merged {
+            let Ok(receipt) =
+                serde_json::from_value::<ChangeRequestReceipt>(completion["pull_request"].clone())
+            else {
+                return Ok(None);
+            };
+            if completion["publication"] != *publication
+                || !receipt.merged
+                || receipt.number != pr.number
+                || receipt.repository != pr.repository
+                || receipt.head != pr.head
+                || receipt.base != pr.base
+                || receipt.head_branch != pr.head_branch
+                || receipt.base_branch != pr.base_branch
+                || receipt.marker != pr.marker
+                || receipt
+                    .merge_commit
+                    .as_deref()
+                    .is_none_or(|sha| sha.is_empty() || completion["revision"] != sha)
+                || completion["synchronized"] != true
+                || completion["sync"]["synchronized"] != true
+                || completion["sync"]["revision"] != completion["revision"]
+            {
+                return Ok(None);
             }
         }
         Ok(Some(json!({
-            "pull_request_url": pull_request_url,
-            "pull_request_number": pull_request_number,
-            "source_revision": source_revision,
-            "target_revision": target_revision,
-            "candidate_revision": candidate_revision,
-            "merged_revision": merged_revision,
-            "merged": merged,
-            "synchronized": synchronized,
+            "instance_id":instance_id, "owner_id":published.owner_id,
+            "source_branch":published.source_branch,"head_branch":pr.head_branch,
+            "pull_request_url":pr.url, "pull_request_number":pr.number,
+            "source_revision":published.source_revision, "target_revision":published.target_revision,
+            "candidate_revision":published.revision, "merged_revision":completion["revision"],
+            "merged":merged, "synchronized":merged,
         })))
     }
 }

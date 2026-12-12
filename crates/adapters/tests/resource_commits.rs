@@ -172,6 +172,71 @@ fn transaction_observation_profile() {
 }
 
 #[test]
+fn d07_actor_races_survive_process_exit_and_lost_commit_responses() {
+    // Identities here are pre-authenticated test inputs to the commit boundary.
+    // Caller authentication itself is exercised by the Host principal suite.
+    const ROOT: &str = "DEVDESK_D07_CHILD_ROOT";
+    let submit = |actor: &str, key: &str| {
+        let mut request = prepared(&format!("{actor}-{key}"), key, 0, json!({"by":actor}));
+        request.fingerprint = json!({"agent":actor,"request":request.fingerprint}).to_string();
+        request
+    };
+    if let Some(path) = std::env::var_os(ROOT) {
+        let store = Arc::new(GlobalStore::open(std::path::Path::new(&path)).unwrap());
+        for keys in [["shared", "shared"], ["left", "right"]] {
+            let start = Arc::new(Barrier::new(2));
+            let jobs = std::array::from_fn::<_, 2, _>(|i| {
+                let worker = store.clone();
+                let barrier = start.clone();
+                let request = submit(["a", "b"][i], keys[i]);
+                std::thread::spawn(move || {
+                    barrier.wait();
+                    worker.commit_changes(&request).map_err(|error| error.code)
+                })
+            });
+            let results = jobs.map(|job| job.join().unwrap());
+            let conflicts = usize::from(keys[0] == keys[1]);
+            assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 2 - conflicts);
+            for error in results.into_iter().filter_map(Result::err) {
+                assert_eq!(error, "revision_conflict");
+            }
+        }
+        // Deliberately skip destructors and the response to the caller.
+        std::process::exit(23);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "d07_actor_races_survive_process_exit_and_lost_commit_responses",
+        ])
+        .env(ROOT, dir.path())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(23));
+    let store = GlobalStore::open(dir.path()).unwrap();
+    let cursor = store.event_cursor().unwrap();
+    assert_eq!(store.events_after(0, 10).unwrap().len(), 3);
+    for key in ["shared", "left", "right"] {
+        let rows = store
+            .read_resources(&[ResourceKey::new("setting", key)])
+            .unwrap();
+        let actor = rows[0].value.as_ref().unwrap()["by"].as_str().unwrap();
+        assert!(matches!(
+            (key, actor),
+            ("shared", "a" | "b") | ("left", "a") | ("right", "b")
+        ));
+        let request = submit(actor, key);
+        let replay = store.commit_changes(&request).unwrap();
+        assert_eq!(replay.versions[0].revision, 1);
+        let mut forged = submit("other", key);
+        forged.command_id = request.command_id;
+        assert!(store.commit_changes(&forged).is_err());
+    }
+    assert_eq!(store.event_cursor().unwrap(), cursor);
+}
+
+#[test]
 fn one_hundred_same_version_writes_have_one_winner() {
     let directory = tempfile::tempdir().unwrap();
     let store = Arc::new(GlobalStore::open(directory.path()).unwrap());

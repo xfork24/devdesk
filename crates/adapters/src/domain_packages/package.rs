@@ -273,10 +273,14 @@ impl Package {
                                     .index
                                     .as_ref()
                                     .is_some_and(|field| !kind.indexes.contains(field))
-                                    || scope
-                                        .relation
-                                        .as_ref()
-                                        .is_some_and(|field| !kind.relations.contains_key(field))
+                                    || scope.relation.as_ref().is_some_and(|field| {
+                                        kind.relations.get(field).is_none_or(|rule| {
+                                            scope
+                                                .target_type
+                                                .as_ref()
+                                                .is_some_and(|target| *target != rule.target)
+                                        })
+                                    })
                                 {
                                     return Err(invalid("领域处理器使用了未声明的索引或关系"));
                                 }

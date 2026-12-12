@@ -98,6 +98,10 @@ pub struct EntityScope {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub relation: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_type: Option<Id>,
+    #[serde(default)]
+    pub workflow_receipts: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub page_after: Option<String>,
 }
 
@@ -338,6 +342,7 @@ impl EntitySelection {
     pub fn validate(&self) -> Result<()> {
         if let Some(scope) = &self.scope
             && ((scope.index.is_some() && scope.relation.is_some())
+                || (scope.target_type.is_some() && scope.relation.is_none())
                 || [&scope.key]
                     .into_iter()
                     .chain(&scope.page_after)
@@ -1252,6 +1257,21 @@ impl EntityScope {
     }
 }
 
+fn attach_receipt(store: &dyn ProjectStore, project: &str, entity: &mut Value) -> Result<()> {
+    let Some(instance) = entity["workflow"]["last"]["id"].as_str() else {
+        return Ok(());
+    };
+    for ext in crate::registered_engine_extensions() {
+        if let Some(receipt) = ext.workflow_delivery_summary(store, project, instance)? {
+            if receipt["owner_id"] == entity["id"] && receipt["instance_id"] == instance {
+                entity["workflow"]["delivery"] = receipt;
+            }
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// A decision requires every matching record in one snapshot. A list may continue at
 /// the last record actually returned, even when the byte limit splits a SQL page.
 pub fn handler_entities_for(
@@ -1275,6 +1295,44 @@ pub fn handler_entities_for(
     let scope = query_scope(project, package, &selection.types, &filter);
     let mut entities = Vec::new();
     let mut bytes = 2; // opening and closing array brackets
+    let receipts = selection
+        .scope
+        .as_ref()
+        .is_some_and(|s| s.workflow_receipts);
+    let mut target = None;
+    if let Some(kind) = selection
+        .scope
+        .as_ref()
+        .and_then(|s| s.target_type.as_ref())
+    {
+        require_params(filter.related_to.len() == 1, "关系目标需要唯一对象 ID")?;
+        let mut page = filtered_entity_page(
+            store,
+            project,
+            EntityQuery {
+                types: vec![kind.clone()],
+                after: None,
+                limit: 1,
+            },
+            EntityFilter {
+                ids: filter.related_to.clone(),
+                ..Default::default()
+            },
+            package,
+        )?;
+        let mut record = page["records"]
+            .as_array_mut()
+            .and_then(Vec::pop)
+            .ok_or_else(|| err("not_found", "指定的关系目标不存在"))?;
+        if receipts {
+            attach_receipt(store, project, &mut record)?;
+        }
+        bytes += record.to_string().len();
+        if bytes > MAX_ENTITY_INPUT {
+            return Err(err("entity_too_large", "关系目标超过领域输入上限"));
+        }
+        target = Some((page["event_cursor"].take(), record));
+    }
     let (cursor, more) = 'pages: loop {
         let mut page = filtered_entity_page(
             store,
@@ -1293,7 +1351,10 @@ pub fn handler_entities_for(
         let Value::Array(rows) = page["records"].take() else {
             return Err(err("storage", "对象快照格式错误"));
         };
-        for record in rows {
+        for mut record in rows {
+            if receipts {
+                attach_receipt(store, project, &mut record)?;
+            }
             let next = bytes + usize::from(!entities.is_empty()) + record.to_string().len();
             if next > MAX_ENTITY_INPUT {
                 if entities.is_empty() {
@@ -1323,7 +1384,22 @@ pub fn handler_entities_for(
     } else {
         None
     };
-    Ok(json!({"entities":entities,"truncated":more,"next_after":next,"event_cursor":cursor}))
+    if target
+        .as_ref()
+        .is_some_and(|(version, _)| *version != cursor)
+        || (receipts && store.event_cursor()? != cursor)
+    {
+        return Err(err(
+            "entity_cursor_stale",
+            "对象或关联回执已更新，请重新读取",
+        ));
+    }
+    let mut result =
+        json!({"entities":entities,"truncated":more,"next_after":next,"event_cursor":cursor});
+    if let Some((_, record)) = target {
+        result["target"] = record;
+    }
+    Ok(result)
 }
 
 fn storage_record(
