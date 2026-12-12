@@ -1,6 +1,15 @@
 //! Read only immutable counts, rates and attribution. Do not expose conversation
 //! text, credentials or the full runtime binding in the accounting projection.
 use super::*;
+use sha2::{Digest, Sha256};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cursor {
+    through: i64,
+    after: String,
+    proof: String,
+}
 
 pub(super) fn page(
     conn: &Connection,
@@ -8,7 +17,6 @@ pub(super) fn page(
     method: &str,
     p: &Value,
     limit: u64,
-    offset: u64,
 ) -> Result<Value> {
     let project = p["project_id"]
         .as_str()
@@ -28,24 +36,51 @@ pub(super) fn page(
     } else {
         None
     };
-    for field in [
+    let filters = [
         "role_ref",
         "root_instance_id",
         "step_execution_id",
         "improvement_request_id",
         "agent",
         "agent_instance_id",
-    ] {
+    ];
+    for field in filters {
         require(
             p[field].is_null() || p[field].as_str().is_some_and(|s| !s.is_empty()),
             "核算范围无效",
         )?;
     }
+    require(
+        p["offset"].is_null() || p["offset"] == 0,
+        "核算续页必须使用上页游标",
+    )?;
+    let cursor: Option<Cursor> = serde_json::from_value(p["cursor"].clone())
+        .map_err(|_| err("invalid_params", "核算游标无效"))?;
+    // Use the same read transaction as the detail scan. A later insert can
+    // sort anywhere by UUID, but can't precede this append boundary. Changes
+    // to an existing Turn or an archive reordering invalidate the proof.
+    let through = match &cursor {
+        Some(c) => c.through,
+        None => conn
+            .query_row(
+                "SELECT coalesce(max(rowid),0) FROM turns WHERE project_id=?1",
+                [project],
+                |r| r.get(0),
+            )
+            .map_err(storage)?,
+    };
+    let mut digest = Sha256::new();
+    digest.update(configuration_hash(&(
+        project,
+        sid,
+        through,
+        filters.map(|key| p[key].as_str()),
+    )));
     // Restrict request associations to Host-written fields. One Turn remains
     // one row even when an improvement retains multiple references to a run.
     let mut query=conn.prepare_cached(r#"
         WITH runs AS (
-            SELECT t.id,t.status,t.started,t.finished,t.session_id,t.external_turn,
+            SELECT t.rowid AS serial,t.id,t.status,t.started,t.finished,t.session_id,t.external_turn,
                 s.agent,s.external_session,
                 json_extract(a.refs,'$.role_ref') AS role,
                 coalesce(json_extract(s.runtime_binding,'$.agent_configuration.instance_ref'),
@@ -63,29 +98,44 @@ pub(super) fn page(
             LEFT JOIN governance_records src ON src.id='formal-session-source:'||s.id AND src.immutable=1
             LEFT JOIN governance_records w ON w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
             WHERE s.scope='project' AND t.project_id=?1 AND (?2 IS NULL OR s.id=?2)
-              AND (?3 IS NULL OR s.agent=?3)
+              AND (?3 IS NULL OR s.agent=?3) AND t.rowid<=?9
+        ), requests AS (
+            SELECT id,data FROM governance_records WHERE type='workflow_improvement_request' AND owner_project=?1
+        ), rounds AS (
+            SELECT id,data FROM requests UNION ALL
+            SELECT req.id,r.value FROM requests req,json_each(req.data,'$.rounds') r WHERE r.type='object'
+        ), request_runs AS MATERIALIZED (
+            SELECT req.id,field.value AS root FROM requests req,json_each(req.data) field
+                WHERE field.key IN ('delivery_execution_id','verification_execution_id','baseline_execution_id',
+                                    'use_execution_id','feedback_execution_id')
+            UNION ALL SELECT id,json_extract(data,'$.last_feedback.run_id') FROM requests
+            UNION ALL SELECT id,json_extract(data,'$.use_receipt.run_id') FROM requests
+            UNION ALL SELECT id,json_extract(data,'$.proposal_execution_id') FROM rounds
+            UNION ALL SELECT id,json_extract(data,'$.rejection.run_id') FROM rounds
+            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.verification') v
+                WHERE v.type='object'
+            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.baseline_verification') v
+                WHERE v.type='object'
         ), attributed AS (
-            SELECT *,coalesce(
-                (SELECT id FROM governance_records WHERE id='workflow_improvement_request:'||runs.id AND type='workflow_improvement_request'),
-                (SELECT req.id FROM governance_records req WHERE req.type='workflow_improvement_request' AND req.owner_project=?1
-                 AND runs.root IS NOT NULL AND EXISTS(
-                    SELECT 1 FROM json_tree(req.data) r WHERE r.value=runs.root AND
-                    ((r.path='$' AND r.key IN ('proposal_execution_id','delivery_execution_id','verification_execution_id',
-                     'baseline_execution_id','use_execution_id','feedback_execution_id'))
-                     OR (r.key='proposal_execution_id' AND r.path GLOB '$.rounds*')
-                     OR (r.key='run_id' AND r.path LIKE '%verification%')))
-                 ORDER BY req.id LIMIT 1)
-            ) AS improvement FROM runs
+            SELECT *,(
+                SELECT json_group_array(id ORDER BY id) FROM (
+                    SELECT id FROM governance_records WHERE type='workflow_improvement_request'
+                        AND owner_project=?1 AND id='workflow_improvement_request:'||runs.id
+                    UNION
+                    SELECT id FROM request_runs WHERE root=runs.root
+                )
+            ) AS improvements FROM runs
         )
         SELECT json_object('turn_id',id,'session_id',session_id,'status',status,'started',started,'finished',finished,
             'external_turn',external_turn,'external_session',external_session,'agent',agent,'agent_instance_id',agent_instance,
             'role_ref',role,'instance_id',instance,'root_instance_id',root,'step_execution_id',execution,'step',step,
-            'plan_revision_id',plan,'improvement_request_id',improvement,'model_revision_id',model_ref,'model',model,'provider',provider)
+            'plan_revision_id',plan,'improvement_request_id',coalesce(?7,json_extract(improvements,'$[0]')),
+            'improvement_request_ids',json(improvements),'model_revision_id',model_ref,'model',model,'provider',provider)
         FROM attributed WHERE (?4 IS NULL OR role=?4) AND (?5 IS NULL OR root=?5)
-          AND (?6 IS NULL OR execution=?6) AND (?7 IS NULL OR improvement=?7) AND (?8 IS NULL OR agent_instance=?8)
-        ORDER BY id LIMIT ?9 OFFSET ?10
+          AND (?6 IS NULL OR execution=?6) AND (?8 IS NULL OR agent_instance=?8)
+        ORDER BY session_id,serial,id
     "#).map_err(storage)?;
-    let mut rows = query
+    let rows = query
         .query_map(
             params![
                 project,
@@ -96,32 +146,35 @@ pub(super) fn page(
                 p["step_execution_id"].as_str(),
                 p["improvement_request_id"].as_str(),
                 p["agent_instance_id"].as_str(),
-                limit + 1,
-                offset
+                through
             ],
             |r| r.get::<_, String>(0),
         )
-        .map_err(storage)?
-        .collect::<rusqlite::Result<Vec<_>>>()
         .map_err(storage)?;
-    let more = rows.len() > limit as usize;
-    rows.truncate(limit as usize);
-    let mut totals = Totals::default();
+    let mut page_totals = Totals::default();
+    let mut scope_totals = Totals::default();
     let mut turns = vec![];
+    let mut start = cursor.is_none();
+    let mut more = false;
+    let mut session = String::new();
+    let mut counters = SessionCounters::default();
     for raw in rows {
-        let mut row: Value = serde_json::from_str(&raw).map_err(storage)?;
-        let agent = catalog
-            .state
-            .resolve_agent(row["agent"].as_str().unwrap_or(""))
-            .ok();
-        let reference = row["model_revision_id"]
+        let mut row: Value = serde_json::from_str(&raw.map_err(storage)?).map_err(storage)?;
+        if row["session_id"] != session {
+            session = row["session_id"].as_str().unwrap().into();
+            counters = SessionCounters::default();
+        }
+        if row["model_revision_id"].is_null()
+            && let Ok(agent) = catalog
+                .state
+                .resolve_agent(row["agent"].as_str().unwrap_or(""))
+        {
+            row["model_revision_id"] = json!(agent.model_ref);
+        }
+        let definition = row["model_revision_id"]
             .as_str()
-            .or_else(|| agent.as_ref().map(|a| a.model_ref.as_str()));
-        let definition = reference
             .and_then(|id| catalog.record(id))
             .and_then(|record| record.decode::<ModelDefinition>().ok());
-        let revision = json!(reference);
-        row["model_revision_id"] = revision;
         if let Some(m) = &definition {
             if row["model"].is_null() {
                 row["model"] = json!(m.model);
@@ -132,22 +185,56 @@ pub(super) fn page(
         }
         let pricing = definition
             .as_ref()
-            .filter(|m| row["model"] == m.model)
+            .filter(|m| row["model"] == m.model && row["provider"] == m.provider)
             .and_then(|m| m.pricing.as_ref());
         row["pricing"] = json!(pricing);
-        project_turn(conn, &mut row, pricing, &mut totals)?;
-        turns.push(row);
+        let mut totals = Totals::default();
+        project_turn(conn, &mut row, pricing, &mut totals, &mut counters)?;
+        // Apply a per-Turn association only after visiting the session's prior
+        // counters. All other filters bind to the entire session.
+        if !p["improvement_request_id"].is_null()
+            && !row["improvement_request_ids"]
+                .as_array()
+                .unwrap()
+                .contains(&p["improvement_request_id"])
+        {
+            continue;
+        }
+        let include = start && turns.len() < limit as usize;
+        more |= start && !include;
+        start |= cursor.as_ref().is_some_and(|c| row["turn_id"] == c.after);
+        scope_totals.add_turn(&totals)?;
+        digest.update(serde_json::to_vec(&row).map_err(storage)?);
+        if include {
+            page_totals.add_turn(&totals)?;
+            row["timing"] = timing(conn, row["turn_id"].as_str().unwrap(), &session)?;
+            turns.push(row);
+        }
     }
-    let complete = !turns.is_empty() && !more && offset == 0 && totals.unknown_cost_turns == 0;
+    let snapshot = format!("{:x}", digest.finalize());
+    let proof = |id: &str| configuration_hash(&(&snapshot, id));
+    if !start || cursor.is_some_and(|c| c.proof != proof(&c.after)) {
+        return Err(err(
+            "usage_snapshot_changed",
+            "核算范围或历史记录已变更，请从第一页重新核对",
+        ));
+    }
+    let next = more.then(|| {
+        let after = turns.last().unwrap()["turn_id"].as_str().unwrap();
+        json!({"through":through,"after":after,"proof":proof(after)})
+    });
+    let complete = scope_totals.turn_count > 0 && scope_totals.unknown_cost_turns == 0;
     Ok(
-        json!({"project_id":project,"turns":turns,"next_offset":more.then_some(offset+limit),
-        "page_totals":totals,"complete":complete,"cost_micros_by_currency":complete.then_some(&totals.known_micros_by_currency),
+        json!({"project_id":project,"turns":turns,"next_cursor":next,
+        "page_totals":page_totals,"scope_totals":scope_totals,"complete":complete,
+        "cost_micros_by_currency":complete.then_some(&scope_totals.known_micros_by_currency),
         "actual_bill":null}),
     )
 }
 
 #[derive(Default, serde::Serialize)]
 struct Totals {
+    turn_count: usize,
     observed_calls: usize,
     known_tokens: u64,
     input_tokens: u64,
@@ -159,16 +246,48 @@ struct Totals {
     known_micros_by_currency: BTreeMap<String, u64>,
 }
 
+impl Totals {
+    fn add_turn(&mut self, turn: &Self) -> Result<()> {
+        self.turn_count += 1;
+        self.observed_calls += turn.observed_calls;
+        self.unknown_usage_turns += turn.unknown_usage_turns;
+        self.unknown_cost_turns += turn.unknown_cost_turns;
+        checked_add(&mut self.known_tokens, turn.known_tokens)?;
+        checked_add(&mut self.input_tokens, turn.input_tokens)?;
+        checked_add(&mut self.cached_input_tokens, turn.cached_input_tokens)?;
+        checked_add(
+            &mut self.cache_write_input_tokens,
+            turn.cache_write_input_tokens,
+        )?;
+        checked_add(&mut self.output_tokens, turn.output_tokens)?;
+        for (currency, n) in &turn.known_micros_by_currency {
+            checked_add(
+                self.known_micros_by_currency
+                    .entry(currency.clone())
+                    .or_default(),
+                *n,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct SessionCounters {
+    seen: std::collections::HashSet<String>,
+    previous: Option<TokenCounts>,
+}
+
 fn project_turn(
     conn: &Connection,
     row: &mut Value,
     pricing: Option<&ModelPricing>,
     totals: &mut Totals,
+    counters: &mut SessionCounters,
 ) -> Result<()> {
     let turn = row["turn_id"].as_str().unwrap();
     let session = row["session_id"].as_str().unwrap();
-    let timing = timing(conn, turn, session)?;
-    let mut stmt=conn.prepare_cached("SELECT id,time,provider_item,content,sequence FROM conversation_events WHERE session_id=?1 AND turn_id=?2 AND kind='usage' ORDER BY sequence LIMIT 1025").map_err(storage)?;
+    let mut stmt=conn.prepare_cached("SELECT id,time,provider_item,content FROM conversation_events WHERE session_id=?1 AND turn_id=?2 AND kind='usage' ORDER BY sequence LIMIT 1025").map_err(storage)?;
     let mut samples = stmt
         .query_map(params![session, turn], |e| {
             Ok((
@@ -176,27 +295,15 @@ fn project_turn(
                 e.get::<_, u64>(1)?,
                 e.get::<_, Option<String>>(2)?,
                 e.get::<_, String>(3)?,
-                e.get::<_, u64>(4)?,
             ))
         })
         .map_err(storage)?
         .map(|entry| {
-            let (id, time, key, raw, sequence) = entry.map_err(storage)?;
-            Ok((
-                id,
-                time,
-                key,
-                serde_json::from_str::<ModelUsage>(&raw).ok(),
-                sequence,
-            ))
+            let (id, time, key, raw) = entry.map_err(storage)?;
+            Ok((id, time, key, serde_json::from_str::<ModelUsage>(&raw).ok()))
         })
         .collect::<Result<Vec<_>>>()?;
     require(samples.len() <= 1024, "单轮调用过多，无法完整核算")?;
-    let mut previous = None;
-    if let Some(first) = samples.first() {
-        let raw=conn.query_row("SELECT content FROM conversation_events WHERE session_id=?1 AND kind='usage' AND sequence<?2 ORDER BY sequence DESC LIMIT 1",params![session,first.4],|e|e.get::<_,String>(0)).optional().map_err(storage)?;
-        previous = raw.and_then(|raw| serde_json::from_str::<ModelUsage>(&raw).ok()?.total);
-    }
     samples.sort_by_key(|s| {
         s.3.as_ref()
             .and_then(|v| v.total.as_ref())
@@ -211,17 +318,30 @@ fn project_turn(
         None
     };
     let mut unpriced = pricing.is_none();
-    for (event, time, key, sample, _) in samples {
+    for (event, time, key, sample) in samples {
         let mut cost = None;
-        let valid = sample.as_ref().is_some_and(|s| {
-            s.last.valid()
-                && s.last.total_tokens > 0
-                && s.total
-                    .as_ref()
-                    .is_none_or(|t| t.continues(previous.as_ref(), &s.last))
-        });
+        let unique = key
+            .as_ref()
+            .is_some_and(|k| !k.is_empty() && counters.seen.insert(k.clone()));
+        let valid = unique
+            && sample.as_ref().is_some_and(|s| {
+                s.last.valid()
+                    && s.last.total_tokens > 0
+                    && s.total
+                        .as_ref()
+                        .is_none_or(|t| t.continues(counters.previous.as_ref(), &s.last))
+            });
         if let Some(usage) = &sample {
-            previous = usage.total.clone();
+            if unique
+                && let Some(total) = &usage.total
+                && total.valid()
+                && counters
+                    .previous
+                    .as_ref()
+                    .is_none_or(|p| p.total_tokens < total.total_tokens)
+            {
+                counters.previous = Some(total.clone());
+            }
             if valid {
                 totals.observed_calls += 1;
                 checked_add(&mut totals.known_tokens, usage.last.total_tokens)?;
@@ -270,7 +390,6 @@ fn project_turn(
     } else {
         "unpriced_counter"
     })));
-    row["timing"] = timing;
     row["calls"] = json!(calls);
     Ok(())
 }

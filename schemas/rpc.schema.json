@@ -7947,6 +7947,40 @@
     },
     {
       "if": {
+        "required": ["params"],
+        "properties": {
+          "method": {"enum": ["query.sessions", "query.session"]},
+          "params": {"required": ["view"], "properties": {"view": {"const": "usage"}}}
+        }
+      },
+      "then": {
+        "if": {"properties": {"method": {"const": "query.session"}}},
+        "then": {"properties": {"params": {"anyOf": [{"required": ["id"]}, {"required": ["session_id"]}]}}},
+        "properties": {
+          "params": {
+            "required": ["project_id"],
+            "properties": {
+              "project_id": {"type": "string", "minLength": 1},
+              "scope": {"not": {"const": "global"}},
+              "id": {"type": "string", "minLength": 1},
+              "session_id": {"type": "string", "minLength": 1},
+              "offset": {"enum": [null, 0]},
+              "cursor": {
+                "type": ["object", "null"], "additionalProperties": false,
+                "required": ["through", "after", "proof"],
+                "properties": {
+                  "through": {"type": "integer", "minimum": 1},
+                  "after": {"type": "string", "minLength": 1},
+                  "proof": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
         "properties": {
           "method": {
             "const": "query.execution_workspace"

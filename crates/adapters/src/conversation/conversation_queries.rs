@@ -737,7 +737,7 @@ pub(super) fn query(
     let limit = p["limit"].as_u64().unwrap_or(50).clamp(1, 100);
     let offset = p["offset"].as_u64().unwrap_or(0).min(1_000_000);
     let mut result = if p["view"] == "usage" {
-        model_usage::page(&conn, catalog, method, p, limit, offset)?
+        model_usage::page(&conn, catalog, method, p, limit)?
     } else if method == "query.sessions" {
         let anchor = p["workflow_session_id"]
             .as_str()

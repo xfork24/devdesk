@@ -101,9 +101,11 @@
 
 ### 项目模型用量与计价
 
-项目内的 `query.sessions` 和 `query.session` 接受 `view="usage"` 与 `project_id`，后者还需会话 `id`。可按 `root_instance_id`、`step_execution_id`、`improvement_request_id`、`role_ref`、`agent` 和 `agent_instance_id` 交叉筛选。按 Turn 分页，使用 `limit`、`offset` 与返回的 `next_offset`。每页只累计自身明细，按项目统计时避免把角色和步骤筛选出的同一条 `event_id` 重复相加。失败、取消、未完成和未上报轮次均保留。
+项目内的 `query.sessions` 和 `query.session` 接受 `view="usage"` 与 `project_id`，后者还需会话 `id`。可按 `root_instance_id`、`step_execution_id`、`improvement_request_id`、`role_ref`、`agent` 和 `agent_instance_id` 交叉筛选。失败、取消、未完成和未上报轮次均保留。
 
-- `page_totals` 提供已验证的计数、分币种已知金额和缺测轮次。仅当选中范围能在一页完整返回且每轮均可计价时，`complete` 才为真且 `cost_micros_by_currency` 有值。订阅缺乏逐次账单时 `actual_bill` 为 null。OpenAI 订阅未预置费率。
+- 使用 `limit` 按 Turn 分页。首屏省略 `cursor`，续页保留原筛选并原样传回上一页的 `next_cursor`，直到返回 null。用量查询拒绝非零 `offset`。游标固定首次读取的 Turn 边界，新建轮次在新一轮查询中可见。如果原有轮次的状态、计量、归属变化，或更换筛选条件，返回 `usage_snapshot_changed`，此时舍弃已读取的页并从头核对。
+- `scope_totals` 汇总全部匹配轮次，`page_totals` 只汇总本页。两者均含轮次数、已验证调用数、原始计数的已知部分、分币种已知金额和缺测轮次。可逐页累加 `page_totals` 与一次 `scope_totals` 对账。每轮列出全部 `improvement_request_ids`，同一次调用在每个关联请求下均可查，项目范围只计一次。按项目统计时直接使用无筛选的 `scope_totals`。
+- 选中范围非空且每轮均可计价时，`complete` 为真，`cost_micros_by_currency` 是全范围按冻结规则计算的金额，其他情况返回 null。缺乏可核实的逐次账单时 `actual_bill` 始终为 null。OpenAI 订阅未预置费率。断连前已落库的原生计数按调用保留，缺少可确认终态的轮次仍计入缺测，未上报值不补零。
 - Codex 的 `thread/tokenUsage/updated` 按线程累计量核对逐次 `last`。Pi 的 `message_end` 按原生 `responseId` 去重，原生独立的缓存读写并入总输入。缺调用标识、累计断档或计数矛盾时保留缺测。DSH、OpenCode、Mcode、Zcode 尚无核实的逐次计量通道。等待、工具和其余供应商观测时长使用同一 Host 时钟，时段缺失时为 null，模型纯推理时长未知。
 - 由项目配置维护者在 Model 修订中提供 `pricing`，填写 `revision`、三位大写 `currency`、`rule="micros_per_million_half_up_v1"` 和按输入量升序的 `tiers`。单次总输入落入第一个包含它的 `through_input_tokens` 上限，末档不限。各档的 `input`、`cached_input`、`cache_write_input`、`output` 均以每百万 token 对应的百万分之一币种单位计。普通输入扣除缓存读写，推理已含在输出内。各项乘积相加后除以一百万，单次四舍五入。缺缓存写入价且有实际写入时，金额保持未知。改价发布新修订，历史按会话绑定的原修订复算。
 
