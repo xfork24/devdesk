@@ -53,6 +53,7 @@ pub enum ImprovementStatus {
 pub enum ImprovementReason {
     DeliveryInterrupted,
     PolicyChanged,
+    PolicyExpired,
     SelectionChanged,
     ExecutionFailed,
     Cancelled,
@@ -195,6 +196,7 @@ impl ImprovementRequest {
                 _,
                 Stop(
                     reason @ (Reason::PolicyChanged
+                    | Reason::PolicyExpired
                     | Reason::SelectionChanged
                     | Reason::ExecutionFailed
                     | Reason::Cancelled

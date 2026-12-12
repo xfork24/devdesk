@@ -525,6 +525,11 @@ impl Engine {
         );
         row.id = instance_id;
         if let Some(launch) = improvement {
+            if launch.run != ImprovementRun::Use {
+                row.refs
+                    .insert("improvement_evaluation".into(), json!(launch.request.id));
+                row.content_hash = content_digest(&row.refs, &row.data);
+            }
             let resource = launch.selected.resource.clone();
             let admitted = launch.admitted(&row.id, &c.command_id)?;
             commit.change(ResourceChange {

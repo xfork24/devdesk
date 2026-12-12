@@ -17,6 +17,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 #[path = "support/decision_principals.rs"]
 mod decision_principals;
+#[path = "support/improvement_matching.rs"]
+mod improvement_matching;
 #[path = "support/segment_actions.rs"]
 mod segment_actions;
 

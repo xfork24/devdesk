@@ -120,16 +120,14 @@ impl Engine {
                 "客户端消息 ID 被不同输入或经验引用复用",
             )?;
             let tid = text(&previous, "id")?;
-            let improvement_id = crate::workflow_improvement::discussion_request_id(&tid);
-            let request =
-                crate::platform_facts::one(self.store.as_ref(), "governance", &improvement_id)?;
+            let receipt = self.feedback_receipt(project, &tid)?;
             require(
-                request.value.is_some() == improvement,
+                receipt.is_some() == improvement,
                 "客户端消息 ID 被不同反馈类型复用",
             )?;
             let mut response = json!({"id":tid,"operation_id":tid,"replayed":true});
-            if improvement {
-                response["workflow_improvement_id"] = json!(improvement_id);
+            if let Some(fields) = receipt {
+                fields.add_to(&mut response);
             }
             return self
                 .store

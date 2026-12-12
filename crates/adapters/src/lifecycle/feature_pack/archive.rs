@@ -142,7 +142,13 @@ pub(super) fn include_linked_records(conn: &Connection) -> Result<()> {
         .map_err(storage)?
     {
         let (id, kind, definition, raw) = row.map_err(storage)?;
-        if operational(&kind) && kind != "work_configuration" {
+        // Project-wide deduplication must outlive any one of its contributing work items.
+        if operational(&kind)
+            && !matches!(
+                kind.as_str(),
+                "work_configuration" | "workflow_improvement_source" | "workflow_improvement_cause"
+            )
+        {
             let data: Value = serde_json::from_str(&raw).map_err(storage)?;
             pending.push((id, kind, definition, data));
         }
