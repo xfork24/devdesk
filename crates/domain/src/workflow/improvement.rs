@@ -61,6 +61,7 @@ pub enum ImprovementReason {
     InvalidEvidence,
     AttemptsExhausted,
     BaselineMismatch,
+    EvaluationStopped,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
@@ -97,6 +98,7 @@ pub enum ImprovementEvent {
     Delivered,
     Published,
     CaseChecked,
+    EvaluationClosed,
     BaselineMismatch,
     Rejected,
     Adopted,
@@ -227,6 +229,10 @@ impl ImprovementRequest {
                 if !platform =>
             {
                 Verifying
+            }
+            (Verifying, EvaluationClosed) if !platform => {
+                self.reason_code = Some(Reason::EvaluationStopped);
+                Notifying
             }
             (Verifying, BaselineMismatch) if !platform => {
                 self.reason_code = Some(Reason::BaselineMismatch);

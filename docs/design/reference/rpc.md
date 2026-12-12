@@ -103,6 +103,16 @@
 
 按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待原提案 Agent 签收。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。
 
+### 配对评价与独立评审
+
+Workflow 和 Skill 策略的 `evaluation` 固定独立评审 Agent 修订 `reviewer_ref`、单步只读流程 `review_workflow_ref`、每侧重复数 `repetitions`（3 至 12）、整组被测运行的 `max_tokens` 与 `max_elapsed_ms`。若有费用硬上限，另填 `cost_limit.currency` 和 `cost_limit.max_micros`。未登记费用上限的试验不出具费用达标结论。缺有效用量、已登记上限但缺价格或币种不符，都阻止采用。未设置 `evaluation` 的小样本策略只供试跑，不能自动采用。
+
+`verification_cases` 需 5 至 16 项，各有独立的 key、输入和断言。第一项 `class=original` 且 `baseline_passes=false`，另含至少两个 `holdout` 及两个 `retained`，既有例需 `baseline_passes=true`。Host 在首次试跑各项输入时登记项目内摘要，在配置、提案与实际派发时核对留出任务。再次使用已经暴露的任务应转为回归，并补入新的留出任务。提案工作流只收到原问题的证据和委托范围。
+
+每项任务的基线与候选交替先跑。请求的 `baseline_verification` 和 `verification` 按各侧轮次保留原执行与计量摘要，`evaluation_report` 按任务给出成功数、样本数和 95% Wilson 区间。基线须在至少三分之二的原例运行中复现，既有例及候选全部通过。重复运行只解释本次准入。基线稳定通过、混合样本无法归因、环境变化、证据不全、预算超限或评审拒绝均不能采用。
+
+评审流程从输入 `feedback` 接收原请求、候选、样本与报告，单个 Agent 步骤 `review` 将 `request_id`、`candidate_digest`、`evidence_digest`、布尔值 `approve` 和非空 `reason` 写入 `receipt`。Host 核对真实会话、角色、模型族、只读运行权限、签署摘要和原操作员委托，保留 `independent_review`。仅切换 Harness 或给同一模型换名不构成独立评审。
+
 ### 项目模型用量与计价
 
 项目内的 `query.sessions` 和 `query.session` 接受 `view="usage"` 与 `project_id`，后者还需会话 `id`。可按 `root_instance_id`、`step_execution_id`、`improvement_request_id`、`role_ref`、`agent` 和 `agent_instance_id` 交叉筛选。失败、取消、未完成和未上报轮次均保留。

@@ -47,6 +47,8 @@ pub(crate) struct ImprovementPolicy {
     editable_fields: BTreeMap<String, Vec<Value>>,
     feedback_workflow_ref: Id,
     verification_cases: Vec<ImprovementVerificationCase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    evaluation: Option<EvaluationPlan>,
     max_attempts: u64,
 }
 
@@ -63,7 +65,7 @@ struct SkillTarget {
 impl ImprovementPolicy {
     fn verification_digest(&self) -> String {
         // Hash the frozen JSON representation shared with audit readers.
-        configuration_hash(&json!(self.verification_cases))
+        configuration_hash(&json!({"cases":self.verification_cases,"evaluation":self.evaluation}))
     }
 
     fn asset(&self) -> ImprovementAsset {
@@ -90,7 +92,7 @@ impl ImprovementPolicy {
         )
     }
 
-    fn validate(&self, catalog: &ProjectState, scope: &Scope) -> Result<()> {
+    fn validate(&self, engine: &Engine, catalog: &ProjectState, scope: &Scope) -> Result<()> {
         let base = reference(catalog, &self.baseline_ref, "workflow", scope)?;
         require(
             !self.failure_code.is_empty()
@@ -164,8 +166,30 @@ impl ImprovementPolicy {
         if let Some(platform) = &self.platform {
             platform.validate(catalog, scope, proposal)?;
             return require(
-                self.verification_cases.is_empty() && self.max_attempts == 1,
+                self.verification_cases.is_empty()
+                    && self.max_attempts == 1
+                    && self.evaluation.is_none(),
                 "平台制品验收由项目交付和发布门禁负责",
+            );
+        }
+        if let Some(rule) = &self.evaluation {
+            rule.validate(&self.verification_cases)?;
+            self.validate_reviewer(catalog, scope, rule)?;
+            let hidden: Vec<_> = self
+                .verification_cases
+                .iter()
+                .filter(|case| case.class == Some(EvaluationClass::Holdout))
+                .map(|case| ResourceKey::new("governance", exposure_key(scope, case)))
+                .collect();
+            let markers = engine.store.read_resources(&hidden)?;
+            require(
+                markers.len() == hidden.len()
+                    && markers.iter().all(|m| m.revision == 0 && m.value.is_none()),
+                "该留出输入已暴露，须转为回归并补充新任务",
+            )?;
+            return require(
+                (1..=3).contains(&self.max_attempts),
+                "提案尝试预算应为 1 至 3",
             );
         }
         require(
@@ -195,6 +219,13 @@ impl ImprovementPolicy {
     }
 }
 
+fn exposure_key(scope: &Scope, case: &ImprovementVerificationCase) -> Id {
+    format!(
+        "improvement_exposed:{}",
+        configuration_hash(&(scope, &case.inputs))
+    )
+}
+
 pub(crate) struct ImprovementLaunch {
     pub selected: ResourceSnapshot,
     pub policy: ResourceSnapshot,
@@ -204,6 +235,73 @@ pub(crate) struct ImprovementLaunch {
 }
 
 impl ImprovementLaunch {
+    pub(crate) fn seal_evaluation(
+        &self,
+        engine: &Engine,
+        commit: &mut WorkflowCommit<'_>,
+        row: &mut ConfigurationRecord,
+        plan: &ConfiguredWorkflowPlan,
+    ) -> Result<()> {
+        if !matches!(
+            self.run,
+            ImprovementRun::Baseline | ImprovementRun::Verification | ImprovementRun::Review
+        ) {
+            return Ok(());
+        }
+        row.refs
+            .insert("improvement_evaluation".into(), json!(self.request.id));
+        row.content_hash = content_digest(&row.refs, &row.data);
+        // The compiled lock includes inherited project permissions. A step declaring
+        // no writes can still receive a writable session through those defaults.
+        if self.run == ImprovementRun::Review {
+            return require(
+                plan.permission_locks
+                    .get(&format!("{}:review", self.workflow_ref))
+                    .is_some_and(|lock| {
+                        profile_pair_workspace_access(&lock.harness.profile, &lock.sandbox.profile)
+                            .0
+                            .is_empty()
+                    }),
+                "独立评审必须冻结只读运行权限",
+            );
+        }
+        let policy = ImprovementPolicy::deserialize(&self.request.data["policy"])
+            .map_err(|e| err("storage", e.to_string()))?;
+        let Some(rule) = policy.evaluation else {
+            return Ok(());
+        };
+        let ordinal = ["baseline_verification", "verification"]
+            .iter()
+            .map(|key| self.request.data[key].as_array().map_or(0, Vec::len))
+            .sum();
+        let (index, _) = rule.slot(ordinal);
+        if let Some(case) = policy.verification_cases.get(index)
+            && ordinal % (rule.repetitions * 2) == 0
+        {
+            let digest = configuration_hash(&case.inputs);
+            let key = exposure_key(&self.request.scope, case);
+            let stored = one(engine.store.as_ref(), "governance", &key)?;
+            if stored.revision != 0 || stored.value.is_some() {
+                return require(
+                    case.class != Some(EvaluationClass::Holdout),
+                    "该留出输入已暴露，须转为回归并补充新任务",
+                );
+            }
+            let mut marker = record(
+                "improvement_exposed",
+                self.request.id.clone(),
+                self.request.scope.clone(),
+                "已评价输入".into(),
+                1,
+                None,
+                json!({"input_digest":digest,"case_digest":configuration_hash(case),"run_id":row.id}),
+                true,
+            );
+            marker.id = key;
+            commit.insert_record(&marker)?;
+        }
+        Ok(())
+    }
     pub(crate) fn admitted(self, root: &str, command: &str) -> Result<ConfigurationRecord> {
         let mut data = self.request.data.clone();
         data[self.run.field()] = json!(root);
@@ -280,7 +378,7 @@ impl Engine {
         let snapshot = self.store.configuration_snapshot()?;
         let scope = Scope::project(&project);
         if policy.enabled {
-            policy.validate(&snapshot.state, &scope)?;
+            policy.validate(self, &snapshot.state, &scope)?;
             policy.require_improvement_capability(&snapshot.state)?;
             if let Some(target) = &mut policy.platform {
                 target.package_digest = None;
@@ -493,7 +591,9 @@ impl Engine {
         let Some(policy) = self.improvement_policy(&root.instance.project_id)? else {
             return Ok(());
         };
-        if root.instance.workflow_ref != policy.1.baseline_ref {
+        if root.record.refs.contains_key("improvement_evaluation")
+            || root.instance.workflow_ref != policy.1.baseline_ref
+        {
             return Ok(());
         }
         for step in steps
@@ -560,7 +660,7 @@ impl Engine {
             return Ok(());
         }
         let snapshot = self.store.configuration_snapshot()?;
-        policy.validate(&snapshot.state, &Scope::project(&project))?;
+        policy.validate(self, &snapshot.state, &Scope::project(&project))?;
         let base = snapshot.state.configuration(&policy.baseline_ref)?;
         let fields = policy
             .editable_fields

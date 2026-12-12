@@ -204,9 +204,9 @@ fn d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_op
     assert_eq!(source.data["request_digest"], delegation["request_digest"]);
 }
 
-// Only the proposal and the final Agent reply are fixtures. Control, execution,
-// material capture, evaluation and adoption are handled by the production Engine.
-struct Acknowledgement(String, std::sync::Mutex<Option<Id>>);
+// Only the model replies are fixtures. Proposal, 30 measurements, independent
+// review, publication and first use go through the production engine.
+struct Acknowledgement(String, std::sync::Mutex<Option<(Id, Value)>>);
 impl ports::Harness for Acknowledgement {
     fn stop_session(&self, _: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
         Ok(ports::WorkerStop {
@@ -227,21 +227,63 @@ impl ports::Harness for Acknowledgement {
         runtime::IdleHarness.open_session(r)
     }
     fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
-        *self.1.lock().unwrap() = Some(r.turn.id.clone());
+        let task = &r
+            .configured_task
+            .as_ref()
+            .expect("original sealed task")
+            .task;
+        let feedback = &task["inputs"]["feedback"];
+        let outputs = match task["source"]["step"].as_str().unwrap() {
+            "propose" => {
+                assert!(!task.to_string().contains("holdout"));
+                assert!(
+                    task["inputs"]["request"]
+                        .get("verification_cases")
+                        .is_none()
+                );
+                json!({"candidate":{"baseline_ref":task["inputs"]["request"]["baseline_ref"],"diagnosis":"broken probe",
+                "expected_behavior":"passes original","replacements":[{"path":"/steps/0/executor/arguments/probe/value","value":"devdesk-smoke"}]}})
+            }
+            "review" => {
+                json!({"receipt":{"request_id":self.0,"reason":"all measured outcomes checked","approve":true,
+                "candidate_digest":feedback["candidate_digest"],"evidence_digest":feedback["evidence_digest"]}})
+            }
+            "acknowledge" => json!({"receipt":{"request_id":self.0}}),
+            _ => panic!("unexpected review task"),
+        };
+        *self.1.lock().unwrap() = Some((r.turn.id.clone(), outputs));
         Ok(())
     }
     fn poll_session(&self, _: &Session) -> Result<Vec<ports::ConversationObservation>> {
         use ports::ConversationObservation as O;
-        let Some(turn) = self.1.lock().unwrap().take() else {
+        let Some((turn, outputs)) = self.1.lock().unwrap().take() else {
             return Ok(vec![]);
         };
         Ok(vec![
-            O::Admitted {turn:turn.clone(),message:None,external_turn:Some("fixture-ack".into())},
-            O::Consumed {turn:turn.clone(),message:None},
-            O::Message {turn:turn.clone(),key:"answer".into(),kind:ConversationEventKind::Assistant,
-                mode:MessageMode::Full,item:"answer".into(),
-                content:json!({"status":"completed","summary":"Received","outputs":{"receipt":{"request_id":self.0}}}).to_string()},
-            O::Terminal{turn,outcome:ports::ProviderTerminal::Completed,reason:"ack".into(),quiescent:true}
+            O::Admitted {
+                turn: turn.clone(),
+                message: None,
+                external_turn: Some("fixture-ack".into()),
+            },
+            O::Consumed {
+                turn: turn.clone(),
+                message: None,
+            },
+            O::Message {
+                turn: turn.clone(),
+                key: "answer".into(),
+                kind: ConversationEventKind::Assistant,
+                mode: MessageMode::Full,
+                item: "answer".into(),
+                content: json!({"status":"completed","summary":"Received","outputs":outputs})
+                    .to_string(),
+            },
+            O::Terminal {
+                turn,
+                outcome: ports::ProviderTerminal::Completed,
+                reason: "ack".into(),
+                quiescent: true,
+            },
         ])
     }
 }
@@ -249,7 +291,9 @@ impl ports::Harness for Acknowledgement {
 #[test]
 fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive() {
     let dir = tempfile::tempdir().unwrap();
-    let e = engine(dir.path());
+    let mut e = engine(dir.path());
+    let key = format!("workflow_improvement_request:{}", id());
+    e.harness = Arc::new(Acknowledgement(key.clone(), Default::default()));
     let project = cmd(
         &e,
         "project.create",
@@ -319,7 +363,10 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         .unwrap()
         .remove("confirmation");
     let path = "/steps/0/executor/arguments/probe/value";
-    let candidate = publish("Correct probe", doc.clone());
+    doc["inputs"] = json!({"scenario":{"delivery_ref":"fixture-delivery-object:1"}});
+    doc["steps"][0]["outputs"]["receipt"]["delivery_ref"] = json!("fixture-delivery-object:1");
+    doc["steps"][0]["executor"]["arguments"]["scenario"] =
+        json!({"type":"source","source":{"step":"$input","port":"scenario"}});
     *doc.pointer_mut(path).unwrap() = json!("broken");
     let baseline = publish("Wrong probe", doc);
     let delivery = cmd(
@@ -330,14 +377,31 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         "data":{"format":"json","content_schema":{"type":"object"}}}),
     )
     .unwrap();
-    let review = publish(
-        "Review",
-        json!({"schema_version":6,"stages":[{"key":"work","name":"Review"}],
-       "inputs":{"feedback":{"delivery_ref":delivery["id"]}},
-       "steps":[{"key":"acknowledge","stage":"work","name":"Review","task_instructions":"Review evidence",
-        "outputs":{"receipt":{"delivery_ref":delivery["id"]}},
+    let reviewer_role=cmd(&e,"role.create",None,json!({"name":"Independent reviewer","data":{"instructions":"Inspect paired observations"}})).unwrap();
+    let capability=cmd(&e,"capability.create",None,json!({"name":"Reviewer capability","model_ref":"builtin-model-deepseek-flash:1",
+        "harness_ref":"builtin-harness-dsh-multi-provider:2","skills":[],"tools":["builtin-tool-dsh-native:2"],"data":{}})).unwrap();
+    let reviewer=cmd(&e,"agent.create",None,json!({"name":"Reviewer","role_ref":reviewer_role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
+    let agent_workflow = |step: &str, role: &str, input: &str, output: &str| {
+        publish(
+            step,
+            json!({"schema_version":6,"stages":[{"key":"work","name":"Review"}],
+       "inputs":{input:{"delivery_ref":delivery["id"]}},
+       "steps":[{"key":step,"stage":"work","name":step,"task_instructions":"Review evidence",
+        "harness_permission_ref":(step=="review").then_some("builtin-permission-harness-read-only:2"),
+        "sandbox_permission_ref":(step=="review").then_some("builtin-permission-sandbox-read-only:1"),
+        "inputs":{input:{"type":"source","source":{"step":"$input","port":input}}},
+        "outputs":{output:{"delivery_ref":delivery["id"]}},
         "executor":{"type":"agent","role_ref":role}}]}),
+        )
+    };
+    let proposal = agent_workflow("propose", role, "request", "candidate");
+    let review = agent_workflow(
+        "review",
+        reviewer_role["id"].as_str().unwrap(),
+        "feedback",
+        "receipt",
     );
+    let feedback = agent_workflow("acknowledge", role, "feedback", "receipt");
     cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
         "role_agent_bindings":{role:proposer["id"]},
         "harness_permission_ref":"builtin-permission-harness-full-access:2",
@@ -352,24 +416,45 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         },
     )
     .unwrap();
-    let cases=["original","holdout"].map(|case|json!({"key":case,"inputs":{},
-        "checks":[{"step":"capture","port":"receipt","pointer":"/inputs/probe","equals":"devdesk-smoke"}]}));
-    let grant = e
-        .execute_in_context(
+    let cases:Vec<_>=(0..5).map(|index|json!({"key":format!("task-{index}"),"inputs":{"scenario":{"id":index}},
+        "class":match index {0=>"original",1|2=>"holdout",_=>"retained"},"baseline_passes":index!=0,
+        "checks":[{"step":"capture","port":"receipt","pointer":if index==0{"/inputs/probe"}else{"/inputs/scenario/id"},
+            "equals":if index==0{json!("devdesk-smoke")}else{json!(index)}}]})).collect();
+    let rule = json!({"reviewer_ref":reviewer["id"],"review_workflow_ref":review,"repetitions":3,"max_tokens":0,"max_elapsed_ms":240000});
+    let configure = |engine: &Engine, payload: Value, revision| {
+        engine.execute_in_context(
             "workflow.improvement.configure",
             Command {
                 command_id: id(),
                 target: Some(project.clone()),
-                expected_revision: Some(0),
-                payload: json!({
-        "enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
-        "proposal_workflow_ref":review,"required_skill_refs":["builtin-skill-agent-improvement:1"],
-        "feedback_workflow_ref":review,"failure_code":"invalid_output","failure_step":"capture",
-        "verification_cases":cases,"editable_fields":{path:["devdesk-smoke"]},"max_attempts":1}),
+                expected_revision: Some(revision),
+                payload,
             },
             &operator,
         )
-        .unwrap();
+    };
+    let mut settings = json!({
+        "enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
+        "proposal_workflow_ref":proposal,"evaluation":rule,"required_skill_refs":["builtin-skill-agent-improvement:1"],
+        "feedback_workflow_ref":feedback,"failure_code":"invalid_output","failure_step":"capture",
+        "verification_cases":cases,"editable_fields":{path:["devdesk-smoke"]},"max_attempts":1});
+    let mut forged = settings.clone();
+    forged["delegation"] = json!({"delegator":"self"});
+    assert!(
+        configure(&e, forged, 0)
+            .unwrap_err()
+            .message
+            .contains("已认证")
+    );
+    let mut same = settings.clone();
+    same["evaluation"]["reviewer_ref"] = proposer["id"].clone();
+    assert!(
+        configure(&e, same, 0)
+            .unwrap_err()
+            .message
+            .contains("独立只读")
+    );
+    let grant = configure(&e, settings.clone(), 0).unwrap();
     let policy = e
         .query(
             "query.workflow_improvement",
@@ -377,17 +462,6 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
             0,
         )
         .unwrap();
-    let key = format!("workflow_improvement_request:{}", id());
-    let candidate_digest = configuration_hash(
-        &e.store
-            .snapshot()
-            .unwrap()
-            .configuration(&candidate)
-            .unwrap()
-            .data,
-    );
-    // The fixture supplies a proposed revision. Both evaluator workflows, automatic
-    // selection and first use must execute through the production engine.
     let mut request = extension_runtime::record(
         "workflow_improvement_request",
         project.clone(),
@@ -397,9 +471,8 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         None,
         json!({
             "policy_id":policy["policy_id"],"policy_ref":policy["id"],"asset":"workflow",
-            "verification_digest":configuration_hash(&cases),
-            "origin":{"instance_id":source},"policy":grant["policy"],"policy_revision":grant["revision"],"status":"verifying",
-            "candidate_ref":candidate,"candidate_digest":candidate_digest,"verification":[],
+            "verification_digest":configuration_hash(&json!({"cases":cases,"evaluation":rule})),
+            "origin":{"instance_id":source},"policy":grant["policy"],"policy_revision":grant["revision"],"status":"pending",
             "attempt":1,"rounds":[]}),
         false,
     );
@@ -416,16 +489,57 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
             devdesk_adapters::feature_read_scope(dir.path(), "query.workflow_improvement", &args);
         e.query("query.workflow_improvement", &args, 0).unwrap()
     };
-    for _ in 0..24 {
+    for _ in 0..260 {
         let row = read(&e);
-        if row["data"]["use_receipt"].is_object() || row["data"]["status"] == "blocked" {
+        if row["data"]["use_receipt"].is_object()
+            || matches!(
+                row["data"]["status"].as_str(),
+                Some("blocked" | "notifying" | "finished")
+            )
+        {
             break;
         }
         drive_manager(&e);
     }
     let current = read(&e);
     let facts = &current["data"];
-    assert!(facts["adoption"]["selection_id"].is_string(), "{facts}");
+    assert!(
+        facts["adoption"]["selection_id"].is_string(),
+        "status={} reason={} outcome={} last={}",
+        facts["status"],
+        facts["reason"],
+        facts["outcome"],
+        facts["last_feedback"]
+    );
+    let candidate = facts["candidate_ref"].as_str().unwrap().to_owned();
+    let candidate_digest = configuration_hash(
+        &e.store
+            .snapshot()
+            .unwrap()
+            .configuration(&candidate)
+            .unwrap()
+            .data,
+    );
+    assert_eq!(facts["evaluation_report"]["decision"], "eligible");
+    assert_eq!(facts["evaluation_report"]["tokens"], 0);
+    assert!(facts["evaluation_report"]["cost_micros"].is_null());
+    assert_eq!(facts["independent_review"]["output"]["read_only"], true);
+    assert_eq!(
+        facts["independent_review"]["receipt"]["candidate_digest"],
+        candidate_digest
+    );
+    assert_ne!(
+        facts["proposal_output"]["turn_id"],
+        facts["independent_review"]["output"]["turn_id"]
+    );
+    assert_eq!(
+        facts["independent_review"]["output"]["agent_revision_id"],
+        reviewer["id"]
+    );
+    assert_ne!(
+        facts["proposal_output"]["session_id"],
+        facts["independent_review"]["output"]["session_id"]
+    );
     assert_eq!(
         facts["adoption"]["delegation"],
         grant["policy"]["delegation"]
@@ -442,9 +556,23 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         json!({"kind":"coordinator","source_id":key})
     );
     let runs = facts["verification"].as_array().unwrap();
-    assert_eq!(runs.len(), 2);
+    assert_eq!(runs.len(), 15);
+    assert_eq!(facts["baseline_verification"].as_array().unwrap().len(), 15);
     assert_ne!(runs[0]["run_id"], runs[1]["run_id"]);
-    for (row, case) in runs.iter().zip(cases) {
+    for (index, row) in runs.iter().enumerate() {
+        let case = &cases[index / 3];
+        let old = &facts["baseline_verification"][index];
+        assert_eq!(old["measurement"]["ordinal"], 2 * index + index % 2);
+        assert_eq!(row["measurement"]["ordinal"], 2 * index + 1 - index % 2);
+        assert_eq!(
+            row["measurement"]["environment_digest"],
+            old["measurement"]["environment_digest"]
+        );
+        assert_eq!(
+            row["measurement"]["inputs_digest"],
+            old["measurement"]["inputs_digest"]
+        );
+        assert_eq!(old["passed"], index >= 3);
         assert_eq!(row["case"], case["key"]);
         assert_eq!(row["workflow_ref"], candidate);
         assert_eq!(row["passed"], true);
@@ -523,4 +651,17 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     let provenance = &stored[0].value.as_ref().unwrap()["data"];
     assert_eq!(provenance["operator"], source["delegator"]);
     assert_eq!(provenance["request_digest"], source["request_digest"]);
+    // Renaming a task or re-opening after archival must not make its inputs unseen again.
+    settings["baseline_ref"] = json!(candidate);
+    settings["verification_cases"][1]["key"] = json!("renamed");
+    assert!(
+        configure(&e, settings.clone(), 2)
+            .unwrap_err()
+            .message
+            .contains("已暴露")
+    );
+    for index in [1, 2] {
+        settings["verification_cases"][index]["inputs"]["scenario"]["id"] = json!(100 + index);
+    }
+    assert!(configure(&e, settings, 2).is_ok());
 }
