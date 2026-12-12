@@ -794,10 +794,7 @@ fn manager_global_scope_requires_frozen_grant_and_stale_native_calls_are_rejecte
         "failed"
     );
 }
-#[test]
-fn explicitly_granted_shared_publication_keeps_actor_and_does_not_change_current_policy() {
-    let dir = tempfile::tempdir().unwrap();
-    let (e, h, project) = setup(dir.path());
+fn grant_shared_scope(e: &Engine, project: &str) -> Value {
     let s = e.store.snapshot().unwrap();
     let old = selected_harness_profile(&s).unwrap();
     let mut data = old.data.clone();
@@ -806,11 +803,43 @@ fn explicitly_granted_shared_publication_keeps_actor_and_does_not_change_current
         .unwrap()
         .push(json!("configuration.global.write"));
     let mut payload =
-        json!({"name":"Human-granted shared editor","scope":Scope::project(&project),"data":data});
+        json!({"name":"Human-granted shared editor","scope":Scope::project(project),"data":data});
     for (k, v) in &old.refs {
         payload[k] = v.clone();
     }
-    let permission = cmd(&e, "permission.profile.create", None, payload);
+    let permission = cmd(e, "permission.profile.create", None, payload);
+    let defaults = e.configuration_defaults(Some(project)).unwrap();
+    // A manager override cannot widen the project ceiling, even if a profile exists.
+    let denied = e
+        .execute(
+            "manager.open",
+            Command {
+                command_id: id(),
+                target: Some(project.into()),
+                expected_revision: Some(e.store.snapshot().unwrap().projects[0].revision),
+                payload: json!({"harness_permission_ref":permission["id"]}),
+            },
+        )
+        .unwrap_err();
+    assert_eq!(denied.code, "permission_denied");
+    cmd(
+        e,
+        "project.configuration.update",
+        Some(project),
+        json!({
+            "workflow_ref":defaults["workflow_ref"],"role_agent_bindings":defaults["role_agent_bindings"],
+            "harness_permission_ref":permission["id"], "sandbox_permission_ref":defaults["sandbox_permission_ref"],
+            "test_configuration":runtime::fixture_test_configuration()
+        }),
+    );
+    permission
+}
+
+#[test]
+fn explicitly_granted_shared_publication_keeps_actor_and_does_not_change_current_policy() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, h, project) = setup(dir.path());
+    let permission = grant_shared_scope(&e, &project);
     let mut shared = source(
         "skill",
         "authorized-shared",
@@ -988,18 +1017,7 @@ fn manager_workspace_edits_future_configuration_while_rust_owns_root() {
 fn authorized_manager_cross_store_adoption_preserves_staged_actor() {
     let dir = tempfile::tempdir().unwrap();
     let (e, h, project) = setup(dir.path());
-    let s = e.store.snapshot().unwrap();
-    let old = selected_harness_profile(&s).unwrap();
-    let mut data = old.data.clone();
-    data["policy"]["platform"]["allowed_operations"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!("configuration.global.write"));
-    let mut payload = json!({"name":"Shared adopter","scope":Scope::project(&project),"data":data});
-    for (k, v) in &old.refs {
-        payload[k] = v.clone();
-    }
-    let permission = cmd(&e, "permission.profile.create", None, payload);
+    let permission = grant_shared_scope(&e, &project);
     let mut spec = source(
         "spec",
         "transferred-spec",

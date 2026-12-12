@@ -76,11 +76,11 @@ fn task_steps_freeze_matching_harness_and_sandbox_profiles() {
         let lock = &plan.permission_locks[&format!("{}:{step}", workflow.id)];
         assert_eq!(
             lock.harness.profile.id,
-            "builtin-permission-harness-full-access:2"
+            "builtin-permission-harness-workspace:1"
         );
         assert_eq!(
             lock.sandbox.profile.id,
-            "builtin-permission-sandbox-full-access:2"
+            "builtin-permission-sandbox-workspace:1"
         );
         let scope = compile_permission_profiles(&state, lock, None)
             .unwrap()
@@ -91,7 +91,7 @@ fn task_steps_freeze_matching_harness_and_sandbox_profiles() {
     let review = &plan.permission_locks[&format!("{}:review", workflow.id)];
     assert_eq!(
         review.harness.profile.id,
-        "builtin-permission-harness-read-only:2"
+        "builtin-permission-harness-confined-read:1"
     );
     assert_eq!(
         review.sandbox.profile.id,

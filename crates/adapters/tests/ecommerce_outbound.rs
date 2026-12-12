@@ -802,12 +802,12 @@ fn ecommerce_outbound_package_installs_with_zero_extensions_and_rejects_missing_
     assert_eq!(
         standard.refs["root_workflow_refs"],
         json!([
-            "ecommerce-outbound.workflow-order-placement:2",
-            "ecommerce-outbound.workflow-warehouse-operations:3",
-            "ecommerce-outbound.workflow-logistics-delivery:3",
+            "ecommerce-outbound.workflow-order-placement:3",
+            "ecommerce-outbound.workflow-warehouse-operations:4",
+            "ecommerce-outbound.workflow-logistics-delivery:4",
         ])
     );
-    let warehouse = source("ecommerce-outbound.workflow-warehouse-operations:3");
+    let warehouse = source("ecommerce-outbound.workflow-warehouse-operations:4");
     let qc = warehouse.data["steps"]
         .as_array()
         .unwrap()
@@ -1060,7 +1060,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
                 target: Some(order_id.clone()),
                 expected_revision: Some(1),
                 payload: json!({
-                    "workflow_ref": "ecommerce-outbound.workflow-order-placement:2",
+                    "workflow_ref": "ecommerce-outbound.workflow-order-placement:3",
                     "orchestration": { "mode": "rust" },
                     "role_agent_bindings": role_agent_bindings,
                     "inputs": {}
@@ -1068,7 +1068,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
             },
             &workflow_binding(
                 "ecommerce-outbound.order:1",
-                "ecommerce-outbound.workflow-order-placement:2",
+                "ecommerce-outbound.workflow-order-placement:3",
             ),
         )
         .unwrap();
@@ -1131,7 +1131,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
                 target: Some(sales_order_id.clone()),
                 expected_revision: Some(1),
                 payload: json!({
-                    "workflow_ref": "ecommerce-outbound.workflow-warehouse-operations:3",
+                    "workflow_ref": "ecommerce-outbound.workflow-warehouse-operations:4",
                     "orchestration": { "mode": "rust" },
                     "role_agent_bindings": role_agent_bindings,
                     "inputs": {}
@@ -1139,7 +1139,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
             },
             &workflow_binding(
                 "ecommerce-outbound.sales-order:1",
-                "ecommerce-outbound.workflow-warehouse-operations:3",
+                "ecommerce-outbound.workflow-warehouse-operations:4",
             ),
         )
         .unwrap();
@@ -1239,7 +1239,7 @@ fn ecommerce_outbound_three_workflows_end_to_end_with_gates_rework_and_condition
         }
     }
 
-    let logistics = "ecommerce-outbound.workflow-logistics-delivery:3";
+    let logistics = "ecommerce-outbound.workflow-logistics-delivery:4";
     let binding = workflow_binding("ecommerce-outbound.shipment:1", logistics);
     let spec = sources
         .iter()
