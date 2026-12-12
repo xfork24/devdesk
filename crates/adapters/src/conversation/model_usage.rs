@@ -157,12 +157,12 @@ pub(super) fn page(
     let mut start = cursor.is_none();
     let mut more = false;
     let mut session = String::new();
-    let mut counters = SessionCounters::default();
+    let mut counters = Counters::default();
     for raw in rows {
         let mut row: Value = serde_json::from_str(&raw.map_err(storage)?).map_err(storage)?;
         if row["session_id"] != session {
             session = row["session_id"].as_str().unwrap().into();
-            counters = SessionCounters::default();
+            counters.previous = None;
         }
         if row["model_revision_id"].is_null()
             && let Ok(agent) = catalog
@@ -273,8 +273,10 @@ impl Totals {
 }
 
 #[derive(Default)]
-struct SessionCounters {
-    seen: std::collections::HashSet<String>,
+struct Counters {
+    // Pi uses provider response IDs across sessions. Codex counters are local
+    // to a thread and its watermark resets at a session boundary.
+    responses: std::collections::HashSet<(String, String)>,
     previous: Option<TokenCounts>,
 }
 
@@ -283,7 +285,7 @@ fn project_turn(
     row: &mut Value,
     pricing: Option<&ModelPricing>,
     totals: &mut Totals,
-    counters: &mut SessionCounters,
+    counters: &mut Counters,
 ) -> Result<()> {
     let turn = row["turn_id"].as_str().unwrap();
     let session = row["session_id"].as_str().unwrap();
@@ -320,9 +322,15 @@ fn project_turn(
     let mut unpriced = pricing.is_none();
     for (event, time, key, sample) in samples {
         let mut cost = None;
-        let unique = key
-            .as_ref()
-            .is_some_and(|k| !k.is_empty() && counters.seen.insert(k.clone()));
+        let pi = key.as_deref().is_some_and(|v| v.starts_with("pi:usage:"));
+        let unique = key.as_ref().is_some_and(|k| {
+            if pi {
+                let provider = row["provider"].as_str().unwrap_or_default();
+                counters.responses.insert((provider.into(), k.clone()))
+            } else {
+                k.starts_with("codex:usage:") && sample.as_ref().is_some_and(|s| s.total.is_some())
+            }
+        });
         let valid = unique
             && sample.as_ref().is_some_and(|s| {
                 s.last.valid()
@@ -370,10 +378,14 @@ fn project_turn(
             }
         }
         if !valid {
-            missing = Some("invalid_or_incomplete_usage");
+            missing = Some(if pi && !unique {
+                "duplicate_provider_response"
+            } else {
+                "invalid_or_incomplete_usage"
+            });
         }
         unpriced |= cost.is_none();
-        let source = if key.as_deref().is_some_and(|v| v.starts_with("pi:usage:")) {
+        let source = if pi {
             "pi.message_end"
         } else {
             "thread/tokenUsage/updated"

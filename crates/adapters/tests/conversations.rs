@@ -2189,3 +2189,57 @@ fn model_usage_replays_old_prices_counts_retries_and_keeps_unmetered_attempts() 
         .unwrap();
     stale(json!({}));
 }
+
+#[test]
+fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Pi replay"}),
+            },
+        )
+        .unwrap();
+    for response in ["native-1", "native-1", "native-2"] {
+        let (session, turn) =
+            runtime::queue_conversation_with(&e, project["id"].as_str().unwrap(), |_, binding| {
+                binding.installation.key.provider = HarnessProvider::Pi;
+                Ok(())
+            });
+        e.store.seed_fixture_state(None,&mut |state|{
+            state.sessions.iter_mut().find(|s|s.id==session).unwrap().external_session=Some(id());
+            let t=state.turns.iter_mut().find(|t|t.id==turn).unwrap();
+            t.started=Some(1);
+            t.finished=Some(3);
+            t.status=TurnStatus::Completed;
+            t.consumed=true;
+            state.conversation_events.push(ConversationEvent{
+                id:id(),turn_id:turn.clone(),session_id:session.clone(),sequence:1,
+                kind:ConversationEventKind::Usage,time:2,mode:MessageMode::Full,
+                content:json!({"last":{"inputTokens":15,"cachedInputTokens":3,"cacheWriteInputTokens":2,
+                            "outputTokens":5,"totalTokens":20}}).to_string(),
+                provider_item:Some(format!("pi:usage:{}",configuration_hash(&response))),
+                deduplication_key:id(),artifact_id:None,
+            });
+            Ok(Value::Null)
+        }).unwrap();
+    }
+    let report = e
+        .query(
+            "query.sessions",
+            &json!({"project_id":project["id"],"view":"usage","limit":1}),
+            1,
+        )
+        .unwrap();
+    let totals = &report["scope_totals"];
+    assert_eq!(totals["turn_count"], 3);
+    assert_eq!(totals["observed_calls"], 2, "{totals}");
+    assert_eq!(totals["known_tokens"], 40);
+    assert_eq!(totals["cache_write_input_tokens"], 4);
+    assert!(report["cost_micros_by_currency"].is_null() && report["actual_bill"].is_null());
+}
