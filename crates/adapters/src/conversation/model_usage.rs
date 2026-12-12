@@ -157,7 +157,28 @@ pub(super) fn page(
     let mut start = cursor.is_none();
     let mut more = false;
     let mut session = String::new();
-    let mut counters = Counters::default();
+    // Select a single owner before applying session, role or request filters.
+    // A replay in a different session must not create another billable call.
+    let mut replays = conn.prepare_cached(
+        "SELECT id FROM (
+            SELECT e.id, row_number() OVER (
+                PARTITION BY json_extract(s.runtime_binding,'$.agent_configuration.model_provider'), e.provider_item
+                ORDER BY e.rowid
+            ) AS occurrence
+            FROM sessions s JOIN turns t ON t.session_id=s.id AND t.project_id=s.project_id
+            JOIN conversation_events e ON e.turn_id=t.id AND e.session_id=s.id
+            WHERE s.project_id=?1 AND s.scope='project' AND t.rowid<=?2
+              AND e.kind='usage' AND e.provider_item GLOB 'pi:usage:*'
+        ) WHERE occurrence>1"
+    ).map_err(storage)?;
+    let mut counters = Counters {
+        replays: replays
+            .query_map(params![project, through], |row| row.get(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage)?,
+        previous: None,
+    };
     for raw in rows {
         let mut row: Value = serde_json::from_str(&raw.map_err(storage)?).map_err(storage)?;
         if row["session_id"] != session {
@@ -272,11 +293,8 @@ impl Totals {
     }
 }
 
-#[derive(Default)]
 struct Counters {
-    // Pi uses provider response IDs across sessions. Codex counters are local
-    // to a thread and its watermark resets at a session boundary.
-    responses: std::collections::HashSet<(String, String)>,
+    replays: std::collections::HashSet<String>,
     previous: Option<TokenCounts>,
 }
 
@@ -325,8 +343,7 @@ fn project_turn(
         let pi = key.as_deref().is_some_and(|v| v.starts_with("pi:usage:"));
         let unique = key.as_ref().is_some_and(|k| {
             if pi {
-                let provider = row["provider"].as_str().unwrap_or_default();
-                counters.responses.insert((provider.into(), k.clone()))
+                !counters.replays.contains(&event)
             } else {
                 k.starts_with("codex:usage:") && sample.as_ref().is_some_and(|s| s.total.is_some())
             }

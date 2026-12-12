@@ -2205,12 +2205,14 @@ fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
             },
         )
         .unwrap();
+    let mut sessions = Vec::new();
     for response in ["native-1", "native-1", "native-2"] {
         let (session, turn) =
             runtime::queue_conversation_with(&e, project["id"].as_str().unwrap(), |_, binding| {
                 binding.installation.key.provider = HarnessProvider::Pi;
                 Ok(())
             });
+        sessions.push(session.clone());
         e.store.seed_fixture_state(None,&mut |state|{
             state.sessions.iter_mut().find(|s|s.id==session).unwrap().external_session=Some(id());
             let t=state.turns.iter_mut().find(|t|t.id==turn).unwrap();
@@ -2242,4 +2244,22 @@ fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
     assert_eq!(totals["known_tokens"], 40);
     assert_eq!(totals["cache_write_input_tokens"], 4);
     assert!(report["cost_micros_by_currency"].is_null() && report["actual_bill"].is_null());
+    let per_session: Vec<_> = sessions
+        .iter()
+        .map(|id| {
+            e.query(
+                "query.session",
+                &json!({"project_id":project["id"],"view":"usage","id":id}),
+                1,
+            )
+            .unwrap()["scope_totals"]["known_tokens"]
+                .as_u64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(
+        per_session.iter().sum::<u64>(),
+        totals["known_tokens"].as_u64().unwrap()
+    );
+    assert_eq!(per_session, [20, 0, 20]);
 }
