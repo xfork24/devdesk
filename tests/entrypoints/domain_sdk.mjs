@@ -1,7 +1,7 @@
 // The SDK artifact's command line tool: the usage index it computes matches what the kernel
 // catalogs store, and init, check and build produce what the Host installs.
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -16,6 +16,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { invokeWasm } from "../../sdk/domain/lib/wasm.mjs";
+import { discoverCapabilities } from "../../sdk/domain/lib/capability-discovery.mjs";
 
 const run = promisify(execFile);
 const repo = fileURLToPath(new URL("../..", import.meta.url));
@@ -41,6 +42,46 @@ const usageIndex = (arguments_) =>
     encoding: "utf8",
     timeout: 60_000,
   });
+
+test("SDK and Host agree on workflow structure", () => {
+  const { valid, invalid } = JSON.parse(readFileSync(
+    path.join(repo, "tests/fixtures/configuration/workflow-contract.json"), "utf8",
+  ));
+  const cases = Object.entries(invalid).map(([field, patch]) => [field, { ...valid, ...patch }]);
+  cases.push(["steps", { ...valid, steps: undefined }]);
+  const input = [["valid", valid], ...cases].map(([label, instance]) => ({
+    label, instance, schema: "workflow.schema.json",
+  }));
+  const [validError, ...errors] = JSON.parse(execFileSync(
+    python, [path.join(sdk, "lib/validate.py"), path.join(repo, "schemas")],
+    { input: JSON.stringify(input), encoding: "utf8" },
+  ));
+  assert.equal(validError, null);
+  for (const [i, [field]] of cases.entries()) {
+    assert.ok(errors[i]?.startsWith(field + ":"), "SDK accepted " + field);
+    assert.ok(errors[i].slice(field.length + 1).includes(field.split(".").at(-1)), errors[i]);
+  }
+});
+
+test("discovery matches the exact advertised names and schema version", () => {
+  const sdk = { tools: new Map() };
+  const base = {
+    platform_handlers: ["first", "second"], rpc: ["query.facts"],
+    extensions: [], core_inputs: [],
+  };
+  const discovery = {
+    schema_version: 1, handlers: { first: {}, second: {} }, rpc: { "query.facts": {} },
+  };
+  const full = { ...base, discovery };
+  assert.equal(discoverCapabilities(sdk, base).discovery, null);
+  assert.deepEqual(discoverCapabilities(sdk, full).discovery, discovery);
+  for (const broken of [
+    { ...full, platform_handlers: ["first", "first"] },
+    { ...full, discovery: { ...discovery, handlers: { first: {} } } },
+    { ...full, discovery: { ...discovery, rpc: { "query.other": {} } } },
+    { ...full, discovery: { ...discovery, schema_version: 2 } },
+  ]) assert.throws(() => discoverCapabilities(sdk, broken), /能力详情/);
+});
 
 test("the SDK's usage index reproduces what every kernel catalog stores", async () => {
   for (const catalog of ["kernel/core", "kernel/engineering"]) {

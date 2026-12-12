@@ -1,8 +1,11 @@
-"""Exercise an actual Host binary built without the engineering feature."""
+"""Check a real Host, optionally with its own packaged SDK and software domain."""
 
+import argparse
 import base64
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import time
@@ -13,7 +16,38 @@ sys.path.insert(0, str(ROOT / 'tests/performance'))
 from workbench_release import Client, sha256, start, stop
 
 
-def check(host, report):
+def check_catalog(host, client, basic, sdk, fixture):
+    def compare(source, actual, expected):
+        for field, value in expected.items():
+            assert field in actual and actual[field] == value, f'{source}: {field}'
+
+    def discover(*args):
+        return json.loads(subprocess.check_output(
+            ['node', sdk / 'cli/devdesk-domain.mjs', 'discover', *args], cwd=fixture,
+            env={**os.environ, 'DEVDESK_PYTHON': sys.executable, 'DEVDESK_SDK': str(sdk)},
+            timeout=60))
+
+    full = json.loads(subprocess.check_output([host, 'capabilities', '--describe']))
+    lite = json.loads(subprocess.check_output([host, 'capabilities', '--print']))
+    assert full.keys() == lite.keys() | {'discovery'}
+    compare('--describe', full, lite)
+    catalog = json.loads((sdk / 'catalog.json').read_text())
+    compare('catalog.json', catalog, full)
+    assert catalog.keys() == full.keys()
+    assert 'discovery' not in basic
+    with client.request('/capabilities?detail=1') as response:
+        detail = json.load(response)
+    for snapshot, cli in ((basic, lite), (detail, full)):
+        compare('HTTP', {**snapshot, 'host_version': snapshot['version']}, cli)
+        assert snapshot['execution_mode'] == 'live'
+    compare('SDK offline', discover(), full)
+    compare('SDK online', discover('--url', client.origin), full)
+    path = fixture / 'lite.json'
+    path.write_text(json.dumps(lite))
+    compare('SDK lite', discover('--catalog', path), {**lite, 'discovery': None})
+
+
+def check(host, report, *, sdk=None, software=None, engineering=False):
     with tempfile.TemporaryDirectory(prefix='devdesk-pure-host-') as temp:
         fixture = Path(temp)
         process, address = start(host, fixture / 'data', ROOT / 'web/dist/core', fixture)
@@ -22,7 +56,9 @@ def check(host, report):
             with client.request('/capabilities') as response:
                 capabilities = json.load(response)
             extensions = [f'{item["id"]}/{item["version"]}' for item in capabilities['extensions']]
-            assert extensions == ['core.workspace/1'], extensions
+            assert (extensions == ['core.workspace/1']) == (not engineering), extensions
+            if sdk:
+                check_catalog(host, client, capabilities, sdk, fixture)
             project = client.call('project.create', command_id=str(uuid4()), payload={'title': 'Pure L0 check'})
             started = client.call('workflow.start', command_id=str(uuid4()), project_id=project['id'],
                                   target=project['id'], expected_revision=1, payload={
@@ -40,16 +76,17 @@ def check(host, report):
             else:
                 raise TimeoutError('The self-check never produced an operator-ready receipt')
             assert step['outputs']['receipt'], step
-            package = ROOT / 'tests/fixtures/domain-packages/software-development-current.zip'
+            package = software or ROOT / 'tests/fixtures/domain-packages/software-development-current.zip'
+            rejection = None
             try:
                 added = client.call('domain.install', archive=base64.b64encode(package.read_bytes()).decode())
                 current = client.call('query.domain.active')
                 client.call('domain.activate', digest=added['digest'], epoch=current['epoch'])
             except RuntimeError as failure:
-                assert any(code in str(failure) for code in ('handler_unsupported', 'extension_unsupported', 'rpc_unsupported')), failure
+                assert not engineering and any(code in str(failure) for code in ('handler_unsupported', 'extension_unsupported', 'rpc_unsupported')), failure
                 rejection = failure.args[0]
             else:
-                raise AssertionError('The engineering package was activated without L1 engineering capabilities')
+                assert engineering, 'The engineering package was activated without L1 engineering capabilities'
             report.write_text(json.dumps({'host_sha256': sha256(host), 'extensions': extensions,
                                           'workflow': started['id'], 'receipt': step['outputs']['receipt'],
                                           'status': step['status'], 'missing_capability_rejection': rejection},
@@ -59,4 +96,8 @@ def check(host, report):
 
 
 if __name__ == '__main__':
-    check(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('host', 'report', '--sdk', '--software'):
+        parser.add_argument(name, type=lambda path: Path(path).resolve())
+    parser.add_argument('--engineering', action='store_true')
+    check(**vars(parser.parse_args()))

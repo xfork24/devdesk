@@ -10,18 +10,26 @@ from pathlib import Path
 
 try:
     import jsonschema
+    from referencing import Registry, Resource
 except ImportError:  # The kernel's own check scripts need the same package.
     raise SystemExit("需要 jsonschema：python3 -m pip install jsonschema")
 
 schemas = Path(sys.argv[1])
+base = "https://devdesk.invalid/schemas/"
+# Resolve only the local SDK documents, including workflow -> RPC -> source references.
+registry = Registry().with_resources(
+    (base + path.name, Resource.from_contents(json.loads(path.read_text())))
+    for path in schemas.glob("*.schema.json")
+)
 validators = {}
 
 
 def validator(name):
     if name not in validators:
-        schema = json.loads((schemas / name).read_text())
-        # Every reference stays inside its schema, so nothing is fetched.
-        validators[name] = jsonschema.validators.validator_for(schema)(schema)
+        schema = registry.contents(base + name)
+        validators[name] = jsonschema.validators.validator_for(schema)(
+            {"$ref": base + name}, registry=registry,
+        )
     return validators[name]
 
 

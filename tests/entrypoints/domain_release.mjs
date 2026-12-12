@@ -172,7 +172,12 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
       assert.deepEqual((await active()).active, before.active);
       assert.equal((await active()).epoch, before.epoch);
     };
-    const checked = await operation({ base, result, install, active, activate, native, canRender, rejected });
+    const capabilities = async (query) => {
+      const response = await fetch(base + "/capabilities" + query, { headers: { cookie } });
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    const checked = await operation({ base, result, install, active, activate, native, canRender, rejected, capabilities });
     completed = true;
     return checked;
   } catch (error) {
@@ -197,8 +202,16 @@ try {
   await access(path.join(current.web, "sdk/kit/kit-main.d.ts"));
   await readFile(path.join(current.web, "sdk/domain-contributions.schema.json"));
   const sdk = path.join(temp, sdkName);
-  const { stdout: hostCatalog } = await execFile(current.host, ["capabilities", "--print"], { cwd: temp });
-  assert.deepEqual(JSON.parse(await readFile(path.join(sdk, "catalog.json"), "utf8")), JSON.parse(hostCatalog));
+  const catalog = JSON.parse(await readFile(path.join(sdk, "catalog.json"), "utf8"));
+  const cliCatalog = async (flag) => JSON.parse(
+    (await execFile(current.host, ["capabilities", flag], { cwd: temp })).stdout,
+  );
+  assert.deepEqual(catalog, await cliCatalog("--describe"));
+  const { discovery, ...basic } = catalog;
+  assert.deepEqual(basic, await cliCatalog("--print"));
+  assert.equal(discovery.schema_version, 1);
+  assert.deepEqual(Object.keys(discovery.handlers).sort(), [...basic.platform_handlers].sort());
+  assert.deepEqual(Object.keys(discovery.rpc).sort(), [...basic.rpc].sort());
   await access(path.join(sdk, "web/sdk/domain-sdk.d.ts"));
   await access(path.join(sdk, "web/kit/kit-main.d.ts"));
   pass.push("All five archive checksums and the packaged SDK capability catalog");
@@ -271,6 +284,16 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
   browser = await chromium.launch();
 
   await withHost(current.host, current.web, async (client) => {
+    for (const detail of [false, true]) {
+      const online = await client.capabilities(detail ? "?detail=1" : "");
+      assert.equal(online.version, basic.host_version);
+      assert.equal(online.discovery !== undefined, detail);
+      assert.equal(online.execution_mode, "live");
+      // HTTP adds runtime state, and names host_version "version".
+      for (const [name, value] of Object.entries(detail ? catalog : basic)) {
+        if (name !== "host_version") assert.deepEqual(online[name], value, name);
+      }
+    }
     for (const domain of ["software-development", "ecommerce-outbound"]) {
       await execFile(process.execPath, [
         path.join(sdk, "cli/devdesk-domain.mjs"), "verify", path.join(root, "plugins", domain),

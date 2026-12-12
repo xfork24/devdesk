@@ -51,7 +51,9 @@
 
 ## 3. `/capabilities` 能力快照与协商规则
 
-建立会话后，`GET /capabilities` 返回当前 Host 能力目录，包括已注册的外部扩展。命令 `devdesk-host capabilities --print` 输出同一基础能力集合。
+建立会话后，`GET /capabilities` 返回当前 Host 能力目录，包括已注册的外部扩展。命令 `devdesk-host capabilities --print` 输出同一基础能力集合。HTTP 的 `version` 对应 CLI 的 `host_version`，另含生命周期、执行模式与 Worker 限制等运行信息。同一构建的 SDK `catalog.json` 去掉 `discovery` 后须与轻量 CLI 完全相同。处理器、RPC 的登记列表不得重复，详情的键集合须逐项一致。
+
+SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schemas/workflow.schema.json) 及离线引用检查每个工作流修订，包括嵌套字段和枚举。`delivery_policy` 已移除，交付门禁通过 `operation_evidence` 声明。Host 继续验证实际引用和执行语义。两端共用[正反样本](../../tests/fixtures/configuration/workflow-contract.json)。
 
 新发行 SDK 的离线快照由 `devdesk-host capabilities --describe` 生成，在线版本可从 `GET /capabilities?detail=1` 获取。在简版快照的基础上，两者都包含 [discovery v1](../../schemas/domain-capability-discovery.schema.json)。能力详情从当前登记的处理器和 RPC 契约导出。动态 RPC 缺少静态契约时，其访问类型、作用域和版本前置条件为 `null`。详情仅描述 Host 装配的能力。领域、项目和会话的实际调用仍依声明和权限判定。
 

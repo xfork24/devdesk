@@ -50,6 +50,25 @@ jobs:
       - run: cargo clippy -p devdesk-host --no-default-features --all-targets --locked -- -D warnings
       - run: cargo test -p devdesk-host --no-default-features --locked
       - run: cargo test --workspace --locked
+      - name: Compare packaged SDK, CLI and HTTP for both Host assemblies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          for variant in pure engineering; do
+            features=()
+            options=()
+            if [[ "$variant" == pure ]]; then
+              features=(--no-default-features)
+            else
+              options=(--engineering)
+            fi
+            cargo build --locked -p devdesk-host "${features[@]}"
+            out="$RUNNER_TEMP/contract-$variant"
+            DEVDESK_RELEASE_OUT="$out" DEVDESK_SDK_HOST="$PWD/target/debug/devdesk-host" ./scripts/release/package.sh sdk
+            mkdir "$out/sdk"
+            tar -C "$out/sdk" -xzf "$out"/devdesk-domain-sdk-*.tar.gz --strip-components 1
+            python3 scripts/quality/pure_host.py target/debug/devdesk-host "$out/report.json" --sdk "$out/sdk" "${options[@]}"
+          done
       - run: cargo build --bin devdesk-host --locked
       - run: node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs
       - run: ./scripts/check/check-architecture.sh
