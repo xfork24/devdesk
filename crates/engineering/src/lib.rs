@@ -1088,7 +1088,37 @@ impl EngineExtension for EngineeringEngineExtension {
             return Ok(None);
         };
         let row = ConfigurationRecord::from_storage(raw)?;
-        if row.r#type != "workflow_delivery" || row.scope.project_id() != Some(project) {
+        if row.r#type != "workflow_delivery"
+            || row.scope.project_id() != Some(project)
+            || row.id != key
+            || row.definition_id != instance_id
+        {
+            return Ok(None);
+        }
+        let publication = &row.data["publication"];
+        let pr = &publication["pull_request"];
+        let direct = pr["head_branch"] == publication["source_branch"];
+        let expected = if direct {
+            &publication["source_revision"]
+        } else {
+            &publication["revision"]
+        };
+        if pr["marker"] != format!("<!-- devdesk:project={project}:merge={instance_id} -->")
+            || pr["head"] != *expected
+            || !expected.is_string()
+            || !publication["owner_id"].is_string()
+            || !publication["revision"].is_string()
+            || pr["base"] != publication["target_revision"]
+        {
+            return Ok(None);
+        }
+        let completion = &row.data["completion"];
+        if !completion.is_null()
+            && (completion["publication"] != *publication
+                || completion["pull_request"]["number"] != pr["number"]
+                || completion["pull_request"]["repository"] != pr["repository"]
+                || completion["pull_request"]["head"] != pr["head"])
+        {
             return Ok(None);
         }
         let trunc = |v: Option<&str>, limit: usize| -> Option<String> {
@@ -1151,6 +1181,8 @@ impl EngineExtension for EngineeringEngineExtension {
             }
         }
         Ok(Some(json!({
+            "instance_id":instance_id, "owner_id":publication["owner_id"],
+            "source_branch":publication["source_branch"],"head_branch":pr["head_branch"],
             "pull_request_url": pull_request_url,
             "pull_request_number": pull_request_number,
             "source_revision": source_revision,

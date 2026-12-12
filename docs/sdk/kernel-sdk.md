@@ -98,6 +98,8 @@
 
 `query.domain.entities` 的 ID 分页同样使用不透明的 `next_after`。切换项目、包摘要、激活代次、类型、筛选条件或项目事件版本会收到 `entity_cursor_stale`，应从头读取。按创建顺序展示独立窗口时，首次请求传 `filter.window.offset` 和可选的 `activity`。连续阅读时，后续窗口须在 `filter.window.snapshot` 中附上首次响应的 `window_snapshot`，仅改变偏移。不带快照的随机定位会重新取数，各次结果不可拼接为完整证据。索引和指定关系均须在查询的每个类型中声明。依据结果做 `domain.entity.put` 或 `domain.entity.delete` 时，将 `event_cursor` 原样传入 `expected_event_cursor`，同时保留对象 `expected_revision`。两者在同一写事务中核对。项目日志变化会保守拒绝写入，调用方需重新读取并作决定。
 
+关系查询可在 `scope` 增加 `target_type`，须等于该关系声明的目标类型。输入键此时仅接受单个 ID，缺少目标返回 `not_found`。处理器从 `core.target` 取得目标，关联记录从 `core.entities` 取得，二者共用输入字节上限。显式声明 `workflow_receipts: true` 时可读取扩展为当前项目、对象和最近执行提供的交付摘要。目标、列表和回执的读取版本必须一致。该摘要只供展示，写入仍由正式命令的权限与版本门禁核对。
+
 ## 5. 领域工具（`implementation: "domain"`）
 
 领域包可在 `catalog/tools/` 中发布由自身 Worker 处理器实现的一等工具：

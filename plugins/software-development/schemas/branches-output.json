@@ -5,7 +5,8 @@
     "candidate",
     "feature_branch",
     "tasks",
-    "next_task_offset"
+    "next_after",
+    "unavailable"
   ],
   "properties": {
     "candidate": {
@@ -19,7 +20,9 @@
           "required": [
             "branch",
             "status",
-            "pull_request_number"
+            "pull_request_number",
+            "revision",
+            "pull_request_url"
           ],
           "properties": {
             "branch": {
@@ -33,6 +36,17 @@
                 "integer",
                 "null"
               ]
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{40,64}$"
+            },
+            "pull_request_url": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 1024
             }
           }
         }
@@ -53,7 +67,8 @@
           "id",
           "title",
           "status",
-          "branch"
+          "branch",
+          "pull_request_url"
         ],
         "properties": {
           "id": {
@@ -70,13 +85,40 @@
               "string",
               "null"
             ]
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pull_request_number": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pull_request_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 1024
           }
         }
-      }
+      },
+      "maxItems": 50
     },
-    "next_task_offset": {
+    "next_after": {
       "type": [
-        "integer",
+        "string",
+        "null"
+      ],
+      "maxLength": 192
+    },
+    "unavailable": {
+      "type": [
+        "string",
         "null"
       ]
     }

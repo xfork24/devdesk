@@ -614,6 +614,201 @@ fn a_real_feature_root_and_its_driver_are_read_without_restoring_the_plan() {
 }
 
 #[test]
+fn d08_delivery_receipts_are_bound_to_project_owner_run_and_candidate() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(root.path(), PROJECT, "receipts");
+    let owner = "ad000000-0000-4000-8000-000000000001";
+    let key = devdesk_domain::domain_entity_key(PROJECT, owner);
+    let payload = json!({"id":owner,"project_id":PROJECT,"type_ref":"sample.item:1","revision":1,"data":{},"relations":{}});
+    record(
+        &conn,
+        PROJECT,
+        &key,
+        "domain_entity",
+        &key,
+        json!({"digest":"sample","payload":payload.to_string()}),
+    );
+    let start = |run: &str| {
+        record(
+            &conn,
+            PROJECT,
+            run,
+            "workflow_instance",
+            owner,
+            json!({"owner_id":owner,"status":"completed","root_instance_id":run,"steps":[]}),
+        )
+    };
+    let selection = serde_json::from_value(json!({"types":["sample.item:1"],
+        "scope":{"key":"/owner","workflow_receipts":true}}))
+    .unwrap();
+    let delivery = || {
+        devdesk_core::handler_entities_for(
+            store.as_ref(),
+            PROJECT,
+            &selection,
+            &json!({"owner":owner}),
+            ("sample", 1),
+        )
+        .unwrap()["entities"][0]["workflow"]["delivery"]
+            .clone()
+    };
+    let write = |data: Value| {
+        assert_eq!(conn.execute(
+            "UPDATE governance_records SET data=?1,content_hash=?2,revision=revision+1 WHERE id='workflow-delivery:run'",
+            params![data.to_string(),content_digest(&References::new(),&data)]
+        ).unwrap(),1);
+    };
+    start("foreign");
+    assert!(delivery().is_null());
+    let candidate = "1".repeat(40);
+    let pr = json!({"number":13,"url":"https://github.com/fixture/example/pull/13",
+        "head_branch":"candidate","base_branch":"main","head":candidate,"base":"2".repeat(40),
+        "marker":format!("<!-- devdesk:project={PROJECT}:merge=run -->"),"repository":"fixture/example"});
+    let publication = json!({"source_revision":"3".repeat(40),"source_branch":"shared-name","revision":candidate,
+        "owner_id":owner,"pull_request":pr,"target_revision":"2".repeat(40)});
+    let mut data = json!({"publication":publication});
+    let mut foreign = data.clone();
+    foreign["publication"]["pull_request"]["marker"] =
+        json!(format!("<!-- devdesk:project={PROJECT}:merge=foreign -->"));
+    record(
+        &conn,
+        OTHER,
+        "workflow-delivery:foreign",
+        "workflow_delivery",
+        "foreign",
+        foreign,
+    );
+    assert!(delivery().is_null());
+    start("run");
+    record(
+        &conn,
+        PROJECT,
+        "workflow-delivery:run",
+        "workflow_delivery",
+        "run",
+        json!({}),
+    );
+    assert!(delivery().is_null());
+    for (path, foreign) in [
+        ("/publication/owner_id", OTHER),
+        ("/publication/pull_request/head", "stale"),
+        ("/publication/pull_request/marker", "foreign"),
+    ] {
+        let mut bad = data.clone();
+        *bad.pointer_mut(path).unwrap() = json!(foreign);
+        write(bad);
+        assert!(delivery().is_null(), "{path}");
+    }
+    write(data.clone());
+    assert_eq!(delivery()["candidate_revision"], candidate);
+    data["publication"]["revision"] = json!("4".repeat(40));
+    data["publication"]["pull_request"]["head"] = json!("4".repeat(40));
+    data["completion"] = json!({"publication":publication,"pull_request":pr});
+    data["completion"]["pull_request"]["merged"] = json!(true);
+    write(data.clone());
+    assert!(delivery().is_null());
+    data["completion"]["publication"] = data["publication"].clone();
+    data["completion"]["pull_request"]["head"] = json!("4".repeat(40));
+    data["completion"]["revision"] = json!("5".repeat(40));
+    write(data);
+    assert_eq!(delivery()["merged_revision"], "5".repeat(40));
+    assert_eq!(delivery()["merged"], true);
+    start("newer-run");
+    assert!(delivery().is_null());
+}
+
+#[test]
+fn d05_scoped_queues_match_sqlite_membership_and_their_last_page() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(root.path(), PROJECT, "scoped");
+    let save = |id: &str, kind: &str, relations: Value| {
+        let key = devdesk_domain::domain_entity_key(PROJECT, id);
+        let payload = json!({"id":id,"project_id":PROJECT,"type_ref":kind,"revision":1,
+                          "data":{"title":id},"relations":relations});
+        record(
+            &conn,
+            PROJECT,
+            &key,
+            "domain_entity",
+            &key,
+            json!({"digest":"sample","payload":payload.to_string()}),
+        );
+    };
+    let selection = serde_json::from_value(json!({
+        "types":["sample.child:1"],"max_items":50,"scope":{"key":"/id","relation":"parent",
+        "target_type":"sample.parent:1","page_after":"/after","workflow_receipts":true}
+    }))
+    .unwrap();
+    let read = |id: &str, after: Value| {
+        devdesk_core::handler_entities_for(
+            store.as_ref(),
+            PROJECT,
+            &selection,
+            &json!({"id":id,"after":after}),
+            ("sample", 2),
+        )
+    };
+    let parent = "ad000000-0000-4000-8000-000000000001";
+    assert_eq!(read(parent, Value::Null).unwrap_err().code, "not_found");
+    conn.execute_batch("BEGIN").unwrap();
+    save(OTHER, "sample.parent:1", json!({}));
+    for n in 0..205 {
+        save(
+            &format!("0d000000-0000-4000-8000-{n:012}"),
+            "sample.child:1",
+            json!({"parent":[OTHER]}),
+        );
+    }
+    save(parent, "sample.parent:1", json!({}));
+    conn.execute_batch("COMMIT").unwrap();
+    let mut count = 0;
+    for size in [0, 1, 49, 50, 51, 199, 200, 201, 1000] {
+        conn.execute_batch("BEGIN").unwrap();
+        for n in count..size {
+            save(
+                &format!("ad000000-0000-4000-a000-{n:012}"),
+                "sample.child:1",
+                json!({"parent":[parent]}),
+            );
+        }
+        conn.execute_batch("COMMIT").unwrap();
+        count = size;
+        let expected:Vec<String>=conn.prepare("SELECT json_extract(json_extract(data,'$.payload'),'$.id')
+            FROM governance_records WHERE type='domain_entity' AND owner_project=?1
+            AND json_extract(json_extract(data,'$.payload'),'$.relations.parent[0]')=?2 ORDER BY id")
+            .unwrap().query_map(params![PROJECT,parent],|row|row.get(0)).unwrap()
+            .collect::<rusqlite::Result<_>>().unwrap();
+        assert_eq!(expected.len(), size);
+        let mut received = vec![];
+        let mut after = Value::Null;
+        loop {
+            let page = read(parent, after).unwrap();
+            assert_eq!(page["target"]["id"], parent);
+            let items = page["entities"].as_array().unwrap();
+            assert_eq!(items.len(), 50.min(size - received.len()));
+            received.extend(items.iter().map(|v| v["id"].as_str().unwrap().to_owned()));
+            after = page["next_after"].clone();
+            assert_eq!(page["truncated"], received.len() < size);
+            assert_eq!(after.is_string(), received.len() < size);
+            if after.is_null() {
+                break;
+            }
+        }
+        assert_eq!(received, expected);
+    }
+    let first = read(parent, Value::Null).unwrap();
+    let key =
+        devdesk_domain::domain_entity_key(PROJECT, first["entities"][0]["id"].as_str().unwrap());
+    conn.execute(
+        "UPDATE governance_records SET data=json_set(data,'$.deleted',1) WHERE id=?1",
+        [key],
+    )
+    .unwrap();
+    let changed = read(parent, Value::Null).unwrap();
+    assert_eq!(changed["entities"][0]["id"], first["entities"][1]["id"]);
+}
+
+#[test]
 fn scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit() {
     let root = tempfile::tempdir().unwrap();
     let (store, conn, _) = fixture(root.path(), PROJECT, "scoped");

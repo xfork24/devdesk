@@ -229,6 +229,89 @@ test("Host 保存未执行 Feature 的新字段并拒绝旧修订", async ({ ker
   ).toMatchObject({ data: { code: "revision_conflict" } });
 });
 
+test("D05 真实 Host 分支队列隔离关联 Task 并拒绝旧游标", async ({
+  kernel,
+  page,
+}) => {
+  const epoch = (await kernel.rpc("query.domain.active")).result?.epoch;
+  const project = await kernel.rpc("domain.project.create", {
+    epoch,
+    title: "分页项目",
+    command_id: crypto.randomUUID(),
+  });
+  expect(project.error).toBeUndefined();
+  const project_id = project.result?.id;
+  const put = async (title: string, parent?: string) => {
+    const entity_id = crypto.randomUUID();
+    const result = await kernel.rpc("domain.entity.put", {
+      project_id,
+      epoch,
+      entity_id,
+      command_id: crypto.randomUUID(),
+      expected_revision: 0,
+      type_ref: parent
+        ? "software-development.task:1"
+        : "software-development.feature:1",
+      data: parent
+        ? {
+            key: entity_id,
+            title,
+            instructions: "验证",
+            dependencies: [],
+            scope: "test",
+          }
+        : { title },
+      relations: parent ? { feature: [parent] } : {},
+    });
+    expect(result.error).toBeUndefined();
+    return entity_id;
+  };
+  const other = await put("另一个目标");
+  const id = await put("分页目标");
+  await put("排除的工作", other);
+  const expected: string[] = [];
+  for (let n = 0; n < 51; n++) expected.push(await put(`相关工作-${n}`, id));
+  const read = (feature_id: string, after?: unknown) =>
+    kernel.rpc("query.domain.invoke", {
+      project_id,
+      epoch,
+      handler: "software-development.branches.list",
+      input: { feature_id, after },
+    });
+  const first = await read(id);
+  expect(first.error).toBeUndefined();
+  const next = first.result?.next_after;
+  expect(next).toBeTruthy();
+  const second = await read(id, next);
+  expect(second.result?.next_after).toBeNull();
+  const tasks = [first, second].flatMap(
+    (page) => page.result!.tasks as Array<{ id: string; title: string }>,
+  );
+  expect(tasks.map((t) => t.id).sort()).toEqual(expected.sort());
+  expect((await read(other, next)).error).toMatchObject({
+    data: { code: "entity_cursor_stale" },
+  });
+  await page.goto(`/?tab=overview&project_id=${project_id}`);
+  const queue = page.getByRole("region", { name: /Feature 工作队列/ });
+  await queue.getByRole("button", { name: "展开 分页目标" }).click();
+  await queue
+    .getByRole("button", { name: "展开 Feature 分支的 Tasks" })
+    .click();
+  await expect(queue.getByText(/^相关工作-/)).toHaveCount(50);
+  await expect(queue.getByText("排除的工作")).toHaveCount(0);
+  await queue.getByRole("button", { name: "下一页 Tasks" }).click();
+  await expect(queue.getByText(tasks[50].title, { exact: true })).toBeVisible();
+  await expect(
+    queue.getByRole("button", { name: "下一页 Tasks" }),
+  ).toBeDisabled();
+  await queue.getByRole("button", { name: "上一页 Tasks" }).click();
+  await expect(queue.getByText(/^相关工作-/)).toHaveCount(50);
+  await put("新增工作", id);
+  expect((await read(id, next)).error).toMatchObject({
+    data: { code: "entity_cursor_stale" },
+  });
+});
+
 test("在工作总览展开分支并选择 Feature，在执行工作台显式启动", async ({
   page,
 }) => {
@@ -323,6 +406,8 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
                   branch: "devdesk/candidates/published",
                   status: "completed",
                   pull_request_number: 31,
+                  pull_request_url: "https://github.com/fixture/start/pull/31",
+                  revision: "a".repeat(40),
                 }
               : null,
           tasks:
@@ -336,7 +421,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
                   },
                 ]
               : [],
-          next_task_offset: null,
+          next_after: null,
         };
         break;
       case "query.domain.entities":
@@ -420,7 +505,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   );
   expect(branchReads[0]).toMatchObject({
     project_id: project.id,
-    input: { feature_id: delivered.id, task_offset: 0 },
+    input: { feature_id: delivered.id, after: null },
   });
   await expect(queue.getByText("实现交付功能")).toHaveCount(0);
   await queue

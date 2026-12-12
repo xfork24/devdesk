@@ -237,18 +237,13 @@ async function readProjectEntityPages(
   return { records, cursor };
 }
 
-async function readProjectEntities(
-  ...args: Parameters<typeof readProjectEntityPages>
-) {
-  return (await readProjectEntityPages(...args)).records;
-}
-
 async function readFeatureWindow(
   request: Request,
   epoch: number,
   projectId: string,
   offset: number,
   activity: string,
+  snapshot?: string,
   signal?: AbortSignal,
 ) {
   const filter = ["running", "waiting_confirmation", "blocked"].includes(
@@ -264,7 +259,7 @@ async function readFeatureWindow(
         project_id: projectId,
         types: [FEATURE_ENTITY_TYPE],
         limit: 50,
-        filter: { window: { offset, activity: filter } },
+        filter: { window: { offset, activity: filter, snapshot } },
       },
       { fresh: true, signal },
     );
@@ -646,6 +641,9 @@ function App({
   );
   const visibleHistoryScope = domain.isolated ? "project" : historyScope;
   const [featurePage, setFeaturePage] = useState(Number(route.page || 0));
+  const featureWindow = useRef<{ scope: string; snapshot: string } | undefined>(
+    undefined,
+  );
   const [projectPage, setProjectPage] = useState(0);
   const [view, setView] = useState<{
     title: string;
@@ -884,6 +882,11 @@ function App({
                   id,
                   featurePage * 50,
                   workFilter,
+                  featurePage &&
+                    featureWindow.current?.scope ===
+                      JSON.stringify([epoch, id, workFilter])
+                    ? featureWindow.current.snapshot
+                    : undefined,
                   signal,
                 )
               : undefined;
@@ -927,7 +930,7 @@ function App({
           projectId && needsEntities && !configurationPage
             ? readEntities(projectId).then(
                 (value) => ({ value, error: "" }),
-                (failure) => ({ value: undefined, error: String(failure) }),
+                (failure) => ({ value: undefined, error: failure }),
               )
             : undefined;
         const d = await workspace;
@@ -951,6 +954,10 @@ function App({
                 : NaN,
             );
             if (window) {
+              featureWindow.current = {
+                scope: JSON.stringify([epoch, activeProjectId, workFilter]),
+                snapshot: window.window_snapshot,
+              };
               d.features = window.records.map(featureFromEntity);
               d.total_features = window.summary.matching;
               d.summary = {
@@ -1005,6 +1012,16 @@ function App({
               }
             }
           } catch (failure) {
+            if (generation !== requestGeneration.current) return;
+            if (
+              featurePage > 0 &&
+              failure instanceof RpcError &&
+              failure.code === "entity_cursor_stale"
+            ) {
+              featureWindow.current = undefined;
+              setFeaturePage(0);
+              return;
+            }
             entityReadError = String(failure);
           }
         }
@@ -1355,6 +1372,8 @@ function App({
     : undefined;
   const repositoryReady = loadedData?.repository_ready === true;
   const overviewProject = projectId || project?.id || "";
+  const showQueue =
+    repositoryReady || Boolean(overviewProject && data?.total_features);
   const openOverviewRoute = (feature?: string) => {
     activityRequest.current?.abort();
     setDetailPages({});
@@ -1380,7 +1399,7 @@ function App({
     const target = currentActionTarget();
     publishActionFeedback(target, "");
     try {
-      const records = await readProjectEntities(
+      const { records } = await readProjectEntityPages(
         rpc,
         domainRef.current.epoch,
         overviewProject,
@@ -1476,6 +1495,13 @@ function App({
     setBusy(true);
     setError("");
     try {
+      if (
+        method === "domain.entity.put" &&
+        payload.predecessor &&
+        !Number.isSafeInteger(payload.selectionCursor)
+      ) {
+        throw new Error("缺少前序 Feature 的读取版本，请重新加载后选择。");
+      }
       const result =
         method === "domain.project.create"
           ? await registerProject(rpc, domain, payload)
@@ -1487,6 +1513,9 @@ function App({
                 type_ref: FEATURE_ENTITY_TYPE,
                 command_id: crypto.randomUUID(),
                 expected_revision: revision ?? 0,
+                ...(payload.predecessor
+                  ? { expected_event_cursor: payload.selectionCursor }
+                  : {}),
                 ...(target ? { require_unstarted: true } : {}),
                 ...(payload.workflow_inputs !== undefined
                   ? { workflow_inputs: payload.workflow_inputs }
@@ -1588,7 +1617,7 @@ function App({
     const selection = routeVersion.current;
     try {
       if (!project) return;
-      const [configurationResult, records] = await Promise.all([
+      const [configurationResult, { records, cursor }] = await Promise.all([
         feature
           ? rpc("query.work_configuration", {
               project_id: project.id,
@@ -1599,7 +1628,7 @@ function App({
               project_id: project.id,
               view: "selection",
             }),
-        readProjectEntities(
+        readProjectEntityPages(
           rpc,
           domain.epoch,
           project.id,
@@ -1642,6 +1671,7 @@ function App({
         payload: {
           project_id: project.id,
           featureData,
+          selectionCursor: cursor,
           ...(declaredInputs.length || draft?.workflow_inputs
             ? { workflow_inputs: {} }
             : {}),
@@ -2050,7 +2080,7 @@ function App({
               <KernelConnection />
             </section>
           )}
-          {data && repositoryReady && tab === "overview" && (
+          {data && showQueue && tab === "overview" && (
             <div className="sd-overview-grid">
               <section
                 className="panel sd-feature-queue-panel"
@@ -2061,7 +2091,7 @@ function App({
                     Feature 工作队列{" "}
                     <span>{displayText(data.total_features)}</span>
                   </h2>
-                  {queuedFeature && (
+                  {repositoryReady && queuedFeature && (
                     <div className="actions">
                       <ActionButton
                         className="sd-danger"
@@ -2099,7 +2129,7 @@ function App({
                     epoch={domain.epoch}
                     projectId={overviewProject}
                     repository={project?.workspace_definition.repository || ""}
-                    mainline={project?.workspace_definition.mainline || "main"}
+                    mainline={project?.workspace_definition.mainline || ""}
                     features={features}
                     selectedId={featureId}
                     onSelect={(id) => {

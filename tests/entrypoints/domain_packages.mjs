@@ -1013,7 +1013,7 @@ try {
         "invoke",
         String(software.epoch),
         "software-development.branches.list",
-        JSON.stringify({ feature_id: feature.id, task_offset: 0 }),
+        JSON.stringify({ feature_id: feature.id, after: null }),
         connected.id,
       ),
     );

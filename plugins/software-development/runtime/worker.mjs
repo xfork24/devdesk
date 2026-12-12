@@ -163,40 +163,40 @@ function entityWorkflowStatus(entity) {
   return entity?.workflow?.last?.status || "draft";
 }
 
-export function listBranches({ feature_id, task_offset = 0 }, core) {
-  const entities = Array.isArray(core?.entities) ? core.entities : [];
-  const feature = entities.find(
-    (entry) =>
-      entry.id === feature_id &&
-      entry.type_ref === "software-development.feature:1",
-  );
-  if (!feature) {
-    throw refuse("not_found", "Feature 不存在");
+export function listBranches({ feature_id }, core) {
+  const feature = core?.target;
+  const reject = () => { throw refuse("evidence_incomplete", "分支证据不完整，请重新获取"); };
+  if (!feature || feature.id !== feature_id || feature.type_ref !== "software-development.feature:1"
+      || !Array.isArray(core.entities) || core.truncated !== Boolean(core.next_after)
+      || (core.truncated && core.entities.length === 0)) reject();
+  function delivery(entity) {
+    const { last, delivery } = entity.workflow ?? {};
+    return last && delivery?.instance_id === last.id && delivery.owner_id === entity.id
+      ? delivery : null;
   }
-  const allTasks = entities.filter(
-    (entry) =>
-      entry.type_ref === "software-development.task:1" &&
-      Array.isArray(entry.relations?.feature) &&
-      entry.relations.feature.includes(feature_id),
-  );
-  const pageSize = 50;
-  const page = allTasks.slice(task_offset, task_offset + pageSize).map((task) => ({
-    id: task.id,
-    title: String(task.data?.title || task.data?.key || task.id),
-    status: entityWorkflowStatus(task),
-    branch: task.workflow?.last
-      ? worktreeBranch({ kind: "task", owner: task.id }).branch
-      : null,
-  }));
-  const next_task_offset =
-    task_offset + page.length < allTasks.length ? task_offset + page.length : null;
+  const receipt = delivery(feature);
+  const tasks = core.entities.map((task) => {
+    if (task.type_ref !== "software-development.task:1"
+        || !Array.isArray(task.relations?.feature)
+        || !task.relations.feature.includes(feature_id)) reject();
+    const result = delivery(task);
+    return {
+      id: task.id, title: String(task.data?.title || task.data?.key || task.id),
+      status: entityWorkflowStatus(task), branch: result?.source_branch ?? null,
+      pull_request_number: result?.pull_request_number ?? null,
+      pull_request_url: result?.pull_request_url ?? null,
+      revision: result?.candidate_revision ?? null,
+    };
+  });
   return {
-    candidate: null,
-    feature_branch: feature.workflow?.last
-      ? worktreeBranch({ kind: "feature", owner: feature.id }).branch
-      : null,
-    tasks: page,
-    next_task_offset,
+    candidate: receipt ? {
+      branch: receipt.head_branch, revision: receipt.candidate_revision,
+      status: receipt.merged ? "merged" : "published",
+      pull_request_number: receipt.pull_request_number, pull_request_url: receipt.pull_request_url,
+    } : null,
+    unavailable: feature.workflow?.last && !receipt ? "当前工作流尚无可核对的发布回执" : null,
+    feature_branch: receipt?.source_branch ?? null,
+    tasks, next_after: core.next_after ?? null,
   };
 }
 
