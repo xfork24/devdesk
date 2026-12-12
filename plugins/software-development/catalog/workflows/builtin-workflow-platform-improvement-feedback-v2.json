@@ -9,7 +9,8 @@
     "stages": [
       {
         "key": "improvement",
-        "name": "Platform Improvement"
+        "name": "Platform Improvement",
+        "description": "核对平台改进的交付回执和验证结果，回应发起人的反馈。"
       }
     ],
     "inputs": {
