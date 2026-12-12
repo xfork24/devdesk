@@ -1,0 +1,471 @@
+//! Read only immutable counts, rates and attribution. Do not expose conversation
+//! text, credentials or the full runtime binding in the accounting projection.
+use super::*;
+use sha2::{Digest, Sha256};
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Cursor {
+    through: i64,
+    after: String,
+    proof: String,
+}
+
+pub(super) fn page(
+    conn: &Connection,
+    catalog: &ConfigurationCatalogSnapshot,
+    method: &str,
+    p: &Value,
+    limit: u64,
+) -> Result<Value> {
+    let project = p["project_id"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| err("invalid_params", "核算需要项目"))?;
+    require(
+        p["scope"] != "global" && p["owner_id"].as_str().is_none_or(|id| id == project),
+        "核算需要项目范围",
+    )?;
+    let sid = if method == "query.session" {
+        let id = p["id"]
+            .as_str()
+            .or_else(|| p["session_id"].as_str())
+            .ok_or_else(|| err("invalid_params", "缺少会话 ID"))?;
+        require(conn.query_row("SELECT EXISTS(SELECT 1 FROM sessions WHERE project_id=?1 AND scope='project' AND id=?2)",params![project,id],|r|r.get(0)).map_err(storage)?,"会话不属于此项目")?;
+        Some(id)
+    } else {
+        None
+    };
+    let filters = [
+        "role_ref",
+        "root_instance_id",
+        "step_execution_id",
+        "improvement_request_id",
+        "agent",
+        "agent_instance_id",
+    ];
+    for field in filters {
+        require(
+            p[field].is_null() || p[field].as_str().is_some_and(|s| !s.is_empty()),
+            "核算范围无效",
+        )?;
+    }
+    require(
+        p["offset"].is_null() || p["offset"] == 0,
+        "核算续页必须使用上页游标",
+    )?;
+    let cursor: Option<Cursor> = serde_json::from_value(p["cursor"].clone())
+        .map_err(|_| err("invalid_params", "核算游标无效"))?;
+    // Use the same read transaction as the detail scan. A later insert can
+    // sort anywhere by UUID, but can't precede this append boundary. Changes
+    // to an existing Turn or an archive reordering invalidate the proof.
+    let through = match &cursor {
+        Some(c) => c.through,
+        None => conn
+            .query_row(
+                "SELECT coalesce(max(rowid),0) FROM turns WHERE project_id=?1",
+                [project],
+                |r| r.get(0),
+            )
+            .map_err(storage)?,
+    };
+    let mut digest = Sha256::new();
+    digest.update(configuration_hash(&(
+        project,
+        sid,
+        through,
+        filters.map(|key| p[key].as_str()),
+    )));
+    // Restrict request associations to Host-written fields. One Turn remains
+    // one row even when an improvement retains multiple references to a run.
+    let mut query=conn.prepare_cached(r#"
+        WITH runs AS (
+            SELECT t.rowid AS serial,t.id,t.status,t.started,t.finished,t.session_id,t.external_turn,
+                s.agent,s.external_session,
+                json_extract(a.refs,'$.role_ref') AS role,
+                coalesce(json_extract(s.runtime_binding,'$.agent_configuration.instance_ref'),
+                         json_extract(s.runtime_binding,'$.agent_configuration.agent_instance_id')) AS agent_instance,
+                json_extract(s.runtime_binding,'$.agent_configuration.model_revision_id') AS model_ref,
+                json_extract(s.runtime_binding,'$.model') AS model,
+                json_extract(s.runtime_binding,'$.agent_configuration.model_provider') AS provider,
+                json_extract(src.data,'$.instance_id') AS instance,
+                json_extract(src.data,'$.execution_id') AS execution,
+                json_extract(src.data,'$.plan_revision_id') AS plan,
+                json_extract(src.data,'$.step') AS step,
+                coalesce(json_extract(w.data,'$.root_instance_id'),json_extract(src.data,'$.instance_id')) AS root
+            FROM turns t JOIN sessions s ON s.id=t.session_id AND s.project_id=t.project_id
+            LEFT JOIN source_definitions a ON a.reference=s.agent
+            LEFT JOIN governance_records src ON src.id='formal-session-source:'||s.id AND src.immutable=1
+            LEFT JOIN governance_records w ON w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
+            WHERE s.scope='project' AND t.project_id=?1 AND (?2 IS NULL OR s.id=?2)
+              AND (?3 IS NULL OR s.agent=?3) AND t.rowid<=?9
+        ), requests AS (
+            SELECT id,data FROM governance_records WHERE type='workflow_improvement_request' AND owner_project=?1
+        ), rounds AS (
+            SELECT id,data FROM requests UNION ALL
+            SELECT req.id,r.value FROM requests req,json_each(req.data,'$.rounds') r WHERE r.type='object'
+        ), request_runs AS MATERIALIZED (
+            SELECT req.id,field.value AS root FROM requests req,json_each(req.data) field
+                WHERE field.key IN ('delivery_execution_id','verification_execution_id','baseline_execution_id',
+                                    'use_execution_id','feedback_execution_id')
+            UNION ALL SELECT id,json_extract(data,'$.last_feedback.run_id') FROM requests
+            UNION ALL SELECT id,json_extract(data,'$.use_receipt.run_id') FROM requests
+            UNION ALL SELECT id,json_extract(data,'$.proposal_execution_id') FROM rounds
+            UNION ALL SELECT id,json_extract(data,'$.rejection.run_id') FROM rounds
+            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.verification') v
+                WHERE v.type='object'
+            UNION ALL SELECT r.id,json_extract(v.value,'$.run_id') FROM rounds r,json_each(r.data,'$.baseline_verification') v
+                WHERE v.type='object'
+        ), attributed AS (
+            SELECT *,(
+                SELECT json_group_array(id ORDER BY id) FROM (
+                    SELECT id FROM governance_records WHERE type='workflow_improvement_request'
+                        AND owner_project=?1 AND id='workflow_improvement_request:'||runs.id
+                    UNION
+                    SELECT id FROM request_runs WHERE root=runs.root
+                )
+            ) AS improvements FROM runs
+        )
+        SELECT json_object('turn_id',id,'session_id',session_id,'status',status,'started',started,'finished',finished,
+            'external_turn',external_turn,'external_session',external_session,'agent',agent,'agent_instance_id',agent_instance,
+            'role_ref',role,'instance_id',instance,'root_instance_id',root,'step_execution_id',execution,'step',step,
+            'plan_revision_id',plan,'improvement_request_id',coalesce(?7,json_extract(improvements,'$[0]')),
+            'improvement_request_ids',json(improvements),'model_revision_id',model_ref,'model',model,'provider',provider)
+        FROM attributed WHERE (?4 IS NULL OR role=?4) AND (?5 IS NULL OR root=?5)
+          AND (?6 IS NULL OR execution=?6) AND (?8 IS NULL OR agent_instance=?8)
+        ORDER BY session_id,serial,id
+    "#).map_err(storage)?;
+    let rows = query
+        .query_map(
+            params![
+                project,
+                sid,
+                p["agent"].as_str(),
+                p["role_ref"].as_str(),
+                p["root_instance_id"].as_str(),
+                p["step_execution_id"].as_str(),
+                p["improvement_request_id"].as_str(),
+                p["agent_instance_id"].as_str(),
+                through
+            ],
+            |r| r.get::<_, String>(0),
+        )
+        .map_err(storage)?;
+    let mut page_totals = Totals::default();
+    let mut scope_totals = Totals::default();
+    let mut turns = vec![];
+    let mut start = cursor.is_none();
+    let mut more = false;
+    let mut session = String::new();
+    // Select a single owner before applying session, role or request filters.
+    // A replay in a different session must not create another billable call.
+    let mut replays = conn.prepare_cached(
+        "SELECT id FROM (
+            SELECT e.id, row_number() OVER (
+                PARTITION BY json_extract(s.runtime_binding,'$.agent_configuration.model_provider'), e.provider_item
+                ORDER BY e.time,e.id
+            ) AS occurrence
+            FROM sessions s JOIN turns t ON t.session_id=s.id AND t.project_id=s.project_id
+            JOIN conversation_events e ON e.turn_id=t.id AND e.session_id=s.id
+            WHERE s.project_id=?1 AND s.scope='project' AND t.rowid<=?2
+              AND e.kind='usage' AND e.provider_item GLOB 'pi:usage:*'
+        ) WHERE occurrence>1"
+    ).map_err(storage)?;
+    let mut counters = Counters {
+        replays: replays
+            .query_map(params![project, through], |row| row.get(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage)?,
+        previous: None,
+    };
+    for raw in rows {
+        let mut row: Value = serde_json::from_str(&raw.map_err(storage)?).map_err(storage)?;
+        if row["session_id"] != session {
+            session = row["session_id"].as_str().unwrap().into();
+            counters.previous = None;
+        }
+        if row["model_revision_id"].is_null()
+            && let Ok(agent) = catalog
+                .state
+                .resolve_agent(row["agent"].as_str().unwrap_or(""))
+        {
+            row["model_revision_id"] = json!(agent.model_ref);
+        }
+        let definition = row["model_revision_id"]
+            .as_str()
+            .and_then(|id| catalog.record(id))
+            .and_then(|record| record.decode::<ModelDefinition>().ok());
+        if let Some(m) = &definition {
+            if row["model"].is_null() {
+                row["model"] = json!(m.model);
+            }
+            if row["provider"].is_null() {
+                row["provider"] = json!(m.provider);
+            }
+        }
+        let pricing = definition
+            .as_ref()
+            .filter(|m| row["model"] == m.model && row["provider"] == m.provider)
+            .and_then(|m| m.pricing.as_ref());
+        row["pricing"] = json!(pricing);
+        let mut totals = Totals::default();
+        project_turn(conn, &mut row, pricing, &mut totals, &mut counters)?;
+        // Apply a per-Turn association only after visiting the session's prior
+        // counters. All other filters bind to the entire session.
+        if !p["improvement_request_id"].is_null()
+            && !row["improvement_request_ids"]
+                .as_array()
+                .unwrap()
+                .contains(&p["improvement_request_id"])
+        {
+            continue;
+        }
+        let include = start && turns.len() < limit as usize;
+        more |= start && !include;
+        start |= cursor.as_ref().is_some_and(|c| row["turn_id"] == c.after);
+        scope_totals.add_turn(&totals)?;
+        digest.update(serde_json::to_vec(&row).map_err(storage)?);
+        if include {
+            page_totals.add_turn(&totals)?;
+            row["timing"] = timing(conn, row["turn_id"].as_str().unwrap(), &session)?;
+            turns.push(row);
+        }
+    }
+    let snapshot = format!("{:x}", digest.finalize());
+    let proof = |id: &str| configuration_hash(&(&snapshot, id));
+    if !start || cursor.is_some_and(|c| c.proof != proof(&c.after)) {
+        return Err(err(
+            "usage_snapshot_changed",
+            "核算范围或历史记录已变更，请从第一页重新核对",
+        ));
+    }
+    let next = more.then(|| {
+        let after = turns.last().unwrap()["turn_id"].as_str().unwrap();
+        json!({"through":through,"after":after,"proof":proof(after)})
+    });
+    let complete = scope_totals.turn_count > 0 && scope_totals.unknown_cost_turns == 0;
+    Ok(
+        json!({"project_id":project,"turns":turns,"next_cursor":next,
+        "page_totals":page_totals,"scope_totals":scope_totals,"complete":complete,
+        "cost_micros_by_currency":complete.then_some(&scope_totals.known_micros_by_currency),
+        "actual_bill":null}),
+    )
+}
+
+#[derive(Default, serde::Serialize)]
+struct Totals {
+    turn_count: usize,
+    observed_calls: usize,
+    known_tokens: u64,
+    input_tokens: u64,
+    cached_input_tokens: u64,
+    cache_write_input_tokens: u64,
+    output_tokens: u64,
+    unknown_usage_turns: usize,
+    unknown_cost_turns: usize,
+    known_micros_by_currency: BTreeMap<String, u64>,
+}
+
+impl Totals {
+    fn add_turn(&mut self, turn: &Self) -> Result<()> {
+        self.turn_count += 1;
+        self.observed_calls += turn.observed_calls;
+        self.unknown_usage_turns += turn.unknown_usage_turns;
+        self.unknown_cost_turns += turn.unknown_cost_turns;
+        checked_add(&mut self.known_tokens, turn.known_tokens)?;
+        checked_add(&mut self.input_tokens, turn.input_tokens)?;
+        checked_add(&mut self.cached_input_tokens, turn.cached_input_tokens)?;
+        checked_add(
+            &mut self.cache_write_input_tokens,
+            turn.cache_write_input_tokens,
+        )?;
+        checked_add(&mut self.output_tokens, turn.output_tokens)?;
+        for (currency, n) in &turn.known_micros_by_currency {
+            checked_add(
+                self.known_micros_by_currency
+                    .entry(currency.clone())
+                    .or_default(),
+                *n,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+struct Counters {
+    replays: std::collections::HashSet<String>,
+    previous: Option<TokenCounts>,
+}
+
+fn project_turn(
+    conn: &Connection,
+    row: &mut Value,
+    pricing: Option<&ModelPricing>,
+    totals: &mut Totals,
+    counters: &mut Counters,
+) -> Result<()> {
+    let turn = row["turn_id"].as_str().unwrap();
+    let session = row["session_id"].as_str().unwrap();
+    let mut stmt=conn.prepare_cached("SELECT id,time,provider_item,content FROM conversation_events WHERE session_id=?1 AND turn_id=?2 AND kind='usage' ORDER BY sequence LIMIT 1025").map_err(storage)?;
+    let mut samples = stmt
+        .query_map(params![session, turn], |e| {
+            Ok((
+                e.get::<_, String>(0)?,
+                e.get::<_, u64>(1)?,
+                e.get::<_, Option<String>>(2)?,
+                e.get::<_, String>(3)?,
+            ))
+        })
+        .map_err(storage)?
+        .map(|entry| {
+            let (id, time, key, raw) = entry.map_err(storage)?;
+            Ok((id, time, key, serde_json::from_str::<ModelUsage>(&raw).ok()))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    require(samples.len() <= 1024, "单轮调用过多，无法完整核算")?;
+    samples.sort_by_key(|s| {
+        s.3.as_ref()
+            .and_then(|v| v.total.as_ref())
+            .map(|t| t.total_tokens)
+    });
+    let mut calls = vec![];
+    let mut missing = if samples.is_empty() {
+        Some("usage_unreported")
+    } else if row["status"] != "completed" {
+        Some("unconfirmed_terminal_usage")
+    } else {
+        None
+    };
+    let mut unpriced = pricing.is_none();
+    for (event, time, key, sample) in samples {
+        let mut cost = None;
+        let pi = key.as_deref().is_some_and(|v| v.starts_with("pi:usage:"));
+        let unique = key.as_ref().is_some_and(|k| {
+            if pi {
+                !counters.replays.contains(&event)
+            } else {
+                k.starts_with("codex:usage:") && sample.as_ref().is_some_and(|s| s.total.is_some())
+            }
+        });
+        let valid = unique
+            && sample.as_ref().is_some_and(|s| {
+                s.last.valid()
+                    && s.last.total_tokens > 0
+                    && s.total
+                        .as_ref()
+                        .is_none_or(|t| t.continues(counters.previous.as_ref(), &s.last))
+            });
+        if let Some(usage) = &sample {
+            if unique
+                && let Some(total) = &usage.total
+                && total.valid()
+                && counters
+                    .previous
+                    .as_ref()
+                    .is_none_or(|p| p.total_tokens < total.total_tokens)
+            {
+                counters.previous = Some(total.clone());
+            }
+            if valid {
+                totals.observed_calls += 1;
+                checked_add(&mut totals.known_tokens, usage.last.total_tokens)?;
+                checked_add(&mut totals.input_tokens, usage.last.input_tokens)?;
+                checked_add(
+                    &mut totals.cached_input_tokens,
+                    usage.last.cached_input_tokens,
+                )?;
+                checked_add(
+                    &mut totals.cache_write_input_tokens,
+                    usage.last.cache_write_input_tokens,
+                )?;
+                checked_add(&mut totals.output_tokens, usage.last.output_tokens)?;
+                if let Some(rate) = pricing {
+                    cost = rate.cost_micros(&usage.last);
+                    if let Some(amount) = cost {
+                        checked_add(
+                            totals
+                                .known_micros_by_currency
+                                .entry(rate.currency.clone())
+                                .or_default(),
+                            amount,
+                        )?;
+                    }
+                }
+            }
+        }
+        if !valid {
+            missing = Some(if pi && !unique {
+                "duplicate_provider_response"
+            } else {
+                "invalid_or_incomplete_usage"
+            });
+        }
+        unpriced |= cost.is_none();
+        let source = if pi {
+            "pi.message_end"
+        } else {
+            "thread/tokenUsage/updated"
+        };
+        calls.push(
+            json!({"event_id":event,"observed_at":time,"call_id":key,"usage":sample,
+            "source":source,"cost_micros":cost,"valid":valid}),
+        );
+    }
+    totals.unknown_usage_turns += usize::from(missing.is_some());
+    totals.unknown_cost_turns += usize::from(missing.is_some() || unpriced);
+    row["unknown_reason"] = json!(missing.or_else(|| unpriced.then_some(if pricing.is_none() {
+        "price_unavailable"
+    } else {
+        "unpriced_counter"
+    })));
+    row["calls"] = json!(calls);
+    Ok(())
+}
+
+fn checked_add(value: &mut u64, n: u64) -> Result<()> {
+    *value = value
+        .checked_add(n)
+        .ok_or_else(|| err("usage_overflow", "用量或费用合计超限"))?;
+    Ok(())
+}
+
+// Same Host clock and non-overlapping interval partition as workflow_costs.py.
+// The residual covers transport and polling too. Pure inference is unobservable.
+fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
+    let raw:String=conn.query_row(r#"
+      WITH obs AS (
+        SELECT g.created_at AS at, o.value AS item, json_extract(o.value,'$.type') AS kind
+        FROM governance_records g,json_each(g.data,'$.value.observations') o
+        WHERE g.type='provider_poll_observation' AND g.definition_id=?1 AND g.immutable=1
+          AND json_extract(g.data,'$.basis.session_id')=?2 AND json_extract(o.value,'$.turn')=?1
+      ), native AS (
+        SELECT min(at) FILTER(WHERE kind='admitted') AS a,max(at) FILTER(WHERE kind='terminal') AS b FROM obs
+      ), tools AS (
+        SELECT at,replace(replace(json_extract(item,'$.item'),':tool_execution_start',''),':tool_execution_end','') AS id,
+          (json_extract(item,'$.key') LIKE '%:started' OR json_extract(item,'$.key') LIKE '%:tool_execution_start') AS started
+        FROM obs WHERE kind='message' AND json_extract(item,'$.kind')='tool'
+      ), spans AS (
+        SELECT 'tool' AS kind,min(at) FILTER(WHERE started) AS x,max(at) FILTER(WHERE NOT started) AS y FROM tools GROUP BY id
+        UNION ALL SELECT 'wait',created_at,answered_at FROM interactions WHERE session_id=?2 AND turn_id=?1
+      ), points AS (
+        SELECT a AS t FROM native UNION SELECT b FROM native UNION SELECT x FROM spans UNION SELECT y FROM spans
+      ), slices AS (
+        SELECT t,lead(t) OVER(ORDER BY t)-t AS duration FROM points
+      ), categories AS (
+        SELECT duration, CASE
+          WHEN EXISTS(SELECT 1 FROM spans WHERE kind='wait' AND x<=t AND y>t) THEN 'wait'
+          WHEN EXISTS(SELECT 1 FROM spans WHERE kind='tool' AND x<=t AND y>t) THEN 'tool'
+          ELSE 'residual' END AS category
+        FROM slices,native WHERE a<=t AND t<b
+      )
+      SELECT CASE WHEN a IS NULL OR b IS NULL OR b<a OR EXISTS(
+        SELECT 1 FROM spans WHERE x IS NULL OR y IS NULL OR y<x OR x<a OR y>b)
+        THEN 'null' ELSE json_object('provider_observed_ms',b-a,'model_inference_ms',NULL,
+        'tool_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='tool'),
+        'wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='wait'),
+        'provider_excluding_tools_and_wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='residual')) END
+      FROM native
+    "#,params![turn,session],|r|r.get(0)).map_err(storage)?;
+    serde_json::from_str(&raw).map_err(storage)
+}

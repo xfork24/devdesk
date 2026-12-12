@@ -124,7 +124,8 @@ impl Worker {
             if terminal.is_some()
                 && !(self.provider == HarnessProvider::Codex
                     && f.get("id").is_none()
-                    && f["method"] == "item/completed"
+                    && (f["method"] == "item/completed"
+                        || f["method"] == "thread/tokenUsage/updated")
                     && f["params"]["turnId"].as_str() == a.external.as_deref())
             {
                 continue;
@@ -304,6 +305,26 @@ impl Worker {
                         continue;
                     }
                     match method {
+                        "thread/tokenUsage/updated"
+                            if p["turnId"].as_str() == a.external.as_deref() =>
+                        {
+                            // No request ID in Codex usage notifications. Anchor each delta
+                            // to its thread counter, never to poll/arrival order or token size.
+                            // Invalid input is evidence of missing data, not a failed Turn.
+                            let sample =
+                                serde_json::from_value::<ModelUsage>(p["tokenUsage"].clone())
+                                    .ok()
+                                    .filter(|u| u.total.is_some());
+                            let item = format!("codex:usage:{}", configuration_hash(&sample));
+                            out.push(Obs::Message {
+                                turn: a.turn.clone(),
+                                key: format!("{}:{item}", a.turn),
+                                content: serde_json::to_string(&sample).map_err(storage)?,
+                                kind: ConversationEventKind::Usage,
+                                mode: MessageMode::Full,
+                                item,
+                            });
+                        }
                         "item/started" if p["item"]["type"] == "userMessage" => {
                             a.consumed = true;
                             out.push(Obs::Consumed {

@@ -1626,12 +1626,192 @@ fn turn_diagnostics_include_final_messages_and_stop_proof_without_stream_fragmen
     );
 }
 
+#[derive(Default)]
+enum WireEnd {
+    #[default]
+    Complete,
+    DisconnectWithUsage,
+    DisconnectWithoutUsage,
+}
+
+#[derive(Default)]
+struct OnceHarness {
+    end: WireEnd,
+    turn: std::sync::Mutex<Option<Id>>,
+    sends: std::sync::atomic::AtomicUsize,
+    batches: std::sync::atomic::AtomicUsize,
+}
+impl ports::Harness for OnceHarness {
+    fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
+        Ok(ports::SessionReceipt {
+            external_session: "original-session".into(),
+            container_id: "fixture".into(),
+            image_digest: r.execution.image_digest.clone(),
+            operation_id: r.execution.operation_id.clone(),
+        })
+    }
+    fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
+        self.sends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *self.turn.lock().unwrap() = Some(r.turn.id.clone());
+        Ok(())
+    }
+    fn poll_session(&self, _: &Session) -> Result<Vec<ports::ConversationObservation>> {
+        let mut current = self.turn.lock().unwrap();
+        let Some(turn) = current.clone() else {
+            return Ok(vec![]);
+        };
+        let batch = self
+            .batches
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let live: Value = serde_json::from_str(include_str!(
+            "../../../tests/fixtures/protocols/codex-usage.json"
+        ))
+        .unwrap();
+        let usage = ports::ConversationObservation::Message {
+            turn: turn.clone(),
+            key: format!("{turn}:codex:usage:fixture"),
+            content: live["usage"][0]["tokenUsage"].to_string(),
+            kind: ConversationEventKind::Usage,
+            mode: MessageMode::Full,
+            item: "codex:usage:fixture".into(),
+        };
+        let mut events = vec![
+            ports::ConversationObservation::Admitted {
+                turn: turn.clone(),
+                message: None,
+                external_turn: Some("original-turn".into()),
+            },
+            ports::ConversationObservation::Consumed {
+                turn: turn.clone(),
+                message: None,
+            },
+        ];
+        match (&self.end, batch) {
+            (WireEnd::Complete, _) => *current = None,
+            (_, 0) => return Ok(events),
+            (WireEnd::DisconnectWithUsage, 1 | 2) => {
+                let mut later = live["usage"][0]["tokenUsage"].clone();
+                for v in later["total"].as_object_mut().unwrap().values_mut() {
+                    *v = json!(v.as_u64().unwrap() * 2);
+                }
+                let second = ports::ConversationObservation::Message {
+                    turn: turn.clone(),
+                    key: format!("{turn}:codex:usage:later"),
+                    content: later.to_string(),
+                    kind: ConversationEventKind::Usage,
+                    mode: MessageMode::Full,
+                    item: "codex:usage:later".into(),
+                };
+                return Ok(if batch == 1 {
+                    vec![second]
+                } else {
+                    vec![usage, second]
+                });
+            }
+            _ => {
+                *current = None;
+                return Err(
+                    err("needs_reconciliation", "fixture worker disconnected").technical_unknown()
+                );
+            }
+        }
+        events.extend([
+            usage.clone(),
+            usage,
+            ports::ConversationObservation::Message {
+                turn: turn.clone(),
+                key: "original-answer".into(),
+                content: "Only the original answer".into(),
+                kind: ConversationEventKind::Assistant,
+                mode: MessageMode::Full,
+                item: "answer".into(),
+            },
+            ports::ConversationObservation::Terminal {
+                turn,
+                outcome: ports::ProviderTerminal::Completed,
+                reason: "completed".into(),
+                quiescent: true,
+            },
+        ]);
+        Ok(events)
+    }
+    fn stop_session(&self, _: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
+        Ok(ports::WorkerStop {
+            operation_id: e.operation_id.clone(),
+            writer_revoked: true,
+            mode: "fixture completed".into(),
+            requires_successor: false,
+        })
+    }
+    fn cleanup_worker(&self, _: &Session, _: &RuntimeExecution) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn model_usage_cross_batch_disconnect_preserves_late_calls_or_unknown_after_restart() {
+    for (end, calls) in [
+        (WireEnd::DisconnectWithoutUsage, 0),
+        (WireEnd::DisconnectWithUsage, 2),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let project = e
+            .execute(
+                "project.create",
+                Command {
+                    command_id: id(),
+                    target: None,
+                    expected_revision: None,
+                    payload: json!({"title":"disconnect"}),
+                },
+            )
+            .unwrap();
+        let (session, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+        let harness = Arc::new(OnceHarness {
+            end,
+            ..Default::default()
+        });
+        e.harness = harness.clone();
+        for _ in 0..12 {
+            e.tick_conversations(4).unwrap();
+        }
+        let params = json!({"project_id":project["id"],"view":"usage","id":session});
+        let usage = e.query("query.session", &params, 1).unwrap();
+        let row = &usage["turns"][0];
+        assert_eq!(row["turn_id"], turn);
+        assert_ne!(row["status"], "completed");
+        assert_eq!(
+            row["unknown_reason"],
+            if calls == 0 {
+                "usage_unreported"
+            } else {
+                "unconfirmed_terminal_usage"
+            },
+            "{usage}"
+        );
+        assert_eq!(usage["scope_totals"]["observed_calls"], calls);
+        assert_eq!(usage["scope_totals"]["known_tokens"], calls * 10284);
+        assert_eq!(usage["scope_totals"]["unknown_usage_turns"], 1);
+        assert_eq!(usage["scope_totals"]["unknown_cost_turns"], 1);
+        assert!(usage["cost_micros_by_currency"].is_null() && usage["actual_bill"].is_null());
+        assert_eq!(harness.sends.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(
+            harness.batches.load(std::sync::atomic::Ordering::SeqCst),
+            2 + calls
+        );
+        drop(e);
+        let restored = engine(dir.path())
+            .query("query.session", &params, 1)
+            .unwrap();
+        assert_eq!(restored["scope_totals"], usage["scope_totals"]);
+        assert_eq!(restored["turns"][0]["calls"], row["calls"]);
+    }
+}
+
 #[test]
 fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn() {
-    use std::sync::{
-        Mutex,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-    };
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     struct BusyStore {
         inner: Arc<dyn ProjectStore>,
         journals: AtomicUsize,
@@ -1669,69 +1849,6 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
             self.inner.submit_changes(changes)
         }
     }
-    #[derive(Default)]
-    struct OnceHarness {
-        turn: Mutex<Option<Id>>,
-        sends: AtomicUsize,
-        batches: AtomicUsize,
-    }
-    impl ports::Harness for OnceHarness {
-        fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
-            Ok(ports::SessionReceipt {
-                external_session: "original-session".into(),
-                container_id: "fixture".into(),
-                image_digest: r.execution.image_digest.clone(),
-                operation_id: r.execution.operation_id.clone(),
-            })
-        }
-        fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
-            self.sends.fetch_add(1, Ordering::SeqCst);
-            *self.turn.lock().unwrap() = Some(r.turn.id.clone());
-            Ok(())
-        }
-        fn poll_session(&self, _: &Session) -> Result<Vec<ports::ConversationObservation>> {
-            let Some(turn) = self.turn.lock().unwrap().take() else {
-                return Ok(vec![]);
-            };
-            self.batches.fetch_add(1, Ordering::SeqCst);
-            Ok(vec![
-                ports::ConversationObservation::Admitted {
-                    turn: turn.clone(),
-                    message: None,
-                    external_turn: Some("original-turn".into()),
-                },
-                ports::ConversationObservation::Consumed {
-                    turn: turn.clone(),
-                    message: None,
-                },
-                ports::ConversationObservation::Message {
-                    turn: turn.clone(),
-                    key: "original-answer".into(),
-                    content: "Only the original answer".into(),
-                    kind: ConversationEventKind::Assistant,
-                    mode: MessageMode::Full,
-                    item: "answer".into(),
-                },
-                ports::ConversationObservation::Terminal {
-                    turn,
-                    outcome: ports::ProviderTerminal::Completed,
-                    reason: "completed".into(),
-                    quiescent: true,
-                },
-            ])
-        }
-        fn stop_session(&self, _: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
-            Ok(ports::WorkerStop {
-                operation_id: e.operation_id.clone(),
-                writer_revoked: true,
-                mode: "fixture completed".into(),
-                requires_successor: false,
-            })
-        }
-        fn cleanup_worker(&self, _: &Session, _: &RuntimeExecution) -> Result<()> {
-            Ok(())
-        }
-    }
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     let project = e
@@ -1745,7 +1862,7 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
             },
         )
         .unwrap();
-    let (_, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+    let (session, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
     let harness = Arc::new(OnceHarness::default());
     e.harness = harness.clone();
     let storage = Arc::new(BusyStore {
@@ -1773,4 +1890,378 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
             .count(),
         1
     );
+    let params = json!({"project_id":project["id"],"view":"usage","id":session});
+    let usage = e.query("query.session", &params, 1).unwrap();
+    assert_eq!(usage["page_totals"]["observed_calls"], 1, "{usage}");
+    assert_eq!(usage["page_totals"]["known_tokens"], 10284);
+    assert_eq!(usage["page_totals"]["unknown_usage_turns"], 0);
+    assert_eq!(usage["page_totals"]["unknown_cost_turns"], 1);
+    assert!(usage["cost_micros_by_currency"].is_null());
+    let detail = &usage["turns"][0];
+    assert_eq!(detail["turn_id"], turn);
+    assert_eq!(detail["unknown_reason"], "price_unavailable");
+    assert!(detail["role_ref"].is_string(), "{detail}");
+    assert_eq!(
+        detail["calls"][0]["usage"]["last"]["cachedInputTokens"],
+        8064
+    );
+    assert!(!usage.to_string().contains("Only the original answer"));
+    let ordinary = e.query("query.session", &json!({"id":session}), 1).unwrap();
+    assert!(
+        ordinary["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v["kind"] != "usage")
+    );
+    drop(e);
+    drop(storage);
+    let reopened = engine(dir.path());
+    assert_eq!(reopened.query("query.session", &params, 1).unwrap(), usage);
+    assert!(
+        reopened
+            .query(
+                "query.session",
+                &json!({"view":"usage","project_id":id(),"id":session}),
+                1
+            )
+            .is_err()
+    );
+    let report = reopened
+        .query(
+            "query.sessions",
+            &json!({"project_id":project["id"],"view":"usage","role_ref":detail["role_ref"]}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(report, usage);
+    assert!(
+        reopened
+            .query("query.sessions", &json!({"view":"usage"}), 1)
+            .is_err()
+    );
+}
+
+#[test]
+fn model_usage_replays_old_prices_counts_retries_and_keeps_unmetered_attempts() {
+    use devdesk_core::extension_runtime::record;
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let (project, unmetered, _) = initialize(&e);
+    let price = |state: &mut ProjectState, version: u64, rate: u64| -> Result<Value> {
+        let mut source = state
+            .configuration("builtin-model-gpt-6-2-sol-high:1")?
+            .source();
+        source.identity = "usage-fixture-model".into();
+        source.revision = version;
+        source.data["pricing"] = json!({"revision":format!("replay-{version}"),"currency":"USD","rule":"micros_per_million_half_up_v1",
+            "tiers":[{"input":rate,"cached_input":250000,"output":2000000}]});
+        state.governance.push(source.into_record()?);
+        Ok(Value::Null)
+    };
+    e.store
+        .seed_fixture_state(None, &mut |s| price(s, 1, 1_000_000))
+        .unwrap();
+    let (session, turn) = runtime::queue_conversation_with(&e, &project, |state, binding| {
+        let agent = "software-development.agent-gpt-6-2-sol-analyst:8";
+        let composition = state.resolve_agent(agent)?;
+        binding.model = "gpt-6.2-sol".into();
+        binding.agent_configuration = Some(AgentExecutionConfiguration {
+            context_protocol: None,
+            integration_lock: None,
+            agent_instance_id: id(),
+            agent_revision_id: agent.into(),
+            composition_hash: state.configuration(agent)?.content_hash.clone(),
+            model_revision_id: "usage-fixture-model:1".into(),
+            harness_revision_id: composition.harness_ref,
+            model_provider: "openai".into(),
+            model_parameters: Default::default(),
+            tool_revisions: composition.tools,
+        });
+        Ok(())
+    });
+    let live: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/protocols/codex-usage.json"
+    ))
+    .unwrap();
+    let raw = &live["usage"][0]["tokenUsage"];
+    e.store.seed_fixture_state(None,&mut |state|{
+        state.sessions.iter_mut().find(|s|s.id==session).unwrap().external_session=Some("metered-thread".into());
+        let row=state.turns.iter_mut().find(|t| t.id==turn).unwrap();
+        row.status=TurnStatus::Completed;
+        row.started=Some(100);row.finished=Some(110);
+        row.consumed=true;
+        state.conversation_events.push(ConversationEvent{id:id(),turn_id:turn.clone(),session_id:session.clone(),sequence:2,
+            kind:ConversationEventKind::Usage,time:109,mode:MessageMode::Full,content:raw.to_string(),provider_item:Some("codex:usage:first".into()),
+            deduplication_key:id(),artifact_id:None});
+        let mut link=record("configured_session",session.clone(),Scope::project(&project),"step".into(),1,None,
+            json!({"execution_id":"attempt","instance_id":"root","step":"verify","plan_revision_id":"historical-plan"}),true);
+        link.id=format!("formal-session-source:{session}");
+        state.governance.push(link);
+        for (request,links) in [
+            ("request",json!({"proposal_execution_id":"root"})),
+            ("request-shared",json!({"verification":[{"run_id":"root"}],"use_execution_id":"root"})),
+            ("request-rejected",json!({"rounds":[{"rejection":{"run_id":"root"}}]})),
+            ("untrusted",json!({"rounds":[{"proposal_output":{"verification":[{"run_id":"root"}]}}]})),
+        ] {
+            let mut improvement=record("workflow_improvement_request",id(),Scope::project(&project),"test".into(),1,None,links,false);
+            improvement.id=request.into();
+            state.governance.push(improvement);
+        }
+        Ok(Value::Null)
+    }).unwrap();
+    let report = |filter: Value| {
+        let mut p = json!({"view":"usage","project_id":project});
+        p.as_object_mut()
+            .unwrap()
+            .extend(filter.as_object().unwrap().clone());
+        e.query("query.sessions", &p, 1).unwrap()
+    };
+    let first = report(json!({"step_execution_id":"attempt"}));
+    assert_eq!(first["cost_micros_by_currency"]["USD"], 4243, "{first}");
+    assert_eq!(first["turns"][0]["plan_revision_id"], "historical-plan");
+    assert_eq!(first["turns"][0]["improvement_request_id"], "request");
+    e.store
+        .seed_fixture_state(None, &mut |s| price(s, 2, 9_000_000))
+        .unwrap();
+    assert_eq!(report(json!({"improvement_request_id":"request"})), first);
+    let total = report(json!({}));
+    assert_eq!(
+        total["page_totals"]["known_micros_by_currency"]["USD"],
+        4243
+    );
+    assert_eq!(total["page_totals"]["unknown_cost_turns"], 1);
+    assert_eq!(
+        total["turns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["session_id"] == unmetered)
+            .unwrap()["unknown_reason"],
+        "usage_unreported"
+    );
+    assert!(total["cost_micros_by_currency"].is_null());
+    let page = report(json!({"limit":1}));
+    assert!(page["next_cursor"].is_object(), "{page}");
+    let schema = schemas::SCHEMAS.validator("rpc.schema.json");
+    let mut request = json!({"jsonrpc":"2.0","id":1,"method":"query.sessions","params":{
+        "project_id":project,"view":"usage","cursor":page["next_cursor"]}});
+    assert!(schema.is_valid(&request));
+    request["params"]["offset"] = json!(1);
+    assert!(!schema.is_valid(&request));
+    assert!(e.query("query.sessions", &request["params"], 1).is_err());
+    assert_eq!(page["scope_totals"], total["page_totals"]);
+    assert_eq!(page["complete"], false);
+    assert_eq!(
+        first["turns"][0]["improvement_request_ids"],
+        json!(["request", "request-rejected", "request-shared"])
+    );
+    assert!(first["actual_bill"].is_null());
+    let stale = |filter: Value| {
+        let mut p = json!({"view":"usage","project_id":project,"cursor":page["next_cursor"]});
+        p.as_object_mut()
+            .unwrap()
+            .extend(filter.as_object().unwrap().clone());
+        assert_eq!(
+            e.query("query.sessions", &p, 1).unwrap_err().code,
+            "usage_snapshot_changed"
+        );
+    };
+    stale(json!({"role_ref": first["turns"][0]["role_ref"]}));
+    stale(json!({"cursor":{"through":1,"after":turn,"proof":"untrusted"}}));
+    for (index, status) in [
+        TurnStatus::Completed,
+        TurnStatus::Failed,
+        TurnStatus::Cancelled,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        e.store
+            .seed_fixture_state(None, &mut |s| {
+                let mut cumulative = raw.clone();
+                let mut attempt = s.turns.iter().find(|t| t.id == turn).unwrap().clone();
+                attempt.id = id();
+                attempt.client_message_id = id();
+                attempt.status = status;
+                attempt.started = Some(200 + index as u64 * 20);
+                attempt.finished = Some(210 + index as u64 * 20);
+                for value in cumulative["total"].as_object_mut().unwrap().values_mut() {
+                    *value = json!(value.as_u64().unwrap() * (index as u64 + 2));
+                }
+                s.conversation_events.push(ConversationEvent {
+                    id: id(),
+                    turn_id: attempt.id.clone(),
+                    session_id: session.clone(),
+                    sequence: index as u64 + 3,
+                    kind: ConversationEventKind::Usage,
+                    time: attempt.finished.unwrap(),
+                    mode: MessageMode::Full,
+                    content: cumulative.to_string(),
+                    provider_item: Some(format!("codex:usage:retry-{index}")),
+                    deduplication_key: id(),
+                    artifact_id: None,
+                });
+                s.turns.push(attempt);
+                Ok(Value::Null)
+            })
+            .unwrap();
+        if index == 0 {
+            let priced = report(json!({"root_instance_id":"root","limit":1}));
+            let tail = report(json!({"root_instance_id":"root","cursor":priced["next_cursor"]}));
+            for part in [&priced, &tail] {
+                assert_eq!(part["complete"], true);
+                assert_eq!(part["page_totals"]["known_micros_by_currency"]["USD"], 4243);
+                assert_eq!(part["cost_micros_by_currency"]["USD"], 8486);
+                assert!(part["actual_bill"].is_null());
+            }
+            assert_ne!(priced["turns"][0]["turn_id"], tail["turns"][0]["turn_id"]);
+        }
+    }
+    // Interleaved new Turns must not enter an earlier report.
+    let second = report(json!({"cursor":page["next_cursor"]}));
+    assert_eq!(second["scope_totals"], page["scope_totals"]);
+    assert_eq!(second["turns"].as_array().unwrap().len(), 1);
+    assert_ne!(page["turns"][0]["turn_id"], second["turns"][0]["turn_id"]);
+    assert!(second["next_cursor"].is_null());
+    let retries = report(json!({"root_instance_id":"root"}));
+    assert_eq!(
+        retries["page_totals"]["known_tokens"],
+        10284 * 4,
+        "{retries}"
+    );
+    assert_eq!(
+        retries["page_totals"]["known_micros_by_currency"]["USD"],
+        4243 * 4
+    );
+    assert_eq!(retries["page_totals"]["unknown_usage_turns"], 2);
+    assert_eq!(retries["complete"], false);
+    let all = report(json!({}));
+    assert_eq!(all["scope_totals"]["observed_calls"], 4);
+    assert_eq!(all["scope_totals"]["turn_count"], 5);
+    for mut filter in [
+        json!({}),
+        json!({"role_ref":first["turns"][0]["role_ref"]}),
+        json!({"root_instance_id":"root"}),
+        json!({"improvement_request_id":"request"}),
+        json!({"improvement_request_id":"request-shared"}),
+        json!({"improvement_request_id":"request-rejected"}),
+    ] {
+        let expected = report(filter.clone())["scope_totals"].clone();
+        let mut ids = std::collections::BTreeSet::new();
+        let (mut tokens, mut cost, mut rows) = (0, 0, 0usize);
+        filter["limit"] = json!(1);
+        loop {
+            let part = report(filter.clone());
+            assert_eq!(part["scope_totals"], expected);
+            assert!(part["cost_micros_by_currency"].is_null());
+            assert!(part["actual_bill"].is_null());
+            rows += 1;
+            assert!(rows <= 5);
+            for call in part["turns"][0]["calls"].as_array().unwrap() {
+                assert!(ids.insert(call["event_id"].as_str().unwrap().to_owned()));
+                tokens += call["usage"]["last"]["totalTokens"].as_u64().unwrap();
+                cost += call["cost_micros"].as_u64().unwrap();
+            }
+            if part["next_cursor"].is_null() {
+                break;
+            }
+            filter["cursor"] = part["next_cursor"].clone();
+        }
+        assert_eq!(ids.len(), 4);
+        assert_eq!(expected["turn_count"], rows);
+        assert_eq!(expected["known_tokens"], tokens);
+        assert_eq!(expected["known_micros_by_currency"]["USD"], cost);
+    }
+    // Updating an existing Turn invalidates the cursor even if its usage
+    // counters happen to be unchanged.
+    e.store
+        .seed_fixture_state(None, &mut |s| {
+            let t = s
+                .turns
+                .iter_mut()
+                .find(|t| t.session_id == unmetered)
+                .unwrap();
+            t.status = TurnStatus::Cancelled;
+            t.finished = Some(333);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    stale(json!({}));
+}
+
+#[test]
+fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Pi replay"}),
+            },
+        )
+        .unwrap();
+    let mut sessions = Vec::new();
+    // Consume a delayed earlier receipt after the replay. Database row order can
+    // also change when a session is read from a different archive pack.
+    for (response, received) in [("native-1", 3), ("native-1", 2), ("native-2", 2)] {
+        let (session, turn) =
+            runtime::queue_conversation_with(&e, project["id"].as_str().unwrap(), |_, binding| {
+                binding.installation.key.provider = HarnessProvider::Pi;
+                Ok(())
+            });
+        sessions.push(session.clone());
+        e.store.seed_fixture_state(None,&mut |state|{
+            state.sessions.iter_mut().find(|s|s.id==session).unwrap().external_session=Some(id());
+            let t=state.turns.iter_mut().find(|t|t.id==turn).unwrap();
+            t.started=Some(1);
+            t.finished=Some(3);
+            t.status=TurnStatus::Completed;
+            t.consumed=true;
+            state.conversation_events.push(ConversationEvent{
+                id:id(),turn_id:turn.clone(),session_id:session.clone(),sequence:1,
+                kind:ConversationEventKind::Usage,time:received,mode:MessageMode::Full,
+                content:json!({"last":{"inputTokens":15,"cachedInputTokens":3,"cacheWriteInputTokens":2,
+                            "outputTokens":5,"totalTokens":20}}).to_string(),
+                provider_item:Some(format!("pi:usage:{}",configuration_hash(&response))),
+                deduplication_key:id(),artifact_id:None,
+            });
+            Ok(Value::Null)
+        }).unwrap();
+    }
+    let report = e
+        .query(
+            "query.sessions",
+            &json!({"project_id":project["id"],"view":"usage","limit":1}),
+            1,
+        )
+        .unwrap();
+    let totals = &report["scope_totals"];
+    assert_eq!(totals["turn_count"], 3);
+    assert_eq!(totals["observed_calls"], 2, "{totals}");
+    assert_eq!(totals["known_tokens"], 40);
+    assert_eq!(totals["cache_write_input_tokens"], 4);
+    assert!(report["cost_micros_by_currency"].is_null() && report["actual_bill"].is_null());
+    let per_session: Vec<_> = sessions
+        .iter()
+        .map(|id| {
+            e.query(
+                "query.session",
+                &json!({"project_id":project["id"],"view":"usage","id":id}),
+                1,
+            )
+            .unwrap()["scope_totals"]["known_tokens"]
+                .as_u64()
+                .unwrap()
+        })
+        .collect();
+    assert_eq!(
+        per_session.iter().sum::<u64>(),
+        totals["known_tokens"].as_u64().unwrap()
+    );
+    assert_eq!(per_session, [0, 20, 20]);
 }

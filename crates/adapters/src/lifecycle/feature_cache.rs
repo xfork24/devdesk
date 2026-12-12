@@ -119,6 +119,7 @@ pub fn feature_read_scope(root: &Path, method: &str, args: &Value) -> FeatureRea
             .or_else(|| record("governance_records", "root_instance_id"))
             .or_else(|| record("governance_records", "id"))
             .or(Some(Selection::Project)),
+        "query.session" | "query.sessions" if args["view"] == "usage" => Some(Selection::Project),
         "query.session" | "session.read" => record("sessions", "id"),
         "query.sessions" | "session.list" => owner().or(Some(Selection::Project)),
         "query.artifact" => record("artifacts", "id"),

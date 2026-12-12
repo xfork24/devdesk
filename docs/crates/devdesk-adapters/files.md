@@ -31,6 +31,7 @@
 | [src/conversation/conversation_queries.rs](../../../crates/adapters/src/conversation/conversation_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/conversation/conversation_reads.rs](../../../crates/adapters/src/conversation/conversation_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单轮对话元数据与原 worker 授权读取） |
 | [src/conversation/conversation_sources.rs](../../../crates/adapters/src/conversation/conversation_sources.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（对话首轮/恢复派发的冻结事实读取） |
+| [src/conversation/model_usage.rs](../../../crates/adapters/src/conversation/model_usage.rs) | Read only immutable counts, rates and attribution. Do not expose conversation text, credentials or the full runtime binding in the accounting projection. |
 | [src/conversation/session_resources.rs](../../../crates/adapters/src/conversation/session_resources.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/conversation/tool_calls.rs](../../../crates/adapters/src/conversation/tool_calls.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有限原生工具行与冻结视图恢复） |
 | [src/domain_packages/invocation.rs](../../../crates/adapters/src/domain_packages/invocation.rs) | `contribution_projection`、`invoke`、`run_handler` |
