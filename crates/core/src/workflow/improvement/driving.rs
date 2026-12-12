@@ -650,7 +650,12 @@ impl Iteration<'_> {
             }
             return self.launch(workflow, case.inputs.clone(), None, slot, agent.as_deref());
         };
-        if run.instance.status != StepExecutionStatus::Completed {
+        let rejection = if baseline {
+            self.baseline_rejection(&run, case)
+        } else {
+            None
+        };
+        if run.instance.status != StepExecutionStatus::Completed && rejection.is_none() {
             return self.await_run(&run, "验收或采用后的执行中止");
         }
         require(
@@ -751,11 +756,32 @@ impl Iteration<'_> {
                 test_evidence["output"] = output;
             }
         }
+        let sources = rejection
+            .and_then(|step| {
+                run.instance
+                    .plan
+                    .document
+                    .steps
+                    .iter()
+                    .find(|s| s.key == step.step)
+            })
+            .map(handoff_sources);
+        let mut invalid_source = None;
         let mut observations = Vec::new();
         for check in &case.checks {
             match self.source_output(&run, &check.step, &check.port, &check.pointer) {
                 Ok((value, guards, output)) => {
                     let matched = value == check.equals;
+                    if !matched
+                        && let Some(sources) = &sources
+                        && let Some((name, _)) = sources.iter().find(|(_, source)| {
+                            source.step == check.step
+                                && source.port == check.port
+                                && source.pointer == check.pointer
+                        })
+                    {
+                        invalid_source = Some(*name);
+                    }
                     reads = reads.merge(guards.versions().iter().cloned())?;
                     passed &= matched;
                     observations.push(json!({"output":output,"step":check.step,"port":check.port,"matched":matched}));
@@ -772,6 +798,12 @@ impl Iteration<'_> {
         let mut receipt = json!({"case":case.key,"passed":passed,"workflow_ref":workflow,
             "run_id":run.record.id,"plan_revision_id":run.instance.active_plan_revision_id,
             "evaluator":"devdesk.workflow_outputs/v1","observations":observations});
+        if let Some(step) = rejection {
+            let Some(name) = invalid_source else {
+                return self.await_run(&run, "原流程拒绝缺少可归因的上游失败回执");
+            };
+            receipt["rejection"] = json!({"execution_id":step.id,"step":step.step,"failure":step.failure,"argument":name});
+        }
         if let Some(skill) = skill {
             receipt["skill_ref"] = json!(if baseline {
                 &skill.skill_ref
@@ -814,6 +846,27 @@ impl Iteration<'_> {
         .expect("validated receipt array")
         .push(receipt);
         next[field] = Value::Null;
+        if rejection.is_some() {
+            // A failed root normally remains available for retry. This private
+            // comparison is over: persist its negative observation and request
+            // normal cancellation atomically. Never touch the original job.
+            let mut value = run
+                .header
+                .value
+                .clone()
+                .ok_or_else(|| err("storage", "对照流程头缺失"))?;
+            value["control_version"] = json!(run.instance.control_version + 1);
+            value["cancel_requested"] = json!(true);
+            return self.commit(
+                Event::CaseChecked,
+                next,
+                reads,
+                vec![ResourceChange {
+                    resource: run.header.resource,
+                    value,
+                }],
+            );
+        }
         self.save(Event::CaseChecked, next, reads)
     }
 

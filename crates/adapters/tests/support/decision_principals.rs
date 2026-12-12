@@ -257,7 +257,7 @@ impl ports::Harness for Acknowledgement {
                     && origin["last_feedback"].is_null();
                 json!({"candidate":{"baseline_ref":task["inputs"]["request"]["baseline_ref"],"diagnosis":"broken probe",
                 "expected_behavior":"passes original","replacements":[{"path":"/steps/0/executor/arguments/probe/value",
-                    "value":if retry {"outside grant"} else if origin["trigger"]["kind"]=="discussion" {"verified-source"} else {"devdesk-smoke"}}]}})
+                    "value":if retry {"outside grant"} else if origin["trigger"]["kind"]=="discussion" {"verified-source"} else if origin["trigger"]["step"]=="accept" {"fixture-delivery-object:1"} else {"devdesk-smoke"}}]}})
             }
             "review" => {
                 json!({"receipt":{"request_id":self.0,"reason":"all measured outcomes checked","approve":true,
@@ -1610,6 +1610,15 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
 
 #[test]
 fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
+    handoff_review(false)
+}
+
+#[test]
+fn v05_mismatch_outside_the_rejected_input_cannot_score_a_failed_run() {
+    handoff_review(true)
+}
+
+fn handoff_review(unrelated: bool) {
     let dir = tempfile::tempdir().unwrap();
     use devdesk_adapters::{GlobalStore, experience};
     let global = GlobalStore::open(dir.path()).unwrap();
@@ -1642,6 +1651,23 @@ fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
     let (_, _, rule) = approval_flows(&e, role);
     let (mut doc, path) = broken_handoff(&e);
     doc["orchestrator_role_ref"] = json!(role);
+    // Run a real read-only consumer. Only the original case requires a
+    // hand-off to spec.lint. Every case checks the producer's receipt.
+    let mut cases = approval_cases();
+    cases[0]["checks"][0]["equals"] = json!("fixture-delivery-object:1");
+    if unrelated {
+        cases[0]["checks"][0]["pointer"] = json!("/inputs/scenario/id");
+        cases[0]["checks"][0]["equals"] = json!(99);
+    }
+    let stage = doc["steps"][0]["stage"].clone();
+    doc["steps"].as_array_mut().unwrap().push(json!({
+        "key":"accept","stage":stage,"name":"Check the supplied receipt revision","dependencies":["capture"],
+        "condition":{"op":"equals","source":{"step":"capture","port":"receipt","pointer":"/inputs/scenario/id"},"value":0},
+        "executor":{"type":"tool","tool_ref":"builtin-tool-spec-lint:2","output_mapping":{"receipt":""},
+          "arguments":{"delivery_ref":{"type":"source","source":{"step":"capture","port":"receipt","pointer":"/inputs/probe"}},
+                       "value":{"type":"source","source":{"step":"capture","port":"receipt"}}}},
+        "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}
+    }));
     let draft = cmd(
         &e,
         "workflow.create",
@@ -1669,8 +1695,8 @@ fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
             "proposal_workflow_ref":"software-development.workflow-improvement-proposal:2",
             "feedback_workflow_ref":"software-development.workflow-improvement-feedback:2",
             "required_skill_refs":["builtin-skill-agent-improvement:1","software-development.skill-workflow-improvement:1"],
-            "failure_code":"handoff_rejected","failure_step":"capture","max_attempts":2,
-            "verification_cases":approval_cases(),"evaluation":rule,"editable_fields":{path:["devdesk-smoke"]}})
+            "failure_code":"blocked","failure_step":"accept","max_attempts":2,
+            "verification_cases":cases,"evaluation":rule,"editable_fields":{path:["fixture-delivery-object:1"]}})
     },&principal).unwrap();
     assert_eq!(
         policy["policy"]["delegation"]["manager"]["agent_ref"],
@@ -1684,39 +1710,15 @@ fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
     )
     .unwrap();
     let root = owner["id"].as_str().unwrap();
-    for _ in 0..5 {
-        e.drive_rust_workflows().unwrap();
-        e.evaluate_workflows().unwrap();
-        if !e.pending_workflow_intents().unwrap().is_empty() {
-            break;
-        }
-    }
-    let intent = e
-        .pending_workflow_intents()
-        .unwrap()
-        .pop()
-        .expect("original handoff");
-    assert_eq!(intent.data["method"], "workflow.tool.execute");
-    // Simulate the boundary's refusal before any side effect. The workflow,
-    // request, both proposal attempts, adoption, use and feedback run normally.
-    let mut refused = err(
-        "handoff_rejected",
-        "The receiver requires the correct probe.",
-    );
-    refused.execution_failure = Some(ExecutionFailureDisposition {
-        kind: ExecutionFailureKind::Business,
-        effect: ExecutionFailureEffect::NotApplied,
-    });
-    e.observe_workflow_intent(&intent, &Err(refused)).unwrap();
-    for _ in 0..8 {
-        e.evaluate_workflows().unwrap();
+    for _ in 0..32 {
+        drive_manager(&e);
         if runtime(&e, root)["runtime"]["status"] == "failed" {
             break;
         }
     }
     let failed = runtime(&e, root)["runtime"].clone();
     assert_eq!(failed["status"], "failed");
-    let step = &failed["steps"][0];
+    let step = &failed["steps"][1];
     let request = format!(
         "workflow_improvement_request:{}",
         step["id"].as_str().unwrap()
@@ -1733,7 +1735,9 @@ fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
     };
     let origin = read()["origin"].clone();
     assert_eq!(origin["input_digest"], step["input_digest"]);
-    assert_eq!(origin["failure"]["source_ref"], intent.id);
+    assert_eq!(origin["failure"], step["failure"]);
+    assert_eq!(origin["failure"]["effect"], "not_applied");
+    assert_eq!(origin["step"], "accept");
     assert_eq!(origin["manager"]["agent_ref"], manager);
     cmd(
         &e,
@@ -1742,19 +1746,51 @@ fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
         json!({"reason":"Close unsuccessful original"}),
     )
     .unwrap();
-    for _ in 0..300 {
+    for _ in 0..600 {
         drive_manager(&e);
         if matches!(read()["status"].as_str(), Some("finished" | "blocked")) {
             break;
         }
     }
     let facts = read();
+    if unrelated {
+        assert_eq!(facts["status"], "blocked", "{facts}");
+        assert_eq!(facts["reason"], "原流程拒绝缺少可归因的上游失败回执");
+        assert!(facts["adoption"].is_null());
+        assert!(
+            facts["baseline_verification"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+        return;
+    }
     assert_eq!(
         facts["status"], "finished",
         "{} {}",
         facts["reason"], facts["last_feedback"]
     );
     assert_eq!(facts["attempt"], 2);
+    let baselines = facts["baseline_verification"].as_array().unwrap();
+    assert_eq!(baselines.len(), 15);
+    let rejected: Vec<_> = baselines.iter().filter(|r| r["passed"] == false).collect();
+    assert_eq!(rejected.len(), 3);
+    for receipt in rejected {
+        assert_eq!(receipt["rejection"]["argument"], "delivery_ref");
+        assert_eq!(receipt["rejection"]["failure"]["effect"], "not_applied");
+        assert_ne!(receipt["rejection"]["execution_id"], step["id"]);
+        assert_eq!(
+            runtime(&e, receipt["run_id"].as_str().unwrap())["runtime"]["status"],
+            "cancelled"
+        );
+    }
+    assert!(
+        facts["verification"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["passed"] == true && r.get("rejection").is_none())
+    );
     assert_eq!(
         facts["rounds"][0]["rejection"]["proposal"]["agent_revision_id"],
         proposer
@@ -1780,6 +1816,8 @@ fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
     let mut next = saved["data"].clone();
     next.as_object_mut().unwrap().remove("delegation");
     next["editable_fields"][path] = json!(["verified-source"]);
+    // This new experience concerns a different task without the strict receiver.
+    next["verification_cases"][0]["inputs"]["scenario"]["id"] = json!(7);
     next["verification_cases"][0]["checks"][0]["equals"] = json!("verified-source");
     for i in [1, 2] {
         next["verification_cases"][i]["inputs"]["scenario"]["id"] = json!(100 + i);
@@ -1843,7 +1881,7 @@ fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
         facts["feedback_output"]["session_id"]
     );
     assert!(origin["experience"][0]["digest"].is_string());
-    for _ in 0..300 {
+    for _ in 0..600 {
         drive_manager(&e);
         if matches!(read()["status"].as_str(), Some("finished" | "blocked")) {
             break;

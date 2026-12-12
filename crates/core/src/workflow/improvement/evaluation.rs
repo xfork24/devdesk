@@ -76,6 +76,58 @@ impl ImprovementPolicy {
 }
 
 impl Iteration<'_> {
+    // A consumer can reject a stale handoff before it produces any output.
+    // Keep the failed run intact. Only a mismatching, independently checked
+    // upstream output can turn this exact rejection into a negative sample.
+    pub(super) fn baseline_rejection<'a>(
+        &self,
+        run: &'a WorkflowHeaderFacts,
+        case: &ImprovementVerificationCase,
+    ) -> Option<&'a StepExecution> {
+        let instance = &run.instance;
+        let origin = &self.request.data["origin"];
+        if self.policy.evaluation.is_none()
+            || self.policy.asset() != ImprovementAsset::Workflow
+            || case.baseline_passes != Some(false)
+            || instance.status != StepExecutionStatus::Failed
+            || instance.paused
+            || instance.cancel_requested
+            || instance.parent_execution_id.is_some()
+            || instance.root_instance_id != run.record.id
+            || instance.workflow_ref != self.policy.baseline_ref
+            || origin["kind"] != "workflow_failure"
+            || origin["workflow_ref"] != instance.workflow_ref
+            || origin["step"] != self.policy.failure_step
+        {
+            return None;
+        }
+        let mut failed = instance
+            .steps
+            .iter()
+            .filter(|s| s.status == StepExecutionStatus::Failed);
+        let step = failed.next()?;
+        let failure = step.failure.as_ref()?;
+        (failed.next().is_none()
+            && step.step == self.policy.failure_step
+            && step.plan_revision_id == instance.active_plan_revision_id
+            && failure.code == self.policy.failure_code
+            && !failure.source_ref.is_empty()
+            && failure.kind == ExecutionFailureKind::Business
+            && failure.effect == ExecutionFailureEffect::NotApplied
+            && origin["failure"]["kind"] == "business"
+            && origin["failure"]["effect"] == "not_applied"
+            && origin["failure"]["code"] == failure.code
+            && instance.steps.iter().all(|s| {
+                matches!(
+                    s.status,
+                    StepExecutionStatus::Completed
+                        | StepExecutionStatus::Skipped
+                        | StepExecutionStatus::Failed
+                )
+            }))
+        .then_some(step)
+    }
+
     pub(super) fn sample(
         &self,
         run: &WorkflowHeaderFacts,

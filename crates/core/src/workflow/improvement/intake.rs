@@ -71,6 +71,23 @@ struct SkillTarget {
     failure_evidence_port: String,
 }
 
+// Share only the frozen consumer's declared wiring with the proposer.
+// Constants, independent checks, samples and runtime values stay private.
+fn handoff_sources(step: &StepDefinition) -> BTreeMap<&str, &PortSource> {
+    let StepExecutor::Tool { arguments, .. } = &step.executor else {
+        return BTreeMap::new();
+    };
+    arguments
+        .iter()
+        .filter_map(|(key, binding)| match binding {
+            InputBinding::Source { source } if source.step != "$input" => {
+                Some((key.as_str(), source))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
 impl ImprovementPolicy {
     fn verification_digest(&self) -> String {
         // Hash the frozen JSON representation shared with audit readers.
@@ -779,6 +796,17 @@ impl Engine {
         bindings.insert(role, json!(policy.proposer_ref));
         let mut input = json!({"request_id":request.id, "baseline_ref":policy.baseline_ref,
             "origin":{"trigger":request.data["origin"], "last_feedback":request.data["last_feedback"]}, "editable_fields":fields});
+        if policy.asset() == ImprovementAsset::Workflow
+            && request.data["origin"]["kind"] == "workflow_failure"
+        {
+            let doc: WorkflowDefinition = base.decode()?;
+            if let Some(step) = doc.steps.iter().find(|s| s.key == policy.failure_step)
+                && let StepExecutor::Tool { tool_ref, .. } = &step.executor
+            {
+                input["origin"]["consumer"] = json!({"step":step.key,"tool_ref":tool_ref,
+                    "sources":handoff_sources(step),"outputs":step.outputs});
+            }
+        }
         if let Some(target) = &policy.skill {
             let skill = snapshot.state.configuration(&target.skill_ref)?;
             input["baseline_ref"] = json!(skill.id);
