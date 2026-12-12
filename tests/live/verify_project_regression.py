@@ -68,9 +68,9 @@ def check_signature(db, instance, runtime, step, *, requested):
         original = json.loads(raw)
         binding, request = decision['binding'], decision['request']
         require(parent == instance and original['status'] == 'approved' and
-                original['decision_ref'] == identity and original['request'] == request and
+                original['decision_ref'] == identity and value_digest(original['request']) == value_digest(request) and
                 decision['approved'] is True and decision['actor']['kind'] == 'human' and
-                decision['operator'] == operator and decision['reason'] == confirmation['reason'] and
+                value_digest(decision['operator']) == value_digest(operator) and decision['reason'] == confirmation['reason'] and
                 request['operation'] in ('workflow.step.confirm', 'workflow.step.accept'),
                 'Request did not authorize this confirmation')
         args = request['arguments']
@@ -82,7 +82,7 @@ def check_signature(db, instance, runtime, step, *, requested):
                 and binding['request_digest'] == value_digest(request),
                 'Stale or unrelated human signature')
         requester = original.get('operator')
-        require(binding['requester'] == requester, 'Wrong requester')
+        require(value_digest(binding['requester']) == value_digest(requester), 'Wrong requester')
         if requester is None:
             require(original.get('actor', {}).get('kind') in ('controller', 'driver', 'segment'),
                     'Missing request origin')

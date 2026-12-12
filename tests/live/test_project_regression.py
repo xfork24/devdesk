@@ -159,6 +159,8 @@ class CurrentDeliveryTests(unittest.TestCase):
             return check_signature(db, 'root', {'project_id': 'project'}, step, requested=True)
         self.assertEqual(sign(), confirmation)
         for change in [{'operator': {}}, {'approved': False}, {'binding': {**binding, 'request_revision': 6}},
+                       {'operator': {**signer, 'grant': {**signer['grant'], 'version': True}}},
+                       {'binding': {**binding, 'requester': {**requester, 'grant': {**requester['grant'], 'version': True}}}},
                        {'binding': {**binding, 'project_id': 'other'}}, {'binding': {**binding, 'same_subject': True}},
                        {'binding': {**binding, 'independent_required': 'false'}},
                        {'binding': {**binding, 'same_subject': 0}},
