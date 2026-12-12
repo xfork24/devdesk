@@ -582,13 +582,19 @@ impl Engine {
         let selection_payload = selection_override.as_ref().unwrap_or(&c.payload);
         let instance_id =
             stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
+        // A direct project launch freezes its inherited defaults for this run.
+        // Only an actual work-level selection may outlive a project rollback.
+        let inherited_project = owner.id == owner.project
+            && inherited
+                .as_ref()
+                .is_some_and(|r| r.r#type == "project_configuration");
         let configuration = crate::standards::select_work_configuration_for_run(
             catalog,
             &work,
             &owner.scope,
             selection_payload,
             inherited.as_ref(),
-            improvement.map(|_| instance_id.as_str()),
+            (improvement.is_some() || inherited_project).then_some(instance_id.as_str()),
         )?;
         Ok((instance_id, configuration))
     }
