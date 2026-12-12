@@ -1150,6 +1150,7 @@ impl<'a> RepositoryRuntime<'a> {
                     mainline,
                 },
                 RepositoryReceipt::Connected {
+                    export,
                     policy,
                     workspace,
                     head,
@@ -1157,7 +1158,8 @@ impl<'a> RepositoryRuntime<'a> {
                 },
             ) => {
                 require(
-                    policy.compatible
+                    export.matches_tree(&op.project_id, head)
+                        && policy.compatible
                         && policy.repository.eq_ignore_ascii_case(repository)
                         && policy.branch == *mainline
                         && policy.head.as_ref() == Some(head)
