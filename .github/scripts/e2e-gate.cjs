@@ -6,7 +6,10 @@ module.exports = async ({ github, context, core }) => {
     core.setOutput("ready", "false");
     return;
   }
-  const latest = await Promise.all(["rust.yml", "web.yml"].map(async (workflow_id) => {
+  const required = ["rust.yml", "web.yml"];
+  if (["merge_group", "push"].includes(trigger.event))
+    required.push("domain-release.yml", "quality-pilots.yml");
+  const latest = await Promise.all(required.map(async (workflow_id) => {
     const { data } = await github.rest.actions.listWorkflowRuns({
       ...context.repo,
       workflow_id,
@@ -16,7 +19,8 @@ module.exports = async ({ github, context, core }) => {
     });
     const run = data.workflow_runs
       .filter(run => run.head_repository?.full_name === repository &&
-        run.head_sha === trigger.head_sha && run.event === trigger.event)
+        run.head_sha === trigger.head_sha && run.event === trigger.event &&
+        run.head_branch === trigger.head_branch)
       .sort((a, b) => b.run_number - a.run_number)[0];
     core.info(`${workflow_id}: ${run?.status}/${run?.conclusion} (${trigger.head_sha}, ${trigger.event})`);
     return run;
@@ -25,5 +29,12 @@ module.exports = async ({ github, context, core }) => {
   const ready = current?.id === trigger.id &&
     current.run_attempt === trigger.run_attempt &&
     latest.every(run => run?.status === "completed" && run.conclusion === "success");
+  if (ready) {
+    const links = latest.map((run, index) => ({
+      workflow: required[index], run: run.id, attempt: run.run_attempt,
+      sha: run.head_sha, event: run.event, conclusion: run.conclusion,
+    }));
+    core.setOutput("upstream", JSON.stringify(links));
+  }
   core.setOutput("ready", String(ready));
 };

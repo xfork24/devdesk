@@ -4,12 +4,8 @@ name: e2e
 
 on:
   workflow_run:
-    workflows: ["rust", "web"]
+    workflows: ["rust", "web", "domain release", "quality-pilots"]
     types: [completed]
-
-concurrency:
-  group: e2e-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.event }}
-  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -19,6 +15,9 @@ jobs:
     # workflow_run can receive fork PR completions. Explicitly reject them
     # before checking out code in the default branch's workflow context.
     if: >-
+      (github.event.workflow_run.event == 'merge_group' || github.event.workflow_run.event == 'push' ||
+       (github.event.workflow_run.event == 'pull_request' &&
+        (github.event.workflow_run.name == 'rust' || github.event.workflow_run.name == 'web'))) &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
@@ -28,6 +27,7 @@ jobs:
       actions: read
     outputs:
       ready: ${{ steps.gate.outputs.ready }}
+      upstream: ${{ steps.gate.outputs.upstream }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -41,6 +41,10 @@ jobs:
             await gate({ github, context, core });
 
   e2e:
+    # A late provisional trigger must not cancel a run that already owns a valid gate.
+    concurrency:
+      group: e2e-${{ github.event.workflow_run.head_sha }}-${{ github.event.workflow_run.event }}
+      cancel-in-progress: true
     needs: prerequisites
     if: needs.prerequisites.outputs.ready == 'true'
     runs-on: ubuntu-24.04
@@ -102,11 +106,41 @@ jobs:
           python3 tests/entrypoints/dataset_protocol.py target/release/devdesk-host
           python3 tests/entrypoints/runtime_preparation.py target/release/devdesk-host
           npm --prefix web run test:e2e
+      - name: Record the candidate and exact prerequisite runs
+        if: always()
+        env:
+          UPSTREAM: ${{ needs.prerequisites.outputs.upstream }}
+          CANDIDATE: ${{ github.event.workflow_run.head_sha }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+
+          source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          rows = json.loads(os.environ["UPSTREAM"])
+          event = rows[0]["event"]
+          required = {"rust.yml", "web.yml"}
+          if event in {"merge_group", "push"}:
+              required.update({"domain-release.yml", "quality-pilots.yml"})
+          assert source == os.environ["CANDIDATE"] and {r["workflow"] for r in rows} == required
+          assert all(r["sha"] == source and r["event"] == event and r["conclusion"] == "success" for r in rows)
+          result = {"sha": source, "event": event, "prerequisites": rows, "e2e": os.environ["OUTCOME"],
+                    "run": os.environ["GITHUB_RUN_ID"], "attempt": os.environ["GITHUB_RUN_ATTEMPT"]}
+          Path("candidate.json").write_text(json.dumps(result, indent=2))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              print(f'### {source} ({event})', file=summary)
+              for row in rows:
+                  link = f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{row["run"]}/attempts/{row["attempt"]}'
+                  print(f'- [{row["workflow"]}]({link}) {row["conclusion"]}', file=summary)
+              print(f'- E2E {result["e2e"]}', file=summary)
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: e2e-evidence-${{ github.event.workflow_run.head_sha }}
+          name: e2e-evidence-${{ github.event.workflow_run.head_sha }}-${{ github.run_attempt }}
           path: |
+            candidate.json
             target/web/test-results/
             /tmp/devdesk-native-acceptance/
           retention-days: 7

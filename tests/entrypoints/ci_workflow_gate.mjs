@@ -9,7 +9,9 @@ const run = (workflow, patch = {}) => ({
   head_sha: 'exact-sha', event: 'push', head_repository: { full_name: repository },
   status: 'completed', conclusion: 'success', ...patch,
 });
-async function ready(trigger, rust, web) {
+async function ready(trigger, rust, web, release = [run(3)], quality = [run(4)]) {
+  let upstream;
+  const inputs = { "rust.yml": rust, "web.yml": web, "domain-release.yml": release, "quality-pilots.yml": quality };
   let result;
   const calls = [];
   await gate({
@@ -20,11 +22,14 @@ async function ready(trigger, rust, web) {
       calls.push(params);
       assert.equal(params.head_sha, trigger.head_sha);
       assert.equal(params.event, trigger.event);
-      return { data: { workflow_runs: params.workflow_id === 'rust.yml' ? rust : web } };
+      return { data: { workflow_runs: inputs[params.workflow_id] } };
     } } } },
-    core: { info() {}, setOutput(name, value) { assert.equal(name, 'ready'); result = value; } },
+    core: { info() {}, setOutput(name, value) {
+      if (name === 'upstream') upstream = JSON.parse(value);
+      else { assert.equal(name, 'ready'); result = value; }
+    } },
   });
-  return { result, calls };
+  return { result, calls, upstream };
 }
 test('both workflows must succeed for the exact commit and event', async () => {
   assert.equal((await ready(run(1), [run(1)], [run(2)])).result, 'true');
@@ -57,4 +62,30 @@ test('a stale completion cannot authorize a newer pending rerun', async () => {
   assert.equal((await ready(run(1, { run_attempt: 2 }), [run(1, {
     run_attempt: 2,
   })], [run(2)])).result, 'true');
+});
+
+test('only successful exact release and quality runs complete the merge candidate', async () => {
+  for (const event of ['push', 'merge_group']) {
+    const runs = [1, 2, 3, 4].map(id => [run(id, { event })]);
+    const good = await ready(runs[3][0], ...runs);
+    assert.equal(good.result, 'true');
+    assert.deepEqual(good.upstream.map(row => row.run), [1, 2, 3, 4]);
+    for (const index of [2, 3]) {
+      for (const patch of [{ head_sha: 'different' }, { head_branch: 'other' }, { conclusion: 'failure' },
+        { status: 'in_progress' }, { event: 'workflow_dispatch' }, { head_repository: { full_name: 'fork/x' } }]) {
+        const bad = [...runs];
+        bad[index] = [{ ...bad[index][0], ...patch }];
+        assert.equal((await ready(runs[0][0], ...bad)).result, 'false');
+      }
+      const missing = [...runs];
+      missing[index] = [];
+      assert.equal((await ready(runs[0][0], ...missing)).result, 'false');
+    }
+  }
+});
+test('PR browser checks still run independently from candidate-only requirements', async () => {
+  const pr = (id) => run(id, { event: 'pull_request' });
+  const result = await ready(pr(2), [pr(1)], [pr(2)], [], []);
+  assert.equal(result.result, 'true');
+  assert.equal(result.calls.length, 2);
 });

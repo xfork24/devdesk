@@ -63,33 +63,129 @@
         "rust-engineering-candidate",
         "docker-delivery",
         "node-delivery",
-        "browser-delivery"
+        "browser-delivery",
+        "rust-exceptions",
+        "engineering-evidence"
+      ]
+    },
+    "repository-export": {
+      "title": "仓库导出与完整性",
+      "modules": [
+        "L1-GIT",
+        "L1-TEST"
+      ],
+      "checks": [
+        "rust-export"
+      ]
+    },
+    "entity-completeness": {
+      "title": "实体读取完整性与截断",
+      "modules": [
+        "L0-STATE",
+        "L0-STORE",
+        "L0-DOMAINS",
+        "L2-SOFTWARE-POLICY"
+      ],
+      "checks": [
+        "rust-entity-reads",
+        "rust-workspace"
+      ]
+    },
+    "delivery-exception": {
+      "title": "工程交付例外与签署",
+      "modules": [
+        "L0-WORKFLOW",
+        "L1-GIT",
+        "L1-TEST",
+        "L2-SOFTWARE-POLICY"
+      ],
+      "checks": [
+        "rust-exceptions",
+        "node-delivery",
+        "engineering-evidence"
+      ]
+    },
+    "improvement-request": {
+      "title": "改进策略与请求反馈",
+      "modules": [
+        "L0-IMPROVEMENT",
+        "L0-WEB",
+        "L0-CONFIG"
+      ],
+      "checks": [
+        "browser-workspace",
+        "rust-archive"
+      ]
+    },
+    "archive": {
+      "title": "归档与回执恢复",
+      "modules": [
+        "L0-STORE",
+        "L0-WORKFLOW"
+      ],
+      "checks": [
+        "rust-archive",
+        "rust-commits"
+      ]
+    },
+    "dynamic-scheduling": {
+      "title": "驱动切换与动态分派边界",
+      "modules": [
+        "L0-HOST",
+        "L0-WORKFLOW",
+        "L0-SESSION"
+      ],
+      "checks": [
+        "rust-drivers",
+        "rust-orchestration"
+      ]
+    },
+    "session-access": {
+      "title": "会话与授权",
+      "modules": [
+        "L0-HOST",
+        "L0-ACCESS",
+        "L0-SESSION"
+      ],
+      "checks": [
+        "rust-access",
+        "rust-sessions",
+        "release-lifecycle"
       ]
     }
   },
   "modules": {
     "L0-HOST": {
       "paths": [
-        "crates/host/src/main.rs",
-        "crates/host/src/transport",
-        "crates/host/src/lifecycle",
-        "crates/host/src/workspace/rpc_dispatch.rs",
-        "crates/host/src/workspace/scheduler.rs"
+        "crates/host/src"
       ],
       "entry": [
-        "/capabilities",
         "HTTP",
-        "SSE"
+        "SSE",
+        "devdesk-host"
       ],
-      "authority": "Host lifecycle, sessions and request admission",
+      "authority": "Transport, session admission, lifecycle and assembly. Routes commands to state owners.",
       "checks": [
         "release-lifecycle"
-      ]
+      ],
+      "families": [
+        "settings",
+        "query.ui_bootstrap",
+        "query.settings"
+      ],
+      "depends_on": [
+        "L0-DOMAINS",
+        "L0-STATE",
+        "L0-SESSION"
+      ],
+      "rollback": "Restore the previous Host with its matching assets. Recheck admission and event delivery."
     },
     "L0-WORKFLOW": {
       "paths": [
         "crates/domain/src/workflow",
-        "crates/core/src/workflow"
+        "crates/core/src/workflow",
+        "crates/adapters/src/workflow",
+        "crates/domain/src/delivery"
       ],
       "entry": [
         "workflow.step.retry",
@@ -100,14 +196,35 @@
       ],
       "authority": "Runtime decisions, frozen execution inputs and admissible recovery",
       "checks": [
-        "rust-orchestration"
-      ]
+        "rust-orchestration",
+        "rust-drivers"
+      ],
+      "families": [
+        "workflow",
+        "orchestration",
+        "manager",
+        "materials",
+        "query.workflow",
+        "query.workflows",
+        "query.orchestration",
+        "query.project_workflow"
+      ],
+      "depends_on": [
+        "L0-STATE",
+        "L0-SESSION",
+        "L0-CONFIG"
+      ],
+      "rollback": "Pause dispatch. Reconcile in-flight effects against frozen inputs before resuming."
     },
     "L0-CONFIG": {
       "paths": [
         "crates/domain/src/configuration",
         "crates/core/src/configuration",
-        "crates/adapters/src/configuration"
+        "crates/adapters/src/configuration",
+        "kernel/core",
+        "crates/adapters/build.rs",
+        "scripts/rust/catalog_build.rs",
+        "crates/domain/src/model_provider.rs"
       ],
       "entry": [
         "project.configuration.update",
@@ -117,20 +234,68 @@
       "authority": "Adopted configuration revisions and frozen history",
       "checks": [
         "rust-freeze"
-      ]
+      ],
+      "families": [
+        "agent",
+        "capability",
+        "configuration",
+        "delivery_type",
+        "harness",
+        "model",
+        "model_catalog",
+        "model_provider",
+        "role",
+        "sandbox",
+        "skill",
+        "spec",
+        "standard",
+        "project.configuration",
+        "work.configuration",
+        "query.agent_revision",
+        "query.capabilities",
+        "query.configuration",
+        "query.configurations",
+        "query.model",
+        "query.project_configuration",
+        "query.project_standard",
+        "query.roles",
+        "query.spec",
+        "query.specification",
+        "query.standard",
+        "query.template",
+        "query.work"
+      ],
+      "depends_on": [
+        "L0-STORE"
+      ],
+      "rollback": "Restore the prior adopted revision for new runs. Preserve frozen inputs."
     },
     "L0-STORE": {
       "paths": [
-        "crates/adapters/src/storage"
+        "crates/adapters/src/storage",
+        "sql",
+        "crates/adapters/src/lifecycle",
+        "crates/adapters/src/performance"
       ],
       "entry": [
         "ResourceCommitStore",
-        "ReadSet"
+        "ReadSet",
+        "query.archived_work_cache",
+        "domain.entity.purge",
+        "domain.storage.configure",
+        "query.domain.storage"
       ],
       "authority": "Committed resource versions and durable idempotency receipts",
       "checks": [
-        "rust-commits"
-      ]
+        "rust-commits",
+        "rust-archive"
+      ],
+      "families": [
+        "snapshot",
+        "query.archived"
+      ],
+      "depends_on": [],
+      "rollback": "Stop writers. Restore a verified dataset snapshot and check version and receipt continuity."
     },
     "L0-DOMAINS": {
       "paths": [
@@ -138,17 +303,31 @@
         "crates/core/src/extension_spi",
         "crates/adapters/src/domain_packages",
         "crates/spi/src/",
-        "sdk/domain"
+        "sdk/domain",
+        "crates/adapters/src/extensions",
+        "schemas",
+        "scripts/rust/schema_validation.rs"
       ],
       "entry": [
         "domain.install",
         "domain.activate",
-        "/capabilities"
+        "/capabilities",
+        "domain.entities"
       ],
       "authority": "Domain package identity, admission and enabled capabilities",
       "checks": [
-        "rust-pure-host"
-      ]
+        "rust-pure-host",
+        "node-sdk"
+      ],
+      "families": [
+        "domain",
+        "extension",
+        "query.domain"
+      ],
+      "depends_on": [
+        "L0-STORE"
+      ],
+      "rollback": "Reactivate the previous approved package digest and verify capability negotiation."
     },
     "L0-WEB": {
       "paths": [
@@ -164,21 +343,35 @@
       "authority": "Display derived from Host state and current scope",
       "checks": [
         "browser-workspace"
-      ]
+      ],
+      "depends_on": [
+        "L0-HOST"
+      ],
+      "rollback": "Restore the matching Core, SDK and Kit bundle and invalidate cached views."
     },
     "L1-WORKSPACE": {
       "paths": [
-        "crates/adapters/src/extensions/core_workspace.rs"
+        "crates/adapters/src/extensions/core_workspace.rs",
+        "crates/adapters/src/extensions/workspace_read.rs"
       ],
       "entry": [
         "core.workspace/1",
         "core.workspace.prepare",
-        "core.workspace.snapshot"
+        "core.workspace.snapshot",
+        "core.workspace.write",
+        "core.workspace.export"
       ],
       "authority": "Workspace leases and bounded snapshots",
       "checks": [
         "rust-workspace"
-      ]
+      ],
+      "families": [
+        "core.workspace"
+      ],
+      "depends_on": [
+        "L0-DOMAINS"
+      ],
+      "rollback": "Revoke leases and revalidate the previous snapshot manifest."
     },
     "L1-GIT": {
       "paths": [
@@ -187,18 +380,40 @@
         "crates/engineering/src/repository",
         "crates/engineering/src/workspace",
         "crates/engineering-adapters/src/git",
-        "crates/engineering-adapters/src/github"
+        "crates/engineering-adapters/src/github",
+        "crates/engineering/src",
+        "crates/engineering-adapters/src",
+        "kernel/engineering",
+        "crates/engineering/build.rs"
       ],
       "entry": [
         "engineering.git/1",
         "git.delivery.open",
-        "git.delivery.merge"
+        "git.delivery.merge",
+        "engineering.git.head",
+        "engineering.git.snapshot",
+        "worktree_branch",
+        "pull_request_creation"
       ],
       "authority": "Git revisions, workspaces, remote facts and effect reconciliation",
       "checks": [
         "rust-engineering-retry",
         "rust-engineering-candidate"
-      ]
+      ],
+      "families": [
+        "git",
+        "github",
+        "repository",
+        "workspace",
+        "query.core.git",
+        "query.repository",
+        "workflow.delivery"
+      ],
+      "depends_on": [
+        "L0-DOMAINS",
+        "L1-WORKSPACE"
+      ],
+      "rollback": "Stop publishers and reconcile branch heads and pull requests before retrying."
     },
     "L1-TEST": {
       "paths": [
@@ -208,19 +423,33 @@
       "entry": [
         "engineering.tests/1",
         "tests.run",
-        "tests.project"
+        "tests.project",
+        "test_discovery",
+        "test_configuration",
+        "query.project_test_configuration"
       ],
       "authority": "Revision-bound test receipts",
       "checks": [
-        "docker-delivery"
-      ]
+        "docker-delivery",
+        "rust-export"
+      ],
+      "families": [
+        "tests"
+      ],
+      "depends_on": [
+        "L1-GIT"
+      ],
+      "rollback": "Restore the prior runner and repeat the frozen recipe for the exact candidate."
     },
     "L2-SOFTWARE-POLICY": {
       "paths": [
         "plugins/software-development/domain.json",
         "plugins/software-development/runtime",
         "plugins/software-development/catalog",
-        "plugins/software-development/entity-types"
+        "plugins/software-development/entity-types",
+        "plugins/software-development/schemas",
+        "plugins/software-development/catalog-history",
+        "plugins/software-development/build.py"
       ],
       "entry": [
         "operation_evidence",
@@ -229,8 +458,16 @@
       ],
       "authority": "Software delivery workflows and acceptance policy",
       "checks": [
-        "node-delivery"
-      ]
+        "node-delivery",
+        "engineering-evidence",
+        "rust-exceptions"
+      ],
+      "depends_on": [
+        "L1-TEST",
+        "L1-GIT",
+        "L0-WORKFLOW"
+      ],
+      "rollback": "Reactivate the approved domain archive. Recheck receipts and preserve existing approvals."
     },
     "L2-SOFTWARE-UI": {
       "paths": [
@@ -246,10 +483,363 @@
       "authority": "Software workbench interaction and display",
       "checks": [
         "browser-recovery"
-      ]
+      ],
+      "depends_on": [
+        "L0-WEB",
+        "L2-SOFTWARE-POLICY"
+      ],
+      "rollback": "Restore the matching software archive and re-open its workbench."
+    },
+    "L0-STATE": {
+      "paths": [
+        "crates/domain/src/lib.rs",
+        "crates/domain/src/records",
+        "crates/domain/src/error",
+        "crates/core/src/lib.rs",
+        "crates/core/src/application",
+        "crates/core/src/entity",
+        "crates/core/src/platform",
+        "crates/adapters/src/lib.rs"
+      ],
+      "entry": [
+        "domain.entity.put",
+        "domain.entity.delete",
+        "query.domain.entity",
+        "query.domain.entities",
+        "project.create",
+        "project.update"
+      ],
+      "authority": "Core entity commands and resource coordination. Adapters own physical storage.",
+      "checks": [
+        "rust-unit",
+        "rust-entity-reads"
+      ],
+      "families": [
+        "entities",
+        "project",
+        "query.artifact",
+        "query.events",
+        "query.history",
+        "query.project",
+        "query.workspace",
+        "document",
+        "proposal"
+      ],
+      "depends_on": [
+        "L0-STORE"
+      ],
+      "rollback": "Stop writers and reconcile resource versions against the last committed receipt."
+    },
+    "L0-ACCESS": {
+      "paths": [
+        "permissions",
+        "crates/domain/src/permissions",
+        "crates/domain/src/permission_profile.rs",
+        "crates/adapters/src/security",
+        "crates/adapters/runtime"
+      ],
+      "entry": [
+        "permission.binding.preflight",
+        "credentials.check"
+      ],
+      "authority": "Permission decisions, credential access and backend enforcement",
+      "checks": [
+        "rust-access"
+      ],
+      "families": [
+        "permission",
+        "credentials",
+        "query.permission"
+      ],
+      "depends_on": [
+        "L0-STORE"
+      ],
+      "rollback": "Revoke affected grants. Reapply the last verified policy before re-admission."
+    },
+    "L0-SESSION": {
+      "paths": [
+        "crates/domain/src/agent_context.rs",
+        "crates/domain/src/agent_task.rs",
+        "crates/domain/src/agents",
+        "crates/domain/src/execution",
+        "crates/core/src/integration",
+        "crates/core/src/runtime",
+        "crates/core/src/session",
+        "crates/adapters/src/conversation",
+        "crates/adapters/src/experience",
+        "crates/adapters/src/harness",
+        "crates/adapters/src/integrations",
+        "crates/adapters/src/runtime"
+      ],
+      "entry": [
+        "agent.instance.create",
+        "agent.instance.rebind",
+        "agent.instance.remove",
+        "agent.experience.list",
+        "agent.experience.read",
+        "query.role_experience",
+        "query.agent_experience",
+        "query.agent_instances"
+      ],
+      "authority": "Conversations, integrations, execution bindings and runtime resources",
+      "checks": [
+        "rust-unit",
+        "rust-sessions"
+      ],
+      "families": [
+        "codex",
+        "context",
+        "conversation",
+        "execution",
+        "experience",
+        "integration",
+        "interaction",
+        "models",
+        "runtime",
+        "session",
+        "tool",
+        "query.discussion",
+        "query.execution",
+        "query.integration",
+        "query.integrations",
+        "query.runtime",
+        "query.runtimes",
+        "query.session",
+        "query.sessions",
+        "query.tool"
+      ],
+      "depends_on": [
+        "L0-ACCESS",
+        "L0-STATE"
+      ],
+      "rollback": "Stop affected sessions and reconcile external calls before restoring bindings."
+    },
+    "L0-IMPROVEMENT": {
+      "paths": [
+        "crates/core/src/workflow/improvement"
+      ],
+      "entry": [
+        "workflow.improvement.configure",
+        "query.workflow_improvement"
+      ],
+      "authority": "Improvement requests, proposals and adoption feedback",
+      "checks": [
+        "rust-archive",
+        "browser-workspace"
+      ],
+      "depends_on": [
+        "L0-WORKFLOW"
+      ],
+      "rollback": "Suspend adoption and restore the last approved asset revision. Preserve original evidence."
     }
   },
   "steps": {
+    "ownership": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "scripts/quality/run.py",
+        "--inventory"
+      ]
+    },
+    "public-ingress": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/entrypoints/rpc_contract_inventory.py"
+      ]
+    },
+    "quality-selection": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/entrypoints/test_quality_impact.py"
+      ],
+      "evidence": "unittest",
+      "minimum": 4
+    },
+    "quality-evidence": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/entrypoints/test_quality_evidence.py"
+      ],
+      "evidence": "unittest",
+      "minimum": 8
+    },
+    "size-contract": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/entrypoints/test_implementation_size.py"
+      ],
+      "evidence": "unittest",
+      "minimum": 3
+    },
+    "size": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "scripts/quality/implementation_size.py"
+      ]
+    },
+    "quality-web": {
+      "lane": "static",
+      "command": [
+        "node",
+        "--test",
+        "tests/entrypoints/quality_coverage.mjs",
+        "tests/entrypoints/domain_delivery_evidence.mjs"
+      ],
+      "evidence": "node",
+      "minimum": 5
+    },
+    "rust-entity-reads": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "advisory_read_bounds",
+        "--test",
+        "entities_create"
+      ],
+      "evidence": "rust",
+      "minimum": 4
+    },
+    "rust-access": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "permission_profiles"
+      ],
+      "evidence": "rust",
+      "minimum": 14
+    },
+    "rust-sessions": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "runtime_resources"
+      ],
+      "evidence": "rust",
+      "minimum": 2
+    },
+    "rust-archive": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--features",
+        "test-fixtures",
+        "--lib",
+        "--",
+        "feature_pack::tests"
+      ],
+      "evidence": "rust",
+      "minimum": 4
+    },
+    "rust-drivers": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "orchestration",
+        "--",
+        "driver",
+        "bounded_segment"
+      ],
+      "evidence": "rust",
+      "minimum": 7
+    },
+    "rust-exceptions": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-engineering-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "configured_workflows",
+        "--",
+        "exception",
+        "waiver"
+      ],
+      "evidence": "rust",
+      "minimum": 3,
+      "required_names": [
+        "explicit_waivers_allow_actual_git_without_inventing_test_or_human_receipts",
+        "proposed_exception_requires_real_signature_preserves_report_and_cannot_repeat"
+      ]
+    },
+    "rust-export": {
+      "lane": "rust",
+      "command": [
+        "cargo",
+        "llvm-cov",
+        "--no-report",
+        "--locked",
+        "-p",
+        "devdesk-engineering-adapters",
+        "--features",
+        "test-fixtures",
+        "--test",
+        "command_tests",
+        "--",
+        "export",
+        "d03_",
+        "d04_"
+      ],
+      "evidence": "rust",
+      "minimum": 1,
+      "required_names": [
+        "export_rejects_content_drift_without_touching_host_files_outside_the_execution_root"
+      ],
+      "additional_tests": {
+        "crates/engineering-adapters/tests/support/revision_exports.rs": [
+          "d03_explicit_scope_limits_and_preflight_match_dispatch",
+          "d04_partial_recovery_lost_receipt_foreign_stage_and_drift",
+          "d04_concurrent_exporters_publish_once_and_release_the_lease"
+        ]
+      }
+    },
     "rust-unit": {
       "lane": "rust",
       "command": [
@@ -288,11 +878,17 @@
         "retried",
         "reconcil",
         "recover",
-        "reassertion"
+        "reassertion",
+        "exact_current_business_gate",
+        "exact_signature_across_reopen"
       ],
       "evidence": "rust",
-      "minimum": 13,
-      "scope": "Targeted workflow retry, unknown effects, execution recovery, and diagnostics; 13 tests on the initial baseline."
+      "minimum": 15,
+      "scope": "Workflow retries, reconciliation and exact business signatures after reopening",
+      "required_names": [
+        "delegated_human_execution_waits_for_an_exact_signature_across_reopen",
+        "a_pending_human_decision_signs_only_the_exact_current_business_gate"
+      ]
     },
     "rust-commits": {
       "lane": "rust",
@@ -397,7 +993,10 @@
         "candidate"
       ],
       "evidence": "rust",
-      "minimum": 4
+      "minimum": 4,
+      "required_names": [
+        "configured_workspace_snapshot_and_candidate_use_actual_git_and_reject_forged_requests"
+      ]
     },
     "docker-delivery": {
       "lane": "rust",
@@ -435,6 +1034,24 @@
       ],
       "files": [
         "rust-coverage.lcov"
+      ],
+      "needs": [
+        "rust-entity-reads",
+        "rust-access",
+        "rust-sessions",
+        "rust-archive",
+        "rust-drivers",
+        "rust-exceptions",
+        "rust-export",
+        "rust-unit",
+        "rust-orchestration",
+        "rust-commits",
+        "rust-freeze",
+        "rust-workspace",
+        "rust-pure-host",
+        "rust-engineering-retry",
+        "rust-engineering-candidate",
+        "docker-delivery"
       ]
     },
     "build-artifacts": {
@@ -630,6 +1247,9 @@
       ],
       "files": [
         "dependencies.json"
+      ],
+      "needs": [
+        "build-artifacts"
       ]
     },
     "release-handoffs": {
@@ -693,6 +1313,69 @@
       "files": [
         "rust-production-coverage.json"
       ]
+    },
+    "node-sdk": {
+      "lane": "web",
+      "command": [
+        "node",
+        "--test",
+        "tests/entrypoints/domain_sdk.mjs",
+        "tests/entrypoints/domain_worker.mjs"
+      ],
+      "minimum": 2,
+      "evidence": "node",
+      "needs": [
+        "build-artifacts"
+      ]
+    },
+    "engineering-evidence": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/live/test_engineering_evidence.py"
+      ],
+      "evidence": "unittest",
+      "minimum": 27
     }
+  },
+  "shared": [
+    "L0-ACCESS",
+    "L0-STATE",
+    "L0-STORE"
+  ],
+  "contracts": [
+    "crates/spi",
+    "crates/domain/src",
+    "crates/engineering/src/rpc_contracts.json",
+    "schemas",
+    "sdk/domain",
+    "web/src/sdk",
+    "plugins/software-development/domain.json",
+    "plugins/software-development/schemas"
+  ],
+  "generated": {
+    "sdk/domain/catalog.json": [
+      "scripts/release/package.sh",
+      "crates/spi/src/protocol/domain_protocol.rs",
+      "crates/host/src/main.rs"
+    ],
+    "kernel/core/reference-usage.json": [
+      "sdk/domain/cli/usage-index.mjs",
+      "kernel/core"
+    ],
+    "kernel/engineering/reference-usage.json": [
+      "sdk/domain/cli/usage-index.mjs",
+      "kernel/engineering"
+    ]
+  },
+  "coverage_baseline": {
+    "rust-production-coverage.json": [
+      44071,
+      119611
+    ],
+    "web-coverage.json": [
+      9085,
+      31394
+    ]
   }
 }

@@ -49,6 +49,25 @@ DEVDESK_E2E_PORT=4329 npm --prefix web run test:e2e
 
 删除的 v3 动作/配方测试由当前执行合同回归替代。当前测试不创建占位 Agent/Session，不将端口替身结果宣称为真实模型或外部系统验收。
 
+## 变更影响与质量证据
+
+[模块与用例清单](../scripts/quality/pilots.json)和[归属索引](../scripts/quality/impact.py)共用 Host RPC、HTTP 合同和软件包清单。核对路径、装配入口、写入责任、直接依赖、验收和回退时可执行以下命令。
+
+```bash
+python3 scripts/quality/run.py --inventory
+python3 scripts/quality/run.py --lookup workflow.execution.reconcile
+python3 scripts/quality/run.py --impact tests.project plugins/software-development/runtime/worker.mjs
+python3 tests/entrypoints/test_quality_impact.py
+python3 tests/entrypoints/test_quality_evidence.py
+node --test tests/entrypoints/ci_workflow_gate.mjs
+```
+
+`--impact` 按前置顺序列出所有命中的检查与选择理由。公共契约、权限、状态、存储、未知路径和空变更扩大到全套。开发者新增功能时，在对应模块登记实现、回退和独立检查，将跨层行为加入场景。为关键 Rust 回归登记 `required_names`，保证过滤器和实际成功日志都覆盖它。既有驱动切换、归档反馈和工程导出检查只能证明已交付的能力。后续子计划仍需追加专属场景。
+
+[质量工作流](../.github/workflows/quality-pilots.yml)在 PR 上运行静态合同、Python 3.12 与 cloc 2.10 的规模核对、影响范围内无容器依赖的 Rust 与 Node 检查。命令为 `python3 scripts/quality/run.py --pr <基线提交> --output <新目录>`，用同一命令加 `--report` 验证。报告的 `selection.json` 分开列出完整选择和 PR 快速集合。合并队列、main 推送、每周和手动任务运行含 Release、覆盖率、Docker、浏览器与短性能的全套检查。完整报告使用 `python3 scripts/quality/run.py --output <目录> --report`，不能拼接 PR 结果。合并队列和 main 的 E2E 复用同仓、同分支、同事件、同 SHA 最新的 Rust、Web、领域发行验收与质量工作流，输出 `candidate.json`。正式发布授权不变。
+
+报告缺项、缺少命名测试、超时、空或被替换的日志、候选不符和缺失必要产物均返回非零。使用原执行命令附加 `--retry` 复跑，首次结果与各次日志保留在 `logs/`。源码和候选 SHA 变化时必须新建目录。覆盖率按[原四个试点](../docs/plans/architecture-quality-governance/P1-P2.md)的 Rust 与 Web 口径逐文件校验分母和命中数。低于此基线时报告预警，不因用例数量增加而改写基线。
+
 ## 领域制品验收
 
 ```bash
