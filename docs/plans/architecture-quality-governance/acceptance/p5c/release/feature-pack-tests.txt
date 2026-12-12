@@ -1,0 +1,70 @@
+   Compiling devdesk-adapters v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/crates/adapters)
+warning: associated function `save_configuration` is never used
+   --> crates/adapters/src/configuration/catalog.rs:472:8
+    |
+ 18 | impl GlobalStore {
+    | ---------------- associated function in this implementation
+...
+472 |     fn save_configuration(
+    |        ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `-W dead-code` implied by `-W unused`
+    = help: to override `-W unused` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+warning: function `save_records` is never used
+   --> crates/adapters/src/configuration/source_store.rs:267:15
+    |
+267 | pub(super) fn save_records(
+    |               ^^^^^^^^^^^^
+
+warning: function `fixture_identity` is never used
+   --> crates/adapters/src/storage/sql_rows.rs:138:15
+    |
+138 | pub(super) fn fixture_identity(value: &Value) -> String {
+    |               ^^^^^^^^^^^^^^^^
+
+warning: function `normalize_fixture_revisions` is never used
+   --> crates/adapters/src/storage/sql_rows.rs:149:15
+    |
+149 | pub(super) fn normalize_fixture_revisions<T: Serialize + DeserializeOwned>(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `guard_fixture_revisions` is never used
+   --> crates/adapters/src/storage/sql_rows.rs:175:15
+    |
+175 | pub(super) fn guard_fixture_revisions<T: Serialize>(
+    |               ^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `save_table` is never used
+   --> crates/adapters/src/storage/sql_rows.rs:217:15
+    |
+217 | pub(super) fn save_table<T: Serialize>(
+    |               ^^^^^^^^^^
+
+warning: function `append_events` is never used
+   --> crates/adapters/src/storage/sql_rows.rs:293:15
+    |
+293 | pub(super) fn append_events(conn: &Connection, events: &[Event], before: &[Event]) -> Result<()> {
+    |               ^^^^^^^^^^^^^
+
+warning: associated function `save` is never used
+   --> crates/adapters/src/storage/sqlite_store.rs:252:19
+    |
+ 21 | impl SqliteStore {
+    | ---------------- associated function in this implementation
+...
+252 |     pub(super) fn save(conn: &Connection, s: &ProjectState, before: &ProjectState) -> Result<()> {
+    |                   ^^^^
+
+warning: `devdesk-adapters` (lib test) generated 8 warnings
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.68s
+     Running unittests src/lib.rs (/Users/hengliu/workspace/devdesk/target/debug/deps/devdesk_adapters-0f51255024c67067)
+
+running 4 tests
+test feature_pack::tests::archive_cleanup_keeps_stable_execution_mount_ancestors ... ok
+test feature_pack::tests::reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack ... ok
+test feature_pack::tests::snapshot_copies_extension_resources_and_their_operation_by_full_identity ... ok
+test feature_pack::tests::archive_waits_for_a_linked_improvement_to_finish_feedback ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 165 filtered out; finished in 0.13s
+

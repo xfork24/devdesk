@@ -782,26 +782,7 @@ pub(crate) fn archive_ready(
             continue;
         }
         ownership(conn, &owner, &roots, None)?;
-        let busy = conn.prepare_cached(
-            "SELECT 1 FROM main.executions WHERE session_id IN (SELECT id FROM temp.feature_sessions) AND writer_revoked=0
-             UNION ALL SELECT 1 FROM main.turns WHERE session_id IN (SELECT id FROM temp.feature_sessions)
-               AND status NOT IN ('completed','cancelled','failed')
-             UNION ALL SELECT 1 FROM main.extension_operations
-               JOIN temp.feature_extension_operations USING(extension_id,project_id,id) WHERE blocking=1
-             UNION ALL SELECT 1 FROM main.governance_records WHERE id IN (SELECT id FROM temp.feature_records) AND (
-                (type IN ('provider_poll_pending','provider_tool_intent','conversation_capture_intent',
-                    'captured_experience_intent','sealed_command_intent','workflow_intent','worker_cleanup_intent')
-                    AND json_extract(data,'$.status') IN ('prepared','capturing','captured'))
-                OR (type IN ('platform_call','platform_test_cleanup','agent_context_call')
-                    AND json_extract(data,'$.status') IN ('prepared','running'))
-                OR (type IN ('worker_cleanup_work','controller_reply_work','platform_reply_work')
-                    AND json_extract(data,'$.status')='pending')
-                OR (type IN ('workflow_reconciliation','tool_call','workflow_change')
-                    AND json_extract(data,'$.status') IN ('prepared','inspecting','retry_ready',
-                       'dispatched','needs_reconciliation','waiting_quiescence'))
-             ) LIMIT 1",
-        ).map_err(storage)?.exists([]).map_err(storage)?;
-        if busy {
+        if feature_records_busy(conn)? {
             continue;
         }
         package(conn, root, project, &owner, &roots, false)?;
@@ -820,6 +801,41 @@ pub(crate) fn archive_ready(
     deferred |= !clean_archived_project(conn, store, runtime_idle)?;
     Ok((archived, deferred))
 }
+
+pub(super) fn feature_records_busy(conn: &Connection) -> Result<bool> {
+    // A work item can finish before the linked improvement receives its feedback.
+    let mut query = conn
+        .prepare_cached(
+            "SELECT 1 FROM main.executions
+               WHERE session_id IN (SELECT id FROM temp.feature_sessions) AND writer_revoked=0
+             UNION ALL SELECT 1 FROM main.turns WHERE session_id IN (SELECT id FROM temp.feature_sessions)
+               AND status NOT IN ('completed','cancelled','failed')
+             UNION ALL SELECT 1 FROM main.extension_operations
+               JOIN temp.feature_extension_operations USING(extension_id,project_id,id) WHERE blocking=1
+             UNION ALL SELECT 1 FROM main.governance_records WHERE id IN (SELECT id FROM temp.feature_records) AND (
+                (type IN ('provider_poll_pending','provider_tool_intent','conversation_capture_intent',
+                    'captured_experience_intent','sealed_command_intent','workflow_intent','worker_cleanup_intent')
+                    AND json_extract(data,'$.status') IN ('prepared','capturing','captured'))
+                OR (type IN ('platform_call','platform_test_cleanup','agent_context_call')
+                    AND json_extract(data,'$.status') IN ('prepared','running'))
+                OR (type IN ('worker_cleanup_work','controller_reply_work','platform_reply_work')
+                    AND json_extract(data,'$.status')='pending')
+                OR (type IN ('workflow_reconciliation','tool_call','workflow_change')
+                    AND json_extract(data,'$.status') IN ('prepared','inspecting','retry_ready',
+                       'dispatched','needs_reconciliation','waiting_quiescence'))
+                OR (type='workflow_improvement_request' AND (
+                    json_extract(data,'$.status') IN ('pending','proposing','delivering',
+                        'awaiting_delivery_recovery','verifying','using','notifying')
+                    OR (json_extract(data,'$.status')='blocked'
+                        AND json_extract(data,'$.reason')='平台交付流程中止'
+                        AND json_type(data,'$.policy.platform')='object'
+                        AND json_type(data,'$.delivery_execution_id')='text')))
+             ) LIMIT 1",
+        )
+        .map_err(storage)?;
+    query.exists([]).map_err(storage)
+}
+
 pub(crate) fn ready(conn: &Connection, roots: &[String]) -> Result<bool> {
     let active = conn
         .query_row(

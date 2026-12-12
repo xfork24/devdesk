@@ -18,6 +18,50 @@ fn archive_cleanup_keeps_stable_execution_mount_ancestors() {
 use std::{io::Write, os::unix::fs::FileExt};
 
 #[test]
+fn archive_waits_for_a_linked_improvement_to_finish_feedback() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    let request = json!({
+        "status": "notifying",
+        "delivery_work": {"feature_id": "work-a"},
+        "delivery_execution_id": "delivery",
+        "policy": {"platform": {}}
+    });
+    conn.execute(
+        "INSERT INTO governance_records VALUES
+          ('improvement','workflow_improvement_request','project','{}','request',
+           1,NULL,'hash','[]',?1,0,1,0)",
+        [request.to_string()],
+    )
+    .unwrap();
+
+    ownership(&conn, "work-b", &[], None).unwrap();
+    assert!(!feature_records_busy(&conn).unwrap());
+    ownership(&conn, "work-a", &[], None).unwrap();
+    assert!(feature_records_busy(&conn).unwrap());
+
+    conn.execute(
+        "UPDATE governance_records
+         SET data=json_set(data,'$.status','blocked','$.reason','平台交付流程中止')",
+        [],
+    )
+    .unwrap();
+    assert!(feature_records_busy(&conn).unwrap());
+    conn.execute(
+        "UPDATE governance_records SET data=json_set(data,'$.reason','反馈工作流中止')",
+        [],
+    )
+    .unwrap();
+    assert!(!feature_records_busy(&conn).unwrap());
+    conn.execute(
+        "UPDATE governance_records SET data=json_set(data,'$.status','finished')",
+        [],
+    )
+    .unwrap();
+    assert!(!feature_records_busy(&conn).unwrap());
+}
+
+#[test]
 fn snapshot_copies_extension_resources_and_their_operation_by_full_identity() {
     let dir = tempfile::tempdir().unwrap();
     let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();

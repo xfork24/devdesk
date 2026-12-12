@@ -496,6 +496,77 @@ fn invalid_standard_shapes_and_wrong_entry_are_rejected() {
 }
 
 #[test]
+fn changing_a_local_role_keeps_completed_evidence_and_requeues_its_consumers() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = project_engine(dir.path());
+    let workflow = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"验证"}],"steps":[
+            {"key":"evidence","name":"记录结果","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2","arguments":{"value":{"type":"constant","value":42}}},"outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}},
+            {"key":"inspect","name":"检查结果","stage":"work","dependencies":["evidence"],"executor":{"type":"agent","role_ref":"software-development.role-analyst:2"},"task_instructions":"检查已封存的结果。","inputs":{"evidence":{"type":"source","source":{"step":"evidence","port":"result"}}}},
+            {"key":"finish","name":"结束","stage":"work","dependencies":["inspect"],"executor":{"type":"control"}}
+        ]}),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"局部角色重绑"})).unwrap();
+    let role = "software-development.role-analyst:2";
+    let original = "software-development.agent-glm-analyst:12";
+    let replacement = "software-development.agent-gpt-6-2-sol-analyst:8";
+    let root = command(
+        &e,
+        "workflow.start",
+        project["id"].as_str(),
+        json!({"workflow_ref":workflow,"role_agent_bindings":{role:original}}),
+    )
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    dispatch(&e, &root, "evidence");
+    tools(&e);
+    accept(&e, &root, "evidence");
+    let before = row(&e, &root);
+    let step = |record: &ConfigurationRecord, key: &str| {
+        record.data["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["step"] == key)
+            .unwrap()
+            .clone()
+    };
+    let evidence = step(&before, "evidence");
+    assert_eq!(evidence["status"], "completed");
+    assert!(evidence["outputs"]["result"].is_string());
+    let changes = json!({"plan_revision_id":before.data["active_plan_revision_id"],"reason":"从已验证结果继续，切换验收执行者","operations":[{"type":"set_bindings","bindings":{role:replacement}}]});
+    let preview = e
+        .query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":changes}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(preview["affected"], json!(["finish", "inspect"]));
+    command(
+        &e,
+        "workflow.change.apply",
+        Some(&root),
+        json!({"changeset":changes,"preview_hash":preview["preview_hash"]}),
+    )
+    .unwrap();
+    let after = row(&e, &root);
+    assert_eq!(step(&after, "evidence"), evidence);
+    for key in ["inspect", "finish"] {
+        assert_ne!(step(&after, key)["id"], step(&before, key)["id"]);
+    }
+    assert_eq!(after.data["role_agent_bindings"][role], replacement);
+    assert_eq!(
+        row(&e, before.data["active_plan_revision_id"].as_str().unwrap()).data["role_agent_bindings"]
+            [role],
+        original
+    );
+}
+
+#[test]
 fn input_and_agent_binding_changes_preserve_the_normative_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let e = project_engine(dir.path());

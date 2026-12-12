@@ -1,0 +1,189 @@
+   Compiling devdesk-adapters v0.6.0 (/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/crates/adapters)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 19.20s
+     Running unittests src/lib.rs (/Users/hengliu/workspace/devdesk/target/debug/deps/devdesk_adapters-7ed0ce14963bfbaf)
+
+running 169 tests
+test codex_auth::catalog_identity_tests::catalog_probe_is_read_only_and_account_bound_not_token_bound ... ok
+test configuration_cache::tests::cache_admission_and_eviction_do_not_change_the_committed_catalog_version ... ok
+test configuration_cache::tests::catalog_clock_changes_atomically_and_ignores_runtime_events ... ok
+test connection_pool::tests::a_writer_and_two_read_snapshots_progress_independently ... ok
+test configuration_cache::tests::new_connections_and_late_publishers_cannot_hide_a_committed_catalog ... ok
+test connection_pool::tests::returning_a_connection_rolls_back_unfinished_work ... ok
+test credentials::tests::creation_requires_readback_and_a_lost_write_result_is_reconciled_before_retry ... ok
+test credentials::tests::existing_candidates_are_verified_and_unknown_lookups_do_not_write ... ok
+test configuration_cache::tests::every_catalog_governance_kind_advances_the_persisted_clock ... ok
+test credentials::tests::provider_accounts_cannot_be_reused_across_providers_or_datasets ... ok
+test credentials_macos::tests::silent_access_disables_ui_and_excludes_interactive_calls ... ok
+test docker::tests::delayed_observation_keeps_actual_runtime_and_exposes_real_overruns ... ok
+test docker::tests::desktop_bind_refresh_targets_only_existing_planned_mounts ... ok
+test docker::tests::docker_nanosecond_clocks_preserve_execution_time_and_unset_values ... ok
+test docker::tests::legacy_container_can_still_be_found_stopped_and_removed ... ignored, requires the real Docker daemon and the pinned infrastructure image
+test docker::tests::names_use_domain_initials_full_role_suffix_and_first_eight_uuid_digits ... ok
+test docker::tests::rejected_create_reports_only_safe_causes_and_no_applied_input ... ok
+test docker::tests::restores_a_replaced_shared_dataset_before_container_creation ... ignored, requires Docker Desktop with the pinned infrastructure image
+test docker::tests::runtime_downloads_builds_and_temporary_files_are_outside_source_and_private_state ... ok
+test docker::tests::runtime_preflight_failure_preserves_safe_downstream_stderr_and_redacts_secrets ... ok
+test docker::tests::runtime_space_is_checked_and_project_caches_are_separate_by_default ... ok
+test docker::tests::storage_maintenance_requires_an_authoritative_empty_container_list ... ok
+test domain_packages::signature::tests::low_order_keys_are_rejected ... ok
+test domain_packages::signature::tests::rfc8032_official_test_vectors_1_2_3_pass_and_reject_tamper ... ok
+test domain_packages::storage::tests::legacy_external_projects_recover_their_domain_after_the_zip_was_removed ... ok
+test credentials::tests::opaque_vault_references_are_dataset_scoped_and_never_accept_a_path ... ok
+test domain_packages::storage::tests::missing_configured_directory_deactivates_package_without_any_projects ... ok
+test domain_packages::tests::a_domain_tool_names_a_handler_of_its_package ... ok
+test domain_packages::tests::a_handler_refusal_reaches_the_caller_with_its_code ... ok
+test domain_packages::tests::a_hook_only_accepts_handlers_with_the_kernel_input_of_its_group ... ok
+test connection_pool::tests::cold_pools_can_reclaim_idle_connections_within_the_host_budget ... ok
+test codex_auth::tests::local_status_preserves_a_pending_login_with_old_credentials_or_an_unrelated_completion ... ok
+test codex_auth::tests::repeated_start_recovers_the_same_pending_login_without_native_redispatch ... ok
+test codex_auth::tests::an_explicit_login_after_completion_dispatches_a_fresh_request ... ok
+test domain_packages::tests::an_active_contract_allows_presentation_and_new_sources_but_fences_workers ... ok
+test domain_packages::tests::a_presentation_target_marks_at_most_one_home ... ok
+test domain_packages::tests::an_entity_input_names_types_the_package_declares ... ok
+test domain_packages::tests::groups_hooks_and_collections_must_be_declared_by_the_kernel ... ok
+test domain_packages::tests::hooks_and_resources_resolve_through_the_declared_group ... ok
+test domain_packages::storage::tests::obsolete_removed_root_is_forgotten_and_a_backup_can_be_reattached ... ok
+test domain_packages::tests::interrupted_domain_publication_recovers_registry_epoch_and_isolates_the_other_domain ... ok
+test domain_packages::tests::installed_domain_can_resolve_an_exact_removed_factory_harness ... ok
+test domain_packages::tests::multiple_domains_run_concurrently_with_independent_epochs_and_locks ... ok
+test domain_packages::tests::project_hooks_and_resources_follow_the_bound_package ... ok
+test domain_packages::tests::a_package_must_speak_the_host_format_and_protocol ... ok
+test codex_auth::tests::local_status_observes_login_completion_without_native_requests_or_stale_recovery ... ok
+test domain_packages::tests::metadata_index_serves_project_allowed_sources_without_reading_zip ... ok
+test domain_packages::tests::the_software_verifier_describes_the_kernel_s_fact ... ok
+test domain_packages::worker::tests::docker_worker_uses_the_shared_domain_name ... ignored, requires the real Docker daemon and the pinned domain worker image
+test domain_packages::tests::the_configuration_bundle_manifest_is_a_bundle_manifest ... ok
+test experience::provenance_tests::legacy_experience_uses_exact_execution_plan_and_keeps_ambiguous_sources_unknown ... ok
+test experience_index::tests::work_display_resolves_the_requested_relationship_in_the_source_project ... ok
+test extension_state::tests::configuration_database_initializes_existing_state_versions_once ... ok
+test extension_state::tests::extension_state_supports_occ_crud_and_namespace_isolation ... ok
+test feature_cache::tests::cached_payload_reuses_verified_bytes_and_repairs_a_damaged_file ... ok
+test feature_cache::tests::cached_snapshot_rebuilds_after_eviction_and_preserves_new_live_rows ... ok
+test feature_cache::tests::pruning_uses_last_access_and_leaves_the_feature_pack ... ok
+test feature_pack::tests::archive_cleanup_keeps_stable_execution_mount_ancestors ... ok
+test feature_pack::tests::archive_waits_for_a_linked_improvement_to_finish_feedback ... ok
+test feature_pack::tests::reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack ... ok
+test feature_pack::tests::snapshot_copies_extension_resources_and_their_operation_by_full_identity ... ok
+test harness::acp::prompt_rejection_preserves_the_provider_rate_limit ... ok
+test harness::acp_setup::tests::opencode_anthropic_base_includes_v1_once ... ok
+test harness::acp_setup::tests::zcode_provider_policy_preserves_tool_denials ... ok
+test harness::bridge::tests::early_call_is_bound_once_and_previous_token_cannot_enter_next_turn ... FAILED
+test harness::bridge::tests::mcode_receives_workflow_dispatch_in_the_initial_catalog_page ... ok
+test harness::bridge::tests::mcode_reconnect_reads_the_same_frozen_material_tool_with_a_fresh_request_sequence ... ok
+test harness::bridge::tests::replacing_transport_cannot_replay_an_unconfirmed_handoff ... ok
+test domain_packages::tests::a_kernel_input_is_a_name_of_the_catalog ... ok
+test harness::egress::tests::control_plane_listener_and_public_origin_cannot_be_registered_as_egress ... ok
+test harness::egress::tests::docker_egress_allows_registered_fixture_and_denies_other_destinations ... ignored, requires Docker supporting isolated bridge networks and the pinned base image
+test harness::egress::tests::runtime_boundaries_only_admit_exact_destinations ... ok
+test harness::egress::tests::runtime_profiles_route_model_ip_without_changing_frozen_connection ... ok
+test codex_auth::tests::failed_login_reaps_auth_worker_and_allows_a_fresh_explicit_attempt ... ok
+test domain_packages::worker::tests::persistent_pool_reuses_workers_evicts_lru_and_recovers_from_timeout ... ok
+test domain_packages::tests::a_package_that_requires_an_extension_group_is_given_its_tools ... ok
+test harness::bridge::tests::timed_out_handoff_fences_new_request_ids_and_retains_original_receipt ... ok
+test domain_packages::tests::the_software_package_declares_the_surface_it_uses ... ok
+test harness::startup::tests::cancellation_winning_the_cell_lock_prevents_late_preparation ... ok
+test harness::startup::tests::cleanup_drops_only_the_stopped_operation_cache ... ok
+test harness::startup::tests::lost_startup_thread_is_unknown_and_does_not_create_a_new_operation ... ok
+test harness::startup::tests::receipt_errors_and_stopped_jobs_are_never_restarted_by_polling ... ok
+test harness::tests::a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool ... ok
+test harness::tests::detached_session_journal_does_not_require_a_project_directory ... ok
+test harness::tests::failed_preparation_keeps_missing_protocol_distinct_from_an_actual_journal ... ok
+test harness::tests::managed_binding_survives_a_compatible_rebuild_and_checks_frozen_permission_assets ... ok
+test harness::tests::prompt_snapshot_preserves_handoffs_but_reuses_only_the_same_provider_history ... ok
+test harness::workspace::tests::artifact_workspace_requires_exact_read_only_lease_and_sealed_bytes ... ok
+test harness::workspace::tests::chunked_workflow_input_mounts_the_authorized_task_worktree ... ok
+test history_archive::tests::archive_waits_for_terminal_authority_and_restores_exact_bodies_after_reopen ... ok
+test integrations::operation_schema_errors_explain_real_variants_without_echoing_arguments ... ok
+test jsonl::tests::acp_journal_omits_tool_payloads_and_stream_text ... ok
+test harness::pi::tests::project_pi_turn_preserves_tool_identity_and_full_message ... ok
+test jsonl::tests::command_output_export_retains_full_sanitized_results_without_changing_the_event ... ok
+test jsonl::tests::evidence_text_bursts_preserve_full_content_and_terminal_receipts ... ok
+test domain_packages::tests::engineering_capabilities_need_a_declared_extension_group ... ok
+test harness::protocol_tests::codex_flushes_late_experience_tool_evidence_before_terminal ... ok
+test harness::protocol_tests::dsh_fast_completion_replays_pre_admission_consumption_before_output ... ok
+test jsonl::tests::rpc_headers_are_redacted_in_both_wire_shapes ... ok
+test jsonl::tests::split_secret_deltas_never_become_reconstructable_logs_or_ui_events ... ok
+test jsonl::tests::text_batches_never_cross_other_events_or_message_identities ... ok
+test named_artifacts::tests::new_artifacts_use_current_directories_and_old_seals_remain_recoverable ... ok
+test native_command_output::tests::command_output_directory_cannot_redirect_to_other_worker_data ... ok
+test native_command_output::tests::full_command_results_are_immutable_bounded_and_reopenable ... ok
+test payload_store::tests::concurrent_publication_and_literal_markers_round_trip ... ok
+test domain_packages::tests::requirements_name_what_the_host_lacks ... ok
+test payload_store::tests::native_observation_inlines_small_frames_and_restores_both_formats ... ok
+test performance::paths_keep_inclusive_timings_separate_from_flat_counts ... ok
+test performance::protocol_timing_tests::native_timing_is_bounded_and_matches_only_actual_tool_requests ... ok
+test permission_profiles::contract_tests::batch_a_permission_snapshot_restores_with_original_assets_and_contracts ... ok
+test payload_store::tests::online_cleanup_keeps_live_payloads_and_inlines_small_receipts ... ok
+test permission_profiles::contract_tests::shared_embedded_contract_matches_each_provider_without_sharing_policy ... ok
+test jsonl::tests::codex_resume_does_not_retransmit_retained_history ... ok
+test permissions::recipe_tests::permission_acceptance_uses_the_complete_registered_recipe_digest ... ok
+test permission_profiles::contract_tests::platform_tests_keep_the_frozen_grant_across_the_dsh_runner_update ... ok
+test permission_profiles::contract_tests::zcode_tool_events_upgrade_refreshes_active_bindings_and_reads_old_snapshots ... ok
+test process::tests::ordinary_commands_discard_stderr_and_evidence_capture_is_explicit_and_bounded ... ok
+test process::tests::cancellation_reaps_only_the_owned_process_group ... ok
+test project_records::tests::seek_pages_keep_a_bounded_window_and_reject_a_stale_cursor ... ok
+test process::tests::timeout_reaps_owned_descendants_instead_of_blocking_on_stdout ... ok
+test resource_read_scope::tests::advisory_retention_is_bounded_and_unwinding_releases_the_scope ... ok
+test resource_read_scope::tests::advisory_rows_are_scoped_to_pool_and_thread_and_invalidate_on_write ... ok
+test runtime_queries::domain_uninstall_tests::uninstall_activity_tracks_running_steps_and_controller_turns ... ok
+test runtime_queries::tests::a_revoked_paused_controller_is_scheduled_only_to_close_terminal_work ... ok
+test runtime_queries::tests::an_unstarted_workbench_waits_without_bootstrap_polling_until_a_real_message ... ok
+test runtime_queries::tests::count_preserves_unknown_writer_slots_without_multiplying_execution_joins ... ok
+test runtime_queries::tests::idle_hints_do_not_restore_unrelated_history ... ok
+test runtime_queries::tests::native_ready_hint_distinguishes_prepared_callers_from_workflow_tools_and_replays ... ok
+test runtime_queries::tests::only_a_legacy_wakeup_count_suspension_is_automatically_recoverable ... ok
+test runtime_queries::tests::undelivered_controller_calls_remain_schedulable_until_reply ... ok
+test runtime_queries::tests::waiting_controller_observes_its_terminal_root_after_reading_the_last_event ... ok
+test runtime_queries::tests::waiting_controller_still_observes_its_live_or_failed_native_turn ... ok
+test project_storage::tests::trimming_requires_the_exact_original_commit_receipt ... ok
+test project_storage::tests::sealed_body_and_receipt_round_trip_before_and_after_maintenance ... ok
+test jsonl::tests::managed_frames_wake_the_scheduler_after_the_frame_is_available ... ok
+test jsonl::tests::resume_restores_large_history_without_requeueing_it_or_losing_the_journal ... ok
+test harness::protocol_tests::foreign_tool_requests_are_denied_without_revoking_the_parent_turn ... ok
+test schema_migration::tests::empty_and_unknown_version_are_distinct ... ok
+test source_dependencies::tests::distinguishes_literals_nested_sources_and_unknown_descriptors ... ok
+test source_dependencies::tests::transitive_integration_change_selects_exact_tool_consumers ... ok
+test source_store::tests::exact_decision_inputs_do_not_enter_the_configuration_codec ... ok
+test source_dependencies::tests::backfill_reads_external_bodies_and_rejects_corrupt_bytes ... ok
+test source_views::tests::delivered_task_contract_is_restored_from_authenticated_history_not_current_renderer ... ok
+test source_views::tests::literal_reserved_text_is_escaped_without_changing_user_input ... ok
+test source_views::tests::nested_material_metadata_round_trips_on_the_normal_worker_stack ... ok
+test source_views::tests::repeated_permissions_share_compilation_only_within_the_same_snapshot ... ok
+test source_views::tests::source_records_are_references_but_forged_and_factual_values_are_preserved ... ok
+test source_views::tests::user_objects_cannot_be_confused_with_storage_references ... ok
+test storage_maintenance::session_cache::tests::idle_index_reuses_node_and_skill_files_and_restores_private_copies ... ok
+test source_store::tests::updates_codex_label_in_existing_catalogs_without_changing_the_execution_source ... ok
+test storage_maintenance::session_cache::tests::legacy_hard_link_is_removed_from_idle_session_and_recovered ... ok
+test storage_maintenance::session_cache::tests::models_keep_latest_bytes_and_load_only_for_the_frozen_account_and_version ... ok
+test storage_maintenance::session_cache::tests::remote_catalog_keeps_latest_snapshot_for_each_account ... ok
+test storage_maintenance::tests::protocol_compaction_keeps_unsealed_or_different_bytes ... ok
+test storage_maintenance::tests::test_cleanup_preserves_operation_and_result ... ok
+test storage_maintenance::tests::prepared_cache_accepts_only_approved_objects_and_preserves_legacy_assets ... ok
+test workflow_events::delegation_batches_only_success_within_the_exact_granted_graph ... ok
+test storage_maintenance::tests::wal_checkpoint_preserves_committed_rows ... ok
+test workflow_events::only_running_session_links_are_metadata_not_business_progress ... ok
+test workflow_events::dialogue_reply_must_share_the_workflow_event_commit ... ok
+test workflow_stop_events::tests::delayed_output_admission_needs_exact_terminal_and_completed_stop_without_user_stop ... ok
+test workflow_readers::input_material_tests::input_links_use_the_producing_work_scope ... ok
+test workflow_stop_events::tests::terminal_hint_requires_the_exact_successful_quiescent_uncancelled_attempt ... ok
+test source_dependencies::tests::attached_reset_plan_rejects_corrupt_evidence_and_catalog_conflicts ... ok
+test schema_migration::tests::interrupted_switch_blocks_host_and_can_complete_or_roll_back ... ok
+test harness::protocol_tests::codex_turn_wire_uses_frozen_effort_or_model_default ... ok
+test schema_migration::tests::disk_full_before_commit_leaves_old_databases_and_retry_works ... ok
+test jsonl::tests::only_the_registered_resume_reply_can_exceed_the_normal_frame_limit ... ok
+test schema_migration::tests::checkpoint_keeps_committed_wal_and_old_backups_readable ... ok
+
+failures:
+
+---- harness::bridge::tests::early_call_is_bound_once_and_previous_token_cannot_enter_next_turn stdout ----
+
+thread 'harness::bridge::tests::early_call_is_bound_once_and_previous_token_cannot_enter_next_turn' (9822384) panicked at crates/adapters/src/harness/bridge.rs:645:50:
+called `Result::unwrap()` on an `Err` value: Os { code: 54, kind: ConnectionReset, message: "Connection reset by peer" }
+
+
+failures:
+    harness::bridge::tests::early_call_is_bound_once_and_previous_token_cannot_enter_next_turn
+
+test result: FAILED. 164 passed; 1 failed; 4 ignored; 0 measured; 0 filtered out; finished in 11.61s
+
+error: test failed, to rerun pass `-p devdesk-adapters --lib`

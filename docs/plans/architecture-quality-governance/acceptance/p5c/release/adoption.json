@@ -1,0 +1,114 @@
+{
+  "host_sha256": "75899dadbb63b1cd4a09b501237428c6a9c0a476402662b20304bc7b2e74edf6",
+  "commit": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+  "original_probe": "9f055a90-aed5-11df-5b14-8ddd79387eb1",
+  "delivery": {
+    "delivery": {
+      "agent_revision_id": null,
+      "digest": "42133cae8b896d2c240cd6adf434cdcf2fbd640cb2447e0862f3c963f3eae4a1",
+      "execution_id": "08a33580-4be3-530d-adfc-cf5800919918",
+      "output_id": "d273cef8-7a8b-4b8d-c6ec-ca189f1a872f",
+      "session_id": null,
+      "turn_id": null
+    },
+    "registration": {
+      "agent_revision_id": null,
+      "digest": "5f4c851fd2882a31730310931f2ccd9e89cd5edff56bf3980406c210d514469b",
+      "execution_id": "36a2a6f6-8225-e840-7b84-17e8bd083dbe",
+      "output_id": "66e09a9d-2a7f-5d6b-b91a-88555276f843",
+      "session_id": null,
+      "turn_id": null
+    },
+    "result": {
+      "operation_id": "3831a234-c0d6-3737-9b8c-e75d319934cb",
+      "publication": {
+        "operation_id": "fa5c30c6-58d2-1808-7070-b811993d76cb",
+        "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+        "projection": {
+          "source_revision": "ce90e73608b4708446a6bb8e0ec240779708810b",
+          "target_revision": "96b67d4354f4f37ac87e085f427cdeedb04c737b",
+          "validation_paths": [
+            "tests/.devdesk",
+            "evidence/.devdesk"
+          ]
+        },
+        "pull_request": {
+          "author": {
+            "id": 494524,
+            "login": "xfork24"
+          },
+          "base": "96b67d4354f4f37ac87e085f427cdeedb04c737b",
+          "base_branch": "codex/p5c-trial-20261211",
+          "head": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+          "head_branch": "devdesk/candidates/8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+          "marker": "<!-- devdesk:project=2ac47077-3dd4-46eb-9b96-4d164e88ae21:merge=8d688e6d-0e94-ff8f-0fd8-07e329c3ad34 -->",
+          "merge_commit": null,
+          "merged": false,
+          "number": 3,
+          "publication": {
+            "applied_rulesets": [],
+            "authenticated_actor": {
+              "id": 494524,
+              "login": "xfork24"
+            },
+            "credential_revision": "0",
+            "credential_source": "environment",
+            "mode": "local_unprotected"
+          },
+          "repository": "xfork24/devdesk",
+          "url": "https://github.com/xfork24/devdesk/pull/3"
+        },
+        "revision": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+        "source_branch": "devdesk/features/ab02df22-e629-5946-a704-123fbff6c3b8",
+        "source_revision": "ce90e73608b4708446a6bb8e0ec240779708810b",
+        "target_revision": "96b67d4354f4f37ac87e085f427cdeedb04c737b",
+        "tree": "1c1aecd20be9567e07b4f2257a2989f8ea3d1f16",
+        "workspace_id": "ab02df22-e629-5946-a704-123fbff6c3b8"
+      },
+      "pull_request": {
+        "author": {
+          "id": 494524,
+          "login": "xfork24"
+        },
+        "base": "96b67d4354f4f37ac87e085f427cdeedb04c737b",
+        "base_branch": "codex/p5c-trial-20261211",
+        "head": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+        "head_branch": "devdesk/candidates/8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+        "marker": "<!-- devdesk:project=2ac47077-3dd4-46eb-9b96-4d164e88ae21:merge=8d688e6d-0e94-ff8f-0fd8-07e329c3ad34 -->",
+        "merge_commit": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+        "merged": true,
+        "merged_by": {
+          "id": 494524,
+          "login": "xfork24"
+        },
+        "number": 3,
+        "publication": {
+          "applied_rulesets": [],
+          "authenticated_actor": {
+            "id": 494524,
+            "login": "xfork24"
+          },
+          "credential_revision": "0",
+          "credential_source": "environment",
+          "mode": "observed"
+        },
+        "repository": "xfork24/devdesk",
+        "url": "https://github.com/xfork24/devdesk/pull/3"
+      },
+      "revision": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+      "sync": {
+        "operation_id": "b3fcab88-8d54-1c28-63a4-8532be9d769e",
+        "previous": "96b67d4354f4f37ac87e085f427cdeedb04c737b",
+        "revision": "0023ad61b9f272d4887385c7f3ba708db9686e43",
+        "synchronized": true
+      },
+      "synchronized": true
+    },
+    "work": {
+      "id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+      "kind": "entity",
+      "project": "2ac47077-3dd4-46eb-9b96-4d164e88ae21"
+    },
+    "workflow_ref": "software-development.workflow-feature-development:17"
+  }
+}

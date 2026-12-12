@@ -35,6 +35,80 @@ pub(crate) struct ChangeFacts {
     pub records: BTreeMap<Id, ConfigurationRecord>,
     pub reads: ReadSet,
 }
+
+fn local_role_rebinding<'a>(
+    old: &'a ConfiguredWorkflowInstance,
+    bindings: &BTreeMap<Id, Id>,
+    operations: &[WorkflowChangeOperation],
+) -> Option<BTreeSet<&'a str>> {
+    if bindings == &old.role_agent_bindings {
+        return Some(BTreeSet::new());
+    }
+    if !bindings.keys().eq(old.role_agent_bindings.keys())
+        || !operations.iter().all(|op| {
+            matches!(
+                op,
+                WorkflowChangeOperation::SetBindings { .. }
+                    | WorkflowChangeOperation::BindInput { .. }
+            )
+        })
+    {
+        return None;
+    }
+    let changed_roles = bindings
+        .iter()
+        .filter(|(role, agent)| old.role_agent_bindings.get(*role) != Some(*agent))
+        .map(|(role, _)| role.as_str())
+        .collect::<BTreeSet<_>>();
+    let root = &old.plan.document;
+    let changed_orchestrator = |document: &WorkflowDefinition| {
+        document
+            .orchestrator_role_ref
+            .as_deref()
+            .is_some_and(|role| changed_roles.contains(role))
+    };
+    if changed_orchestrator(root) {
+        return None;
+    }
+    let child_workflows = |document: &WorkflowDefinition| {
+        document
+            .steps
+            .iter()
+            .filter_map(|step| match &step.executor {
+                StepExecutor::Workflow { workflow_ref, .. } => Some(workflow_ref.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut pending = child_workflows(root);
+    let mut visited_workflows = BTreeSet::new();
+    while let Some(workflow_ref) = pending.pop() {
+        if !visited_workflows.insert(workflow_ref.clone()) {
+            continue;
+        }
+        let child: WorkflowDefinition = old.plan.definitions.get(&workflow_ref)?.decode().ok()?;
+        if changed_orchestrator(&child)
+            || child.steps.iter().any(|step| {
+                child
+                    .role(step)
+                    .is_some_and(|role| changed_roles.contains(role))
+            })
+        {
+            return None;
+        }
+        pending.extend(child_workflows(&child));
+    }
+    let mut used_roles = BTreeSet::new();
+    let mut steps = BTreeSet::new();
+    for step in &root.steps {
+        if let Some(role) = root.role(step).filter(|role| changed_roles.contains(role)) {
+            used_roles.insert(role);
+            steps.insert(step.key.as_str());
+        }
+    }
+    (used_roles == changed_roles).then_some(steps)
+}
+
 impl ChangeFacts {
     fn record(&self, id: &str) -> Result<&ConfigurationRecord> {
         self.records
@@ -710,6 +784,10 @@ impl Engine {
                 )?;
             }
         }
+        // A verified change to a local Agent Role only affects its direct
+        // steps and their consumers. Manager and child bindings keep the
+        // conservative whole-plan invalidation.
+        let rebinding_steps = local_role_rebinding(&old, &bindings, &changes.operations);
         let mut seeds = BTreeSet::new();
         let mut budget_updates = BTreeSet::new();
         let mut aggregation_updates = BTreeSet::new();
@@ -799,7 +877,9 @@ impl Engine {
                 aggregation_updates.insert(step.key.clone());
             }
             if (next != Some(step) && !extends_invocation_budget && !regroups_tool)
-                || bindings != old.role_agent_bindings
+                || rebinding_steps
+                    .as_ref()
+                    .is_none_or(|steps| steps.contains(step.key.as_str()))
                 || inputs != old.inputs
                 || !task_changes.is_empty()
             {
@@ -1001,10 +1081,14 @@ impl Engine {
             || definitions(&plan)
                 .iter()
                 .any(|(k, v)| old_definitions.get(k).is_some_and(|old| old != v))
-            || plan
-                .permission_locks
-                .iter()
-                .any(|(k, v)| old_permission(k).is_some_and(|old| json!(old) != json!(v)))
+            || plan.permission_locks.iter().any(|(k, v)| {
+                old_permission(k).is_some_and(|old| json!(old) != json!(v))
+                    && !k.strip_prefix(&root_lock_prefix).is_some_and(|step| {
+                        rebinding_steps
+                            .as_ref()
+                            .is_some_and(|steps| steps.contains(step))
+                    })
+            })
             || plan.integration_locks.iter().any(|(k, v)| {
                 old.plan
                     .integration_locks

@@ -1,0 +1,9 @@
+{
+  "working_dataset": "isolated clone of Core retaining the exact original domain project",
+  "checks": {
+    "original_project_database": true,
+    "formal_history_matches_original": true,
+    "credential_files_excluded": true
+  },
+  "original_history_sha256": "a87d2da217eb4d2bd01490b41b8d75b894347f9e8b9f8b9d3e754d0dd4202f25"
+}

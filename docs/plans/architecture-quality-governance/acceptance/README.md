@@ -44,3 +44,18 @@
 - [产品验收的初次凭据错误](p5c/feature-product-acceptance-credential-failure.json) · [目录中可用的 Codex 配置](p5c/product-acceptance-codex-binding.json) · [向主管转交验收材料原文](p5c/feature-independent-candidate-feedback.json)
 - [角色重绑实际预演](p5c/product-acceptance-operator-preview.json) · [签名 Host 凭据探测](p5c/product-acceptance-credential-status-signed.json) · [绑定验收材料的门禁](p5c/product-acceptance-bind-proof-decision.json) · [SPI 单元测试](p5c/feature-host/spi-tests-output.txt) · [架构检查](p5c/feature-host/architecture-check-output.txt)
 - [隔离 Host 的实际凭据状态](p5c/product-acceptance-credential-status-live-signed.json) · [材料绑定的执行回执](p5c/product-acceptance-bind-proof-application.json) · [产品验收当前状态](p5c/product-acceptance-current-check.json)
+
+### Feature 实际合入与签名制品复测
+
+- [远端合入、产品验收与正式回归回执](p5c/feature-final-delivery.json) · [四项人工门禁](p5c/feature-final-human-confirmations.json)
+- [并发构建时详情 p95 超阈值的原始采样](p5c/feature-host/signed-retest-with-concurrent-build.json) · [签名基线与候选的同机复测](p5c/feature-host/signed-retest-quiet.json)
+- [局部角色重绑与上游证据保留](p5c/local-role-rebinding-tests.txt) · [系统自动交付反馈的 Agent 会话](p5c/platform-delivery-feedback-session.json) · [重启后的反馈状态](p5c/platform-delivery-feedback-after-restart.json)
+
+### 实际采用、回退与反馈
+
+- [原 Core 启动时的钥匙串提示](p5c/release/original-core-keychain-prompt.txt) · [首次启动超时](p5c/release/original-core-startup-timeout.txt)
+- [原项目的隔离切换脚本](p5c/release/switch-on-original-project.py.txt) · [隔离范围](p5c/release/copy-provenance.json) · [采用](p5c/release/adoption.json) · [候选 HTTP 响应](p5c/release/adoption-http-capabilities.json) · [原场景复跑](p5c/release/adoption-probe.json)
+- [回退](p5c/release/rollback.json) · [回退后 HTTP 响应](p5c/release/rollback-http-capabilities.json) · [切换前历史](p5c/release/history-before-switch.json) · [回退后历史](p5c/release/history-after-rollback.json) · [恢复原 Core 后读到的复跑记录](p5c/release/original-project-probe-after-rollback.json)
+- [Agent 经验原始输入](p5c/release/experience-feedback-input.json) · [原始经验引用](p5c/release/experience-feedback-reference.json) · [接纳回执](p5c/release/experience-feedback-admission.json) · [实际会话](p5c/release/experience-feedback-session.json) · [改进请求记录](p5c/release/experience-feedback-improvement.json)
+- [自动反馈流程状态](p5c/release/native-feedback-workflow.json) · [已归档与在线记录对照](p5c/release/native-feedback-archive-location.json) · [归档回归](p5c/release/feature-pack-tests.txt)
+- [适配器并行测试](p5c/release/adapter-suite-parallel.txt) · [适配器与 Standard 快照串行结果](p5c/release/adapter-suite-serial.txt) · [最终代码归档模块复测](p5c/release/feature-pack-final-tests.txt)

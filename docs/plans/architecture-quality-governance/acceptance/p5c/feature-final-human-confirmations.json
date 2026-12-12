@@ -1,0 +1,386 @@
+{
+  "requirements_review": {
+    "confirmation_ref": "91c225f2-d232-13ff-a4b6-a723fdebfd88",
+    "execution_id": "1d7d2006-893a-e0f5-92a9-e5d964308c98",
+    "input_digest": "57d63f85e0288b6acacb05535501365b1fbd28cb1773c741bdf3c965212650c2",
+    "outputs": {
+      "result": "b6a8470a-d3d2-a08d-45f2-85bcfc6d4eaa"
+    },
+    "orchestration_decisions": []
+  },
+  "design_review": {
+    "confirmation_ref": "29a3d7c7-fc05-33ff-3128-9521f1d51926",
+    "execution_id": "295b65f1-9a12-0f3d-2517-7e4aa6a37dbc",
+    "input_digest": "237a69dad9572f1fbf0c1eb3364719f28b629175c57d69b7eb38f583a5dce5ec",
+    "outputs": {
+      "result": "45057ec8-97e0-91d1-60c2-e9a53d8eebd3"
+    },
+    "orchestration_decisions": [
+      {
+        "ancestor_instance_ids": [],
+        "content_hash": "fa3c7b7482c6bb1fd41dc0f6fba867baf1966049155d6f7b3fa8191ecaa1d34e",
+        "created_at": 1797007327271,
+        "current": false,
+        "data": {
+          "actor": {
+            "authorization_id": "67643904-eca5-a934-58da-115dd4a75a82",
+            "kind": "segment"
+          },
+          "decision_ref": "201ee1b5-13a3-0962-84ac-2be79475da05",
+          "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+          "request": {
+            "arguments": {
+              "accept_result": false,
+              "control_version": 1,
+              "execution_id": "295b65f1-9a12-0f3d-2517-7e4aa6a37dbc",
+              "expected_step_revision": 9,
+              "input_digest": "237a69dad9572f1fbf0c1eb3364719f28b629175c57d69b7eb38f583a5dce5ec",
+              "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+              "outputs": {
+                "result": "45057ec8-97e0-91d1-60c2-e9a53d8eebd3"
+              },
+              "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+              "step": "design_review"
+            },
+            "control_version": 1,
+            "interaction": {
+              "background": "Review and Approve Design正在等待人工决定。",
+              "completed_work": "已执行当前步骤，材料与执行依据见下方。",
+              "evidence": [
+                {
+                  "execution_id": "295b65f1-9a12-0f3d-2517-7e4aa6a37dbc",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Review and Approve Design",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "核对本轮执行与校验结果",
+                  "session_id": "c8426540-3c32-621f-c63a-150d625c7235",
+                  "turn_id": "39b32a32-6848-fddc-8832-8f083981e0e8"
+                }
+              ],
+              "materials": [
+                {
+                  "execution_id": "fdd0d399-abb5-0958-c0b2-6aae306e8e27",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "PRD",
+                  "output_id": "0038df9c-3e7b-4d3f-bf2f-0abf82faa365",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Draft Product Requirements」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": "cc73b2a4-a30f-ba32-d079-d30a55907e50",
+                  "turn_id": "35c9db7f-22de-ac2c-b456-215139147262"
+                },
+                {
+                  "execution_id": "295b65f1-9a12-0f3d-2517-7e4aa6a37dbc",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Review Report",
+                  "output_id": "45057ec8-97e0-91d1-60c2-e9a53d8eebd3",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Review and Approve Design」第 2 轮产出，用作本次审批的待确认产物。",
+                  "session_id": "c8426540-3c32-621f-c63a-150d625c7235",
+                  "turn_id": "39b32a32-6848-fddc-8832-8f083981e0e8"
+                },
+                {
+                  "execution_id": "d987a5ee-7106-31df-4dc1-116cc540bb75",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Design Document",
+                  "output_id": "77d73469-f662-16a8-a081-f817a19d120e",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Design Architecture and Interfaces」第 2 轮产出，用作本次审批的输入材料。",
+                  "session_id": "9f3ec1e1-c8ee-3ef8-0e6b-346c7ea6d49d",
+                  "turn_id": "102f2107-1fa4-02af-9092-8a945269e500"
+                },
+                {
+                  "execution_id": "a891a59e-bad4-6fa5-64a3-e5d93b0c7599",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Workspace Snapshot",
+                  "output_id": "8c32be06-ec65-d089-9960-26f469fb0284",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Capture Source Baseline」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": null,
+                  "turn_id": null
+                }
+              ],
+              "requested_action": "核对当前材料后确认，流程将接纳本轮结果并继续。",
+              "review_summary": "步骤完成条件已满足，等待人工确认。",
+              "source_label": "Feature Development / Feature Development / Review and Approve Design",
+              "title": "确认Review and Approve Design"
+            },
+            "operation": "workflow.step.confirm",
+            "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+            "reason": "原有界委托准备普通人工签核材料；不授予签署或豁免权"
+          },
+          "status": "approved"
+        },
+        "definition_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+        "id": "segment-human-request:ccb169b3e3c278d4e37aa4041b6148e277f1424b3e379836caa92586349dcab8",
+        "immutable": false,
+        "name": "原有界委托准备普通人工签核材料；不授予签署或豁免权",
+        "revision": 2,
+        "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+        "signed_reason": "按用户对 P5c 专用分支的委托逐项核对冻结 PRD、源码快照、设计第二版和签署证明。独立评审五项通过。认可详情装配与轻量隔离的边界，以及只调整认证 HTTP 实例标识的验收口径。AC-5 采用本试点已冻结的同机交替测量口径，各端点每制品采样 200 次，p95 上限为对应基线的 1.20 倍加 1 ms，记录响应字节并核查轻量分支和持久化调用路径。候选必须实际复跑并绑定确切提交，才能进入合入门禁。",
+        "supersedes": null,
+        "type": "workflow_pending_decision",
+        "version": 1
+      }
+    ]
+  },
+  "plan_review": {
+    "confirmation_ref": "d73c0005-6baa-d125-e1b5-44caafdc7dd0",
+    "execution_id": "1fef08c3-ddb5-3002-e950-b382035bb1da",
+    "input_digest": "b36ef53d2b799d0d7b51b51cfba56b29b50eb1619d213fedce9227871cbf9f65",
+    "outputs": {
+      "result": "42cc6c94-6620-d9d6-ee48-682309e78d1b"
+    },
+    "orchestration_decisions": [
+      {
+        "ancestor_instance_ids": [],
+        "content_hash": "9d9fa932044fb858afb4ed2a806e194a2ad6a30dda36f1638c41eabcea750e4c",
+        "created_at": 1797007744396,
+        "current": false,
+        "data": {
+          "actor": {
+            "authorization_id": "cfb6cdb5-d1c6-8106-3d3e-c4392b287adb",
+            "kind": "segment"
+          },
+          "decision_ref": "c1cc9afe-2704-e683-b8ea-41af2b9a49f7",
+          "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+          "request": {
+            "arguments": {
+              "accept_result": false,
+              "control_version": 1,
+              "execution_id": "1fef08c3-ddb5-3002-e950-b382035bb1da",
+              "expected_step_revision": 9,
+              "input_digest": "b36ef53d2b799d0d7b51b51cfba56b29b50eb1619d213fedce9227871cbf9f65",
+              "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+              "outputs": {
+                "result": "42cc6c94-6620-d9d6-ee48-682309e78d1b"
+              },
+              "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+              "step": "plan_review"
+            },
+            "control_version": 1,
+            "interaction": {
+              "background": "Review and Approve Task Plan正在等待人工决定。",
+              "completed_work": "已执行当前步骤，材料与执行依据见下方。",
+              "evidence": [
+                {
+                  "execution_id": "1fef08c3-ddb5-3002-e950-b382035bb1da",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Review and Approve Task Plan",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "核对本轮执行与校验结果",
+                  "session_id": "fa8e6808-af07-bb4d-f8ef-0b0ba585b6d9",
+                  "turn_id": "9b0ea4ee-33f8-4e1f-7782-22b51fa1ef8a"
+                }
+              ],
+              "materials": [
+                {
+                  "execution_id": "fdd0d399-abb5-0958-c0b2-6aae306e8e27",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "PRD",
+                  "output_id": "0038df9c-3e7b-4d3f-bf2f-0abf82faa365",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Draft Product Requirements」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": "cc73b2a4-a30f-ba32-d079-d30a55907e50",
+                  "turn_id": "35c9db7f-22de-ac2c-b456-215139147262"
+                },
+                {
+                  "execution_id": "1fef08c3-ddb5-3002-e950-b382035bb1da",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Review Report",
+                  "output_id": "42cc6c94-6620-d9d6-ee48-682309e78d1b",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Review and Approve Task Plan」第 1 轮产出，用作本次审批的待确认产物。",
+                  "session_id": "fa8e6808-af07-bb4d-f8ef-0b0ba585b6d9",
+                  "turn_id": "9b0ea4ee-33f8-4e1f-7782-22b51fa1ef8a"
+                },
+                {
+                  "execution_id": "d987a5ee-7106-31df-4dc1-116cc540bb75",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Design Document",
+                  "output_id": "77d73469-f662-16a8-a081-f817a19d120e",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Design Architecture and Interfaces」第 2 轮产出，用作本次审批的输入材料。",
+                  "session_id": "9f3ec1e1-c8ee-3ef8-0e6b-346c7ea6d49d",
+                  "turn_id": "102f2107-1fa4-02af-9092-8a945269e500"
+                },
+                {
+                  "execution_id": "a891a59e-bad4-6fa5-64a3-e5d93b0c7599",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Workspace Snapshot",
+                  "output_id": "8c32be06-ec65-d089-9960-26f469fb0284",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Capture Source Baseline」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": null,
+                  "turn_id": null
+                },
+                {
+                  "execution_id": "fd0a5b94-b3af-b5fc-d92a-310f3ad7d4d4",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Task Plan",
+                  "output_id": "8f78342e-8427-2efb-8421-f19d1a0107ad",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Plan Tasks and Dependencies」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": "c0889bb4-2082-247e-8910-45445ce99d5a",
+                  "turn_id": "ae4d4134-da34-4e97-f0f4-9f734838c758"
+                }
+              ],
+              "requested_action": "核对当前材料后确认，流程将接纳本轮结果并继续。",
+              "review_summary": "步骤完成条件已满足，等待人工确认。",
+              "source_label": "Feature Development / Feature Development / Review and Approve Task Plan",
+              "title": "确认Review and Approve Task Plan"
+            },
+            "operation": "workflow.step.confirm",
+            "plan_revision_id": "8e145346-d6ea-4a6b-9fa9-3d8bcd5329af",
+            "reason": "原有界委托准备普通人工签核材料；不授予签署或豁免权"
+          },
+          "status": "approved"
+        },
+        "definition_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+        "id": "segment-human-request:57527bc1ef819b43aee61952d9f2bcfe8ece7bb9a373230e737ca05b75f0bf5c",
+        "immutable": false,
+        "name": "原有界委托准备普通人工签核材料；不授予签署或豁免权",
+        "revision": 2,
+        "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+        "signed_reason": "按用户委托核对实际 PRD、第二版设计、工作区以及任务计划和独立审查报告。五项审查通过。唯一任务覆盖 AC-1 到 AC-6，依赖无环，写入路径、独立测试和正式回归职责明确。锁定基线的只读断网 Node 容器预检已观察到 1 项通过。正式独立 Red/Green、候选兼容与 p95 实测及采用回退须按各自回执验收，本签署仅接纳任务计划。",
+        "supersedes": null,
+        "type": "workflow_pending_decision",
+        "version": 1
+      }
+    ]
+  },
+  "approval": {
+    "confirmation_ref": "03975ae2-ba4e-f05f-48c5-213de9a8b856",
+    "execution_id": "e556ebce-2897-0270-89be-a4c599c3c5b0",
+    "input_digest": "ab9a01e326336bb3053f2badd1c0778110d19f6916ef062eca4968348dc60226",
+    "outputs": {
+      "result": "1550e292-6268-26d3-a055-b0b9236373c4"
+    },
+    "orchestration_decisions": [
+      {
+        "ancestor_instance_ids": [],
+        "content_hash": "1fc530fa8f91aeeca7b27d047e7b3d5b4d7f6b511e1380e06e140e69f8c2825e",
+        "created_at": 1797019176338,
+        "current": false,
+        "data": {
+          "actor": {
+            "authorization_id": "dc615439-5a7b-84f9-d785-c3f8ea4655d2",
+            "kind": "segment"
+          },
+          "decision_ref": "7defc587-1ba0-6c92-4450-080ab22be238",
+          "plan_revision_id": "c41dbad6-b0bc-53c4-ce46-98ec33ec82a8",
+          "request": {
+            "arguments": {
+              "accept_result": false,
+              "control_version": 2,
+              "execution_id": "e556ebce-2897-0270-89be-a4c599c3c5b0",
+              "expected_step_revision": 3,
+              "input_digest": "ab9a01e326336bb3053f2badd1c0778110d19f6916ef062eca4968348dc60226",
+              "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+              "outputs": {
+                "result": "1550e292-6268-26d3-a055-b0b9236373c4"
+              },
+              "plan_revision_id": "c41dbad6-b0bc-53c4-ce46-98ec33ec82a8",
+              "step": "approval"
+            },
+            "control_version": 2,
+            "interaction": {
+              "background": "Approve Main Branch Merge正在等待人工决定。",
+              "completed_work": "已执行当前步骤，材料与执行依据见下方。",
+              "evidence": [
+                {
+                  "execution_id": "e556ebce-2897-0270-89be-a4c599c3c5b0",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Approve Main Branch Merge",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "核对本轮执行与校验结果",
+                  "session_id": null,
+                  "turn_id": null
+                }
+              ],
+              "materials": [
+                {
+                  "execution_id": "1b771e69-6463-53f3-366c-9ba9f827b975",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Review Report",
+                  "output_id": "03dbb8e4-3ef2-51a7-c2ea-d234e65b195e",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Review Feature Changes」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": "66231c6f-94be-4f11-9305-96970f3a511e",
+                  "turn_id": "1cb39654-d4ce-e5db-56c5-9118b553a459"
+                },
+                {
+                  "execution_id": "e556ebce-2897-0270-89be-a4c599c3c5b0",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Merge Approval Packet",
+                  "output_id": "1550e292-6268-26d3-a055-b0b9236373c4",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Approve Main Branch Merge」第 1 轮产出，用作本次审批的待确认产物。",
+                  "session_id": null,
+                  "turn_id": null
+                },
+                {
+                  "execution_id": "03820a9e-c32e-8fd1-1778-c9eca76668df",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Regression Test Receipt",
+                  "output_id": "6d91e048-61ed-fbfe-d745-2b5ecc213eaa",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Run Merge Candidate Regression Tests」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": null,
+                  "turn_id": null
+                },
+                {
+                  "execution_id": "99a3e9e4-c6e5-d6bd-4c82-ecac96a5f4b8",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Product Acceptance and Release Opinion",
+                  "output_id": "8201c503-0505-288e-8679-fa1845f299dc",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Prepare Product Acceptance and Release Opinion」第 2 轮产出，用作本次审批的输入材料。",
+                  "session_id": "55545ed1-6d30-bc9c-60c4-8d5963f92e93",
+                  "turn_id": "14b29c77-b56e-5fc0-da28-81161d3f2a60"
+                },
+                {
+                  "execution_id": "8e9a0119-f470-dba3-2e1f-a7939986b124",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Pull Request Record",
+                  "output_id": "960124ad-f596-b78d-3106-1b02d69779ea",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Prepare Merge Candidate and Open Pull Request」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": null,
+                  "turn_id": null
+                },
+                {
+                  "execution_id": "cd3ef680-b667-581e-6ff0-21dd47e49289",
+                  "instance_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+                  "label": "Regression Test Receipt",
+                  "output_id": "ee488d66-7633-12f3-ecc7-3b6e23de86a8",
+                  "owner_id": "ab02df22-e629-5946-a704-123fbff6c3b8",
+                  "purpose": "由「Run Feature Source Regression Tests」第 1 轮产出，用作本次审批的输入材料。",
+                  "session_id": null,
+                  "turn_id": null
+                }
+              ],
+              "requested_action": "核对当前材料后确认，流程将接纳本轮结果并继续。",
+              "review_summary": "步骤完成条件已满足，等待人工确认。",
+              "source_label": "Feature Development / Feature Development / Approve Main Branch Merge",
+              "title": "确认Approve Main Branch Merge"
+            },
+            "operation": "workflow.step.confirm",
+            "plan_revision_id": "c41dbad6-b0bc-53c4-ce46-98ec33ec82a8",
+            "reason": "原有界委托准备普通人工签核材料；不授予签署或豁免权"
+          },
+          "status": "approved"
+        },
+        "definition_id": "8d688e6d-0e94-ff8f-0fd8-07e329c3ad34",
+        "id": "segment-human-request:9f79e291a309b91797428de78e12bf8082275d87b455989077bc7ff762f56439",
+        "immutable": false,
+        "name": "原有界委托准备普通人工签核材料；不授予签署或豁免权",
+        "revision": 2,
+        "scope": "project:2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+        "signed_reason": "Approved",
+        "supersedes": null,
+        "type": "workflow_pending_decision",
+        "version": 1
+      }
+    ]
+  }
+}

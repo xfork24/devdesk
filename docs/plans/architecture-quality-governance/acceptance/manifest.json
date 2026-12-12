@@ -1050,6 +1050,230 @@
       "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/product-acceptance-material-controller-resume.json",
       "bytes": 2169,
       "sha256": "23e213893034abb749e35817cf129090401b7bcbc596d45d83decb9029aab7b4"
+    },
+    {
+      "path": "p5c/feature-final-delivery.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/local-role-rebinding/formal-feature-delivery.json",
+      "bytes": 76062,
+      "sha256": "c4739578914e09dc3fe4d4c307069f5c9a7e81af6fbb2af5f5577868cc0466d7"
+    },
+    {
+      "path": "p5c/feature-final-human-confirmations.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/local-role-rebinding/formal-human-confirmations.json",
+      "bytes": 20894,
+      "sha256": "ef624b6ba7fc05f2607179e985ae9d82766fd428ca958cc1774b2535f0e67bca"
+    },
+    {
+      "path": "p5c/platform-delivery-feedback-session.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/local-role-rebinding/platform-delivery-feedback-session.json",
+      "bytes": 101272,
+      "sha256": "18febfebb455cd04f12fdb017e71d0331334bb0b544d9fca958570738f3b7bd6"
+    },
+    {
+      "path": "p5c/platform-delivery-feedback-after-restart.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/local-role-rebinding/delivery-feedback-after-restart.json",
+      "bytes": 11758,
+      "sha256": "1b8cda450ad3870f853032187e18054ed7ebca21ab8521dadca0cdeeade9b6e0"
+    },
+    {
+      "path": "p5c/feature-host/signed-retest-with-concurrent-build.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/feature-candidate-0023ad61/signed-acceptance/RESULT.json",
+      "bytes": 31312,
+      "sha256": "c8e61b7dcebd8005b84369669bc7ab7273f20a70e4f0691bdbc0bc1230df6b78"
+    },
+    {
+      "path": "p5c/feature-host/signed-retest-quiet.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/feature-candidate-0023ad61/signed-acceptance-quiet/RESULT.json",
+      "bytes": 31267,
+      "sha256": "038a3854c5c907afb3986416c7dfebb791bb5393babeeab6d998014e683efb76"
+    },
+    {
+      "path": "p5c/local-role-rebinding-tests.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/local-role-rebinding/standard-snapshots-with-fixtures.log",
+      "bytes": 1192,
+      "sha256": "d0b4ab82bb260d236ca330811101dba7b01f16fe65cc1597b7458c0e11a5fb45"
+    },
+    {
+      "path": "p5c/release/copy-provenance.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/copy-provenance.json",
+      "bytes": 332,
+      "sha256": "faa578f28b25727f5da8578cc74b0564103bb16a225fe8d47ec82c9945dee62d"
+    },
+    {
+      "path": "p5c/release/adoption.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/adoption.json",
+      "bytes": 4458,
+      "sha256": "1d0f9a7a87c43d6796f7008800af8e74926a6948594451850b7e317bb17c10cc"
+    },
+    {
+      "path": "p5c/release/adoption-http-capabilities.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/adoption-http-capabilities.json",
+      "bytes": 59564,
+      "sha256": "a8949d10dc244bdbfd904d0f4356d8008007e8f6ab9b62dc2e0246d2c8b519b4"
+    },
+    {
+      "path": "p5c/release/adoption-probe.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/adoption-probe.json",
+      "bytes": 35838,
+      "sha256": "e6bd383e067255ece3c8f83015454b11d176dc262d6dd3127487c369938dd7b0"
+    },
+    {
+      "path": "p5c/release/rollback.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/rollback.json",
+      "bytes": 157,
+      "sha256": "ee887f34afab01479cacb94fb8fda752598856be41d3c32e478041c2c393f62e"
+    },
+    {
+      "path": "p5c/release/rollback-http-capabilities.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/rollback-http-capabilities.json",
+      "bytes": 59481,
+      "sha256": "b5a23a9b2779ac528505534d592f58b2b700a3ded9d243d89066acb0be91028e"
+    },
+    {
+      "path": "p5c/release/history-before-switch.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/history-before-switch.json",
+      "bytes": 355381,
+      "sha256": "a87d2da217eb4d2bd01490b41b8d75b894347f9e8b9f8b9d3e754d0dd4202f25"
+    },
+    {
+      "path": "p5c/release/history-after-rollback.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/history-after-rollback.json",
+      "bytes": 355381,
+      "sha256": "a87d2da217eb4d2bd01490b41b8d75b894347f9e8b9f8b9d3e754d0dd4202f25"
+    },
+    {
+      "path": "p5c/release/improvement-before-switch.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/improvement-before-switch.json",
+      "bytes": 11758,
+      "sha256": "1b8cda450ad3870f853032187e18054ed7ebca21ab8521dadca0cdeeade9b6e0"
+    },
+    {
+      "path": "p5c/release/improvement-after-rollback.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/improvement-after-rollback.json",
+      "bytes": 11758,
+      "sha256": "1b8cda450ad3870f853032187e18054ed7ebca21ab8521dadca0cdeeade9b6e0"
+    },
+    {
+      "path": "p5c/release/original-project-probe-after-rollback.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05-release-credential-isolation/original-project-probe-after-rollback.json",
+      "bytes": 35838,
+      "sha256": "e6bd383e067255ece3c8f83015454b11d176dc262d6dd3127487c369938dd7b0"
+    },
+    {
+      "path": "p5c/release/experience-feedback-input.json",
+      "kind": "original_input",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/experience-feedback-input.json",
+      "bytes": 804,
+      "sha256": "86bbbe279fb9630fedcd3dea79ccb0e70cdfe7f08ecf47b7cddf992e2ce4fc7e"
+    },
+    {
+      "path": "p5c/release/experience-feedback-reference.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/experience-feedback-reference.json",
+      "bytes": 189249,
+      "sha256": "e45a00235dfa0a9b817f4cdc898a4793b811a2bbfa1a88a1578d14cbfaed856c"
+    },
+    {
+      "path": "p5c/release/experience-feedback-admission.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/experience-feedback-admission.json",
+      "bytes": 227,
+      "sha256": "b3309458ca427028ca1a957a2def9aa43523e8b7fe62a9ca0ffec2ae08c2e5a2"
+    },
+    {
+      "path": "p5c/release/experience-feedback-session.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/experience-feedback-session.json",
+      "bytes": 988477,
+      "sha256": "6f06d38a7d22cb1ab6d35e9b7f7adccb0bcf79b4530c72a5187d5d3d20dda9d2"
+    },
+    {
+      "path": "p5c/release/experience-feedback-improvement.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/experience-feedback-improvement.json",
+      "bytes": 29683,
+      "sha256": "72d6b37f1767340ce33163346a095ee707aa01dff51a561f361edad31cbeb33a"
+    },
+    {
+      "path": "p5c/release/switch-on-original-project.py.txt",
+      "kind": "acceptance_design",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/verify-release-copy.py",
+      "bytes": 3278,
+      "sha256": "a56a92d68949f08733d2c86fe23b04019ecd49bf3c9ec54716fb57824c10416d"
+    },
+    {
+      "path": "p5c/release/native-feedback-archive-location.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/native-feedback-archive-location.json",
+      "bytes": 1184,
+      "sha256": "f9190eb4a6559c828fd3cf94394d3c236e1b98c4492947e2928752d958b9fcf4"
+    },
+    {
+      "path": "p5c/release/native-feedback-workflow.json",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/platform-delivery-feedback-workflow.json",
+      "bytes": 148373,
+      "sha256": "f44dc3bad882daccc983676c706f39ec00b01d449d171499adb67ee49a6ab01d"
+    },
+    {
+      "path": "p5c/release/feature-pack-tests.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/local-role-rebinding/feature-pack-tests.log",
+      "bytes": 2963,
+      "sha256": "4c9233ba23793ea8251057b837fce71a464e76b22dcee533fc165683ad75da1f"
+    },
+    {
+      "path": "p5c/release/original-core-keychain-prompt.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/failed-adoption-startup/adoption-host.log",
+      "bytes": 117,
+      "sha256": "355c6fe01ab7b7198dea9a96f8a9ecc11819707431152bfeeac488ec8b84c054"
+    },
+    {
+      "path": "p5c/release/original-core-startup-timeout.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/live-05/failed-adoption-startup/final-release-cycle.log",
+      "bytes": 696,
+      "sha256": "9f8811f4ac3de99a3ba4bba74a5f9a4d77684d5de8d330ef978d356be99f6d2c"
+    },
+    {
+      "path": "p5c/release/adapter-suite-parallel.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/local-role-rebinding/adapter-suite.log",
+      "bytes": 17966,
+      "sha256": "6155aa8150abf470ac0e4ba86e2fc6a2b46813164aa6eddf411291c82ef4b372"
+    },
+    {
+      "path": "p5c/release/adapter-suite-serial.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/local-role-rebinding/adapter-suite-serial.log",
+      "bytes": 18376,
+      "sha256": "2ebe2623bf08cdc93b652648e086be8383ee49e5613ece847a07ac32e989e468"
+    },
+    {
+      "path": "p5c/release/feature-pack-final-tests.txt",
+      "kind": "run_receipt",
+      "source": "/Users/hengliu/.codex/worktrees/p5c-platform-improvement/devdesk/review/architecture-quality-governance/p5c/artifacts/local-role-rebinding/feature-pack-final.log",
+      "bytes": 821,
+      "sha256": "2cc9b2213c851e813bdf4df74c12e1ddd89e6b317e479545a4bcf511ea6a8abe"
     }
   ]
 }

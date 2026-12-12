@@ -1,0 +1,11 @@
+{
+  "client_message_id": "07116fc77e8c4bc9903138d0250af121",
+  "workflow_improvement": true,
+  "experience_refs": [
+    {
+      "source_project_id": "2ac47077-3dd4-46eb-9b96-4d164e88ae21",
+      "snapshot_id": "c7b5b327-042e-dde7-3cf0-f5086067c109"
+    }
+  ],
+  "input": "这轮交付和回退验收已完成。候选提交 0023ad61b9f272d4887385c7f3ba708db9686e43，制品摘要 75899dadbb63b1cd4a09b501237428c6a9c0a476402662b20304bc7b2e74edf6。原缺口复跑执行 9f055a90-aed5-11df-5b14-8ddd79387eb1 已通过，轻量目录、旧领域包及性能对照通过，试点已切回基线并核对旧历史。请根据本轮经验和回执总结技术效果。当前输入用于确认本轮结果，没有提供新的可复现能力缺口。记录收到的回执，等有新证据再启动交付。"
+}

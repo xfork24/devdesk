@@ -26,6 +26,22 @@ DevDesk Manager 从实测失败生成了 L0 诊断，登记了 Feature，并启�
 
 Feature 的源提交和实际合并候选 `0023ad61b9f272d4887385c7f3ba708db9686e43` 各通过 2 项正式回归。候选 Host 从该提交构建，SPI 单元测试 7 项通过，架构和文档检查通过。独立验收覆盖原场景、认证与未认证保留用例、HTTP 与 CLI 一致性、旧领域包和改进 RPC。在每端点每制品 200 次的同机采样中，轻量接口 p95 从 1.95 ms 到 2.09 ms，详情接口从 2.02 ms 到 2.15 ms，均在已签署试点阈值内。轻量响应保持 10,732 字节，详情从 59,481 字节增至 59,564 字节。 [Feature PR #3](https://github.com/xfork24/devdesk/pull/3) · [制品验收摘要](acceptance/p5c/feature-independent-candidate-summary.json) · [原始采样](acceptance/p5c/feature-host/RESULT.json)
 
-产品验收原绑定的 Pi 服务商缺少隔离数据集凭据。隔离 Host 已使用仓库脚本签名并在原端口恢复运行，钥匙串可用，试点服务商的凭据仍未配置。现有角色重绑预演会重新派发全部 20 个节点。候选验收材料已通过原门禁绑定到产品验收的新计划中，保留了上游评审与确切候选。产品发布意见、Feature 合入、实际采用、回退和改进反馈回流仍待执行。 [隔离 Host 凭据状态](acceptance/p5c/product-acceptance-credential-status-live-signed.json) · [重绑预演](acceptance/p5c/product-acceptance-operator-preview.json) · [材料绑定签署](acceptance/p5c/product-acceptance-bind-proof-decision.json) · [应用后的流程核对](acceptance/p5c/product-acceptance-current-check.json)
+产品验收首次因 Pi 服务商凭据不可用而中断。恢复凭据后，原流程使用原 Pi 绑定完成产品验收。审批与合入随后通过，实际合入提交与冻结候选一致，进入专用分支 `codex/p5c-trial-20261211`。四项人工门禁的原始签署和输入产物可核对。 [Feature 交付回执](acceptance/p5c/feature-final-delivery.json) · [人工门禁原件](acceptance/p5c/feature-final-human-confirmations.json) · [Feature PR #3](https://github.com/xfork24/devdesk/pull/3)
+
+局部角色重绑另用集成测试验证。测试真实封存一个上游交付，再把下游角色换至 Codex GPT‑6.2 Sol。变更只为该角色对应节点和其依赖链创建新执行，保留原上游执行记录、输入和输出，旧计划的原绑定仍可读取。Standard 快照套件共 9 项通过。正式 Feature 保留实际通过验收的 Pi 绑定。 [原重绑预演](acceptance/p5c/product-acceptance-operator-preview.json) · [局部重绑集成测试](acceptance/p5c/local-role-rebinding-tests.txt)
+
+签名基线与签名候选另做了同口径制品对照。Rust 构建并发时，详情接口 p95 超出阈值，原始采样已留档。构建结束后的同机复测通过全部检查。每端点每制品采样 200 次，轻量接口 p95 从 1.144 ms 到 1.137 ms，详情接口从 2.076 ms 到 2.055 ms。 [并发构建时原始采样](acceptance/p5c/feature-host/signed-retest-with-concurrent-build.json) · [签名制品复测原始采样](acceptance/p5c/feature-host/signed-retest-quiet.json)
+
+## 采用、回退与反馈
+
+直接用候选启动原试点 Core 时，macOS 要求对该制品重新授权 Pi 凭据。等待超时后恢复基线。本轮 Rust 探针使用等源 Core 副本完成签名制品切换，副本未带凭据文件。两份制品串行独占同一个原试点项目库、使用同一端口，历史比较以原项目为准。 [钥匙串提示](acceptance/p5c/release/original-core-keychain-prompt.txt) · [启动超时原件](acceptance/p5c/release/original-core-startup-timeout.txt)
+
+候选 Host 的认证详情返回了新描述符，原场景工作流执行 `9f055a90-aed5-11df-5b14-8ddd79387eb1` 完成。切回基线后缺口再次可见，原失败、提案、正式交付的计划及步骤历史逐值一致。恢复原 Core 后，同一项目仍可读取候选期间完成的探针。 [隔离方式](acceptance/p5c/release/copy-provenance.json) · [采用回执](acceptance/p5c/release/adoption.json) · [回退回执](acceptance/p5c/release/rollback.json) · [恢复原 Core 后核对](acceptance/p5c/release/original-project-probe-after-rollback.json)
+
+从原项目的 Agent 经验入口把候选 SHA、制品摘要、原场景执行和回退结果交给 DevDesk Manager。原提案快照在当前目录不可引用，经核验后使用同一项目、同一 Agent 修订的可读快照。平台将入口记录为 `discussion`。实际回复由 Codex Harness 和 GPT‑6.2 Sol High 生成，确认收到回执，说明了新描述符的效果，也明确记录其只读权限未能独立取回探针原件。 [原始反馈](acceptance/p5c/release/experience-feedback-input.json) · [经验引用](acceptance/p5c/release/experience-feedback-reference.json) · [Agent 会话](acceptance/p5c/release/experience-feedback-session.json) · [请求回执](acceptance/p5c/release/experience-feedback-improvement.json)
+
+Feature 合入后，系统自动将工程交付回执送回原 DevDesk Manager。Codex 轮次完成并核对了 PR 和合入 SHA，原申请仍停在 `notifying`。只读核对发现，Feature 提前封包时同时移出了仍在运行的改进请求和反馈步骤的冻结任务。归档条件已增加等待活跃改进请求的检查，回归覆盖反馈待确认、可恢复阻塞和终止状态。已封包的原轮保留原样，自动反馈仍缺平台签收回执，P5c 的自动闭环验收保持开放。 [实际 Agent 会话](acceptance/p5c/platform-delivery-feedback-session.json) · [归档位置和状态核对](acceptance/p5c/release/native-feedback-archive-location.json) · [归档回归](acceptance/p5c/release/feature-pack-tests.txt)
+
+适配器并行测试有一项 Harness Bridge 用例发生本机连接重置。串行复跑通过 165 项适配器单元测试和 9 项 Standard 快照集成测试，适配器另有 4 项标记忽略。归档模块在最终代码下独立复测 4 项通过。 [并行原件](acceptance/p5c/release/adapter-suite-parallel.txt) · [串行原件](acceptance/p5c/release/adapter-suite-serial.txt) · [归档模块复测](acceptance/p5c/release/feature-pack-final-tests.txt)
 
 平台改进提案可以读取请求中的冻结失败，试跑中的五类项目与工作流读取调用在普通流程步骤被权限路由拒绝。原始调用与 Agent 的说明保留在诊断会话中。
