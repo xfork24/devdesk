@@ -310,6 +310,16 @@
       ]
     },
     {
+      "method": "conversation.confirm_rules",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/lib.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
+      ]
+    },
+    {
       "method": "conversation.delete_turn",
       "access": "mutation",
       "scope": "explicit",
@@ -491,7 +501,9 @@
       "access": "mutation",
       "scope": "global",
       "precondition": "sandbox_bridge_lease",
-      "sites": ["crates/host/src/domains.rs"]
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
     },
     {
       "method": "domain.trust.add",
@@ -1445,7 +1457,9 @@
       "access": "read",
       "scope": "explicit",
       "precondition": "active_domain_digest_and_contribution",
-      "sites": ["crates/host/src/domains.rs"]
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
     },
     {
       "method": "query.domain.workflow",
@@ -1679,6 +1693,16 @@
       "sites": [
         "crates/core/src/session/conversations.rs",
         "crates/host/src/workspace/global_discussion.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
+      ]
+    },
+    {
+      "method": "query.discussion_rules",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/session/conversation/conversations.rs",
         "crates/host/src/workspace/rpc_commands.rs"
       ]
     },

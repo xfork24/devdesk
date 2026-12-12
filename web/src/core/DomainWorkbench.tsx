@@ -484,7 +484,8 @@ export function AppRoot() {
     selected === "history" || selected === "settings"
       ? selected
       : selected === "core" || (selected === null && !activeDirectory?.active)
-        ? coreTab === "discussion" ||
+        ? coreTab === "analysis" ||
+          coreTab === "discussion" ||
           coreTab === "workflows" ||
           coreTab === "actors"
           ? coreTab
@@ -534,6 +535,15 @@ export function AppRoot() {
             <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
           </ActionButton>
         )}
+        <ActionButton
+          className="nav"
+          aria-current={corePage === "analysis" ? "page" : undefined}
+          onClick={() =>
+            navigate({ view: "core", params: { tab: "analysis" } })
+          }
+        >
+          <MessagesSquare size={18} aria-hidden="true" /> 领域业务分析师
+        </ActionButton>
         {!activeDirectory.active &&
           (
             [

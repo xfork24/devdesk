@@ -106,6 +106,7 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "工作台导航" });
   await expect(nav.getByRole("button")).toHaveText([
+    "领域业务分析师",
     "角色讨论",
     "流程与规范",
     "角色与代理",
@@ -115,7 +116,7 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   ]);
   await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
-    "builtin-devdesk-agent-administrator:1",
+    "builtin-devdesk-agent-administrator:2",
   );
   await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
     "builtin-devdesk-role-administrator",
@@ -126,7 +127,9 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   ).toBeVisible();
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: /DevDesk Manager Capability/ }).first(),
+    page.getByRole("button", {
+      name: /^DevDesk Manager · Platform Improvement v2\b/,
+    }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: /^Agent Improvement · Codex/ })
@@ -240,4 +243,48 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
       );
     })
     .toBe(true);
+});
+
+test("空领域可讨论业务规则，项目范围切换和失效不会回退到全局", async ({
+  page,
+  kernel,
+}) => {
+  const project = await kernel.rpc("project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "规则范围验收" },
+  });
+  expect(project.error).toBeUndefined();
+  const id = String(project.result!.id);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "领域业务分析师", exact: true })
+    .click();
+  const scope = page.getByLabel("材料范围", { exact: true });
+  const open = page.getByRole("button", {
+    name: "开始 / 续用讨论",
+    exact: true,
+  });
+  await expect(scope).toHaveValue("");
+  await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
+    "builtin-devdesk-role-domain-analyst",
+  );
+  await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
+    "builtin-devdesk-agent-domain-analyst:1",
+  );
+  await expect(page.getByLabel("讨论范围", { exact: true })).toHaveCount(0);
+  await scope.selectOption({ label: "规则范围验收" });
+  await expect(scope).toHaveValue(id);
+  await expect(open).toBeEnabled();
+  await page.reload();
+  await expect(scope).toHaveValue(id);
+  await expect(open).toBeEnabled();
+  const url = new URL(page.url());
+  url.searchParams.set("analysis_project", crypto.randomUUID());
+  await page.goto(url.href);
+  await expect(
+    page.getByText("当前项目不可用，请检查材料范围。"),
+  ).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await scope.selectOption("");
+  await expect(open).toBeEnabled();
 });

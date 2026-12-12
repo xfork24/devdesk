@@ -1,6 +1,8 @@
 // The SDK artifact's command line tool: the usage index it computes matches what the kernel
 // catalogs store, and init, check and build produce what the Host installs.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { compileDomainModel, discussionModel } from "../../sdk/domain/lib/domain-model.mjs";
 import { execFile, execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -499,4 +501,41 @@ test("WASM invocation requires the same function signatures as wasmi", () => {
       }),
     /WASM ABI v1 函数签名无效/,
   );
+});
+
+test("confirmed discussion compiles only the requested scope, version and dependency order", async () => {
+  const params = { id: "discussion", project_id: "project" };
+  const basis = {
+    project_id: params.project_id,
+    rules: {
+      draft: {
+        goal: "发布审核",
+        rules: [
+          { accept: "主编签署", delivery: "receipt", id: "publish", needs: ["review"], object: "brief" },
+          { accept: "署名完整", delivery: "report", id: "review", needs: [], object: "brief" },
+        ],
+      },
+      issues: [],
+      order: ["review", "publish"],
+      version: 1,
+    },
+    session_id: params.id,
+  };
+  const hash = () => createHash("sha256").update(JSON.stringify(basis)).digest("hex");
+  const digest = hash();
+  const view = { basis, confirmation: { subject_id: "editor" }, digest };
+  const model = discussionModel(view, params, digest);
+  const files = compileDomainModel(model, {});
+  assert.deepEqual(Object.keys(model.deliveries), ["review", "publish"]);
+  assert.deepEqual(Object.keys(files.get("catalog/manifest.json").types), ["spec", "delivery_type"]);
+  assert.equal(files.get("catalog/spec/spec.publish-v1.json").data.body, "主编签署");
+  assert.throws(() => discussionModel({ ...view, confirmation: null }, params, digest));
+  assert.throws(() => discussionModel(view, { id: params.id }, digest));
+  assert.throws(() => discussionModel(view, { ...params, project_id: "another" }, digest));
+  assert.throws(() => discussionModel(view, params, "stale"));
+  basis.rules.order.reverse();
+  assert.throws(() => discussionModel(view, params, digest), /摘要/);
+  assert.throws(() => discussionModel({ ...view, digest: hash() }, params, hash()), /前置/);
+  await assert.rejects(cli(["compile-rules", params.id, "--url", "http://127.0.0.1:1",
+    "--project", params.project_id, "--global", "--digest", digest, "--out", "invalid"]), /只选/);
 });

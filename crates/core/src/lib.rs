@@ -45,6 +45,9 @@ mod conversation_start;
 mod conversation_submission;
 #[path = "session/conversation/conversation_workers.rs"]
 mod conversation_workers;
+#[path = "session/conversation/rules.rs"]
+mod discussion_rules;
+pub use discussion_rules::discussion_permission_lock;
 #[path = "runtime/in_flight.rs"]
 mod in_flight;
 #[path = "session/interaction_delivery.rs"]
@@ -582,6 +585,9 @@ impl Engine {
             .any(|k| c.payload.get(*k).is_some())
         {
             return Err(err("permission_denied", "决定主体只能来自认证上下文"));
+        }
+        if method == "conversation.confirm_rules" {
+            return self.confirm_rules(method, &c, context);
         }
         if let Some(value) =
             crate::conversation_controls::control(self.store.as_ref(), method, &c, context)?

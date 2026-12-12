@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v8"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、104 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v9"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、107 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,18 +15,18 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 104 条）
+## 2. 分类总览（15 类 / 107 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
-| `role` | 1 | 空领域内置管理员角色 |
+| `role` | 2 | 管理员与领域业务分析师 |
 | `skill` | 3 | 基础流程验收与基于证据的 Agent 自我改进 |
 | `spec` | 1 | 基础测试回执规范 |
 | `standard` | 1 | 基础维护标准 |
 | `workflow` | 1 | 空领域基础自检流程 |
 | `delivery_type` | 1 | 基础测试回执交付格式 |
-| `capability` | 3 | 管理员和 Agent 自我改进的能力装配 |
-| `agent` | 2 | 管理员 Agent 绑定 |
+| `capability` | 4 | 管理员、领域业务分析师和 Agent 自我改进的能力装配 |
+| `agent` | 3 | 管理员的两个修订和领域业务分析师绑定 |
 | `model` | 7 | 内置预置模型定义 |
 | `harness` | 7 | 六种受管 Harness 与保留的 DSH 修订 |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
@@ -34,7 +34,7 @@
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
 | `permission_profile` | 7 | v2 不可变权限预设（Harness 4 条 + Sandbox 3 条） |
 | `tool` | 48 | 6 条 `harness.native` 原生工具 + 42 条通用 `platform` 平台工具 |
-| **合计** | **101** | |
+| **合计** | **107** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
@@ -52,6 +52,8 @@ Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-dev
 | `delivery_type` | `builtin-devdesk-delivery-workflow-smoke:1` | DevDesk 基础测试回执 | `format: "json"`，生产者为平台工具 `materials.capture`，Schema 要求 `inputs.probe === "devdesk-smoke"`、`captured_at`、`operation_id` |
 | `capability` | `builtin-devdesk-capability-administrator:1` | DevDesk Manager Capability | 装配管理员所需的模型、Harness、技能与工具集合 |
 | `agent` | `builtin-devdesk-agent-administrator:1` | DevDesk Manager | 将 `builtin-devdesk-role-administrator:1` 绑定至 `builtin-devdesk-capability-administrator:1` |
+
+未装领域包时，工作台也可直接发起「领域业务分析师」讨论。出厂 Agent、Role 和 Capability 分别为 `builtin-devdesk-agent-domain-analyst:1`、`builtin-devdesk-role-domain-analyst:1` 和 `builtin-devdesk-capability-domain-analyst:1`。可替换模型与绑定，讨论限只读、无业务工具。业务规则须由人工核对原文和摘要后确认，确认不授予执行或发布权限。
 
 ## 4. 模型定义（`model`，7 条）
 

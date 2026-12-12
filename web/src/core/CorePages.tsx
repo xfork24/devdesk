@@ -11,6 +11,7 @@ import type { DomainRoute } from "../sdk/context";
 import type { Row } from "../sdk/rpc-types";
 import { standaloneRequest as request } from "../sdk/workbench-request";
 import { CoreSmokeWorkflow } from "./CoreSmokeWorkflow";
+import { AnalystDiscussion } from "./AnalystDiscussion";
 
 const { Page: CallHistory } = deferPage(() =>
   import("../kit/Integrations").then((module) => module.CallHistory),
@@ -18,7 +19,7 @@ const { Page: CallHistory } = deferPage(() =>
 
 const coreConfigurationScope = { request, storageNamespace: "core" };
 type ConfigurationTab =
-  "core" | "discussion" | "workflows" | "actors" | "settings";
+  "core" | "discussion" | "analysis" | "workflows" | "actors" | "settings";
 
 export function CorePages({
   page,
@@ -142,6 +143,13 @@ function CoreConfiguration({
           request={request}
           installations={data.runtime_installations}
           refresh={refresh}
+        />
+      )}
+      {page === "analysis" && (
+        <AnalystDiscussion
+          route={route}
+          refresh={refresh}
+          streamGeneration={streamGeneration}
         />
       )}
       {page === "discussion" && (

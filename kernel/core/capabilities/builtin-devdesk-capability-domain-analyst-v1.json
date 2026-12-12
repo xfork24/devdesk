@@ -1,0 +1,15 @@
+{
+  "type": "capability",
+  "identity": "builtin-devdesk-capability-domain-analyst",
+  "revision": 1,
+  "name": "领域业务分析师",
+  "scope": "global",
+  "role_refs": [
+    "builtin-devdesk-role-domain-analyst:1"
+  ],
+  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
+  "harness_ref": "builtin-harness-codex-managed:2",
+  "skills": [],
+  "tools": [],
+  "data": {}
+}

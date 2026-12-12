@@ -7419,6 +7419,7 @@
               "session.open",
               "conversation.send",
               "conversation.cancel",
+              "conversation.confirm_rules",
               "interaction.answer",
               "proposal.create",
               "proposal.extract",

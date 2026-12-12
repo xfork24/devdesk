@@ -580,7 +580,8 @@
         "agent.experience.read",
         "query.role_experience",
         "query.agent_experience",
-        "query.agent_instances"
+        "query.agent_instances",
+        "query.discussion_rules"
       ],
       "authority": "Conversations, integrations, execution bindings and runtime resources",
       "checks": [

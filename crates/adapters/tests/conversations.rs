@@ -1421,8 +1421,28 @@ fn failed_log_export_retains_the_stopped_worker_and_recovers_without_resending_i
 
 #[test]
 fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_snapshots() {
+    global_discussion_with(
+        "software-development.agent-gpt-6-2-sol-analyst:8",
+        "Completed cross-project work",
+        false,
+    );
+}
+
+#[test]
+fn v18_v19_analyst_freezes_only_the_current_reply_with_authenticated_confirmation() {
+    global_discussion_with(
+        "builtin-devdesk-agent-domain-analyst:1",
+        r#"Completed cross-project work
+```devdesk-rules
+{"goal":"发布文稿","questions":[],"rules":[{"id":"review","object":"draft","role":"editor","from":"draft","to":"accepted","needs":[],"permission":"write","decision_by":"主编","delivery":"report","accept":"有署名","reject":"没有署名","exception":"退回","positive":"署名 A","negative":"未署名","source":"cross-project planning question"}]}
+```"#,
+        true,
+    );
+}
+
+fn global_discussion_with(agent: &str, response: &'static str, analyst: bool) {
     let dir = tempfile::tempdir().unwrap();
-    struct CompletionHarness(std::sync::Mutex<Option<Id>>);
+    struct CompletionHarness(std::sync::Mutex<Option<Id>>, &'static str);
     impl ports::Harness for CompletionHarness {
         fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
             Ok(ports::SessionReceipt {
@@ -1453,7 +1473,7 @@ fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_sna
                 ports::ConversationObservation::Message {
                     turn: turn.clone(),
                     key: "answer".into(),
-                    content: "Completed cross-project work".into(),
+                    content: self.1.into(),
                     kind: ConversationEventKind::Assistant,
                     mode: MessageMode::Full,
                     item: "answer".into(),
@@ -1476,7 +1496,7 @@ fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_sna
         }
     }
     let mut adapters = runtime::adapters();
-    adapters.harness = Arc::new(CompletionHarness(std::sync::Mutex::new(None)));
+    adapters.harness = Arc::new(CompletionHarness(std::sync::Mutex::new(None), response));
     let e = Engine::new(
         Arc::new(SqliteStore::open(dir.path()).unwrap()),
         Arc::new(FileArtifacts::new(dir.path().into())),
@@ -1484,7 +1504,6 @@ fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_sna
     );
     e.bootstrap().unwrap();
     runtime::bind_default_permissions(&e);
-    let agent = "software-development.agent-gpt-6-2-sol-analyst:8";
     let instance = e.execute("agent.instance.create",Command{command_id:id(),target:None,expected_revision:None,payload:json!({"name":"Global analyst","scope":"global","agent_revision_id":agent})}).unwrap()["id"].as_str().unwrap().to_owned();
     let opened = e
         .open_prepared_session(
@@ -1527,6 +1546,44 @@ fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_sna
             .any(|snap| snap.kind == "conversation_completed"
                 && snap.content.contains("Completed cross-project work"))
     );
+    let preview = e.query("query.discussion_rules", &json!({"id":sid}), 1);
+    if !analyst {
+        assert!(preview.is_err());
+    } else {
+        let view = preview.unwrap();
+        assert_eq!(view["basis"]["rules"]["issues"], json!([]));
+        assert_eq!(view["basis"]["rules"]["order"], json!(["review"]));
+        assert!(view["confirmation"].is_null());
+        let signer = InvocationContext::operator(None, "reviewer-1".into(), "local");
+        let command = Command {
+            command_id: id(),
+            target: Some(sid.into()),
+            expected_revision: view["revision"].as_u64(),
+            payload: json!({"digest":view["digest"]}),
+        };
+        let check = |c: Command, ctx: &InvocationContext| {
+            e.execute_in_context("conversation.confirm_rules", c, ctx)
+        };
+        assert!(
+            check(
+                command.clone(),
+                &InvocationContext::operator(Some("foreign".into()), "reviewer-1".into(), "local")
+            )
+            .is_err()
+        );
+        let mut wrong = command.clone();
+        wrong.payload["digest"] = json!("wrong");
+        assert!(check(wrong, &signer).is_err());
+        let saved = check(command.clone(), &signer).unwrap();
+        assert_eq!(check(command.clone(), &signer).unwrap(), saved);
+        assert!(
+            check(
+                command,
+                &InvocationContext::operator(None, "reviewer-2".into(), "local")
+            )
+            .is_err()
+        );
+    }
     drop(e);
     let e = Engine::new(
         Arc::new(SqliteStore::open(dir.path()).unwrap()),
@@ -1535,6 +1592,26 @@ fn global_agent_discussion_has_no_project_and_persists_identity_messages_and_sna
     );
     e.bootstrap().unwrap();
     let detail = e.query("query.session", &json!({"id":sid}), 1).unwrap();
+    if analyst {
+        let saved = e
+            .query("query.discussion_rules", &json!({"id":sid}), 1)
+            .unwrap();
+        assert_eq!(saved["confirmation"]["subject_id"], "reviewer-1");
+        e.execute(
+            "conversation.send",
+            Command {
+                command_id: id(),
+                target: Some(sid.into()),
+                expected_revision: detail["session"]["revision"].as_u64(),
+                payload: json!({"client_message_id":id(),"input":"Change one hard rule"}),
+            },
+        )
+        .unwrap();
+        assert!(
+            e.query("query.discussion_rules", &json!({"id":sid}), 1)
+                .is_err()
+        );
+    }
     assert!(
         detail["events"]
             .as_array()
