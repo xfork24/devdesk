@@ -403,21 +403,18 @@ def run(origin, action, args):
                 assert "delivery_policy" not in row["data"]
                 assert row["data"]["operation_evidence"]["git.delivery"]["checks"]["$completion"] == ["delivery_receipt"]
         definitions = {row["id"]: row["data"] for row in active["sources"]}
-        read_only = "builtin-permission-harness-read-only:2"
-        full_access = "builtin-permission-harness-full-access:2"
+        read_only = "builtin-permission-harness-confined-read:1"
+        workspace = "builtin-permission-harness-workspace:1"
         assert all("mixed-harness" not in reference for reference in definitions)
         for ref in (feature, task):
             for step in definitions[ref]["steps"]:
                 if step["executor"]["type"] == "agent":
                     if ref == feature and step["key"] == "plan_review":
                         assert not step.get("access", {}).get("workspace_input")
-                        assert step.get("harness_permission_ref") is None
-                        assert step.get("sandbox_permission_ref") is None
-                        continue
                     writable = ref == task and step["key"] in ("tests", "implementation")
-                    assert step["harness_permission_ref"] == (full_access if writable else read_only)
+                    assert step["harness_permission_ref"] == (workspace if writable else read_only)
                     assert step["sandbox_permission_ref"] == (
-                        "builtin-permission-sandbox-full-access:2" if writable
+                        "builtin-permission-sandbox-workspace:1" if writable
                         else "builtin-permission-sandbox-read-only:1"
                     )
         design_review = next(step for step in definitions[feature]["steps"] if step["key"] == "design_review")

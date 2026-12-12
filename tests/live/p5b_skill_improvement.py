@@ -250,8 +250,8 @@ def configure(client, project, agent, skill, cases):
     existing = client.rpc("query.workflow_improvement")
     return client.command("workflow.improvement.configure", project, existing["revision"], {
         "enabled": True, "baseline_ref": WORKFLOW, "proposer_ref": agent,
-        "proposal_workflow_ref": "software-development.workflow-test-method-proposal:1",
-        "required_skill_refs": [COMMON_IMPROVEMENT, IMPROVE], "feedback_workflow_ref": "software-development.workflow-test-method-feedback:1",
+        "proposal_workflow_ref": "software-development.workflow-test-method-proposal:2",
+        "required_skill_refs": [COMMON_IMPROVEMENT, IMPROVE], "feedback_workflow_ref": "software-development.workflow-test-method-feedback:2",
         "failure_step": "enforce", "failure_code": "domain_handler_rejected",
         "skill": {"skill_ref": skill, "evaluation_step": "design", "evaluation_port": "result",
                   "failure_evidence_step": "test", "failure_evidence_port": "result"},

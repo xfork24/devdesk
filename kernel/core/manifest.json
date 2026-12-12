@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v7",
+  "bundle_version": "core-v8",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
@@ -107,7 +107,10 @@
       "permissions/profiles/builtin-permission-harness-full-access-v2.json",
       "permissions/profiles/builtin-permission-harness-read-only-v2.json",
       "permissions/profiles/builtin-permission-sandbox-full-access-v2.json",
-      "permissions/profiles/builtin-permission-sandbox-read-only-v1.json"
+      "permissions/profiles/builtin-permission-sandbox-read-only-v1.json",
+      "permissions/profiles/builtin-permission-harness-workspace-v1.json",
+      "permissions/profiles/builtin-permission-harness-confined-read-v1.json",
+      "permissions/profiles/builtin-permission-sandbox-workspace-v1.json"
     ],
     "model_provider": [
       "model-providers/builtin-model-provider-openai-v1.json",

@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "software-development.workflow-platform-improvement-proposal",
-  "revision": 1,
+  "revision": 2,
   "name": "Propose and Register Platform Improvement",
   "scope": "global",
   "data": {
@@ -20,7 +20,7 @@
     "steps": [
       {
         "stage": "improvement",
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "budget": {
           "max_turns": 5,

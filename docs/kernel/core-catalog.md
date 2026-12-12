@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v7"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、101 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v8"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、104 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -11,11 +11,11 @@
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
 | `sandbox_ref` | `builtin-sandbox-docker:2` | 默认容器沙箱 |
-| `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
-| `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
+| `harness_permission_ref` | `builtin-permission-harness-workspace:1` | 默认 Harness 权限预设 |
+| `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 101 条）
+## 2. 分类总览（15 类 / 104 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -32,7 +32,7 @@
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
-| `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条） |
+| `permission_profile` | 7 | v2 不可变权限预设（Harness 4 条 + Sandbox 3 条） |
 | `tool` | 48 | 6 条 `harness.native` 原生工具 + 42 条通用 `platform` 平台工具 |
 | **合计** | **101** | |
 
@@ -131,12 +131,15 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-model-catalog-opencode:2` | OpenCode Model Catalog | `opencode-deepseek`（`deepseek-flash`、`deepseek-v4-pro`）、`opencode-zai-coding-cn`（4 款 GLM）、`opencode-minimax-cn`（4 款 MiniMax）、`opencode-ollama`（动态） |
 | `builtin-model-catalog-pi:2` | Pi 固定模型目录 | `pi-deepseek`（`deepseek-flash`、`deepseek-v4-pro`）、`pi-zai-coding-cn`（4 款 GLM）、`pi-minimax-cn`（4 款 MiniMax）、`pi-ollama`（动态） |
 
-## 8. 权限预设（`permission_profile`，4 条）
+## 8. 权限预设（`permission_profile`，7 条）
 
 全部内置权限预设均使用 `schema_version: 2`，详见[权限预设与执行后端](permissions-and-backends.md)：
 
 | 源标识与修订 | 名称 | `target_kind` | 核心策略 |
 |---|---|---|---|
+| `builtin-permission-harness-workspace:1` | Harness Workspace | `harness` | 仅工作区可写，普通工具禁网，保留平台编排授权 |
+| `builtin-permission-harness-confined-read:1` | Harness Confined Read | `harness` | 只读，普通工具禁网 |
+| `builtin-permission-sandbox-workspace:1` | Sandbox Workspace | `sandbox` | 容器根只读，限定工作区写入，受管模型通道 |
 | `builtin-permission-harness-full-access:2` | Harness Full Access | `harness` | `filesystem: full_access`、`network: enabled`、`tools: all_available`、`approval: never`；`platform` 允许 22 类编排/配置操作（其中 `apply` 为人工操作，`allow_task_revision: true`） |
 | `builtin-permission-harness-read-only:2` | Harness Read-Only | `harness` | `filesystem: read_only`、`network: enabled`、`tools: all_available`、`approval: never` |
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |

@@ -12,9 +12,11 @@ DevDesk 的运行时权限由“便携声明层”和“底层执行后端层”
 
 核心运行规则：
 
-- **两层独立绑定**：Harness 权限与 Sandbox 权限分别通过不可变修订绑定到具体 Harness/Sandbox 资源修订；未显式覆写时追随目标默认绑定（内置默认为 `builtin-permission-harness-full-access:2` 与 `builtin-permission-sandbox-full-access:2`）。
+- **两层独立绑定**：Harness 权限与 Sandbox 权限分别通过不可变修订绑定到具体 Harness/Sandbox 资源修订；未显式覆写时追随目标默认绑定（内置默认为 `builtin-permission-harness-workspace:1` 与 `builtin-permission-sandbox-workspace:1`）。
 - **只接受 v2 策略**：项目级或步骤级显式选择的 Profile 替换同层默认绑定，执行启动时冻结实际目标、挂载与两层策略，完整策略只在内存中生成，不持久化展开闭包。
-- **无法落实即拒绝**：当前后端不支持 `network.allowlist`（返回 `permission_unsupported`）；Sandbox 禁网会阻断模型连接（返回 `permission_conflict`），需要模型联网而工具禁网时必须在支持该能力的 Harness 层配置；Docker 不识别工具名，工具白/黑名单仅允许配置在 Harness 层。
+- **无法落实即拒绝**：Harness 层不支持 `network.allowlist`（返回 `permission_unsupported`）；Sandbox 禁网会阻断模型连接（返回 `permission_conflict`），需要模型联网而工具禁网时必须在支持该能力的 Harness 层配置；Docker 不识别工具名，工具白/黑名单仅允许配置在 Harness 层。
+
+新项目默认只在工作区写入。软件包中的规划、评审和产品验收采用只读预设。普通工具禁网，模型连接和受权平台调用通过 Host 确定的通道。Codex 在容器临时目录使用同一镜像的原生启动器，工具无法读取 `/state`。DSH 仅开放隔离的 Bash 和用户问答，宿主工具仍需逐项授权。无法分别限制普通工具和模型连接的 Harness 将拒绝该预设。原有全权限配置保留在目录中，使用时须单独确认其风险范围。
 
 ## 2. 8 个执行后端一览
 

@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "software-development.workflow-feature-development",
-  "revision": 17,
+  "revision": 18,
   "name": "Feature Development",
   "scope": "global",
   "data": {
@@ -75,7 +75,7 @@
         "tags": [
           "requirements"
         ],
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "access": {
           "delivery_input_references": true
@@ -143,7 +143,7 @@
           ]
         },
         "confirmation": "human",
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "access": {
           "delivery_input_references": true
@@ -228,7 +228,7 @@
         "spec_refs": [
           "software-development.spec-design-document:4"
         ],
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "access": {
           "workspace_input": "workspace",
           "delivery_input_references": true,
@@ -320,7 +320,7 @@
             }
           ]
         },
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "access": {
           "workspace_input": "workspace",
           "delivery_input_references": true
@@ -394,11 +394,13 @@
           "delivery_input_references": true,
           "workspace_input_internal": true
         },
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
       },
       {
         "key": "plan_review",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "name": "Review and Approve Task Plan",
         "stage": "planning",
         "dependencies": [
@@ -546,7 +548,7 @@
         ],
         "executor": {
           "type": "workflow",
-          "workflow_ref": "software-development.workflow-task-development:14",
+          "workflow_ref": "software-development.workflow-task-development:15",
           "foreach": {
             "source": {
               "step": "tasks",
@@ -792,7 +794,7 @@
             }
           ]
         },
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "access": {
           "workspace_input": "workspace",
           "delivery_input_references": true
@@ -1039,7 +1041,7 @@
           "type": "agent",
           "role_ref": "software-development.role-product-project-manager:1"
         },
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "inputs": {
           "requirements": {

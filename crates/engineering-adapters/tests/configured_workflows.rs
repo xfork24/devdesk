@@ -9380,15 +9380,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:17"
+        "software-development.workflow-feature-development:18"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:14"
+        "software-development.workflow-task-development:15"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:17"
+        "software-development.standard-engineering-delivery:18"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -9481,6 +9481,28 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             assert!(!plan.document.steps.iter().any(|s| s.key == removed));
         }
         for step in &plan.document.steps {
+            if matches!(&step.executor, StepExecutor::Agent { .. }) {
+                let lock = &plan.permission_locks
+                    [&format!("{}:{}", reference.as_str().unwrap(), step.key)];
+                let actual = devdesk_adapters::permission_profiles::compile_permission_profiles(
+                    &state, lock, None,
+                )
+                .unwrap();
+                assert_eq!(actual.isolation.credential_boundary, "confined-tools");
+                assert!(actual.isolation.read_only_root && actual.isolation.nested_sandbox);
+                assert_eq!(actual.harness.policy.network, NetworkPermission::Disabled);
+                let writes = reference == &defaults["task_workflow_ref"]
+                    && matches!(step.key.as_str(), "implementation" | "tests");
+                if writes {
+                    assert_eq!(actual.scope.writable_paths, ["."]);
+                } else {
+                    assert!(actual.scope.writable_paths.is_empty(), "{}", step.key);
+                    assert_eq!(
+                        actual.harness.policy.filesystem,
+                        FilesystemPermission::ReadOnly
+                    );
+                }
+            }
             assert!(
                 plan.document.responsible_role(step).is_some(),
                 "{}",
@@ -9570,7 +9592,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:14" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:15" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),
