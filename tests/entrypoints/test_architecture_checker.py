@@ -15,7 +15,7 @@ architecture = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(architecture)
 
 
-from rpc_contract_inventory import require_classified, rpc_literals
+from rpc_contract_inventory import contracts, require_classified, require_generic_ingress, rpc_literals
 from rust_production import ProductionSources, RustSource
 
 
@@ -87,6 +87,26 @@ mod inline { mod nested; }
         with self.assertRaisesRegex(AssertionError, 'query.new_production'):
             require_classified(found, {}, set())
         require_classified(found, {'query.new_production': {}}, set())
+
+    def test_rpc_inventory_distinguishes_path_attributes_from_method_names(self):
+        source = '''
+            #[path /* module */ = "skill.rs"] mod skill;
+            #[path = r"workflow.hidden"] mod workflow;
+            fn route() { method("skill.rs"); method("workflow.undocumented"); }
+        '''
+        self.assertEqual(list(rpc_literals(source)), ["skill.rs", "workflow.undocumented"])
+
+    def test_rpc_inventory_rejects_duplicates_and_missing_dynamic_methods(self):
+        with self.assertRaisesRegex(AssertionError, "duplicate kernel"):
+            contracts({"entries": [{"method": "query.a"}] * 2}, "kernel")
+        with self.assertRaisesRegex(AssertionError, "non-method"):
+            require_classified(set(), {"query.a": {}}, {"query.a"})
+        entries = {f"{family}.{action}" for family in ("agent", "delivery_type", "skill")
+                   for action in ("create", "revise")}
+        source = 'let config_create = ["skill"].contains(&family)'
+        require_generic_ingress(source, entries)
+        with self.assertRaisesRegex(AssertionError, "skill.revise"):
+            require_generic_ingress(source, entries - {"skill.revise"})
 
     def test_lock_guard_checks_unwrap_and_expect_in_production_only(self):
         source = RustSource('''// cell.lock().expect("comment")

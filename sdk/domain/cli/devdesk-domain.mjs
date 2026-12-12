@@ -260,6 +260,13 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
       label: "manifest",
     },
   ];
+  for (const source of assembled.sources)
+    if (source.type === "workflow")
+      asked.push({
+        schema: "workflow.schema.json",
+        instance: source.data,
+        label: `workflow ${source.identity}:${source.revision}`,
+      });
   if (assembled.manifest.entity_types)
     asked.push({
       schema: "domain-entity-types.schema.json",

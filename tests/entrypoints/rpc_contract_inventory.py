@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Require review of every RPC/platform literal before it enters a dispatcher."""
 import json
+from collections import deque
 from pathlib import Path
 import re
 import sys
@@ -17,15 +18,36 @@ RPC_NAME = re.compile(r"[a-z][a-z_]*(?:\.[a-z][a-z_]*)+")
 
 
 def rpc_literals(source):
+    previous = deque(maxlen=4)
     for token, _, _ in tokens(source):
         name = string_value(token)
         if name and RPC_NAME.fullmatch(name) and name.split(".")[0] in PREFIXES:
-            yield name
+            # Ignore only the attribute value. A dispatcher could legitimately use "skill.rs".
+            if tuple(previous) != ("#", "[", "path", "="):
+                yield name
+        previous.append(token)
 
 
 def require_classified(found, entries, ignored):
+    overlap = entries.keys() & ignored
+    assert not overlap, f"RPC also classified as non-method: {sorted(overlap)}"
     missing = found - entries.keys() - ignored
     assert not missing, f"unreviewed ingress literals: {sorted(missing)}"
+
+
+def contracts(inventory, label):
+    entries = {entry["method"]: entry for entry in inventory["entries"]}
+    assert len(entries) == len(inventory["entries"]), f"duplicate {label} ingress contract"
+    return entries
+
+
+def require_generic_ingress(governance, entries):
+    dynamic = re.search(r'let config_create = \[(.*?)\]\s*\.contains\(&family\)', governance, re.S)
+    assert dynamic, "generic source dispatcher changed; review ingress inventory"
+    families = set(re.findall(r'"([a-z_]+)"', dynamic.group(1))) | {"agent", "delivery_type"}
+    for family in families:
+        for action in ("create", "revise"):
+            assert f"{family}.{action}" in entries, f"missing generic ingress: {family}.{action}"
 
 
 def main():
@@ -39,16 +61,14 @@ def main():
         + list((ROOT / "crates/domain/src").rglob("*.rs"))
     )
     inventory = json.loads((ROOT / "crates/spi/src/rpc_contracts.json").read_text())
-    core_entries = {entry["method"]: entry for entry in inventory["entries"]}
-    assert len(core_entries) == len(inventory["entries"]), "duplicate kernel ingress contract"
+    core_entries = contracts(inventory, "kernel")
     eng_prefixes = ("git.", "github.", "repository.", "tests.", "workspace.", "query.core.git.")
     eng_exact = {"query.project_test_configuration", "query.repository", "workflow.delivery.republish"}
     leaked = [m for m in core_entries if m in eng_exact or m.startswith(eng_prefixes)]
     assert not leaked, f"engineering contracts leaked into kernel rpc_contracts.json: {sorted(leaked)}"
 
     eng_inventory = json.loads((ROOT / "crates/engineering/src/rpc_contracts.json").read_text())
-    eng_entries = {entry["method"]: entry for entry in eng_inventory["entries"]}
-    assert len(eng_entries) == len(eng_inventory["entries"]), "duplicate engineering ingress contract"
+    eng_entries = contracts(eng_inventory, "engineering")
     overlap = set(core_entries) & set(eng_entries)
     assert not overlap, f"overlapping kernel and engineering contracts: {sorted(overlap)}"
 
@@ -60,12 +80,7 @@ def main():
     }
     require_classified(found, entries, ignored)
     governance = production.text(ROOT / "crates/core/src/entity/governance.rs")
-    dynamic = re.search(r'let config_create = \[(.*?)\]\s*\.contains\(&family\)', governance, re.S)
-    assert dynamic, "generic source dispatcher changed; review ingress inventory"
-    families = set(re.findall(r'"([a-z_]+)"', dynamic.group(1))) | {"agent", "delivery_type"}
-    for family in families:
-        for action in ("create", "revise"):
-            assert f"{family}.{action}" in core_entries, f"missing generic ingress: {family}.{action}"
+    require_generic_ingress(governance, core_entries)
     for method, entry in entries.items():
         assert entry["access"] in {"read", "mutation", "platform_read", "platform_mutation"}, method
         assert entry["scope"] in {"global", "explicit"}, method
