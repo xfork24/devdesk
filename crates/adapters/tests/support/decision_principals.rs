@@ -234,6 +234,33 @@ impl ports::Harness for Acknowledgement {
             .task;
         let feedback = &task["inputs"]["feedback"];
         let outputs = match task["source"]["step"].as_str().unwrap() {
+            "propose" if task["inputs"]["request"]["origin"]["structure"].is_object() => {
+                let request = &task["inputs"]["request"];
+                let structure = &request["origin"]["structure"];
+                let mut conclude = structure["document"]["steps"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|s| s["key"] == "conclude")
+                    .unwrap()
+                    .clone();
+                let mut verify = conclude.clone();
+                verify.as_object_mut().unwrap().remove("node_id");
+                verify["key"] = json!("verify");
+                verify["name"] = json!("Verify record");
+                verify["task_instructions"] = json!("Verify the intake record");
+                conclude["dependencies"] = json!(["verify"]);
+                json!({"candidate":{"evidence_digest":structure["evidence_digest"],"expected_behavior":"checked report","impact":"extra verification",
+                "change":{"plan_revision_id":request["baseline_ref"],"reason":"Missing verification","operations":[
+                  {"type":"upsert_step","step":verify},
+                  {"type":"upsert_step","step":conclude},
+                  {"type":"bind_input","node_id":conclude["node_id"],"input":"checked","binding":{"type":"source","source":{"step":"verify","port":"receipt"}}}
+                ]}}})
+            }
+            "verify" => json!({"receipt":{"checked":true}}),
+            "conclude" => {
+                json!({"receipt":{"verified":task["inputs"]["scenario"]["id"]!=0||task["inputs"]["checked"]["checked"]==true}})
+            }
             "propose" => {
                 assert!(!task.to_string().contains("holdout"));
                 assert!(
@@ -245,6 +272,9 @@ impl ports::Harness for Acknowledgement {
                 "expected_behavior":"passes original","replacements":[{"path":"/steps/0/executor/arguments/probe/value","value":"devdesk-smoke"}]}})
             }
             "review" => {
+                if feedback["candidate"]["change"].is_object() {
+                    assert_eq!(feedback["structural_impact"]["added"], json!(["verify"]));
+                }
                 json!({"receipt":{"request_id":self.0,"reason":"all measured outcomes checked","approve":true,
                 "candidate_digest":feedback["candidate_digest"],"evidence_digest":feedback["evidence_digest"]}})
             }
@@ -277,6 +307,18 @@ impl ports::Harness for Acknowledgement {
                 item: "answer".into(),
                 content: json!({"status":"completed","summary":"Received","outputs":outputs})
                     .to_string(),
+            },
+            O::Message {
+                turn: turn.clone(),
+                key: format!("{turn}:codex:usage:fixture"),
+                content: serde_json::from_str::<Value>(include_str!(
+                    "../../../../tests/fixtures/protocols/codex-usage.json"
+                ))
+                .unwrap()["usage"][0]["tokenUsage"]
+                    .to_string(),
+                kind: ConversationEventKind::Usage,
+                mode: MessageMode::Full,
+                item: "codex:usage:fixture".into(),
             },
             O::Terminal {
                 turn,
@@ -337,6 +379,13 @@ fn approval_cases() -> Vec<Value> {
 
 #[test]
 fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive() {
+    adoption_cycle(false);
+}
+#[test]
+fn t05_structural_adoption_measures_the_extra_worker_and_uses_the_revised_graph() {
+    adoption_cycle(true);
+}
+fn adoption_cycle(structural: bool) {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     let key = format!("workflow_improvement_request:{}", id());
@@ -427,9 +476,28 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         json!("builtin-devdesk-delivery-workflow-smoke:1");
     strict["executor"]["arguments"] = json!({"probe":{"type":"source","source":{"step":"capture","port":"receipt","pointer":"/inputs/probe"}}});
     doc["steps"].as_array_mut().unwrap().push(strict);
+    if structural {
+        let stage = doc["steps"][0]["stage"].clone();
+        doc["steps"].as_array_mut().unwrap().push(json!({
+            "key":"conclude","stage":stage,"name":"Report",
+            "task_instructions":"Report on the record",
+            "harness_permission_ref":"builtin-permission-harness-confined-read:1",
+            "sandbox_permission_ref":"builtin-permission-sandbox-read-only:1",
+            "inputs":{"scenario":{"type":"source","source":{"step":"$input","port":"scenario"}}},
+            "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}},
+            "executor":{"type":"agent","role_ref":role}
+        }));
+    }
     let baseline = publish("Wrong probe", doc);
-    let (proposal, feedback, rule) = approval_flows(&e, role);
-    let cases = approval_cases();
+    let (proposal, feedback, mut rule) = approval_flows(&e, role);
+    let mut cases = approval_cases();
+    if structural {
+        rule["max_tokens"] = json!(10000000);
+        for case in &mut cases {
+            case["checks"] =
+                json!([{"step":"conclude","port":"receipt","pointer":"/verified","equals":true}]);
+        }
+    }
     cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
         "role_agent_bindings":{role:proposer["id"]},
         "harness_permission_ref":"builtin-permission-harness-full-access:2",
@@ -461,6 +529,11 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         "proposal_workflow_ref":proposal,"evaluation":rule,"required_skill_refs":["builtin-skill-agent-improvement:1"],
         "feedback_workflow_ref":feedback,"failure_code":"invalid_output","failure_step":"capture",
         "verification_cases":cases,"editable_fields":{path:["devdesk-smoke"]},"max_attempts":1});
+    if structural {
+        settings.as_object_mut().unwrap().remove("editable_fields");
+        settings["failure_step"] = json!("conclude");
+        settings["structure"] = json!({"editable_steps":["conclude"],"max_added_steps":1});
+    }
     let mut forged = settings.clone();
     forged["delegation"] = json!({"delegator":"self"});
     assert!(
@@ -529,7 +602,7 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
             devdesk_adapters::feature_read_scope(dir.path(), "query.workflow_improvement", &args);
         e.query("query.workflow_improvement", &args, 0).unwrap()
     };
-    for _ in 0..260 {
+    for _ in 0..(if structural { 600 } else { 260 }) {
         let row = read(&e);
         if row["data"]["use_receipt"].is_object()
             || matches!(
@@ -561,7 +634,15 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
             .data,
     );
     assert_eq!(facts["evaluation_report"]["decision"], "eligible");
-    assert_eq!(facts["evaluation_report"]["tokens"], 0);
+    if structural {
+        assert!(facts["evaluation_report"]["tokens"].as_u64().unwrap() > 0);
+        assert_eq!(
+            facts["adoption"]["impact_digest"],
+            configuration_hash(&facts["structural_impact"])
+        );
+    } else {
+        assert_eq!(facts["evaluation_report"]["tokens"], 0);
+    }
     assert!(facts["evaluation_report"]["cost_micros"].is_null());
     assert_eq!(facts["independent_review"]["output"]["read_only"], true);
     assert_eq!(
@@ -634,6 +715,14 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         .configuration(facts["adoption"]["selection_id"].as_str().unwrap())
         .unwrap();
     assert_eq!(selected.data["workflow_ref"], candidate);
+    if structural {
+        assert_eq!(
+            facts["structural_impact"]["document_digest"],
+            candidate_digest
+        );
+        assert_eq!(facts["use_receipt"]["passed"], true);
+        return;
+    }
     assert!(
         !selection
             .governance

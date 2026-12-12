@@ -133,7 +133,40 @@ impl Iteration<'_> {
                 (role, canonical, plan.integration_locks.get(agent))
             })
             .collect::<Vec<_>>();
-        let environment = json!({"permissions":plan.permission_locks.values().collect::<Vec<_>>(),
+        let permissions = if let Some(grant) = &self.policy.structure {
+            // An inserted worker must duplicate a delegated worker's frozen lock.
+            // Compare every unchanged node by stable key; only the reviewed graph
+            // delta may change multiplicity. Usage and cost still include all turns.
+            let impact = &self.request.data["structural_impact"];
+            let changed = |which: &str, key: &str| {
+                impact[which]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|v| v == key))
+            };
+            let prefix = format!("{}:", run.instance.workflow_ref);
+            let mut retained = BTreeMap::new();
+            for (id, lock) in &plan.permission_locks {
+                let Some(key) = id.strip_prefix(&prefix) else {
+                    retained.insert(id.clone(), lock);
+                    continue;
+                };
+                if changed("added", key) {
+                    require(
+                        grant.editable_steps.iter().any(|src| {
+                            plan.permission_locks.get(&format!("{prefix}{src}")) == Some(lock)
+                                && !changed("added", src)
+                        }),
+                        "新增执行角色与已授权权限基线不一致",
+                    )?;
+                } else if !changed("removed", key) {
+                    retained.insert(format!("root:{key}"), lock);
+                }
+            }
+            json!(retained)
+        } else {
+            json!(plan.permission_locks.values().collect::<Vec<_>>())
+        };
+        let environment = json!({"permissions":permissions,
             "actors":actors,"bindings":plan.tool_bindings,
             "selection":plan.execution_selection,"roles":plan.role_runtime_bindings,
             "model":execution["model_ref"],"harness":execution["harness_ref"],"tools":execution["tool_refs"],
