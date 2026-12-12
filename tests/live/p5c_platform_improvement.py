@@ -29,7 +29,7 @@ def object_schema(properties):
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
 
-def package(output, asset):
+def package(output, asset, *, delivery_fixture=None):
     string = {"type": "string", "minLength": 1}
     probe = object_schema({"http_sha256": string, "observed": {"type": ["object", "null"]}})
     verdict = object_schema({"supported": {"type": "boolean"}})
@@ -49,6 +49,9 @@ def package(output, asset):
                                     {key: src("$input", "probe", "/" + key) for key in probe["required"]},
                                     NS + ".diagnostic:1")]}),
     ]
+    if delivery_fixture:
+        workflow, *extra = delivery_fixture
+        documents.extend((workflow, *extra))
     built = output / "software-development-p5c.zip"
     env = {**os.environ, "DEVDESK_PYTHON": sys.executable}
     cli = ROOT / "sdk/domain/cli/devdesk-domain.mjs"
@@ -86,6 +89,10 @@ def package(output, asset):
         entities = read(entity_path)
         entities[ENTITY] = {"name": "Platform Capability Probe", "schema": probe,
                             "workflows": {WORKFLOW: {"input": "probe", "outputs": {}}}}
+        if delivery_fixture:
+            entities["software-development.feature:1"]["workflows"][
+                f"{workflow['identity']}:{workflow['revision']}"
+            ] = {"input": "feature", "outputs": {}}
         save(entity_path, entities)
         subprocess.run(["node", str(cli), "check", str(folder), "--write"], env=env, check=True)
         subprocess.run(["node", str(cli), "build", str(folder), "--out", str(built), "--asset", f"{asset}:ui/web"], env=env, check=True)
