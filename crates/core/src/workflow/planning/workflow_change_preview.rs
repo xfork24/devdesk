@@ -573,12 +573,11 @@ impl Engine {
         let mut execution_selection = old.plan.execution_selection.clone();
         for op in &changes.operations {
             match op {
-                WorkflowChangeOperation::SetReviewPolicies {
-                    rework_policies,
-                    review_policies,
-                } => {
-                    document.rework_policies = rework_policies.clone();
-                    document.review_policies = review_policies.clone();
+                WorkflowChangeOperation::SetReviewPolicies { .. }
+                | WorkflowChangeOperation::UpsertStep { .. }
+                | WorkflowChangeOperation::RemoveStep { .. }
+                | WorkflowChangeOperation::BindInput { .. } => {
+                    document.apply_graph_operation(op)?
                 }
                 WorkflowChangeOperation::AdoptReworkBaseline { used, evidence, .. } => {
                     require(
@@ -611,26 +610,6 @@ impl Engine {
                 }
                 WorkflowChangeOperation::RevertChange { .. } => unreachable!(),
                 WorkflowChangeOperation::ReplacePlan { document: d } => document = d.clone(),
-                WorkflowChangeOperation::UpsertStep { step } => {
-                    if let Some(slot) = document.steps.iter_mut().find(|s| {
-                        (!step.node_id.is_empty() && s.node_id == step.node_id) || s.key == step.key
-                    }) {
-                        let mut next = step.clone();
-                        if next.node_id.is_empty() {
-                            next.node_id = slot.node_id.clone();
-                        }
-                        *slot = next;
-                    } else {
-                        document.steps.push(step.clone());
-                    }
-                }
-                WorkflowChangeOperation::RemoveStep { node_id } => {
-                    require(
-                        document.steps.iter().any(|s| &s.node_id == node_id),
-                        "删除的节点不存在",
-                    )?;
-                    document.steps.retain(|s| &s.node_id != node_id);
-                }
                 WorkflowChangeOperation::UpsertStage { stage } => {
                     if let Some(s) = document.stages.iter_mut().find(|s| {
                         s.key == stage.key
@@ -644,18 +623,6 @@ impl Engine {
                     } else {
                         document.stages.push(stage.clone());
                     }
-                }
-                WorkflowChangeOperation::BindInput {
-                    node_id,
-                    input,
-                    binding,
-                } => {
-                    let s = document
-                        .steps
-                        .iter_mut()
-                        .find(|s| &s.node_id == node_id)
-                        .ok_or_else(|| err("not_found", "输入绑定节点不存在"))?;
-                    s.inputs.insert(input.clone(), binding.clone());
                 }
                 WorkflowChangeOperation::SetBindings { bindings: b } => bindings = b.clone(),
                 WorkflowChangeOperation::SetInputs { inputs: i } => inputs = i.clone(),

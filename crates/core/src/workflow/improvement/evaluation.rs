@@ -232,7 +232,7 @@ impl Iteration<'_> {
         if report.decision != EvaluationDecision::Eligible {
             return self.close_evaluation(json!(report), ReadSet::default());
         }
-        let evidence_digest = configuration_hash(&json!([
+        let mut evidence_digest = configuration_hash(&json!([
             self.request.id,
             facts["candidate_ref"],
             facts["candidate_digest"],
@@ -242,6 +242,13 @@ impl Iteration<'_> {
             facts["verification"],
             report
         ]));
+        if self.policy.structure.is_some() {
+            require(
+                facts["structural_impact"].is_object(),
+                "独立评审缺少结构预演",
+            )?;
+            evidence_digest = configuration_hash(&(&evidence_digest, &facts["structural_impact"]));
+        }
         // The review runs before the adoption preview. Recheck the same
         // independent identities and sealed decision when resuming that preview.
         let verify_review = |receipt: &Value, output: &Value| -> Result<()> {
@@ -286,10 +293,20 @@ impl Iteration<'_> {
             return self.adopt();
         }
         let Some(run) = self.run(Run::Review.field())? else {
-            return self.launch(&rule.review_workflow_ref,BTreeMap::new(),Some(json!({"request_id":self.request.id,
+            let mut input = json!({"request_id":self.request.id,
                 "candidate_ref":facts["candidate_ref"],"candidate_digest":facts["candidate_digest"],
                 "evidence_digest":evidence_digest,"evaluation_report":report,"candidate":facts["candidate"],
-                "baseline":facts["baseline_verification"],"verification":facts["verification"]})),Run::Review,Some(&rule.reviewer_ref));
+                "baseline":facts["baseline_verification"],"verification":facts["verification"]});
+            if self.policy.structure.is_some() {
+                input["structural_impact"] = facts["structural_impact"].clone();
+            }
+            return self.launch(
+                &rule.review_workflow_ref,
+                BTreeMap::new(),
+                Some(input),
+                Run::Review,
+                Some(&rule.reviewer_ref),
+            );
         };
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "独立评审未完成");

@@ -35,6 +35,9 @@ pub use orchestration::*;
 pub use template_catalog::*;
 pub use workflow::*;
 pub use workflow_change::*;
+#[path = "workflow/structural_improvement.rs"]
+mod structural_improvement;
+pub use structural_improvement::{StructuralGrant, StructuralProposal};
 #[path = "delivery/deliverable.rs"]
 mod deliverable;
 pub use deliverable::*;

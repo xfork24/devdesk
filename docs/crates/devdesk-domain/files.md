@@ -39,10 +39,12 @@
 | [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
 | [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |
 | [src/workflow/paired_evaluation.rs](../../../crates/domain/src/workflow/paired_evaluation.rs) | Admission is a decision about one sealed suite, never a claim about future work. |
+| [src/workflow/structural_improvement.rs](../../../crates/domain/src/workflow/structural_improvement.rs) | A long-lived workflow improvement may refine explicitly delegated hand-offs. Executor rights, delivery contracts and required approvals stay with the source. |
 | [src/workflow/tests.rs](../../../crates/domain/src/workflow/tests.rs) | `workflow`、`arbitrary_business_steps_inherit_roles_without_named_actions`、`ports_dependencies_tasks_and_resource_ranges_are_real_constraints` |
 | [src/workflow/workflow_change.rs](../../../crates/domain/src/workflow/workflow_change.rs) | Typed changes and impact analysis; no external actions or state mutations. |
 | [src/workflow/workflow_driver.rs](../../../crates/domain/src/workflow/workflow_driver.rs) | Data policies for the installed workflow scheduling primitive. |
 | [src/workflow/workflow_failure.rs](../../../crates/domain/src/workflow/workflow_failure.rs) | Failure facts describe a trusted boundary observation, never a model's retry suggestion. |
 | [src/workflow/workflow_time.rs](../../../crates/domain/src/workflow/workflow_time.rs) | Explicit v1 limits for logical execution wall time and Human waiting. Legacy activity time remains a separate budget. No clock or environment I/O. |
+| [tests/structural_improvement.rs](../../../crates/domain/tests/structural_improvement.rs) | `scenario`、`node`、`preview` |
 
 <!-- crate-files:end -->

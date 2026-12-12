@@ -47,6 +47,8 @@ pub(crate) struct ImprovementPolicy {
     platform: Option<PlatformTarget>,
     #[serde(default)]
     editable_fields: BTreeMap<String, Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    structure: Option<StructuralGrant>,
     feedback_workflow_ref: Id,
     verification_cases: Vec<ImprovementVerificationCase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -107,7 +109,17 @@ impl ImprovementPolicy {
             self.platform.is_none() || self.skill.is_none(),
             "一次改进只选择一种资产",
         )?;
-        if self.skill.is_none() && self.platform.is_none() {
+        if let Some(grant) = &self.structure {
+            require(
+                self.skill.is_none()
+                    && self.platform.is_none()
+                    && self.evaluation.is_some()
+                    && self.editable_fields.is_empty()
+                    && !grant.optional_steps.contains(&self.failure_step),
+                "结构改进需要独立配对评价，不能删除失败步骤或合并其他改进",
+            )?;
+            grant.validate(&base.decode()?)?;
+        } else if self.skill.is_none() && self.platform.is_none() {
             require(
             !self.editable_fields.is_empty()
                 && self.editable_fields.len() <= 8
@@ -242,7 +254,7 @@ fn require_read_only_review(lock: &VersionedPermissionLock) -> Result<()> {
         profile_pair_workspace_access(&lock.harness.profile, &lock.sandbox.profile)
             .0
             .is_empty(),
-        "独立评审必须冻结只读运行权限",
+        "独立评审或结构改进必须冻结只读运行权限",
     )
 }
 
@@ -274,6 +286,21 @@ impl ImprovementLaunch {
         }
         let policy = ImprovementPolicy::deserialize(&self.request.data["policy"])
             .map_err(|e| err("storage", e.to_string()))?;
+        if let Some(grant) = &policy.structure {
+            let added = self.request.data["structural_impact"]["added"]
+                .as_array()
+                .ok_or_else(|| err("invalid_workflow", "缺少结构评价影响范围"))?;
+            for step in &plan.document.steps {
+                if grant.editable_steps.contains(&step.key) || added.iter().any(|k| k == &step.key)
+                {
+                    let lock = plan
+                        .permission_locks
+                        .get(&format!("{}:{}", self.workflow_ref, step.key))
+                        .ok_or_else(|| err("permission_denied", "结构改进缺少步骤权限锁"))?;
+                    require_read_only_review(lock)?;
+                }
+            }
+        }
         let Some(rule) = policy.evaluation else {
             return Ok(());
         };
@@ -717,6 +744,12 @@ impl Engine {
         bindings.insert(role, json!(policy.proposer_ref));
         let mut input = json!({"request_id":request.id, "baseline_ref":policy.baseline_ref,
             "origin":{"trigger":request.data["origin"], "last_feedback":request.data["last_feedback"]}, "editable_fields":fields});
+        if let Some(grant) = &policy.structure {
+            let mut document: WorkflowDefinition = base.decode()?;
+            document.assign_node_ids(&base.id);
+            input["origin"]["structure"] = json!({"grant":grant,"document":document,
+              "evidence_digest":configuration_hash(&request.data["origin"])});
+        }
         if let Some(target) = &policy.skill {
             let skill = snapshot.state.configuration(&target.skill_ref)?;
             input["baseline_ref"] = json!(skill.id);

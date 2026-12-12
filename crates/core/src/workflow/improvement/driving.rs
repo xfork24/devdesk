@@ -347,6 +347,22 @@ impl Iteration<'_> {
         Ok((value, reads, receipt))
     }
 
+    fn structural_preview(
+        &self,
+        grant: &StructuralGrant,
+        base: &ConfigurationRecord,
+        content: &Value,
+    ) -> Result<(WorkflowDefinition, Value)> {
+        let proposal: StructuralProposal = serde_json::from_value(content.clone())
+            .map_err(|e| err("invalid_output", e.to_string()))?;
+        grant.preview(
+            &base.decode()?,
+            &base.id,
+            &configuration_hash(&self.request.data["origin"]),
+            &proposal,
+        )
+    }
+
     fn receive_proposal(&self) -> Result<()> {
         let run = self
             .run(Run::Proposal.field())?
@@ -390,6 +406,7 @@ impl Iteration<'_> {
             "workflow-improvement-{}",
             &configuration_hash(&(&self.request.id, self.request.data["attempt"].as_u64()))[..32]
         );
+        let mut impact = None;
         let sources = (|| {
             if let Some(target) = &self.policy.skill {
                 let sources = target.candidate(
@@ -406,14 +423,19 @@ impl Iteration<'_> {
                     sources.digest,
                 ));
             }
-            let candidate: Candidate = serde_json::from_value(content.clone())
-                .map_err(|error| err("invalid_output", error.to_string()))?;
             let current = adoption::current(&before.state, self.project()?)?;
             let effective = adoption::effective(&before.state, current, &self.policy.baseline_ref)?;
             let base = reference(&effective, &self.policy.baseline_ref, "workflow", &scope)?;
-            let mut revised: WorkflowDefinition =
-                serde_json::from_value(candidate.apply(&self.policy, base)?)
+            let mut revised: WorkflowDefinition = if let Some(grant) = &self.policy.structure {
+                let (doc, summary) = self.structural_preview(grant, base, &content)?;
+                impact = Some(summary);
+                doc
+            } else {
+                let candidate: Candidate = serde_json::from_value(content.clone())
                     .map_err(|e| err("invalid_output", e.to_string()))?;
+                serde_json::from_value(candidate.apply(&self.policy, base)?)
+                    .map_err(|e| err("invalid_output", e.to_string()))?
+            };
             revised.assign_node_ids(&base.id);
             let data = json!(revised);
             let digest = configuration_hash(&data);
@@ -459,6 +481,9 @@ impl Iteration<'_> {
         let mut next = self.request.data.clone();
         next["candidate"] = content;
         next["candidate_ref"] = json!(candidate_ref);
+        if let Some(summary) = impact {
+            next["structural_impact"] = summary;
+        }
         if let Some(agent) = candidate_agent_ref {
             next["candidate_agent_ref"] = json!(agent);
         }
@@ -821,12 +846,24 @@ impl Iteration<'_> {
                 allowed != revised && baseline.refs == source.refs,
                 "候选未变更或改变了授权范围外的引用",
             )?;
-            for (path, choices) in &self.policy.editable_fields {
-                if let Some(value) = revised.pointer(path)
-                    && choices.contains(value)
-                    && let Some(node) = allowed.pointer_mut(path)
-                {
-                    *node = value.clone();
+            if let Some(grant) = &self.policy.structure {
+                let (expected, summary) =
+                    self.structural_preview(grant, baseline, &next["candidate"])?;
+                require(
+                    summary == next["structural_impact"]
+                        && self.policy.evaluation.is_some()
+                        && next["independent_review"]["receipt"]["approve"] == true,
+                    "结构预演已变化或未获得独立批准",
+                )?;
+                allowed = json!(expected);
+            } else {
+                for (path, choices) in &self.policy.editable_fields {
+                    if let Some(value) = revised.pointer(path)
+                        && choices.contains(value)
+                        && let Some(node) = allowed.pointer_mut(path)
+                    {
+                        *node = value.clone();
+                    }
                 }
             }
             require(
@@ -837,6 +874,10 @@ impl Iteration<'_> {
                 "policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
 
             policy.baseline_ref = candidate;
+        }
+        if self.policy.structure.is_some() {
+            next["adoption"]["impact_digest"] =
+                json!(configuration_hash(&next["structural_impact"]));
         }
         next["adoption"]["verification_digest"] = json!(configuration_hash(&next["verification"]));
         next["adoption"]["approval_digest"] =

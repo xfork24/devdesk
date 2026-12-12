@@ -80,6 +80,54 @@ impl WorkflowChangeSet {
 }
 
 impl WorkflowDefinition {
+    /// Pure graph edit shared by execution revisions and isolated improvement candidates.
+    /// Callers validate the result and enforce their own grants before committing it.
+    pub fn apply_graph_operation(&mut self, op: &WorkflowChangeOperation) -> Result<()> {
+        match op {
+            WorkflowChangeOperation::SetReviewPolicies {
+                rework_policies,
+                review_policies,
+            } => {
+                self.rework_policies = rework_policies.clone();
+                self.review_policies = review_policies.clone();
+            }
+            WorkflowChangeOperation::UpsertStep { step } => {
+                if let Some(slot) = self.steps.iter_mut().find(|s| {
+                    (!step.node_id.is_empty() && s.node_id == step.node_id) || s.key == step.key
+                }) {
+                    let mut next = step.clone();
+                    if next.node_id.is_empty() {
+                        next.node_id = slot.node_id.clone();
+                    }
+                    *slot = next;
+                } else {
+                    self.steps.push(step.clone());
+                }
+            }
+            WorkflowChangeOperation::RemoveStep { node_id } => {
+                require(
+                    self.steps.iter().any(|s| &s.node_id == node_id),
+                    "删除的节点不存在",
+                )?;
+                self.steps.retain(|s| &s.node_id != node_id);
+            }
+            WorkflowChangeOperation::BindInput {
+                node_id,
+                input,
+                binding,
+            } => {
+                let s = self
+                    .steps
+                    .iter_mut()
+                    .find(|s| &s.node_id == node_id)
+                    .ok_or_else(|| err("not_found", "输入绑定节点不存在"))?;
+                s.inputs.insert(input.clone(), binding.clone());
+            }
+            _ => return Err(err("invalid_workflow", "不支持的结构变更操作")),
+        }
+        Ok(())
+    }
+
     pub fn assign_node_ids(&mut self, definition: &str) {
         let definition = parse_source_reference(definition)
             .map(|(identity, _)| identity)

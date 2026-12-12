@@ -24,6 +24,7 @@ fn candidate_changes_only_explicit_values_on_the_frozen_base() {
         required_skill_refs: vec![],
         failure_step: "validate".into(),
         failure_code: "domain_handler_rejected".into(),
+        structure: None,
         editable_fields: BTreeMap::from([(path.into(), vec![json!("candidate")])]),
         feedback_workflow_ref: "ack:1".into(),
         verification_cases: vec![],
