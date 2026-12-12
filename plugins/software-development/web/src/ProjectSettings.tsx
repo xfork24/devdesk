@@ -18,6 +18,7 @@ import {
 } from "@devdesk/web-kit";
 
 import { ProjectIntegrationBindings } from "./ProjectIntegrationBindings";
+import { ProjectTestPreflight } from "./ProjectTestPreflight";
 import { RepositorySettings } from "./RepositorySettings";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -33,6 +34,7 @@ const agentForRole = (role: string) => (row: Row) =>
   typeof row.role_ref === "string" &&
   roleIdentity(row.role_ref) === roleIdentity(role);
 export function ProjectSettings({
+  epoch,
   request: parentRequest,
   project,
   onOpen,
@@ -40,6 +42,7 @@ export function ProjectSettings({
   refresh,
   bootstrap,
 }: {
+  epoch: number;
   request: Request;
   project?: Row;
   onOpen: (id: string) => Promise<unknown>;
@@ -365,6 +368,11 @@ export function ProjectSettings({
         source_configuration_id: row.id,
         standard_ref: row.data.standard_ref,
         workflow_ref: row.data.workflow_ref,
+        test_configuration:
+          row.data.test_configuration?.regression &&
+          current.test_configuration === draft.test_configuration
+            ? JSON.stringify(row.data.test_configuration, null, 2)
+            : current.test_configuration,
       }));
       await refresh();
       await load().catch(ignoreCancelledRefresh);
@@ -720,6 +728,29 @@ export function ProjectSettings({
                       ? "探索回归豁免，未执行"
                       : "未配置，正式交付无法启动")}
               </p>
+              {testSummary?.regression &&
+                (configuration?.id &&
+                testDiscovery?.revision &&
+                JSON.stringify(testSummary) ===
+                  JSON.stringify(configuration.data.test_configuration) ? (
+                  <ProjectTestPreflight
+                    key={JSON.stringify([
+                      epoch,
+                      project.id,
+                      configuration.id,
+                      testDiscovery.revision,
+                    ])}
+                    epoch={epoch}
+                    request={request}
+                    projectId={project.id}
+                    repository={project.workspace_definition.repository}
+                    saved={configuration}
+                    revision={testDiscovery.revision}
+                    disabled={busy}
+                  />
+                ) : (
+                  <p>请连接仓库并保存当前测试配方，再运行项目回归预检。</p>
+                ))}
               {testSummary && !testSummary.regression && (
                 <fieldset>
                   <legend>无回归配方的探索项目</legend>

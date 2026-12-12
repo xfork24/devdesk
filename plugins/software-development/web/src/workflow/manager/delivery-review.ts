@@ -115,3 +115,66 @@ export function deliveryReview(
     recommendation: opinion?.recommendation,
   };
 }
+
+export const preflightWorkflow =
+  "software-development.project-test-preflight:1";
+
+export function preflightReview(
+  view: Row,
+  tests: Row,
+  revision: string,
+  installations: Row[] = [],
+) {
+  const run = view.record.data;
+  if (run.status === "cancelled") return "本次预检已结束，未取得通过回执。";
+  if (
+    run.workflow_ref !== preflightWorkflow ||
+    run.inputs?.repository?.revision !== revision ||
+    !tests.regression ||
+    JSON.stringify(run.inputs?.test_configuration) !== JSON.stringify(tests)
+  )
+    return "提交或测试配方不匹配，请刷新项目设置并重新预检。";
+  const step = run.steps.find((row: Row) => row.step === "regression");
+  const output = view.outputs?.[step?.outputs?.result];
+  const receipt = output?.value;
+  if (run.status !== "completed") {
+    const failed = run.steps.find(
+      (row: Row) => row.failure || row.status === "failed",
+    );
+    if (!failed && run.status !== "blocked") return "预检进行中…";
+    const diagnostic =
+      failed?.failure?.message ||
+      failed?.error ||
+      receipt?.failure_type ||
+      "未取得有效回执";
+    const repair =
+      failed?.step === "workspace"
+        ? "请刷新仓库并核对已登记提交。"
+        : receipt?.failure_type === "assertion"
+          ? "请修复失败用例。"
+          : "请检查执行镜像、运行器和离线依赖准备。";
+    return "预检未通过 · " + diagnostic + "。" + repair;
+  }
+  const evidence = check("项目回归", revision, receipt);
+  if (
+    !evidence.valid ||
+    receipt.skipped ||
+    output.execution_id !== step.id ||
+    output.provenance?.kind !== "platform" ||
+    output.provenance.tool !== "tests.project" ||
+    !step.tool_call_id ||
+    output.provenance.call_id !== step.tool_call_id ||
+    receipt.operation_id !== step.tool_call_id
+  )
+    return "缺少本次项目回归的完整平台回执，请重新预检。";
+  const { image, ...executed } = receipt.recipe;
+  const { image: requested, ...configured } = tests.regression;
+  if (JSON.stringify(executed) !== JSON.stringify(configured))
+    return "回执与保存的回归配方不匹配，请重新预检。";
+  if (
+    (requested && requested !== image) ||
+    !installations.some((row) => row.artifact?.image_id === image)
+  )
+    return "当前执行镜像与预检不符，请准备镜像并重新预检。";
+  return evidence.text + " · 镜像 " + image.slice(7, 19);
+}
