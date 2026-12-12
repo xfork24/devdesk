@@ -15,10 +15,17 @@ export function discoverCapabilities(sdk, catalog) {
   if (![platform_handlers, extensions, core_inputs, rpc].every(Array.isArray))
     throw new Failure("Host 能力快照缺少处理器、扩展、内核输入或 RPC 列表");
 
-  const registered = new Set(platform_handlers);
-  if (discovery) {
+  if (discovery !== null) {
+    const isJsonObject = (value) =>
+      value !== null && typeof value === "object" && !Array.isArray(value);
+    if (!isJsonObject(discovery))
+      throw new Failure("Host 的能力详情字段 discovery 必须为 JSON 对象");
+    if (!Object.hasOwn(discovery, "handlers") || !isJsonObject(discovery.handlers))
+      throw new Failure("Host 的能力详情字段 discovery.handlers 必须为 JSON 对象");
+    if (!Object.hasOwn(discovery, "rpc") || !isJsonObject(discovery.rpc))
+      throw new Failure("Host 的能力详情字段 discovery.rpc 必须为 JSON 对象");
+
     const sameKeys = (names, entries) =>
-      entries &&
       new Set(names).size === names.length &&
       names.length === Object.keys(entries).length &&
       names.every((name) => Object.hasOwn(entries, name));
@@ -29,6 +36,7 @@ export function discoverCapabilities(sdk, catalog) {
     )
       throw new Failure("Host 的能力详情与登记列表不一致");
   }
+  const registered = new Set(platform_handlers);
   const tools = Object.fromEntries(
     [...sdk.tools]
       .sort(([left], [right]) => left.localeCompare(right, "en"))
