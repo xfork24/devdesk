@@ -8,6 +8,8 @@ pub(super) struct PlatformTarget {
     #[serde(default)]
     pub(super) package_digest: Option<String>,
     pub(super) delivery_workflow_ref: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) release: Option<release::ReleaseGrant>,
 }
 
 impl PlatformTarget {

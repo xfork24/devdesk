@@ -1,5 +1,7 @@
 //! D13 exercises real workflow writes and durable SQLite receipts.
 use super::*;
+#[path = "platform_release.rs"]
+mod platform_release;
 
 #[test]
 fn d13_two_principals_sign_one_exact_revision_without_impersonation_or_replay() {
@@ -244,6 +246,13 @@ impl ports::Harness for Acknowledgement {
             "assess" => {
                 let revised = r.session.agent.starts_with("workflow-improvement-");
                 json!({"receipt":{"valid":revised || task["inputs"]["scenario"]["id"] != 0}})
+            }
+            "propose" if task["inputs"]["request"]["origin"]["assessment"].is_object() => {
+                assert_eq!(
+                    task["inputs"]["request"]["origin"]["assessment"]["route"],
+                    "platform"
+                );
+                json!({"candidate":{"diagnosis":"new capability","items":[{"title":"Extend capture"}]}})
             }
             "propose" => {
                 assert!(!task.to_string().contains("holdout"));

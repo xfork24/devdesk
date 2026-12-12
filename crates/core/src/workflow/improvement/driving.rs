@@ -138,6 +138,11 @@ pub(super) fn transition(
                     && request.data["adoption_preview"] == data["adoption_preview"]
             }
             Event::EvaluationClosed | Event::Stop(_) => true,
+            Event::ReleaseProgress
+            | Event::GapConfirmed
+            | Event::EvidenceReady
+            | Event::ReleaseApproved
+            | Event::RerunConfirmed => observing.is_none(),
             _ => observing.is_some(),
         },
         "改进回执缺少对应执行或已有执行仍在进行",
@@ -248,6 +253,8 @@ impl Iteration<'_> {
             Proposing => self.receive_proposal(),
             Delivering => self.drive_platform_delivery(),
             AwaitingDeliveryRecovery => self.observe_platform_delivery_recovery(),
+            AwaitingRelease => Ok(()),
+            Verifying if self.policy.release().is_some() => self.evaluate_for_adoption(),
             Verifying => self.verify_candidate(false),
             Using => self.verify_candidate(true),
             Notifying => self.receive_feedback(),
@@ -555,7 +562,14 @@ impl Iteration<'_> {
             "registration":next["registration_receipt"],"delivery":output,"result":result,
         });
         next["outcome"] = json!("delivered");
-        self.save(Event::Delivered, next, reads.merge(run_guards(&run))?)
+        let reads = reads.merge(run_guards(&run))?;
+        if self.policy.release().is_some() {
+            next["release"]["delivery_digest"] =
+                json!(configuration_hash(&next["delivery_receipt"]));
+            release::arm(&mut next, &self.request.id, "build");
+            return self.save(Event::ReleaseRequired, next, reads);
+        }
+        self.save(Event::Delivered, next, reads)
     }
 
     fn observe_platform_delivery_recovery(&self) -> Result<()> {
@@ -1011,11 +1025,19 @@ impl Iteration<'_> {
             .as_str()
             .unwrap_or(&self.policy.proposer_ref);
         let Some(run) = self.run(Run::Feedback.field())? else {
+            let data = &self.request.data;
+            let mut delivery = data["delivery_receipt"].clone();
+            if self.policy.release().is_some() {
+                let facts = &data["release"];
+                delivery["release"] = json!({"outcome":data["outcome"],"candidate":facts["candidate"],
+                    "adoption":facts["adoption"],"rerun":facts["rerun"],"review":data["independent_review"],
+                    "evaluation":data["evaluation_report"],"verification_digest":facts["verification_digest"]});
+            }
             return self.launch(&self.policy.feedback_workflow_ref, BTreeMap::new(), Some(json!({
-                "request_id":self.request.id, "outcome":self.request.data["outcome"],
+                "request_id":self.request.id, "outcome":if self.policy.release().is_some(){json!("delivered")}else{self.request.data["outcome"].clone()},
                 "adoption":self.request.data["adoption"], "use_receipt":self.request.data["use_receipt"],
                 "verification":if self.policy.evaluation.is_some(){self.request.data["evaluation_report"]["cases"].clone()}else{self.request.data["verification"].clone()}, "last_feedback":self.request.data["last_feedback"],
-                "delivery_receipt":self.request.data["delivery_receipt"],
+                "delivery_receipt":delivery,
             })), Run::Feedback, Some(recipient));
         };
         if run.instance.status != StepExecutionStatus::Completed {
@@ -1025,9 +1047,12 @@ impl Iteration<'_> {
             self.source_output(&run, "acknowledge", "receipt", "")?;
         require(
             run.instance.workflow_ref == self.policy.feedback_workflow_ref
-                && output["agent_revision_id"] == recipient
-                && acknowledgement["request_id"] == self.request.id,
-            "反馈必须由原主管或授权提案 Agent 接收",
+                && output["agent_revision_id"] == recipient,
+            "反馈必须由本次请求指定的 Agent 接收",
+        )?;
+        require(
+            acknowledgement["request_id"] == self.request.id,
+            "反馈回执未绑定原改进请求",
         )?;
         let mut next = self.request.data.clone();
         next["feedback_output"] = output;
@@ -1244,7 +1269,7 @@ impl Iteration<'_> {
         &self,
         event: Event,
         data: Value,
-        reads: ReadSet,
+        mut reads: ReadSet,
         mut changes: Vec<ResourceChange>,
     ) -> Result<()> {
         let command_id = command_id(&self.request, event);
@@ -1256,6 +1281,21 @@ impl Iteration<'_> {
             data,
             &command_id,
         )?;
+        if event == Event::Acknowledged
+            && self.policy.release().is_some()
+            && next.data["release"]["rerun"].is_object()
+        {
+            let restore = release::restore_record(&next)?;
+            let resource = ResourceKey::new("governance", &restore.id);
+            reads = reads.merge([ResourceVersion {
+                resource: resource.clone(),
+                revision: 0,
+            }])?;
+            changes.push(ResourceChange {
+                resource,
+                value: restore.to_storage(),
+            });
+        }
         let fingerprint = configuration_hash(&(&command_id, &next.data));
         changes.push(ResourceChange {
             resource: self.row.resource.clone(),

@@ -104,6 +104,14 @@
 
 按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待原提案 Agent 签收。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。
 
+### 平台制品委托
+
+项目操作员可在 `workflow.improvement.configure` 中同时指定 `platform.release`、`verification_cases` 和 `evaluation`。未配置发布时，平台请求仅提供交付和签收。发布委托固定执行器与发布者的不同 Ed25519 公钥、签名基线、配方和数据集摘要、服务端口、正式交付结果中的来源指针和各项测量上限。
+
+授权执行器读取 `query.workflow_improvement` 中的 `data.release.intent`，用项目操作员身份向 `workflow.improvement.release` 提交 `project_id`、`command_id`、`target` 请求 ID 和 `expected_revision`。载荷包含 JSON 文本 `statement` 和 Base64 签名 `signature`。签名消息为 UTF-8 的 `devdesk-release-v1`、换行符和未经改写的原文。原文包括 `project_id`、`request_id`、`operation_id`、`action`、`revision`、`recipe_digest`、`status` 和 `observation`。操作之前提交 `claim`，以新版本提交 `observed`。结果不明时转为 `unknown`，仅接受同一操作核对后的 `reconciled`。提交 `claim` 或 `unknown` 时观测值必须为 null。
+
+请求在 `awaiting_release` 等待，期间不能封包。已有能力可解决的请求保留原因并停止。确有平台缺口时由原提案 Agent 登记工作。交付、签名制品、配对测量、独立评审、采用、原例复跑和签收分别保留在 `delivery_receipt`、`release.candidate`、`evaluation_report`、`independent_review`、`release.adoption`、`use_receipt` 和 `feedback_output`。签收时产生独立的 `restore`，仅交付已封包且历史摘要一致时可用该记录自己的修订和意图发起切回，原请求保持不变。切回回执见 `restore.data.rollback`。
+
 ### 项目采用与回退
 
 `workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。原有项目权限保持不变。

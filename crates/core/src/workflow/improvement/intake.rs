@@ -16,6 +16,8 @@ mod adoption;
 mod driving;
 #[path = "platform.rs"]
 mod platform;
+#[path = "release.rs"]
+mod release;
 #[path = "skill.rs"]
 mod skill;
 use platform::PlatformTarget;
@@ -216,12 +218,16 @@ impl ImprovementPolicy {
         )?;
         if let Some(platform) = &self.platform {
             platform.validate(catalog, scope, proposal)?;
-            return require(
-                self.verification_cases.is_empty()
-                    && self.max_attempts == 1
-                    && self.evaluation.is_none(),
-                "平台制品验收由项目交付和发布门禁负责",
-            );
+            require(self.max_attempts == 1, "平台委托仅允许一次正式交付")?;
+            if let Some(grant) = &platform.release {
+                grant.validate(engine)?;
+                require(self.evaluation.is_some(), "发布委托需要独立配对评价")?;
+            } else {
+                return require(
+                    self.verification_cases.is_empty() && self.evaluation.is_none(),
+                    "未委托发布时只保留正式交付回执",
+                );
+            }
         }
         if let Some(rule) = &self.evaluation {
             rule.validate(&self.verification_cases)?;
@@ -554,6 +560,23 @@ impl Engine {
                 result["rollback"] = restored(self, &rollback)?.data;
             }
         }
+        if kind == REQUEST && source.data["release"].is_object() {
+            let row = one(
+                self.store.as_ref(),
+                "governance",
+                &adoption::fact_id("restore", &key),
+            )?;
+            if row.value.is_some() {
+                let active = restored(self, &row)?;
+                require(
+                    active.scope == source.scope
+                        && active.r#type == release::RESTORE
+                        && active.data["request_id"] == key,
+                    "切回记录与当前请求不匹配",
+                )?;
+                result["restore"] = json!({"revision":row.revision,"data":active.data});
+            }
+        }
         if kind == POLICY {
             result["policy_id"] = json!(source.definition_id);
         }
@@ -574,12 +597,20 @@ impl Engine {
         let mut data = json!({"rounds":[], "policy":policy.1, "origin":origin,
             "policy_ref": policy.0.resource.id, "granted_policy_revision": policy.0.revision,
             "verification_digest":policy.1.verification_digest()});
+        let status = if policy.1.release().is_some() {
+            data["release"] =
+                json!({"events":[],"origin_digest":configuration_hash(&data["origin"])});
+            release::arm(&mut data, &id, "assess");
+            ImprovementStatus::AwaitingRelease
+        } else {
+            ImprovementStatus::Pending
+        };
         driving::project_state(
             &mut data,
             &ImprovementRequest {
                 policy_id: DEFAULT_IMPROVEMENT_POLICY.into(),
                 policy_revision: policy.0.revision,
-                status: ImprovementStatus::Pending,
+                status,
                 attempt: 1,
                 reason_code: None,
                 asset: policy.1.asset(),
@@ -806,6 +837,14 @@ impl Engine {
                 input["origin"]["consumer"] = json!({"step":step.key,"tool_ref":tool_ref,
                     "sources":handoff_sources(step),"outputs":step.outputs});
             }
+        }
+        if policy.release().is_some() {
+            let assessment = &request.data["release"]["assessment"];
+            require(
+                assessment["route"] == "platform",
+                "缺口未经核对，不能登记交付",
+            )?;
+            input["origin"]["assessment"] = assessment.clone();
         }
         if let Some(target) = &policy.skill {
             let skill = snapshot.state.configuration(&target.skill_ref)?;

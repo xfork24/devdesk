@@ -383,6 +383,8 @@
     },
     "L1-GIT": {
       "paths": [
+        "scripts/release/platform-release.mjs",
+        "tests/entrypoints/platform_release.test.mjs",
         "crates/engineering/src/delivery_recovery",
         "crates/engineering/src/platform",
         "crates/engineering/src/repository",
@@ -408,6 +410,7 @@
         "rust-export",
         "rust-engineering-retry",
         "rust-engineering-candidate",
+        "node-platform-release",
         "docker-handoffs"
       ],
       "families": [
@@ -639,11 +642,13 @@
       ],
       "entry": [
         "workflow.improvement.configure",
+        "workflow.improvement.release",
         "workflow.improvement.rollback",
         "query.workflow_improvement"
       ],
       "authority": "Improvement requests, proposals and adoption feedback",
       "checks": [
+        "node-platform-release",
         "rust-orchestration",
         "rust-archive",
         "browser-workspace"
@@ -703,6 +708,12 @@
         "{python}",
         "scripts/quality/implementation_size.py"
       ]
+    },
+    "node-platform-release": {
+      "lane": "static",
+      "command": ["node", "--test", "tests/entrypoints/platform_release.test.mjs"],
+      "evidence": "node",
+      "minimum": 3
     },
     "quality-web": {
       "lane": "static",

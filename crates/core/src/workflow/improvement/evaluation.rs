@@ -232,7 +232,9 @@ impl Iteration<'_> {
                 .map(|row| {
                     let sample = EvaluationSample::deserialize(&row["measurement"])
                         .map_err(|e| err("invalid_evidence", e.to_string()))?;
-                    let field = if self.policy.skill.is_some() {
+                    let field = if self.policy.release().is_some() {
+                        "artifact"
+                    } else if self.policy.skill.is_some() {
                         "skill_ref"
                     } else {
                         "workflow_ref"
@@ -253,11 +255,34 @@ impl Iteration<'_> {
             .skill
             .as_ref()
             .map_or(&self.policy.baseline_ref, |v| &v.skill_ref);
-        rule.compare(
+        let baseline = self
+            .policy
+            .release()
+            .map_or(baseline, |g| &g.baseline.sha256);
+        let mut report = rule.compare(
             &self.policy.verification_cases,
             [baseline, &text(&self.request.data, "candidate_ref")?],
             [&read("baseline_verification")?, &read("verification")?],
-        )
+        )?;
+        if report.decision == EvaluationDecision::Eligible
+            && let Some(grant) = self.policy.release()
+            && ["baseline_verification", "verification"]
+                .iter()
+                .any(|side| {
+                    self.request.data[side].as_array().is_none_or(|rows| {
+                        rows.iter().any(|row| {
+                            grant
+                                .limits
+                                .iter()
+                                .any(|(k, max)| row["metrics"][k].as_u64().is_none_or(|v| v > *max))
+                        })
+                    })
+                })
+        {
+            report.decision = EvaluationDecision::Rejected;
+            report.reason = "budget_exceeded";
+        }
+        Ok(report)
     }
 
     fn close_evaluation(&self, report: Value, reads: ReadSet) -> Result<()> {
@@ -335,6 +360,12 @@ impl Iteration<'_> {
                     && facts["evaluation_report"] == json!(report),
                 "独立批准未绑定原请求、候选或所有配对证据",
             )?;
+            if self.policy.release().is_some() {
+                self.verify_delegation()?;
+                let mut next = facts.clone();
+                release::arm(&mut next, &self.request.id, "adopt");
+                return self.save(Event::ReleaseApproved, next, ReadSet::default());
+            }
             return self.adopt();
         }
         let Some(run) = self.run(Run::Review.field())? else {
