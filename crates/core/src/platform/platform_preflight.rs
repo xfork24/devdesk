@@ -1,7 +1,7 @@
 //! Diagnostic snapshots explain one action. They are never authority to execute it.
 use crate::*;
 
-#[derive(Debug, Copy, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Gap {
     Extension,
@@ -14,8 +14,8 @@ pub(crate) enum Gap {
     Reconciliation,
 }
 impl Gap {
-    pub(super) fn explain(self, error: Error, scope: Value) -> Error {
-        let (owner, action) = match self {
+    pub(crate) fn remedy(self) -> (&'static str, &'static str) {
+        match self {
             Self::Extension => ("host_admin", "install_extension"),
             Self::Package => ("package_author", "check_declaration_and_version"),
             Self::Configuration => ("project_operator", "review_project_selection"),
@@ -24,7 +24,10 @@ impl Gap {
             Self::Image => ("host_admin", "verify_runtime"),
             Self::Lease => ("coordinator", "refresh_execution_authority"),
             Self::Reconciliation => ("package_author", "provide_observation"),
-        };
+        }
+    }
+    pub(super) fn explain(self, error: Error, scope: Value) -> Error {
+        let (owner, action) = self.remedy();
         let time = now();
         error.with_context("execution_preflight",json!({"gap":self,"owner":owner,"action":action,
             "scope":scope,"checked_at":time,"valid_until":time.saturating_add(30_000),"grants_authority":false}))
@@ -44,12 +47,11 @@ impl Engine {
         let group =
             crate::handler_registry::registered_group_of_handler(name).map(|g| g.reference());
         let domain = self.domain_reader.as_deref();
-        let package_error = |error| {
-            Gap::Package.explain(
-                error,
-                json!({"project_id":project,"operation":name,"extension":group}),
-            )
-        };
+        let mut binding = json!({"project_id":project,"extension":group,
+            "tool_ref":req.definition_ref,"operation":name,"execution_id":req.execution_id,
+            "instance_id":req.instance_id,"input_digest":configuration_hash(&req.arguments),
+            "permissions":configuration_hash(&req.permissions)});
+        let package_error = |error| Gap::Package.explain(error, binding.clone());
         let package = if group.is_some() || req.definition.implementation == "domain" {
             domain
                 .map(|d| d.project_package_revision(project))
@@ -59,10 +61,6 @@ impl Engine {
         } else {
             None
         };
-        let mut binding = json!({"project_id":project,"package":package,"extension":group,
-            "tool_ref":req.definition_ref,"operation":name,"execution_id":req.execution_id,
-            "instance_id":req.instance_id,"input_digest":configuration_hash(&req.arguments),
-            "permissions":configuration_hash(&req.permissions)});
         let mut gaps = Vec::new();
         if req.definition.implementation == "platform" && !crate::handler_known(name) {
             gaps.push(Gap::Extension);
@@ -73,6 +71,7 @@ impl Engine {
         {
             gaps.push(Gap::Package);
         }
+        binding["package"] = json!(package);
         if self.store.project_id().is_some_and(|id| id != *project) || req.definition_ref.is_none()
         {
             gaps.push(Gap::Configuration);

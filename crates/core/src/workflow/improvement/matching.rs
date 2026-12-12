@@ -110,6 +110,9 @@ pub(super) enum Trigger {
 }
 impl ImprovementPolicy {
     pub(super) fn asset_key(&self) -> String {
+        if self.diagnosis.is_some() {
+            return format!("diagnosis:{}", self.baseline_ref);
+        }
         match (&self.skill, &self.platform) {
             (Some(target), _) => format!("skill:{}", target.skill_ref),
             (_, Some(target)) => format!(
@@ -135,8 +138,8 @@ impl ImprovementPolicy {
                 role_ref,
             } => {
                 if workflow_ref != &self.baseline_ref
-                    || step != &self.failure_step
-                    || code != &self.failure_code
+                    || (self.diagnosis.is_none()
+                        && (step != &self.failure_step || code != &self.failure_code))
                     || rule.failure_kind.is_some_and(|expected| expected != *kind)
                 {
                     return false;
@@ -166,6 +169,7 @@ impl ImprovementPolicy {
 pub(super) struct Group<'a> {
     pub(super) selected: Option<&'a Policy>,
     pub(super) detail: Value,
+    pub(super) diagnostic: bool,
 }
 
 pub(super) fn groups<'a>(policies: &'a [Policy], trigger: &Trigger) -> Vec<Group<'a>> {
@@ -203,7 +207,11 @@ pub(super) fn groups<'a>(policies: &'a [Policy], trigger: &Trigger) -> Vec<Group
         }).collect::<Vec<_>>();
         let detail = json!({"asset_key":asset,"matches":matches,"dedup_fields":fields,
             "selected":selected.map(|(_, p)| &p.policy_id),"decision_required":tied});
-        out.push(Group { selected, detail });
+        out.push(Group {
+            selected,
+            detail,
+            diagnostic: rows[0].1.diagnosis.is_some(),
+        });
     }
     out
 }

@@ -1,5 +1,7 @@
 //! Execute proposal, verification, adoption, use and feedback from a sealed request.
 use super::*;
+#[path = "diagnosis.rs"]
+pub(super) mod diagnosis;
 #[path = "evaluation.rs"]
 mod evaluation;
 use crate::handler_registry::EvaluationOutcome;
@@ -137,6 +139,10 @@ pub(super) fn transition(
                     && request.data["adoption_preview"]["preview_digest"].is_string()
                     && request.data["adoption_preview"] == data["adoption_preview"]
             }
+            Event::DiagnosisRecorded | Event::Transferred => {
+                request.data["policy"]["diagnosis"].is_object()
+                    && (observing.is_some() || event == Event::DiagnosisRecorded)
+            }
             Event::EvaluationClosed | Event::Stop(_) => true,
             _ => observing.is_some(),
         },
@@ -154,7 +160,7 @@ pub(super) fn transition(
         return Err(err("revision_conflict", "改进委托已到期"));
     }
     let next = current.transition(event, policy.revision, limit)?;
-    if event == Event::Rejected {
+    if matches!(event, Event::Rejected | Event::Transferred) {
         if next.status == ImprovementStatus::Pending {
             // A retry cannot consume a receipt belonging to the previous attempt.
             for field in [
@@ -255,6 +261,9 @@ impl Iteration<'_> {
                 "改进委托已到期",
                 ReadSet::default(),
             );
+        }
+        if let Some(grant) = &self.policy.diagnosis {
+            return self.diagnose(grant, phase);
         }
         match phase {
             Pending => self.engine.start_improvement_proposal(

@@ -192,6 +192,7 @@
 | [tests/support/auto_plan.rs](../../../crates/adapters/tests/support/auto_plan.rs) | V10–12. Exercise the real start command, native control channel and durable leases. |
 | [tests/support/control_modes.rs](../../../crates/adapters/tests/support/control_modes.rs) | V17. Compare identical public control requests without ticking the selected driver. |
 | [tests/support/decision_principals.rs](../../../crates/adapters/tests/support/decision_principals.rs) | D13 exercises real workflow writes and durable SQLite receipts. |
+| [tests/support/diagnosis.rs](../../../crates/adapters/tests/support/diagnosis.rs) | Real project configuration, authority, source commands and Agent receipts. The deterministic reader supplies only a proposed diagnosis, never a grant. |
 | [tests/support/improvement_matching.rs](../../../crates/adapters/tests/support/improvement_matching.rs) | T01/T02. Real project grants, publication, admission, replay and scoped SQLite reads. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
 | [tests/support/remote_messages.rs](../../../crates/adapters/tests/support/remote_messages.rs) | Two independent databases, keys, listeners and native harnesses. The fault shim drops only a successful reply after the remote transaction is durable. |
