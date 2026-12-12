@@ -268,17 +268,30 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
   });
   for (const type of ["workflow", "delivery_type", "spec"]) {
     await kind.selectOption(type);
-    const available = await rpc(page, "query.configurations", {
+    const available = await rpc(page, "query.configuration_index", {
       kind: type,
       local: true,
       include_history: true,
+      limit: 1000,
       project_id: project.id,
     });
     await expect(source.locator("option")).toHaveCount(
       baseline.nodes.filter((node: any) => node.kind === type).length + 1,
     );
     await target.focus();
-    await expect(target.locator("option")).toHaveCount(available.total + 1);
+    const expected = [
+      "",
+      ...available.records.map((item: { id: string }) => item.id),
+    ].sort();
+    await expect
+      .poll(() =>
+        target
+          .locator("option")
+          .evaluateAll((rows) =>
+            rows.map((row) => (row as HTMLOptionElement).value).sort(),
+          ),
+      )
+      .toEqual(expected);
   }
   const overrideBoxes = await panel
     .locator("details .sd-project-configuration-row select")
