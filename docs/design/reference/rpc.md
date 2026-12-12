@@ -99,6 +99,14 @@
 - **经理历史来源补录**：`orchestration.input.attribute` 允许用户授权为历史缺失来源的已派发经理输入补录有证据的 `message_source`（支持 `supersedes` 订正）。
 - **项目工作流改进**。操作员用 `workflow.improvement.configure` 按策略修订配置确切工作流、Agent、允许的参数变更与独立验收规则。`query.workflow_improvement` 查询策略，附 `id` 可读取请求及其提案、验证、采用和后继回执。`platform` 策略另固定允许创建的领域对象类型、正式交付 Workflow 和安装包摘要，立项后按领域绑定启动交付。普通讨论的 `conversation.send` 可显式传入 `payload.workflow_improvement: true` 与 `experience_refs`，成功时返回 `workflow_improvement_id`。 [P5a 项目改进试点](../../plans/architecture-quality-governance/P5A.md#devdesk-产品闭环试点)
 
+### 项目模型用量与计价
+
+项目内的 `query.sessions` 和 `query.session` 接受 `view="usage"` 与 `project_id`，后者还需会话 `id`。可按 `root_instance_id`、`step_execution_id`、`improvement_request_id`、`role_ref`、`agent` 和 `agent_instance_id` 交叉筛选。按 Turn 分页，使用 `limit`、`offset` 与返回的 `next_offset`。每页只累计自身明细，按项目统计时避免把角色和步骤筛选出的同一条 `event_id` 重复相加。失败、取消、未完成和未上报轮次均保留。
+
+- `page_totals` 提供已验证的计数、分币种已知金额和缺测轮次。仅当选中范围能在一页完整返回且每轮均可计价时，`complete` 才为真且 `cost_micros_by_currency` 有值。订阅缺乏逐次账单时 `actual_bill` 为 null。OpenAI 订阅未预置费率。
+- Codex 的 `thread/tokenUsage/updated` 按线程累计量核对逐次 `last`。Pi 的 `message_end` 按原生 `responseId` 去重，原生独立的缓存读写并入总输入。缺调用标识、累计断档或计数矛盾时保留缺测。DSH、OpenCode、Mcode、Zcode 尚无核实的逐次计量通道。等待、工具和其余供应商观测时长使用同一 Host 时钟，时段缺失时为 null，模型纯推理时长未知。
+- 由项目配置维护者在 Model 修订中提供 `pricing`，填写 `revision`、三位大写 `currency`、`rule="micros_per_million_half_up_v1"` 和按输入量升序的 `tiers`。单次总输入落入第一个包含它的 `through_input_tokens` 上限，末档不限。各档的 `input`、`cached_input`、`cache_write_input`、`output` 均以每百万 token 对应的百万分之一币种单位计。普通输入扣除缓存读写，推理已含在输出内。各项乘积相加后除以一百万，单次四舍五入。缺缓存写入价且有实际写入时，金额保持未知。改价发布新修订，历史按会话绑定的原修订复算。
+
 ## 生命周期与并发设置默认值
 
 - **Host 生命周期**：`/capabilities.lifecycle` 暴露 `instance_id`、`revision` 与 `status`；`/setup` 与 `/shutdown` 必须校验该实例身份，防止旧页面误停新重启的 Host。生命周期操作进行中返回 `operation_in_progress`，可用原命令核对结果。

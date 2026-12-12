@@ -9,7 +9,7 @@ pub struct TokenCounts {
     #[serde(default)]
     pub cache_write_input_tokens: u64,
     pub output_tokens: u64,
-    pub reasoning_output_tokens: u64,
+    pub reasoning_output_tokens: Option<u64>,
     pub total_tokens: u64,
 }
 
@@ -18,7 +18,9 @@ impl TokenCounts {
         self.cached_input_tokens
             .checked_add(self.cache_write_input_tokens)
             .is_some_and(|v| v <= self.input_tokens)
-            && self.reasoning_output_tokens <= self.output_tokens
+            && self
+                .reasoning_output_tokens
+                .is_none_or(|n| n <= self.output_tokens)
             && self.input_tokens.checked_add(self.output_tokens) == Some(self.total_tokens)
     }
 }
@@ -107,6 +109,31 @@ impl ModelPricing {
     }
 }
 
+impl TokenCounts {
+    /// Cumulative reports can arrive out of order. A jump signals a missed
+    /// observation, never a delta to invent and price on an unrelated Turn.
+    pub fn continues(&self, previous: Option<&Self>, delta: &Self) -> bool {
+        macro_rules! matches_sum {
+            ($field:ident) => {
+                previous.map_or(0, |p| p.$field).checked_add(delta.$field) == Some(self.$field)
+            };
+        }
+        self.valid()
+            && delta.valid()
+            && matches_sum!(total_tokens)
+            && matches_sum!(input_tokens)
+            && matches_sum!(output_tokens)
+            && matches_sum!(cached_input_tokens)
+            && matches_sum!(cache_write_input_tokens)
+            && self.reasoning_output_tokens
+                == delta.reasoning_output_tokens.and_then(|n| {
+                    previous
+                        .map_or(Some(0), |p| p.reasoning_output_tokens)?
+                        .checked_add(n)
+                })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,7 +149,7 @@ mod tests {
             cached_input_tokens: 2,
             cache_write_input_tokens: 0,
             output_tokens: 2,
-            reasoning_output_tokens: 1,
+            reasoning_output_tokens: Some(1),
             total_tokens: 12,
         };
         assert_eq!(rate.cost_micros(&counts), Some(13));
@@ -136,7 +163,7 @@ mod tests {
         counts.input_tokens = u64::MAX;
         assert_eq!(rate.cost_micros(&counts), None);
         counts.output_tokens = 0;
-        counts.reasoning_output_tokens = 0;
+        counts.reasoning_output_tokens = Some(0);
         counts.total_tokens = u64::MAX;
         assert_eq!(rate.cost_micros(&counts), None);
         rate.tiers.reverse();

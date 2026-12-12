@@ -1694,6 +1694,18 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
                 return Ok(vec![]);
             };
             self.batches.fetch_add(1, Ordering::SeqCst);
+            let live: Value = serde_json::from_str(include_str!(
+                "../../../tests/fixtures/protocols/codex-usage.json"
+            ))
+            .unwrap();
+            let usage = ports::ConversationObservation::Message {
+                turn: turn.clone(),
+                key: format!("{turn}:codex:usage:fixture"),
+                content: live["usage"][0]["tokenUsage"].to_string(),
+                kind: ConversationEventKind::Usage,
+                mode: MessageMode::Full,
+                item: "codex:usage:fixture".into(),
+            };
             Ok(vec![
                 ports::ConversationObservation::Admitted {
                     turn: turn.clone(),
@@ -1704,6 +1716,8 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
                     turn: turn.clone(),
                     message: None,
                 },
+                usage.clone(),
+                usage,
                 ports::ConversationObservation::Message {
                     turn: turn.clone(),
                     key: "original-answer".into(),
@@ -1745,7 +1759,7 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
             },
         )
         .unwrap();
-    let (_, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+    let (session, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
     let harness = Arc::new(OnceHarness::default());
     e.harness = harness.clone();
     let storage = Arc::new(BusyStore {
@@ -1773,4 +1787,203 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
             .count(),
         1
     );
+    let params = json!({"project_id":project["id"],"view":"usage","id":session});
+    let usage = e.query("query.session", &params, 1).unwrap();
+    assert_eq!(usage["page_totals"]["observed_calls"], 1, "{usage}");
+    assert_eq!(usage["page_totals"]["known_tokens"], 10284);
+    assert_eq!(usage["page_totals"]["unknown_usage_turns"], 0);
+    assert_eq!(usage["page_totals"]["unknown_cost_turns"], 1);
+    assert!(usage["cost_micros_by_currency"].is_null());
+    let detail = &usage["turns"][0];
+    assert_eq!(detail["turn_id"], turn);
+    assert_eq!(detail["unknown_reason"], "price_unavailable");
+    assert!(detail["role_ref"].is_string(), "{detail}");
+    assert_eq!(
+        detail["calls"][0]["usage"]["last"]["cachedInputTokens"],
+        8064
+    );
+    assert!(!usage.to_string().contains("Only the original answer"));
+    let ordinary = e.query("query.session", &json!({"id":session}), 1).unwrap();
+    assert!(
+        ordinary["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|v| v["kind"] != "usage")
+    );
+    drop(e);
+    drop(storage);
+    let reopened = engine(dir.path());
+    assert_eq!(reopened.query("query.session", &params, 1).unwrap(), usage);
+    assert!(
+        reopened
+            .query(
+                "query.session",
+                &json!({"view":"usage","project_id":id(),"id":session}),
+                1
+            )
+            .is_err()
+    );
+    let report = reopened
+        .query(
+            "query.sessions",
+            &json!({"project_id":project["id"],"view":"usage","role_ref":detail["role_ref"]}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(report, usage);
+    assert!(
+        reopened
+            .query("query.sessions", &json!({"view":"usage"}), 1)
+            .is_err()
+    );
+}
+
+#[test]
+fn model_usage_replays_old_prices_counts_retries_and_keeps_unmetered_attempts() {
+    use devdesk_core::extension_runtime::record;
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let (project, unmetered, _) = initialize(&e);
+    let price = |state: &mut ProjectState, version: u64, rate: u64| -> Result<Value> {
+        let mut source = state
+            .configuration("builtin-model-gpt-6-2-sol-high:1")?
+            .source();
+        source.identity = "usage-fixture-model".into();
+        source.revision = version;
+        source.data["pricing"] = json!({"revision":format!("replay-{version}"),"currency":"USD","rule":"micros_per_million_half_up_v1",
+            "tiers":[{"input":rate,"cached_input":250000,"output":2000000}]});
+        state.governance.push(source.into_record()?);
+        Ok(Value::Null)
+    };
+    e.store
+        .seed_fixture_state(None, &mut |s| price(s, 1, 1_000_000))
+        .unwrap();
+    let (session, turn) = runtime::queue_conversation_with(&e, &project, |state, binding| {
+        let agent = "software-development.agent-gpt-6-2-sol-analyst:8";
+        let composition = state.resolve_agent(agent)?;
+        binding.model = "gpt-6.2-sol".into();
+        binding.agent_configuration = Some(AgentExecutionConfiguration {
+            context_protocol: None,
+            integration_lock: None,
+            agent_instance_id: id(),
+            agent_revision_id: agent.into(),
+            composition_hash: state.configuration(agent)?.content_hash.clone(),
+            model_revision_id: "usage-fixture-model:1".into(),
+            harness_revision_id: composition.harness_ref,
+            model_provider: "openai".into(),
+            model_parameters: Default::default(),
+            tool_revisions: composition.tools,
+        });
+        Ok(())
+    });
+    let live: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/protocols/codex-usage.json"
+    ))
+    .unwrap();
+    let raw = &live["usage"][0]["tokenUsage"];
+    e.store.seed_fixture_state(None,&mut |state|{
+        state.sessions.iter_mut().find(|s|s.id==session).unwrap().external_session=Some("metered-thread".into());
+        let row=state.turns.iter_mut().find(|t| t.id==turn).unwrap();
+        row.status=TurnStatus::Completed;
+        row.started=Some(100);row.finished=Some(110);
+        row.consumed=true;
+        state.conversation_events.push(ConversationEvent{id:id(),turn_id:turn.clone(),session_id:session.clone(),sequence:2,
+            kind:ConversationEventKind::Usage,time:109,mode:MessageMode::Full,content:raw.to_string(),provider_item:Some("codex:usage:first".into()),
+            deduplication_key:id(),artifact_id:None});
+        let mut link=record("configured_session",session.clone(),Scope::project(&project),"step".into(),1,None,
+            json!({"execution_id":"attempt","instance_id":"root","step":"verify","plan_revision_id":"historical-plan"}),true);
+        link.id=format!("formal-session-source:{session}");
+        state.governance.push(link);
+        let mut improvement=record("workflow_improvement_request",id(),Scope::project(&project),"test".into(),1,None,json!({"proposal_execution_id":"root"}),false);
+        improvement.id="request".into();
+        state.governance.push(improvement);
+        Ok(Value::Null)
+    }).unwrap();
+    let report = |filter: Value| {
+        let mut p = json!({"view":"usage","project_id":project});
+        p.as_object_mut()
+            .unwrap()
+            .extend(filter.as_object().unwrap().clone());
+        e.query("query.sessions", &p, 1).unwrap()
+    };
+    let first = report(json!({"step_execution_id":"attempt"}));
+    assert_eq!(first["cost_micros_by_currency"]["USD"], 4243, "{first}");
+    assert_eq!(first["turns"][0]["plan_revision_id"], "historical-plan");
+    assert_eq!(first["turns"][0]["improvement_request_id"], "request");
+    e.store
+        .seed_fixture_state(None, &mut |s| price(s, 2, 9_000_000))
+        .unwrap();
+    assert_eq!(report(json!({"improvement_request_id":"request"})), first);
+    let total = report(json!({}));
+    assert_eq!(
+        total["page_totals"]["known_micros_by_currency"]["USD"],
+        4243
+    );
+    assert_eq!(total["page_totals"]["unknown_cost_turns"], 1);
+    assert_eq!(
+        total["turns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["session_id"] == unmetered)
+            .unwrap()["unknown_reason"],
+        "usage_unreported"
+    );
+    assert!(total["cost_micros_by_currency"].is_null());
+    let page = report(json!({"limit":1}));
+    assert_eq!(page["next_offset"], 1);
+    assert_eq!(page["complete"], false);
+    e.store
+        .seed_fixture_state(None, &mut |s| {
+            let original = s.turns.iter().find(|t| t.id == turn).unwrap().clone();
+            let mut cumulative = raw.clone();
+            for (index, status) in [
+                TurnStatus::Failed,
+                TurnStatus::Cancelled,
+                TurnStatus::Completed,
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut attempt = original.clone();
+                attempt.id = id();
+                attempt.client_message_id = id();
+                attempt.status = status;
+                attempt.started = Some(200 + index as u64 * 20);
+                attempt.finished = Some(210 + index as u64 * 20);
+                for value in cumulative["total"].as_object_mut().unwrap().values_mut() {
+                    *value =
+                        json!(value.as_u64().unwrap() / (index as u64 + 1) * (index as u64 + 2));
+                }
+                s.conversation_events.push(ConversationEvent {
+                    id: id(),
+                    turn_id: attempt.id.clone(),
+                    session_id: session.clone(),
+                    sequence: index as u64 + 3,
+                    kind: ConversationEventKind::Usage,
+                    time: attempt.finished.unwrap(),
+                    mode: MessageMode::Full,
+                    content: cumulative.to_string(),
+                    provider_item: Some(format!("codex:usage:retry-{index}")),
+                    deduplication_key: id(),
+                    artifact_id: None,
+                });
+                s.turns.push(attempt);
+            }
+            Ok(Value::Null)
+        })
+        .unwrap();
+    let retries = report(json!({"root_instance_id":"root"}));
+    assert_eq!(
+        retries["page_totals"]["known_tokens"],
+        10284 * 4,
+        "{retries}"
+    );
+    assert_eq!(
+        retries["page_totals"]["known_micros_by_currency"]["USD"],
+        4243 * 4
+    );
+    assert_eq!(retries["page_totals"]["unknown_usage_turns"], 2);
+    assert_eq!(retries["complete"], false);
 }

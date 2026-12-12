@@ -4,6 +4,9 @@ use crate::{connection_pool::ConnectionPool, *};
 use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeMap;
 
+#[path = "model_usage.rs"]
+mod model_usage;
+
 fn controller_actions(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -733,7 +736,9 @@ pub(super) fn query(
     }
     let limit = p["limit"].as_u64().unwrap_or(50).clamp(1, 100);
     let offset = p["offset"].as_u64().unwrap_or(0).min(1_000_000);
-    let mut result = if method == "query.sessions" {
+    let mut result = if p["view"] == "usage" {
+        model_usage::page(&conn, catalog, method, p, limit, offset)?
+    } else if method == "query.sessions" {
         let anchor = p["workflow_session_id"]
             .as_str()
             .map(|id| {
