@@ -63,7 +63,9 @@
         "rust-engineering-candidate",
         "docker-delivery",
         "node-delivery",
-        "browser-delivery"
+        "browser-delivery",
+        "rust-exceptions",
+        "engineering-evidence"
       ]
     },
     "repository-export": {
@@ -99,7 +101,8 @@
       ],
       "checks": [
         "rust-exceptions",
-        "node-delivery"
+        "node-delivery",
+        "engineering-evidence"
       ]
     },
     "improvement-request": {
@@ -455,7 +458,9 @@
       ],
       "authority": "Software delivery workflows and acceptance policy",
       "checks": [
-        "node-delivery"
+        "node-delivery",
+        "engineering-evidence",
+        "rust-exceptions"
       ],
       "depends_on": [
         "L1-TEST",
@@ -629,6 +634,66 @@
     }
   },
   "steps": {
+    "ownership": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "scripts/quality/run.py",
+        "--inventory"
+      ]
+    },
+    "public-ingress": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/entrypoints/rpc_contract_inventory.py"
+      ]
+    },
+    "quality-selection": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/entrypoints/test_quality_impact.py"
+      ],
+      "evidence": "unittest",
+      "minimum": 4
+    },
+    "quality-evidence": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/entrypoints/test_quality_evidence.py"
+      ],
+      "evidence": "unittest",
+      "minimum": 8
+    },
+    "size-contract": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/entrypoints/test_implementation_size.py"
+      ],
+      "evidence": "unittest",
+      "minimum": 3
+    },
+    "size": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "scripts/quality/implementation_size.py"
+      ]
+    },
+    "quality-web": {
+      "lane": "static",
+      "command": [
+        "node",
+        "--test",
+        "tests/entrypoints/quality_coverage.mjs",
+        "tests/entrypoints/domain_delivery_evidence.mjs"
+      ],
+      "evidence": "node",
+      "minimum": 5
+    },
     "rust-entity-reads": {
       "lane": "rust",
       "command": [
@@ -663,7 +728,7 @@
         "permission_profiles"
       ],
       "evidence": "rust",
-      "minimum": 1
+      "minimum": 14
     },
     "rust-sessions": {
       "lane": "rust",
@@ -680,7 +745,7 @@
         "runtime_resources"
       ],
       "evidence": "rust",
-      "minimum": 1
+      "minimum": 2
     },
     "rust-archive": {
       "lane": "rust",
@@ -698,7 +763,7 @@
         "feature_pack::tests"
       ],
       "evidence": "rust",
-      "minimum": 2
+      "minimum": 4
     },
     "rust-drivers": {
       "lane": "rust",
@@ -718,7 +783,7 @@
         "bounded_segment"
       ],
       "evidence": "rust",
-      "minimum": 3
+      "minimum": 7
     },
     "rust-exceptions": {
       "lane": "rust",
@@ -738,7 +803,11 @@
         "waiver"
       ],
       "evidence": "rust",
-      "minimum": 2
+      "minimum": 3,
+      "required_names": [
+        "explicit_waivers_allow_actual_git_without_inventing_test_or_human_receipts",
+        "proposed_exception_requires_real_signature_preserves_report_and_cannot_repeat"
+      ]
     },
     "rust-export": {
       "lane": "rust",
@@ -754,10 +823,22 @@
         "--test",
         "command_tests",
         "--",
-        "export"
+        "export",
+        "d03_",
+        "d04_"
       ],
       "evidence": "rust",
-      "minimum": 1
+      "minimum": 1,
+      "required_names": [
+        "export_rejects_content_drift_without_touching_host_files_outside_the_execution_root"
+      ],
+      "additional_tests": {
+        "crates/engineering-adapters/tests/support/revision_exports.rs": [
+          "d03_explicit_scope_limits_and_preflight_match_dispatch",
+          "d04_partial_recovery_lost_receipt_foreign_stage_and_drift",
+          "d04_concurrent_exporters_publish_once_and_release_the_lease"
+        ]
+      }
     },
     "rust-unit": {
       "lane": "rust",
@@ -797,11 +878,17 @@
         "retried",
         "reconcil",
         "recover",
-        "reassertion"
+        "reassertion",
+        "exact_current_business_gate",
+        "exact_signature_across_reopen"
       ],
       "evidence": "rust",
-      "minimum": 13,
-      "scope": "Targeted workflow retry, unknown effects, execution recovery, and diagnostics; 13 tests on the initial baseline."
+      "minimum": 15,
+      "scope": "Workflow retries, reconciliation and exact business signatures after reopening",
+      "required_names": [
+        "delegated_human_execution_waits_for_an_exact_signature_across_reopen",
+        "a_pending_human_decision_signs_only_the_exact_current_business_gate"
+      ]
     },
     "rust-commits": {
       "lane": "rust",
@@ -906,7 +993,10 @@
         "candidate"
       ],
       "evidence": "rust",
-      "minimum": 4
+      "minimum": 4,
+      "required_names": [
+        "configured_workspace_snapshot_and_candidate_use_actual_git_and_reject_forged_requests"
+      ]
     },
     "docker-delivery": {
       "lane": "rust",
@@ -1237,6 +1327,15 @@
       "needs": [
         "build-artifacts"
       ]
+    },
+    "engineering-evidence": {
+      "lane": "static",
+      "command": [
+        "{python}",
+        "tests/live/test_engineering_evidence.py"
+      ],
+      "evidence": "unittest",
+      "minimum": 27
     }
   },
   "shared": [
@@ -1267,6 +1366,16 @@
     "kernel/engineering/reference-usage.json": [
       "sdk/domain/cli/usage-index.mjs",
       "kernel/engineering"
+    ]
+  },
+  "coverage_baseline": {
+    "rust-production-coverage.json": [
+      44071,
+      119611
+    ],
+    "web-coverage.json": [
+      9085,
+      31394
     ]
   }
 }

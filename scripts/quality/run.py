@@ -15,7 +15,7 @@ import time
 from impact import PLAN, ROOT, closure, git, lookup, module_inventory, selection
 
 SOURCE_PATHS = ('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates', 'web', 'plugins',
-                'kernel', 'permissions', 'schemas', 'sql', 'sdk', 'tests', 'scripts', '.github/workflows/quality-pilots.yml')
+                'kernel', 'permissions', 'schemas', 'sql', 'sdk', 'tests', 'scripts', '.github')
 PROJECT_IMAGE = os.environ.get('DEVDESK_TEST_PROJECT_IMAGE', 'devdesk/project-tests:1')
 
 
@@ -29,19 +29,19 @@ def write_json(path, value):
     pending.replace(path)
 
 
-def source_identity(baseline):
+def source_identity(baseline, profile="full"):
     sha = hashlib.sha256()
     names = git('ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', *SOURCE_PATHS)
     for name in sorted(set(names.split(b'\0')) - {b''}):
         path = ROOT / os.fsdecode(name)
         if path.is_file():
             sha.update(name + b'\0' + hashlib.sha256(path.read_bytes()).digest())
-    return {'baseline': git('rev-parse', '--verify', f'{baseline}^{{commit}}').decode().strip(),
+    return {'profile': profile, 'baseline': git('rev-parse', '--verify', '--end-of-options', f'{baseline}^{{commit}}').decode().strip(),
             'head': git('rev-parse', 'HEAD').decode().strip(), 'source_sha256': sha.hexdigest()}
 
 
-def require_identity(output, baseline):
-    identity = source_identity(baseline)
+def require_identity(output, baseline, profile="full"):
+    identity = source_identity(baseline, profile)
     path = output / 'identity.json'
     if path.exists():
         if read_json(path)['source'] != identity:
@@ -57,11 +57,23 @@ def require_identity(output, baseline):
     return identity
 
 
-def evidence_counts(kind, log, browser_report):
+def evidence_counts(step, log, browser_report):
+    kind = step.get('evidence')
+    if kind == 'unittest':
+        passed = re.search(r'^Ran (\d+) tests? in [^\n]+\n\nOK$', log, re.MULTILINE)
+        return {'passed': int(passed[1])} if passed else {}
     if kind == 'rust':
         rows = re.findall(r'^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;',
                           log, re.MULTILINE)
-        return dict(zip(('passed', 'failed', 'skipped'), (sum(map(int, col)) for col in zip(*rows))))
+        counts = dict(zip(('passed', 'failed', 'skipped'), (sum(map(int, col)) for col in zip(*rows))))
+        required = set(step.get('required_names', []))
+        for path, names in step.get('additional_tests', {}).items():
+            if (ROOT / path).is_file():
+                required.update(names)
+        if required:
+            names = {name.split('::')[-1] for name in re.findall(r'^test (\S+) \.\.\. ok$', log, re.MULTILINE)}
+            counts['missing_tests'] = sorted(required - names)
+        return counts
     if kind == 'browser':
         if not browser_report.is_file():
             return {}
@@ -75,19 +87,79 @@ def evidence_counts(kind, log, browser_report):
     return {}
 
 
+def command_for(step, output, profile):
+    command = [arg.replace('{out}', str(output)).replace('{python}', sys.executable) for arg in step['command']]
+    if profile == 'pr' and command[:3] == ['cargo', 'llvm-cov', '--no-report']:
+        return ['cargo', 'test', *command[3:]]
+    return command
+
+
+def digest(path):
+    if not path.is_file() or not path.stat().st_size:
+        return None
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def verified(output, name, identity):
+    path = output / 'steps' / f'{name}.json'
+    if not path.is_file():
+        return {'id': name, 'status': 'not_run'}
+    step = PLAN['steps'][name]
+    row = read_json(path)
+
+    def invalid(reason):
+        return {'id': name, 'status': 'insufficient', 'reason': reason}
+
+    if row.get('id') != name or row.get('source') != identity:
+        return invalid('candidate mismatch')
+    attempt = row.get('attempt')
+    if not isinstance(attempt, int) or attempt < 1:
+        return invalid('missing attempt')
+    history = []
+    for i in range(1, attempt + 1):
+        meta = output / 'logs' / f'{name}.{i}.json'
+        if not meta.is_file():
+            return invalid('missing attempt history')
+        prior = read_json(meta)
+        log = f'logs/{name}.{i}.log'
+        if (prior.get('source') != identity or prior.get('id') != name or prior.get('attempt') != i
+                or prior.get('command') != command_for(step, output, identity['profile'])
+                or prior.get('log') != log or not prior.get('log_sha256')
+                or digest(output / log) != prior['log_sha256']):
+            return invalid('missing or inconsistent log or command')
+        history.append({'attempt': i, 'log': log, 'status': prior['status']})
+    if prior != row:
+        return invalid('step summary differs from attempt')
+    if row['status'] == 'passed':
+        files = step.get('files', [])
+        if step.get('evidence') == 'browser':
+            files = [*files, f'logs/{name}.{attempt}.playwright.json']
+        if any(not row.get('files', {}).get(file) or digest(output / file) != row['files'][file]
+               for file in files):
+            return invalid('missing or changed evidence file')
+        text = (output / log).read_text(errors='replace')
+        counts = evidence_counts(step, text, output / f'logs/{name}.{attempt}.playwright.json')
+        if (not text.strip() or row.get('exit_code') != 0 or row.get('missing_evidence') != []
+                or counts != row.get('counts') or counts.get('failed') or counts.get('flaky')
+                or counts.get('missing_tests') or counts.get('passed', 0) < step.get('minimum', 0)):
+            return invalid('failed or insufficient execution')
+    return {**row, 'history': history}
+
+
 def run_step(output, name, identity, retry=False):
     step = PLAN['steps'][name]
     result = output / 'steps' / f'{name}.json'
     result.parent.mkdir(exist_ok=True)
     if result.exists():
-        previous = read_json(result)
-        if previous['status'] == 'passed' or not retry:
+        previous = verified(output, name, identity)
+        if previous['status'] == 'passed' or not retry or 'attempt' not in previous:
             return previous
         attempt = previous['attempt'] + 1
     else:
         attempt = 1
     missing = [need for need in step.get('needs', [])
-               if not (path := output / 'steps' / f'{need}.json').exists() or read_json(path)['status'] != 'passed']
+               if verified(output, need, identity)['status'] != 'passed']
     if missing:
         return {'id': name, 'status': 'not_run', 'reason': f"prerequisites: {', '.join(missing)}"}
 
@@ -95,9 +167,9 @@ def run_step(output, name, identity, retry=False):
     log_dir.mkdir(exist_ok=True)
     log = log_dir / f'{name}.{attempt}.log'
     browser = log_dir / f'{name}.{attempt}.playwright.json'
-    command = [arg.replace('{out}', str(output)).replace('{python}', sys.executable) for arg in step['command']]
+    command = command_for(step, output, identity['profile'])
     env = os.environ.copy()
-    if step['lane'] == 'rust':
+    if step['lane'] == 'rust' and identity['profile'] != 'pr':
         env.update(CARGO_TARGET_DIR=str(output / 'rust-target'), CARGO_PROFILE_DEV_DEBUG='0',
                    CARGO_PROFILE_TEST_DEBUG='0')
     if name == 'node-delivery':
@@ -111,6 +183,7 @@ def run_step(output, name, identity, retry=False):
 
     begin = time.monotonic()
     code = None
+    timed_out = False
     print(f'Running {name}', flush=True)
     try:
         with log.open('x') as stream:
@@ -119,17 +192,27 @@ def run_step(output, name, identity, retry=False):
                     ['docker', 'image', 'inspect', PROJECT_IMAGE, '--format', '{{.Id}}'], cwd=ROOT,
                     text=True, stderr=stream).strip()
             process = subprocess.run(command, cwd=ROOT, env=env, stdout=stream,
-                                     stderr=subprocess.STDOUT, timeout=3600)
+                                     stderr=subprocess.STDOUT, timeout=step.get('timeout_sec', 3600))
             code = process.returncode
     except (OSError, subprocess.SubprocessError) as error:
+        timed_out = isinstance(error, subprocess.TimeoutExpired)
         with log.open('a') as stream:
             stream.write(f'\n{error}\n')
 
-    details = evidence_counts(step.get('evidence'), log.read_text(errors='replace'), browser)
-    absent = [file for file in step.get('files', []) if not (output / file).is_file()]
-    if code != 0:
+    text = log.read_text(errors='replace')
+    details = evidence_counts(step, text, browser)
+    files = {file: digest(output / file) for file in step.get('files', [])}
+    if step.get('evidence') == 'browser':
+        files[browser.relative_to(output).as_posix()] = digest(browser)
+    absent = [file for file, sha in files.items() if not sha]
+    absent.extend(details.get('missing_tests', []))
+    if not text.strip():
+        absent.append('empty log')
+    if timed_out:
+        status = 'timeout'
+    elif code != 0:
         status = 'failed'
-    elif source_identity(identity['baseline']) != identity:
+    elif source_identity(identity['baseline'], identity['profile']) != identity:
         status = 'insufficient'
         absent.append('source changed during execution')
     elif absent or details.get('passed', 0) < step.get('minimum', 0):
@@ -140,7 +223,8 @@ def run_step(output, name, identity, retry=False):
         status = 'passed'
     record = {'id': name, 'status': status, 'source': identity, 'attempt': attempt, 'exit_code': code,
               'duration_sec': round(time.monotonic() - begin, 3), 'counts': details, 'command': command,
-              'log': log.relative_to(output).as_posix(), 'missing_evidence': absent}
+              'log': log.relative_to(output).as_posix(), 'log_sha256': digest(log), 'files': files,
+              'missing_evidence': absent}
     if browser.is_file():
         record['playwright'] = browser.relative_to(output).as_posix()
     write_json(log_dir / f'{name}.{attempt}.json', record)
@@ -149,13 +233,25 @@ def run_step(output, name, identity, retry=False):
     return record
 
 
-def aggregate(output, identity):
+def coverage_warning(path, value):
+    covered, lines = PLAN['coverage_baseline'][path]
+    groups = value['groups']
+    rows = [groups['total']] if path.startswith('rust-') else [groups[k] for k in ('L0-Web', 'L2-Web', 'L2-Worker')]
+    now = {k: sum(r[k] for r in rows) for k in ('covered', 'lines')}
+    if not (0 < now['covered'] <= now['lines']) or any(
+            sum(r[k] for r in value['files'].values()) != now[k] for k in now):
+        raise ValueError(f'invalid coverage totals in {path}')
+    return {**now, 'baseline_covered': covered, 'baseline_lines': lines,
+            'regressed': now['covered'] * lines < covered * now['lines']}
+
+
+def aggregate(output, identity, required=None):
     records = {}
-    for name in PLAN['steps']:
-        path = output / 'steps' / f'{name}.json'
-        value = read_json(path) if path.is_file() else {'id': name, 'status': 'not_run'}
-        if value.get('source', identity) != identity:
-            value = {**value, 'status': 'insufficient', 'reason': 'candidate mismatch'}
+    required = list(PLAN['steps'] if required is None else required)
+    for name, step in PLAN['steps'].items():
+        value = verified(output, name, identity)
+        if value['status'] == 'passed' and any(records[need]['status'] != 'passed' for need in step.get('needs', [])):
+            value = {**value, 'status': 'insufficient', 'reason': 'prerequisite mismatch'}
         records[name] = value
 
     def summarize(items, key):
@@ -169,10 +265,16 @@ def aggregate(output, identity):
                            'dependencies.json': 'p2-dependencies', 'handoffs/summary.json': 'release-handoffs',
                            'navigation.json': 'release-navigation', 'artifacts/identity.json': 'build-artifacts',
                            'pure-host.json': 'pure-host-self-check'}.items():
-        if records[producer]['status'] == 'passed' and (output / name).is_file():
+        if records.get(producer, {}).get('status') == 'passed' and (output / name).is_file():
             data.setdefault('evidence', {})[name] = name
+    data['required'] = required
+    data['passed'] = bool(required) and all(records[name]['status'] == 'passed' for name in required)
+    data['retried'] = [name for name in required if records[name].get('attempt', 0) > 1]
+    data['coverage'] = {path: coverage_warning(path, read_json(output / path))
+                        for path in PLAN['coverage_baseline'] if path in data.get('evidence', {})}
     write_json(output / 'report.json', data)
-    lines = ['# Governance pilot evidence', '', f'Baseline `{identity["baseline"]}`', '',
+    lines = ['# Governance evidence', '', f'Candidate {identity["head"]} ({identity["profile"]})',
+             f'Passed {data["passed"]} | Required {len(required)} | Retried {len(data["retried"])}', '', f'Baseline `{identity["baseline"]}`', '',
              f'Source `{identity["source_sha256"]}`', '', '| Step | Status | Passed | Failed | Skipped | Log |',
              '|---|---|---:|---:|---:|---|']
     for name, value in records.items():
@@ -180,11 +282,16 @@ def aggregate(output, identity):
         log = f'[{name}]({value["log"]})' if 'log' in value else '—'
         lines.append(f'| {name} | {value["status"]} | {counts.get("passed", "—")} | '
                      f'{counts.get("failed", "—")} | {counts.get("skipped", "—")} | {log} |')
+        for attempt in value.get('history', [])[:-1]:
+            lines.append(f'| {name} #{attempt["attempt"]} | {attempt["status"]} | — | — | — | [first results]({attempt["log"]}) |')
     lines.extend(['', '## Metrics', ''])
     for path in ('rust-production-coverage.json', 'web-coverage.json'):
         if path not in data.get('evidence', {}):
             continue
         lines.append(f'[{path}]({path})')
+        trend = data['coverage'][path]
+        if trend['regressed']:
+            lines.append(f'**Coverage regression** against {trend["baseline_covered"]}/{trend["baseline_lines"]}')
         for scope, row in read_json(output / path)['groups'].items():
             rate = f"{row['covered'] * 100 / row['lines']:.2f}%" if row['lines'] else '—'
             lines.append(f'- {scope} — {row["covered"]}/{row["lines"]} lines ({rate})')
@@ -204,6 +311,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--baseline', default='HEAD')
+    parser.add_argument('--pr', metavar='BASE', help='quick checks for changes since the PR base')
     selector = parser.add_mutually_exclusive_group()
     selector.add_argument('--lane', action='append', choices=sorted({s['lane'] for s in PLAN['steps'].values()}))
     selector.add_argument('--module', choices=sorted(PLAN['modules']))
@@ -223,11 +331,22 @@ def main():
         parser.error('--output is required')
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
-    identity = require_identity(output, args.baseline)
+    identity = require_identity(output, args.pr or args.baseline, 'pr' if args.pr else 'full')
+    required = None
+    if args.pr:
+        if args.lane or args.step or args.module:
+            parser.error('--pr cannot be narrowed with --lane, --step or --module')
+        names = git('diff', '--no-renames', '--name-only', '-z', identity['baseline'], 'HEAD').decode().split('\0')
+        impact = selection(filter(None, names))
+        required = [name for name, step in PLAN['steps'].items()
+                    if step['lane'] == 'static' or (name in impact['checks'] and
+                    step.get('evidence') in ('node', 'rust') and not (step.get('docker') or step.get('needs')))]
+        write_json(output / 'selection.json', {**impact, 'source': identity, 'quick': required})
     if args.report:
-        aggregate(output, identity)
-        return 0
-    if args.module:
+        return int(not aggregate(output, identity, required)['passed'])
+    if args.pr:
+        selected = required
+    elif args.module:
         selected = closure(PLAN['modules'][args.module]['checks'])
     else:
         selected = set(args.step or (name for name, step in PLAN['steps'].items()

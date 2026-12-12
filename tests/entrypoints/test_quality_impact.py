@@ -21,6 +21,20 @@ class Ownership(unittest.TestCase):
         bad = dict(rpc=list(RPC), platform_handlers=['new.unregistered'], extensions=[], core_inputs=[])
         self.assertIn('unowned public entry: new.unregistered', module_inventory(bad)['violations'])
 
+    def test_named_regressions_are_exercised_by_the_actual_filters(self):
+        for method, expected in (
+                ('workflow.execution.reconcile', {'rust-orchestration', 'rust-drivers', 'browser-recovery'}),
+                ('git.candidate', {'rust-export', 'rust-engineering-candidate'}),
+                ('L2-SOFTWARE-POLICY', {'rust-exceptions', 'engineering-evidence', 'node-delivery',
+                                         'rust-engineering-candidate', 'docker-delivery', 'browser-delivery'})):
+            self.assertTrue(expected <= selection([method])['checks'].keys())
+        for step in STEPS.values():
+            if step.get('required_names'):
+                args = step['command']
+                filters = args[args.index('--') + 1:]
+                for test in step['required_names']:
+                    self.assertTrue(any(pattern in test for pattern in filters), test)
+
     def test_shared_and_missing_paths_are_conservative(self):
         for path in ('unknown.extension', 'crates/host/src/not-yet-known.rs', 'query.workflow_typo',
                      'crates/spi/src/lib.rs', 'permission.binding.preflight', 'domain.entity.put',
