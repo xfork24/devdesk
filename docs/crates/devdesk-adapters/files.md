@@ -86,6 +86,7 @@
 | [src/lifecycle/feature_pack/archive.rs](../../../crates/adapters/src/lifecycle/feature_pack/archive.rs) | `ownership`、`include_linked_records`、`strings` |
 | [src/lifecycle/feature_pack/mod.rs](../../../crates/adapters/src/lifecycle/feature_pack/mod.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变终结工作包封装，先发布后退役旧文件） |
 | [src/lifecycle/feature_pack/retirement.rs](../../../crates/adapters/src/lifecycle/feature_pack/retirement.rs) | `clean_archived_project`、`retire_legacy_payloads`、`register_old_owners` |
+| [src/lifecycle/feature_pack/sources.rs](../../../crates/adapters/src/lifecycle/feature_pack/sources.rs) | Source dependencies are evidence, not owners. Ancestors copied here must never extend the set of live records eligible for retirement. |
 | [src/lifecycle/feature_pack/tests.rs](../../../crates/adapters/src/lifecycle/feature_pack/tests.rs) | `snapshot_copies_extension_resources_and_their_operation_by_full_identity`、`reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack` |
 | [src/lifecycle/feature_projection.rs](../../../crates/adapters/src/lifecycle/feature_projection.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（终结工作包的可丢弃 SQL 只读投影） |
 | [src/lifecycle/history_archive.rs](../../../crates/adapters/src/lifecycle/history_archive.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（不可变带校验和冷历史归档块） |
