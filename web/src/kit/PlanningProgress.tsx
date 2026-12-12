@@ -193,7 +193,11 @@ export function SelectRules({
           }
         }}
       >
-        {selection.reply ? "选用这条澄清和规则" : "选用这版规则"}
+        {selection.peer
+          ? "关联跨端回执和本地规则"
+          : selection.reply
+            ? "选用这条澄清和规则"
+            : "选用这版规则"}
       </ActionButton>
       {status && <p role="status">{status}</p>}
     </>
@@ -218,7 +222,9 @@ export function StartWithRules({
   return (
     <p>
       已选规则 {link.rules.digest.slice(0, 12)}
-      {link.reply ? " · 含已选澄清" : ""}。
+      {link.reply ? " · 含已选澄清" : ""}
+      {link.peer && <> · 已关联跨端消息 {link.peer.message_id.slice(0, 12)}</>}
+      。
       <ActionButton
         type="button"
         disabled={disabled}

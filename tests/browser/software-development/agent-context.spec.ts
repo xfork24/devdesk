@@ -957,6 +957,19 @@ test("固定合约下从当前项目经验提交改进反馈，重试复用请�
     switch (method) {
       case "query.workflow_improvement":
         expect(params.project_id).toBe(project.id);
+        if (params.view === "policies") {
+          result = {
+            items: [
+              {
+                policy_id: "example",
+                enabled: true,
+                proposer_ref: agent,
+                asset_key: "workflow:sample",
+              },
+            ],
+          };
+          break;
+        }
         if (params.id) expect(params.id).toBe(requestId);
         result = params.id
           ? {

@@ -251,6 +251,13 @@ impl Iteration<'_> {
             tokens,
             cost_micros,
         };
+        receipt["first_start_wait_ms"] = json!(
+            steps
+                .iter()
+                .filter_map(|s| s.started)
+                .min()
+                .and_then(|first| first.checked_sub(run.record.created_at))
+        );
         receipt["usage"] = totals.clone();
         receipt["measurement"] = json!(sample);
         Ok(())

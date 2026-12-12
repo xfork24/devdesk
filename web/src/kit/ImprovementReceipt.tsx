@@ -7,7 +7,7 @@ import { useReading } from "./reading-state";
 import { rememberedRequest } from "./experience-reference";
 import { ReadableValue } from "./reading";
 
-const progress: Record<string, string> = {
+export const progress: Record<string, string> = {
   pending: "等待提案",
   proposing: "正在提案",
   delivering: "正在交付",
@@ -18,7 +18,7 @@ const progress: Record<string, string> = {
   finished: "已结束",
   blocked: "已阻塞",
 };
-const reason: Record<string, string> = {
+export const reason: Record<string, string> = {
   policy_changed: "授权已变更，请项目操作员核对新策略。",
   selection_changed: "项目选择已变更，请按当前基线重新发起。",
   delivery_interrupted: "请在原交付流程中恢复，避免重复发起。",
@@ -289,7 +289,8 @@ export function ImprovementReceipt({
     origin?.manager?.agent_ref || data?.policy?.skill?.agent_ref;
   const awaitingWork =
     data?.status === "using" &&
-    data.policy?.skill?.evaluation_workflow_ref &&
+    (data.policy?.skill?.evaluation_workflow_ref ||
+      data.adoption?.observe_work) &&
     !data.use_execution_id;
   const rollback = value?.rollback;
   return (
@@ -313,7 +314,9 @@ export function ImprovementReceipt({
             {rollback
               ? "已回退"
               : awaitingWork
-                ? "等待下一项工作使用新 Skill"
+                ? data.policy?.skill
+                  ? "等待下一项工作使用新 Skill"
+                  : "等待下一项工作使用已采用的流程"
                 : progress[data.status] || data.status}{" "}
             · 策略版本 {data.granted_policy_revision} · 提案人{" "}
             {data.policy?.proposer_ref}

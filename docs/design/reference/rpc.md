@@ -114,6 +114,8 @@
 
 用 `query.workflow_improvement` 传 `project_id` 和 `policy_id` 可查单项，`view=policies` 按策略名分页。传 `view=match` 及 [trigger](../../../schemas/rpc.schema.json) 可预演失败或讨论命中情况。系统按资产修订分组，先比 `matching.scope` 的具体资产、具体角色、团队默认，再比 `priority` 的数值大小。只有最高位唯一时才可派发。并列冲突保存在 `view=decisions`，保留原始证据和候选理由，修改策略不会重新授权已处理事件。预演不写入请求。
 
+用 `view=team` 查询团队队列。沿用项目运行状态索引，每页至多 16 项，`next_after` 原样传给 `after`。活动请求优先，随后是阻塞与已结束的请求。翻页期间状态可能改变，核对时以请求详情及其修订为准。队列只给出角色、资产、执行与使用引用、用量及配对汇总。原问题失败次数、重试或返工次数、首步等待和总耗时按相同任务与冻结环境的全部重复累计。未知用量和未按币种计价的成本保留为空。已独立评审、采用、实际使用且未回退的结果可继续跟踪，少于 10 个不同的留出任务仍须补样。工作级全自动规划下，已采用的流程等候真实所有者完成新工作，按采用选择的继承链和确切流程修订核对完成决定。单次改计划不改变项目选择。
+
 执行失败以原执行与失败来源去重，讨论以轮次和已核实的快照集合去重。两者均绑定项目和资产修订。提案、试验、验证、反馈自身的失败不会重复触发，采用后真实使用的失败可成为新来源。相同原因的独立事件在当前授权修订内汇集，达到 `threshold` 且冷却期 `cooldown_ms` 已过才可新建请求，活动请求只追加证据。用 `view=sources` 和请求 `id` 反查该根因的来源链，`view=source` 和来源 `id` 读取原件。分页以 `next_after` 为下一次 `after`，策略页上限 100，来源页上限 16。授权到达 `expires_at`（Unix 毫秒）后停止新匹配，活动请求按 `policy_expired` 停止。
 
 按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待原提案 Agent 签收。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。

@@ -152,7 +152,7 @@ impl Engine {
                 let request = &proof.data["request"];
                 let revisions = self.applied_revisions(root, &proof)?;
                 value["admission"] = json!({"id":proof.id,"request_id":request["request_id"],"goal":request["goal"],"revisions":revisions,
-                    "rules_ref":request["rules"]["reference"],"clarification_id":request["rules"]["clarification"]["answer"]["id"],
+                    "peer":request["rules"]["peer"],"rules_ref":request["rules"]["reference"],"clarification_id":request["rules"]["clarification"]["answer"]["id"],
                     "reason":proof.data["proposal"]["reason"],"actor":proof.data["actor"],"proposal_digest":proof.data["proposal_digest"],
                     "plan_revision_id":proof.data["plan_revision_id"],"materials_digest":request["materials_digest"]});
             }

@@ -157,6 +157,85 @@ impl Engine {
         Ok(())
     }
 
+    // Only correlate a local planning request with a delivered and accepted
+    // delegation. The remote channel never supplies rules, credentials or rights.
+    pub(crate) fn planning_peer(
+        &self,
+        project: &str,
+        link: &Value,
+        operator: Option<&Value>,
+    ) -> Result<(Value, Vec<ResourceVersion>)> {
+        crate::read_models::fields(link, &["session_id", "message_id", "digest"])?;
+        let sid = text(link, "session_id")?;
+        let id = text(link, "message_id")?;
+        let (row, basis) = self.peer_record(project, &sid)?;
+        let ledger = channel(&row, project)?;
+        ledger.authorized(now())?;
+        require(
+            ledger.peers[0].session_id == sid
+                && ledger.peers[1].host != "local"
+                && operator.is_none_or(|op| row.data["operator"] == *op),
+            "需要本地通信授权人选择跨端记录",
+        )?;
+        let delivered = |entry: &PeerReceipt| {
+            let proof = if entry.sender == sid {
+                &row.data["outbox"][&entry.id]
+            } else {
+                &row.data["inbox"][&entry.id]
+            };
+            entry.stopped.is_none()
+                && proof["digest"].is_string()
+                && (entry.sender != sid || proof["state"] == "received")
+        };
+        let message = ledger
+            .messages
+            .iter()
+            .find(|r| r.id == id && delivered(r))
+            .ok_or_else(|| err("permission_denied", "跨端消息未确认送达"))?;
+        let incoming = message.sender != sid;
+        let proof = &row.data[if incoming { "inbox" } else { "outbox" }][&id];
+        require(proof["digest"] == link["digest"], "交接消息摘要不匹配")?;
+        let delegation = match message.message.kind {
+            PeerAction::Delegate => &id,
+            PeerAction::Result
+                if incoming
+                    && proof["review"]["decision"]["accepted"] == true
+                    && proof["review"]["decision"]["digest"] == link["digest"] =>
+            {
+                message
+                    .message
+                    .reply_to
+                    .as_ref()
+                    .ok_or_else(|| err("invalid_params", "结果缺少原委托"))?
+            }
+            _ => {
+                return Err(err(
+                    "permission_denied",
+                    "只能关联已接单的委托或本地已签收的结果",
+                ));
+            }
+        };
+        let response = |r: &PeerReceipt| r.message.reply_to.as_ref() == Some(delegation);
+        let accepted = ledger
+            .messages
+            .iter()
+            .find(|r| response(r) && r.message.kind == PeerAction::Accept && delivered(r))
+            .ok_or_else(|| err("permission_denied", "缺少双方已确认的接单回执"))?;
+        require(
+            !ledger.messages.iter().any(|r| {
+                response(r) && matches!(r.message.kind, PeerAction::Cancel | PeerAction::Reject)
+            }),
+            "委托已取消或拒绝",
+        )?;
+        let mut guards = self.peer_sources(&ledger, Some(accepted))?;
+        guards.push(version(&basis));
+        Ok((
+            json!({"binding":row.data["binding"],"delegation_id":delegation,"acceptance_id":accepted.id,
+            "message_id":id,"digest":link["digest"],"kind":message.message.kind}),
+            guards,
+        ))
+    }
+
     fn wire_letter(
         &self,
         row: &ConfigurationRecord,

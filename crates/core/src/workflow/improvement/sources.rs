@@ -294,3 +294,107 @@ impl Engine {
         Ok(json!({"cause_id":cause,"items":items,"next_after":cursor}))
     }
 }
+
+// Read the existing status index in fixed-size pages. The cursor describes
+// a live queue, never a snapshot or an authorization to change the request.
+impl Engine {
+    pub(super) fn team_page(&self, params: &Value) -> Result<Value> {
+        let (index, after) = params["after"]
+            .as_str()
+            .unwrap_or("0:")
+            .split_once(':')
+            .ok_or_else(|| err("invalid_params", "无效的队列游标"))?;
+        let start = index
+            .parse::<usize>()
+            .map_err(|_| err("invalid_params", "无效的队列位置"))?;
+        let states = ImprovementStatus::ACTIVE
+            .into_iter()
+            .chain([ImprovementStatus::Blocked, ImprovementStatus::Finished]);
+        require(
+            start < ImprovementStatus::ACTIVE.len() + 2,
+            "队列位置超出范围",
+        )?;
+        let mut items = vec![];
+        let mut next = Value::Null;
+        for (i, state) in states.enumerate().skip(start) {
+            let status = json!(state);
+            let page = self.store.runtime_record_page(
+                REQUEST,
+                status.as_str().unwrap_or_default(),
+                (i == start).then_some(after),
+            )?;
+            for id in page.ids {
+                if items.len() == 16 {
+                    let last = items
+                        .last()
+                        .filter(|r: &&Value| r["status"] == status)
+                        .and_then(|r| r["id"].as_str())
+                        .unwrap_or("");
+                    next = json!(format!("{i}:{last}"));
+                    break;
+                }
+                let detail = self.query_workflow_improvement(&json!({"id":id}))?;
+                if detail["data"]["status"] == status {
+                    items.push(team_row(&detail));
+                }
+            }
+            if !next.is_null() {
+                break;
+            }
+            if let Some(cursor) = page.next_after {
+                next = json!(format!("{i}:{cursor}"));
+                break;
+            }
+        }
+        Ok(json!({"items":items,"next_after":next}))
+    }
+}
+
+fn team_row(detail: &Value) -> Value {
+    let d = &detail["data"];
+    let p = &d["policy"];
+    let allocations = d["allocations"].as_array().map_or(&[][..], Vec::as_slice);
+    let tokens = allocations.iter().try_fold(0u64, |sum, a| {
+        (a["state"] == "settled" && a["usage"]["unknown_usage_turns"] == 0).then_some(())?;
+        sum.checked_add(a["usage"]["known_tokens"].as_u64()?)
+    });
+    let reverted =
+        detail["rollback"].is_object() || detail["restore"]["data"]["rollback"].is_object();
+    let adopted = d["adoption"]["selection_id"].is_string() || d["release"]["adoption"].is_object();
+    let used = d["use_receipt"]["run_id"].is_string() || d["release"]["rerun"].is_object();
+    let mut row = json!({"id":detail["id"],"status":d["status"],"reason_code":d["reason_code"],
+        "outcome":d["outcome"],"policy_id":d["policy_id"],"asset_key":d["asset_key"],
+        "proposer_ref":p["proposer_ref"],"role_ref":d["origin"]["manager"]["role_ref"].as_str()
+            .or_else(||p["matching"]["role_ref"].as_str()),"agent_ref":p["skill"]["agent_ref"],
+        "attempt":d["attempt"],"runs":allocations.len(),"turns":d["reserved_turns"],"tokens":tokens,
+        "generated":d["candidate_ref"].is_string() || d["release"]["candidate"].is_object(),
+        "verified":d["adoption_preview"].is_object() || d["release"]["verification_digest"].is_string(),
+        "adopted":adopted,"used":used,"reverted":reverted,"acknowledged":d["feedback_output"].is_object(),
+        "previous_selection_id":d["adoption"]["previous_selection_id"],"selection_id":d["adoption"]["selection_id"],
+        "origin_run":d["origin"]["instance_id"],"use_run":d["use_receipt"]["run_id"]});
+    let report = &d["evaluation_report"];
+    if let Some(cases) = report["cases"].as_array() {
+        let holdouts = cases.iter().filter(|c| c["class"] == "holdout").count();
+        let summarize = |side: &str, receipts: &str| {
+            let sum = |key: &str| {
+                cases
+                    .iter()
+                    .try_fold(0u64, |n, c| n.checked_add(c[side][key].as_u64()?))
+            };
+            let waits = d[receipts].as_array().and_then(|rows| {
+                rows.iter().try_fold(0u64, |n, r| {
+                    n.checked_add(r["first_start_wait_ms"].as_u64()?)
+                })
+            });
+            let original = &report["cases"][0][side];
+            json!({"passed":sum("successes"),"attempts":sum("attempts"),"interventions":sum("interventions"),
+                "original_failures":original["attempts"].as_u64().zip(original["successes"].as_u64()).and_then(|(n,k)|n.checked_sub(k)),
+                "elapsed_ms":sum("elapsed_ms"),"first_start_wait_ms":waits,"cost_micros":sum("cost_micros")})
+        };
+        row["comparison"] = json!({"holdouts":holdouts,"currency":report["currency"],"decision":report["decision"],
+            "baseline":summarize("baseline","baseline_verification"),"candidate":summarize("candidate","verification"),
+            "eligible_for_followup":adopted && used && !reverted && d["outcome"]=="accepted" &&
+                report["decision"]=="eligible" && d["independent_review"]["receipt"]["approve"]==true});
+    }
+    row
+}

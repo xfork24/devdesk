@@ -149,7 +149,7 @@ impl Engine {
         let Some(link) = payload.get("rule_handoff") else {
             return Ok(Value::Null);
         };
-        crate::read_models::fields(link, &["rules", "reply"])?;
+        crate::read_models::fields(link, &["rules", "reply", "peer"])?;
         let reference: RuleReference = serde_json::from_value(link["rules"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
         let who = if reserving {
@@ -165,6 +165,11 @@ impl Engine {
             let (answer, guards) = self.rule_answer(project, &reference, reply, who.as_ref())?;
             commit.witness(guards)?;
             rules["clarification"] = answer;
+        }
+        if let Some(peer) = link.get("peer") {
+            let (reference, guards) = self.planning_peer(project, peer, who.as_ref())?;
+            commit.witness(guards)?;
+            rules["peer"] = reference;
         }
         Ok(rules)
     }

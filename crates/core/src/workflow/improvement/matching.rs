@@ -297,7 +297,8 @@ impl Engine {
             .take(limit + 1)
             .map(|(row, p)| {
                 json!({"policy_id":p.policy_id,"revision":row.revision,"enabled":p.enabled,
-                "proposer_ref":p.proposer_ref,"asset_key":p.asset_key(),"matching":p.matching})
+                "proposer_ref":p.proposer_ref,"asset_key":p.asset_key(),"matching":p.matching,
+                "skill_agent_ref":p.skill.as_ref().map(|_|p.skill_agent()),"manager_agent_ref":p.manager()["agent_ref"]})
             })
             .collect::<Vec<_>>();
         let next = (items.len() > limit).then(|| items[limit - 1]["policy_id"].clone());

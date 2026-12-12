@@ -467,15 +467,19 @@ impl Engine {
             let data = &request.data;
             let skill = &data["policy"]["skill"];
             let adopted = &data["adoption"];
-            if !skill["evaluation_workflow_ref"].is_string()
+            if (!skill["evaluation_workflow_ref"].is_string() && adopted["observe_work"] != true)
                 || data["use_execution_id"].is_string()
+                || data["policy"]["matching"]["expires_at"]
+                    .as_u64()
+                    .is_some_and(|until| now() >= until)
                 || adopted["workflow_ref"] != instance.workflow_ref
                 || request.scope != root.record.scope
-                || !instance.steps.iter().any(|s| {
-                    skill["evaluation_step"] == s.step
-                        && s.status == StepExecutionStatus::Completed
-                        && s.agent_revision_id.as_deref() == adopted["agent_ref"].as_str()
-                })
+                || (skill.is_object()
+                    && !instance.steps.iter().any(|s| {
+                        skill["evaluation_step"] == s.step
+                            && s.status == StepExecutionStatus::Completed
+                            && s.agent_revision_id.as_deref() == adopted["agent_ref"].as_str()
+                    }))
             {
                 continue;
             }
@@ -483,18 +487,20 @@ impl Engine {
                 continue;
             };
             let catalog = self.store.configuration_snapshot()?;
-            for _ in 0..WORKFLOW_DEPTH_LIMIT {
+            for depth in 0..WORKFLOW_DEPTH_LIMIT {
+                if adopted["selection_id"] == id {
+                    break;
+                }
                 let selected = &catalog.state.configuration(id)?.data;
-                if selected["execution_only"] == true {
+                // The owner’s own dynamic launch freezes an execution-only
+                // selection. It may inherit an adoption, but not another trial.
+                if depth > 0 && selected["execution_only"] == true {
                     break;
                 }
                 let Some(parent) = selected["source_configuration_ref"].as_str() else {
                     break;
                 };
                 id = parent;
-                if adopted["selection_id"] == id {
-                    break;
-                }
             }
             if adopted["selection_id"] != id {
                 continue;

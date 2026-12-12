@@ -2,8 +2,8 @@ import { useContext, useRef, useState } from "react";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { DomainProvider } from "../sdk/context";
 import type { Request, Row } from "../sdk/rpc-types";
-import { useReading } from "./reading-state";
-import { ImprovementReceipt } from "./ImprovementReceipt";
+import { useReading, useImprovementPolicies } from "./reading-state";
+import { ImprovementReceipt, progress, reason } from "./ImprovementReceipt";
 import { rememberedRequest } from "./experience-reference";
 
 const fields = {
@@ -42,7 +42,9 @@ function PolicyEditor({
   const allowed =
     !domain?.isolated || domain.canRequest?.("workflow.improvement.configure");
   function preview(policy: Row) {
-    const payload = { ...policy };
+    const payload: Row = { ...policy };
+    if (current.policy_id && current.policy_id !== "default")
+      payload.policy_id = current.policy_id;
     delete payload.delegation;
     setError("");
     setPending({
@@ -119,6 +121,8 @@ function PolicyEditor({
       )}
       {!allowed ? (
         <p>当前领域未声明策略变更能力，请由项目操作员在已授权的工作台处理。</p>
+      ) : saved?.diagnosis || saved?.structure || saved?.platform?.release ? (
+        <p>专用策略请通过项目配置接口修改，以保留诊断、结构和发布授权。</p>
       ) : (
         <details>
           <summary>{saved ? "编辑策略" : "配置改进策略"}</summary>
@@ -170,6 +174,10 @@ function PolicyEditor({
                         }
                       : {}),
                   };
+                }
+                for (const name of ["matching", "budget"]) {
+                  if (source(name)) payload[name] = JSON.parse(source(name));
+                  else delete payload[name];
                 }
                 preview(payload);
               } catch {
@@ -350,6 +358,23 @@ function PolicyEditor({
                 )}
               </>
             )}
+            <details>
+              <summary>触发范围和预算</summary>
+              <label>
+                触发规则（JSON）
+                <textarea
+                  name="matching"
+                  defaultValue={JSON.stringify(saved?.matching, null, 2)}
+                />
+              </label>
+              <label>
+                委托预算（JSON）
+                <textarea
+                  name="budget"
+                  defaultValue={JSON.stringify(saved?.budget, null, 2)}
+                />
+              </label>
+            </details>
             <ActionButton type="submit" disabled={busy}>
               预览策略变更
             </ActionButton>
@@ -416,6 +441,148 @@ export function ProjectImprovement({
   );
 }
 
+function TeamQueue({
+  request,
+  projectId,
+  open,
+  revision,
+}: {
+  request: Request;
+  projectId: string;
+  open: (id: string) => void;
+  revision: number;
+}) {
+  const [view, setView] = useState("team");
+  const [pages, setPages] = useState<string[]>([]);
+  const page = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: projectId, view, after: pages.at(-1) },
+    true,
+    revision,
+  );
+  const rows: Row[] = page.value?.items || [];
+  return (
+    <section aria-label="团队改进队列">
+      <div className="panel-heading">
+        <h3>团队改进队列</h3>
+        <div className="actions">
+          <ActionSelect
+            aria-label="队列内容"
+            value={view}
+            onChange={(e) => {
+              setPages([]);
+              setView(e.target.value);
+            }}
+          >
+            <option value="team">进度与效果</option>
+            <option value="decisions">待裁决的策略冲突</option>
+          </ActionSelect>
+          <ActionButton type="button" onClick={page.retry}>
+            刷新队列
+          </ActionButton>
+        </div>
+      </div>
+      {page.error && <p role="alert">{page.error}</p>}
+      {page.loading && <p role="status">正在读取团队进度…</p>}
+      {page.value && !rows.length && (
+        <p>{view === "team" ? "当前没有改进请求" : "当前没有待裁决的冲突"}</p>
+      )}
+      {rows.map((r) =>
+        view === "decisions" ? (
+          <p key={r.id}>
+            冲突资产 {r.data.match.asset_key} · 同优先级策略{" "}
+            {r.data.match.decision_required.join("、")}
+            。请核对范围与优先级，修改策略后重新提交来源。原始记录 {r.id}
+          </p>
+        ) : (
+          <article key={r.id}>
+            <p>
+              <ActionButton type="button" onClick={() => open(r.id)}>
+                查看 {r.policy_id} 的请求
+              </ActionButton>{" "}
+              {r.reverted ? "已回退" : progress[r.status] || r.status} ·{" "}
+              {r.role_ref || r.agent_ref || r.proposer_ref} · {r.asset_key}
+            </p>
+            <p>
+              第 {r.attempt} 次提案 · {r.runs} 次执行 · {r.turns ?? 0} 轮 ·{" "}
+              {r.tokens ?? "未知"} tokens
+            </p>
+            <p>
+              {[
+                r.generated && "已生成",
+                r.verified && "已验证",
+                r.adopted && "已采用",
+                r.used && "已使用",
+                r.acknowledged && "已签收",
+                r.reverted && "已回退",
+              ]
+                .filter(Boolean)
+                .join(" → ")}{" "}
+              {r.outcome}
+            </p>
+            {r.reason_code && <p>{reason[r.reason_code] || r.reason_code}</p>}
+            {r.status === "using" && !r.used && (
+              <p>等待使用新修订的工作完成，请在详情核对采用版本。</p>
+            )}
+            {r.comparison && (
+              <details>
+                <summary>配对效果 · {r.comparison.holdouts} 个留出任务</summary>
+                <p>
+                  {!r.comparison.eligible_for_followup
+                    ? "仅展示试验结果，未计入实际收益。"
+                    : r.comparison.holdouts < 10
+                      ? "已使用，留出样本不足 10 个，继续采样。"
+                      : "已使用，可追踪后继效果。"}
+                </p>
+                {[r.comparison.baseline, r.comparison.candidate].map(
+                  (v: Row, i) => (
+                    <p key={i}>
+                      {i ? "候选" : "基线"}通过 {v.passed}/{v.attempts} ·
+                      原问题失败 {v.original_failures} 次 · 重试或返工{" "}
+                      {v.interventions} 次 · 首步等待合计{" "}
+                      {v.first_start_wait_ms ?? "未知"} ms · 耗时 {v.elapsed_ms}{" "}
+                      ms · 费用{" "}
+                      {v.cost_micros == null
+                        ? "未知"
+                        : v.cost_micros / 1000000 + " " + r.comparison.currency}
+                    </p>
+                  ),
+                )}
+                <p>
+                  采用前 {r.previous_selection_id || "无"} → 采用后{" "}
+                  {r.selection_id || "无"}
+                </p>
+                <p>
+                  来源执行 {r.origin_run || "无"} · 后继执行 {r.use_run || "无"}
+                </p>
+              </details>
+            )}
+          </article>
+        ),
+      )}
+      {(pages.length > 0 || page.value?.next_after) && (
+        <div className="actions">
+          <ActionButton
+            type="button"
+            disabled={!pages.length}
+            onClick={() => setPages(pages.slice(0, -1))}
+          >
+            上一页
+          </ActionButton>
+          <ActionButton
+            type="button"
+            disabled={!page.value?.next_after}
+            onClick={() => setPages([...pages, page.value?.next_after])}
+          >
+            下一页
+          </ActionButton>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ProjectView({
   request,
   projectId,
@@ -423,22 +590,67 @@ function ProjectView({
   request: Request;
   projectId: string;
 }) {
-  const policy = useReading(request, "query.workflow_improvement", {
-    project_id: projectId,
-  });
+  const [name, setName] = useState("default");
+  const [revision, refresh] = useState(0);
+  const reload = () => refresh((n) => n + 1);
+  const directory = useImprovementPolicies(request, projectId, true, revision);
+  const policy = useReading(
+    request,
+    "query.workflow_improvement",
+    {
+      project_id: projectId,
+      policy_id: name,
+    },
+    true,
+    revision,
+  );
   const [id, setId] = useState(() => rememberedRequest(projectId));
   return (
     <section className="panel improvement-panel" aria-label="项目改进">
       <div className="panel-heading">
         <h2>项目改进</h2>
-        <ActionButton
-          type="button"
-          disabled={policy.loading}
-          onClick={policy.retry}
-        >
+        <ActionButton type="button" disabled={policy.loading} onClick={reload}>
           刷新策略
         </ActionButton>
       </div>
+      <TeamQueue
+        request={request}
+        projectId={projectId}
+        open={setId}
+        revision={revision}
+      />
+      <h3>项目策略 · {name}</h3>
+      {directory.error && <p role="alert">{directory.error}</p>}
+      <ActionForm
+        className="actions"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setName(String(new FormData(e.currentTarget).get("policy_id")));
+        }}
+      >
+        <label>
+          选择或创建策略
+          <input
+            required
+            name="policy_id"
+            key={name}
+            defaultValue={name}
+            list="project-policy-directory"
+            pattern="[a-zA-Z0-9._\-]{1,64}"
+          />
+        </label>
+        <datalist id="project-policy-directory">
+          <option value="default" />
+          {directory.items
+            .filter((row) => row.policy_id !== "default")
+            .map((row) => (
+              <option key={row.policy_id} value={row.policy_id}>
+                {row.asset_key}
+              </option>
+            ))}
+        </datalist>
+        <ActionButton type="submit">打开策略</ActionButton>
+      </ActionForm>
       {policy.error && (
         <p role="alert">{policy.error} 请核对项目读取授权后刷新。</p>
       )}
@@ -454,11 +666,11 @@ function ProjectView({
             · 策略版本 {policy.value.revision}
           </p>
           <PolicyEditor
-            key={policy.value.revision}
+            key={name + ":" + policy.value.revision}
             request={request}
             projectId={projectId}
-            current={policy.value}
-            reload={policy.retry}
+            current={{ ...policy.value, policy_id: name }}
+            reload={reload}
           />
         </>
       )}
@@ -474,7 +686,7 @@ function ProjectView({
       >
         <label>
           改进请求 ID
-          <input name="request" required defaultValue={id} />
+          <input name="request" key={id} required defaultValue={id} />
         </label>
         <ActionButton type="submit">打开请求</ActionButton>
       </ActionForm>

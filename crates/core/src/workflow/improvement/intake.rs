@@ -448,7 +448,10 @@ impl ImprovementLaunch {
             data["allocation_scope"] = json!({"project_id":self.request.scope.project_id(),"request_id":self.request.id,
                 "origin_root":data["origin"]["instance_id"],"policy_id":data["policy_id"],"policy_revision":data["policy_revision"]});
         }
-        allocation::reserve(&mut data, root, self.run)?;
+        // Observing an already completed owner is not a new delegated run.
+        if self.run != ImprovementRun::Use || !data["use_decision_id"].is_string() {
+            allocation::reserve(&mut data, root, self.run)?;
+        }
         data[self.run.field()] = json!(root);
         driving::transition(
             &self.request,
@@ -645,6 +648,9 @@ impl Engine {
             Some("sources" | "source" | "decisions")
         ) {
             return self.source_view(&project, params);
+        }
+        if params["view"] == "team" {
+            return self.team_page(params);
         }
         if matches!(params["view"].as_str(), Some("match" | "policies")) {
             return self.policy_view(&project, params);

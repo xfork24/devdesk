@@ -114,3 +114,7 @@ flowchart TD
 产物在工作流步骤、材料目录、上下文与审批卡片中统一以冻结的 Delivery 名称与原始生成执行标识展示，避免在多轮返工中混淆历史版本与现行交付。
 
 实现入口：[工作流执行代码手册](../crates/devdesk-core/workflow-execution.md) · [工作流变更与恢复](../crates/devdesk-core/workflow-changes.md)。
+
+### 跨端协作与本地规划
+
+两端各自确认分析师规则。操作员可在 `rule_handoff.peer` 传本地通信会话 `session_id`、消息记录 `message_id` 及收发回执的 `digest`。支持双方已确认接单的委托，以及发起方已按摘要签收的结果。通信授权人须与本地规则确认人一致。预留和接纳时分别核对授权、投递、接单与撤销状态。规划只保留关联标识与摘要。两端可在 `query.orchestration` 的 `admission.peer` 核对相同的绑定、委托和接单标识，再按各自根流程查计划修订、用量和交付。远端消息不传递本地确认或工作写权限。

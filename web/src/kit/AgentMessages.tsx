@@ -46,7 +46,9 @@ export function AgentMessages({
     session.revision,
   );
   const channel = record.value?.data?.channel;
-  const rules = selectedRules(project)?.rules;
+  const selection = selectedRules(project);
+  const rules = selection?.rules;
+  const remote = channel?.peers?.find((p: Row) => p.host && p.host !== "local");
   const options = useReading(
     request,
     "query.sessions",
@@ -147,45 +149,64 @@ export function AgentMessages({
                       }}
                     />
                   )}
-                已收件 · {r.message.message_id}
+                {remote && (
+                  <RemoteReceipt
+                    row={r}
+                    project={project}
+                    data={record.value?.data}
+                    saving={saving}
+                    configure={configure}
+                  />
+                )}
+                {!remote && "已收件 · "}
+                {r.message.message_id}
                 {r.message.reply_to && (
                   <a href={"#peer-" + r.message.reply_to}> 查看原请求</a>
                 )}
-                <ActionButton
-                  type="button"
-                  onClick={() => locate(r.sender, r.turn_id)}
-                >
-                  发件轮次
-                </ActionButton>
+                {remote?.session_id === r.sender ? (
+                  <span>
+                    对端 {remote.host} · 轮次 {shortId(r.turn_id)}
+                  </span>
+                ) : (
+                  <ActionButton
+                    type="button"
+                    onClick={() => locate(r.sender, r.turn_id)}
+                  >
+                    发件轮次
+                  </ActionButton>
+                )}
                 {r.stopped
                   ? "已停止 · " + r.stopped
                   : r.queued_for
                     ? "等待准入"
                     : null}
-                {r.admitted_turn && (
-                  <ActionButton
-                    type="button"
-                    onClick={() =>
-                      locate(
-                        r.message.kind === "accept" ? r.sender : r.recipient,
-                        r.admitted_turn,
-                      )
-                    }
-                  >
-                    {r.message.kind === "accept" ? "工作已准入" : "已投递"} ·{" "}
-                    {time(r.admitted_at)}
-                  </ActionButton>
-                )}
-                {r.message.materials.map((m: Row) => (
-                  <ActionButton
-                    type="button"
-                    key={m.turn_id}
-                    onClick={() => locate(m.session_id, m.turn_id)}
-                    title={m.input_digest}
-                  >
-                    引用材料 · {shortId(m.input_digest)}
-                  </ActionButton>
-                ))}
+                {r.admitted_turn &&
+                  remote?.session_id !==
+                    (r.message.kind === "accept" ? r.sender : r.recipient) && (
+                    <ActionButton
+                      type="button"
+                      onClick={() =>
+                        locate(
+                          r.message.kind === "accept" ? r.sender : r.recipient,
+                          r.admitted_turn,
+                        )
+                      }
+                    >
+                      {r.message.kind === "accept" ? "工作已准入" : "已投递"} ·{" "}
+                      {time(r.admitted_at)}
+                    </ActionButton>
+                  )}
+                {remote?.session_id !== r.sender &&
+                  r.message.materials.map((m: Row) => (
+                    <ActionButton
+                      type="button"
+                      key={m.turn_id}
+                      onClick={() => locate(m.session_id, m.turn_id)}
+                      title={m.input_digest}
+                    >
+                      引用材料 · {shortId(m.input_digest)}
+                    </ActionButton>
+                  ))}
               </li>
             ))}
           </ol>
@@ -284,5 +305,111 @@ export function AgentMessages({
         )
       )}
     </details>
+  );
+}
+
+function RemoteReceipt({
+  row: r,
+  project,
+  data,
+  saving,
+  configure,
+}: {
+  row: Row;
+  project: string;
+  data: Row;
+  saving: boolean;
+  configure: (payload: Row) => Promise<void>;
+}) {
+  const incoming = data.inbox?.[r.id];
+  const proof = incoming || data.outbox?.[r.id];
+  const ch = data.channel;
+  const local = ch.peers[0].session_id;
+  const link = selectedRules(project);
+  const active = !ch.revoked_at && !r.stopped && ch.expires_at > Date.now();
+  const review = incoming?.review?.decision;
+  const replies: Row[] = ch.messages.filter(
+    (m: Row) => m.message.reply_to === r.id,
+  );
+  const accepted =
+    r.message.kind === "delegate" &&
+    replies.some(
+      (a) =>
+        a.message.kind === "accept" &&
+        !a.stopped &&
+        (data.inbox?.[a.id] || data.outbox?.[a.id]?.state === "received"),
+    ) &&
+    !replies.some((a) => ["reject", "cancel"].includes(a.message.kind));
+  if (!proof) return <p>等待投递回执</p>;
+  return (
+    <>
+      <p>
+        跨端
+        {incoming
+          ? "已收件"
+          : proof.state === "received"
+            ? "已送达"
+            : proof.state === "rejected"
+              ? "已拒绝"
+              : "等待对端确认"}{" "}
+        · 摘要 {shortId(proof.digest)} {proof.reason}
+      </p>
+      {incoming?.excerpts?.map((s: string, i: number) => (
+        <blockquote key={i}>{s}</blockquote>
+      ))}
+      {review && (
+        <p>
+          {review.accepted ? "本地已签收" : "本地已拒绝"} · {review.reason}
+        </p>
+      )}
+      {active && incoming && !review && r.message.kind === "result" && (
+        <ActionForm
+          className="actions"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const button = (e.nativeEvent as SubmitEvent).submitter;
+            const reason = String(
+              new FormData(e.currentTarget).get("reason"),
+            ).trim();
+            if (!(button instanceof HTMLButtonElement) || !reason) return;
+            void configure({
+              result_review: {
+                message_id: r.id,
+                digest: proof.digest,
+                accepted: button.value === "accept",
+                reason,
+              },
+            });
+          }}
+        >
+          <label>
+            本地核验依据
+            <input required maxLength={2048} name="reason" />
+          </label>
+          <ActionButton disabled={saving} type="submit" value="accept">
+            签收结果
+          </ActionButton>
+          <ActionButton disabled={saving} type="submit" value="reject">
+            拒绝结果
+          </ActionButton>
+        </ActionForm>
+      )}
+      {active &&
+        link &&
+        (accepted || review?.accepted) &&
+        (incoming || proof.state === "received") && (
+          <SelectRules
+            project={project}
+            selection={{
+              ...link,
+              peer: {
+                session_id: local,
+                message_id: r.id,
+                digest: proof.digest,
+              },
+            }}
+          />
+        )}
+    </>
   );
 }

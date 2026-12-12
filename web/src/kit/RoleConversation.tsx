@@ -40,7 +40,7 @@ import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
 import { permissionActionError } from "./permission-resources-state";
 import { WorkflowReferences } from "./WorkflowReferences";
-import { useReading } from "./reading-state";
+import { useReading, useImprovementPolicies } from "./reading-state";
 import {
   Fragment,
   FormEvent,
@@ -201,12 +201,6 @@ export function RoleConversation({
   const events = visible?.events;
   const [input, setInput] = useState("");
   const [approvalNotice, setApprovalNotice] = useState("");
-  const [improvement, setImprovement] = useState<Row>();
-  const improvementSubject = improvement?.platform
-    ? "平台能力"
-    : improvement?.skill
-      ? "Skill"
-      : "流程";
   const [submitted, setSubmitted] = useState<{ session: string; id: string }>();
   const improvementReceipt =
     submitted?.session === sessionKey
@@ -260,30 +254,12 @@ export function RoleConversation({
   const canReadImprovement =
     !global &&
     (!domain?.isolated || domain.canRequest?.("query.workflow_improvement"));
-  useEffect(() => {
-    if (!canReadImprovement) return;
-    const cancellation = new AbortController();
-    request(
-      "query.workflow_improvement",
-      { project_id: project.id },
-      { signal: cancellation.signal },
-    )
-      .then((receipt) => {
-        if (!cancellation.signal.aborted) {
-          setImprovement(receipt.data?.enabled ? receipt.data : undefined);
-        }
-      })
-      .catch(() => {
-        if (!cancellation.signal.aborted) setImprovement(undefined);
-      });
-    return () => cancellation.abort();
-  }, [
-    canReadImprovement,
-    project.id,
-    project.revision,
+  const directory = useImprovementPolicies(
     request,
+    project.id,
+    canReadImprovement,
     streamGeneration,
-  ]);
+  );
   const selectedOwner = global
     ? globalOwner
     : owner === project.id
@@ -473,13 +449,31 @@ export function RoleConversation({
   const formalWorkflowHref = detail && workflowHref?.(detail.session);
   const controller = detail?.controller;
   const acceptsExperience = !formalOutput && !controller;
-  const dailyAgent =
-    improvement?.skill?.agent_ref ||
-    improvement?.delegation?.manager?.agent_ref;
-  const improvementRef =
-    dailyAgent && detail?.session.agent === dailyAgent
-      ? dailyAgent
-      : improvement?.proposer_ref;
+  const activePolicies = directory.items.filter(
+    (p) =>
+      p.enabled &&
+      (!p.matching?.sources || p.matching.sources.includes("discussion")) &&
+      (!p.matching?.expires_at || p.matching.expires_at > Date.now()),
+  );
+  const selected = activePolicies.find(
+    (p) =>
+      [p.proposer_ref, p.skill_agent_ref, p.manager_agent_ref].includes(
+        detail?.session.agent,
+      ) && detail?.session.agent,
+  );
+  const improvement =
+    selected ||
+    activePolicies.find((p) =>
+      agentChoices.some((a) => a.id === p.proposer_ref && !a.archived),
+    );
+  const improvementRef = selected
+    ? detail?.session.agent
+    : improvement?.proposer_ref;
+  const improvementSubject = improvement?.asset_key?.startsWith("platform:")
+    ? "平台能力"
+    : improvement?.asset_key?.startsWith("skill:")
+      ? "Skill"
+      : "流程";
   const improvementAgent = canReadImprovement
     ? agentChoices.find((row) => row.id === improvementRef && !row.archived)
     : undefined;

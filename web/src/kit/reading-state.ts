@@ -171,3 +171,33 @@ const names: Record<string, string> = {
   runtime_context: "运行上下文",
 };
 export const fieldName = (key: string) => names[key] || key;
+
+// The project directory permits at most 127 named policies plus the default.
+export function useImprovementPolicies(
+  request: Request,
+  projectId: string,
+  enabled = true,
+  revision?: number,
+) {
+  const params = { project_id: projectId, view: "policies", limit: 100 };
+  const first = useReading(
+    request,
+    "query.workflow_improvement",
+    params,
+    enabled,
+    revision,
+  );
+  const after = first.value?.next_after;
+  const last = useReading(
+    request,
+    "query.workflow_improvement",
+    { ...params, after },
+    enabled && Boolean(after),
+    revision,
+  );
+  const items: Row[] = [
+    ...(first.value?.items ?? []),
+    ...(last.value?.items ?? []),
+  ];
+  return { items, error: first.error || last.error };
+}

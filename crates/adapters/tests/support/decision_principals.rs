@@ -2083,6 +2083,25 @@ fn handoff_review(unrelated: bool) {
     assert_eq!(facts["use_receipt"]["passed"], true);
     assert_eq!(facts["feedback_output"]["agent_revision_id"], manager);
 
+    let queue = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"view":"team"}),
+            0,
+        )
+        .unwrap();
+    let item = queue["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["selection_id"] == facts["adoption"]["selection_id"])
+        .unwrap();
+    assert_eq!(item["used"], true);
+    assert_eq!(item["acknowledged"], true);
+    assert_eq!(item["comparison"]["eligible_for_followup"], true);
+    assert_eq!(item["comparison"]["holdouts"], 2);
+    assert!(item.get("policy").is_none() && item.get("origin").is_none());
+
     // A new set of holdouts is needed before exposing a second candidate.
     let saved = e
         .query(

@@ -2,6 +2,7 @@
 // the current confirmation, source turns and channel again before admitting.
 export type Handoff = {
   rules: { session_id: string; digest: string };
+  peer?: { session_id: string; message_id: string; digest: string };
   reply?: { session_id: string; message_id: string };
 };
 export const handoffKey = (project: string) =>

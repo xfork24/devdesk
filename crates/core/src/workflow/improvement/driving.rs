@@ -678,7 +678,8 @@ impl Iteration<'_> {
             (count("verification"), false)
         };
         let probe = skill.and_then(|target| target.evaluation_workflow_ref.as_deref());
-        let ordinary_use = adopted_use && probe.is_some();
+        let ordinary_use = adopted_use
+            && (probe.is_some() || self.request.data["adoption"]["observe_work"] == true);
         let (workflow, agent): (&str, _) = if skill.is_some() {
             (
                 probe
@@ -733,6 +734,16 @@ impl Iteration<'_> {
         let mut runtime = Value::Null;
         let mut test_evidence = Value::Null;
         let mut passed = true;
+        if ordinary_use && skill.is_none() {
+            let mut next = self.request.data.clone();
+            let decision = text(&next, "use_decision_id")?;
+            next["outcome"] = json!("accepted");
+            next["use_receipt"] = json!({"run_id":run.record.id,"owner_id":run.instance.owner_id,
+                "workflow_ref":workflow,"plan_revision_id":run.instance.active_plan_revision_id,
+                "work_configuration_ref":run.instance.plan.work_configuration_ref,
+                "decision_id":decision});
+            return self.save(Event::Used, next, reads);
+        }
         if let (Some(skill), Some(agent)) = (skill, &agent) {
             let (_, guards, output) =
                 self.source_output(&run, &skill.evaluation_step, &skill.evaluation_port, "")?;
@@ -1292,6 +1303,11 @@ impl Iteration<'_> {
                     && policy_record.data["delegation"] == *delegation,
                 "自动采用的委托与当前策略不符",
             )?;
+            // A dynamic plan belongs to its real owner. Never launch a new owner or
+            // silently change schedulers in order to pass a first-use check.
+            if output["data"]["orchestration"]["mode"] == "agent_auto" {
+                next["adoption"]["observe_work"] = json!(true);
+            }
             next["adoption"]["selection_id"] = json!(selection_id);
             next["adoption"]["request_id"] = json!(self.request.id);
             next["adoption"]["policy_id"] = json!(policy_record.definition_id);
