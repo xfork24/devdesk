@@ -45,6 +45,8 @@ pub use execution::*;
 #[path = "execution/runtime.rs"]
 mod runtime;
 pub use runtime::*;
+mod model_usage;
+pub use model_usage::*;
 mod model_provider;
 pub use model_provider::*;
 #[path = "agents/agents.rs"]

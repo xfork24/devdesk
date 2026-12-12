@@ -644,7 +644,7 @@ fn completed_turn_events(
            SELECT id,sequence,time,kind,provider_item,mode,
                   row_number() OVER (ORDER BY sequence) -
                   row_number() OVER (PARTITION BY kind,provider_item ORDER BY sequence) AS run
-           FROM conversation_events WHERE turn_id=?1 AND session_id=?2
+           FROM conversation_events WHERE turn_id=?1 AND session_id=?2 AND kind!='usage'
          ), sealed AS (
            SELECT provider_item,run,min(sequence) AS first,max(sequence) AS last
            FROM ordered WHERE kind='assistant' AND provider_item IS NOT NULL AND provider_item!=''
@@ -978,14 +978,14 @@ pub(super) fn query(
                     selected(
                         &conn,
                         "conversation_events",
-                        "id IN (SELECT id FROM conversation_events WHERE session_id=?1 AND sequence>?2 AND turn_id=?4 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || conversation_events.turn_id) ORDER BY sequence LIMIT ?3)",
+                        "id IN (SELECT id FROM conversation_events WHERE session_id=?1 AND sequence>?2 AND kind!='usage' AND turn_id=?4 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || conversation_events.turn_id) ORDER BY sequence LIMIT ?3)",
                         &[&sid, &cursor, &limit, &turn],
                     )?
                 } else {
                     selected(
                         &conn,
                         "conversation_events",
-                        "id IN (SELECT id FROM conversation_events WHERE session_id=?1 AND sequence>?2 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || conversation_events.turn_id) ORDER BY sequence LIMIT ?3)",
+                        "id IN (SELECT id FROM conversation_events WHERE session_id=?1 AND sequence>?2 AND kind!='usage' AND NOT EXISTS(SELECT 1 FROM governance_records WHERE id='discussion-turn-deleted:' || conversation_events.turn_id) ORDER BY sequence LIMIT ?3)",
                         &[&sid, &cursor, &limit],
                     )?
                 };
