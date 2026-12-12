@@ -55,6 +55,8 @@
 
 新发行 SDK 的离线快照由 `devdesk-host capabilities --describe` 生成，在线版本可从 `GET /capabilities?detail=1` 获取。在简版快照的基础上，两者都包含 [discovery v1](../../schemas/domain-capability-discovery.schema.json)。能力详情从当前登记的处理器和 RPC 契约导出。动态 RPC 缺少静态契约时，其访问类型、作用域和版本前置条件为 `null`。详情仅描述 Host 装配的能力。领域、项目和会话的实际调用仍依声明和权限判定。
 
+同一 Host 的在线详情与离线详情都在顶层提供 `agent_improvement`，其 `schema_version` 为整数 `1`，`targets` 为包含 `workflow`、`skill`、`platform` 的无重复字符串数组。SDK 可从认证 HTTP 详情或发行包的 `catalog.json` 读取该字段。默认 HTTP 和 `--print` 简版目录省略该字段，旧 Host 的详情也可能省略。改进操作仍按现有 RPC 作用域与项目策略授权。
+
 | 字段 | 当前 `0.6.0` 值 / 结构 | 说明 |
 |---|---|---|
 | `host_version`（HTTP 端点中含 `version`） | `"0.6.0"` | Host 版本号 |
