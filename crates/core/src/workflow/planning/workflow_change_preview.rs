@@ -1183,6 +1183,15 @@ impl Engine {
                 break;
             }
         }
+        Self::preserve_finalized_effects(&old, |e| affected.contains(&e.step))?;
+        for child in facts.records.values().filter(|r| {
+            r.r#type == "workflow_instance"
+                && r.data["parent_execution_id"]
+                    .as_str()
+                    .is_some_and(|id| affected_executions.contains(id))
+        }) {
+            Self::preserve_finalized_effects(&child.decode()?, |_| true)?;
+        }
         let invalidation_causes = json!({"seeds":seeds,"roles":plan.roles.iter().filter(|(k,v)|old.plan.roles.get(*k).is_some_and(|old|old!=*v)).map(|(k,_)|k).collect::<Vec<_>>(),
             "definitions":definitions(&plan).iter().filter(|(k,v)|old_definitions.get(*k).is_some_and(|old|old!=*v)).map(|(k,_)|k).collect::<Vec<_>>(),
             "permissions":plan.permission_locks.iter().filter(|(k,v)|old_permission(k).is_some_and(|old|json!(old)!=json!(v))).map(|(k,_)|k).collect::<Vec<_>>(),

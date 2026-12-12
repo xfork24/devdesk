@@ -211,3 +211,59 @@ test("approval UI distinguishes a skipped candidate from a signed exploration wa
   assert.equal(check().valid,true);
   assert.match(check().rows[1].text,/已豁免.*prototype.*operator/);
 });
+
+test("P5c baseline and candidate CI failures require additive repairs after a real Task merge", async () => {
+  const {incrementalRepair} = await import("../../plugins/software-development/web/src/incremental-repair.ts");
+  const read = path => JSON.parse(readFileSync(new URL(path,import.meta.url)));
+  const p5c = name => read(`../../docs/plans/architecture-quality-governance/acceptance/p5c/e2e-711efcb0/${name}.json`);
+  const original = p5c("task-github-merged");
+  const branchCI = p5c("github-candidate-ci");
+  const base = p5c("github-baseline-ci");
+  const plan = p5c("repair-plan-native-image-output").outputs[0].data.value.tasks;
+  const added = p5c("stage-close-task-registration").outputs[0].data.value.created;
+  assert.equal(original.merged,true);
+  assert.equal(branchCI.pr.merged,false);
+  assert.notEqual(branchCI.pr.head,base.commit);
+  for (const job of ["workbench","Rust (ubuntu-24.04)","Rust (macos-latest)"]) {
+    for (const run of [base,branchCI]) assert.ok(run.checks.some(c=>c.name===job && c.conclusion==="failure"));
+  }
+  assert.equal(added.length,3);
+  assert.deepEqual(added.map(item=>item.key),plan.map(item=>item.key));
+  const scope = plan.map(item=>item.title).join("，");
+  const defaults = read("../../plugins/software-development/catalog/defaults.json");
+  const rev = defaults.workflow_ref.split(":").at(-1);
+  const document = read(`../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v${rev}.json`).data;
+  const implementation = document.steps.find(s=>s.key==="implementation");
+  const merge = {step:"merge",status:"needs_reconciliation"};
+  const runtime = {active_plan_revision_id:"original", plan:{document},
+    steps:[{step:"implementation",status:"completed",merged:original.merge_commit_sha},merge]};
+  assert.equal(incrementalRepair(runtime,scope),undefined);
+  merge.status = "completed";
+  assert.equal(incrementalRepair(runtime,scope),undefined);
+  merge.status = "queued";
+  assert.equal(incrementalRepair(runtime,""),undefined);
+  for (let round=1; round<=2; round++) {
+    const prefix = `repair_${round}_`;
+    const draft = incrementalRepair(runtime, scope);
+    const replacements = draft.operations.filter(op => op.type === "upsert_step").map(op => op.step);
+    assert.ok(!replacements.some(step=>step.key==="implementation"));
+    assert.equal(replacements.find(s=>s.key===prefix+"plan_review").confirmation,"human");
+    assert.equal(replacements.find(s=>s.key===prefix+"planning").inputs.repair_scope.value,scope);
+    assert.equal(replacements.find(s=>s.key===prefix+"implementation").executor.workflow_ref,implementation.executor.workflow_ref);
+    const predecessor = runtime.steps.at(-1).step;
+    assert.deepEqual(replacements[0].dependencies,[round === 1 ? "implementation" : predecessor]);
+    document.steps = [...document.steps.filter(s=>!replacements.some(n=>n.key===s.key)),...replacements];
+    assert.equal(incrementalRepair(runtime,scope),undefined);
+    runtime.steps.push({step:prefix+"implementation",status:"completed"});
+  }
+  assert.equal(runtime.steps[0].merged,original.merge_commit_sha);
+});
+
+test("target advances after approval, forcing new candidate evidence and a fresh human signature", () => {
+  const input = feature();
+  input.context.candidate_revision = baseline;
+  deny(input);
+  input.facts.candidate_regression = done(baseline);
+  deny(input);
+  assert.deepEqual(authorizeDelivery(sign(input)),{allowed:true});
+});

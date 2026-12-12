@@ -12814,3 +12814,183 @@ fn step_round_reflects_only_its_own_executions_and_never_inherits_parent_or_unst
         "child workflow spawned from parent round 2 must still start at round 1"
     );
 }
+
+#[test]
+#[ignore = "uses local Node 24+ to pass the actual UI proposal through Host preview and apply"]
+fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
+    use std::{
+        io::Write,
+        process::{Command as Process, Stdio},
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let defaults = e.configuration_defaults(None).unwrap();
+    let project = command(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Incremental repair preview"}),
+    )
+    .unwrap();
+    let pid = project["id"].as_str().unwrap();
+    let selection = json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":fixture_test_configuration(),"orchestration":{"mode":"manual"}});
+    command(
+        &e,
+        "project.configuration.update",
+        Some(pid),
+        selection.clone(),
+    )
+    .unwrap();
+    let (_, run) =
+        start_feature_entity_workflow(&e, pid, "Frozen repair baseline", None, selection);
+    let root = run["id"].as_str().unwrap();
+
+    // Isolated storage fixture, no network or replay of a Git operation.
+    let snapshot = e.store.snapshot().unwrap();
+    let original = snapshot.configuration(root).unwrap();
+    let mut parent: ConfiguredWorkflowInstance = original.decode().unwrap();
+    let invocation = parent
+        .steps
+        .iter_mut()
+        .find(|e| e.step == "implementation")
+        .unwrap();
+    invocation.status = StepExecutionStatus::Completed;
+    let original_call = invocation.id.clone();
+    let mut child = original.clone();
+    child.id = id();
+    let mut member = parent.clone();
+    member.owner_id = id();
+    member.parent_execution_id = Some(original_call.clone());
+    member.status = StepExecutionStatus::Completed;
+    member.workflow_ref = defaults["task_workflow_ref"].as_str().unwrap().into();
+    let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
+    member.plan = e
+        .compile_configured_workflow(
+            &snapshot,
+            snapshot.configuration(&member.workflow_ref).unwrap(),
+            &original.scope,
+            Some(&bindings),
+        )
+        .unwrap();
+    member.plan.document.assign_node_ids(&member.workflow_ref);
+    let mut frozen = snapshot
+        .configuration(&parent.active_plan_revision_id)
+        .unwrap()
+        .clone();
+    frozen.id = id();
+    member.active_plan_revision_id = frozen.id.clone();
+    frozen.data["instance_id"] = json!(child.id);
+    frozen.data["owner_id"] = json!(member.owner_id);
+    frozen.data["plan"] = json!(member.plan);
+    frozen.data["workflow_ref"] = json!(member.workflow_ref);
+    frozen.data["standard_ref"] = json!(member.plan.standard_ref);
+    frozen.content_hash = content_digest(&frozen.refs, &frozen.data);
+    member.steps = member
+        .plan
+        .document
+        .steps
+        .iter()
+        .map(|s| {
+            let mut execution = parent.steps[0].clone();
+            execution.id = id();
+            execution.workflow_instance_id = child.id.clone();
+            execution.workflow_revision_id = member.workflow_ref.clone();
+            execution.plan_revision_id = frozen.id.clone();
+            execution.contract_digest = configuration_hash(s);
+            execution.node_id = s.node_id.clone();
+            execution.step = s.key.clone();
+            execution.status = StepExecutionStatus::Completed;
+            execution
+        })
+        .collect();
+    let merge_id = member
+        .steps
+        .iter()
+        .find(|e| e.step == "merge")
+        .unwrap()
+        .id
+        .clone();
+    child.data = json!(member);
+    child.content_hash = content_digest(&child.refs, &child.data);
+    let mut group = original.clone();
+    group.id = id();
+    group.definition_id = original_call.clone();
+    group.r#type = "workflow_children".into();
+    group.immutable = true;
+    group.data =
+        json!({"children":[child.id],"foreach":true,"collection":{"value":[]},"max_concurrency":4});
+    group.content_hash = content_digest(&group.refs, &group.data);
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let selected = state.governance.iter_mut().find(|r| r.id == root).unwrap();
+            selected.data = json!(parent);
+            selected.revision += 1;
+            selected.content_hash = content_digest(&selected.refs, &selected.data);
+            state
+                .governance
+                .extend([frozen.clone(), child.clone(), group.clone()]);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    let before = instance(&e, &run["id"]);
+    let preview = |changeset: &Value| {
+        e.query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":changeset}),
+            4,
+        )
+    };
+    let mut overwritten = before["plan"]["document"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["key"] == "implementation")
+        .unwrap()
+        .clone();
+    overwritten["name"] = json!("Unsafe task replay");
+    let invalid = json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"Do not replay settled Tasks","operations":[{"type":"upsert_step","step":overwritten}]});
+    let error = preview(&invalid).unwrap_err();
+    assert_eq!(error.code, "protected_delivery", "{error}");
+    assert!(error.message.contains(&merge_id));
+
+    let mut node = Process::new("node").current_dir(concat!(env!("CARGO_MANIFEST_DIR"),"/../.."))
+        .args(["--input-type=module","--eval",r#"
+        import {readFileSync} from "node:fs";
+        import {incrementalRepair} from "./plugins/software-development/web/src/incremental-repair.ts";
+        const path="docs/plans/architecture-quality-governance/acceptance/p5c/e2e-711efcb0/";
+        const plan=JSON.parse(readFileSync(path+"repair-plan-native-image-output.json")).outputs[0].data.value;
+        const changes=incrementalRepair(JSON.parse(readFileSync(0)),plan.tasks.map(t=>t.title).join("；"));
+        process.stdout.write(JSON.stringify(changes));"#])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    node.stdin.take().unwrap().write_all(json!({"plan":{"document":before["plan"]["document"]},"steps":before["steps"],"active_plan_revision_id":before["active_plan_revision_id"]}).to_string().as_bytes()).unwrap();
+    let output = node.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let changes: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let plan = preview(&changes).unwrap();
+    let affected = plan["affected"].as_array().unwrap();
+    assert!(!affected.contains(&json!("implementation")));
+    for key in [
+        "repair_1_implementation",
+        "workspace_current",
+        "review",
+        "regression",
+        "publication",
+        "merge_regression",
+        "product_acceptance",
+        "approval",
+        "merge",
+    ] {
+        assert!(affected.contains(&json!(key)), "{affected:?}");
+    }
+    command(&e,"workflow.change.apply",Some(root),json!({"plan_revision_id":before["active_plan_revision_id"],"changeset":changes,"preview_hash":plan["preview_hash"]})).unwrap();
+    let after = instance(&e, &run["id"]);
+    assert!(
+        after["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s["id"] == original_call && s["status"] == "completed")
+    );
+    assert_eq!(instance(&e, &json!(child.id)), child.data);
+    assert!(preview(&changes).is_err());
+}

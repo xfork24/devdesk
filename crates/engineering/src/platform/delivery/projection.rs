@@ -129,48 +129,95 @@ impl Eng<'_> {
             .instance
             .plan
             .document
-            .delivery_evidence_step("children")
-            .ok_or_else(|| err("configuration_required", "正式交付需要冻结的子工作汇合步骤"))?;
+            .require_delivery_evidence_step("children")?;
         self.delivery_step_result(resources, key, plan)?;
-        let parent = resources
-            .instance
+        self.delivery_members(
+            &WorkflowHeaderFacts {
+                record: resources.record.clone(),
+                instance: resources.instance.clone(),
+                header: resources.header.clone(),
+            },
+            &mut plan.basis,
+            None,
+        )?;
+        Ok(())
+    }
+
+    /// Include every invocation of the delivery child workflow. Incremental
+    /// repairs retain the original group and contribute a new sealed group.
+    pub(crate) fn delivery_members(
+        &self,
+        workflow: &WorkflowHeaderFacts,
+        reads: &mut ReadSet,
+        frozen: Option<&ReadSet>,
+    ) -> Result<Vec<WorkflowHeaderFacts>> {
+        let instance = &workflow.instance;
+        let document = &instance.plan.document;
+        let key = document.require_delivery_evidence_step("children")?;
+        let Some(StepExecutor::Workflow {
+            workflow_ref: reference,
+            ..
+        }) = document
             .steps
             .iter()
-            .find(|step| step.step == key)
-            .ok_or_else(|| err("storage", "子工作汇合执行缺失"))?;
-        let collection = one(self.store.as_ref(), "workflow_children_source", &parent.id)?;
-        plan.basis = plan.basis.merge([version(&collection)])?;
-        let ids = collection
-            .value
-            .as_ref()
-            .and_then(|row| row["data"]["children"].as_array())
-            .ok_or_else(|| err("blocked", "子工作流程集合尚未封存"))?;
-        require(ids.len() <= WORKFLOW_STEP_LIMIT, "子工作流程集合超出预算")?;
-        for id in ids {
-            let id = id
-                .as_str()
-                .ok_or_else(|| err("storage", "子工作流程身份无效"))?;
-            let child = WorkflowHeaderFacts::read(self.0, id)?;
+            .find(|s| s.key == key)
+            .map(|s| &s.executor)
+        else {
+            return Err(err("configuration_required", "缺少受控子流程调用"));
+        };
+        let mut members = Vec::new();
+        let mut owners = std::collections::BTreeSet::new();
+        for step in document.steps.iter().filter(|s| matches!(&s.executor, StepExecutor::Workflow { workflow_ref, .. } if workflow_ref == reference)) {
+            let latest = workflow.step(self.0, &step.key)?;
+            *reads = reads.merge(latest.reads.versions().iter().cloned())?;
+            let parent = latest.execution;
+            require(parent.status==StepExecutionStatus::Completed,"原任务和增量修复都必须完成汇合")?;
+            let group = one(self.store.as_ref(), "workflow_children_source", &parent.id)?;
+            let ids = group
+                .value
+                .as_ref()
+                .filter(|r| r["type"] == "workflow_children" && r["immutable"] == true)
+                .and_then(|r| r["data"]["children"].as_array())
+                .ok_or_else(|| err("blocked", "缺少冻结的子流程集合"))?;
             require(
-                child.instance.parent_execution_id.as_deref() == Some(parent.id.as_str())
-                    && child.instance.status == StepExecutionStatus::Completed,
-                "所有子工作必须完成实施和测试并合入父工作，才能生成正式 candidates",
+                !ids.is_empty() && ids.len() + members.len() <= WORKFLOW_STEP_LIMIT,
+                "子流程集合为空或超过预算",
             )?;
-            let delivery = one(
-                self.store.as_ref(),
-                "governance",
-                &format!("workflow-delivery:{id}"),
-            )?;
-            let saved = restored(self.0, &delivery)?;
+            *reads = reads.merge([version(&group)])?;
             require(
-                saved.data["synchronized"] == true,
-                "子工作合入父工作尚未完成本地同步",
+                frozen.is_none_or(|f| f.versions().contains(&version(&group))),
+                "子流程集合与该候选发布时不符",
             )?;
-            plan.basis = plan
-                .basis
-                .merge([version(&child.header), version(&delivery)])?;
+            for id in ids {
+                let id = id
+                    .as_str()
+                    .ok_or_else(|| err("storage", "子流程身份无效"))?;
+                let child = WorkflowHeaderFacts::read(self.0, id)?;
+                let delivery = one(
+                    self.store.as_ref(),
+                    "governance",
+                    &format!("workflow-delivery:{id}"),
+                )?;
+                require(
+                    child.instance.project_id == instance.project_id
+                        && child.instance.root_instance_id == instance.root_instance_id
+                        && child.instance.parent_execution_id.as_deref()
+                            == Some(parent.id.as_str())
+                        && owners.insert(child.instance.owner_id.clone())
+                        && child.instance.status == StepExecutionStatus::Completed
+                        && restored(self.0, &delivery)?.data["synchronized"] == true
+                        && frozen.is_none_or(|f| {
+                            [version(&child.header), version(&delivery)]
+                                .iter()
+                                .all(|v| f.versions().contains(v))
+                        }),
+                    "子流程重复、尚未完成同步或与该候选发布时的冻结执行不符",
+                )?;
+                *reads = reads.merge([version(&child.header), version(&delivery)])?;
+                members.push(child);
+            }
         }
-        Ok(())
+        Ok(members)
     }
     pub(super) fn drive_delivery_projection(
         &self,

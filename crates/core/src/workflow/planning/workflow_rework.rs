@@ -125,6 +125,57 @@ impl Engine {
         ))
     }
 
+    /// Finalized effects are append-only. This also applies to descendants
+    /// invalidated through an invocation, not just the selected workflow.
+    pub(crate) fn preserve_finalized_effects(
+        instance: &ConfiguredWorkflowInstance,
+        affected: impl Fn(&StepExecution) -> bool,
+    ) -> Result<()> {
+        for execution in instance.steps.iter().filter(|e| affected(e)) {
+            if matches!(
+                execution.status,
+                StepExecutionStatus::Queued
+                    | StepExecutionStatus::Skipped
+                    | StepExecutionStatus::Failed
+                    | StepExecutionStatus::Cancelled
+            ) {
+                continue;
+            }
+            let Some(StepExecutor::Tool { tool_ref, .. }) = instance
+                .plan
+                .document
+                .steps
+                .iter()
+                .find(|step| step.key == execution.step)
+                .map(|step| &step.executor)
+            else {
+                continue;
+            };
+            if instance
+                .plan
+                .definitions
+                .get(tool_ref)
+                .and_then(|r| r.data["qualified_name"].as_str())
+                .and_then(crate::handler_registry::handler_semantics)
+                .is_some_and(|s| s.reconciliation == crate::ReconciliationKind::DeliveryMerge)
+            {
+                let reason = if matches!(
+                    execution.status,
+                    StepExecutionStatus::Running | StepExecutionStatus::NeedsReconciliation
+                ) {
+                    "交付结果尚未确认，请先核对外部状态"
+                } else {
+                    "已合入工作不能重复执行，请保留原回执并追加独立修复任务或仅调整后续步骤"
+                };
+                return Err(err(
+                    "protected_delivery",
+                    format!("{reason}（{}）", execution.id),
+                ));
+            }
+        }
+        Ok(())
+    }
+
     fn rework_budget_scopes(
         &self,
         root: &WorkflowHeaderFacts,
@@ -141,6 +192,7 @@ impl Engine {
                 "返工影响子树超出预算或有环",
             )?;
             let member = WorkflowHeaderFacts::read(self, &id)?;
+            Self::preserve_finalized_effects(&member.instance, |e| affected.contains(&e.step))?;
             for e in member
                 .instance
                 .steps
