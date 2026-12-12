@@ -20,9 +20,17 @@
 
 | 工作项 | 本地分支 | 初验 | 进度 |
 |---|---|---|---|
-| 1A | `codex/teams-1a` | D01、D02、D16 | 开工 |
+| 1A | `codex/teams-1a` | D01、D02、D16 | 独立通过 `4dce3160`，集成 `5a066189` |
 | 1G | `codex/teams-1g` | D13 | 开工 |
 | 1H | `codex/teams-1h` | D14 | 开工 |
 | 2A | `codex/teams-2a` | V01、V14 | 开工 |
+| 1J | `codex/teams-1j` | D17、D18 | 首轮代码对照，独立复核中 |
 
-1I、1B、1C、1J 已达到依赖条件。其他任务按总计划表释放。G1、G2、G3、J13 均待验。
+1I、1B、1C 已达到依赖条件。其他任务按总计划表释放。G1、G2、G3、J13 均待验。
+
+## 批次记录
+
+1. `8c314602` 计划与 B0 登记在本地 `main` 复验后推送。27 项和四道验收关口组成无环图，8 个起点与 62 个独立场景编号复核一致。远端 Rust 两平台均停在已复现的 RPC 清单基线失败，待 1A 修复验证。
+2. 1A 复核者为 2A 实施者。初验发现全局忽略内部指纹会漏报同名入口，收窄到哈希调用位置，复验六次注入通过。重建签名 Host 0.6.0 的默认与纯内核两种装配，各配 SDK 0.6.0。内置流程均得到待确认回执。软件包 0.6.54 在默认装配激活，纯内核拒绝 `handler_unsupported`。破坏 `host_version` 或 `domain_protocol` 均定位到字段。工作流正反例覆盖两端，删除废弃的 `delivery_policy`。本地签名调试构建的验证范围不包括全平台正式发行。
+
+复验入口为 `tests/entrypoints/rpc_contract_inventory.py`、`test_architecture_checker.py`、`cargo test --locked -p devdesk-spi --lib`、`cargo test --locked -p devdesk-adapters --features test-fixtures --test schema_contracts`、`node --test tests/entrypoints/domain_sdk.mjs tests/entrypoints/domain_worker.mjs`，以及 [.github/workflows/rust.yml](../../../.github/workflows/rust.yml) 的双 Host 检查。隔离工作区保留 `target/cross-1a.iTBsrQ`、`target/{pure,default}-merged.json`。集成复核使用同批独立打包的 SDK 和软件包与新建 Host 比较。
