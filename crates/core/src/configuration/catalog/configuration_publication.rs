@@ -804,6 +804,36 @@ pub fn validate_domain_configuration(
             "领域默认 Agent 必须属于绑定的 Role",
         )?;
     }
+    if let Some(goal) = bundle.defaults.get("goal_entry") {
+        let role = bundle.defaults["orchestrator_role_ref"]
+            .as_str()
+            .ok_or_else(|| err("invalid_domain_package", "业务目标缺少规划角色"))?;
+        require(
+            goal == true
+                && bundle.defaults["orchestration"]["mode"] == "agent_auto"
+                && bindings.len() > 1
+                && role.starts_with(namespace),
+            "业务目标需要独立的规划与执行角色",
+        )?;
+        for (key, id) in &bindings {
+            let agent = catalog.resolve_agent(id)?;
+            crate::governance::validate_composition(&catalog, &agent, &Scope::global())?;
+            if key == role {
+                crate::auto_planning::require_planner(&catalog, &agent, None)?;
+                let harness = catalog.configuration(&agent.harness_ref)?;
+                require(
+                    harness.data["provider"]
+                        .as_str()
+                        .is_some_and(|p| driver_supports(p, "orchestration")),
+                    "业务目标的规划 Harness 不支持编排",
+                )?;
+            }
+        }
+        require(
+            bindings.contains_key(role),
+            "业务目标的规划角色未绑定 Agent",
+        )?;
+    }
     let mut agent_workflows = BTreeSet::new();
     let mut agent_auto_workflows = BTreeSet::new();
     for source in &bundle.entries {

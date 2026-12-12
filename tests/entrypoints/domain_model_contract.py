@@ -90,6 +90,26 @@ def editorial(client, epoch, revision, *, title):
             "owner": entity["id"], "signoff": signoff}
 
 
+def goal_entry(client, package):
+    """Only an admitted goal package may plan without an entity or workflow."""
+    installed = install(client, package)
+    epoch = activate(client, installed)
+    project = client.call("domain.project.create", epoch=epoch, title="Goal", command_id=uuid4().hex)["id"]
+    state = client.call("query.workspace", project_id=project, domain_epoch=epoch)
+    params = dict(project_id=project, epoch=epoch, user_request="核对校样", command_id=uuid4().hex,
+                  expected_revision=state["active_project"]["revision"])
+    for change in ({"epoch": epoch + 1}, {"domain_id": "wrong"}, {"user_request": " "}, {"mode": "manual"}):
+        try:
+            client.call("domain.workflow.start", **{**params, **change})
+        except RuntimeError:
+            continue
+        raise AssertionError(f"Invalid goal accepted: {change}")
+    receipt = client.call("domain.workflow.start", **params)
+    assert receipt["planning"] and receipt["digest"] == installed["digest"] and receipt["project_id"] == project
+    assert client.call("domain.workflow.start", **params) == receipt
+    return receipt
+
+
 def authored_workflow(client, package, source):
     """Exercise the operator API for the future Team Manager, using a fixed proposal."""
     assert not (source / "catalog/workflow").exists()
@@ -204,6 +224,7 @@ def main():
         "deliveries": {}, "bindings": {},
     }))
     authoring_source, authoring_zip = build(sdk, authoring_model, out, "authoring")
+    _, goal_zip = build(sdk, ROOT / "tests/fixtures/domain-models/production.json", out, "team")
     report = {"editorial_zip_sha256": sha256(package), "software_human_gate": projected,
               "unknown_binding": failure.strip(), "hosts": {}}
     hosts = {"default": args.host, "core-only": args.core_host}
@@ -248,6 +269,7 @@ def main():
             }
             if kind == "default":
                 report["operator_authoring"] = authored_workflow(client, authoring_zip, authoring_source)
+                report["team_goal"] = goal_entry(client, goal_zip)
         finally:
             stop(process)
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

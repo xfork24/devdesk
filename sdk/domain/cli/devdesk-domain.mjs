@@ -709,7 +709,7 @@ try {
       instance: model,
     }]);
     if (problem) throw new Failure(problem);
-    const files = compileDomainModel(model, sdk);
+    const files = compileDomainModel(model, sdk, preview);
     if (preview) files.set(".discussion-rules.json", preview);
     if (existsSync(output)) throw new Failure("输出目录已存在");
     const temporary = mkdtempSync(path.resolve(output) + ".tmp-");
