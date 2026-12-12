@@ -1,3 +1,4 @@
+import { type Handoff, handoffKey, selectedRules } from "./rule-reference";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import type { Request, Row } from "../sdk/rpc-types";
@@ -165,5 +166,73 @@ export function PlanningProgress({
       </div>
       {error && retry}
     </section>
+  );
+}
+
+export function SelectRules({
+  project,
+  selection,
+}: {
+  project: string;
+  selection: Handoff;
+}) {
+  const [status, setStatus] = useState("");
+  return (
+    <>
+      <ActionButton
+        type="button"
+        onClick={() => {
+          try {
+            sessionStorage.setItem(
+              handoffKey(project),
+              JSON.stringify(selection),
+            );
+            setStatus("已选中，可在本项目的全自动规划中使用。");
+          } catch {
+            setStatus("当前浏览器无法保存交接引用。");
+          }
+        }}
+      >
+        {selection.reply ? "选用这条澄清和规则" : "选用这版规则"}
+      </ActionButton>
+      {status && <p role="status">{status}</p>}
+    </>
+  );
+}
+export function StartWithRules({
+  project,
+  disabled,
+  start,
+}: {
+  project: string;
+  disabled: boolean;
+  start: (selection: Handoff) => Promise<unknown>;
+}) {
+  const [hidden, hide] = useState("");
+  const link = selectedRules(project);
+  if (!link || hidden === link.rules.digest) return null;
+  const clear = () => {
+    sessionStorage.removeItem(handoffKey(project));
+    hide(link.rules.digest);
+  };
+  return (
+    <p>
+      已选规则 {link.rules.digest.slice(0, 12)}
+      {link.reply ? " · 含已选澄清" : ""}。
+      <ActionButton
+        type="button"
+        disabled={disabled}
+        onClick={() =>
+          void start(link)
+            .then(clear)
+            .catch(() => {})
+        }
+      >
+        带规则全自动启动
+      </ActionButton>
+      <ActionButton type="button" disabled={disabled} onClick={clear}>
+        取消选择
+      </ActionButton>
+    </p>
   );
 }

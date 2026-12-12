@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 from zipfile import ZipFile
 
-from engineering_evidence import check_publication, check_scope, check_tree
+from engineering_evidence import check_publication, check_scope, check_tree, operation_evidence
 from export_evidence import evidence_roots, feature_database, read_payload, record_reader
 from verify_project_regression import check_merge, verify
 
@@ -109,13 +109,6 @@ def read_packaged_configuration(installed, ref, expected_kind=None):
 def packaged_workflow(ref):
     with ZipFile(io.BytesIO(archive)) as installed:
         return read_packaged_configuration(installed, ref, "workflow")["data"]
-
-
-def operation_evidence(workflow):
-    return {
-        name: {**policy, "checks": {step: sorted(checks) for step, checks in policy["checks"].items()}}
-        for name, policy in workflow["operation_evidence"].items()
-    }
 
 
 def verify_plan_lineage(view, expected_ref):

@@ -289,7 +289,15 @@ test("空领域可讨论业务规则，项目范围切换和失效不会回退�
   await expect(open).toBeEnabled();
 });
 
-test("固定合同区分最近确认版、相邻未签草稿和当前签署依据", async ({ page }) => {
+test("固定合同区分最近确认版、相邻未签草稿和当前签署依据", async ({
+  page,
+  kernel,
+}) => {
+  const project = await kernel.rpc("project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "规则交接" },
+  });
+  const projectId = String(project.result!.id);
   const session = {
     id: "analyst-session",
     owner_id: "global",
@@ -337,7 +345,32 @@ test("固定合同区分最近确认版、相邻未签草稿和当前签署依�
         };
         break;
       case "query.discussion_rules":
-        result = preview;
+        result =
+          route.request().postDataJSON().params.project_id === projectId
+            ? {
+                ...preview,
+                digest: "a".repeat(64),
+                confirmation: { subject_id: "operator" },
+                basis: {
+                  rules: {
+                    issues: [],
+                    sources: {},
+                    draft: {
+                      goal: "审核约定",
+                      rules: [
+                        {
+                          id: "approve",
+                          role: "writer",
+                          role_ref: "staff:2",
+                          needs: [],
+                          accept: "核对数量",
+                        },
+                      ],
+                    },
+                  },
+                },
+              }
+            : preview;
         break;
       default:
         return route.continue();
@@ -365,4 +398,23 @@ test("固定合同区分最近确认版、相邻未签草稿和当前签署依�
     "未确认草稿轮次 previous",
   ])
     await expect(panel.getByText(value)).toBeVisible();
+  const select = panel.getByRole("button", { name: "选用这版规则" });
+  await expect(select).toHaveCount(0);
+  await page.getByLabel("材料范围", { exact: true }).selectOption(projectId);
+  await expect(
+    panel.getByText("业务角色 writer · 执行版本 staff:2"),
+  ).toBeVisible();
+  await select.click();
+  await expect(
+    panel.getByText("已选中，可在本项目的全自动规划中使用。"),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      (id) =>
+        JSON.parse(
+          sessionStorage.getItem("devdesk.rule-handoff." + id) || "null",
+        ),
+      projectId,
+    ),
+  ).toEqual({ rules: { session_id: session.id, digest: "a".repeat(64) } });
 });

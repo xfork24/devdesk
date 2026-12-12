@@ -149,7 +149,7 @@ fn start_configured_domain_work(
     (project, entity, revision): (&str, &str, u64),
     (command, context): (&str, InvocationContext),
     expected_configuration: Option<&str>,
-    inputs: Value,
+    (inputs, rule_handoff): (Value, Option<&Value>),
 ) -> devdesk_domain::Result<Value> {
     let digest = packages.with_project(project, epoch, |digest| Ok(digest.to_owned()))?;
     let engine = workspace.project_engine(Some(project))?;
@@ -162,6 +162,7 @@ fn start_configured_domain_work(
         revision,
         expected_configuration,
         &inputs,
+        rule_handoff,
     ));
     let result = |record: &Value| json!({"project_id":project,"execution_id":record["id"],"owner_id":entity});
     if let Some(receipt) = engine.store.replay_commit(&command_id, &fingerprint)? {
@@ -224,13 +225,17 @@ fn start_configured_domain_work(
                     )
                 })?;
                 engine.adopt_domain_sources(package.sources)?;
+                let mut payload = json!({"workflow_ref":reference,"orchestration":{"mode":mode},
+                    "work_configuration_ref":id,"inputs":inputs});
+                if let Some(link) = rule_handoff {
+                    payload["rule_handoff"] = link.clone();
+                }
                 let started = engine.start_domain_workflow_in_context(
                     &Command {
                         command_id,
                         target: Some(entity.into()),
                         expected_revision: Some(revision),
-                        payload: json!({"workflow_ref":reference,"orchestration":{"mode":mode},
-                "work_configuration_ref":id,"inputs":inputs}),
+                        payload,
                     },
                     binding,
                     Some(&fingerprint),
@@ -676,8 +681,11 @@ pub(super) fn dispatch(
                     owner,
                     (command, origin.context(Some(owner.0.into()))?),
                     configuration,
-                    inputs,
+                    (inputs, params.get("rule_handoff")),
                 );
+            }
+            if params.get("rule_handoff").is_some() {
+                return Err(err("invalid_params", "交接规则请使用项目已保存的执行规范"));
             }
             let reference = text("workflow_ref")?;
             if configuration.is_some() && owner.is_none() {

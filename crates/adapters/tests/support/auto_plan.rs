@@ -153,6 +153,50 @@ fn auto_plan_reserves_then_commits_via_native_manager() {
 }
 
 #[test]
+fn auto_plan_rejected_role_can_be_corrected_in_the_same_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let reservation = reserve(&e, request(&e, false));
+    let proposal = |role: &str| json!({"reason":"交付结论","nodes":[{"key":"note","dependencies":[],"task":"核对资料","role_ref":role}],"result":"note"});
+    let manager = Arc::new(NativeManager {
+        plan_change: Some(proposal("unassigned:1")),
+        corrected_plan: Some(proposal(ROLE)),
+        ..Default::default()
+    });
+    e.harness = manager.clone();
+    for _ in 0..32 {
+        drive_manager(&e);
+        if manager.replies.lock().unwrap().len() >= 2 {
+            break;
+        }
+    }
+    let replies = manager.replies.lock().unwrap();
+    assert_eq!(replies.len(), 2, "{replies:?}");
+    assert!(
+        !replies[0].success
+            && replies[0].error.as_ref().unwrap()["message"]
+                .as_str()
+                .unwrap()
+                .contains("执行角色不在冻结授权中")
+    );
+    assert!(replies[1].success, "{replies:?}");
+    let state = e.store.snapshot().unwrap();
+    let exactly_one = |kind: &str| {
+        let rows = state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == kind)
+            .collect::<Vec<_>>();
+        assert_eq!(rows.len(), 1, "{kind}");
+        rows[0]
+    };
+    assert_eq!(exactly_one("workflow_instance").id, reservation["id"]);
+    let proof = &exactly_one("workflow_plan_admission").data;
+    assert_eq!(proof["proposal"]["nodes"][0]["role_ref"], ROLE);
+    assert_eq!(proof["request"]["instance_id"], reservation["id"]);
+}
+
+#[test]
 fn auto_plan_missing_obligation_never_creates_root() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());

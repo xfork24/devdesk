@@ -40,6 +40,7 @@ import {
   MarkdownPreview,
   RuntimePreparationStatus,
   PlanningProgress,
+  StartWithRules,
   KernelConnection,
 } from "@devdesk/web-kit";
 
@@ -1551,6 +1552,9 @@ function App({
                     expected_revision: revision ?? getRevision(target) ?? 1,
                     command_id: crypto.randomUUID(),
                     inputs: payload.inputs || {},
+                    ...(payload.rule_handoff
+                      ? { rule_handoff: payload.rule_handoff }
+                      : {}),
                   })
                 : await rpc(method, {
                     project_id: projectId || undefined,
@@ -2377,6 +2381,18 @@ function App({
                         启动 Feature
                       </ActionButton>
                     </div>
+                    <StartWithRules
+                      project={projectId}
+                      disabled={busy || !repositoryReady}
+                      start={(rule_handoff) =>
+                        command(
+                          "domain.workflow.start",
+                          f.id,
+                          { rule_handoff },
+                          f.revision,
+                        )
+                      }
+                    />
                   </section>
                   <WorkStandard
                     request={rpc}

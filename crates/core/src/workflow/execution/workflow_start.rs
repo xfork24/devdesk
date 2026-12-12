@@ -265,6 +265,10 @@ impl Engine {
             .get("orchestration")
             .unwrap_or(&prior["orchestration"])["mode"]
             == "agent_auto";
+        require(
+            automatic || c.payload.get("rule_handoff").is_none(),
+            "已确认规则交接仅适用于全自动规划",
+        )?;
         if automatic {
             let current =
                 crate::standards::current_work_configuration(&catalog, &owner.id, &owner.project);
@@ -331,6 +335,11 @@ impl Engine {
         )?
         .clone();
         if let Some(submission) = &proposal {
+            let rules = self.rule_handoff(&mut commit, &owner.project, &c.payload, false)?;
+            require(
+                rules == submission.request["rules"],
+                "确认后的规则或澄清已变化，请重新核对",
+            )?;
             submission.apply(&mut workflow, &configuration)?;
             if submission.request["required"].is_null() {
                 catalog.governance.retain(|r| r.id != workflow.id);
@@ -363,6 +372,21 @@ impl Engine {
             frozen_entity.as_ref(),
         )?;
         if let Some(submission) = &proposal {
+            if let Some(rules) = submission.request["rules"]["draft"]["rules"].as_array() {
+                for rule in rules {
+                    let key = format!("{}:{}", workflow.id, text(rule, "id")?);
+                    let lock = plan
+                        .permission_locks
+                        .get(&key)
+                        .ok_or_else(|| err("permission_denied", "规则缺少确切的权限锁"))?;
+                    require(
+                        profile_pair_workspace_access(&lock.harness.profile, &lock.sandbox.profile)
+                            .0
+                            .is_empty(),
+                        "规则的执行身份必须满足只读权限",
+                    )?;
+                }
+            }
             require(
                 submission.request["materials_digest"] == configuration_hash(&inputs),
                 "规划期间输入资料已变化，请重新发起",

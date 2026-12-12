@@ -88,6 +88,10 @@ impl Proposal {
                 &bindings,
                 "builtin-devdesk-delivery-text:1",
             )?;
+            for step in &mut document.steps {
+                step.harness_permission_ref = Some(crate::discussion_rules::READ_HARNESS.into());
+                step.sandbox_permission_ref = Some(crate::discussion_rules::READ_SANDBOX.into());
+            }
             let definition = generated(&self.instance);
             document.assign_node_ids(&definition);
             let workflow = record(
@@ -118,19 +122,53 @@ impl Proposal {
                 && self.request["role_agent_bindings"] == configuration.data["role_agent_bindings"],
             "选中工作流或角色绑定已变化",
         )?;
-        if !self.request["required"].is_null() {
+        let generated = self.request["required"].is_null();
+        let mut document = if !generated {
             require(
                 self.request["source_digest"] == workflow.content_hash,
                 "工作流内容已变化",
             )?;
-            let document = self.plan.refine(workflow.decode()?)?;
-            crate::governance::update_record(workflow, json!(document));
-        }
+            self.plan.refine(workflow.decode()?)?
+        } else {
+            workflow.decode()?
+        };
+        crate::discussion_rules::constrain(&mut document, &self.request["rules"], generated)?;
+        crate::governance::update_record(workflow, json!(document));
         Ok(())
     }
 }
 
 impl Engine {
+    pub(crate) fn rule_handoff(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        project: &str,
+        payload: &Value,
+        reserving: bool,
+    ) -> Result<Value> {
+        let Some(link) = payload.get("rule_handoff") else {
+            return Ok(Value::Null);
+        };
+        crate::read_models::fields(link, &["rules", "reply"])?;
+        let reference: RuleReference = serde_json::from_value(link["rules"].clone())
+            .map_err(|e| err("invalid_params", e.to_string()))?;
+        let who = if reserving {
+            Some(json!(commit.context.operator_identity().ok_or_else(
+                || err("permission_denied", "交接需要原确认人")
+            )?))
+        } else {
+            None
+        };
+        let (mut rules, guards) = self.confirmed_rules(&reference, project, who.as_ref())?;
+        commit.witness(guards)?;
+        if let Some(reply) = link.get("reply") {
+            let (answer, guards) = self.rule_answer(project, &reference, reply, who.as_ref())?;
+            commit.witness(guards)?;
+            rules["clarification"] = answer;
+        }
+        Ok(rules)
+    }
+
     fn planning_package(&self, project: &str) -> Result<Value> {
         Ok(json!(
             self.domain_reader
@@ -264,6 +302,7 @@ impl Engine {
             "全自动规划需要工作所有者发起",
         )?;
         let c = commit.command;
+        let rules = self.rule_handoff(&mut commit, &owner.project, &c.payload, true)?;
         let instance = stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
         let goal = c
             .payload
@@ -328,6 +367,7 @@ impl Engine {
             bindings.get(&controller.role_ref) == Some(&controller.agent_revision_id),
             "规划角色与实际项目授权不一致",
         )?;
+        crate::discussion_rules::validate_bindings(&rules, &bindings)?;
         let mut stored = record(
             "workflow_plan_request",
             owner.id.clone(),
@@ -355,7 +395,7 @@ impl Engine {
         controller.planning = Some(
             json!({"instance_id":instance,"request_id":stored.id,"request_digest":stored.content_hash,
             "expected_revision":owner.owner.revision,"goal":goal,"materials_digest":materials_digest,
-            "required":required,"workflow_ref":selection.map(|(_,w,_)|w.id.clone()).unwrap_or_else(||format!("{}:1",generated(&instance))),
+            "rules":rules,"required":required,"workflow_ref":selection.map(|(_,w,_)|w.id.clone()).unwrap_or_else(||format!("{}:1",generated(&instance))),
             "source_digest":selection.map(|(_,w,_)|&w.content_hash),"catalog_revision":catalog.revision,"authority_digest":planning_digest(&catalog.state,owner),"package":self.planning_package(&owner.project)?,
             "role_agent_bindings":bindings,"planner_role":controller.role_ref,"expires_at":now()+controller.policy.timeout_seconds*3000}),
         );

@@ -7868,6 +7868,8 @@
                "required": ["peer_session_id", "expires_at", "budget"],
                "properties": {
                  "peer_session_id": {"type": "string"},
+                 "rules":{"type":"object","additionalProperties":false,"required":["session_id","digest"],
+                     "properties":{"session_id":{"type":"string","minLength":1},"digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},
                  "expires_at": {"type": "integer", "minimum": 1},
                  "budget": {"type": "object", "additionalProperties": false,
                    "required": ["max_messages", "max_turns", "max_bytes", "allow_delegation"],

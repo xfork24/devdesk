@@ -1128,6 +1128,7 @@ fn plan_changes_do_not_publish_sources_but_external_catalog_changes_still_confli
 struct NativeManager {
     automated_segment: bool,
     plan_change: Option<Value>,
+    corrected_plan: Option<Value>,
     segment: bool,
     segment_wait: bool,
     human: bool,
@@ -1475,6 +1476,27 @@ impl ports::Harness for NativeManager {
         );
         self.replies.lock().unwrap().push(r.clone());
         let turn = self.turns.lock().unwrap()[&s.id].clone();
+        if !r.success
+            && let Some(proposal) = &self.corrected_plan
+            && self.replies.lock().unwrap().len() == 1
+        {
+            let input = self.deliveries.lock().unwrap();
+            let request = &input[&s.id]["planning"];
+            self.pending.lock().unwrap().insert(
+                s.id.clone(),
+                vec![ports::ConversationObservation::ToolCall {
+                    turn: turn.clone(), request: json!(18),
+                    thread: s.external_session.clone().unwrap(),
+                    external_turn: format!("native-turn-{turn}"),
+                    call: format!("correct-{turn}"),
+                    tool: "devdesk_workflow_start".into(),
+                    workspace_dir: String::new(),
+                    arguments: json!({"expected_revision":request["expected_revision"],"workflow_ref":request["workflow_ref"],
+                         "role_agent_bindings":request["role_agent_bindings"],"inputs":{"plan":proposal}}),
+                }],
+            );
+            return Ok(());
+        }
         if self.delegate_children_before_waiting
             && let Some(receipt) = r.structured_content.as_ref()
             && receipt["status"] == "pending_dispatch"
