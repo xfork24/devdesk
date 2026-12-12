@@ -28,7 +28,15 @@
 
 ### 两个本机 Host 之间的讨论
 
-两个独立数据目录的 Host 可通过 [通信扩展](../../../crates/spi/src/extensions/peer_transport.rs) 沿用上面的工具。默认关闭。在每端设置环境变量 `DEVDESK_PEER_LINK` 指向各自的私有 JSON 文件（Unix 权限 `0600`，放在 Agent 无权读取的目录）。`listen_port` 与 `peer_port` 是互相对应的两个不同端口。`signing_seed` 是本端独立随机生成的 32 字节 Ed25519 私钥种子，`peer_public_key` 是经双方核实的对端 32 字节公钥，均用标准 Base64 编码。只交换公钥。内置实现只监听 `127.0.0.1`，同时校验身份、协议 `devdesk-peer/1` 和每次请求的签名。传输内容未加密，仅用于受信任的本机环境。
+两个独立数据目录的 Host 可通过 [通信扩展](../../../crates/spi/src/extensions/peer_transport.rs) 沿用上面的工具。默认关闭。在每端设置环境变量 `DEVDESK_PEER_LINK` 指向各自的私有 JSON 文件（Unix 权限 `0600`，放在 Agent 无权读取的目录）。`listen_port` 与 `peer_port` 是互相对应的两个不同端口。`signing_seed` 是本端独立随机生成的 32 字节 Ed25519 私钥种子，`peer_public_key` 是经双方核实的对端 32 字节公钥，均用标准 Base64 编码。只交换公钥。默认只监听 `127.0.0.1`，校验身份、协议 `devdesk-peer/1` 和每次请求的签名。未配置网络时仅用于受信任的本机环境。
+
+独立机器通信在该文件增加 `network` 对象。两端各自配置明确的本地 IP、目标 IP 和目标证书名称。证书由运维独立发放，必须同时允许客户端和服务端用途，私钥仅本人可读。文件相对配置文件解析。此模式强制双向 TLS，仍核对独立签名。配置错误、证书错误和不同协议不会降级为明文。不同机器可使用相同端口。
+
+```json
+{"listen_address":"192.0.2.1","peer_address":"192.0.2.2","peer_name":"site-b.example","ca":"ca.pem","certificate":"site-a.pem","key":"site-a.key"}
+```
+
+可用系统搜索路径分隔符给 `DEVDESK_PEER_LINK` 指定最多 32 份独立配置。每条连接绑定单一对端、独立监听端口和同一本地 Host 身份。只按显式通信绑定中的对端公钥选择，授权仍按项目、角色、会话和消息分别核验。单报文最多 65536 字节，套接字读写超时为两秒，未获回执先查原件。停用时移除对应配置并重启。
 
 双方原授权人各自在自己的项目调用 `agent.channel.configure`，指定各自的受限讨论和不同项目的 `remote.peer`。其中 `host` 填对端公钥，另填对端项目、会话、Agent 实例和修订 ID。`peer_session_id` 必须和对端会话一致。核对双方 `query.agent_messages` 的 `binding` 相同，确保地址、有效期、消息额度、委托权限和 `allow_excerpts` 一致。两端各自记账，缺价保留未知，跨端不支持合并的 `spend` 上限。
 

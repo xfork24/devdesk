@@ -91,14 +91,31 @@ impl Workspace {
         data_parent: &Path,
         adapters: ports::ExecutionAdapters,
     ) -> Result<Arc<Self>> {
-        let transport = std::env::var_os("DEVDESK_PEER_LINK")
-            .map(|path| peer_link::Loopback::open(Path::new(&path)))
-            .transpose()?;
-        let adapters = match &transport {
-            Some(transport) => {
-                adapters.with_service(Arc::new(peer_transport::PeerLink(transport.clone())))
+        let mut transports = Vec::new();
+        let mut routes = peer_transport::PeerRoutes::default();
+        if let Some(paths) = std::env::var_os("DEVDESK_PEER_LINK") {
+            use peer_transport::PeerTransport;
+            let mut identity = None;
+            for path in std::env::split_paths(&paths) {
+                let link = peer_link::Endpoint::open(&path)?;
+                let [here, peer] = link.hosts();
+                require(
+                    identity.as_ref().is_none_or(|id| id == &here)
+                        && !routes.0.contains_key(&peer)
+                        && routes.0.len() < 32,
+                    "每个 Host 使用单一本地身份、每个对端只能配置一条链路，最多 32 条",
+                )?;
+                identity = Some(here);
+                routes
+                    .0
+                    .insert(peer, Arc::new(peer_transport::PeerLink(link.clone())));
+                transports.push(link);
             }
-            None => adapters,
+        }
+        let adapters = if transports.is_empty() {
+            adapters
+        } else {
+            adapters.with_service(Arc::new(routes))
         };
         let global = Arc::new(GlobalStore::open(root)?);
         let configuration = engine(global.clone(), &adapters, Path::new(&global.root()));
@@ -220,7 +237,7 @@ impl Workspace {
                 json!({"type":"template_reset_recovery","generation":job.generation,"error_code":error.code,"message":error.message,"context":error.context})
             );
         }
-        if let Some(transport) = transport {
+        for transport in transports {
             let local = Arc::downgrade(&workspace);
             transport.listen(move |source, request| {
                 let w = local

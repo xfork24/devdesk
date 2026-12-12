@@ -1638,3 +1638,36 @@ fn selected_predicate_reads_reuse_the_payload_but_commit_checks_a_fresh_epoch() 
     .unwrap();
     store.commit_changes(&change).unwrap();
 }
+
+#[test]
+fn operations_uses_single_root_deduplicated_wait_time_and_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(dir.path(), PROJECT, "not-for-operators");
+    let query = |p: &Value| store.operational_read("query.project_workflow_summary", p);
+    let mut p = json!({"project_id":PROJECT,"view":"operations","root_instance_id":"root"});
+    for (key, start, stop) in [("a", 50, 100), ("b", 75, 120)] {
+        record(
+            &conn,
+            PROJECT,
+            key,
+            "workflow_wait_interval",
+            "execution-0",
+            json!({"started":start,"finished":stop}),
+        );
+    }
+    let val = query(&p).unwrap();
+    let task = &val["tasks"][0];
+    assert_eq!(val["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(task["mode"], "rust");
+    assert_eq!(task["wait_ms"], 70);
+    assert_eq!(task["pending"], 15);
+    assert_eq!(task["usage"]["complete"], false);
+    assert!(task["usage"]["cost_micros_by_currency"].is_null());
+    assert!(!val.to_string().contains("not-for-operators"));
+    assert!(!val.to_string().contains("not-a-restorable-plan"));
+    p["snapshot"] = json!(0);
+    assert!(query(&p).is_err());
+    p["snapshot"] = Value::Null;
+    p["project_id"] = json!(OTHER);
+    assert!(query(&p).is_err());
+}

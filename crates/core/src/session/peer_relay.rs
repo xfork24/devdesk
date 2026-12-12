@@ -92,9 +92,11 @@ fn packet(
 
 impl Engine {
     fn link(&self, ch: &PeerChannel) -> Result<Arc<PeerLink>> {
-        let link = self
-            .extension_service::<PeerLink>()
-            .ok_or_else(|| err("peer_disabled", "跨 Host 通信扩展未启用"))?;
+        let link = match self.extension_service::<peer_transport::PeerRoutes>() {
+            Some(routes) => routes.0.get(&ch.peers[1].host).cloned(),
+            None => self.extension_service::<PeerLink>(),
+        }
+        .ok_or_else(|| err("peer_disabled", "跨 Host 通信扩展未启用"))?;
         let [local, remote] = link.0.hosts();
         require(
             !local.is_empty()

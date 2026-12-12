@@ -2,6 +2,9 @@
 use crate::{connection_pool::ConnectionPool, *};
 use rusqlite::{OptionalExtension, params_from_iter};
 
+#[path = "operations.rs"]
+mod operations;
+
 pub(super) fn ensure_history_index(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE INDEX IF NOT EXISTS idx_history_calls_time ON governance_records(created_at DESC,id DESC)
@@ -206,7 +209,11 @@ pub(super) fn read(
                 "项目流程摘要需要更新源目录",
             ));
         }
-        let result = project_workflow_summary(&tx, catalog, p)?;
+        let result = if p["view"] == "operations" {
+            operations::page(&tx, catalog, project, p)?
+        } else {
+            project_workflow_summary(&tx, catalog, p)?
+        };
         tx.commit().map_err(storage)?;
         return Ok(result);
     }

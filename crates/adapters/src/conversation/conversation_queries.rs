@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, params};
 use std::collections::BTreeMap;
 
 #[path = "model_usage.rs"]
-mod model_usage;
+pub(crate) mod model_usage;
 
 fn controller_actions(
     conn: &Connection,
