@@ -232,6 +232,58 @@ fn initialize(e: &Engine) -> (Id, Id, Id) {
     (pid, sid, turn)
 }
 #[test]
+fn session_preflight_keeps_credentials_and_image_failures_distinct_without_dispatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Execution prerequisites"}),
+            },
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let check = |resources: &dyn ports::SessionResources, gap: &str| {
+        let error = e
+            .open_prepared_session(
+                resources,
+                Command {
+                    command_id: id(),
+                    target: Some(project.clone()),
+                    expected_revision: Some(1),
+                    payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:8"}),
+                },
+            )
+            .unwrap_err();
+        let context = &error.context.last().expect("preflight diagnostics").details;
+        assert_eq!(context["gap"], gap, "{error:?}");
+        assert!(
+            context["action"].is_string()
+                && context["owner"].is_string()
+                && context["grants_authority"] == false
+        );
+        assert!(e.store.snapshot().unwrap().sessions.is_empty());
+    };
+    check(
+        &runtime::ConfigurableResources::<false, true> {
+            store: e.store.as_ref(),
+        },
+        "image",
+    );
+    check(
+        &runtime::ConfigurableResources::<true, false> {
+            store: e.store.as_ref(),
+        },
+        "credential",
+    );
+}
+#[test]
 fn discussion_before_feature_survives_restart_without_fabricating_runs() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());

@@ -226,6 +226,12 @@ impl DomainPackages {
         extension_tools(&required)
     }
 
+    pub fn project_package_revision(&self, project: &str) -> Result<Option<(String, u64)>> {
+        Ok(self
+            .bound_package(project)?
+            .map(|(p, epoch)| (p.digest.clone(), epoch)))
+    }
+
     /// Whether the package of `project` declared that it requires the extension `group`.
     pub fn extension_enabled(&self, project: &str, group: &str) -> Result<bool> {
         Ok(self.bound_package(project)?.is_some_and(|(package, _)| {

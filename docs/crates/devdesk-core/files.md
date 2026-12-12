@@ -55,6 +55,7 @@
 | [src/lib.rs](../../../crates/core/src/lib.rs) | [Engine、端口与资源提交](engine-and-ports.md)（`Engine` 与 9 个 `SchedulingStage`） |
 | [src/platform/platform_facts.rs](../../../crates/core/src/platform/platform_facts.rs) | A platform action's actual, finite authorization facts and original updates. |
 | [src/platform/platform_observations.rs](../../../crates/core/src/platform/platform_observations.rs) | Platform requests are admitted from the literal provider journal against actual worker/Turn/step/controller leases. Rejections are kernel facts. |
+| [src/platform/platform_preflight.rs](../../../crates/core/src/platform/platform_preflight.rs) | Diagnostic snapshots explain one action. They are never authority to execute it. |
 | [src/platform/platform_preparation.rs](../../../crates/core/src/platform/platform_preparation.rs) | Freeze a platform request before image preparation. A later live lease may admit that same request; it never recomputes arguments or changes its origin. |
 | [src/platform/platform_reads.rs](../../../crates/core/src/platform/platform_reads.rs) | Read-only platform tools use exact source contracts and selected records. |
 | [src/platform/platform_reconciliation.rs](../../../crates/core/src/platform/platform_reconciliation.rs) | A new explicit inspection may adopt a positive original physical receipt. It cannot dispatch the old operation or overwrite newer business resources. |

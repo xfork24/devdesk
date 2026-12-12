@@ -117,7 +117,10 @@ impl PlatformCall {
             self.commit(engine, "denied", live, vec![], data)?;
             return Ok(());
         }
-        let mut plan = match engine.prepare_platform_plan(&self.request) {
+        let mut plan = match engine
+            .platform_preflight(&self.request, Some(&self.row.data["preflight"]))
+            .and_then(|_| engine.prepare_platform_plan(&self.request))
+        {
             Ok(plan) => plan,
             Err(error)
                 if matches!(

@@ -314,10 +314,13 @@ pub fn bind_default_permissions(e: &Engine) {
 }
 
 /// Explicit session-resource port fixture. It never discovers Docker or credentials.
-pub struct ResourceFixture<'a> {
+pub type ResourceFixture<'a> = ConfigurableResources<'a, true, true>;
+pub struct ConfigurableResources<'a, const IMAGE: bool, const CREDENTIAL: bool> {
     pub store: &'a dyn ports::ProjectStore,
 }
-impl ports::SessionResources for ResourceFixture<'_> {
+impl<const IMAGE: bool, const CREDENTIAL: bool> ports::SessionResources
+    for ConfigurableResources<'_, IMAGE, CREDENTIAL>
+{
     fn shared_store(&self) -> &dyn ports::ProjectStore {
         self.store
     }
@@ -375,7 +378,7 @@ impl ports::SessionResources for ResourceFixture<'_> {
         serde_json::from_value(json!({"id":row.data["installation_id"],"key":row.data["key"],"artifact":row.data["artifact"],"recipe_digest":row.data["recipe_digest"],"source":"explicit resource port fixture","license":"test"})).map_err(|e|err("fixture",e.to_string()))
     }
     fn runtime_verified(&self, _: &str) -> Result<bool> {
-        Ok(true)
+        Ok(IMAGE)
     }
     fn installation_recipe(&self, i: &RuntimeInstallation) -> String {
         i.recipe_digest.clone().unwrap_or_default()
@@ -408,6 +411,12 @@ impl ports::SessionResources for ResourceFixture<'_> {
         _: Option<&ModelConnection>,
         _: &ProjectState,
     ) -> Result<Option<String>> {
+        if !CREDENTIAL {
+            return Err(err(
+                "credential_required",
+                "missing isolated fixture credential",
+            ));
+        }
         Ok(None)
     }
     fn model_profile_digest(
