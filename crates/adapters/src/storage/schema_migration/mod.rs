@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::os::unix::fs::MetadataExt;
 
 mod assets;
+pub mod online;
 mod schema;
 pub use schema::register_project_v64_migration;
 pub(crate) use schema::upgrade_archived_view;

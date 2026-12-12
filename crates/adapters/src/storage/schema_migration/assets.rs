@@ -107,7 +107,18 @@ fn inventory_path(
 }
 
 pub(super) fn inventory(root: &Path, kind: Kind, backup: Option<&Path>) -> Result<Vec<Asset>> {
-    let paths: &[&str] = if kind == Kind::Global {
+    collect(root, kind, backup, false)
+}
+
+pub(super) fn collect(
+    root: &Path,
+    kind: Kind,
+    backup: Option<&Path>,
+    online: bool,
+) -> Result<Vec<Asset>> {
+    let paths: &[&str] = if online && kind == Kind::Global {
+        &[".devdesk-dataset", "domain-packages", "external-extensions"]
+    } else if kind == Kind::Global {
         &[
             ".devdesk-dataset",
             "domain-packages",
