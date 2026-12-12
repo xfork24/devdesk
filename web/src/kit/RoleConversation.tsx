@@ -274,6 +274,21 @@ export function RoleConversation({
     request,
     streamGeneration,
   ]);
+  const improvement = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: project.id, id: improvementReceipt },
+    Boolean(canReadImprovement && improvementReceipt),
+    streamGeneration,
+  );
+  const progress = improvement.value?.data;
+  const lifecycle = progress?.lifecycle;
+  const watch = lifecycle?.observed_execution_id;
+  const refreshImprovement = improvement.retry;
+  useEffect(() => {
+    if (!watch || lifecycle?.archivable) return;
+    return subscribeRuntime(project.id, watch, true, refreshImprovement);
+  }, [project.id, watch, lifecycle?.archivable, refreshImprovement]);
   const selectedOwner = global
     ? globalOwner
     : owner === project.id
@@ -1755,6 +1770,29 @@ export function RoleConversation({
           {improvementReceipt && (
             <p role="status">
               已登记{improvementSubject}改进反馈 · {improvementReceipt}
+              {lifecycle && (
+                <>
+                  {" · "}第 {progress.attempt} 次尝试 ·{" "}
+                  {lifecycle.archivable
+                    ? progress.feedback_output
+                      ? "已签收"
+                      : "已停止"
+                    : lifecycle.can_advance
+                      ? "处理中"
+                      : "等待恢复"}
+                  {progress.reason && <> · {progress.reason}</>}
+                </>
+              )}
+              {improvement.error && <> · 进度读取失败，{improvement.error}</>}
+              {!lifecycle?.archivable && (
+                <ActionButton
+                  type="button"
+                  disabled={improvement.loading}
+                  onClick={refreshImprovement}
+                >
+                  刷新进度
+                </ActionButton>
+              )}
             </p>
           )}
           {controller && (

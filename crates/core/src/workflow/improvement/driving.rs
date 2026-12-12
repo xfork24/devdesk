@@ -1,5 +1,8 @@
 //! Execute proposal, verification, adoption, use and feedback from a sealed request.
 use super::*;
+use ImprovementEvent as Event;
+use ImprovementReason as Reason;
+use ImprovementRun as Run;
 use std::collections::BTreeSet;
 
 #[derive(Deserialize, Serialize)]
@@ -56,31 +59,128 @@ struct Iteration<'a> {
     policy: ImprovementPolicy,
 }
 
+pub(super) fn project_state(data: &mut Value, state: &ImprovementRequest) {
+    let fields = data.as_object_mut().expect("request facts");
+    fields.extend(json!(state).as_object().expect("request header").clone());
+    data["lifecycle"] = json!(state.status.lifecycle(data));
+}
+
+pub(super) fn command_id(request: &ConfigurationRecord, event: Event) -> String {
+    let id = &request.id;
+    let attempt = &request.data["attempt"];
+    match event {
+        Event::Launch(Run::Proposal) => format!("improvement-propose:{id}:{attempt}"),
+        Event::Launch(Run::Delivery) => format!("improvement-delivery:{id}"),
+        Event::Launch(slot) => {
+            let index = match slot {
+                Run::Baseline => request.data["baseline_verification"].as_array(),
+                Run::Verification => request.data["verification"].as_array(),
+                _ => None,
+            }
+            .map_or(0, Vec::len);
+            format!("improvement:{id}:{}:{attempt}:{index}", slot.field())
+        }
+        _ => format!("improvement-state:{id}:{}", request.revision),
+    }
+}
+
+// Starts and observations share this gate. Their callers commit the witnesses, effects
+// and returned record together, using the same id for replay and the stored receipt.
+pub(super) fn transition(
+    request: &ConfigurationRecord,
+    row: &ResourceSnapshot,
+    policy: &ResourceSnapshot,
+    event: Event,
+    mut data: Value,
+    command: &str,
+) -> Result<ConfigurationRecord> {
+    let current = ImprovementRequest::deserialize(&request.data)
+        .map_err(|e| err("storage", e.to_string()))?;
+    let project = request
+        .scope
+        .project_id()
+        .ok_or_else(|| err("storage", "改进请求缺少项目"))?;
+    require(
+        request.r#type == REQUEST
+            && request.id == row.resource.id
+            && request.revision == row.revision
+            && policy.resource.id == policy_key(project, &current.policy_id)
+            && request.data["policy_ref"] == policy.resource.id
+            && command == command_id(request, event)
+            && request.data["last_command_id"] != command,
+        "改进请求版本、策略标识或命令不匹配",
+    )?;
+    let observing = current
+        .status
+        .lifecycle(&request.data)
+        .observed_execution_id;
+    require(
+        match event {
+            Event::Launch(slot) => {
+                observing.is_none()
+                    && request.data[slot.field()].is_null()
+                    && data[slot.field()]
+                        .as_str()
+                        .is_some_and(|run| !run.is_empty())
+            }
+            Event::Adopted => observing.is_none(),
+            Event::Stop(_) => true,
+            _ => observing.is_some(),
+        },
+        "改进回执缺少对应执行或已有执行仍在进行",
+    )?;
+    let limit = request.data["policy"]["max_attempts"]
+        .as_u64()
+        .ok_or_else(|| err("storage", "改进请求缺少预算"))?;
+    let next = current.transition(event, policy.revision, limit)?;
+    if event == Event::Rejected {
+        if next.status == ImprovementStatus::Pending {
+            // A retry cannot consume a receipt belonging to the previous attempt.
+            for field in [
+                "proposal_execution_id",
+                "proposal_output",
+                "candidate",
+                "candidate_ref",
+                "candidate_digest",
+                "candidate_agent_ref",
+                "baseline_verification",
+                "verification",
+            ] {
+                data.as_object_mut().expect("request").remove(field);
+            }
+        } else {
+            data["outcome"] = json!("rejected");
+        }
+    }
+    project_state(&mut data, &next);
+    data["last_command_id"] = json!(command);
+    let mut updated = request.clone();
+    update_record(&mut updated, data);
+    Ok(updated)
+}
+
 impl Engine {
-    pub(super) fn drive_improvement_iterations(&self) -> Result<()> {
+    pub(crate) fn drive_workflow_improvements(&self) -> Result<()> {
         let Some(project) = self.store.project_id() else {
             return Ok(());
         };
-        for phase in [
-            "pending",
-            "proposing",
-            "delivering",
-            "awaiting_delivery_recovery",
-            "blocked",
-            "verifying",
-            "using",
-            "notifying",
-        ] {
+        for phase in ImprovementStatus::ACTIVE {
+            let tag = json!(phase);
             let Some(row) = self
-                .pending_runtime_records(REQUEST, phase)?
+                .pending_runtime_records(REQUEST, tag.as_str().expect("status"))?
                 .into_iter()
                 .next()
             else {
                 continue;
             };
             let request = restored(self, &row)?;
-            let policy_row = one(self.store.as_ref(), "governance", &policy_key(&project))?;
-            let policy: ImprovementPolicy = serde_json::from_value(request.data["policy"].clone())
+            require(
+                request.scope == Scope::project(&project),
+                "改进请求不属于当前项目",
+            )?;
+            let key = policy_key(&project, &text(&request.data, "policy_id")?);
+            let policy_row = one(self.store.as_ref(), "governance", &key)?;
+            let policy = ImprovementPolicy::deserialize(&request.data["policy"])
                 .map_err(|error| err("storage", error.to_string()))?;
             let iteration = Iteration {
                 engine: self,
@@ -89,13 +189,6 @@ impl Engine {
                 policy_row,
                 policy,
             };
-            if phase == "blocked"
-                && !(iteration.policy.platform.is_some()
-                    && iteration.request.data["reason"] == "平台交付流程中止"
-                    && iteration.request.data["delivery_execution_id"].is_string())
-            {
-                continue;
-            }
             if let Err(error) = iteration.advance(phase)
                 && !error.retryable_conflict()
                 && !matches!(
@@ -103,7 +196,11 @@ impl Engine {
                     "storage_busy" | "resource_pending" | "material_seal_unresolved"
                 )
             {
-                iteration.finish_blocked(&format!("{} · {}", error.code, error.message))?;
+                iteration.finish_blocked(
+                    Reason::InvalidEvidence,
+                    &format!("{} · {}", error.code, error.message),
+                    ReadSet::default(),
+                )?;
             }
         }
         Ok(())
@@ -118,19 +215,29 @@ impl Iteration<'_> {
             .ok_or_else(|| err("storage", "迭代缺少项目"))
     }
 
-    fn advance(&self, phase: &str) -> Result<()> {
+    fn advance(&self, phase: ImprovementStatus) -> Result<()> {
+        use ImprovementStatus::*;
         if self.request.data["policy_revision"] != self.policy_row.revision {
-            return self.finish_blocked("项目改进策略已经变化");
+            return self.finish_blocked(
+                Reason::PolicyChanged,
+                "项目改进策略已经变化",
+                ReadSet::default(),
+            );
         }
         match phase {
-            "pending" => Ok(()),
-            "proposing" => self.receive_proposal(),
-            "delivering" => self.drive_platform_delivery(),
-            "awaiting_delivery_recovery" | "blocked" => self.observe_platform_delivery_recovery(),
-            "verifying" => self.verify_candidate(false),
-            "using" => self.verify_candidate(true),
-            "notifying" => self.receive_feedback(),
-            _ => unreachable!("improvement phase is selected by scheduler"),
+            Pending => self.engine.start_improvement_proposal(
+                self.row.clone(),
+                self.request.clone(),
+                self.policy_row.clone(),
+                self.policy.clone(),
+            ),
+            Proposing => self.receive_proposal(),
+            Delivering => self.drive_platform_delivery(),
+            AwaitingDeliveryRecovery => self.observe_platform_delivery_recovery(),
+            Verifying => self.verify_candidate(false),
+            Using => self.verify_candidate(true),
+            Notifying => self.receive_feedback(),
+            Finished | Blocked => Ok(()),
         }
     }
 
@@ -205,7 +312,7 @@ impl Iteration<'_> {
 
     fn receive_proposal(&self) -> Result<()> {
         let run = self
-            .run("proposal_execution_id")?
+            .run(Run::Proposal.field())?
             .ok_or_else(|| err("storage", "提案缺少运行引用"))?;
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "提案流程中止");
@@ -232,8 +339,8 @@ impl Iteration<'_> {
             next["proposal_output"] = output;
             next["delivery_work"] = registered;
             next["registration_receipt"] = registration_output;
-            next["status"] = json!("delivering");
             return self.save(
+                Event::Registered,
                 next,
                 reads
                     .merge(run_guards(&run))?
@@ -307,7 +414,6 @@ impl Iteration<'_> {
             );
         }
         let mut next = self.request.data.clone();
-        next["status"] = json!("verifying");
         next["candidate"] = content;
         next["candidate_ref"] = json!(candidate_ref);
         if let Some(agent) = candidate_agent_ref {
@@ -334,7 +440,7 @@ impl Iteration<'_> {
             .ok_or_else(|| err("storage", "改进请求缺少平台交付目标"))?;
         let project = self.project()?;
         let work = text(&self.request.data["delivery_work"], "id")?;
-        let Some(run) = self.run("delivery_execution_id")? else {
+        let Some(run) = self.run(Run::Delivery.field())? else {
             let catalog = self.engine.store.configuration_snapshot()?;
             let selected = crate::standards::project_configuration(&catalog.state, project)
                 .ok_or_else(|| err("configuration_required", "缺少冻结的项目配置"))?;
@@ -346,7 +452,7 @@ impl Iteration<'_> {
             let owner =
                 crate::work_owners::WorkOwnerFacts::read(self.engine.store.as_ref(), &work)?;
             let command = Command {
-                command_id: format!("improvement-delivery:{}", self.request.id),
+                command_id: command_id(&self.request, Event::Launch(Run::Delivery)),
                 target: Some(work),
                 expected_revision: Some(owner.owner.revision),
                 payload: json!({
@@ -362,8 +468,7 @@ impl Iteration<'_> {
                     policy: self.policy_row.clone(),
                     request: self.request.clone(),
                     workflow_ref: target.delivery_workflow_ref.clone(),
-                    status: "delivering".into(),
-                    execution_field: "delivery_execution_id",
+                    run: Run::Delivery,
                 },
                 &binding,
             )?;
@@ -371,9 +476,12 @@ impl Iteration<'_> {
         };
         if run.instance.status == StepExecutionStatus::Failed {
             let mut next = self.request.data.clone();
-            next["status"] = json!("awaiting_delivery_recovery");
             next["reason"] = json!("等待原交付流程按正常机制恢复");
-            return self.save(next, ReadSet::new(run_guards(&run).to_vec())?);
+            return self.save(
+                Event::Interrupted,
+                next,
+                ReadSet::new(run_guards(&run).to_vec())?,
+            );
         }
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "平台交付流程已取消");
@@ -398,24 +506,26 @@ impl Iteration<'_> {
             "registration":next["registration_receipt"],"delivery":output,"result":result,
         });
         next["outcome"] = json!("delivered");
-        next["status"] = json!("notifying");
-        self.save(next, reads.merge(run_guards(&run))?)
+        self.save(Event::Delivered, next, reads.merge(run_guards(&run))?)
     }
 
     fn observe_platform_delivery_recovery(&self) -> Result<()> {
         let run = self
-            .run("delivery_execution_id")?
+            .run(Run::Delivery.field())?
             .ok_or_else(|| err("storage", "缺少待恢复的平台交付流程"))?;
         if run.instance.status == StepExecutionStatus::Cancelled {
-            return self.finish_blocked("平台交付流程已取消");
+            return self.await_run(&run, "平台交付流程已取消");
         }
         if run.instance.status == StepExecutionStatus::Failed {
             return Ok(());
         }
         let mut next = self.request.data.clone();
-        next["status"] = json!("delivering");
         next["reason"] = Value::Null;
-        self.save(next, ReadSet::new(run_guards(&run).to_vec())?)
+        self.save(
+            Event::Recovered,
+            next,
+            ReadSet::new(run_guards(&run).to_vec())?,
+        )
     }
 
     fn verify_candidate(&self, adopted_use: bool) -> Result<()> {
@@ -452,24 +562,16 @@ impl Iteration<'_> {
         let Some(case) = self.policy.verification_cases.get(index) else {
             return self.adopt();
         };
-        let field = if adopted_use {
-            "use_execution_id"
+        let slot = if adopted_use {
+            Run::Use
         } else if baseline {
-            "baseline_execution_id"
+            Run::Baseline
         } else {
-            "verification_execution_id"
+            Run::Verification
         };
+        let field = slot.field();
         let Some(run) = self.run(field)? else {
-            return self.launch(
-                workflow,
-                case.inputs.clone(),
-                None,
-                field,
-                if adopted_use { "using" } else { "verifying" },
-                index,
-                adopted_use,
-                agent.as_deref(),
-            );
+            return self.launch(workflow, case.inputs.clone(), None, slot, agent.as_deref());
         };
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "验收或采用后的执行中止");
@@ -577,29 +679,27 @@ impl Iteration<'_> {
         if baseline {
             let mut next = self.request.data.clone();
             if Some(passed) != case.baseline_passes {
-                next["status"] = json!("notifying");
                 next["outcome"] = json!("rejected");
                 next["last_feedback"] =
                     json!({"reason":"原方法未重现冻结的对照预期", "receipt":receipt});
-                return self.save(next, reads);
+                return self.save(Event::BaselineMismatch, next, reads);
             }
             next["baseline_verification"]
                 .as_array_mut()
                 .ok_or_else(|| err("storage", "缺少基线验收回执"))?
                 .push(receipt);
             next[field] = Value::Null;
-            return self.save(next, reads);
+            return self.save(Event::CaseChecked, next, reads);
         }
         if adopted_use {
             let mut next = self.request.data.clone();
-            next["status"] = json!("notifying");
             next["outcome"] = json!(if passed {
                 "accepted"
             } else {
                 "adopted_use_failed"
             });
             next["use_receipt"] = receipt;
-            return self.save(next, reads);
+            return self.save(Event::Used, next, reads);
         }
         if !passed {
             return self.reject(receipt, reads);
@@ -610,7 +710,7 @@ impl Iteration<'_> {
             .expect("validated receipt array")
             .push(receipt);
         next[field] = Value::Null;
-        self.save(next, reads)
+        self.save(Event::CaseChecked, next, reads)
     }
 
     fn adopt(&self) -> Result<()> {
@@ -626,25 +726,40 @@ impl Iteration<'_> {
                 .as_deref()
                 .is_some_and(|reference| reference != current.id)
         {
-            return self.finish_blocked("项目选择已改变，候选需要重新评价");
+            return self.finish_blocked(
+                Reason::SelectionChanged,
+                "项目选择已改变，候选需要重新评价",
+                ReadSet::new(vec![ResourceVersion {
+                    resource: ResourceKey::new("catalog_clock", "configuration"),
+                    revision: before.revision,
+                }])?,
+            );
         }
-        let expected = self.policy.verification_cases.len();
+        let expected = &self.policy.verification_cases;
         let candidate = text(&self.request.data, "candidate_ref")?;
         let skill = self.policy.skill.as_ref();
         let verified = self.request.data["verification"]
             .as_array()
             .is_some_and(|rows| {
-                rows.len() == expected
-                    && rows.iter().all(|r| {
-                        r[if skill.is_some() {
-                            "skill_ref"
-                        } else {
-                            "workflow_ref"
-                        }] == candidate
+                let mut runs = BTreeSet::new();
+                !expected.is_empty()
+                    && rows.len() == expected.len()
+                    && rows.iter().zip(expected).all(|(r, case)| {
+                        r["case"] == case.key
+                            && r["run_id"].as_str().is_some_and(|id| runs.insert(id))
+                            && r[if skill.is_some() {
+                                "skill_ref"
+                            } else {
+                                "workflow_ref"
+                            }] == candidate
                             && r["passed"] == true
                     })
             });
-        require(verified, "采用需要全部独立验收回执")?;
+        require(
+            verified
+                && self.request.data["verification_digest"] == self.policy.verification_digest(),
+            "采用需要冻结用例和全部独立验收回执",
+        )?;
         let source = reference(
             &before.state,
             &candidate,
@@ -657,9 +772,7 @@ impl Iteration<'_> {
         )?;
         let owner = crate::work_owners::WorkOwnerFacts::read(self.engine.store.as_ref(), project)?;
         let mut next = self.request.data.clone();
-        next["status"] = json!("using");
         let mut policy = self.policy.clone();
-        next["policy_revision"] = json!(self.policy_row.revision + 1);
         let mut selection = current.data.clone();
         if let Some(target) = policy.skill.as_mut() {
             self.policy
@@ -705,13 +818,13 @@ impl Iteration<'_> {
     }
 
     fn receive_feedback(&self) -> Result<()> {
-        let Some(run) = self.run("feedback_execution_id")? else {
+        let Some(run) = self.run(Run::Feedback.field())? else {
             return self.launch(&self.policy.feedback_workflow_ref, BTreeMap::new(), Some(json!({
                 "request_id":self.request.id, "outcome":self.request.data["outcome"],
                 "adoption":self.request.data["adoption"], "use_receipt":self.request.data["use_receipt"],
                 "verification":self.request.data["verification"], "last_feedback":self.request.data["last_feedback"],
                 "delivery_receipt":self.request.data["delivery_receipt"],
-            })), "feedback_execution_id", "notifying", 0, false, None);
+            })), Run::Feedback, None);
         };
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "反馈会话中止");
@@ -724,21 +837,16 @@ impl Iteration<'_> {
             "反馈必须由原提案 Agent 接收",
         )?;
         let mut next = self.request.data.clone();
-        next["status"] = json!("finished");
         next["feedback_output"] = output;
-        self.save(next, reads.merge(run_guards(&run))?)
+        self.save(Event::Acknowledged, next, reads.merge(run_guards(&run))?)
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn launch(
         &self,
         workflow: &str,
         mut inputs: BTreeMap<String, Value>,
         feedback: Option<Value>,
-        field: &'static str,
-        status: &str,
-        index: usize,
-        use_selection: bool,
+        slot: Run,
         agent: Option<&str>,
     ) -> Result<()> {
         let project = self.project()?;
@@ -747,6 +855,7 @@ impl Iteration<'_> {
         if active.value.as_ref().is_none_or(|v| v["active"] != false) {
             return Ok(());
         }
+        let use_selection = slot == Run::Use;
         let mut payload = json!({});
         if !use_selection {
             payload["workflow_ref"] = json!(workflow);
@@ -777,10 +886,7 @@ impl Iteration<'_> {
         }
         payload["inputs"] = json!(inputs);
         let command = Command {
-            command_id: format!(
-                "improvement:{}:{field}:{}:{index}",
-                self.request.id, self.request.data["attempt"]
-            ),
+            command_id: command_id(&self.request, Event::Launch(slot)),
             target: Some(project.into()),
             expected_revision: Some(owner.owner.revision),
             payload,
@@ -792,8 +898,7 @@ impl Iteration<'_> {
                 policy: self.policy_row.clone(),
                 request: self.request.clone(),
                 workflow_ref: workflow.into(),
-                status: status.into(),
-                execution_field: field,
+                run: slot,
             },
         )?;
         Ok(())
@@ -804,7 +909,12 @@ impl Iteration<'_> {
             run.instance.status,
             StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
         ) {
-            return self.finish_blocked(reason);
+            let cause = if run.instance.status == StepExecutionStatus::Cancelled {
+                Reason::Cancelled
+            } else {
+                Reason::ExecutionFailed
+            };
+            return self.finish_blocked(cause, reason, ReadSet::new(run_guards(run).to_vec())?);
         }
         Ok(())
     }
@@ -824,21 +934,13 @@ impl Iteration<'_> {
             .push(history);
         next["last_feedback"] = receipt;
         next["verification_execution_id"] = Value::Null;
-        if attempt < self.policy.max_attempts {
-            next["attempt"] = json!(attempt + 1);
-            next["status"] = json!("pending");
-        } else {
-            next["status"] = json!("notifying");
-            next["outcome"] = json!("rejected");
-        }
-        self.save(next, reads)
+        self.save(Event::Rejected, next, reads)
     }
 
-    fn finish_blocked(&self, reason: &str) -> Result<()> {
+    fn finish_blocked(&self, cause: Reason, reason: &str, reads: ReadSet) -> Result<()> {
         let mut next = self.request.data.clone();
-        next["status"] = json!("blocked");
         next["reason"] = json!(reason);
-        self.save(next, ReadSet::default())
+        self.save(Event::Stop(cause), next, reads)
     }
 
     fn publish_configuration(
@@ -865,6 +967,11 @@ impl Iteration<'_> {
             prepare_configuration_publication(self.engine.store.as_ref(), before, &after)?;
         let transfer = configuration_transfer_witness(self.engine.store.as_ref())?;
         let mut changes = publication.changes;
+        let event = if updated_policy.is_some() {
+            Event::Adopted
+        } else {
+            Event::Published
+        };
         if let Some(mut policy) = updated_policy {
             let output = outputs
                 .first()
@@ -908,6 +1015,7 @@ impl Iteration<'_> {
             });
         }
         self.commit(
+            event,
             next,
             publication
                 .read_set
@@ -916,18 +1024,27 @@ impl Iteration<'_> {
         )
     }
 
-    fn save(&self, data: Value, reads: ReadSet) -> Result<()> {
-        self.commit(data, reads, vec![])
+    fn save(&self, event: Event, data: Value, reads: ReadSet) -> Result<()> {
+        self.commit(event, data, reads, vec![])
     }
 
-    fn commit(&self, data: Value, reads: ReadSet, mut changes: Vec<ResourceChange>) -> Result<()> {
-        let command_id = format!(
-            "improvement-state:{}:{}",
-            self.request.id, self.row.revision
-        );
-        let fingerprint = configuration_hash(&(&command_id, &data));
-        let mut next = self.request.clone();
-        update_record(&mut next, data);
+    fn commit(
+        &self,
+        event: Event,
+        data: Value,
+        reads: ReadSet,
+        mut changes: Vec<ResourceChange>,
+    ) -> Result<()> {
+        let command_id = command_id(&self.request, event);
+        let next = transition(
+            &self.request,
+            &self.row,
+            &self.policy_row,
+            event,
+            data,
+            &command_id,
+        )?;
+        let fingerprint = configuration_hash(&(&command_id, &next.data));
         changes.push(ResourceChange {
             resource: self.row.resource.clone(),
             value: self.engine.store.encode_runtime_record(&next)?,
@@ -955,58 +1072,5 @@ fn run_guards(run: &WorkflowHeaderFacts) -> [ResourceVersion; 2] {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn candidate_changes_only_explicit_values_on_the_frozen_base() {
-        let path = "/steps/0/executor/arguments/workspace/source/port";
-        let base = record(
-            "workflow",
-            "base".into(),
-            Scope::project("trial"),
-            "Trial".into(),
-            1,
-            None,
-            json!({"steps":[{"key":"validate","executor":{"type":"tool","arguments":{"workspace":{"source":{"port":"old"}}}},"confirmation":"human"}]}),
-            true,
-        );
-        let policy = ImprovementPolicy {
-            enabled: true,
-            delegation: None,
-            baseline_ref: base.id.clone(),
-            skill: None,
-            platform: None,
-            selection_ref: None,
-            proposer_ref: "agent:1".into(),
-            proposal_workflow_ref: "propose:1".into(),
-            required_skill_refs: vec![],
-            failure_step: "validate".into(),
-            failure_code: "domain_handler_rejected".into(),
-            editable_fields: BTreeMap::from([(path.into(), vec![json!("candidate")])]),
-            feedback_workflow_ref: "ack:1".into(),
-            verification_cases: vec![],
-            max_attempts: 2,
-        };
-        let mut candidate = Candidate {
-            baseline_ref: base.id.clone(),
-            diagnosis: "stale source".into(),
-            expected_behavior: "test exact candidate".into(),
-            replacements: vec![Replacement {
-                path: path.into(),
-                value: json!("candidate"),
-            }],
-        };
-        let updated = candidate.apply(&policy, &base).unwrap();
-        assert_eq!(updated.pointer(path), Some(&json!("candidate")));
-        assert_eq!(updated["steps"][0]["confirmation"], "human");
-        candidate.replacements[0].value = json!("unapproved");
-        assert!(candidate.apply(&policy, &base).is_err());
-        candidate.replacements[0].path = "/steps/0/confirmation".into();
-        candidate.replacements[0].value = json!("candidate");
-        assert!(candidate.apply(&policy, &base).is_err());
-        candidate.replacements[0].path = path.into();
-        candidate.baseline_ref = "different:1".into();
-        assert!(candidate.apply(&policy, &base).is_err());
-    }
-}
+#[path = "tests.rs"]
+mod tests;

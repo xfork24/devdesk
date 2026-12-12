@@ -823,13 +823,8 @@ pub(super) fn feature_records_busy(conn: &Connection) -> Result<bool> {
                 OR (type IN ('workflow_reconciliation','tool_call','workflow_change')
                     AND json_extract(data,'$.status') IN ('prepared','inspecting','retry_ready',
                        'dispatched','needs_reconciliation','waiting_quiescence'))
-                OR (type='workflow_improvement_request' AND (
-                    json_extract(data,'$.status') IN ('pending','proposing','delivering',
-                        'awaiting_delivery_recovery','verifying','using','notifying')
-                    OR (json_extract(data,'$.status')='blocked'
-                        AND json_extract(data,'$.reason')='平台交付流程中止'
-                        AND json_type(data,'$.policy.platform')='object'
-                        AND json_type(data,'$.delivery_execution_id')='text')))
+                OR (type='workflow_improvement_request'
+                    AND json_extract(data,'$.lifecycle.archivable') IS NOT 1)
              ) LIMIT 1",
         )
         .map_err(storage)?;

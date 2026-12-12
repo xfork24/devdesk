@@ -99,6 +99,10 @@
 - **经理历史来源补录**：`orchestration.input.attribute` 允许用户授权为历史缺失来源的已派发经理输入补录有证据的 `message_source`（支持 `supersedes` 订正）。
 - **项目工作流改进**。操作员用 `workflow.improvement.configure` 按策略修订配置确切工作流、Agent、允许的参数变更与独立验收规则。`query.workflow_improvement` 查询策略，附 `id` 可读取请求及其提案、验证、采用和后继回执。`platform` 策略另固定允许创建的领域对象类型、正式交付 Workflow 和安装包摘要，立项后按领域绑定启动交付。普通讨论的 `conversation.send` 可显式传入 `payload.workflow_improvement: true` 与 `experience_refs`，成功时返回 `workflow_improvement_id`。 [P5a 项目改进试点](../../plans/architecture-quality-governance/P5A.md#devdesk-产品闭环试点)
 
+改进策略在项目内用稳定的 `policy_id` 标识。当前操作的是 `default`，保存后以返回的 `revision` 作为下一次配置的预期修订。请求保留登记时的 `policy`、`granted_policy_revision` 和验收用例摘要。自动采用会原子更新当前策略及该请求的 `policy_revision`，后续各次派发都要核对授权修订。操作员另行修订或停用策略后，旧请求以 `policy_changed` 停止。
+
+按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待原提案 Agent 签收。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。
+
 ## 生命周期与并发设置默认值
 
 - **Host 生命周期**：`/capabilities.lifecycle` 暴露 `instance_id`、`revision` 与 `status`；`/setup` 与 `/shutdown` 必须校验该实例身份，防止旧页面误停新重启的 Host。生命周期操作进行中返回 `operation_in_progress`，可用原命令核对结果。

@@ -1,0 +1,181 @@
+use super::*;
+#[test]
+fn candidate_changes_only_explicit_values_on_the_frozen_base() {
+    let path = "/steps/0/executor/arguments/workspace/source/port";
+    let base = record(
+        "workflow",
+        "base".into(),
+        Scope::project("trial"),
+        "Trial".into(),
+        1,
+        None,
+        json!({"steps":[{"key":"validate","executor":{"type":"tool","arguments":{"workspace":{"source":{"port":"old"}}}},"confirmation":"human"}]}),
+        true,
+    );
+    let policy = ImprovementPolicy {
+        enabled: true,
+        delegation: None,
+        baseline_ref: base.id.clone(),
+        skill: None,
+        platform: None,
+        selection_ref: None,
+        proposer_ref: "agent:1".into(),
+        proposal_workflow_ref: "propose:1".into(),
+        required_skill_refs: vec![],
+        failure_step: "validate".into(),
+        failure_code: "domain_handler_rejected".into(),
+        editable_fields: BTreeMap::from([(path.into(), vec![json!("candidate")])]),
+        feedback_workflow_ref: "ack:1".into(),
+        verification_cases: vec![],
+        max_attempts: 2,
+    };
+    let mut candidate = Candidate {
+        baseline_ref: base.id.clone(),
+        diagnosis: "stale source".into(),
+        expected_behavior: "test exact candidate".into(),
+        replacements: vec![Replacement {
+            path: path.into(),
+            value: json!("candidate"),
+        }],
+    };
+    let updated = candidate.apply(&policy, &base).unwrap();
+    assert_eq!(updated.pointer(path), Some(&json!("candidate")));
+    assert_eq!(updated["steps"][0]["confirmation"], "human");
+    candidate.replacements[0].value = json!("unapproved");
+    assert!(candidate.apply(&policy, &base).is_err());
+    candidate.replacements[0].path = "/steps/0/confirmation".into();
+    candidate.replacements[0].value = json!("candidate");
+    assert!(candidate.apply(&policy, &base).is_err());
+    candidate.replacements[0].path = path.into();
+    candidate.baseline_ref = "different:1".into();
+    assert!(candidate.apply(&policy, &base).is_err());
+}
+
+/// Replay a deterministic rejection loop. Faults try to consume the previous attempt,
+/// a revoked grant or an obsolete resource version before each real observation.
+fn replay(seed: u64, faults: bool) -> Vec<Value> {
+    let limit = seed % 3 + 1;
+    let key = policy_key("project", "trial");
+    let mut data = json!({"policy_ref":key, "policy":{"max_attempts":limit}, "rounds":[]});
+    project_state(
+        &mut data,
+        &ImprovementRequest {
+            policy_id: "trial".into(),
+            policy_revision: 3,
+            asset: ImprovementAsset::Workflow,
+            attempt: 1,
+            status: ImprovementStatus::Pending,
+            reason_code: None,
+        },
+    );
+    let mut request = record(
+        REQUEST,
+        "project".into(),
+        Scope::project("project"),
+        "test".into(),
+        1,
+        None,
+        data,
+        false,
+    );
+    request.id = "request".into();
+    let policy = ResourceSnapshot {
+        resource: ResourceKey::new("governance", &key),
+        revision: 3,
+        value: None,
+    };
+    let mut effects = BTreeSet::new();
+    let mut prefixes = vec![request.data.clone()];
+    let mut events = vec![];
+    for attempt in 1..=limit {
+        events.push(Event::Launch(Run::Proposal));
+        if (seed >> attempt) & 1 == 1 {
+            events.extend([Event::Published, Event::Launch(Run::Verification)]);
+        }
+        events.push(Event::Rejected);
+    }
+    events.extend([Event::Launch(Run::Feedback), Event::Acknowledged]);
+    let mut previous = String::new();
+    for event in events {
+        let row = ResourceSnapshot {
+            resource: ResourceKey::new("governance", &request.id),
+            revision: request.revision,
+            value: Some(request.to_storage()),
+        };
+        let command = command_id(&request, event);
+        if faults {
+            request = ConfigurationRecord::from_storage(row.value.clone().unwrap()).unwrap();
+            let mut stale = row.clone();
+            stale.revision -= 1;
+            let mut revoked = policy.clone();
+            revoked.revision += 1;
+            for (resource, grant, key) in [
+                (&row, &policy, &previous),
+                (&stale, &policy, &command),
+                (&row, &revoked, &command),
+            ] {
+                assert!(
+                    transition(&request, resource, grant, event, request.data.clone(), key)
+                        .is_err(),
+                    "seed {seed} {event:?}"
+                );
+            }
+            if event != Event::Acknowledged {
+                assert!(
+                    transition(
+                        &request,
+                        &row,
+                        &policy,
+                        Event::Acknowledged,
+                        request.data.clone(),
+                        &command
+                    )
+                    .is_err()
+                );
+            }
+            let stopped = transition(
+                &request,
+                &row,
+                &revoked,
+                Event::Stop(Reason::PolicyChanged),
+                request.data.clone(),
+                &command_id(&request, Event::Stop(Reason::PolicyChanged)),
+            )
+            .unwrap();
+            assert_eq!(stopped.data["lifecycle"]["archivable"], true);
+            assert_eq!(stopped.data["lifecycle"]["can_write"], false);
+        }
+        let mut facts = request.data.clone();
+        if let Event::Launch(slot) = event {
+            facts[slot.field()] = json!(format!("run-{}", request.revision));
+        } else if event == Event::Rejected {
+            facts["verification_execution_id"] = Value::Null;
+        }
+        let updated = transition(&request, &row, &policy, event, facts.clone(), &command).unwrap();
+        assert!(
+            effects.insert(command.clone()),
+            "duplicate effect {command}"
+        );
+        if faults {
+            assert!(transition(&updated, &row, &policy, event, facts, &command).is_err());
+        }
+        request = updated;
+        previous = command;
+        prefixes.push(request.data.clone());
+    }
+    assert_eq!(request.data["status"], "finished");
+    assert_eq!(request.data["attempt"], limit);
+    assert_eq!(request.data["reason_code"], "attempts_exhausted");
+    prefixes
+}
+
+#[test]
+fn improvement_replay_preserves_every_prefix_across_restarts_conflicts_and_late_receipts() {
+    for seed in 0..32 {
+        assert_eq!(
+            replay(seed, false),
+            replay(seed, true),
+            "replay seed {seed}"
+        );
+    }
+}
