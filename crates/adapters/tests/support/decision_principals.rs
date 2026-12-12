@@ -712,13 +712,19 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         e.start_domain_workflow(&Command{command_id:id(),target:Some(work.into()),expected_revision:Some(version),
             payload:json!({"work_configuration_ref":selection["id"],"workflow_ref":selection["data"]["workflow_ref"],
                 "orchestration":selection["data"]["orchestration"]})},&binding).unwrap();
-        e.store
+        let run = e
+            .store
             .snapshot()
             .unwrap()
             .governance
             .into_iter()
             .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == work)
-            .unwrap()
+            .unwrap();
+        assert_eq!(
+            run.data["inputs"]["test_configuration"],
+            runtime::fixture_test_configuration()
+        );
+        run
     };
     let frozen = launch(&new_work(), &initial);
     let pending = new_work();
@@ -726,6 +732,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
     let fixed=e.execute("work.configuration.update",Command{
         command_id:id(),target:Some(overridden.clone()),expected_revision:Some(1),
         payload:json!({"standard_ref":base,"workflow_ref":feature,"role_agent_bindings":defaults["role_agent_bindings"],
+        "extension_configurations":initial["data"]["extension_configurations"],
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"]})
     }).unwrap();
     let role = "builtin-devdesk-role-administrator:1";
