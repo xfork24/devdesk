@@ -44,7 +44,7 @@ pub(crate) struct ImprovementPolicy {
     #[serde(default)]
     editable_fields: BTreeMap<String, Vec<Value>>,
     feedback_workflow_ref: Id,
-    verification_cases: Vec<VerificationCase>,
+    verification_cases: Vec<ImprovementVerificationCase>,
     max_attempts: u64,
 }
 
@@ -56,25 +56,6 @@ struct SkillTarget {
     evaluation_port: String,
     failure_evidence_step: String,
     failure_evidence_port: String,
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct VerificationCase {
-    key: String,
-    inputs: BTreeMap<String, Value>,
-    checks: Vec<OutputCheck>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    baseline_passes: Option<bool>,
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-struct OutputCheck {
-    step: String,
-    port: String,
-    pointer: String,
-    equals: Value,
 }
 
 impl ImprovementPolicy {
