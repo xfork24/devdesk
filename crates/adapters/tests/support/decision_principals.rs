@@ -550,6 +550,37 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>) {
             devdesk_adapters::feature_read_scope(dir.path(), "query.workflow_improvement", &args);
         e.query("query.workflow_improvement", &args, 0).unwrap()
     };
+    let reopen = || {
+        Engine::new(
+            Arc::new(SqliteStore::open_fixture(dir.path()).unwrap()),
+            Arc::new(FileArtifacts::new(dir.path().into())),
+            ports::ExecutionAdapters::new(Arc::new(Acknowledgement(
+                key.clone(),
+                Default::default(),
+            ))),
+        )
+        .with_tool_executor(Arc::new(NativeTools::new(dir.path()).unwrap()))
+    };
+    let interrupt = named == Some("restart");
+    if interrupt {
+        drop(e);
+        for phase in ["review", "adopt", "use"] {
+            adoption_restart::stop(dir.path(), &key, phase);
+            let current = read(&reopen());
+            let row = &current["data"];
+            assert_eq!(row["reserved_turns"], if phase == "review" { 1 } else { 2 });
+            assert_eq!(
+                row["allocations"].as_array().unwrap().len(),
+                if phase == "use" { 33 } else { 32 }
+            );
+            assert_eq!(
+                row["adoption"]["selection_id"].is_string(),
+                phase != "review"
+            );
+            assert_eq!(row["use_execution_id"].is_string(), phase == "use");
+        }
+        e = reopen();
+    }
     for _ in 0..260 {
         let row = read(&e);
         if row["data"]["use_receipt"].is_object()
@@ -692,26 +723,22 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>) {
     e.store.maintain_terminal_history().unwrap();
     assert!(!pack.exists());
     drop(e);
-    let reopen = || {
-        Engine::new(
-            Arc::new(SqliteStore::open_fixture(dir.path()).unwrap()),
-            Arc::new(FileArtifacts::new(dir.path().into())),
-            ports::ExecutionAdapters::new(Arc::new(Acknowledgement(
-                key.clone(),
-                Default::default(),
-            ))),
-        )
-        .with_tool_executor(Arc::new(NativeTools::new(dir.path()).unwrap()))
-    };
     let e = reopen();
     assert_eq!(read(&e), current);
-    for _ in 0..20 {
-        drive_manager(&e);
-        let status = read(&e)["data"]["status"].clone();
-        if status == "finished" || status == "blocked" {
-            break;
+    if interrupt {
+        drop(e);
+        adoption_restart::stop(dir.path(), &key, "ack");
+    } else {
+        for _ in 0..20 {
+            drive_manager(&e);
+            let status = read(&e)["data"]["status"].clone();
+            if status == "finished" || status == "blocked" {
+                break;
+            }
         }
+        drop(e);
     }
+    let e = reopen();
     let terminal = read(&e);
     assert_eq!(terminal["data"]["status"], "finished", "{terminal}");
     let entries = terminal["data"]["allocations"].as_array().unwrap();
@@ -722,8 +749,17 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>) {
     assert_eq!(entries[0]["peak_turns"], 1);
     assert_eq!(entries[0]["usage"]["unknown_cost_turns"], 1);
     assert!(entries[0]["cost_micros_by_currency"].is_null());
+    let state = e.store.snapshot().unwrap();
     let mut roots = BTreeSet::new();
     for entry in entries {
+        for turn in entry["turns"].as_array().unwrap() {
+            let opening = state
+                .governance
+                .iter()
+                .find(|row| row.r#type == "conversation_open_intent" && *turn == row.definition_id)
+                .unwrap();
+            assert_eq!(opening.data["admission"]["improvement"], true);
+        }
         let root = entry["root_instance_id"].as_str().unwrap();
         assert!(roots.insert(root));
         assert_eq!(entry["state"], "settled", "{entry}");
@@ -748,9 +784,14 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>) {
         terminal["data"]["feedback_output"]["agent_revision_id"],
         proposer["id"]
     );
-    e.store.maintain_terminal_history().unwrap();
+    if interrupt {
+        drop(e);
+        adoption_restart::stop(dir.path(), &key, "pack");
+    } else {
+        e.store.maintain_terminal_history().unwrap();
+        drop(e);
+    }
     assert!(pack.exists());
-    drop(e);
     let db = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
     assert!(
         db.query_row(
@@ -815,6 +856,11 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>) {
         with_application_environment(Arc::new(improvement_matching::Clock(deadline)), || {
             assert!(preview(&e, "rollback_preview").is_err());
         });
+    }
+    let regression = interrupt.then(|| adoption_restart::legacy_contract(&e, &project, &candidate));
+    if let Some((_, token)) = &regression {
+        assert_eq!(token, "devdesk-smoke");
+        assert_ne!(token, "broken");
     }
     let stale = preview(&e, "rollback_preview").unwrap();
     let expected_policy = named.unwrap_or(DEFAULT_IMPROVEMENT_POLICY);
@@ -895,6 +941,20 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>) {
     let policy = e.query("query.workflow_improvement", &selector, 0).unwrap();
     assert_eq!(policy["data"]["selection_ref"], restored.id);
     assert_eq!(policy["data"]["baseline_ref"], baseline);
+    if let Some((output, token)) = regression {
+        let (new_output, repaired) = adoption_restart::legacy_contract(&e, &project, &baseline);
+        assert_ne!(new_output, output);
+        assert_eq!(repaired, "broken");
+        assert_eq!(
+            e.store
+                .snapshot()
+                .unwrap()
+                .configuration(&output)
+                .unwrap()
+                .data["value"]["inputs"]["probe"],
+            token
+        );
+    }
     let execution = cmd(
         &e,
         "workflow.start",
@@ -1467,3 +1527,6 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         task_revision
     );
 }
+
+#[path = "adoption_restart.rs"]
+mod adoption_restart;

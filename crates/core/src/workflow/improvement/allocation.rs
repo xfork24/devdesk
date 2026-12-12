@@ -220,3 +220,27 @@ impl Engine {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[test]
+fn t08_retry_and_interruption_never_regrant_a_cancelled_or_unknown_attempt() {
+    let mut data = json!({"attempt":1,"policy":{"budget":{"kind":"non_billable_trial","max_runs":2,"max_turns":3}}});
+    reserve(&mut data, "one", ImprovementRun::Proposal).unwrap();
+    data["allocations"][0]["state"] = json!("needs_reconciliation");
+    data["attempt"] = json!(2);
+    let mut reopened: Value = serde_json::from_slice(&serde_json::to_vec(&data).unwrap()).unwrap();
+    assert!(reserve(&mut reopened, "two", ImprovementRun::Proposal).is_err());
+    assert_eq!(reopened, data);
+    reopened["allocations"][0]["outcome"] = json!("cancelled");
+    reopened["allocations"][0]["state"] = json!("settled");
+    assert!(reserve(&mut reopened, "one", ImprovementRun::Proposal).is_err());
+    reserve(&mut reopened, "two", ImprovementRun::Proposal).unwrap();
+    reopened["allocations"][1]["state"] = json!("settled");
+    assert_eq!(
+        reserve(&mut reopened, "three", ImprovementRun::Feedback)
+            .unwrap_err()
+            .code,
+        "improvement_budget_exhausted"
+    );
+    assert_eq!(reopened["allocations"].as_array().unwrap().len(), 2);
+}

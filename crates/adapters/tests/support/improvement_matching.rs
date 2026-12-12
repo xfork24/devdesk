@@ -541,6 +541,34 @@ fn t07_trial_roots_are_exclusive_per_request_and_do_not_take_the_business_root()
     let e = engine(dir.path());
     let mut rules = policies(&e);
     let project = e.store.project_id().unwrap();
+    // Real distinct roots share one project Standard and the same project owner.
+    let state = e.store.snapshot().unwrap();
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"Second root","document":state.configuration(FLOW).unwrap().data}),
+    )
+    .unwrap();
+    let second = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    assert_ne!(second["id"], FLOW);
+    let standard=cmd(&e,"standard.capture",None,json!({"name":"Trial roots","root_workflow_refs":[FLOW,second["id"]],"default_workflow_ref":FLOW})).unwrap();
+    let mut selection = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "project_configuration" && r.definition_id == project)
+        .unwrap()
+        .data
+        .clone();
+    selection["standard_ref"] = standard["id"].clone();
+    cmd(
+        &e,
+        "project.configuration.update",
+        Some(&project),
+        selection,
+    )
+    .unwrap();
+    rules[1]["baseline_ref"] = second["id"].clone();
     rules[1]["budget"] = json!({"kind":"non_billable_trial","max_runs":0,"max_turns":1});
     assert!(save(&e, &rules[1], 0).is_err());
     rules[1]["budget"]["max_runs"] = json!(1);
