@@ -409,10 +409,22 @@ fn python_assertions_environment_errors_and_project_commands_have_real_receipts(
     }
     let mut request = fixture(root.path(), "", "green");
     request.runtime.as_mut().unwrap().sandbox.image = Some(support::image("project"));
+    let repo = Path::new(&request.code.as_ref().unwrap().workspace.path);
+    fs::write(repo.join("tests/test_prepared.py"), "import unittest\nfrom pathlib import Path\nclass Prepared(unittest.TestCase):\n def test_preparation(self):\n  self.assertEqual(Path('/state/prepared').read_text(), 'ready')\n  print('actual project regression')\n").unwrap();
+    git(repo, &["add", "tests/test_prepared.py"]);
+    git(repo, &["commit", "-m", "Verify offline preparation"]);
+    request.candidate = git(repo, &["rev-parse", "HEAD"]);
     let recipe = request.recipe.as_mut().unwrap();
     recipe.image = support::image("project");
     recipe.runner = TestRunner::Command;
-    recipe.command = Some(TestCommand { argv:vec!["python3".into(),"-c".into(),"import unittest\nfrom pathlib import Path\nclass Prepared(unittest.TestCase):\n def test_preparation(self):\n  self.assertEqual(Path('/state/prepared').read_text(), 'ready')\n  print('actual project regression')\nunittest.main()".into()],cwd:".".into(),environment:Default::default() });
+    recipe.files = vec!["tests/test_prepared.py".into()];
+    recipe.command = Some(TestCommand {
+        argv: ["python3", "-m", "unittest", "discover", "-s", "tests"]
+            .map(str::to_owned)
+            .to_vec(),
+        cwd: ".".into(),
+        environment: Default::default(),
+    });
     recipe.preparation = vec![TestCommand {
         argv: vec![
             "python3".into(),
