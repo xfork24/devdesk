@@ -139,11 +139,15 @@ pub(super) fn prepare(
     let mut prior_override = Value::Null;
     let mut source = Value::Null;
     let role = &receipt["role_ref"];
-    let (from, to, runtime) = if let Some(role) = role.as_str() {
+    let role_change = if let Some(role) = role.as_str() {
         let (from, to, runtime) = roles(state, original, receipt, rollback)?;
         expected["role_agent_bindings"][role] = json!(to);
-        (from, to, runtime)
+        Some((from, to, runtime))
     } else {
+        None
+    };
+    let mut change = None;
+    if role_change.is_none() || receipt["previous_workflow_ref"].is_string() {
         let candidate = text(receipt, "workflow_ref")?;
         let previous = text(receipt, "previous_workflow_ref")?;
         let (from, to) = if rollback {
@@ -211,8 +215,9 @@ pub(super) fn prepare(
                 &policy.scope,
             )?);
         }
-        (from, to, Value::Null)
-    };
+        change = Some((from, to, Value::Null));
+    }
+    let (from, to, runtime) = role_change.or(change).expect("role or workflow");
     let roots = |snapshot: &Option<StandardSnapshot>| {
         snapshot.as_ref().map_or_else(
             || json!([original["workflow_ref"]]),
@@ -405,21 +410,18 @@ impl Engine {
             "回退超出预演范围",
         )?;
         let mut next: ImprovementPolicy = policy.decode()?;
-        if let Some(skill) = next.skill.as_mut() {
+        if let Some(skill) = &next.skill {
             require(
                 receipt["skill_ref"] == skill.skill_ref
-                    && receipt["agent_ref"] == next.proposer_ref,
+                    && receipt["agent_ref"] == next.skill_agent(),
                 "待回退角色不匹配",
             )?;
-            let previous = text(&receipt, "previous_skill_ref")?;
-            for r in &mut next.required_skill_refs {
-                if *r == skill.skill_ref {
-                    *r = previous.clone();
-                }
-            }
-            skill.skill_ref = previous;
-            next.proposer_ref = text(&receipt, "previous_agent_ref")?;
-        } else {
+            next.switch_skill(
+                text(&receipt, "previous_agent_ref")?,
+                text(&receipt, "previous_skill_ref")?,
+            );
+        }
+        if next.skill.is_none() || receipt["previous_workflow_ref"].is_string() {
             next.baseline_ref = text(&receipt, "previous_workflow_ref")?;
         }
         next.selection_ref = Some(text(selection, "id")?);

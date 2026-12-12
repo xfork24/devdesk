@@ -156,6 +156,7 @@ pub(super) fn transition(
                 "candidate_ref",
                 "candidate_digest",
                 "candidate_agent_ref",
+                "candidate_workflow_ref",
                 "baseline_verification",
                 "verification",
             ] {
@@ -395,7 +396,7 @@ impl Iteration<'_> {
                 let sources = target.candidate(
                     &before.state,
                     &scope,
-                    &self.policy.proposer_ref,
+                    self.policy.skill_agent(),
                     content.clone(),
                     &identity,
                 )?;
@@ -434,7 +435,7 @@ impl Iteration<'_> {
                 digest,
             ))
         })();
-        let (operations, candidate_ref, candidate_agent_ref, digest) = match sources {
+        let (mut operations, candidate_ref, candidate_agent_ref, digest) = match sources {
             Ok(sources) => sources,
             Err(error) => {
                 return self.reject(
@@ -461,6 +462,11 @@ impl Iteration<'_> {
         next["candidate_ref"] = json!(candidate_ref);
         if let Some(agent) = candidate_agent_ref {
             next["candidate_agent_ref"] = json!(agent);
+            if let Some(workflow) = self.skill_workflow(&before.state, &candidate_ref)? {
+                next["candidate_workflow_ref"] =
+                    json!(source_reference(&workflow.identity, workflow.revision)?);
+                operations.push(ConfigurationOperation::Create { source: workflow });
+            }
         }
         next["baseline_verification"] = json!([]);
         next["candidate_digest"] = json!(digest);
@@ -571,6 +577,23 @@ impl Iteration<'_> {
         )
     }
 
+    fn skill_workflow(
+        &self,
+        state: &ProjectState,
+        candidate: &str,
+    ) -> Result<Option<SourceDefinition>> {
+        let target = self.policy.skill.as_ref().expect("Skill candidate");
+        let selection =
+            state.configuration(self.policy.selection_ref.as_deref().unwrap_or_default())?;
+        let catalog = adoption::effective(state, selection, &self.policy.baseline_ref)?;
+        let base = catalog.configuration(&self.policy.baseline_ref)?;
+        let role = catalog
+            .resolve_agent(self.policy.skill_agent())?
+            .role_ref
+            .ok_or_else(|| err("configuration_required", "待改进 Agent 缺少 Role"))?;
+        target.workflow(base, &role, candidate, &self.request.scope)
+    }
+
     fn verify_candidate(&self, adopted_use: bool) -> Result<()> {
         let candidate = text(&self.request.data, "candidate_ref")?;
         let skill = self.policy.skill.as_ref();
@@ -587,11 +610,20 @@ impl Iteration<'_> {
         } else {
             (count("verification"), false)
         };
-        let (workflow, agent) = if skill.is_some() {
+        let probe = skill.and_then(|target| target.evaluation_workflow_ref.as_deref());
+        let ordinary_use = adopted_use && probe.is_some();
+        let (workflow, agent): (&str, _) = if skill.is_some() {
             (
-                &self.policy.baseline_ref,
+                probe
+                    .filter(|_| !adopted_use)
+                    .or_else(|| {
+                        self.request.data["candidate_workflow_ref"]
+                            .as_str()
+                            .filter(|_| !baseline)
+                    })
+                    .unwrap_or(&self.policy.baseline_ref),
                 Some(if baseline {
-                    self.policy.proposer_ref.clone()
+                    self.policy.skill_agent().to_owned()
                 } else {
                     text(&self.request.data, "candidate_agent_ref")?
                 }),
@@ -613,13 +645,16 @@ impl Iteration<'_> {
         };
         let field = slot.field();
         let Some(run) = self.run(field)? else {
+            if ordinary_use {
+                return Ok(());
+            }
             return self.launch(workflow, case.inputs.clone(), None, slot, agent.as_deref());
         };
         if run.instance.status != StepExecutionStatus::Completed {
             return self.await_run(&run, "验收或采用后的执行中止");
         }
         require(
-            run.instance.workflow_ref == *workflow,
+            run.instance.workflow_ref == workflow,
             "验收并未实际执行确切候选",
         )?;
         let mut reads = ReadSet::new(run_guards(&run).to_vec())?;
@@ -631,7 +666,7 @@ impl Iteration<'_> {
                 self.source_output(&run, &skill.evaluation_step, &skill.evaluation_port, "")?;
             require(
                 output["agent_revision_id"] == *agent,
-                "测试方法验收使用了错误的 Agent 修订",
+                "岗位验收使用了错误的 Agent 修订",
             )?;
             let catalog = self.engine.store.configuration_snapshot()?;
             let selected = catalog
@@ -639,7 +674,7 @@ impl Iteration<'_> {
                 .configuration(self.policy.selection_ref.as_deref().unwrap_or_default())?;
             let role = catalog
                 .state
-                .resolve_agent(&self.policy.proposer_ref)?
+                .resolve_agent(self.policy.skill_agent())?
                 .role_ref
                 .ok_or_else(|| err("configuration_required", "缺少改进角色"))?;
             let binding: Option<AgentRuntimeBinding> =
@@ -647,11 +682,11 @@ impl Iteration<'_> {
                     .map_err(|e| err("invalid_configuration", e.to_string()))?;
             let baseline_agent = catalog
                 .state
-                .resolve_agent_with_runtime(&self.policy.proposer_ref, binding.as_ref())?;
+                .resolve_agent_with_runtime(self.policy.skill_agent(), binding.as_ref())?;
             require(
                 output["model_ref"] == baseline_agent.model_ref
                     && output["harness_ref"] == baseline_agent.harness_ref,
-                "新旧测试方法须使用相同的 Model 和 Harness",
+                "新旧岗位方法须使用相同的 Model 和 Harness",
             )?;
             runtime = output;
             reads = reads.merge(guards.versions().iter().cloned())?;
@@ -674,20 +709,47 @@ impl Iteration<'_> {
                     && definitions.contains_key(skill_ref),
                 "验收冻结的 Agent 未装载确切 Skill 修订",
             )?;
-            let (output, guards, decision) = skill
-                .observation(self.engine, &run)?
-                .ok_or_else(|| err("invalid_evidence", "方法验收缺少正式验证回执"))?;
-            require(
-                matches!(
-                    decision.outcome,
-                    EvaluationOutcome::Passed | EvaluationOutcome::Failed
-                ),
-                "方法验收环境异常或缺少可归因证据",
-            )?;
-            passed &= decision.outcome == EvaluationOutcome::Passed;
-            reads = reads.merge(guards.versions().iter().cloned())?;
-            test_evidence = json!(decision);
-            test_evidence["output"] = output;
+            if ordinary_use {
+                require(
+                    self.request.data["use_decision_id"].is_string(),
+                    "实际岗位使用缺少接纳决定",
+                )?;
+                let tested = &self.request.data["verification"][0]["agent_output"];
+                require(
+                    [
+                        "model_ref",
+                        "harness_ref",
+                        "tool_refs",
+                        "environment_digest",
+                    ]
+                    .iter()
+                    .all(|key| !tested[*key].is_null() && tested[*key] == runtime[*key]),
+                    "实际工作采用的运行环境与岗位验收不一致",
+                )?;
+                let mut next = self.request.data.clone();
+                next["outcome"] = json!("accepted");
+                next["use_receipt"] = json!({"run_id":run.record.id,"owner_id":run.instance.owner_id,
+                    "workflow_ref":workflow,"plan_revision_id":run.instance.active_plan_revision_id,
+                    "work_configuration_ref":run.instance.plan.work_configuration_ref,"skill_ref":skill_ref,
+                    "decision_id":next["use_decision_id"], "agent_output":runtime});
+                return self.save(Event::Used, next, reads);
+            }
+            if !skill.failure_evidence_step.is_empty() {
+                let (output, guards, decision) = skill
+                    .observation(self.engine, &run)?
+                    .ok_or_else(|| err("invalid_evidence", "方法验收缺少正式验证回执"))?;
+                require(
+                    matches!(
+                        decision.outcome,
+                        EvaluationOutcome::Passed | EvaluationOutcome::Failed
+                    ),
+                    "方法验收环境异常或缺少可归因证据",
+                )?;
+                passed &= decision.outcome == EvaluationOutcome::Passed;
+                reads = reads.merge(guards.versions().iter().cloned())?;
+                test_evidence = json!(decision);
+                test_evidence["output"] = output;
+            }
         }
         let mut observations = Vec::new();
         for check in &case.checks {
@@ -717,7 +779,9 @@ impl Iteration<'_> {
                 &candidate
             });
             receipt["agent_output"] = runtime;
-            receipt["test_evidence"] = test_evidence;
+            if !test_evidence.is_null() {
+                receipt["test_evidence"] = test_evidence;
+            }
         }
         if adopted_use {
             let mut next = self.request.data.clone();
@@ -787,7 +851,7 @@ impl Iteration<'_> {
 
         if let Some(target) = policy.skill.as_mut() {
             self.policy
-                .require_skill_binding(&before.state, current, &self.policy.proposer_ref)?;
+                .require_skill_binding(&before.state, current, self.policy.skill_agent())?;
             let agent = text(&self.request.data, "candidate_agent_ref")?;
             let composition = before.state.resolve_agent(&agent)?;
             let role = composition
@@ -798,16 +862,23 @@ impl Iteration<'_> {
                 "采用的 Agent 未固定候选 Skill",
             )?;
             next["adoption"] = json!({"previous_skill_ref":target.skill_ref,"skill_ref":candidate,
-                "previous_agent_ref":self.policy.proposer_ref,"agent_ref":agent,"role_ref":role,
+                "previous_agent_ref":self.policy.skill_agent(),"proposer_ref":self.policy.proposer_ref,"agent_ref":agent,"role_ref":role,
                 "workflow_ref":self.policy.baseline_ref,"policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
 
-            for reference in &mut policy.required_skill_refs {
-                if *reference == target.skill_ref {
-                    *reference = candidate.clone();
-                }
+            if let Some(workflow) = self.skill_workflow(&before.state, &candidate)? {
+                let revised = text(&self.request.data, "candidate_workflow_ref")?;
+                let frozen = reference(&before.state, &revised, "workflow", &self.request.scope)?;
+                require(
+                    frozen.id == source_reference(&workflow.identity, workflow.revision)?
+                        && frozen.data == workflow.data
+                        && frozen.refs == workflow.refs,
+                    "岗位流程只允许更新目标角色的必需 Skill 引用",
+                )?;
+                next["adoption"]["previous_workflow_ref"] = json!(policy.baseline_ref);
+                next["adoption"]["workflow_ref"] = json!(revised);
+                policy.baseline_ref = revised;
             }
-            target.skill_ref = candidate;
-            policy.proposer_ref = agent;
+            policy.switch_skill(agent, candidate);
         } else {
             let effective = adoption::effective(&before.state, current, &self.policy.baseline_ref)?;
             let baseline = effective.configuration(&self.policy.baseline_ref)?;
@@ -941,8 +1012,11 @@ impl Iteration<'_> {
                 .role_ref
                 .ok_or_else(|| err("configuration_required", "反馈 Agent 缺少 Role"))?;
             if !use_selection {
-                let mut bindings = crate::standards::project_configuration(&catalog.state, project)
-                    .and_then(|current| current.data["role_agent_bindings"].as_object())
+                let selected = catalog
+                    .state
+                    .configuration(self.policy.selection_ref.as_deref().unwrap_or_default())?;
+                let mut bindings = selected.data["role_agent_bindings"]
+                    .as_object()
                     .cloned()
                     .unwrap_or_default();
                 bindings.insert(role, json!(selected_agent));

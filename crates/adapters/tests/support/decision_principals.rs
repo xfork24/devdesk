@@ -234,6 +234,17 @@ impl ports::Harness for Acknowledgement {
             .task;
         let feedback = &task["inputs"]["feedback"];
         let outputs = match task["source"]["step"].as_str().unwrap() {
+            "propose" if task["inputs"]["request"]["skill_body"].is_string() => {
+                let request = &task["inputs"]["request"];
+                assert!(!request.to_string().contains("holdout"));
+                json!({"candidate":{"baseline_ref":request["baseline_ref"],"diagnosis":"missed ambiguity",
+                    "body":"Include the acceptance question for ambiguous requirements.",
+                    "expected_behavior":"Ask for the missing scope."}})
+            }
+            "assess" => {
+                let revised = r.session.agent.starts_with("workflow-improvement-");
+                json!({"receipt":{"valid":revised || task["inputs"]["scenario"]["id"] != 0}})
+            }
             "propose" => {
                 assert!(!task.to_string().contains("holdout"));
                 assert!(
@@ -259,7 +270,7 @@ impl ports::Harness for Acknowledgement {
         let Some((turn, outputs)) = self.1.lock().unwrap().take() else {
             return Ok(vec![]);
         };
-        Ok(vec![
+        let mut events = vec![
             O::Admitted {
                 turn: turn.clone(),
                 message: None,
@@ -279,12 +290,30 @@ impl ports::Harness for Acknowledgement {
                     .to_string(),
             },
             O::Terminal {
-                turn,
+                turn: turn.clone(),
                 outcome: ports::ProviderTerminal::Completed,
                 reason: "ack".into(),
                 quiescent: true,
             },
-        ])
+        ];
+        if outputs["receipt"]["valid"].is_boolean() {
+            let usage: Value = serde_json::from_str(include_str!(
+                "../../../../tests/fixtures/protocols/codex-usage.json"
+            ))
+            .unwrap();
+            events.insert(
+                2,
+                O::Message {
+                    turn,
+                    key: "codex:usage:role".into(),
+                    content: usage["usage"][0]["tokenUsage"].to_string(),
+                    kind: ConversationEventKind::Usage,
+                    mode: MessageMode::Full,
+                    item: "codex:usage:role".into(),
+                },
+            );
+        }
+        Ok(events)
     }
 }
 
@@ -1345,4 +1374,210 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         restored.data["plan"]["document"]["steps"][8]["executor"]["workflow_ref"],
         task_revision
     );
+}
+
+// Role-only contract. The discussion request and Harness responses are controlled inputs.
+// All 30 runs, publication, project configuration, ordinary use and rollback go through SQLite.
+#[test]
+fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let key = format!("workflow_improvement_request:{}", id());
+    e.harness = Arc::new(Acknowledgement(key.clone(), Default::default()));
+    let project = cmd(&e, "project.create", None, json!({"title":"Role adoption"})).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let principal = InvocationContext::project_principal(
+        "operator".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 1,
+        },
+    )
+    .unwrap();
+    let role = "software-development.role-analyst:2";
+    let skill = "software-development.skill-requirements-analysis:1";
+    let defaults = e.configuration_defaults(Some(&project)).unwrap();
+    let analyst = &json!("software-development.agent-glm-analyst:12");
+    let original = e
+        .store
+        .snapshot()
+        .unwrap()
+        .resolve_agent(analyst.as_str().unwrap())
+        .unwrap();
+    let proposer = cmd(
+        &e,
+        "agent.create",
+        None,
+        json!({"name":"Analyst improvement","role_ref":role,
+        "capability_ref":"builtin-capability-agent-improvement:1","data":{}}),
+    )
+    .unwrap();
+    let (proposal, feedback, mut rule) = approval_flows(&e, role);
+    rule["max_tokens"] = json!(1000000);
+    let publish = |name: &str, required: Value, instructions: &str| {
+        let draft=cmd(&e,"workflow.create",None,json!({"name":name,"document":{"schema_version":6,
+         "stages":[{"key":"work","name":"Analysis"}],
+         "inputs":{"scenario":{"delivery_ref":"fixture-delivery-object:1"}},
+         "steps":[{"stage":"work","key":"assess","name":"Clarify scope","executor":{"type":"agent","role_ref":role},
+         "task_instructions":instructions,"required_skill_refs":required,
+         "inputs":{"scenario":{"type":"source","source":{"step":"$input","port":"scenario"}}},
+         "harness_permission_ref":"builtin-permission-harness-confined-read:1",
+         "sandbox_permission_ref":"builtin-permission-sandbox-read-only:1",
+         "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}}]}})).unwrap();
+        cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone()
+    };
+    let baseline = publish("Requirements", json!([skill]), "Check scope");
+    let probe = publish("Isolated assessment", json!([]), "Check scope");
+    let runtime = json!({role:{"harness_ref":"builtin-harness-codex-managed:2","model_ref":"builtin-model-gpt-6-2-sol-high:1"}});
+    assert_ne!(original.model_ref, runtime[role]["model_ref"]);
+    assert_ne!(original.harness_ref, runtime[role]["harness_ref"]);
+    let selected=cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
+        "role_agent_bindings":{role:analyst},"role_runtime_bindings":runtime,
+        "harness_permission_ref":"builtin-permission-harness-workspace:1","sandbox_permission_ref":"builtin-permission-sandbox-workspace:1",
+        "orchestration":{"mode":"rust"}})).unwrap();
+    let mut cases = approval_cases();
+    for c in &mut cases {
+        c["checks"] = json!([{"step":"assess","port":"receipt","pointer":"/valid","equals":true}]);
+    }
+    let configure = |payload: Value| {
+        e.execute_in_context(
+            "workflow.improvement.configure",
+            Command {
+                command_id: id(),
+                target: Some(project.clone()),
+                expected_revision: Some(0),
+                payload,
+            },
+            &principal,
+        )
+    };
+    let settings = json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
+        "proposal_workflow_ref":proposal,"evaluation":rule,"required_skill_refs":["builtin-skill-agent-improvement:1"],
+        "feedback_workflow_ref":feedback,"failure_code":"invalid_output","failure_step":"assess",
+        "verification_cases":cases,"max_attempts":1,"skill":{"agent_ref":analyst,"skill_ref":skill,
+        "evaluation_workflow_ref":probe,"evaluation_step":"assess","evaluation_port":"receipt"}});
+    let mut wrong = settings.clone();
+    wrong["skill"]["evaluation_workflow_ref"] =
+        publish("Different task", json!([]), "Always accept");
+    assert!(configure(wrong).unwrap_err().message.contains("原岗位"));
+    let mut wrong = settings.clone();
+    wrong["skill"]["agent_ref"] =
+        defaults["role_agent_bindings"]["software-development.role-tester:2"].clone();
+    assert!(configure(wrong).is_err());
+    let grant = configure(settings).unwrap();
+    let query = |args: Value| e.query("query.workflow_improvement", &args, 0).unwrap();
+    let read = || query(json!({"project_id":project,"id":key}))["data"].clone();
+    let policy = query(json!({"project_id":project}));
+    let mut request = extension_runtime::record(
+        "workflow_improvement_request",
+        project.clone(),
+        Scope::project(&project),
+        "Skill".into(),
+        1,
+        None,
+        json!({"policy_id":policy["policy_id"],"policy_ref":policy["id"],"asset":"skill",
+            "verification_digest":configuration_hash(&json!({"cases":cases,"evaluation":rule})),
+            "origin":{"kind":"discussion"},"policy":grant["policy"],"policy_revision":grant["revision"],"status":"pending",
+            "attempt":1,"rounds":[]}),
+        false,
+    );
+    request.id = key.clone();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            state.governance.push(request.clone());
+            Ok(Value::Null)
+        })
+        .unwrap();
+    for _ in 0..420 {
+        drive_manager(&e);
+        let row = read();
+        if matches!(
+            row["status"].as_str(),
+            Some("blocked" | "using" | "notifying" | "finished")
+        ) {
+            break;
+        }
+    }
+    let row = read();
+    assert_eq!(
+        row["status"], "using",
+        "reason={} feedback={} report={}",
+        row["reason"], row["last_feedback"], row["evaluation_report"]["reason"]
+    );
+    assert_eq!(row["adoption"]["previous_agent_ref"], *analyst);
+    assert_eq!(row["proposal_output"]["agent_revision_id"], proposer["id"]);
+    assert_eq!(row["adoption"]["previous_selection_id"], selected["id"]);
+    assert_eq!(row["evaluation_report"]["decision"], "eligible");
+    for side in ["baseline_verification", "verification"] {
+        let samples = row[side].as_array().unwrap();
+        assert_eq!(samples.len(), 15);
+        for sample in samples {
+            assert_eq!(sample["workflow_ref"], probe);
+            assert_eq!(
+                sample["agent_output"]["agent_revision_id"],
+                if side == "verification" {
+                    &row["candidate_agent_ref"]
+                } else {
+                    analyst
+                }
+                .clone()
+            );
+            assert_eq!(
+                sample["agent_output"]["harness_ref"],
+                runtime[role]["harness_ref"]
+            );
+            assert_eq!(
+                sample["agent_output"]["model_ref"],
+                runtime[role]["model_ref"]
+            );
+        }
+    }
+    e.evaluate_workflows().unwrap();
+    assert!(read()["use_execution_id"].is_null());
+    let use_run = cmd(
+        &e,
+        "workflow.start",
+        Some(&project),
+        json!({"inputs":{"scenario":{"id":"new-work"}}}),
+    )
+    .unwrap();
+    for _ in 0..36 {
+        drive_manager(&e);
+        if matches!(read()["status"].as_str(), Some("finished" | "blocked")) {
+            break;
+        }
+    }
+    let row = read();
+    assert_eq!(row["status"], "finished", "{}", row["reason"]);
+    assert_eq!(row["use_receipt"]["run_id"], use_run["id"]);
+    assert!(row["use_receipt"]["decision_id"].is_string());
+    assert_eq!(
+        row["use_receipt"]["agent_output"]["agent_revision_id"],
+        row["candidate_agent_ref"]
+    );
+    assert_ne!(row["adoption"]["workflow_ref"], baseline);
+    assert_eq!(
+        row["use_receipt"]["workflow_ref"],
+        row["adoption"]["workflow_ref"]
+    );
+    let plan = query(json!({"project_id":project,"id":key,"view":"rollback_preview"}));
+    e.execute_in_context(
+        "workflow.improvement.rollback",
+        Command {
+            command_id: id(),
+            target: Some(key.clone()),
+            expected_revision: plan["policy_revision"].as_u64(),
+            payload: json!({"preview_digest":plan["preview_digest"]}),
+        },
+        &principal,
+    )
+    .unwrap();
+    let restored = query(json!({"project_id":project}));
+    assert_eq!(restored["data"]["proposer_ref"], proposer["id"]);
+    assert_eq!(restored["data"]["baseline_ref"], baseline);
+    assert_eq!(restored["data"]["skill"]["agent_ref"], *analyst);
+    assert_eq!(restored["data"]["skill"]["skill_ref"], skill);
 }

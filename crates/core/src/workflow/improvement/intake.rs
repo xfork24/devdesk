@@ -57,10 +57,17 @@ pub(crate) struct ImprovementPolicy {
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct SkillTarget {
+    /// The project role may delegate proposals to a narrower Agent of the same role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    agent_ref: Option<Id>,
     skill_ref: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    evaluation_workflow_ref: Option<Id>,
     evaluation_step: String,
     evaluation_port: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     failure_evidence_step: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     failure_evidence_port: String,
 }
 
@@ -129,7 +136,28 @@ impl ImprovementPolicy {
         let proposer = catalog.resolve_agent(&self.proposer_ref)?;
         crate::governance::validate_composition(catalog, &proposer, scope)?;
         if let Some(target) = &self.skill {
-            target.validate(catalog, scope, base, &proposer)?;
+            let subject = catalog.resolve_agent(self.skill_agent())?;
+            require(
+                subject.role_ref == proposer.role_ref,
+                "被改进的岗位与提案 Agent 必须属于同一 Role",
+            )?;
+            target.validate(catalog, scope, base, &subject)?;
+            if target.evaluation_workflow_ref.is_some() {
+                require(
+                    self.evaluation.is_some(),
+                    "独立岗位验收需要配对评价与独立评审",
+                )?;
+            }
+            if target.failure_evidence_step.is_empty() {
+                require(
+                    self.verification_cases.iter().all(|case| {
+                        case.checks.iter().any(|c| {
+                            c.step == target.evaluation_step && c.port == target.evaluation_port
+                        })
+                    }),
+                    "每个用例必须逐项核对受评岗位的封存产物",
+                )?;
+            }
             require(
                 self.verification_cases
                     .first()
@@ -394,7 +422,7 @@ impl Engine {
                 target.package_digest = Some(target.binding(self, &project)?.digest);
             }
             policy.selection_ref = Some(current.id.clone());
-            policy.require_skill_binding(&snapshot.state, current, &policy.proposer_ref)?;
+            policy.require_skill_binding(&snapshot.state, current, policy.skill_agent())?;
         }
         let mut row = if selected.value.is_some() {
             let mut row = restored(self, &selected)?;
@@ -564,7 +592,8 @@ impl Engine {
             .and_then(|binding| binding.agent_configuration.as_ref())
             .ok_or_else(|| err("configuration_required", "对话缺少冻结 Agent"))?;
         require(
-            agent.agent_revision_id == policy.1.proposer_ref
+            (agent.agent_revision_id == policy.1.proposer_ref
+                || agent.agent_revision_id == policy.1.skill_agent())
                 && session.scope != Some(SessionScope::Global),
             "请选择项目配置的改进 Agent",
         )?;
@@ -603,7 +632,7 @@ impl Engine {
         self.improvement_request(
             &policy,
             &turn,
-            json!({"kind":"discussion", "session_id":session.id, "turn_id":turn,
+            json!({"kind":"discussion", "session_id":session.id, "turn_id":turn, "agent_ref":agent.agent_revision_id,
             "input":text(&command.payload,"input")?, "experience":evidence}),
         )
     }
@@ -645,7 +674,7 @@ impl Engine {
                 "failure":failure, "step":step.step});
             if let Some(target) = &policy.1.skill {
                 let Some((evidence, reads)) =
-                    target.failure_evidence(self, root, &policy.1.proposer_ref)?
+                    target.failure_evidence(self, root, policy.1.skill_agent())?
                 else {
                     continue;
                 };

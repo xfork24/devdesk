@@ -126,7 +126,7 @@ impl Iteration<'_> {
                 let canonical = if self.policy.skill.is_some()
                     && self.request.data["candidate_agent_ref"] == *agent
                 {
-                    &self.policy.proposer_ref
+                    self.policy.skill_agent()
                 } else {
                     agent
                 };

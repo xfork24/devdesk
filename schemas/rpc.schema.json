@@ -55,9 +55,14 @@
         "failure_code": {"type": "string", "minLength": 1},
         "skill": {
           "type": "object", "additionalProperties": false,
-          "required": ["skill_ref", "evaluation_step", "evaluation_port", "failure_evidence_step", "failure_evidence_port"],
-          "properties": {"skill_ref": {"type": "string"}, "evaluation_step": {"type": "string"}, "evaluation_port": {"type": "string"},
-            "failure_evidence_step": {"type": "string"}, "failure_evidence_port": {"type": "string"}}
+          "required": ["skill_ref", "evaluation_step", "evaluation_port"],
+          "oneOf": [
+            {"required": ["failure_evidence_step", "failure_evidence_port"]},
+            {"required": ["evaluation_workflow_ref"], "not": {"anyOf": [{"required": ["failure_evidence_step"]}, {"required": ["failure_evidence_port"]}]}}
+          ],
+          "properties": {"agent_ref": {"type": "string", "minLength": 1}, "evaluation_workflow_ref": {"type": "string", "minLength": 1},
+            "skill_ref": {"type": "string"}, "evaluation_step": {"type": "string"}, "evaluation_port": {"type": "string"},
+            "failure_evidence_step": {"type": "string", "minLength": 1}, "failure_evidence_port": {"type": "string", "minLength": 1}}
         },
         "platform": {
           "type": "object", "additionalProperties": false,
