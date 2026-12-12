@@ -162,6 +162,14 @@ Workflow 和 Skill 策略的 `evaluation` 固定独立评审 Agent 修订 `revie
 
 评审流程从输入 `feedback` 接收原请求、候选、样本与报告，单个 Agent 步骤 `review` 将 `request_id`、`candidate_digest`、`evidence_digest`、布尔值 `approve` 和非空 `reason` 写入 `receipt`。Host 核对真实会话、角色、模型族、只读运行权限、签署摘要和原操作员委托，保留 `independent_review`。仅切换 Harness 或给同一模型换名不构成独立评审。
 
+### 项目运行与待办
+
+L0 的 `query.project_workflow_summary` 在 `view=operations` 时只读请求的 `project_id`。按根工作降序返回 `tasks`、`observed_at`、项目事件 `snapshot` 与 `next_offset`，每页最多 25 项。续页同时送回 `offset` 和原 `snapshot`，版本冲突请重读首屏。单个工作按 `root_instance_id` 取详情。列表每类最多显示 12 行，详情每类最多 256 行，`truncated` 明示未完整读取的集合。调用方不得把受限结果作完整覆盖证明。审批人员只读其可处理的待办，最终决定仍需提交时复核资格和版本。
+
+- 每根返回实际驱动、活动计划、调度者、当前执行及其版本、决定与告警。详情增加计划差异、历史操作、按区间并集计算的等待毫秒和按原轮次归集的 `usage`。费用分页通过 `usage.next_cursor` 传入 `cursor`。只有完成且存在同版完成回执的工作才有 `delivery_ms`，代表工作流验收耗时。外部生效和业务可用时间须从实际业务方另行核验。
+- `queue_stalled` 表示队列在无已知进行中步骤、未决人工或核对的条件下，至少 10 分钟没有进展。另有 `deadline_elapsed`、`lease_expired`、`effect_unknown` 和 `cost_incomplete`。提示本身不授权任何变更。预算约束仍由调度准入与改进委托执行。
+- 用 `python3 tests/live/project_operations.py URL PROJECT ROOT [ROOT ...]` 逐轮对账，结果存放于受控目录。预估价按真实计费增量重新舍入，缺价显示已知下界。使用 `--previous 上一次输出` 生成去重后的告警开启与解除记录。工具只读，不能用试验输出代替签署或真实账单。
+
 ### 项目模型用量与计价
 
 项目内的 `query.sessions` 和 `query.session` 接受 `view="usage"` 与 `project_id`，后者还需会话 `id`。可按 `root_instance_id`、`step_execution_id`、`improvement_request_id`、`role_ref`、`agent` 和 `agent_instance_id` 交叉筛选。失败、取消、未完成和未上报轮次均保留。

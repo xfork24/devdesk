@@ -8148,6 +8148,39 @@
       "if": {
         "required": ["params"],
         "properties": {
+          "method": {"const": "query.project_workflow_summary"},
+          "params": {"required": ["view"], "properties": {"view": {"const": "operations"}}}
+        }
+      },
+      "then": {
+        "properties": {
+          "params": {
+            "required": ["project_id"],
+            "properties": {
+              "project_id": {"type": "string", "minLength": 1},
+              "scope": {"type": "null"},
+              "root_instance_id": {"type": "string", "minLength": 1},
+              "limit": {"type": "integer", "minimum": 1, "maximum": 25},
+              "offset": {"type": "integer", "minimum": 0, "maximum": 1000000},
+              "snapshot": {"type": "integer", "minimum": 0},
+              "cursor": {
+                "type": "object", "additionalProperties": false, "required": ["through", "after", "proof"],
+                "properties": {
+                  "through": {"type": "integer", "minimum": 1},
+                  "after": {"type": "string", "minLength": 1},
+                  "proof": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+                }
+              }
+            },
+            "dependentRequired": {"cursor": ["root_instance_id"]}
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["params"],
+        "properties": {
           "method": {"enum": ["query.sessions", "query.session"]},
           "params": {"required": ["view"], "properties": {"view": {"const": "usage"}}}
         }

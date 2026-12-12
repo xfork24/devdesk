@@ -1,0 +1,278 @@
+//! Read-only project operations, keyed by accepted root rather than execution
+//! attempts. All local facts (including the usage page) share one read snapshot.
+use super::*;
+use rusqlite::params;
+use std::collections::BTreeSet;
+
+const MAX_ROWS: usize = 256;
+const STALLED_MS: u64 = 600_000;
+
+fn rows(conn: &Connection, sql: &str, project: &str, root: &str) -> Result<Vec<Value>> {
+    let mut query = conn.prepare_cached(sql).map_err(storage)?;
+    query
+        .query_map(params![project, root, MAX_ROWS + 1], |r| {
+            r.get::<_, String>(0)
+        })
+        .map_err(storage)?
+        .map(|r| serde_json::from_str(&r.map_err(storage)?).map_err(storage))
+        .collect()
+}
+
+fn duration(intervals: &[Value], now: u64) -> u64 {
+    let mut end = 0;
+    let mut total = 0;
+    for interval in intervals {
+        let Some(start) = interval["started"].as_u64() else {
+            continue;
+        };
+        let stop = interval["finished"].as_u64().unwrap_or(now).min(now);
+        total += stop.saturating_sub(start.max(end));
+        end = end.max(stop);
+    }
+    total
+}
+
+const ROOTS: &str = r#"
+ SELECT json_object('root_instance_id',i.id,'owner_id',i.definition_id,'title',substr(i.name,1,180),
+    'revision',i.revision,'created_at',i.created_at,'plan_revision_id',i.data->>'$.active_plan_revision_id',
+    'control_version',i.data->>'$.control_version','workflow_ref',i.data->>'$.workflow_ref',
+    'status',i.data->>'$.status','paused',json(coalesce(i.data->'$.paused','false')),
+    'mode',coalesce(d.data->>'$.mode','manual'),'lease_until',d.data->>'$.expires_at',
+    'accepted_at',c.created_at,'completion_id',c.id,'completion_decision',c.data->>'$.decision_id',
+    'admission_id',a.id,'proposal_digest',a.data->>'$.proposal_digest',
+    'configuration_ref',a.data->>'$.configuration_ref','peer',a.data->'$.request.peer',
+    'improvement_request_id',i.refs->>'$.improvement_request',
+    'last_event_at',(SELECT max(time) FROM events WHERE target=i.id))
+ FROM governance_records i
+ LEFT JOIN governance_records d ON d.rowid=(
+    SELECT rowid FROM governance_records WHERE type='workflow_driver' AND definition_id=i.id
+      AND owner_project=?1 ORDER BY rowid DESC LIMIT 1)
+ LEFT JOIN governance_records c ON c.rowid=(
+    SELECT rowid FROM governance_records WHERE type='workflow_completion' AND definition_id=i.id
+      AND immutable=1 AND owner_project=?1 AND data->>'$.plan_revision_id'=i.data->>'$.active_plan_revision_id'
+      ORDER BY rowid DESC LIMIT 1)
+ LEFT JOIN governance_records a ON a.id='workflow-plan-admission:'||i.id AND a.owner_project=?1
+ WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=i.id
+   AND i.data->>'$.parent_execution_id' IS NULL AND (?2 IS NULL OR i.id=?2)
+ ORDER BY i.rowid DESC LIMIT ?3 OFFSET ?4"#;
+
+const DECISIONS: &str = r#"
+ SELECT json_object('id',d.id,'revision',d.revision,'instance_id',d.definition_id,'created_at',d.created_at,
+   'status',d.data->>'$.status','operation',d.data->>'$.request.operation',
+   'plan_revision_id',d.data->>'$.plan_revision_id','reason',substr(d.name,1,256),
+   'requester',d.data->>'$.operator.subject_id','reviewers',d.data->'$.request.reviewers',
+   'decision_ref',d.data->>'$.decision_ref')
+ FROM governance_records d JOIN governance_records i ON i.id=d.definition_id
+ WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=?2
+   AND d.type='workflow_pending_decision' AND d.owner_project=?1
+ ORDER BY d.data->>'$.status'='pending' DESC,d.rowid DESC LIMIT ?3"#;
+
+const STEPS: &str = r#"
+ SELECT json_object('instance_id',s.instance_id,'id',s.execution_id,'revision',s.step_revision,
+    'plan_revision_id',s.data->>'$.plan_revision_id','step',s.data->>'$.step','round',s.data->>'$.round',
+    'status',s.data->>'$.status','agent',s.data->>'$.agent_revision_id','session_id',s.data->>'$.session_id',
+    'turn_id',s.data->>'$.turn_id','started',s.data->>'$.started','finished',s.data->>'$.finished',
+    'deadline',s.data->>'$.time_budget.next_deadline_at','failure_code',s.data->>'$.failure_code',
+    'reason',substr(s.data->>'$.reason',1,256),'input_digest',s.data->>'$.input_digest','outputs',s.data->'$.outputs')
+ FROM governance_records i JOIN workflow_display_steps s ON s.instance_id=i.id
+ WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=?2
+ ORDER BY s.data->>'$.status' IN ('completed','skipped','cancelled'),s.rowid DESC LIMIT ?3"#;
+
+const CONTROLLERS: &str = r#"
+ SELECT json_object('id',id,'epoch',data->>'$.epoch','role',data->>'$.role_ref',
+    'session_id',data->>'$.session_id','state',data->>'$.run_state','status',data->>'$.status')
+ FROM governance_records WHERE type='workflow_controller' AND owner_project=?1
+   AND data->>'$.root_instance_id'=?2 ORDER BY rowid DESC LIMIT ?3"#;
+
+const CHANGES: &str = r#"
+ SELECT json_object('id',id,'status',data->>'$.status','reason',substr(name,1,256),
+    'plan_revision_id',data->>'$.new_plan_revision_id','affected',data->'$.preview.affected',
+    'actor',data->>'$.actor.session_id','at',created_at)
+ FROM governance_records WHERE type='workflow_change' AND owner_project=?1
+   AND data->>'$.root_instance_id'=?2 ORDER BY rowid DESC LIMIT ?3"#;
+
+const ACTIONS: &str = r#"
+ SELECT json_object('id',id,'operation',data->>'$.operation','actor',data->>'$.actor.kind',
+   'session_id',data->>'$.actor.session_id','execution_id',data->>'$.execution_id',
+   'plan_revision_id',data->>'$.plan_revision_id','at',created_at)
+ FROM governance_records WHERE type='workflow_decision' AND owner_project=?1
+   AND data->>'$.root_instance_id'=?2 AND immutable=1 ORDER BY rowid DESC LIMIT ?3"#;
+
+const WAITS: &str = r#"
+ WITH instances AS (
+   SELECT id FROM governance_records WHERE type='workflow_instance' AND owner_project=?1 AND data->>'$.root_instance_id'=?2
+ ), executions AS (
+   SELECT execution_id FROM workflow_display_steps WHERE instance_id IN instances
+   UNION SELECT definition_id FROM governance_records WHERE type='workflow_execution_history'
+       AND owner_project=?1 AND data->>'$.workflow_instance_id' IN instances
+ )
+ SELECT json_object('id',id,'started',data->>'$.started','finished',data->>'$.finished','reason',data->>'$.reason')
+ FROM governance_records WHERE owner_project=?1 AND
+ ((type='workflow_wait_interval' AND definition_id IN executions)
+   OR (type='workflow_pause_interval' AND definition_id IN instances))
+ ORDER BY data->>'$.started',id LIMIT ?3"#;
+
+fn task_state(row: &mut Value, now: u64) {
+    let active = !matches!(
+        row["status"].as_str(),
+        Some("completed" | "cancelled" | "failed")
+    );
+    let mut last = row["created_at"]
+        .as_u64()
+        .unwrap_or(0)
+        .max(row["last_event_at"].as_u64().unwrap_or(0));
+    let mut waiting = false;
+    let mut queued = 0;
+    let mut alerts = BTreeSet::new();
+    let mut deadline = None;
+    for step in row["steps"].as_array().into_iter().flatten() {
+        last = last
+            .max(step["started"].as_u64().unwrap_or(0))
+            .max(step["finished"].as_u64().unwrap_or(0));
+        match step["status"].as_str() {
+            Some("needs_reconciliation") => {
+                alerts.insert("effect_unknown");
+            }
+            Some("waiting_input" | "waiting_confirmation" | "awaiting_acceptance" | "running") => {
+                waiting = true
+            }
+            Some("queued") => queued += 1,
+            _ => continue,
+        }
+        if let Some(at) = step["deadline"].as_u64() {
+            deadline = Some(at.min(deadline.unwrap_or(at)));
+            if active && at <= now {
+                alerts.insert("deadline_elapsed");
+            }
+        }
+    }
+    if row["status"] == "needs_reconciliation" {
+        alerts.insert("effect_unknown");
+    }
+    let pending = row["decisions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|d| d["status"] == "pending")
+        .count();
+    if active
+        && row["paused"] != true
+        && pending == 0
+        && !waiting
+        && !alerts.contains("effect_unknown")
+    {
+        if queued > 0 && now.saturating_sub(last) >= STALLED_MS {
+            alerts.insert("queue_stalled");
+        }
+        if row["lease_until"].as_u64().is_some_and(|t| t <= now) {
+            alerts.insert("lease_expired");
+        }
+    }
+    if row["usage"]["scope_totals"]["unknown_cost_turns"]
+        .as_u64()
+        .is_some_and(|n| n > 0)
+    {
+        alerts.insert("cost_incomplete");
+    }
+    row["pending"] = json!(pending);
+    row["queued"] = json!(queued);
+    row["last_progress_at"] = json!(last);
+    row["deadline"] = json!(deadline);
+    row["alerts"] = json!(alerts);
+    row["delivery_ms"] = json!(
+        (row["status"] == "completed")
+            .then(|| row["accepted_at"]
+                .as_u64()?
+                .checked_sub(row["created_at"].as_u64()?))
+            .flatten()
+    );
+}
+
+pub(super) fn page(
+    conn: &Connection,
+    catalog: &ConfigurationCatalogSnapshot,
+    project: Option<&str>,
+    p: &Value,
+) -> Result<Value> {
+    let project = project
+        .filter(|id| p["project_id"] == *id && p["scope"].is_null())
+        .ok_or_else(|| err("project_required", "工作台需要当前项目"))?;
+    let precise = p["root_instance_id"].as_str();
+    require(
+        p["root_instance_id"].is_null() || precise.is_some_and(|id| !id.is_empty()),
+        "无效的根工作",
+    )?;
+    let (offset, limit) = page_size(p)?;
+    let cursor: u64 = conn
+        .query_row("SELECT coalesce(max(id),0) FROM events", [], |r| r.get(0))
+        .map_err(storage)?;
+    if !p["snapshot"].is_null() && p["snapshot"] != cursor {
+        return Err(err("revision_conflict", "工作台已更新，请从首项重新读取"));
+    }
+    let now = runtime_queries::utc_clock().wall_ms;
+    let mut tasks = conn
+        .prepare_cached(ROOTS)
+        .map_err(storage)?
+        .query_map(params![project, precise, limit + 1, offset], |r| {
+            r.get::<_, String>(0)
+        })
+        .map_err(storage)?
+        .map(|v| serde_json::from_str(&v.map_err(storage)?).map_err(storage))
+        .collect::<Result<Vec<Value>>>()?;
+    let more = tasks.len() > limit as usize;
+    tasks.truncate(limit as usize);
+    for item in &mut tasks {
+        let root = item["root_instance_id"].as_str().unwrap().to_owned();
+        let mut truncated = vec![];
+        for (name, sql) in [
+            ("decisions", DECISIONS),
+            ("steps", STEPS),
+            ("controllers", CONTROLLERS),
+            ("changes", CHANGES),
+            ("actions", ACTIONS),
+            ("waits", WAITS),
+        ] {
+            if precise.is_none() && matches!(name, "changes" | "actions" | "waits") {
+                continue;
+            }
+            let mut facts = rows(conn, sql, project, &root)?;
+            let cap = if precise.is_some() { MAX_ROWS } else { 12 };
+            if facts.len() > cap {
+                facts.truncate(cap);
+                truncated.push(name);
+            }
+            item[name] = json!(facts);
+        }
+        if precise.is_some() {
+            item["usage"] = conversation_queries::model_usage::page(
+                conn,
+                catalog,
+                "query.sessions",
+                &json!({"project_id":project,"root_instance_id":root,"cursor":p["cursor"]}),
+                50,
+            )?;
+            if !truncated.contains(&"waits") {
+                item["wait_ms"] = json!(duration(item["waits"].as_array().unwrap(), now));
+            }
+        }
+        item["truncated"] = json!(truncated);
+        task_state(item, now);
+    }
+    Ok(
+        json!({"project_id":project,"snapshot":cursor,"tasks":tasks,"observed_at":now,
+        "next_offset":more.then_some(offset+limit)}),
+    )
+}
+
+fn page_size(p: &Value) -> Result<(u64, u64)> {
+    let (offset, limit) = super::page(p)?;
+    require(
+        offset == 0 || p["snapshot"].is_u64(),
+        "工作台分页需要原快照",
+    )?;
+    require(
+        p["cursor"].is_null() || p["root_instance_id"].is_string(),
+        "计量续页需要根工作",
+    )?;
+    Ok((offset, limit.min(25)))
+}

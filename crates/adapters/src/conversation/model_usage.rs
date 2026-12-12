@@ -11,7 +11,7 @@ struct Cursor {
     proof: String,
 }
 
-pub(super) fn page(
+pub(crate) fn page(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
     method: &str,
