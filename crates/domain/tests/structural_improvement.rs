@@ -112,3 +112,67 @@ fn t06_structure_cannot_change_review_role_evidence_or_permissions() {
         assert!(preview(&doc, &grant, v).is_err(), "{path}");
     }
 }
+
+#[test]
+fn a_second_legitimate_delegation_with_different_inputs_preserves_the_first_split() {
+    let (mut doc, mut grant, proposal) = scenario();
+    let mut other = doc.steps[0].clone();
+    other.key = "additional".into();
+    other.node_id.clear();
+    doc.steps.push(other);
+    doc.assign_node_ids("audit:1");
+    let expected = preview(&doc, &grant, proposal.clone()).unwrap();
+    grant.editable_steps.insert("additional".into());
+    grant.validate(&doc).unwrap();
+    let result = preview(&doc, &grant, proposal).unwrap();
+    assert_eq!(result, expected);
+}
+
+#[test]
+fn a_delegated_reader_can_be_substituted_by_an_existing_role() {
+    let (mut doc, mut grant, mut proposal) = scenario();
+    doc.steps[0].executor = StepExecutor::Agent {
+        role_ref: Some("source_reader:1".into()),
+    };
+    grant.alternative_roles.insert(
+        "conclude".into(),
+        ["source_reader:1".to_owned()].into_iter().collect(),
+    );
+    let mut next = doc.steps[1].clone();
+    next.executor = doc.steps[0].executor.clone();
+    proposal["change"]["operations"] = json!([{"type":"upsert_step","step":next}]);
+    let result = preview(&doc, &grant, proposal).unwrap();
+    assert_eq!(result.0.steps[1], next);
+    assert_eq!(result.1["affected"], json!(["conclude", "sign"]));
+}
+#[test]
+fn inserted_review_may_advance_recovery_and_preserve_the_limit() {
+    let (mut doc, grant, mut proposal) = scenario();
+    let policy =
+        json!({"entry_step":"conclude","allowed_targets":["producer_step"],"max_reworks":2});
+    doc.rework_policies.insert(
+        "retry".into(),
+        serde_json::from_value(policy.clone()).unwrap(),
+    );
+    let mut next = policy;
+    next["entry_step"] = json!("verify");
+    proposal["change"]["operations"].as_array_mut().unwrap().push(json!({"type":"set_review_policies","rework_policies":{"retry":next},"review_policies":{}}));
+    let result = preview(&doc, &grant, proposal).unwrap();
+    assert_eq!(json!(result.0.rework_policies["retry"]), next);
+}
+#[test]
+fn optional_parallel_reader_can_be_removed() {
+    let (mut doc, mut grant, mut proposal) = scenario();
+    let mut optional = doc.steps[0].clone();
+    optional.key = "optional".into();
+    optional.node_id.clear();
+    doc.steps.push(optional);
+    doc.assign_node_ids("audit:1");
+    grant.editable_steps.insert("optional".into());
+    grant.optional_steps.insert("optional".into());
+    proposal["change"]["operations"] =
+        json!([{"type":"remove_step","node_id":doc.steps[3].node_id}]);
+    let result = preview(&doc, &grant, proposal).unwrap();
+    assert_eq!(result.0.steps.len(), 3);
+    assert_eq!(result.1["removed"], json!(["optional"]));
+}

@@ -129,7 +129,65 @@ impl StructuralGrant {
                 continue;
             }
             changed.insert(step.key.clone());
-            let template = if let Some(source) = prior {
+            let check = |template: &StepDefinition| -> Result<()> {
+                let mut allowed = template.clone();
+                if prior.is_none() {
+                    allowed.key.clone_from(&step.key);
+                    allowed.node_id.clone_from(&step.node_id);
+                    allowed.name.clone_from(&step.name);
+                } else if step.executor != allowed.executor {
+                    require(
+                        matches!(&step.executor,StepExecutor::Agent{role_ref:Some(r)}
+                    if self.alternative_roles.get(key).is_some_and(|roles|roles.contains(r))),
+                        "角色替换未获授权",
+                    )?;
+                    allowed.executor.clone_from(&step.executor);
+                }
+                allowed.dependencies.clone_from(&step.dependencies);
+                allowed
+                    .task_instructions
+                    .clone_from(&step.task_instructions);
+                for (port, binding) in &step.inputs {
+                    if allowed.inputs.get(port) == Some(binding) {
+                        continue;
+                    }
+                    let InputBinding::Source { source } = binding else {
+                        return Err(err("permission_denied", "不能新增外部材料或常量"));
+                    };
+                    let producer = new
+                        .get(source.step.as_str())
+                        .ok_or_else(|| err("invalid_workflow", "交接缺少来源步骤"))?;
+                    require(
+                        added.contains(source.step.as_str())
+                            && source.pointer.is_empty()
+                            && step.dependencies.contains(&source.step),
+                        "变更的输入必须来自新增的直接上游",
+                    )?;
+                    if let Some(previous) = allowed.inputs.get(port) {
+                        let InputBinding::Source { source: origin } = previous else {
+                            return Err(err("permission_denied", "不能改写冻结材料"));
+                        };
+                        require(
+                            origin.pointer.is_empty()
+                                && producer.inputs.values().any(|b| b == previous)
+                                && old
+                                    .get(origin.step.as_str())
+                                    .and_then(|s| s.outputs.get(&origin.port))
+                                    .is_some_and(|contract| {
+                                        Some(contract) == producer.outputs.get(&source.port)
+                                    }),
+                            "重绑交付必须保留原始输入和交付类型",
+                        )?;
+                    }
+                    allowed.inputs.insert(port.clone(), binding.clone());
+                }
+                require(
+                    allowed == *step,
+                    "不能改变访问权限、审核、交付合同或其他冻结字段",
+                )?;
+                Ok(())
+            };
+            if let Some(source) = prior {
                 require(
                     self.editable_steps.contains(key) && step.node_id == source.node_id,
                     "结构操作改变了未授权节点或节点身份",
@@ -142,7 +200,7 @@ impl StructuralGrant {
                         .all(|dep| removed.contains(dep) || preserved.contains(dep)),
                     "结构操作丢失必需依赖",
                 )?;
-                source
+                check(source)?;
             } else {
                 require(
                     step.node_id == workflow_node_id(parse_source_reference(base)?.0, "step", key)
@@ -152,83 +210,15 @@ impl StructuralGrant {
                         }),
                     "新增步骤必须有独立稳定身份且参与后续交付",
                 )?;
-                self.editable_steps
-                    .iter()
-                    .map(|k| old[k.as_str()])
-                    .find(|s| {
-                        let mut template = (*s).clone();
-                        template.key.clone_from(&step.key);
-                        template.node_id.clone_from(&step.node_id);
-                        template.name.clone_from(&step.name);
-                        template
-                            .task_instructions
-                            .clone_from(&step.task_instructions);
-                        template.dependencies.clone_from(&step.dependencies);
-                        template.inputs.clone_from(&step.inputs);
-                        template == *step
-                    })
-                    .ok_or_else(|| {
-                        err(
-                            "permission_denied",
-                            "新增步骤需沿用已委托步骤的完整执行与交付约束",
-                        )
-                    })?
-            };
-            let mut allowed = template.clone();
-            if prior.is_none() {
-                allowed.key.clone_from(&step.key);
-                allowed.node_id.clone_from(&step.node_id);
-                allowed.name.clone_from(&step.name);
-            } else if step.executor != allowed.executor {
+                // Match the complete delegation, including its inputs. Choosing a
+                // shape first makes acceptance depend on unrelated step names.
                 require(
-                    matches!(&step.executor,StepExecutor::Agent{role_ref:Some(r)}
-                    if self.alternative_roles.get(key).is_some_and(|roles|roles.contains(r))),
-                    "角色替换未获授权",
+                    self.editable_steps
+                        .iter()
+                        .any(|k| check(old[k.as_str()]).is_ok()),
+                    "新增步骤需沿用同一已委托步骤的完整输入、执行与交付约束",
                 )?;
-                allowed.executor.clone_from(&step.executor);
             }
-            allowed.dependencies.clone_from(&step.dependencies);
-            allowed
-                .task_instructions
-                .clone_from(&step.task_instructions);
-            for (port, binding) in &step.inputs {
-                if allowed.inputs.get(port) == Some(binding) {
-                    continue;
-                }
-                let InputBinding::Source { source } = binding else {
-                    return Err(err("permission_denied", "不能新增外部材料或常量"));
-                };
-                let producer = new
-                    .get(source.step.as_str())
-                    .ok_or_else(|| err("invalid_workflow", "交接缺少来源步骤"))?;
-                require(
-                    added.contains(source.step.as_str())
-                        && source.pointer.is_empty()
-                        && step.dependencies.contains(&source.step),
-                    "变更的输入必须来自新增的直接上游",
-                )?;
-                if let Some(previous) = allowed.inputs.get(port) {
-                    let InputBinding::Source { source: origin } = previous else {
-                        return Err(err("permission_denied", "不能改写冻结材料"));
-                    };
-                    require(
-                        origin.pointer.is_empty()
-                            && producer.inputs.values().any(|b| b == previous)
-                            && old
-                                .get(origin.step.as_str())
-                                .and_then(|s| s.outputs.get(&origin.port))
-                                .is_some_and(|contract| {
-                                    Some(contract) == producer.outputs.get(&source.port)
-                                }),
-                        "重绑交付必须保留原始输入和交付类型",
-                    )?;
-                }
-                allowed.inputs.insert(port.clone(), binding.clone());
-            }
-            require(
-                allowed == *step,
-                "不能改变访问权限、审核、交付合同或其他冻结字段",
-            )?;
         }
         require(!changed.is_empty(), "候选没有实际结构变化")?;
         let mut affected = before.impacted_nodes(&changed);
