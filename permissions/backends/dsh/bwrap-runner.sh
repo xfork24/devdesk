@@ -23,4 +23,5 @@ while (($#)) && [[ "$1" != -- ]]; do
 done
 [[ $# -gt 1 && "$1" == -- ]] || exit 64
 shift
-exec /usr/bin/bwrap "${network[@]}" "${profile[@]}" --tmpfs /state --tmpfs /run/devdesk -- "$@"
+exec /usr/bin/bwrap "${network[@]}" "${profile[@]}" --clearenv \
+  --setenv PATH /usr/local/bin:/usr/bin:/bin --setenv HOME /tmp --tmpfs /state --tmpfs /run/devdesk -- "$@"

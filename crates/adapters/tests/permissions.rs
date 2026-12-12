@@ -149,20 +149,49 @@ fn codex_compiled_profile_allows_scoped_writes_and_denies_other_worktree_writes(
         },
     )
     .unwrap();
+    assert_eq!(plan.isolation.credential_boundary, "confined-tools");
+    fs::write(state.join("canary"), "isolation-test-only").unwrap();
     fs::write(
         state.join("codex/config.toml"),
         permissions::codex_config(&plan),
     )
     .unwrap();
+    let command = permissions::codex_command(
+        &plan,
+        &[
+            "sandbox",
+            "--",
+            "node",
+            "-e",
+            "const fs=require('fs');fs.writeFileSync('/work/allowed/proof','native-scoped-ok');try{fs.writeFileSync('/work/prohibited','bad');process.exit(3)}catch{}try{fs.readFileSync('/state/canary');process.exit(4)}catch{}",
+        ],
+    );
     let image = support::image("codex");
-    let spec = ContainerSpec { host_gateway: false,
-        permissions: Some(plan), purpose: ContainerPurpose::Harness, project_id: id(),
-        session_id: id(), operation_id: id(), image_id: image,
-        workspace_dir: work.clone(), state, writable: true, writable_subdirectories: vec![],
-        read_only_subdirectories: vec![], network: true, nested_sandbox: true,
-        command: vec!["codex".into(), "sandbox".into(), "--".into(), "node".into(), "-e".into(),
-            "const fs=require('fs');fs.writeFileSync('/work/allowed/proof','native-scoped-ok');try{fs.writeFileSync('/work/prohibited','bad');process.exit(3)}catch{}".into()],
-        credential_env_file: None, profile_file: None, bridge_file: None, runner_file: None, skill_directory: None, command_output_directory: None, sensitive_output: false, profile_target: None, };
+    let spec = ContainerSpec {
+        host_gateway: false,
+        permissions: Some(plan),
+        purpose: ContainerPurpose::Harness,
+        project_id: id(),
+        session_id: id(),
+        operation_id: id(),
+        image_id: image,
+        workspace_dir: work.clone(),
+        state,
+        writable: true,
+        writable_subdirectories: vec![],
+        read_only_subdirectories: vec![],
+        network: true,
+        nested_sandbox: true,
+        command,
+        credential_env_file: None,
+        profile_file: None,
+        bridge_file: None,
+        runner_file: None,
+        skill_directory: None,
+        command_output_directory: None,
+        sensitive_output: false,
+        profile_target: None,
+    };
     let sandbox = DockerSandbox::new(root.path()).unwrap();
     sandbox.create(&spec).unwrap();
     sandbox.start(&spec.operation_id).unwrap();
@@ -175,7 +204,7 @@ fn codex_compiled_profile_allows_scoped_writes_and_denies_other_worktree_writes(
     {
         thread::sleep(Duration::from_millis(100));
     }
-    let logs = sandbox.logs(&spec.operation_id).unwrap();
+    let logs = sandbox.logs_split(&spec.operation_id).unwrap();
     let exit = sandbox
         .inspect(&spec.operation_id)
         .unwrap()
@@ -183,7 +212,7 @@ fn codex_compiled_profile_allows_scoped_writes_and_denies_other_worktree_writes(
         .exit_code;
     sandbox.stop(&spec.operation_id).unwrap();
     sandbox.remove(&spec.operation_id).unwrap();
-    assert_eq!(exit, 0, "{logs}");
+    assert_eq!(exit, 0, "{logs:?}");
     assert_eq!(
         fs::read_to_string(work.join("allowed/proof")).unwrap(),
         "native-scoped-ok"

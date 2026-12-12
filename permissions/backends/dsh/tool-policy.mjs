@@ -9,8 +9,10 @@ export async function apply(ctx, config = {}) {
   ctx.on('tools/execute', async (execution, next) => {
     // Bridged operations are checked against their exact frozen Tool refs by the Host.
     if ((config.dynamicTools || []).some((tool) => tool.name === execution.name)) return next();
-    const allowed = policy.mode === 'all_available' ||
-      (policy.allow.includes(execution.name) && !policy.deny.includes(execution.name));
+    const confined = plan.harness.policy.network.mode === 'disabled';
+    const allowed = (!confined || ['bash', 'ask_user_question'].includes(execution.name)) &&
+      (policy.mode === 'all_available' ||
+        (policy.allow.includes(execution.name) && !policy.deny.includes(execution.name)));
     const escalation = execution.arguments?.sandbox_permissions;
     if (!allowed || (plan.approval === 'never' && escalation != null)) {
       const message = 'The frozen DevDesk Permission denies this tool or escalation.';
