@@ -318,6 +318,9 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         .as_object_mut()
         .unwrap()
         .remove("confirmation");
+    let mut stable: WorkflowDefinition = serde_json::from_value(doc).unwrap();
+    stable.assign_node_ids("builtin-devdesk-workflow-smoke:1");
+    let mut doc = json!(stable);
     let path = "/steps/0/executor/arguments/probe/value";
     let candidate = publish("Correct probe", doc.clone());
     *doc.pointer_mut(path).unwrap() = json!("broken");
@@ -606,4 +609,247 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     let execution = cmd(&e, "workflow.start", Some(&project), json!({"inputs":{}})).unwrap();
     let actual = runtime(&e, execution["id"].as_str().unwrap());
     assert_eq!(actual["runtime"]["workflow_ref"], baseline, "{actual}");
+}
+
+// V02 isolates adoption from the evaluator. The two candidate source revisions
+// and evaluation receipts below are fixtures, not an Agent or live model run.
+#[test]
+fn v02_replace_task_then_feature_across_both_project_roots() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let project = cmd(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Project adoption"}),
+    )
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let principal = InvocationContext::project_principal(
+        "owner".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 1,
+        },
+    )
+    .unwrap();
+    let defaults = e.configuration_defaults(Some(&project)).unwrap();
+    let base = defaults["standard_ref"].as_str().unwrap();
+    let feature = defaults["workflow_ref"].as_str().unwrap();
+    let task = "software-development.workflow-task-development:14";
+    let initial=cmd(&e,"project.configuration.update",Some(&project),json!({
+        "standard_ref":base,"role_agent_bindings":defaults["role_agent_bindings"],
+        "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
+        "orchestration":{"mode":"manual"},"test_configuration":runtime::fixture_test_configuration()
+    })).unwrap();
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: "software-development.feature:1".into(),
+        input: "feature".into(),
+        outputs: Default::default(),
+    };
+    let new_work = || {
+        let work = id();
+        e.write_domain_entity(&binding.digest,&Default::default(),&Command{
+            command_id:id(),target:Some(work.clone()),expected_revision:Some(0),
+            payload:json!({"type_ref":binding.owner_type,"data":{"title":"Frozen","initial_requirement":"冻结"},"relations":{}})
+        },&InvocationContext::human(Some(project.clone()))).unwrap();
+        work
+    };
+    let launch = |work: &str, selection: &Value| {
+        let start = e
+            .query(
+                "query.work_configuration",
+                &json!({"owner_id":work,"project_id":project,"view":"start"}),
+                1,
+            )
+            .unwrap();
+        assert_eq!(start["configuration"]["id"], selection["id"]);
+        e.start_domain_workflow(&Command{command_id:id(),target:Some(work.into()),expected_revision:Some(1),
+            payload:json!({"work_configuration_ref":selection["id"],"workflow_ref":selection["data"]["workflow_ref"],
+                "orchestration":selection["data"]["orchestration"]})},&binding).unwrap();
+        e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .into_iter()
+            .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == work)
+            .unwrap()
+    };
+    let frozen = launch(&new_work(), &initial);
+    let pending = new_work();
+    let role = "builtin-devdesk-role-administrator:1";
+    let proposer = cmd(
+        &e,
+        "agent.create",
+        None,
+        json!({"name":"Improver","role_ref":role,
+        "capability_ref":"builtin-capability-agent-improvement:1","data":{}}),
+    )
+    .unwrap();
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"Proposal","document":{
+        "schema_version":6,"stages":[{"key":"work","name":"Review"}],
+        "steps":[{"key":"review","stage":"work","name":"Review","task_instructions":"Review",
+            "executor":{"type":"agent","role_ref":role}}]}}),
+    )
+    .unwrap();
+    let review = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    let original = e.store.snapshot().unwrap();
+    let mut selection = initial.clone();
+    let mut task_revision = String::new();
+    for (root, index) in [(task, 2), (feature, 10)] {
+        let mut workflow: WorkflowDefinition =
+            original.configuration(root).unwrap().decode().unwrap();
+        workflow.assign_node_ids(root);
+        let mut body = json!(workflow);
+        if root == feature {
+            body["steps"][8]["executor"]["workflow_ref"] = json!(task_revision);
+        }
+        let field = format!("/steps/{index}/executor/arguments/include_diff/value");
+        assert_eq!(body.pointer(&field), Some(&json!(true)));
+        *body.pointer_mut(&field).unwrap() = json!(false);
+        let revision = SourceDefinition {
+            r#type: "workflow".into(),
+            identity: format!("candidate-{}", id()),
+            revision: 1,
+            name: "Check".into(),
+            scope: Scope::project(&project),
+            refs: Default::default(),
+            data: body,
+        }
+        .into_record()
+        .unwrap();
+        let baseline = if root == task {
+            json!(task)
+        } else {
+            selection["data"]["workflow_ref"].clone()
+        };
+        let read = |id: Option<&str>| {
+            e.query(
+                "query.workflow_improvement",
+                &json!({"project_id":project,"id":id}),
+                0,
+            )
+            .unwrap()
+        };
+        let cases = ["original", "holdout"].map(|key| {
+            json!({"key":key,"inputs":{},
+            "checks":[{"step":"fixture","port":"fixture","pointer":"","equals":true}]})
+        });
+        let policy=e.execute_in_context("workflow.improvement.configure",Command{
+            command_id:id(),target:Some(project.clone()),expected_revision:read(None)["revision"].as_u64(),
+            payload:json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
+                "proposal_workflow_ref":review["id"],"feedback_workflow_ref":review["id"],
+                "required_skill_refs":["builtin-skill-agent-improvement:1"],"failure_code":"fixture","failure_step":revision.data["steps"][index]["key"],
+                "verification_cases":cases,"editable_fields":{field:[false]},"max_attempts":1}),
+        },&principal).unwrap();
+        let key = format!("workflow_improvement_request:{}", id());
+        let receipts = cases
+            .iter()
+            .map(
+                |c| json!({"case":c["key"],"workflow_ref":revision.id,"run_id":id(),"passed":true}),
+            )
+            .collect::<Vec<_>>();
+        let mut request = extension_runtime::record(
+            "workflow_improvement_request",
+            project.clone(),
+            Scope::project(&project),
+            "test".into(),
+            1,
+            None,
+            json!({"policy_id":policy["policy_id"],"policy_ref":read(None)["id"],"policy_revision":policy["revision"],
+            "policy":policy["policy"],"asset":"workflow","status":"verifying","attempt":1,"rounds":[],
+            "candidate_ref":revision.id,"candidate_digest":configuration_hash(&revision.data),
+            "verification_digest":configuration_hash(&cases),"verification":receipts}),
+            false,
+        );
+        request.id = key.clone();
+        e.store
+            .seed_fixture_state(None, &mut |s| {
+                s.governance.extend([revision.clone(), request.clone()]);
+                Ok(Value::Null)
+            })
+            .unwrap();
+        e.evaluate_workflows().unwrap();
+        let staged = read(Some(&key));
+        assert!(
+            staged["data"]["adoption_preview"].is_object(),
+            "{}",
+            staged["data"]["reason"]
+        );
+        assert!(staged["data"]["adoption"].is_null());
+        let plan = &staged["data"]["adoption_preview"];
+        assert_eq!(plan["selection_id"], selection["id"]);
+        assert_eq!(plan["permission_changes"], json!([]));
+        assert_eq!(plan["roots_after"].as_array().unwrap().len(), 2);
+        assert!(
+            plan["roots_after"]
+                .as_array()
+                .unwrap()
+                .contains(&json!(revision.id))
+        );
+        e.evaluate_workflows().unwrap();
+        let updated = read(Some(&key));
+        let adopted = &updated["data"]["adoption"];
+        assert_eq!(
+            adopted["workflow_ref"], revision.id,
+            "{}",
+            updated["data"]["reason"]
+        );
+        let state = e.store.snapshot().unwrap();
+        selection = json!(
+            state
+                .configuration(adopted["selection_id"].as_str().unwrap())
+                .unwrap()
+        );
+        assert_eq!(selection["data"]["workflow_ref"], plan["entry_after"]);
+        for field in [
+            "role_agent_bindings",
+            "role_runtime_bindings",
+            "harness_permission_ref",
+            "sandbox_permission_ref",
+            "sandbox_ref",
+            "orchestration",
+            "standard_ref",
+        ] {
+            assert_eq!(selection["data"][field], initial["data"][field], "{field}");
+        }
+        let rewrites = &selection["data"]["standard_provenance"]["source_rewrites"];
+        if root == task {
+            task_revision = revision.id.clone();
+            assert_ne!(rewrites[feature], feature);
+        } else {
+            assert_eq!(rewrites[feature], revision.id);
+        }
+        assert_eq!(rewrites[task], task_revision);
+        assert_eq!(
+            state.configuration(&frozen.id).unwrap().data["workflow_ref"],
+            feature
+        );
+        assert_eq!(
+            state.configuration(base).unwrap(),
+            original.configuration(base).unwrap()
+        );
+        let active = launch(&new_work(), &selection);
+        assert_eq!(
+            active.data["plan"]["document"]["steps"][8]["executor"]["workflow_ref"],
+            task_revision
+        );
+        assert_eq!(
+            active.data["plan"]["document"]["steps"][8]["node_id"],
+            frozen.data["plan"]["document"]["steps"][8]["node_id"]
+        );
+    }
+    let latest = launch(&pending, &selection);
+    assert_eq!(
+        latest.data["workflow_ref"],
+        selection["data"]["workflow_ref"]
+    );
 }

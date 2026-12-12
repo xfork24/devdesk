@@ -126,6 +126,7 @@ pub(super) fn transition(
             Event::AdoptionPrepared => {
                 observing.is_none()
                     && request.data["adoption_preview"].is_null()
+                    && data["adoption"].is_null()
                     && data["adoption_preview"]["preview_digest"].is_string()
             }
             Event::Adopted => {
@@ -383,7 +384,11 @@ impl Iteration<'_> {
             let current = adoption::current(&before.state, self.project()?)?;
             let effective = adoption::effective(&before.state, current, &self.policy.baseline_ref)?;
             let base = reference(&effective, &self.policy.baseline_ref, "workflow", &scope)?;
-            let data = candidate.apply(&self.policy, base)?;
+            let mut revised: WorkflowDefinition =
+                serde_json::from_value(candidate.apply(&self.policy, base)?)
+                    .map_err(|e| err("invalid_output", e.to_string()))?;
+            revised.assign_node_ids(&base.id);
+            let data = json!(revised);
             let digest = configuration_hash(&data);
             let source = SourceDefinition {
                 r#type: "workflow".into(),
@@ -602,12 +607,21 @@ impl Iteration<'_> {
                 output["agent_revision_id"] == *agent,
                 "测试方法验收使用了错误的 Agent 修订",
             )?;
-            let baseline_agent = self
-                .engine
-                .store
-                .configuration_snapshot()?
+            let catalog = self.engine.store.configuration_snapshot()?;
+            let selected = catalog
                 .state
-                .resolve_agent(&self.policy.proposer_ref)?;
+                .configuration(self.policy.selection_ref.as_deref().unwrap_or_default())?;
+            let role = catalog
+                .state
+                .resolve_agent(&self.policy.proposer_ref)?
+                .role_ref
+                .ok_or_else(|| err("configuration_required", "缺少改进角色"))?;
+            let binding: Option<AgentRuntimeBinding> =
+                serde_json::from_value(selected.data["role_runtime_bindings"][&role].clone())
+                    .map_err(|e| err("invalid_configuration", e.to_string()))?;
+            let baseline_agent = catalog
+                .state
+                .resolve_agent_with_runtime(&self.policy.proposer_ref, binding.as_ref())?;
             require(
                 output["model_ref"] == baseline_agent.model_ref
                     && output["harness_ref"] == baseline_agent.harness_ref,
@@ -807,6 +821,30 @@ impl Iteration<'_> {
             target.skill_ref = candidate;
             policy.proposer_ref = agent;
         } else {
+            let effective = adoption::effective(&before.state, current, &self.policy.baseline_ref)?;
+            let baseline = effective.configuration(&self.policy.baseline_ref)?;
+            let mut original: WorkflowDefinition = baseline.decode()?;
+            original.assign_node_ids(&baseline.id);
+            let mut revised: WorkflowDefinition = source.decode()?;
+            revised.assign_node_ids(&source.id);
+            let mut allowed = json!(original);
+            let revised = json!(revised);
+            require(
+                allowed != revised && baseline.refs == source.refs,
+                "候选未变更或改变了授权范围外的引用",
+            )?;
+            for (path, choices) in &self.policy.editable_fields {
+                if let Some(value) = revised.pointer(path)
+                    && choices.contains(value)
+                    && let Some(node) = allowed.pointer_mut(path)
+                {
+                    *node = value.clone();
+                }
+            }
+            require(
+                allowed == revised,
+                "候选包含授权范围外的步骤、引用或审核变更",
+            )?;
             next["adoption"] = json!({"previous_workflow_ref":self.policy.baseline_ref,"workflow_ref":candidate,
                 "policy_revision":self.policy_row.revision,"candidate_digest":next["candidate_digest"]});
 
@@ -821,6 +859,7 @@ impl Iteration<'_> {
             false,
         )?;
         if self.request.data["adoption_preview"].is_null() {
+            let mut next = self.request.data.clone();
             next["adoption_preview"] = plan.preview;
             return self.save(
                 Event::AdoptionPrepared,
@@ -893,6 +932,9 @@ impl Iteration<'_> {
         let use_selection = slot == Run::Use;
         let mut payload = json!({});
         if !use_selection {
+            if matches!(slot, Run::Baseline | Run::Verification) {
+                payload["work_configuration_ref"] = json!(self.policy.selection_ref);
+            }
             payload["workflow_ref"] = json!(workflow);
             payload["orchestration"] = json!({"mode":"rust"});
         } else {
