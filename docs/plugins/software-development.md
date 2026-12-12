@@ -157,6 +157,18 @@ Task 完成条件（`completion`）由内核强制校验 5 条规则：
 
 项目设置中保存的测试配置优先于自动发现。启动时从同一配置解析并冻结，之后修改项目设置仅影响新工作流。仓库不能授予豁免。仅探索项目可由具备真实签署权限的操作者显式选择豁免并填写理由，服务端记录主体、项目与命令。每个版本均单独显示已执行、已跳过或已豁免。独立测试和独立评审始终必需。
 
+**提交前离线预检**。仓库发现只读取清单，不执行项目内容。对本仓使用以下显式命令验证已保存的配方。预检在临时项目里通过正式 Git 导出和 Docker 测试执行器运行，检查本地已安装镜像、独立测试运行器、依赖准备、项目入口退出码与实际用例数。只读取当前检出的本地提交，不会推送、触发 PR 或授予豁免。
+
+```bash
+# 取实际冻结的 Docker 镜像 ID 和项目配置保存回执。receipt.json 是 project.configuration.update 的 result。
+export DEVDESK_TEST_CODEX_IMAGE='sha256:…'
+export DEVDESK_PREFLIGHT_REVISION="$(git rev-parse HEAD)"
+export DEVDESK_PREFLIGHT_CONFIGURATION="$(python3 -c 'import json;print(json.dumps(json.load(open("receipt.json"))["data"]["test_configuration"]))')"
+cargo test --locked -p devdesk-engineering-adapters --features test-fixtures --test command_tests preflight_saved_project_recipe -- --ignored --nocapture
+```
+
+不传 `DEVDESK_PREFLIGHT_CONFIGURATION` 时，仅运行隔离样例和本仓最小 Node 回归。预检回执单独标记 `preflight`，后续交付仍要对实际源和合入候选分别测试。容器中缺少依赖或命令不受支持时应先修正配方或环境。
+
 项目可在连接时指定与目标分支完全相同的 `branch_namespace`。例如目标为 `test/run-42` 时，仅允许该目标及其 `-features/`、`-tasks/`、`-candidates/` 前缀分支参与本项目交付。未设置时沿用原有命名。
 
 ---
@@ -192,6 +204,10 @@ Feature `v19` 与 Task `v16` 均在工作流中声明 `operation_evidence["git.d
   - `task_implementation`（入口 `implementation`）：允许回退至 `producer_step`、`after_confirmed_checkpoint` 或 `child_workflow`。
 - **增量修订约束**：返工轮次的 Agent 必须先通过 `workflow.outputs.read` 完整读取上一轮被拒输出与评审报告，在保留已通过部分的基础上做增量修复，严禁重写丢弃已有共识。
 
+### 已合入 Task 的增量修复
+
+在 Feature 的「采用的规范」中填写新授权的修复范围，选择「预演追加修复任务」。Host 保留每个已合入 Task 的汇合记录，阻止直接返工或通过上游节点间接重跑已经合入的工作。若合入结果未知，先核对外部操作。预演会列出待重跑的交付节点，确认后使用当前工作区重新规划、独立评审并人工签署，再登记额外任务。修复汇合后，重新读取工作区、评审、执行源与候选回归、取得产品意见与人工确认。每次追加都引用上一组已完成的结果。旧计划和旧签署不能用于新候选。
+
 ### `delivery_conflict`：架构师诊断与隔离 Git Rebase
 
 当 `publication`（试合并候选）或 `merge`（最终合入）阶段遭遇 Git 证实的源分支与目标分支代码冲突时，Host 会持久化 `delivery_conflict` 冲突回执：
@@ -216,11 +232,11 @@ Feature `v19` 与 Task `v16` 均在工作流中声明 `operation_evidence["git.d
 
 | 处理器名称 | 声明的核心快照（`core`） | 职责与拒绝码 |
 | --- | --- | --- |
-| `software-development.tests.discover` | `engineering.git.snapshot` | 读取 `.devdesk/tests.json` 与主流语言清单（含 `*.rs` 测试标记搜索），返回测试配置；拒绝码 `tests_json_invalid`、`tests_image_invalid` |
+| `software-development.tests.discover` | `engineering.git.snapshot` | 读取 `.devdesk/tests.json` 与主流语言清单（含 `*.rs` 测试标记搜索），返回测试配置；拒绝码 `tests_json_invalid`、`tests_image_invalid`、`tests_waiver_invalid` |
 | `software-development.branch.plan` | 无 | 将 `kind`（`primary`/`feature` → `features`，`child`/`task` → `tasks`，`candidate` → `candidates`）与 `owner` 映射为 `devdesk/<dir>/<owner>`；拒绝码 `worktree_kind_unknown` |
 | `software-development.project.connect` | 无 | 规范化 GitHub 仓库地址（支持 `https://github.com/owner/repo[.git]` 或 `owner/repo`）与默认主干分支（默认 `main`）；拒绝码 `repository_invalid`、`branch_invalid` |
 | `software-development.pull-request.create` | 无 | 生成绑定 `marker`、源 SHA、交付 SHA、已验证目标 SHA 的 PR 标题与正文；区分 Feature 纯代码投影（标注剔除的 `validation_paths`）与 Task 源分支直提 |
-| `software-development.delivery.authorize` | 无 | `operation_evidence["git.delivery"]` 验签函数，校验评审、源/候选回归、源分支发布、子 Task 汇合、独立 Green 与人工审批 |
+| `software-development.delivery.authorize` | 无 | `operation_evidence["git.delivery"]` 验签函数，校验评审、源/候选回归、源分支发布、子 Task 汇合、独立 Red/Green、产品意见与逐条风险签署 |
 | `software-development.branches.list` | `domain.entities`（最多 200 条） | 查询指定 `feature_id` 的分支及所属 Task 分支列表（分页大小 50，返回 `next_task_offset`）；拒绝码 `not_found` |
 
 ---

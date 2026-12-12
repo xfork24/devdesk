@@ -121,7 +121,9 @@ fn fixture(root: &Path, body: &str, phase: &str) -> TestRequest {
     }
 }
 fn finish(tests: &CommandTests, r: &TestRequest) -> Value {
-    let deadline = Instant::now() + Duration::from_secs(45);
+    finish_before(tests, r, Instant::now() + Duration::from_secs(45))
+}
+fn finish_before(tests: &CommandTests, r: &TestRequest, deadline: Instant) -> Value {
     loop {
         if let Some(result) = tests.poll_test(r).unwrap() {
             return result;
@@ -514,5 +516,100 @@ fn actual_python_regression_and_missing_command_environment_keep_real_results() 
             assert_eq!(result["expected_failure"], false);
         }
         tests.cleanup_test(&request).unwrap();
+    }
+}
+
+/// Opt-in before starting a delivery. Exercise an exact local commit and the saved
+/// project recipe in the real offline Sandbox, without writing any project state.
+#[test]
+#[ignore = "requires an explicit Docker image and the local project checkout"]
+fn preflight_saved_project_recipe() {
+    use serde_json::json;
+    let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let revision = std::env::var("DEVDESK_PREFLIGHT_REVISION")
+        .unwrap_or_else(|_| git(&checkout, &["rev-parse", "HEAD"]));
+    assert!(
+        revision.len() == 40 && revision.bytes().all(|c| c.is_ascii_hexdigit()),
+        "expected an exact local commit SHA"
+    );
+    let configuration: VerificationConfiguration = serde_json::from_str(
+        &std::env::var("DEVDESK_PREFLIGHT_CONFIGURATION").unwrap_or_else(|_| json!({
+            "language":"JavaScript", "independent_runner":"node_test",
+            "regression":{"runner":"node_test","files":["tests/entrypoints/domain_delivery_evidence.mjs",
+                "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"],"timeout_seconds":180}
+        }).to_string())).unwrap();
+    configuration.validate().unwrap();
+    let mut recipe = configuration
+        .regression
+        .expect("formal delivery requires a regression recipe");
+    let image = support::image("codex");
+    assert!(
+        recipe.image.is_empty() || recipe.image == image,
+        "recipe image does not match the frozen Sandbox"
+    );
+    recipe.image = image.clone();
+    let root = tempfile::tempdir().unwrap();
+    let tests = CommandTests::new(root.path()).unwrap();
+    let mut probe = fixture(
+        root.path(),
+        "import {test} from 'node:test'; test('independent runner available',()=>{});",
+        "green",
+    );
+    if configuration.independent_runner == TestRunner::PythonUnittest {
+        let repo = Path::new(&probe.code.as_ref().unwrap().workspace.path);
+        fs::write(
+            repo.join("tests/probe.py"),
+            "import unittest\nclass Probe(unittest.TestCase):\n def test_runner(self): pass\n",
+        )
+        .unwrap();
+        git(repo, &["add", "tests/probe.py"]);
+        git(repo, &["commit", "-m", "Probe independent runner"]);
+        probe.candidate = git(repo, &["rev-parse", "HEAD"]);
+        let selected = probe.recipe.as_mut().unwrap();
+        selected.runner = TestRunner::PythonUnittest;
+        selected.files = vec!["tests/probe.py".into()];
+    }
+    let mut project = fixture(root.path(), "", "green");
+    let destination = Path::new(&project.code.as_ref().unwrap().workspace.path);
+    git(
+        destination,
+        &[
+            "-c",
+            "protocol.allow=never",
+            "-c",
+            "protocol.file.allow=always",
+            "fetch",
+            "--no-tags",
+            "--depth=1",
+            "--no-recurse-submodules",
+            checkout.to_str().unwrap(),
+            &revision,
+        ],
+    );
+    project.candidate = revision;
+    project.recipe = Some(recipe);
+    for (kind, request) in [("independent_runner", probe), ("project", project)] {
+        let deadline = Instant::now()
+            + Duration::from_secs(request.recipe.as_ref().unwrap().timeout_seconds + 15);
+        let result = finish_before(&tests, &request, deadline);
+        tests.cleanup_test(&request).unwrap();
+        println!(
+            "{}",
+            json!({"preflight":kind, "candidate":result["candidate"],"image":result["image_digest"],
+            "runner":result["recipe"]["runner"],"recipe_digest":result["execution"]["recipe_digest"],
+            "exit_code":result["exit_code"],"status":result["status"],"counts":result["counts"],
+            "failure_type":result["failure_type"],"termination":result["execution"]["termination"]})
+        );
+        assert_eq!(result["candidate"], request.candidate);
+        assert_eq!(result["image_digest"], image);
+        assert_eq!(result["status"], "succeeded");
+        assert_eq!(result["exit_code"], 0);
+        assert_eq!(result["writer_revoked"], true);
+        assert_eq!(result["execution"]["termination"]["writer_revoked"], true);
+        assert_eq!(result["counts"]["passed"], result["counts"]["tests"]);
+        assert!(result["counts"]["tests"].as_u64().is_some_and(|n| n > 0));
     }
 }
