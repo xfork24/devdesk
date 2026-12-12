@@ -27,6 +27,8 @@ def product(path):
                     and (path.parts[2] == 'src' or path.name == 'build.rs')))
     if path.suffix == '.sql':
         return path.parts[0] == 'sql'
+    if path == Path('scripts/release/platform-release.mjs'):
+        return True
     return path.suffix in CODE and re.match(
         r'^(web/src/|sdk/|plugins/[^/]+/(web/(src/|entry\.tsx$)|runtime/))', path.as_posix())
 

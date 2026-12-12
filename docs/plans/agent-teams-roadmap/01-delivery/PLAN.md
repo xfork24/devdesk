@@ -34,7 +34,7 @@ B0 核对实际候选和固定基线。`d102b68a` 的 Git 树有 2,771 个文件
 **冻结量尺**。以 [总计划](../PLAN.md#代码瘦身与功能保护) 固定提交做干净导出，使用同版 Python 3.12、[Rust 生产代码过滤器](../../../../scripts/check/rust_production.py) 和 cloc 2.10。测量仅写到临时目录。后续按同一过滤器重测基线与候选，不能让被测提交单方面改变计数规则。
 
 1. 对 `crates/*/src/**/*.rs`（含 src 直属文件）和各 crate 的 `build.rs`，在统计副本中把 `feature = "test-fixtures"` 条件规范成 `test`，保留其他 feature。用 `ProductionSources` 解析整组文件，排除 `test_only` 模块并将 `text(path)` 的输出用于统计。基线 365 个 Rust 文件，其中 23 个整文件被过滤。
-2. 加入 `web/src/`、`sdk/`、`plugins/*/web/src/`、`plugins/*/web/entry.tsx` 和 `plugins/*/runtime/` 中的 ts、tsx、js、jsx、mjs、cjs、py 文件，以及 `sql/` 下的 SQL。保留产品实际使用的测试运行器。新增独立测试与夹具不计。新增语言或路径的产品逻辑必须补记。
+2. 加入 `web/src/`、`sdk/`、`plugins/*/web/src/`、`plugins/*/web/entry.tsx` 和 `plugins/*/runtime/` 中的 ts、tsx、js、jsx、mjs、cjs、py 文件，以及 `sql/` 下的 SQL。保留产品实际使用的测试运行器。新增独立测试与夹具不计。新增语言或路径的产品逻辑必须补记。2F 的 [平台发布执行器](../../../../scripts/release/platform-release.mjs) 是运行时产品逻辑，单独纳入同一量尺，B0 中没有此文件。
 3. 将筛选结果逐个作为文件参数传给 `cloc --json --by-file --skip-uniqueness --force-lang=JavaScript,mjs --force-lang=TypeScript,tsx`。核对返回的完整路径集合，并汇总 `SUM.code`。基线要求 502/502 被计入，193,519 行。复算失败先对齐计数环境，不改分母。1F 把同样的核对纳入候选检查。
 
 **先做行为对照**。按入口保存输入、实际返回、失败类型、状态及事件次序、权限、配置冻结、外部副作用、浏览器可操作结果和资源基线。对原三种调度、已支持的 Harness 和权限后端、单 Host 互斥与恢复、发行包逐项登记必保行为。覆盖正常、越权、冲突、重试、重启及取消。已有缺陷使用单独的预期修复清单。改造前后对同样输入做差异测试，时间和运行 ID 只允许按预先列明的规则归一化。外部副作用使用隔离目标。
