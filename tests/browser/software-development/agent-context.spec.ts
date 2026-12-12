@@ -896,3 +896,192 @@ test("已结束的会话可继承续聊并可删除历史轮次或会话", async
     expected_revision: 8,
   });
 });
+
+test("固定合约下从当前项目经验提交改进反馈，重试复用请求，来源删除后仍可追溯", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const agent = (await domainDefaults(page)).role_agent_bindings[
+    "software-development.role-analyst:2"
+  ];
+  const project = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "反馈项目", repository: "fixture/feedback" },
+  });
+  const instance = await rpc(page, "agent.instance.create", {
+    command_id: crypto.randomUUID(),
+    payload: { name: "反馈角色", agent_revision_id: agent, scope: "global" },
+  });
+  const frozen = {
+    project_id: project.id,
+    project_name: "反馈项目",
+    work_name: "本地工作",
+    agent_instance_id: instance.id,
+    agent_revision_id: agent,
+    agent_name: "分析师甲",
+    session_id: "history",
+    turn_id: "past",
+    snapshot_id: "local",
+    kind: "conversation_completed",
+    captured_at: 123,
+  };
+  const records = [
+    frozen,
+    {
+      ...frozen,
+      project_id: "elsewhere",
+      project_name: "其他项目",
+      snapshot_id: "foreign",
+    },
+  ];
+  const reference = { source_project_id: project.id, snapshot_id: "local" };
+  const proposal = "请统一入口的验收规则";
+  const requestId = "frozen-request";
+  const session = (id: string) => ({
+    id,
+    owner_id: project.id,
+    agent,
+    agent_instance_id: instance.id,
+    revision: 3,
+    lifecycle: "active",
+    runtime_binding: {
+      model: "fixture",
+      installation: { key: { provider: "codex" } },
+      agent_configuration: { agent_instance_id: instance.id },
+    },
+  });
+  const sends: unknown[] = [];
+  await page.route("**/rpc", async (route) => {
+    const { method, params, id } = route.request().postDataJSON();
+    let result;
+    switch (method) {
+      case "query.workflow_improvement":
+        expect(params.project_id).toBe(project.id);
+        if (params.id) expect(params.id).toBe(requestId);
+        result = params.id
+          ? {
+              id: requestId,
+              revision: 2,
+              data: {
+                status: "finished",
+                attempt: 1,
+                policy: { proposer_ref: agent },
+                origin: {
+                  kind: "discussion",
+                  input: proposal,
+                  experience: [
+                    { entry: frozen, reference, digest: "original-digest" },
+                  ],
+                },
+                feedback_output: { summary: "已列入回归" },
+              },
+            }
+          : {
+              id: "policy",
+              revision: 1,
+              data: { enabled: true, proposer_ref: agent },
+            };
+        break;
+      case "query.sessions":
+        result = {
+          sessions: [session("discussion"), session("history")],
+          total: 2,
+        };
+        break;
+      case "query.session":
+        result = {
+          session: session(params.id),
+          agent_name: frozen.agent_name,
+          events: [],
+          next_cursor: 0,
+          executions: [],
+          interactions: [],
+          turns:
+            params.id === "history"
+              ? [{ id: "past", status: "completed" }]
+              : [],
+          proposals: [],
+          experience_reads: [],
+        };
+        break;
+      case "query.role_experience":
+        result = { records, total: records.length, unavailable: [] };
+        break;
+      case "conversation.send":
+        sends.push(params);
+        if (sends.length === 1) return route.abort("failed");
+        result = { id: "turn", workflow_improvement_id: requestId };
+        break;
+      case "experience.delete":
+        expect(params.target).toBe("local");
+        records.shift();
+        result = { snapshot_id: params.target };
+        break;
+      default:
+        return route.fallback();
+    }
+    await route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+  });
+  const open = async () => {
+    await page.goto("/?tab=discussion&project_id=" + project.id);
+    await page
+      .getByLabel("讨论角色", { exact: true })
+      .selectOption("software-development.role-analyst");
+    await page.getByLabel("Agent", { exact: true }).selectOption(agent);
+    await page
+      .getByLabel("讨论会话", { exact: true })
+      .selectOption("discussion");
+  };
+  await open();
+  await page.getByText("角色经验", { exact: true }).click();
+  const entries = page.locator(".experience-entry");
+  const local = entries.filter({ hasText: "反馈项目" });
+  await entries
+    .filter({ hasText: "其他项目" })
+    .getByRole("button", { name: "引用到当前讨论" })
+    .click();
+  const send = page.getByRole("button", { name: "发送为流程改进反馈" });
+  await expect(page.getByText(/改进反馈只接受当前项目/)).toBeVisible();
+  await expect(send).toBeDisabled();
+  await page.getByRole("button", { name: /清除引用 其他项目/ }).click();
+  await local.getByRole("button", { name: "引用到当前讨论" }).click();
+  await page.getByRole("button", { name: "讨论输入", exact: true }).click();
+  await page.getByRole("textbox", { name: "讨论输入" }).fill(proposal);
+  await send.click();
+  await expect.poll(() => sends.length).toBe(1);
+  await send.click();
+  const detail = page.getByText("已登记改进反馈 · 查看请求详情");
+  await expect(detail).toBeVisible();
+  expect(sends).toHaveLength(2);
+  expect(sends[1]).toEqual(sends[0]);
+  expect(sends[0]).toMatchObject({
+    command_id: expect.any(String),
+    project_id: project.id,
+    target: "discussion",
+    payload: {
+      input: proposal,
+      workflow_improvement: true,
+      client_message_id: expect.any(String),
+      experience_refs: [reference],
+    },
+  });
+  page.once("dialog", (dialog) => dialog.accept());
+  await local.getByRole("button", { name: "删除经验" }).click();
+  await expect(local).toHaveCount(0);
+  await open();
+  await detail.click();
+  const receipt = page.getByRole("region", { name: "改进请求详情" });
+  for (const text of [
+    requestId,
+    proposal,
+    frozen.agent_name,
+    agent,
+    reference.snapshot_id,
+    "original-digest",
+  ])
+    await expect(receipt).toContainText(text);
+  await receipt.getByRole("button", { name: "打开经验来源" }).click();
+  await expect(page.getByLabel("讨论会话", { exact: true })).toHaveValue(
+    "history",
+  );
+});
