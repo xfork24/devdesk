@@ -1164,10 +1164,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let _ = task.await;
     if let Ok(workspace) = app.workspace() {
         tokio::task::spawn_blocking(move || {
-            workspace.stop_owned_runtime()?;
+            let stopped = workspace.stop_owned_runtime();
             devdesk_adapters::domain_packages::worker::shutdown_pool();
             devdesk_adapters::external_extensions::shutdown_external_extensions();
-            Ok::<(), devdesk_domain::Error>(())
+            stopped
         })
         .await??;
     }

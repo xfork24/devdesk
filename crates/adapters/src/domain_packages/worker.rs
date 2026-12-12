@@ -502,6 +502,27 @@ impl DomainWorkerPool {
         drop(removed);
     }
 
+    fn has_expired_idle_workers(&self) -> bool {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state
+            .idle
+            .values()
+            .flatten()
+            .any(|worker| worker.last_used.elapsed() >= self.config.idle_ttl)
+    }
+
+    fn reap_idle_workers(&self) {
+        let expired = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .reap_expired(self.config.idle_ttl);
+        self.evictions
+            .fetch_add(expired.len() as u64, Ordering::Relaxed);
+        // Container cleanup can block. Keep transport destruction outside the pool lock.
+        drop(expired);
+    }
+
     /// Stops and removes every idle worker in the pool (called on Host shutdown).
     pub fn shutdown(&self) {
         let removed: Vec<PooledWorker> = {
@@ -667,6 +688,15 @@ pub fn evict_package(digest: &str) {
     super::wasm_worker::evict_package(digest);
 }
 
+/// Lets the Host schedule cleanup without depending on another domain request.
+pub fn has_expired_idle_workers() -> bool {
+    GLOBAL_POOL.has_expired_idle_workers()
+}
+
+pub fn reap_idle_workers() {
+    GLOBAL_POOL.reap_idle_workers();
+}
+
 /// Stops all idle pooled containers and clears cached WASM modules (e.g. on Host graceful shutdown).
 pub fn shutdown_pool() {
     GLOBAL_POOL.shutdown();
@@ -794,23 +824,30 @@ mod tests {
 
     #[test]
     #[ignore = "requires the real Docker daemon and the pinned domain worker image"]
-    fn docker_worker_uses_the_shared_domain_name() {
-        let mut worker = PooledWorker::spawn(
-            WorkerBackend::Docker,
-            "ecommerce-outbound",
-            b"export const handlers = { 'sample.ping': () => ({ ok: true }) };",
-        )
-        .unwrap();
-        let request = br#"{"jsonrpc":"2.0","id":"fixture","method":"describe","params":{}}
-"#;
-        let response = worker
-            .call(request, TIMEOUT, WorkerBackend::Docker)
+    fn docker_pool_reaps_an_expired_worker_without_another_request() {
+        let pool = DomainWorkerPool::new(WorkerPoolConfig::default());
+        let key = WorkerKey {
+            domain: "ecommerce-outbound".into(),
+            digest: "fixture-digest".into(),
+            entry: "worker.mjs".into(),
+        };
+        let response = pool
+            .request_raw(
+                &key,
+                b"export const handlers = { 'sample.ping': () => ({ ok: true }) };",
+                "describe",
+                json!({}),
+                TIMEOUT,
+            )
             .unwrap();
-        assert_eq!(
-            answer(response, "fixture", None).unwrap()["handlers"],
-            json!(["sample.ping"])
-        );
-        let id = worker.container_id().unwrap();
+        assert_eq!(response["handlers"], json!(["sample.ping"]));
+        assert!(!pool.has_expired_idle_workers());
+        let id = {
+            let mut state = pool.state.lock().unwrap();
+            let worker = state.idle.get_mut(&key).unwrap().front_mut().unwrap();
+            worker.last_used -= pool.config.idle_ttl;
+            worker.container_id().unwrap()
+        };
         let inspected = crate::process::capture(
             "docker",
             &[
@@ -843,7 +880,10 @@ mod tests {
         let running = list();
         assert_eq!(running.code, 0);
         assert!(!running.stdout.trim_ascii().is_empty());
-        drop(worker);
+        assert!(pool.has_expired_idle_workers());
+        pool.reap_idle_workers();
+        assert_eq!(pool.stats()["idle_workers"], 0);
+        assert_eq!(pool.stats()["evictions"], 1);
         let removed = list();
         assert_eq!(removed.code, 0);
         assert!(removed.stdout.trim_ascii().is_empty());

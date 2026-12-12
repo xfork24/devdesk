@@ -103,6 +103,20 @@ impl Workspace {
             report(None, "collect_background", error);
         }
         let maintenance = performance::Span::new("scheduler.maintenance");
+        if maintain
+            && !should_stop()
+            && devdesk_adapters::domain_packages::worker::has_expired_idle_workers()
+        {
+            self.background.spawn(
+                "global:stage:domain_worker_cleanup".into(),
+                "global".into(),
+                None,
+                || {
+                    devdesk_adapters::domain_packages::worker::reap_idle_workers();
+                    Ok(())
+                },
+            )?;
+        }
         // Repair directory summaries independently of pending workflow work.
         // The rotation includes idle projects; frontend queries never publish.
         if maintain && !opened.is_empty() {
