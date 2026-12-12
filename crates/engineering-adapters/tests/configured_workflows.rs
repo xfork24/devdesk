@@ -3147,7 +3147,29 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
     let two = scoped(paged, rest).unwrap();
     assert_ne!(one["entities"][0]["id"], two["entities"][0]["id"]);
     assert_eq!(two["next_after"], Value::Null);
+    let window = |offset: u64, snapshot: Value| {
+        engine.domain_entities_at(
+            EntityQuery {
+                types: vec!["sample.item:1".into()],
+                after: None,
+                limit: 1,
+            },
+            serde_json::from_value(json!({"window":{"offset":offset,"snapshot":snapshot}}))
+                .unwrap(),
+            "package-digest",
+            7,
+        )
+    };
+    let page = window(0, Value::Null).unwrap();
+    let snapshot = &page["window_snapshot"];
+    assert!(snapshot.is_string());
+    let next = window(1, snapshot.clone()).unwrap();
+    assert_ne!(page["records"][0]["id"], next["records"][0]["id"]);
     put("sample.item:1", json!({"title":"insert between pages"}));
+    assert_eq!(
+        window(1, snapshot.clone()).unwrap_err().code,
+        "entity_cursor_stale"
+    );
     let guarded = Command {
         command_id: id(),
         target: Some(id()),

@@ -149,7 +149,8 @@ impl DomainPackages {
         project: &str,
         epoch: u64,
         types: &[String],
-        list: impl FnOnce(&str, u64) -> Result<Value>,
+        filter: Option<devdesk_core::EntityFilter>,
+        list: impl FnOnce(&str, u64, Option<devdesk_core::EntityFilter>) -> Result<Value>,
     ) -> Result<Value> {
         let domain = self.require_project_domain(project)?;
         let slot = self
@@ -172,7 +173,26 @@ impl DomainPackages {
                 format!("活动包未声明领域对象类型 {}", undeclared.join("、")),
             ));
         }
-        list(&entry.package.digest, entry.epoch)
+        if let Some(filter) = &filter {
+            for reference in types {
+                let kind = &entry.package.entity_types[reference];
+                if filter
+                    .index
+                    .as_ref()
+                    .is_some_and(|index| !kind.indexes.contains(&index.field))
+                    || filter
+                        .relation
+                        .as_ref()
+                        .is_some_and(|key| !kind.relations.contains_key(key))
+                {
+                    return Err(err(
+                        "invalid_params",
+                        format!("{reference} 未声明查询使用的索引或关系"),
+                    ));
+                }
+            }
+        }
+        list(&entry.package.digest, entry.epoch, filter)
     }
 
     /// Whether the package of `project` binds a handler to `hook` of the extension `group`.

@@ -879,25 +879,31 @@ pub(super) fn dispatch(
             let filter: Option<devdesk_core::EntityFilter> =
                 serde_json::from_value(params["filter"].clone())
                     .map_err(|error| err("invalid_params", error.to_string()))?;
-            packages.entities(project, epoch()?, &types, |digest, active_epoch| {
-                let engine = workspace.project_engine(Some(project))?;
-                let query = devdesk_core::EntityQuery {
-                    types: types.clone(),
-                    after: after.map(str::to_owned),
-                    limit: usize::try_from(limit).unwrap_or(usize::MAX),
-                };
-                let filtered = filter.is_some();
-                let mut result = engine.domain_entities_at(
-                    query,
-                    filter.unwrap_or_default(),
-                    digest,
-                    active_epoch,
-                )?;
-                if filtered {
-                    result["filter_applied"] = json!(true);
-                }
-                Ok(result)
-            })
+            packages.entities(
+                project,
+                epoch()?,
+                &types,
+                filter,
+                |digest, active_epoch, filter| {
+                    let engine = workspace.project_engine(Some(project))?;
+                    let query = devdesk_core::EntityQuery {
+                        types: types.clone(),
+                        after: after.map(str::to_owned),
+                        limit: usize::try_from(limit).unwrap_or(usize::MAX),
+                    };
+                    let filtered = filter.is_some();
+                    let mut result = engine.domain_entities_at(
+                        query,
+                        filter.unwrap_or_default(),
+                        digest,
+                        active_epoch,
+                    )?;
+                    if filtered {
+                        result["filter_applied"] = json!(true);
+                    }
+                    Ok(result)
+                },
+            )
         }
         "domain.integration.instantiate" => {
             let expected_epoch = epoch()?;

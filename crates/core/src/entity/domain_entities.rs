@@ -261,6 +261,7 @@ fn check_artifact_fields(
 pub struct EntityWindow {
     pub offset: u32,
     pub activity: Option<String>,
+    pub snapshot: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -1125,7 +1126,7 @@ fn filtered_entity_page(
     store: &dyn ProjectStore,
     project: &str,
     query: EntityQuery,
-    filter: EntityFilter,
+    mut filter: EntityFilter,
     package: (&str, u64),
 ) -> Result<Value> {
     query.validate()?;
@@ -1134,8 +1135,15 @@ fn filtered_entity_page(
         filter.window.is_none() || query.after.is_none(),
         "对象窗口不能同时指定 after",
     )?;
-    let offset = filter.window.as_ref().map(|window| window.offset);
+    let mut expected = None;
+    let offset = filter.window.as_mut().map(|window| {
+        expected = window.snapshot.take();
+        std::mem::take(&mut window.offset)
+    });
     let scope = query_scope(project, package, &query.types, &filter);
+    if let Some(window) = &mut filter.window {
+        window.offset = offset.unwrap_or_default();
+    }
     let boundary = query
         .after
         .as_deref()
@@ -1146,8 +1154,12 @@ fn filtered_entity_page(
         limit: query.limit,
         filter,
     })?;
-    if let Some((id, _)) = boundary
-        && query.after.as_deref() != Some(&page_token(id, page.cursor, &scope))
+    let snapshot =
+        offset.map(|_| configuration_hash(&("entities/creation/v1", &scope, page.cursor)));
+    if expected.is_some() && expected != snapshot
+        || boundary.is_some_and(|(id, _)| {
+            query.after.as_deref() != Some(&page_token(id, page.cursor, &scope))
+        })
     {
         return Err(err(
             "entity_cursor_stale",
@@ -1176,6 +1188,7 @@ fn filtered_entity_page(
     let mut result =
         json!({"records": records, "next_after": next_after, "event_cursor": page.cursor});
     if let Some(summary) = page.summary {
+        result["window_snapshot"] = json!(snapshot);
         result["summary"] = summary;
         result["next_offset"] = json!(
             offset

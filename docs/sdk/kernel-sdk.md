@@ -96,7 +96,7 @@
 
 有 `scope` 且未指定 `page_after` 时，内核只提交完整结果。数量或字节不够会返回 `evidence_incomplete`。列表声明 `"page_after":"/after"` 后，首轮省略输入中的 `after`，后续原样传回 `next_after`，直到 `truncated` 为假。单条无法容纳会返回 `entity_too_large`。未声明范围的旧处理器仍接收有界列表，不能从截断列表推断对象不存在。
 
-`query.domain.entities` 的 ID 分页同样使用不透明的 `next_after`。切换项目、包摘要、激活代次、类型、筛选条件或项目事件版本会收到 `entity_cursor_stale`，应从头读取。依据结果做 `domain.entity.put` 或 `domain.entity.delete` 时，将 `event_cursor` 原样传入 `expected_event_cursor`，同时保留对象 `expected_revision`。两者在同一写事务中核对。项目日志变化会保守拒绝写入，调用方需重新读取并作决定。
+`query.domain.entities` 的 ID 分页同样使用不透明的 `next_after`。切换项目、包摘要、激活代次、类型、筛选条件或项目事件版本会收到 `entity_cursor_stale`，应从头读取。按创建顺序展示独立窗口时，首次请求传 `filter.window.offset` 和可选的 `activity`。连续阅读时，后续窗口须在 `filter.window.snapshot` 中附上首次响应的 `window_snapshot`，仅改变偏移。不带快照的随机定位会重新取数，各次结果不可拼接为完整证据。索引和指定关系均须在查询的每个类型中声明。依据结果做 `domain.entity.put` 或 `domain.entity.delete` 时，将 `event_cursor` 原样传入 `expected_event_cursor`，同时保留对象 `expected_revision`。两者在同一写事务中核对。项目日志变化会保守拒绝写入，调用方需重新读取并作决定。
 
 ## 5. 领域工具（`implementation: "domain"`）
 

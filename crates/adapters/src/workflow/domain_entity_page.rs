@@ -22,7 +22,46 @@ pub(crate) fn ensure_entity_index(conn: &Connection) -> Result<()> {
             ON domain_entity_index(project_id, type_ref, field, num_value, entity_key)
             WHERE num_value IS NOT NULL;",
     )
-    .map_err(storage)
+    .map_err(storage)?;
+    // Like the scalar index, this is a rebuildable projection, never an authority.
+    // Keep edges in the same transaction as the record, including direct restores.
+    if conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='domain_entity_relations')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )
+        .map_err(storage)?
+    {
+        return Ok(());
+    }
+    let edges = "INSERT INTO domain_entity_relations(project_id,target,entity_key,field)
+        SELECT DISTINCT e.owner_project, v.value, e.id, r.key FROM governance_records e
+        JOIN json_each(json_extract(e.data,'$.payload'),'$.relations') r
+        JOIN json_each(r.value) v
+        WHERE e.type='domain_entity' AND e.owner_project IS NOT NULL
+        AND coalesce(json_extract(e.data,'$.deleted'),0)=0";
+    let tx = conn.unchecked_transaction().map_err(storage)?;
+    tx.execute_batch(&format!(
+        "
+        CREATE TABLE domain_entity_relations(
+            project_id TEXT NOT NULL, target TEXT NOT NULL,
+            entity_key TEXT NOT NULL REFERENCES governance_records(id) ON DELETE CASCADE,
+            field TEXT NOT NULL, PRIMARY KEY(project_id,target,field,entity_key)
+        ) WITHOUT ROWID;
+        CREATE INDEX relation_source ON domain_entity_relations(entity_key);
+        {edges};
+        CREATE TRIGGER entity_edges_insert AFTER INSERT ON governance_records
+        WHEN NEW.type='domain_entity' BEGIN {edges} AND e.id=NEW.id; END;
+        CREATE TRIGGER entity_edges_update AFTER UPDATE OF data ON governance_records
+        WHEN NEW.type='domain_entity' BEGIN
+          DELETE FROM domain_entity_relations WHERE entity_key=OLD.id;
+          {edges} AND e.id=NEW.id;
+        END;
+    "
+    ))
+    .map_err(storage)?;
+    tx.commit().map_err(storage)
 }
 
 pub(crate) fn sync_entity_index(conn: &Connection, record: &Value) -> Result<()> {
@@ -131,14 +170,32 @@ pub(super) fn page(
         .iter()
         .map(|id| devdesk_domain::domain_entity_key(project, id))
         .collect();
-    let by_id = if keys.is_empty() {
-        ""
-    } else {
-        "AND e.id IN (SELECT value FROM json_each(?7,'$.keys'))"
-    };
     let related =
         json!({"keys":keys, "targets":query.filter.related_to, "field":query.filter.relation})
             .to_string();
+    // Drive point and edge lookups from their keys. Starting at the project
+    // index would still decode every payload before testing membership.
+    let mut source = "governance_records e";
+    let mut order = "e.id";
+    let mut relation = "";
+    if !keys.is_empty() {
+        source = "(SELECT DISTINCT value AS entity_key FROM json_each(?7,'$.keys')) wanted
+            CROSS JOIN governance_records e ON e.id=wanted.entity_key";
+    }
+    if !query.filter.related_to.is_empty() {
+        if keys.is_empty() && query.filter.related_to.len() == 1 && query.filter.relation.is_some()
+        {
+            source =
+                "domain_entity_relations r CROSS JOIN governance_records e ON e.id=r.entity_key";
+            relation = "AND r.project_id=?1 AND r.target=json_extract(?7,'$.targets[0]')
+                        AND r.field=json_extract(?7,'$.field') AND r.entity_key>?3";
+            order = "r.entity_key";
+        } else {
+            relation = "AND e.id IN (SELECT entity_key FROM domain_entity_relations
+                WHERE project_id=?1 AND target IN (SELECT value FROM json_each(?7,'$.targets'))
+                AND entity_key>?3 AND (json_extract(?7,'$.field') IS NULL OR field=json_extract(?7,'$.field')))";
+        }
+    }
     // The entity is inside the row as a JSON string; its id and type are read from there.
     let payload = "json_extract(e.data,'$.payload')";
     let owner = format!("json_extract({payload},'$.id')");
@@ -175,18 +232,13 @@ pub(super) fn page(
         .unwrap_or_default();
     let select = format!(
         "SELECT e.revision,{payload} AS payload,{} AS active,({latest}) AS last,e.rowid AS creation_order
-         FROM governance_records e {index_join} WHERE e.type='domain_entity' AND e.owner_project=?1
+         FROM {source} {index_join} WHERE e.type='domain_entity' AND e.owner_project=?1
          AND json_extract({payload},'$.type_ref') IN (SELECT value FROM json_each(?2)) AND e.id>?3
          AND (?5 IS NULL OR EXISTS (
            SELECT 1 FROM json_each({payload},'$.data') field
            WHERE field.key IN (SELECT value FROM json_each(?6)) AND field.type='text'
            AND instr(lower(field.value), lower(?5))>0))
-         {by_id}
-         AND (json_array_length(?7,'$.targets')=0 OR EXISTS (
-           SELECT 1 FROM json_each({payload},'$.relations') relation
-           JOIN json_each(relation.value) target
-           WHERE (json_extract(?7,'$.field') IS NULL OR relation.key=json_extract(?7,'$.field'))
-           AND target.value IN (SELECT value FROM json_each(?7,'$.targets'))))",
+         {relation} AND ?7 IS NOT NULL",
         active_root_workflows(&owner, Some("?1"))
     );
     let limit = i64::try_from(query.limit + 1)
@@ -257,7 +309,7 @@ pub(super) fn page(
         ));
     }
     let mut statement = tx
-        .prepare_cached(&format!("{select} ORDER BY e.id LIMIT ?4"))
+        .prepare_cached(&format!("{select} ORDER BY {order} LIMIT ?4"))
         .map_err(storage)?;
     let rows = read_rows(
         &mut statement,

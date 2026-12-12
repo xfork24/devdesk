@@ -668,7 +668,18 @@ fn scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit() {
             indexed["entities"].to_string().len()
         );
     }
-    let owner = lookup(json!({"key":"/id","relation":"owner"}), json!({"id":OTHER})).unwrap();
+    let by_owner = |phase: &str| {
+        let start = std::time::Instant::now();
+        let found = lookup(json!({"key":"/id","relation":"owner"}), json!({"id":OTHER})).unwrap();
+        eprintln!(
+            "D12 {phase} related 1/201 in {}us, {} returned bytes",
+            start.elapsed().as_micros(),
+            found["entities"].to_string().len()
+        );
+        found
+    };
+    let owner = by_owner("first");
+    assert_eq!(by_owner("repeat"), owner);
     assert_eq!(owner["entities"].as_array().unwrap().len(), 1);
     assert_eq!(owner["entities"][0]["id"], *last);
     let direct = lookup(json!({"key":"/id"}), json!({"id":last})).unwrap();
