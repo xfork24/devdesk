@@ -589,11 +589,11 @@ mod tests {
         );
         let global = w.global.snapshot().unwrap();
         assert!(global.configuration(role["id"].as_str().unwrap()).is_err());
-        let roles = w
+        let history = w
             .dispatch("query.roles", json!({"limit":100,"include_history":true}))
             .unwrap();
         assert!(
-            !roles["records"]
+            !history["records"]
                 .as_array()
                 .unwrap()
                 .iter()
