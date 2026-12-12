@@ -5301,6 +5301,76 @@ fn unconfigured_project_regression_passes_without_runtime_but_configured_tests_e
     actual_git_candidate(false, true, false, false, false, Some("assertion"));
 }
 
+#[test]
+fn saved_project_preflight_uses_the_registered_mainline_and_preserves_feature_defaults() {
+    actual_git_candidate(false, false, false, false, false, Some("preflight"));
+}
+
+fn preflight_project(engine: &Engine, project: &str, head: &str, tests: &CandidateTests) {
+    let defaults = engine.configuration_defaults(None).unwrap();
+    let saved = command(
+        engine,
+        "project.configuration.update",
+        Some(project),
+        json!({"standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"],
+            "test_configuration":fixture_test_configuration()}),
+    )
+    .unwrap();
+    let owner = id();
+    let kind = "software-development.repository:1";
+    seed_entity(
+        engine,
+        project,
+        &owner,
+        kind,
+        json!({"path":"fixture/local","revision":head}),
+        json!({}),
+    );
+    let binding = DomainWorkflowBinding {
+        digest: "fixture-digest".into(),
+        owner_type: kind.into(),
+        input: "repository".into(),
+        outputs: Default::default(),
+    };
+    let start = |configuration: Value| {
+        engine.start_domain_workflow(
+            &Command {
+                command_id: id(),
+                target: Some(owner.clone()),
+                expected_revision: Some(1),
+                payload: json!({"workflow_ref":"software-development.project-test-preflight:1",
+                    "orchestration":{"mode":"rust"}, "role_agent_bindings":{},
+                    "inputs":{"test_configuration":configuration}}),
+            },
+            &binding,
+        )
+    };
+    let recipe = &saved["data"]["test_configuration"];
+    let mut forged = recipe.clone();
+    forged["regression"]["timeout_seconds"] = json!(99);
+    let rejected = start(forged).unwrap_err();
+    assert!(rejected.message.contains("不能覆盖"), "{rejected}");
+    let run = start(recipe.clone()).unwrap();
+    drive(engine, 8);
+    let result = instance(engine, &run["id"]);
+    assert_eq!(result["status"], "completed", "{}", result["steps"]);
+    assert_eq!(result["inputs"]["test_configuration"], *recipe);
+    let calls = tests.0.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].candidate, head);
+    let state = engine.store.snapshot().unwrap();
+    let current = state
+        .governance
+        .iter()
+        .filter(|record| {
+            record.r#type == "project_configuration" && record.definition_id == project
+        })
+        .max_by_key(|record| record.revision)
+        .unwrap();
+    assert_eq!(current.id, saved["id"]);
+    assert_eq!(saved["data"]["workflow_ref"], defaults["workflow_ref"]);
+}
+
 #[derive(Default)]
 struct CandidateTests(
     Mutex<Vec<devdesk_engineering::ports::TestRequest>>,
@@ -5331,10 +5401,8 @@ impl devdesk_engineering::ports::Tests for CandidateTests {
             expected_failure: false,
             failure_type: failure_type.map(str::to_owned),
         });
-        if failure_type.is_some() {
-            result["writer_revoked"] = json!(true);
-            result["exit_code"] = json!(1);
-        }
+        result["writer_revoked"] = json!(true);
+        result["exit_code"] = json!(i32::from(failure_type.is_some()));
         Ok(Some(result))
     }
     fn cleanup_test(&self, _: &devdesk_engineering::ports::TestRequest) -> Result<()> {
@@ -5512,6 +5580,9 @@ fn actual_git_candidate(
     devdesk_engineering::set_engine_git(&mut engine, adapter.clone());
     // The workflow's test configuration input names engineering.tests/1 as its provider.
     engine.domain_reader = Some(Arc::new(EnabledReader));
+    if regression == Some("preflight") {
+        return preflight_project(&engine, &project, &base, &candidate_tests);
+    }
     std::fs::write(
         std::path::Path::new(&work.path).join("addition.txt"),
         "actual change\n",
@@ -9739,6 +9810,12 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         json!(VerificationConfiguration::default())
     );
     let launch = json!({"standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"]});
+    let mut unsupported = launch.clone();
+    unsupported["test_configuration"] = fixture_test_configuration();
+    unsupported["test_configuration"]["regression"]["preparation"] =
+        json!([{"argv":["python3","-V"]}]);
+    let error = command(&e, "project.configuration.update", Some(pid), unsupported).unwrap_err();
+    assert!(error.message.contains("preparation"), "{error}");
     let missing = try_start_feature_entity_workflow(
         &e,
         pid,

@@ -21,6 +21,10 @@
       }
     },
     "workflows": {
+      "software-development.project-test-preflight:1": {
+        "input": "repository",
+        "outputs": {}
+      },
       "software-development.repository-preflight:1": {
         "input": "repository",
         "outputs": {

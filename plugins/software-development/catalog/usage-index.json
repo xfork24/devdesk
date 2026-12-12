@@ -10247,6 +10247,23 @@
     ],
     "engineering-tool-project-tests:3": [
       {
+        "reference": "software-development.project-test-preflight:1",
+        "name": "Project Test Preflight",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "prepare",
+          "name": "项目回归预检"
+        },
+        "step": {
+          "key": "regression",
+          "name": "预检项目回归配方"
+        }
+      },
+      {
         "reference": "software-development.workflow-feature-development:19",
         "name": "Feature Development",
         "type": "workflow",
@@ -10424,6 +10441,23 @@
       }
     ],
     "engineering-tool-workspace-current:2": [
+      {
+        "reference": "software-development.project-test-preflight:1",
+        "name": "Project Test Preflight",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "prepare",
+          "name": "项目回归预检"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "核对项目提交"
+        }
+      },
       {
         "reference": "software-development.workflow-feature-development:19",
         "name": "Feature Development",
@@ -11697,6 +11731,16 @@
     "software-development.delivery-project-test-configuration:2": [],
     "software-development.delivery-project-test-configuration:3": [
       {
+        "reference": "software-development.project-test-preflight:1",
+        "name": "Project Test Preflight",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
         "reference": "software-development.workflow-feature-development:19",
         "name": "Feature Development",
         "type": "workflow",
@@ -11990,6 +12034,24 @@
       }
     ],
     "software-development.delivery-regression-test-receipt:2": [
+      {
+        "reference": "software-development.project-test-preflight:1",
+        "name": "Project Test Preflight",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "prepare",
+          "name": "项目回归预检"
+        },
+        "step": {
+          "key": "regression",
+          "name": "预检项目回归配方"
+        },
+        "port": "result"
+      },
       {
         "reference": "software-development.workflow-feature-development:19",
         "name": "Feature Development",
@@ -13016,6 +13078,42 @@
     ],
     "software-development.delivery-workspace-snapshot:3": [
       {
+        "reference": "software-development.project-test-preflight:1",
+        "name": "Project Test Preflight",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "prepare",
+          "name": "项目回归预检"
+        },
+        "step": {
+          "key": "workspace",
+          "name": "核对项目提交"
+        },
+        "port": "result"
+      },
+      {
+        "reference": "software-development.project-test-preflight:1",
+        "name": "Project Test Preflight",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/steps/1/executor/arguments/workspace",
+        "kind": "step_argument",
+        "stage": {
+          "key": "prepare",
+          "name": "项目回归预检"
+        },
+        "step": {
+          "key": "regression",
+          "name": "预检项目回归配方"
+        },
+        "port": "workspace"
+      },
+      {
         "reference": "software-development.workflow-feature-development:19",
         "name": "Feature Development",
         "type": "workflow",
@@ -13290,6 +13388,16 @@
       }
     ],
     "software-development.repository-revision:1": [
+      {
+        "reference": "software-development.project-test-preflight:1",
+        "name": "Project Test Preflight",
+        "type": "workflow",
+        "version": 1,
+        "scope": "global",
+        "path": "/data/inputs/repository/delivery_ref",
+        "kind": "workflow_input",
+        "port": "repository"
+      },
       {
         "reference": "software-development.repository-preflight:1",
         "name": "Repository Preflight",

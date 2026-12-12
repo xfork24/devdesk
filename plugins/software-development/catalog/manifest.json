@@ -62,6 +62,7 @@
       "workflows/builtin-workflow-improvement-feedback-v2.json",
       "workflows/builtin-workflow-feature-development-v19.json",
       "workflows/builtin-workflow-task-development-v16.json",
+      "workflows/software-development.project-test-preflight-v1.json",
       "workflows/software-development.repository-preflight-v1.json",
       "workflows/builtin-workflow-platform-improvement-proposal-v2.json",
       "workflows/builtin-workflow-platform-improvement-feedback-v2.json"
