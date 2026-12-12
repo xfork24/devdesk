@@ -576,6 +576,7 @@ try {
     include_history: true,
   });
   const automation = new Set([
+    "software-development.project-test-preflight:1",
     "software-development.repository-preflight:1",
     "software-development.repository-revision:1",
     "software-development.test-configuration:1",

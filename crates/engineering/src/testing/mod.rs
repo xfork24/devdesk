@@ -293,6 +293,10 @@ impl VerificationRecipe {
                 "测试文件必须是唯一且不越界的相对路径",
             )?;
         }
+        require(
+            self.runner != TestRunner::NodeTest || self.preparation.is_empty(),
+            "node_test 不支持 preparation。请清空准备步骤或改用 command 并显式指定测试入口",
+        )?;
         require(self.preparation.len() <= 8, "依赖准备入口超出预算")?;
         for command in &self.preparation {
             command.validate()?;
