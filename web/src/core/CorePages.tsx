@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { ActionSelect } from "../sdk/ActionFeedback";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
@@ -126,6 +127,8 @@ function CoreConfiguration({
 
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">正在读取工作台…</p>;
+  const scope = route.params.discussion_project || "";
+  const project = data.projects?.find((p: Row) => p.id === scope);
   return (
     <>
       <RuntimePreparationStatus request={request} />
@@ -145,12 +148,51 @@ function CoreConfiguration({
         />
       )}
       {page === "discussion" && (
-        <RoleConversation
-          streamGeneration={streamGeneration}
-          request={request}
-          refresh={refresh}
-          preferredAgentId="builtin-devdesk-agent-administrator"
-        />
+        <>
+          <label>
+            讨论范围
+            <ActionSelect
+              value={scope}
+              onChange={(e) =>
+                route.push({
+                  discussion_project: e.target.value || null,
+                  session_id: null,
+                  turn_id: null,
+                })
+              }
+            >
+              <option value="">全局 / 跨项目</option>
+              {data.projects?.map((p: Row) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </ActionSelect>
+          </label>
+          {scope && !project ? (
+            <p role="alert">当前项目不可见，请重新选择讨论范围。</p>
+          ) : (
+            <RoleConversation
+              key={JSON.stringify([
+                scope,
+                route.params.session_id,
+                route.params.turn_id,
+              ])}
+              project={project}
+              initialSession={route.params.session_id}
+              initialTurn={route.params.turn_id}
+              locateDiscussion={(session_id, turn_id) =>
+                route.push({ session_id, turn_id })
+              }
+              streamGeneration={streamGeneration}
+              request={request}
+              refresh={refresh}
+              preferredAgentId={
+                project ? undefined : "builtin-devdesk-agent-administrator"
+              }
+            />
+          )}
+        </>
       )}
       {page === "actors" && (
         <AgentCatalog

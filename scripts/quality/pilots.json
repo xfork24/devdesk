@@ -753,10 +753,12 @@
         "--test",
         "runtime_resources",
         "--test",
-        "conversations"
+        "conversations",
+        "--test",
+        "agent_capabilities"
       ],
       "evidence": "rust",
-      "minimum": 5,
+      "minimum": 10,
       "required_names": [
         "model_usage_cross_batch_disconnect_preserves_late_calls_or_unknown_after_restart",
         "model_usage_replays_old_prices_counts_retries_and_keeps_unmetered_attempts",
@@ -1206,14 +1208,15 @@
         "test:e2e",
         "--",
         "core-workbench.spec.ts",
+        "agent-messages.spec.ts",
         "--grep",
-        "管理员基础流程生成回执|可在编辑器和列表删除草稿",
+        "管理员基础流程生成回执|可在编辑器和列表删除草稿|项目讨论授权、信件来源和撤权",
         "--reporter=json",
         "--output",
         "{out}/browser/browser-workspace"
       ],
       "evidence": "browser",
-      "minimum": 2,
+      "minimum": 3,
       "needs": [
         "build-artifacts"
       ]
