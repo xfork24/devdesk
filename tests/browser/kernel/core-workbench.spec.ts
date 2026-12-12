@@ -115,7 +115,7 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   ]);
   await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
-    "builtin-devdesk-agent-administrator:1",
+    "builtin-devdesk-agent-administrator:2",
   );
   await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
     "builtin-devdesk-role-administrator",
@@ -126,7 +126,9 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   ).toBeVisible();
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: /DevDesk Manager Capability/ }).first(),
+    page.getByRole("button", {
+      name: /^DevDesk Manager · Platform Improvement v2\b/,
+    }),
   ).toBeVisible();
   await page
     .getByRole("button", { name: /^Agent Improvement · Codex/ })

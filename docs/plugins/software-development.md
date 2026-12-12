@@ -145,6 +145,8 @@ Task 完成条件（`completion`）由内核强制校验 5 条规则：
 
 ### 项目回归与测试入口发现
 
+正式回归要求报告器核对实际用例数、失败数和跳过数。`command` 按冻结的入口识别 `cargo test`、`go test -v`、`python3 -m unittest`、`python3 -m pytest`、`pytest` 和 `node --test`。`npm test` 仅接受直接运行 Node 测试且无前后置脚本的项目。需要安装依赖时单列 `preparation`。任意脚本打印摘要、空文件占位、重复摘要和含跳过的结果均不能作为通过证据。
+
 项目回归由 `engineering-tool-project-tests:3` 在「源分支（`regression`）」与「合入候选（`merge_regression`）」两个阶段分别执行，测试配方来源于仓库预检生成的 `test_configuration`：
 
 - **显式配置优先（`.devdesk/tests.json`）**：若仓库根目录存在 `.devdesk/tests.json`，`software-development.tests.discover` 直接解析并作为 `source: "repository"` 生效；若包含 `regression.image` 会校验 `sha256:<64位hex>` 格式并在返回前剥离（实际执行镜像由冻结的 Sandbox 决定）；格式非法则分别以 `tests_json_invalid` / `tests_image_invalid` 拒绝。

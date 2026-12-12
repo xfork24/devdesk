@@ -66,7 +66,15 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   });
   expect(builtin.users).toEqual([
     expect.objectContaining({
+      reference: "builtin-capability-agent-improvement:1",
+      path: "/tools/0",
+    }),
+    expect.objectContaining({
       reference: "builtin-devdesk-capability-administrator:1",
+      path: "/tools/0",
+    }),
+    expect.objectContaining({
+      reference: "builtin-devdesk-capability-administrator:2",
       path: "/tools/0",
     }),
   ]);

@@ -158,7 +158,7 @@ python3 tests/live/probe_streamlined_workflow.py --binary target/release/devdesk
 
 自仓交付需另获明确授权。使用 `--github-repo xfork24/devdesk --mainline codex/teams-live-<批次> --initial-sha <起点的40位SHA>`，并传入已核对的 `--test-configuration`。探针仅允许独立 Host。启动前在证据目录下 `data/core/github-publication-policy.json` 登记同一账号的两个目标，分别为本次分支和该分支名后追加的 `-features/*`。按实际分支保护配置策略。禁止授权 `main`。恢复时复核原分支、命名空间、起点、Host 和包。`adoption-receipt.json` 与 `start-receipt.json` 分别保留保存、启动回执。`attempts/` 下的 `usage.json` 逐页对账，订阅缺逐次费用时保留未知。探针不代签。
 
-软件开发包支持 `--mode manual`、`--mode rust` 和 `--mode agent`。当前验收应核对完整状态、无绕过/豁免、确切人工确认、真实 Red/Green 与两类回归、原始文件/Git blob，以及 Task/Feature 两个 PR 的确切合入和同步版本。`probe_streamlined_workflow.py` 等待根流程完成且经理关闭后才停止自己启动的 Host，并清理复制的认证。历史详细版的完整证据仍可使用 `python3 tests/live/verify_engineering_evidence.py /临时证据目录` 复核；该工具按其原详细版节点合同工作，不用于精简版。
+软件开发包支持 `--mode manual`、`--mode rust` 和 `--mode agent`。当前验收应核对完整状态、无绕过或豁免、确切人工确认、真实 Red/Green 与两类回归、原始文件和 Git blob，以及每个 Task 和 Feature 的 PR 合入与同步版本。`probe_streamlined_workflow.py` 等待根流程完成且经理关闭后才停止自己启动的 Host，并清理复制的认证。通过 `python3 tests/live/verify_engineering_evidence.py /临时证据目录` 离线复核，`context.json` 的 `suite=streamlined` 选择当前工作流，其余保留原合同。外置数据目录用 `--data-root`，要求已切换至封包读取时加 `--require-pack`。在线回归另用 `verify_project_regression.py --context /临时证据目录/context.json`，远端签收须另查 GitHub 实际回执。
 
 发布包中的核心权限预设由 `domain_release.mjs` 和 Rust 权限回归验证。其他 `tests/live/` 探针覆盖凭据、供应商协议、安装、经验和外部接入。运行前阅读其参数和外部依赖。
 
