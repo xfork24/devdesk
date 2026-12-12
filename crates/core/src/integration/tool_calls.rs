@@ -439,7 +439,9 @@ impl ToolCall {
         )?;
         let guard = self.dispatch_guard(store)?;
         let observed = self.journal(store, "receipt", json!(receipt))?;
-        if self.row.data["receipt"] == json!(receipt) {
+        if self.row.data["reconcile_escalated_at"].is_u64()
+            || self.row.data["receipt"] == json!(receipt)
+        {
             return Ok(());
         }
         if terminal(&self.row) {
@@ -454,14 +456,28 @@ impl ToolCall {
             "工具观察不属于已派发调用",
         )?;
         let mut data = self.row.data.clone();
-        data["status"] = json!(if receipt.success {
+        let tracked = self
+            .invocation
+            .tool
+            .definition
+            .reconcile_operation
+            .as_ref()
+            .is_some_and(|s| s.observation.is_some());
+        data["status"] = json!(if receipt.success && tracked {
+            // Acknowledgement of the request does not prove a matching business result.
+            "needs_reconciliation"
+        } else if receipt.success {
             "succeeded"
         } else if receipt.remote_effect == "unknown" {
             "needs_reconciliation"
         } else {
             "failed"
         });
-        data["remote_effect"] = json!(receipt.remote_effect);
+        data["remote_effect"] = if tracked && receipt.success {
+            json!("unknown")
+        } else {
+            json!(receipt.remote_effect)
+        };
         data["receipt"] = json!(receipt);
         data["finished_at"] = json!(now());
         data["observation_id"] = json!(observed.resource.id);
@@ -508,22 +524,88 @@ impl ToolCall {
             return Ok(false);
         };
         let dispatch = self.dispatch_guard(store)?;
+        let mut data = self.row.data.clone();
+        let at = now();
+        if let Some(policy) = &spec.observation {
+            let deadline = data["dispatched_at"]
+                .as_u64()
+                .unwrap_or(0)
+                .saturating_add(policy.deadline_ms);
+            if data["reconcile_escalated_at"].is_u64() {
+                return Ok(true);
+            }
+            if at >= deadline || data["cancel_requested"] == true {
+                data["reconcile_escalated_at"] = json!(at);
+                data["reconcile_reason"] = json!(if at >= deadline {
+                    "deadline"
+                } else {
+                    "cancelled"
+                });
+                self.commit(store, "escalate", &self.next(data), vec![], vec![dispatch])?;
+                return Ok(true);
+            }
+            if data["reconcile_next_at"].as_u64().is_some_and(|t| at < t) {
+                return Ok(true);
+            }
+            data["reconcile_next_at"] = json!(at.saturating_add(policy.interval_ms).min(deadline));
+        }
         let reconcile_tool = crate::effect_reconciliation::build_reconcile_tool(
             &self.invocation.tool.definition,
             spec,
         )?;
         let reconcile_args = spec.build_arguments(self.id(), &self.invocation.arguments);
-        let Some(probe_receipt) =
-            executor.reconcile_read_only(&self.invocation, &reconcile_tool, &reconcile_args)?
-        else {
-            return Ok(false);
+        let probe_receipt = match executor.reconcile_read_only(
+            &self.invocation,
+            &reconcile_tool,
+            &reconcile_args,
+        ) {
+            Ok(Some(receipt)) => receipt,
+            other if spec.observation.is_some() => {
+                data["reconcile_reason"] = json!(
+                    other
+                        .err()
+                        .map(|e| e.code)
+                        .unwrap_or_else(|| "awaiting_receipt".into())
+                );
+                self.commit(
+                    store,
+                    "reconcile_wait",
+                    &self.next(data),
+                    vec![],
+                    vec![dispatch],
+                )?;
+                return Ok(true);
+            }
+            other => {
+                other?;
+                return Ok(false);
+            }
         };
         let probe_value = probe_receipt
             .structured_content
             .clone()
             .unwrap_or_else(|| json!(probe_receipt));
-        let verdict = if probe_receipt.success {
-            crate::effect_reconciliation::evaluate_reconcile_verdict(spec, &probe_value)
+        let expired = spec.observation.as_ref().is_some_and(|rule| {
+            now()
+                >= data["dispatched_at"]
+                    .as_u64()
+                    .unwrap_or(0)
+                    .saturating_add(rule.deadline_ms)
+        });
+        let verdict = if expired {
+            data["reconcile_escalated_at"] = json!(now());
+            data["reconcile_reason"] = json!("late_receipt");
+            crate::effect_reconciliation::ReconcileVerdict::Unknown {
+                reason: "核对结果晚于截止时间，需人工确认".into(),
+            }
+        } else if probe_receipt.success {
+            crate::effect_reconciliation::correlate(
+                spec,
+                self.id(),
+                &self.invocation.arguments,
+                &mut data,
+                &probe_value,
+            )
         } else {
             crate::effect_reconciliation::ReconcileVerdict::Unknown {
                 reason: format!("只读核对 {} 执行失败", spec.operation),
@@ -539,7 +621,6 @@ impl ToolCall {
                 "verdict": verdict,
             }),
         )?;
-        let mut data = self.row.data.clone();
         crate::effect_reconciliation::apply_verdict_to_tool_data(
             &mut data,
             self.id(),

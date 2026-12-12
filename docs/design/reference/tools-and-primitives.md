@@ -169,3 +169,16 @@
 | **存储与产物端口** | `ProjectStore`（版本化读/提交）、`ArtifactStore`（`seal`/`inspect`/`read`） | 短事务 CAS 提交、内容寻址与产物摘要核验（[存储与编解码](../../crates/devdesk-adapters/storage-and-source-codecs.md)） |
 
 异步的 `start`/`poll` 用于推进已知运行，`inspect`/`reconcile` 用于在中断或超时后查证真实外部状态；完整跨模块调用链见[平台工具手册](../../crates/devdesk-core/manager-and-platform-tools.md)与[跨模块调用链](../../crates/execution-flows.md)。
+
+### 异步业务回执
+
+集成模板可以在已有写工具的 `reconcile_operation` 中指定 `observation`。请求被接收后仍须通过冻结的只读操作核对。同一项目和调用以持久化的派发意图为准。写工具设置支持的幂等头，查询参数由 `argument_map` 构造，凭据和网络边界沿用项目绑定。
+
+```json
+{
+  "matches": {"/key":"/arguments/body/key","/version":"/arguments/body/version"},
+  "event_id":"/event_id","sequence":"/sequence","interval_ms":2000,"deadline_ms":120000
+}
+```
+
+从派发时间计算期限。查询结果必须同时匹配原业务键和版本，也可绑定 `/invocation_id`。每次有效观察保留事件标识、序号和摘要。过期与重复事件不推进，同号不同内容、序号空缺、对象不符、互斥判据同时满足时保留未决状态。重启后按原时点继续。超时、取消或截止后才到达的结果交人工核对。没有自动重发写操作的权限。补偿需使用自己的操作 ID、原外部编号与独立批准。

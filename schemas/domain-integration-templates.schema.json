@@ -141,6 +141,17 @@
           "type": "object",
           "additionalProperties": { "type": "string", "pattern": "^/" }
         },
+        "observation": {
+          "type": "object", "additionalProperties": false,
+          "required": ["matches", "event_id", "sequence", "interval_ms", "deadline_ms"],
+          "properties": {
+            "matches": {"type": "object", "minProperties": 1, "maxProperties": 16, "propertyNames": {"pattern": "^/"}, "additionalProperties": {"type": "string", "pattern": "^/(invocation_id$|arguments/)"}},
+            "event_id": {"type": "string", "pattern": "^/"},
+            "sequence": {"type": "string", "pattern": "^/"},
+            "interval_ms": {"type": "integer", "minimum": 1000, "maximum": 3600000},
+            "deadline_ms": {"type": "integer", "minimum": 1000, "maximum": 604800000}
+          }
+        },
         "applied_when": { "$ref": "#/$defs/reconcile_condition" },
         "not_applied_when": { "$ref": "#/$defs/reconcile_condition" }
       }
