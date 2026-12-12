@@ -601,7 +601,7 @@ fn t18_cross_scope_change_replans_only_after_affected_owner_releases() {
     assert_eq!(first["data"]["scope"]["versions"][0]["revision"], 1);
     assert_eq!(first["data"]["operations"], 0);
     // A replacement manager must not redispatch nodes still held across a plan change.
-    let coverage = ResourceKey::new(
+    let coverage = concurrency::ResourceKey::new(
         "workflow_delegated_nodes",
         json!([
             root,
