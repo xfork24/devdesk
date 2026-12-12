@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { authorizeDelivery, connectProject, discoverTests } from "../../plugins/software-development/runtime/worker.mjs";
 
-import { deliveryReview } from "../../plugins/software-development/web/src/workflow/manager/delivery-review.ts";
+import { deliveryReview, preflightReview, preflightWorkflow } from "../../plugins/software-development/web/src/workflow/manager/delivery-review.ts";
 
 const source = "a".repeat(40), candidate = "b".repeat(40), baseline = "c".repeat(40);
 const branch = "devdesk/features/example", image = "sha256:" + "1".repeat(64);
@@ -308,4 +308,37 @@ test("D09 checks the frozen packet before consuming the signature or dispatching
   signed.items[0].issue = "A";
   signed.items[1].reason = " ";
   deny(input);
+});
+
+test("project preflight accepts only the current saved configuration, commit, installed image and real call", () => {
+  const configuration = {language:"JavaScript", independent_runner:"node_test", regression};
+  const receipt = done(source).result, call = receipt.operation_id;
+  const view = {record:{data:{
+    workflow_ref:preflightWorkflow, status:"completed",
+    inputs:{repository:{revision:source},test_configuration:configuration},
+    steps:[{id:"step",step:"regression",tool_call_id:call,outputs:{result:"receipt"}}],
+  }}, outputs:{receipt:{execution_id:"step", provenance:{kind:"platform",tool:"tests.project",call_id:call},value:receipt}}};
+  const installations = [{artifact:{image_id:image}}];
+  const check = (v = view, config = configuration, revision = source, installed = installations) =>
+    preflightReview(v, config, revision, installed);
+  assert.match(check(), /1\/1 通过/);
+  assert.match(check(view, configuration, candidate), /不匹配/);
+  assert.match(check(view, {...configuration, regression:{...regression, timeout_seconds:9}}), /不匹配/);
+  assert.match(check(view, configuration, source, []), /镜像/);
+  for (const forge of [
+    output => output.provenance.kind = "agent",
+    output => output.provenance.call_id = "old",
+    output => output.value.operation_id = "old",
+    output => output.value.recipe.files = ["stale.test.mjs"],
+    output => output.value.skipped = true,
+    output => output.value.counts.tests = 0,
+    output => output.value.exit_code = 1,
+  ]) {
+    const bad = structuredClone(view);
+    forge(bad.outputs.receipt);
+    assert.doesNotMatch(check(bad), /1\/1 通过/);
+  }
+  view.record.data.status = "blocked";
+  view.record.data.steps[0].failure = {message:"缺少 Python"};
+  assert.match(check(), /缺少 Python.*离线依赖/);
 });

@@ -2506,6 +2506,7 @@ function App({
           {data && tab === "projects" && (
             <ProjectSettings
               key={`projects:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
+              epoch={domain.epoch}
               bootstrap={data}
               request={configurationRequest}
               project={project}
