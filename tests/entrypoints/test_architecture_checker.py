@@ -15,7 +15,7 @@ architecture = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(architecture)
 
 
-from rpc_contract_inventory import contracts, require_classified, require_generic_ingress, rpc_literals
+from rpc_contract_inventory import contracts, http_routes, require_classified, require_generic_ingress, rpc_literals
 from rust_production import ProductionSources, RustSource
 
 
@@ -106,10 +106,44 @@ mod inline { mod nested; }
             require_classified(set(), {"query.a": {}}, {"query.a"})
         entries = {f"{family}.{action}" for family in ("agent", "delivery_type", "skill")
                    for action in ("create", "revise")}
-        source = 'let config_create = ["skill"].contains(&family)'
+        source = """let config_create = ["skill"].contains(&family)
+                    && ["create","revise"].contains(&method.split('.').nth(1).unwrap_or(""))"""
         require_generic_ingress(source, entries)
         with self.assertRaisesRegex(AssertionError, "skill.revise"):
             require_generic_ingress(source, entries - {"skill.revise"})
+
+        with self.assertRaisesRegex(AssertionError, "skill_v2"):
+            require_generic_ingress(source.replace('"skill"', 'r"skill_v2"'), entries)
+        with self.assertRaisesRegex(AssertionError, "archive"):
+            require_generic_ingress(source.replace('"revise"', '"archive"'), entries)
+
+    def test_rpc_inventory_covers_new_families_and_reused_non_method_names(self):
+        for name in ("entities.create", "entities.patch", "entities.unregistered",
+                     "query.reports_v2", "unknown.category", "new.qualified-name"):
+            source = f'match method {{ "{name}" => execute(), _ => reject() }}'
+            with self.subTest(name=name), self.assertRaisesRegex(AssertionError, name):
+                require_classified(set(rpc_literals(source)), {}, set())
+        ignored = {"catalog.query"}
+        require_classified(set(rpc_literals('measure("catalog.query")', ignored)), {}, ignored)
+        for source in [
+            'match method { "catalog.query" /* comment */ => execute(), _ => reject() }',
+            'match request.definition.qualified_name.as_str() { "catalog.query" | "test.cmd" => {} }',
+            'if method == "catalog.query" { execute() }',
+            'if matches!(method, "catalog.query") { execute() }',
+        ]:
+            with self.subTest(source=source), self.assertRaisesRegex(AssertionError, "non-method"):
+                list(rpc_literals(source, ignored))
+
+    def test_rpc_inventory_checks_http_verb_and_path_together(self):
+        routes = 'router.route("/session", post(login).delete(leave).layer(limit(1)))'
+        http = [{"path": "/session", "method": method} for method in ("POST", "DELETE")]
+        self.assertEqual(http_routes(routes, http), {"/session"})
+        with self.assertRaisesRegex(AssertionError, "duplicate HTTP"):
+            http_routes(routes, http + http[:1])
+        with self.assertRaisesRegex(AssertionError, "duplicate HTTP"):
+            http_routes(routes + '.route("/session", post(login))', http)
+        with self.assertRaisesRegex(AssertionError, "DELETE"):
+            http_routes(routes, http[:1])
 
     def test_lock_guard_checks_unwrap_and_expect_in_production_only(self):
         source = RustSource('''// cell.lock().expect("comment")

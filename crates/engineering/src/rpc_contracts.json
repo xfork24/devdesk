@@ -212,10 +212,25 @@
     }
   ],
   "non_methods": [
+    "cancelled.json",
+    "engineering.git",
+    "engineering.git.head",
+    "engineering.git.snapshot",
+    "engineering.tests",
+    "frozen.bundle",
     "git.bin",
     "git.credential_preflight",
     "git.delivery",
     "git.push_exact_lease",
-    "github.com"
+    "github.com",
+    "go.mod",
+    "job.json",
+    "package.json",
+    "pyproject.toml",
+    "pytest.ini",
+    "reporter.mjs",
+    "result.json",
+    "rpc_contracts.json",
+    "setup.cfg"
   ]
 }

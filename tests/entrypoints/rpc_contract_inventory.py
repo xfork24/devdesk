@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Require review of every RPC/platform literal before it enters a dispatcher."""
 import json
-from collections import deque
 from pathlib import Path
 import re
 import sys
@@ -9,26 +8,37 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/check"))
-from rust_production import ProductionSources, string_value, tokens
+from rust_production import ProductionSources, RustSource, string_value, tokens
 
-PREFIXES = set("domain extension query project feature task work workflow conversation session turn interaction proposal orchestration manager settings credentials runtime codex models model model_provider model_catalog repository integration tool skill role agent capability permission sandbox harness standard spec delivery_type configuration context document snapshot definition binding decision execution github experience workspace tasks materials tests git".split())
-
-
-RPC_NAME = re.compile(r"[a-z][a-z_]*(?:\.[a-z][a-z_]*)+")
+RPC_NAME = re.compile(r"[a-z][a-z_0-9]*(?:\.[a-z][a-z_0-9]*)+")
 
 
-def rpc_literals(source):
-    previous = deque(maxlen=4)
-    for token, _, _ in tokens(source):
+def rpc_literals(source, non_methods=()):
+    # Match all namespaces, including the first method in a new family. A
+    # telemetry label cannot exempt the same spelling in a method dispatch.
+    rust = RustSource(source)
+    values = rust.values
+    dispatch_keys = set()
+    for i, token in enumerate(values):
+        if token == "match":
+            start = next((n for n in rust.level(i + 1, len(values)) if values[n] == "{"), None)
+            if start and {"method", "qualified_name"}.intersection(values[i + 1:start]):
+                dispatch_keys.update(n for n in rust.level(start + 1, rust.groups[start])
+                                     if values[n + 1] in {"|", "if"} or values[n + 1:n + 3] == ["=", ">"])
         name = string_value(token)
-        if name and RPC_NAME.fullmatch(name) and name.split(".")[0] in PREFIXES:
-            # Never exempt the same string if it later becomes an RPC dispatcher key.
-            context = tuple(previous)
-            fingerprint = (name == "workflow.improvement.run"
-                           and context == ("configuration_hash", "(", "&", "("))
-            if context != ("#", "[", "path", "=") and not fingerprint:
-                yield name
-        previous.append(token)
+        if not name or not (RPC_NAME.fullmatch(name) or i in dispatch_keys and "." in name):
+            continue
+        context = values[max(0, i - 4):i]
+        if context == ["#", "[", "path", "="] or (
+                name == "workflow.improvement.run" and context == ["configuration_hash", "(", "&", "("]):
+            continue
+        if name in non_methods:
+            direct = (context[-3:] == ["method", "=", "="] and context[0] != "."
+                      or values[i + 1:i + 4] == ["=", "=", "method"]
+                      or context[-3:] == ["(", "method", ","]
+                      or context[-2:] in (["dispatch", "("], ["method", "("]))
+            assert i not in dispatch_keys and not direct, f"dispatch key classified as non-method: {name}"
+        yield name
 
 
 def require_classified(found, entries, ignored):
@@ -45,12 +55,39 @@ def contracts(inventory, label):
 
 
 def require_generic_ingress(governance, entries):
-    dynamic = re.search(r'let config_create = \[(.*?)\]\s*\.contains\(&family\)', governance, re.S)
+    dynamic = re.search(r'let config_create\s*=\s*\[(.*?)\]\s*\.contains\(&family\)\s*'
+                        r'&&\s*\[(.*?)\]\s*\.contains\(&method\.split\(', governance, re.S)
     assert dynamic, "generic source dispatcher changed; review ingress inventory"
-    families = set(re.findall(r'"([a-z_]+)"', dynamic.group(1))) | {"agent", "delivery_type"}
-    for family in families:
-        for action in ("create", "revise"):
+
+    def names(section):
+        values = {string_value(t) for t, _, _ in tokens(section) if t != ","}
+        assert values and None not in values, "unrecognized generic dispatcher list"
+        return values
+
+    actions = names(dynamic[2])
+    for family in names(dynamic[1]) | {"agent", "delivery_type"}:
+        for action in actions:
             assert f"{family}.{action}" in entries, f"missing generic ingress: {family}.{action}"
+
+
+def http_routes(source, http):
+    rust = RustSource(source)
+    values = rust.values
+    found = []
+    for i, value in enumerate(values):
+        if value == "route" and values[i - 1] == "." and values[i + 1] == "(":
+            path = string_value(values[i + 2])
+            assert path and values[i + 3] == ",", "review dynamic HTTP route"
+            verbs = [values[j].upper() for j in rust.level(i + 4, rust.groups[i + 1])
+                     if values[j + 1] == "(" and values[j] != "layer"]
+            assert verbs, f"missing HTTP method: {path}"
+            found.extend((verb, path) for verb in verbs)
+    routes = set(found)
+    declared = {(entry["method"], entry["path"]) for entry in http}
+    assert len(declared) == len(http), "duplicate HTTP ingress contract"
+    assert len(routes) == len(found), "duplicate HTTP route"
+    assert routes == declared, f"HTTP ingress inventory changed: {sorted(routes ^ declared)}"
+    return {path for _, path in routes}
 
 
 def main():
@@ -79,7 +116,7 @@ def main():
     ignored = set(inventory["non_methods"]) | set(eng_inventory.get("non_methods", []))
     found = {
         name for paths in path_sets.values() for path in paths
-        for name in rpc_literals(production.text(path))
+        for name in rpc_literals(production.text(path), ignored)
     }
     require_classified(found, entries, ignored)
     governance = production.text(ROOT / "crates/core/src/entity/governance.rs")
@@ -89,9 +126,7 @@ def main():
         assert entry["scope"] in {"global", "explicit"}, method
         if entry["access"] in {"mutation", "platform_mutation"}:
             assert entry["precondition"] not in {"", "none", "rejected"}, method
-    routes = set(re.findall(r'\.route\(\s*"([^\"]+)"', production.text(ROOT / "crates/host/src/main.rs")))
-    declared = {entry["path"] for entry in inventory["http"]}
-    assert routes == declared, f"HTTP ingress inventory changed: {sorted(routes ^ declared)}"
+    routes = http_routes(production.text(ROOT / "crates/host/src/main.rs"), inventory["http"])
     for entry in inventory["http"]:
         if entry["access"] in {"lifecycle", "callback"}:
             assert entry["precondition"] not in {"", "none"}, entry["path"]
