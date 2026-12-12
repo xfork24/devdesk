@@ -85,16 +85,18 @@ class QualityEvidence(unittest.TestCase):
     def test_success_line_cannot_replace_handoff_receipts(self):
         name = 'docker-handoffs'
         with patch.dict(run.PLAN['steps'], {name: self.step}):
-            for attempt in (1, 2):
-                if attempt == 2:
-                    directory = self.out / 'workflow-handoffs-2'
-                    directory.mkdir()
-                    for file in ('calls', 'workflow', 'ticks', 'decisions'):
-                        (directory / f'{file}.json').write_text('{}')
-                row = run.run_step(self.out, name, self.source, retry=True)
-                self.assertEqual(row['status'], 'insufficient')
-                self.assertEqual(row['attempt'], attempt)
-                self.assertEqual(run.verified(self.out, name, self.source)['status'], 'insufficient')
+            self.assertEqual(run.run_step(self.out, name, self.source)['status'], 'insufficient')
+            self.assertEqual(run.verified(self.out, name, self.source)['status'], 'insufficient')
+            directory = self.out / 'workflow-handoffs-2'
+            directory.mkdir()
+            for file in ('calls', 'workflow', 'ticks', 'decisions'):
+                (directory / f'{file}.json').write_text('{}')
+            counts, files = run.execution_evidence(self.out, name, 2, 'test')
+            self.assertTrue(all(files.values()))
+            self.assertTrue(counts['missing_tests'])
+            row = run.run_step(self.out, name, self.source, retry=True)
+            self.assertEqual(row['status'], 'failed')
+            self.assertIn('Refusing to reuse', (self.out / row['log']).read_text())
 
     def test_cross_candidate_splice(self):
         self.assertEqual(self.invoke(), 0)

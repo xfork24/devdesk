@@ -116,6 +116,10 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
+
+
 def handoff_proof(root):
     """Check the local Git and Docker scene without exporting its working data."""
     workflow = read_json(root / 'workflow.json')
@@ -137,25 +141,32 @@ def handoff_proof(root):
     containers = set()
     for call in calls:
         req, auth, receipt = call['request'], call['workflow_authority'], call['receipt']
-        source = json.dumps(receipt, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
         if (req['instance_id'] != workflow['id'] or req['execution_id'] != auth['execution_id']
-                or any(auth[k] != steps[req['execution_id']][k] for k in ('input_digest', 'contract_digest'))
-                or call['status'] != 'succeeded' or hashlib.sha256(source.encode()).hexdigest() != call['receipt_digest']):
+                or any(req[k] != workflow['data'][k] for k in ('project_id', 'owner_id'))
+                or any(auth[k] != steps[req['execution_id']][k]
+                       for k in ('node_id', 'plan_revision_id', 'input_digest', 'contract_digest'))
+                or call['status'] != 'succeeded'
+                or hashlib.sha256(canonical(receipt)).hexdigest() != call['receipt_digest']):
             return {}
         if call['handler'] != 'tests.run':
             continue
-        counts = receipt['counts']
+        counts = dict(tests=1, passed=1, failed=0, skipped=0, cancelled=0, todo=0, suites=0, topLevel=1)
+        summaries = [event for event in map(json.loads, receipt['report'].splitlines()) if event['event'] == 'summary']
+        expected = dict(devdesk_test_report=1, event='summary', counts=counts)
         isolation = receipt['permissions']['isolation']
+        termination = dict(cancelled=False, timed_out=False, writer_revoked=True)
+        execution = receipt['execution']
         if (not re.fullmatch('[0-9a-f]{40}', revision) or receipt['candidate'] != revision
                 or receipt['status'] != 'succeeded' or receipt['origin'] != 'external'
-                or not receipt['container_id'] or receipt['exit_code'] != 0 or receipt['execution']['exit_code'] != 0
-                or receipt['execution']['termination'] != dict(cancelled=False, timed_out=False, writer_revoked=True)
+                or not receipt['container_id'] or req['runtime']['sandbox']['image'] != receipt['image_digest']
+                or not re.fullmatch('sha256:[0-9a-f]{64}', receipt['image_digest'])
+                or canonical([receipt['exit_code'], execution['exit_code'], execution['termination']])
+                != canonical([0, 0, termination])
                 or receipt['writer_revoked'] is not True or isolation['read_only_root'] is not True
                 or isolation['credential_boundary'] != 'credential-free'
                 or any(p['network']['mode'] != 'disabled' or p['filesystem']['mode'] != 'read_only'
                        for p in (receipt['permissions'][k]['policy'] for k in ('harness', 'sandbox')))
-                or counts['passed'] != 1 or counts['tests'] != 1
-                or any(counts[k] != 0 for k in ('failed', 'skipped', 'cancelled', 'todo'))
+                or canonical(summaries) != canonical([expected]) or canonical(receipt['counts']) != canonical(counts)
                 or hashlib.sha256(receipt['report'].encode()).hexdigest() != receipt['report_sha256']):
             return {}
         containers.add(receipt['container_id'])
@@ -273,7 +284,10 @@ def run_step(output, name, identity, retry=False):
         with stream:
             if name == 'docker-handoffs':
                 # Host prepares its own managed runtime and records actual image digests.
-                env['DEVDESK_WORKFLOW_LIVE_OUTPUT'] = str(output / f'workflow-handoffs-{attempt}')
+                folder = output / f'workflow-handoffs-{attempt}'
+                if folder.exists() or folder.is_symlink():
+                    raise FileExistsError('Refusing to reuse existing handoff receipts')
+                env['DEVDESK_WORKFLOW_LIVE_OUTPUT'] = str(folder)
             elif step.get('docker'):
                 image = subprocess.check_output(
                     ['docker', 'image', 'inspect', PROJECT_IMAGE, '--format', '{{.Id}}'], cwd=ROOT,
