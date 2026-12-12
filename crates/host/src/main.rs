@@ -129,6 +129,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         return (StatusCode::FORBIDDEN, "Origin rejected").into_response();
     }
     let protected = path == "/rpc"
+        || path == "/session/audit"
         || path == "/events"
         || path == "/domain-events"
         || path.starts_with("/domain-assets/")
@@ -146,7 +147,9 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         let Some(lease) = app.sessions.lease(request.headers()) else {
             return (StatusCode::UNAUTHORIZED, "Host session required").into_response();
         };
-        if matches!(path, "/setup" | "/shutdown") && !lease.principal.operator {
+        if (matches!(path, "/setup" | "/shutdown") && !lease.principal.operator)
+            || (lease.principal.grant.is_some() && !matches!(path, "/rpc" | "/session/audit"))
+        {
             return (StatusCode::FORBIDDEN, "Operator required").into_response();
         }
         request.extensions_mut().insert(lease);
@@ -212,8 +215,15 @@ async fn session(
     headers: HeaderMap,
     Json(body): Json<Value>,
 ) -> Response {
-    let token = body["access_token"].as_str().unwrap_or("");
-    let exchanged = app.sessions.exchange(token, peer.ip(), &headers);
+    let exchanged = tokio::task::spawn_blocking(move || {
+        app.sessions.exchange(
+            body["access_token"].as_str().unwrap_or(""),
+            peer.ip(),
+            &headers,
+        )
+    })
+    .await
+    .unwrap_or(Err(sessions::ExchangeError::Full));
     let mut response = match exchanged {
         Ok(cookie) => ([(header::SET_COOKIE, cookie)], Json(json!({"ok":true}))).into_response(),
         Err(sessions::ExchangeError::Invalid) => (
@@ -235,11 +245,37 @@ async fn session(
     response
 }
 
+async fn audit_page(
+    State(app): State<Arc<App>>,
+    Extension(lease): Extension<sessions::Lease>,
+    Query(query): Query<HashMap<String, usize>>,
+) -> Response {
+    let offset = query.get("offset").copied().unwrap_or(0);
+    match tokio::task::spawn_blocking(move || app.sessions.audit_page(&lease, offset)).await {
+        Ok(Ok(page)) => Json(page).into_response(),
+        Ok(Err(e)) if e.code == "permission_denied" => StatusCode::FORBIDDEN.into_response(),
+        _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    }
+}
 async fn revoke_session(State(app): State<Arc<App>>, headers: HeaderMap) -> Response {
+    let previous = app.sessions.lease(&headers);
+    let cookie = app.sessions.revoke(&headers);
+    if let Some(lease) = previous
+        && app
+            .sessions
+            .audit(Some(&lease.principal), "session.logout", "revoked", None)
+            .is_err()
+    {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [(header::SET_COOKIE, cookie)],
+        )
+            .into_response();
+    }
     (
         StatusCode::NO_CONTENT,
         [
-            (header::SET_COOKIE, app.sessions.revoke(&headers)),
+            (header::SET_COOKIE, cookie),
             (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
         ],
     )
@@ -415,8 +451,14 @@ async fn rpc(
         let queue_ms = submitted.elapsed().as_secs_f64()*1000.0;
         devdesk_adapters::performance::record("worker.queue_wait", queue_ms);
         let dispatch_started = std::time::Instant::now();
+        let command_id=params.get("command_id").cloned();
         let result = (|| {
             let _span = devdesk_adapters::performance::Span::new("rpc.dispatch");
+            let _admission = app.sessions.admit(&lease,&method,&params,bridge_token.is_some())?;
+            if matches!(method.as_str(),"workflow.decision.request" | "workflow.decision.resolve") &&
+               ["operator","subject_id","actor","signer","grant"].iter().any(|k|request.get(*k).is_some() || params.get(*k).is_some()) {
+                return Err(err("permission_denied","请求不能指定认证主体"));
+            }
             let claims = bridge_token.as_ref()
                 .map(|token| domain_sandbox::authorize_rpc(&app, token, &method, &mut params))
                 .transpose()?;
@@ -435,7 +477,7 @@ async fn rpc(
                 } else {
                     workspace::RequestOrigin::DomainFrame(claims.domain_id())
                 }
-            } else if lease.principal.operator {
+            } else if lease.principal.operator || lease.principal.grant.is_some() {
                 workspace::RequestOrigin::Operator(&lease.principal)
             } else if domain_sandbox::client_read(&method) {
                 workspace::RequestOrigin::Client
@@ -454,6 +496,10 @@ async fn rpc(
             }
             Ok::<_, Error>(outcome)
         })();
+        if (!read || result.is_err()) && let Err(e)=app.sessions.audit(Some(&lease.principal),&method,
+            result.as_ref().err().map_or("accepted", |e|e.code.as_str()),command_id.as_ref()) {
+            eprintln!("{}",e.code);
+        }
         let dispatch_ms = dispatch_started.elapsed().as_secs_f64()*1000.0;
         let success = result.is_ok();
         let error_code = result.as_ref().err().map(|error| error.code.clone());
@@ -1111,7 +1157,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }),
         source,
         std::env::var("DEVDESK_CLIENT_ACCESS_TOKEN").ok(),
-    )?;
+    )?
+    .with_principals(std::env::var_os("DEVDESK_PRINCIPALS_FILE").map(PathBuf::from))?;
     let app = Arc::new(App {
         lifecycle: lifecycle::Lifecycle::new(workspace.is_some()),
         workspace: RwLock::new(workspace),
@@ -1301,6 +1348,7 @@ mod connection_tests {
 fn router(app: Arc<App>) -> Router {
     Router::new()
         .route("/connection", get(connection))
+        .route("/session/audit", get(audit_page))
         .route(
             "/session",
             post(session)

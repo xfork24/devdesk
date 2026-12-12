@@ -1,0 +1,248 @@
+use super::*;
+use crate::{App, Workspace, lifecycle};
+use axum::{Extension, Json, extract::State};
+use devdesk_core::id;
+use std::sync::{Arc, atomic::AtomicBool};
+
+fn write(path: &Path, policy: &Value) {
+    let mut options = OpenOptions::new();
+    options.create(true).truncate(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        fs::set_permissions(path.parent().unwrap(), fs::Permissions::from_mode(0o700)).unwrap();
+        options.mode(0o600);
+    }
+    options
+        .open(path)
+        .unwrap()
+        .write_all(policy.to_string().as_bytes())
+        .unwrap();
+}
+fn sessions(path: &Path) -> Result<Sessions> {
+    Sessions::new(
+        4321,
+        false,
+        "admin".repeat(10),
+        "owner".into(),
+        "configured_token",
+        None,
+    )?
+    .with_principals(Some(path.to_owned()))
+}
+fn login(sessions: &Sessions, key: &str) -> Lease {
+    let peer = IpAddr::from([127, 0, 0, 1]);
+    let cookie = sessions
+        .exchange(key, peer, &HeaderMap::new())
+        .ok()
+        .unwrap();
+    let mut headers = HeaderMap::new();
+    headers.insert(header::COOKIE, cookie);
+    sessions.lease(&headers).unwrap()
+}
+fn subject(id: &str, key: &str, project: &str, role: &str) -> Value {
+    json!({"subject_id":id,"key_sha256":digest(key.as_bytes()),
+           "grant":{"project_id":project,"role":role,"version":1}})
+}
+#[test]
+fn d13_invalid_duplicate_and_stale_policy_never_restores_a_lease() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("people.json");
+    let key = random_key();
+    let bob = subject("bob", &key, "one", "approver");
+    for other in [
+        subject("bob", &random_key(), "two", "operator"),
+        subject("alice", &key, "one", "operator"),
+        subject("actor", &"admin".repeat(10), "one", "operator"),
+    ] {
+        write(&path, &json!({"revision":1,"subjects":[bob,other]}));
+        assert!(sessions(&path).is_err());
+    }
+    let first = json!({"revision":1,"subjects":[bob]});
+    write(&path, &first);
+    let store = sessions(&path).unwrap();
+    let original = login(&store, &key);
+    assert!(
+        store
+            .admit(
+                &original,
+                "workflow.decision.resolve",
+                &json!({"project_id":"one"}),
+                false
+            )
+            .is_ok()
+    );
+    write(&path, &json!({"revision":2,"subjects":[]}));
+    assert!(
+        store
+            .admit(
+                &original,
+                "workflow.decision.resolve",
+                &json!({"project_id":"one"}),
+                false
+            )
+            .is_err()
+    );
+    assert!(!original.valid());
+    drop(store);
+    write(&path, &first);
+    assert!(sessions(&path).is_err());
+}
+
+async fn call(app: &Arc<App>, lease: &Lease, method: &str, params: &Value) -> Value {
+    let response=crate::rpc(State(app.clone()),Extension(lease.clone()),HeaderMap::new(),
+        Ok(Json(json!({"jsonrpc":"2.0","method":method,"id":1,"operator_confirmed":true,"params":params})))).await;
+    let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+#[tokio::test]
+async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let path = dir.path().join("people.json");
+    let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+    let draft=w.dispatch("workflow.create",json!({"command_id":id(),"payload":{"name":"Personal approvals","document":{"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[{"key":"confirm","name":"Confirm","stage":"work","executor":{"type":"control"},"confirmation":"human"}]}}})).unwrap();
+    let workflow=w.dispatch("workflow.publish",json!({"command_id":id(),"target":draft["id"],"expected_revision":draft["revision"],"payload":{}})).unwrap();
+    let project = w
+        .dispatch(
+            "project.create",
+            json!({"command_id":id(),"payload":{"title":"D13"}}),
+        )
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let run=w.dispatch("workflow.start",json!({"project_id":project,"command_id":id(),"target":project,"expected_revision":1,"payload":{"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+    let engine = w.project_engine(Some(&project)).unwrap();
+    let snapshot = || {
+        engine
+            .store
+            .snapshot()
+            .unwrap()
+            .configuration(run["id"].as_str().unwrap())
+            .unwrap()
+            .clone()
+    };
+    let keys: [String; 4] = std::array::from_fn(|_| random_key());
+    let alice = subject("alice", &keys[0], &project, "operator");
+    let bob = subject("bob", &keys[1], &project, "approver");
+    let audit = subject("audit", &keys[2], &project, "auditor");
+    let service = subject("service", &keys[3], &project, "service");
+    write(
+        &path,
+        &json!({"revision":1,"subjects":[alice,bob,audit,service]}),
+    );
+    let app = Arc::new(App {
+        lifecycle: lifecycle::Lifecycle::new(true),
+        workspace: RwLock::new(Some(w)),
+        sessions: sessions(&path).unwrap(),
+        authority: "127.0.0.1:4321".into(),
+        origin: "http://127.0.0.1:4321".into(),
+        web_root: None,
+        require_startup_credentials: false,
+        domain_epoch: tokio::sync::watch::channel(0).0,
+        event_admission: Default::default(),
+        sandboxes: Default::default(),
+        stopping: AtomicBool::new(false),
+        shutdown: tokio::sync::Notify::new(),
+    });
+    let failed = random_key();
+    assert!(
+        app.sessions
+            .exchange(&failed, IpAddr::from([127, 0, 0, 1]), &HeaderMap::new())
+            .is_err()
+    );
+    let owner = login(&app.sessions, &"admin".repeat(10));
+    let [operator, approver, reader, delegated] = keys.each_ref().map(|k| login(&app.sessions, k));
+    let row = snapshot();
+    let dispatch = json!({"project_id":project,"command_id":id(),"target":run["id"],"expected_revision":row.revision,
+        "payload":{"plan_revision_id":row.data["active_plan_revision_id"],"step":"confirm","execution_id":row.data["steps"][0]["id"]}});
+    let dispatched = call(&app, &operator, "workflow.step.dispatch", &dispatch).await;
+    assert!(dispatched["result"].is_object(), "{dispatched}");
+    let row = snapshot();
+    let step = &row.data["steps"][0];
+    let request = json!({"project_id":project,"command_id":id(),"target":run["id"],"expected_revision":row.revision,
+        "payload":{"plan_revision_id":row.data["active_plan_revision_id"],"operation":"workflow.step.confirm","reason":"Review exact result",
+            "arguments":{"instance_id":run["id"],"plan_revision_id":row.data["active_plan_revision_id"],
+            "execution_id":step["id"],"step":"confirm","input_digest":step["input_digest"],"outputs":step["outputs"]}}});
+    let pending = call(&app, &operator, "workflow.decision.request", &request).await;
+    assert!(pending["result"]["id"].is_string(), "{pending}");
+    let sign = json!({"project_id":project,"command_id":id(),"target":pending["result"]["id"],"expected_revision":1,
+        "payload":{"approved":true,"reason":"Accepted this revision"}});
+    let method = "workflow.decision.resolve";
+    let other_lease = login(&app.sessions, &keys[0]);
+    for actor in [&owner, &operator, &other_lease, &reader, &delegated] {
+        assert_eq!(
+            call(&app, actor, method, &sign).await["error"]["data"]["code"],
+            "permission_denied"
+        );
+    }
+    assert!(
+        app.sessions
+            .admit(
+                &owner,
+                "orchestration.input",
+                &json!({"payload":{"approval_context":[{"id":"decision"}]}}),
+                false
+            )
+            .is_err()
+    );
+    let mut forged = sign.clone();
+    forged["subject_id"] = json!("alice");
+    assert_eq!(
+        call(&app, &approver, method, &forged).await["error"]["data"]["code"],
+        "permission_denied"
+    );
+    assert!(app.sessions.admit(&approver, method, &sign, true).is_err());
+    assert!(
+        app.sessions
+            .admit(
+                &reader,
+                "query.workflow_instance",
+                &json!({"project_id":"other"}),
+                false
+            )
+            .is_err()
+    );
+    let signed = call(&app, &approver, method, &sign).await;
+    assert!(signed["result"]["decision_ref"].is_string(), "{signed}");
+    let reference = signed["result"]["decision_ref"].as_str().unwrap();
+    let state = engine.store.snapshot().unwrap();
+    assert_eq!(
+        state.configuration(reference).unwrap().data["operator"]["subject_id"],
+        "bob"
+    );
+    write(
+        &path,
+        &json!({"revision":2,"subjects":[alice,audit,service]}),
+    );
+    assert_eq!(
+        call(&app, &approver, method, &sign).await["error"]["data"]["code"],
+        "permission_denied"
+    );
+    assert!(!approver.valid());
+    assert!(reader.valid());
+    assert!(app.sessions.audit_page(&operator, 0).is_err());
+    let journal = app.sessions.audit_page(&owner, 0).unwrap().to_string();
+    assert!(journal.contains("invalid"));
+    assert!(!journal.contains(&failed));
+    for key in &keys {
+        assert!(!journal.contains(key));
+        assert!(!journal.contains(&digest(key.as_bytes())));
+    }
+    drop(app);
+    let after = sessions(&path).unwrap();
+    let audit = login(&after, &keys[2]);
+    let page = after.audit_page(&audit, 0).unwrap();
+    let records = page["items"].as_array().unwrap();
+    assert!(records.iter().all(|r| r["grant"]["project_id"] == project));
+    for result in ["accepted", "permission_denied"] {
+        assert!(records.iter().any(|r| r["action"] == method
+            && r["subject_id"] == "bob"
+            && r["result"] == result
+            && r["command_hash"] == configuration_hash(&sign["command_id"])));
+    }
+}

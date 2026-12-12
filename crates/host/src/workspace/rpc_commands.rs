@@ -247,7 +247,7 @@ impl Workspace {
         if let Some(result) = self.integration_dispatch(method, &params) {
             return result;
         }
-        if let Some(result) = self.governance_dispatch(method, &params, domain_epoch) {
+        if let Some(result) = self.governance_dispatch(method, &params, domain_epoch, origin) {
             return result;
         }
         if method == "runtime.preparation_status" {

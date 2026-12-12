@@ -1,0 +1,375 @@
+//! Optional private project credentials. Read locks span command admission through
+//! commit. A policy replacement invalidates affected leases before becoming active.
+use super::*;
+use devdesk_core::{InvocationContext, ProjectGrant, ProjectRole};
+use devdesk_domain::configuration_hash;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fs::File,
+    io::{BufRead, BufReader, Seek},
+    sync::{RwLock, RwLockReadGuard},
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Credential {
+    subject_id: String,
+    key_sha256: String,
+    grant: ProjectGrant,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Policy {
+    revision: u64,
+    subjects: Vec<Credential>,
+    #[serde(skip)]
+    digest: String,
+}
+pub(super) struct Directory {
+    path: PathBuf,
+    policy: RwLock<Policy>,
+    journal: Mutex<File>,
+}
+fn invalid() -> Error {
+    err(
+        "principal_policy_invalid",
+        "项目授权文件无效、权限过宽或版本过期",
+    )
+}
+fn denied() -> Error {
+    err("permission_denied", "项目授权已撤销或权限不足")
+}
+fn storage(_: io::Error) -> Error {
+    err("audit_unavailable", "身份审计文件不可用")
+}
+fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+impl Policy {
+    fn read(path: &Path, sessions: &Sessions) -> Result<Self> {
+        let meta = fs::symlink_metadata(path).map_err(|_| invalid())?;
+        if !meta.is_file() || meta.len() > 1024 * 1024 {
+            return Err(invalid());
+        }
+        private(&meta).map_err(|_| invalid())?;
+        let raw = fs::read(path).map_err(|_| invalid())?;
+        let mut policy: Policy = serde_json::from_slice(&raw).map_err(|_| invalid())?;
+        if policy.revision == 0 {
+            return Err(invalid());
+        }
+        let mut subjects = HashSet::from([
+            sessions.operator.subject.as_str(),
+            "read-only-client",
+            "local-engine",
+        ]);
+        let mut keys = HashSet::from([digest(sessions.operator_key.as_bytes())]);
+        if let Some(client) = &sessions.client_key {
+            keys.insert(digest(client.as_bytes()));
+        }
+        for credential in &policy.subjects {
+            let key = &credential.key_sha256;
+            if !valid_subject(&credential.subject_id)
+                || !subjects.insert(&credential.subject_id)
+                || key.len() != 64
+                || !key
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                || !keys.insert(key.clone())
+            {
+                return Err(invalid());
+            }
+            InvocationContext::project_principal(
+                credential.subject_id.clone(),
+                credential.grant.clone(),
+            )?;
+        }
+        policy.digest = digest(&raw);
+        Ok(policy)
+    }
+    pub(super) fn authenticate(&self, presented: &str) -> Option<Principal> {
+        validate_key(presented).ok()?;
+        let hash = digest(presented.as_bytes());
+        let entry = self
+            .subjects
+            .iter()
+            .find(|entry| matches_key(&entry.key_sha256, &hash))?;
+        Some(Principal {
+            subject: entry.subject_id.clone(),
+            source: "local_principal",
+            operator: false,
+            grant: Some(entry.grant.clone()),
+        })
+    }
+    fn permits(&self, principal: &Principal) -> bool {
+        principal.grant.as_ref().is_none_or(|grant| {
+            self.subjects
+                .iter()
+                .any(|entry| entry.subject_id == principal.subject && entry.grant == *grant)
+        })
+    }
+}
+
+impl Directory {
+    fn open(path: PathBuf, sessions: &Sessions) -> Result<Self> {
+        let parent = path
+            .parent()
+            .filter(|_| path.is_absolute())
+            .ok_or_else(invalid)?;
+        let meta = fs::symlink_metadata(parent).map_err(|_| invalid())?;
+        if !meta.is_dir() {
+            return Err(invalid());
+        }
+        private(&meta).map_err(|_| invalid())?;
+        let policy = Policy::read(&path, sessions)?;
+        let mut file_name = path.as_os_str().to_owned();
+        file_name.push(".audit.jsonl");
+        if let Ok(meta) = fs::symlink_metadata(&file_name) {
+            if !meta.is_file() {
+                return Err(invalid());
+            }
+            private(&meta).map_err(|_| invalid())?;
+        }
+        let mut options = OpenOptions::new();
+        options.create(true).append(true).read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(file_name).map_err(storage)?;
+        let mut revision = 0;
+        for line in BufReader::new(&mut file).lines() {
+            let row: Value =
+                serde_json::from_str(&line.map_err(storage)?).map_err(|_| invalid())?;
+            if row["action"] == "identity.policy" {
+                revision = row["revision"].as_u64().ok_or_else(invalid)?;
+                if policy.revision < revision
+                    || (policy.revision == revision && row["digest"] != policy.digest)
+                {
+                    return Err(invalid());
+                }
+            }
+        }
+        let directory = Self {
+            path,
+            policy: RwLock::new(policy),
+            journal: Mutex::new(file),
+        };
+        {
+            let policy = directory.policy.read().map_err(|_| invalid())?;
+            if revision != policy.revision {
+                directory.record_policy(&policy)?;
+            }
+        }
+        Ok(directory)
+    }
+    fn record_policy(&self, policy: &Policy) -> Result<()> {
+        let grants = policy
+            .subjects
+            .iter()
+            .map(|entry| json!({"subject_id":entry.subject_id,"grant":entry.grant}))
+            .collect::<Vec<_>>();
+        self.append(json!({"action":"identity.policy","revision":policy.revision,"digest":policy.digest,"result":"accepted","grants":grants}))
+    }
+    fn append(&self, mut row: Value) -> Result<()> {
+        row["event_id"] = json!(Uuid::new_v4().to_string());
+        row["time"] = json!(devdesk_core::extension_runtime::now());
+        let mut bytes = row.to_string().into_bytes();
+        bytes.push(b'\n');
+        let mut journal = self.journal.lock().map_err(|_| invalid())?;
+        journal
+            .write_all(&bytes)
+            .and_then(|()| journal.sync_data())
+            .map_err(storage)
+    }
+    fn current(&self, sessions: &Sessions) -> Result<RwLockReadGuard<'_, Policy>> {
+        let latest = Policy::read(&self.path, sessions)?;
+        let current = self.policy.read().map_err(|_| invalid())?;
+        if current.digest == latest.digest {
+            return Ok(current);
+        }
+        drop(current);
+        let mut policy = self.policy.write().map_err(|_| invalid())?;
+        if policy.digest != latest.digest {
+            if latest.revision <= policy.revision {
+                return Err(invalid());
+            }
+            for next in &latest.subjects {
+                if let Some(old) = policy
+                    .subjects
+                    .iter()
+                    .find(|old| old.subject_id == next.subject_id)
+                    && (old.key_sha256 != next.key_sha256 || old.grant != next.grant)
+                    && next.grant.version <= old.grant.version
+                {
+                    return Err(invalid());
+                }
+            }
+            self.record_policy(&latest)?;
+            sessions
+                .state
+                .lock()
+                .map_err(|_| invalid())?
+                .active
+                .retain(|_, entry| {
+                    let valid = latest.permits(&entry.lease.principal);
+                    if !valid {
+                        entry.revoke.send_replace(true);
+                    }
+                    valid
+                });
+            *policy = latest;
+        }
+        drop(policy);
+        self.policy.read().map_err(|_| invalid())
+    }
+}
+
+pub(crate) struct Admission<'a> {
+    _policy: Option<RwLockReadGuard<'a, Policy>>,
+}
+impl Sessions {
+    pub(crate) fn with_principals(mut self, path: Option<PathBuf>) -> Result<Self> {
+        if let Some(path) = path {
+            self.directory = Some(Directory::open(path, &self)?);
+        }
+        Ok(self)
+    }
+    pub(super) fn policy(&self) -> Result<Option<RwLockReadGuard<'_, Policy>>> {
+        self.directory.as_ref().map(|d| d.current(self)).transpose()
+    }
+    pub(crate) fn admit(
+        &self,
+        lease: &Lease,
+        method: &str,
+        params: &Value,
+        bridge: bool,
+    ) -> Result<Admission<'_>> {
+        let policy = self.policy()?;
+        if !lease.valid() {
+            return Err(denied());
+        }
+        if let Some(grant) = &lease.principal.grant {
+            if bridge
+                || !grant.permits(method)
+                || params["project_id"] != grant.project_id
+                || params["payload"]
+                    .get("project_id")
+                    .is_some_and(|project| project != &grant.project_id)
+                || !policy.as_ref().is_some_and(|p| p.permits(&lease.principal))
+            {
+                return Err(denied());
+            }
+        } else if policy.is_some()
+            && (matches!(
+                method,
+                "workflow.step.confirm"
+                    | "workflow.step.approve"
+                    | "workflow.step.human_review"
+                    | "workflow.decision.resolve"
+            ) || (method == "orchestration.input"
+                && params["payload"]["approval_context"]
+                    .as_array()
+                    .is_some_and(|items| !items.is_empty())))
+        {
+            return Err(denied());
+        }
+        Ok(Admission { _policy: policy })
+    }
+    // Only typed metadata reaches the journal. Method, body, command ID and
+    // error message may contain arbitrary user text, including credentials.
+    pub(crate) fn audit(
+        &self,
+        principal: Option<&Principal>,
+        action: &str,
+        result: &str,
+        request: Option<&Value>,
+    ) -> Result<()> {
+        let Some(directory) = &self.directory else {
+            return Ok(());
+        };
+        let result = match result {
+            "accepted"
+            | "invalid"
+            | "revoked"
+            | "permission_denied"
+            | "invalid_scope"
+            | "invalid_params"
+            | "principal_policy_invalid"
+            | "revision_conflict"
+            | "command_conflict"
+            | "blocked"
+            | "not_found" => result,
+            _ => "failed",
+        };
+        let action = match action {
+            "workflow.step.dispatch"
+            | "workflow.pause"
+            | "workflow.resume"
+            | "workflow.improvement.configure"
+            | "session.login"
+            | "session.logout"
+            | "session.authorize"
+            | "workflow.decision.request"
+            | "workflow.decision.resolve"
+            | "workflow.step.confirm"
+            | "workflow.step.approve"
+            | "workflow.step.human_review"
+            | "orchestration.input"
+            | "domain.trust.add"
+            | "domain.trust.remove"
+            | "domain.install"
+            | "domain.activate"
+            | "domain.deactivate"
+            | "domain.uninstall"
+            | "proposal.adopt"
+            | "proposal.reject"
+            | "experience.restore" => action,
+            _ if devdesk_core::rpc_contracts::contract(action).is_some() => action,
+            _ => "rpc",
+        };
+        directory.append(json!({
+            "action":action,"result":result,"subject_id":principal.map(|p|&p.subject),
+            "source":principal.map(|p|p.source),"grant":principal.and_then(|p|p.grant.as_ref()),
+            "command_hash":request.map(configuration_hash)
+        }))
+    }
+    pub(crate) fn audit_page(&self, lease: &Lease, offset: usize) -> Result<Value> {
+        let directory = self.directory.as_ref().ok_or_else(denied)?;
+        let _policy = directory.current(self)?;
+        if !lease.valid() {
+            return Err(denied());
+        }
+        let project = match &lease.principal.grant {
+            Some(grant) if grant.role == ProjectRole::Auditor => Some(&grant.project_id),
+            None if lease.principal.operator => None,
+            _ => return Err(denied()),
+        };
+        let mut file = directory.journal.lock().map_err(|_| invalid())?;
+        file.rewind().map_err(storage)?;
+        let mut rows = Vec::new();
+        let mut visible = 0;
+        for line in BufReader::new(&mut *file).lines() {
+            let row: Value =
+                serde_json::from_str(&line.map_err(storage)?).map_err(|_| invalid())?;
+            if project.is_some_and(|id| row["grant"]["project_id"] != *id) {
+                continue;
+            }
+            visible += 1;
+            if visible > offset {
+                rows.push(row);
+            }
+            if rows.len() == 100 {
+                return Ok(json!({"items":rows,"next_offset":visible}));
+            }
+        }
+        Ok(json!({"items":rows,"next_offset":null}))
+    }
+}
+
+#[cfg(test)]
+#[path = "principal_tests.rs"]
+mod tests;

@@ -137,6 +137,35 @@ export DEVDESK_OPERATOR_ID="operations"
 - 经反向代理提供 HTTPS 时，通过 `--public-url https://desk.example` 指定有效源，代理透传匹配的 `Host` 与 `Origin`。Host 按直接 TCP 对端和全局预算限制失败交换，忽略请求提供的 `Forwarded` 与 `X-Forwarded-For`。代理前有多个客户端时，在代理层按真实来源限速。
 - 监听 `0.0.0.0` 或 `::` 要求指定 `--public-url`。远程浏览器通过「连接内核」探测后进入目标工作台，凭证通过目标工作台提交。明文 HTTP 仅限可信内网或加密隧道。
 
+### 项目独立审批与审计
+
+需要分人提交和审批时，启动 Host 前将 `DEVDESK_PRINCIPALS_FILE` 设为私有 JSON 文件的绝对路径。目录和文件在 Unix 上分别设为 `0700` 和 `0600`，放在工作区、数据集和容器挂载范围之外。示例中的项目 ID 及摘要都要替换。为每人单独生成 32–512 位高熵非空白 ASCII 密钥，文件只存密钥原始字节的 SHA-256 小写十六进制摘要，不包含换行。登录仍用 `POST /session` 提交本人密钥。
+
+```json
+{
+  "revision": 1,
+  "subjects": [
+    {"subject_id":"alice","key_sha256":"<独立密钥的64位摘要>","grant":{"project_id":"<项目ID>","role":"operator","version":1}},
+    {"subject_id":"bob","key_sha256":"<另一密钥的64位摘要>","grant":{"project_id":"<项目ID>","role":"approver","version":1}}
+  ]
+}
+```
+
+个人授权通过项目 RPC 使用，调用时必须显式传 `params.project_id`。每个稳定主体 ID 和密钥在同一份文件中只能出现一次。管理员保管配置文件，并保证不同主体属于不同的实际人员。每个主体仅绑定一个项目和一个角色，均可读本项目的 `query.workflow_instance`、`query.workflow_executions`、`query.workflow_record`。独立会话没有全局设置、事件流、领域页代理或工作台引导权限。
+
+| 角色 | 额外权限 |
+|---|---|
+| `operator` | 派发步骤、暂停和恢复流程，通过 `workflow.decision.request` 提交确切请求 |
+| `approver` | 通过 `workflow.decision.resolve` 对指定请求和修订批准或拒绝 |
+| `auditor` | 通过 `GET /session/audit?offset=0` 追溯本项目个人主体的登录、写请求与拒绝记录 |
+| `service` | 只读工作流，不能代签 |
+
+启用后，全 Host 的工作流人工确认都需经过独立审批。原部署密钥保留管理能力，不能直接确认、处理审批请求或通过经理消息代签。新请求绑定提交者、计划修订和交付内容。同一主体即使更换会话或角色也不能自签。未启用时，保留本机单人操作模式，决定回执标明是否同人处理。启用个人授权时已提交的个人请求不能通过关闭此设置改用部署密钥签署。
+
+修改时递增文件 `revision`，轮换密钥或改变授权时也递增对应 `grant.version`。撤权时删除该主体，保留其他条目，原子替换文件。下一次登录、RPC 或审计读取重新校验。已获准的请求完成后，变更生效并注销受影响的全部会话。格式错误、权限过宽或版本倒退会阻止新授权。
+
+Host 在同一目录的 `<文件名>.audit.jsonl` 追加脱敏事件。管理员可以用同一审计接口检查匿名失败和授权变更。每页最多 100 行，按返回的 `next_offset` 继续读取。`command_hash` 是命令 ID 的 JSON 字符串编码的 SHA-256，可与项目库的 `command-context:<摘要>` 关联。工作流命令归属和决定与业务变更同事务保存，Host 审计文件单独追加，部署时应连同授权文件保护和备份。
+
 ## 按症状排查
 
 | 症状 | 优先检查与处理 |

@@ -175,6 +175,7 @@ impl Workspace {
         method: &str,
         params: &Value,
         domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
     ) -> Option<Result<Value>> {
         if method.starts_with("configuration.transfer.") {
             return Some((|| {
@@ -636,6 +637,7 @@ impl Workspace {
                 }
                 engine.query(method, params, self.global.concurrency()?)
             } else {
+                let context = origin.context(engine.store.project_id())?;
                 let c = serde_json::from_value(params.clone())
                     .map_err(|e| err("invalid_params", e.to_string()))?;
                 if !local
@@ -646,10 +648,10 @@ impl Workspace {
                     // definitions are written through the global engine.
                     let sources = self.domain_packages()?.domain_sources_at(None, epoch)?;
                     return devdesk_core::with_ephemeral_domain_sources(sources, || {
-                        engine.execute(method, c)
+                        engine.execute_in_context(method, c, &context)
                     });
                 }
-                engine.execute(method, c)
+                engine.execute_in_context(method, c, &context)
             }
         })())
     }
