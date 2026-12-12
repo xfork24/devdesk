@@ -12,7 +12,8 @@ import tempfile
 BASE = 'd102b68a6552ebb92c2911f07fd10d551d4e8213'
 ROOT = Path(__file__).resolve().parents[2]
 CODE = {'.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.py'}
-OTHER = {'.rs', '.sql', '.go', '.c', '.cc', '.cpp', '.swift', '.java', '.kt', '.sh', '.wasm'}
+OTHER = {'.rs', '.sql', '.go', '.c', '.cc', '.cpp', '.swift', '.java', '.kt', '.sh', '.wasm',
+         '.mts', '.cts', '.pyi', '.vue', '.svelte', '.rb', '.scala', '.lua', '.zig', '.cs'}
 
 
 def git(*args):
@@ -30,15 +31,32 @@ def product(path):
         r'^(web/src/|sdk/|plugins/[^/]+/(web/(src/|entry\.tsx$)|runtime/))', path.as_posix())
 
 
-def check_scope(base, candidate):
+def check_scope(base, candidate, moves=()):
+    for source, target in moves:
+        if product(source) and not product(target):
+            raise ValueError(f'implementation moved outside scope: {source} -> {target}')
     for path in sorted(candidate - base):
-        if product(path) or path.suffix not in CODE | OTHER:
+        if product(path):
             continue
-        if path.parts[0] in {'tests', 'docs'} or (path.parts[0] == 'scripts' and path.parts[1] != 'rust'):
+        if path.parts[0] in {'tests', 'docs'} or path.parts[2:3] == ('tests',):
             continue
-        if path.parts[0] == 'crates' and path.parts[2:3] == ('tests',):
+        if (path.parts[:2] in {('scripts', 'quality'), ('scripts', 'check')}
+                and path.suffix in {'.py', '.mjs', '.sh'}):
             continue
+        if path.suffix.lower() not in CODE | OTHER:
+            if path.parts[0] not in {'crates', 'sdk', 'web', 'plugins', 'sql'}:
+                continue
+            if path.suffix.lower() in {'.json', '.md', '.css', '.html', '.toml', '.svg', '.png', '.lock'}:
+                continue
         raise ValueError(f'new code outside measured roots, review scope: {path}')
+
+
+def moved_paths(rev):
+    diff = git('diff', '-z', '--name-status', '-M', '-C', '--diff-filter=RC', BASE, rev)
+    items = iter(diff.rstrip(b'\0').split(b'\0'))
+    for change in items:
+        if change:
+            yield Path(next(items).decode()), Path(next(items).decode())
 
 
 def counted(expected, raw):
@@ -128,7 +146,7 @@ def main():
         if (len(before), sum(before.values())) != (502, 193519):
             raise ValueError('baseline differs from 502 files / 193519 lines')
         paths, after = measure(rev, module.ProductionSources)
-    check_scope(base_paths, paths)
+    check_scope(base_paths, paths, moved_paths(rev))
     removed_tests = [str(p) for p in sorted(base_paths - paths) if 'tests' in p.parts]
     print(json.dumps({'base': BASE, 'candidate': rev, 'cloc': version, 'files': len(after),
                       'removed_test_paths': removed_tests, 'behavior_pairs': len(args.behavior),

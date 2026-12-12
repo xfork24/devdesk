@@ -29,8 +29,13 @@ class SizeContract(unittest.TestCase):
             self.assertTrue(product(Path(path)), path)
         for path in ('tests/entrypoints/check.py', 'crates/a/tests/workflow.rs'):
             self.assertFalse(product(Path(path)), path)
-        with self.assertRaisesRegex(ValueError, 'outside'):
-            check_scope({Path('web/src/a.ts')}, {Path('app/a.ts')})
+        source = Path('web/src/a.ts')
+        for name in ('app/a.ts', 'scripts/moved.ts', 'backend/new.mts', 'web/src/new.unknown'):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, 'outside'):
+                check_scope({source}, {Path(name)})
+        target = Path('tests/a.ts')
+        with self.assertRaisesRegex(ValueError, 'moved'):
+            check_scope({source}, {target}, [(source, target)])
         self.assertEqual(compare({'plugins/ecommerce-outbound/web/src/a.ts': 7}, {})[
             'eligible_net_reduction'], 0)
 
