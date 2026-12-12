@@ -252,23 +252,65 @@ fn actual_git_docker_workflow_handoffs() {
     assert!(!execution.join("sessions").exists());
     assert!(!execution.join("isolated-dependency-cache").exists());
     let tests = execution.join("tests");
-    let job = std::fs::read_dir(&tests)
-        .unwrap()
-        .map(|entry| entry.unwrap().path())
-        .find(|path| path.join("result.json").is_file())
-        .unwrap();
-    let result = std::fs::read(job.join("result.json")).unwrap();
-    let scratch = job.join("state/runtime");
-    std::fs::create_dir_all(&scratch).unwrap();
+    // Read-only reconciliation can finish a test without writing result.json.
+    // Bind every cleanup to its durable receipt, even when all local caches are absent.
+    let jobs = |state: &ProjectState| {
+        let mut jobs = std::collections::BTreeMap::new();
+        for cleanup in state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "platform_test_cleanup")
+        {
+            assert_eq!(cleanup.data["status"], "completed");
+            let request = &cleanup.data["request"];
+            let operation = request["operation_id"].as_str().unwrap();
+            let call = state
+                .governance
+                .iter()
+                .find(|r| {
+                    r.r#type == "platform_call"
+                        && r.data["handler"] == "tests.run"
+                        && r.data["receipt"]["operation_id"] == operation
+                })
+                .expect("each cleanup needs its own test call");
+            assert_eq!(
+                call.data["observation_id"],
+                cleanup.data["proof"]["resource"]["id"]
+            );
+            let receipt = &call.data["receipt"];
+            assert_eq!(receipt["candidate"], request["candidate"]);
+            assert_eq!(receipt["writer_revoked"], true);
+            let job = tests.join(operation);
+            let metadata = std::fs::read(job.join("job.json")).unwrap();
+            let path = job.join("result.json");
+            let local = path
+                .try_exists()
+                .unwrap()
+                .then(|| std::fs::read(path).unwrap());
+            if let Some(bytes) = &local {
+                assert_eq!(&serde_json::from_slice::<Value>(bytes).unwrap(), receipt);
+            }
+            assert!(
+                jobs.insert(job, (metadata, local, receipt.clone()))
+                    .is_none()
+            );
+        }
+        assert_eq!(jobs.len(), 6);
+        jobs
+    };
+    let before = jobs(&e.store.snapshot().unwrap());
+    for job in before.keys() {
+        std::fs::create_dir_all(job.join("state/runtime")).unwrap();
+    }
     let unknown = tests.join(devdesk_core::id()).join("state");
     std::fs::create_dir_all(&unknown).unwrap();
     drop(e);
     drop(w);
     let store = SqliteStore::open_project(&root, &project).unwrap();
     store.maintain_runtime_storage(&root);
-    assert!(!scratch.exists());
-    assert!(unknown.exists() && job.join("job.json").is_file());
-    assert_eq!(std::fs::read(job.join("result.json")).unwrap(), result);
+    assert!(before.keys().all(|job| !job.join("state/runtime").exists()));
+    assert!(unknown.exists());
+    assert_eq!(jobs(&store.snapshot().unwrap()), before);
     println!(
         "actual workflow completed in {:.3}s; {} ticks; evidence {}",
         started.elapsed().as_secs_f64(),
