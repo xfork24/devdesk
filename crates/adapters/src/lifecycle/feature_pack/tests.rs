@@ -200,3 +200,176 @@ fn reads_a_retired_receipt_and_original_payload_offset_from_one_feature_pack() {
     assert_eq!(replay.versions[0].revision, 2);
     assert!(resource_commits::replay_on(&engine, "workflow-accept:old", "wrong").is_err());
 }
+
+#[test]
+fn snapshot_keeps_frozen_source_ancestry_without_following_literal_inputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
+    let flow = json!({"schema_version":6,"stages":[],"steps":[{
+        "key":"one","name":"unrelated:1","stage":"","executor":{"type":"control"},
+        "inputs":{"note":{"type":"constant","value":{"role_ref":"unrelated:1"}}},
+        "outputs":{"report":{"delivery_ref":"report:1"}}
+    }]});
+    for (id, kind, refs, data) in [
+        (
+            "source:1",
+            "project_configuration",
+            json!({}),
+            json!({"standard_ref":"guide:1","orchestrator_role_ref":"manager:1"}),
+        ),
+        (
+            "source:2",
+            "project_configuration",
+            json!({}),
+            json!({"workflow_ref":"flow:2"}),
+        ),
+        (
+            "guide:1",
+            "standard",
+            json!({"root_workflow_refs":["flow:1"]}),
+            json!({"schema_version":4}),
+        ),
+        ("flow:1", "workflow", json!({}), flow.clone()),
+        ("flow:2", "workflow", json!({}), flow.clone()),
+        ("prior:1", "workflow", json!({}), flow),
+        (
+            "report:1",
+            "delivery_type",
+            json!({"spec_refs":["spec:1"]}),
+            json!({}),
+        ),
+        ("spec:1", "spec", json!({}), json!({})),
+        ("manager:1", "role", json!({}), json!({})),
+        ("operator:1", "role", json!({}), json!({})),
+        (
+            "agent:1",
+            "agent",
+            json!({"role_ref":"operator:1","capability_ref":"cap:1"}),
+            json!({}),
+        ),
+        (
+            "cap:1",
+            "capability",
+            json!({"skills":[],"tools":[],"harness_ref":"driver:1","model_ref":"model:1"}),
+            json!({}),
+        ),
+        ("driver:1", "harness", json!({}), json!({})),
+        ("model:1", "model", json!({}), json!({})),
+        ("sandbox:1", "sandbox", json!({}), json!({})),
+        ("permission:1", "permission_profile", json!({}), json!({})),
+        (
+            "binding:1",
+            "permission_binding",
+            json!({}),
+            json!({"permission_revision_id":"locked:1","target":{"kind":"sandbox","revision_id":"sandbox:1"}}),
+        ),
+        ("locked:1", "permission_profile", json!({}), json!({})),
+        ("runtime:1", "tool", json!({}), json!({})),
+        ("unrelated:1", "role", json!({}), json!({})),
+    ] {
+        let (identity, revision) = parse_source_reference(id).unwrap();
+        conn.execute(
+            "INSERT INTO source_definitions VALUES(?1,?2,?3,?1,'\"global\"',?4,?5)",
+            params![identity, revision, kind, refs.to_string(), data.to_string()],
+        )
+        .unwrap();
+    }
+    for (id, kind, owner, data) in [
+        (
+            "run",
+            "workflow_instance",
+            "work",
+            json!({"root_instance_id":"run","owner_id":"work","workflow_ref":"flow:1",
+          "active_plan_revision_id":"active","inputs":{"agent_ref":"unrelated:1","workflow_ref":"flow:2"},
+          "plan":{"$source":"workflow_plan","work_configuration_ref":"child:1",
+            "runtime_tools":["runtime:1", {"arguments":{"role_ref":"unrelated:1"}}],
+            "permission_bindings":{"one":{"sandbox":{"selection":{"mode":"pinned","binding_revision_id":"binding:1"},"target":{"revision_id":"sandbox:1"}}}},
+            "execution_selection":{
+            "sandbox_ref":"sandbox:1","harness":{"mode":"profile","permission_revision_id":"permission:1"}}}}),
+        ),
+        (
+            "active",
+            "workflow_plan_revision",
+            "run",
+            json!({"instance_id":"run","parent_revision_id":"older"}),
+        ),
+        (
+            "older",
+            "workflow_plan_revision",
+            "other",
+            json!({"workflow_ref":"prior:1"}),
+        ),
+        (
+            "child:1",
+            "work_configuration",
+            "work",
+            json!({"source_configuration_ref":"parent:1","role_agent_bindings":{"operator:1":"agent:1"}}),
+        ),
+        (
+            "parent:1",
+            "work_configuration",
+            "other",
+            json!({"source_configuration_ref":"source:1"}),
+        ),
+        (
+            "unused:1",
+            "work_configuration",
+            "other",
+            json!({"source_configuration_ref":"source:2"}),
+        ),
+    ] {
+        conn.execute(
+            "INSERT INTO governance_records VALUES(?1,?2,?3,'{}',?1,1,NULL,'hash','{}',?4,0,1,0)",
+            params![id, kind, owner, data.to_string()],
+        )
+        .unwrap();
+    }
+    for attempt in 1..=2 {
+        ownership(&conn, "work", &["run".into()], None).unwrap();
+        let path = dir.path().join(format!("snapshot-{attempt}.sqlite3"));
+        snapshot(&conn, &path, "work", "project", &["run".into()], None).unwrap();
+        let archived = Connection::open(path).unwrap();
+        assert_eq!(
+            strings(
+                &archived,
+                "SELECT reference FROM source_definitions ORDER BY reference"
+            )
+            .unwrap(),
+            [
+                "agent:1",
+                "binding:1",
+                "cap:1",
+                "driver:1",
+                "flow:1",
+                "guide:1",
+                "locked:1",
+                "manager:1",
+                "model:1",
+                "operator:1",
+                "permission:1",
+                "prior:1",
+                "report:1",
+                "runtime:1",
+                "sandbox:1",
+                "source:1",
+                "spec:1"
+            ]
+        );
+        assert_eq!(
+            strings(
+                &archived,
+                "SELECT id FROM governance_records WHERE definition_id='other' ORDER BY id"
+            )
+            .unwrap(),
+            ["older", "parent:1"]
+        );
+        assert!(
+            strings(
+                &conn,
+                "SELECT id FROM feature_records WHERE id IN ('older','parent:1','unused:1')"
+            )
+            .unwrap()
+            .is_empty()
+        );
+    }
+}

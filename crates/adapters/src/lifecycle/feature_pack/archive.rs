@@ -319,13 +319,7 @@ pub(super) fn snapshot(
             WHERE owner_id IN (SELECT id FROM feature_owners);
           CREATE TABLE feature_snapshot.extension_state AS SELECT * FROM main.extension_state
             WHERE owner_id IN (SELECT id FROM feature_owners);
-          CREATE TABLE feature_snapshot.source_definitions AS
-            WITH RECURSIVE frozen(reference) AS (
-              SELECT reference FROM main.governance_source_refs WHERE consumer IN (SELECT id FROM feature_records)
-              UNION SELECT link.atom FROM main.source_definitions s JOIN frozen f ON s.reference=f.reference,
-                 json_tree(s.refs) link WHERE link.type='text' AND instr(link.atom,':')>0
-            )
-            SELECT * FROM main.source_definitions WHERE reference IN (SELECT reference FROM frozen);
+          CREATE TABLE feature_snapshot.source_definitions AS SELECT * FROM main.source_definitions WHERE 0;
           CREATE UNIQUE INDEX feature_snapshot.frozen_sources_by_ref ON source_definitions(reference);
 
           CREATE TABLE feature_snapshot.artifacts AS SELECT * FROM main.artifacts WHERE id IN (SELECT id FROM feature_artifacts);
@@ -335,6 +329,7 @@ pub(super) fn snapshot(
           CREATE TABLE feature_snapshot.events AS SELECT * FROM main.events WHERE 0;
           CREATE UNIQUE INDEX feature_snapshot.events_by_id ON events(id);
         ").map_err(storage)?;
+        sources::freeze(conn)?;
         conn.execute(
             "INSERT INTO feature_snapshot.feature VALUES(?1,?2,?3)",
             params![feature, project, json!(roots).to_string()],

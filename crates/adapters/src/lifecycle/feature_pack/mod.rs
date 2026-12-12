@@ -14,6 +14,7 @@ const FORMAT: &str = "devdesk-feature-pack/v1";
 
 mod archive;
 mod retirement;
+mod sources;
 
 use archive::*;
 pub(crate) use archive::{archive_ready, ready, recover_replacements};
