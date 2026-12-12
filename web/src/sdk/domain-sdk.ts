@@ -67,6 +67,7 @@ export { noteAgentRevision } from "./discussion-role-options";
 export { RpcError, RpcResponseTimeout } from "./rpc-types";
 export type {
   HostVersion,
+  OrchestrationMode,
   RequestOptions,
   Request,
   ResourceVersion,

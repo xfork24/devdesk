@@ -61,20 +61,37 @@ def check_tree(tree, root, project):
 def frozen_document(connection, frozen):
  """Resolve the immutable Workflow revision selected by the stored plan codec."""
  selection=frozen['plan']
- assert selection['$source']=='workflow_plan', 'Expected the current source-backed plan encoding'
- reference=selection['workflow_ref']
+ if '$source' in selection:
+  assert selection['$source']=='workflow_plan' and 'document' not in selection, 'Ambiguous plan encoding'
+  reference=selection['workflow_ref']
+ else:
+  # The planner stores an executed derivative inline, even for revision one.
+  # Resolve its *original* independently. Never treat the derivative as its own policy.
+  assert selection.get('document_override') is True and isinstance(selection.get('document'),dict), 'Expected frozen override'
+  reference=selection['workflow_revision_id']
+  assert selection['base_workflow_ref']==reference, 'Wrong original workflow for override'
  assert reference==frozen['workflow_ref'], 'Frozen workflow selection does not match its plan'
  source=connection.execute("SELECT data FROM source_definitions WHERE reference=? AND type='workflow'",(reference,)).fetchone()
  assert source is not None, 'Original frozen Workflow source must remain available'
- return json.loads(source[0])
+ original=json.loads(source[0])
+ if 'document' in selection:
+  verify_source_contract(original,selection['document'])
+ return original
+
+def operation_evidence(workflow):
+ # Rust deserializes context pointers as "" and checks as sets.
+ return {
+  name:{**binding,
+        'checks':{k:sorted(v) for k,v in binding['checks'].items()},
+        'context':{k:{'pointer':'',**v} for k,v in binding.get('context',{}).items()}}
+  for name,binding in workflow.get('operation_evidence',{}).items()
+ }
 
 def verify_source_contract(source, plan, unattended=False):
  """A successful current graph cannot replace the original mandatory contract."""
  if 'completion' in source:assert plan.get('completion')==source['completion'], 'A mandatory workflow completion was changed'
  if 'operation_evidence' in source:
-  def ordered(value):
-   return {name:{**binding,'checks':{k:sorted(v) for k,v in binding['checks'].items()}} for name,binding in value.items()}
-  require(ordered(source['operation_evidence'])==ordered(plan.get('operation_evidence',{})), 'A mandatory evidence contract was changed')
+  require(operation_evidence(source)==operation_evidence(plan), 'A mandatory evidence contract was changed')
  if 'delivery_policy' in source:
   policy=lambda value:{k:v for k,v in (value or {}).items() if v is not None}
   assert policy(plan.get('delivery_policy'))==policy(source['delivery_policy']), 'A mandatory workflow delivery_policy was changed'

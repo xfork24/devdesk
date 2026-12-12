@@ -14,6 +14,36 @@ async function rpc(page: Page, method: string, params: any = {}) {
   return result.result;
 }
 
+test("四种调度模式逐个保存并在重载后使用精确项目修订", async ({ page }) => {
+  await page.goto("/");
+  const project = await rpc(page, "project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "调度方式回归", repository: "fixture/modes" },
+  });
+  await page.goto(
+    `/?tab=projects&project_id=${encodeURIComponent(project.id)}`,
+  );
+  const panel = page.getByRole("region", { name: "项目配置" });
+  const mode = panel.getByLabel("默认调度模式", { exact: true });
+  const save = panel.getByRole("button", { name: "保存项目配置", exact: true });
+  const revisions = new Set<string>();
+  for (const selected of ["manual", "rust", "agent", "agent_auto"]) {
+    await mode.selectOption(selected);
+    await save.click();
+    await expect(save.locator("..").getByRole("status")).toHaveText(
+      "项目配置已保存。",
+    );
+    const { configuration } = await rpc(page, "query.project_configuration", {
+      project_id: project.id,
+    });
+    expect(configuration.data.orchestration).toEqual({ mode: selected });
+    revisions.add(configuration.id);
+    await page.reload();
+    await expect(mode).toHaveValue(selected);
+  }
+  expect(revisions.size).toBe(4);
+});
+
 test("主管单轮协调超时位于编排 Agent 右侧并随项目配置保存", async ({
   page,
 }) => {

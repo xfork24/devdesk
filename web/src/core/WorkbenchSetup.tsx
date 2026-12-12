@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ActionButton, ActionForm } from "../sdk/ActionFeedback";
+import { PlanningProgress } from "../kit/PlanningProgress";
+import type { Request } from "../sdk/rpc-types";
 import { KernelConnection } from "../kit/KernelConnection";
 import {
   message,
@@ -83,7 +85,15 @@ export function DatasetSetup({
   );
 }
 
+const planningRequest: Request = (method, params, options) =>
+  rpc(method, params, options?.signal);
+
 export function WorkflowLookup({ directory }: { directory: Directory }) {
+  const [planning, setPlanning] = useState<{
+    project: string;
+    owner: string;
+    id: string;
+  }>();
   const [run, setRun] = useState({ project_id: "", execution_id: "" });
   const [selection, setSelection] = useState({ workflow: "", mode: "rust" });
   const [value, setValue] = useState<unknown>();
@@ -109,11 +119,84 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
     (type) => type.workflows?.[workflow],
   );
   const canUseAgent = directory.agent_workflows?.includes(workflow) ?? false;
-  const mode =
-    canUseAgent || selection.mode !== "agent" ? selection.mode : "rust";
+  const mode = selection.mode;
+  const autoAvailable =
+    directory.orchestration_modes?.includes("agent_auto") ?? false;
+  const blocked =
+    (mode === "agent" && !canUseAgent) ||
+    (mode === "agent_auto" &&
+      !directory.agent_auto_workflows?.includes(workflow));
   return (
     <section className="panel">
       <h2>领域工作流</h2>
+      {autoAvailable && (
+        <details>
+          <summary>按项目目标全自动规划</summary>
+          <p>
+            沿用项目中已授权的角色和规范。未指定工作流的项目可以直接生成文档交付计划。
+          </p>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const form = new FormData(event.currentTarget);
+              const project = String(form.get("project") || "").trim();
+              const user_request = String(form.get("goal") || "").trim();
+              void submit(async () => {
+                const params = {
+                  project_id: project,
+                  domain_epoch: directory.epoch,
+                };
+                const state = await rpc<{
+                  active_project: { revision: number };
+                }>("query.workspace", params);
+                const result = await rpc<{ id: string }>("workflow.start", {
+                  ...params,
+                  target: project,
+                  expected_revision: state.active_project.revision,
+                  command_id: crypto.randomUUID(),
+                  payload: {
+                    user_request,
+                    orchestration: { mode: "agent_auto" },
+                  },
+                });
+                setRun({ project_id: project, execution_id: result.id });
+                setPlanning({ owner: project, project, id: result.id });
+                setValue(undefined);
+              });
+            }}
+          >
+            <label>
+              所属项目 ID
+              <input name="project" required />
+            </label>
+            <label>
+              交付目标
+              <textarea name="goal" required />
+            </label>
+            <ActionButton disabled={busy}>生成并执行计划</ActionButton>
+          </form>
+        </details>
+      )}
+      {planning && (
+        <PlanningProgress
+          key={planning.id}
+          projectId={planning.project}
+          ownerId={planning.owner}
+          request={planningRequest}
+          onAdmitted={() =>
+            void submit(async () => {
+              setValue(
+                await rpc("query.workflow_instance", {
+                  project_id: planning.project,
+                  id: planning.id,
+                  domain_epoch: directory.epoch,
+                }),
+              );
+              setPlanning(undefined);
+            })
+          }
+        />
+      )}
       {workflows.length > 0 && (
         <form
           onSubmit={(event) => {
@@ -127,6 +210,8 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
                 epoch: directory.epoch,
                 workflow_ref: workflow,
                 mode,
+                ...(mode === "agent_auto" &&
+                  !needsOwner && { user_request: owner.get("goal") }),
                 command_id: crypto.randomUUID(),
                 ...(needsOwner && {
                   project_id: owner.get("owner_project"),
@@ -135,6 +220,17 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
                 }),
               });
               setRun(receipt);
+              setPlanning(
+                mode === "agent_auto"
+                  ? {
+                      owner: needsOwner
+                        ? String(owner.get("owner_entity"))
+                        : receipt.project_id,
+                      project: receipt.project_id,
+                      id: receipt.execution_id,
+                    }
+                  : undefined,
+              );
               setValue(undefined);
             });
           }}
@@ -165,7 +261,12 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
             >
               <option value="rust">Rust</option>
               <option value="manual">人工</option>
-              {canUseAgent && <option value="agent">Agent</option>}
+              {(canUseAgent || mode === "agent") && (
+                <option value="agent">Agent</option>
+              )}
+              {autoAvailable && (
+                <option value="agent_auto">Agent 全自动调度</option>
+              )}
             </select>
           </label>
           {needsOwner && (
@@ -184,7 +285,18 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
               </label>
             </>
           )}
-          <button disabled={busy}>启动工作流</button>
+          {mode === "agent_auto" && !needsOwner && (
+            <label>
+              交付目标
+              <textarea name="goal" required />
+            </label>
+          )}
+          {blocked && (
+            <p role="alert">
+              该工作流缺少可用的编排角色和 Agent 绑定，请检查项目配置。
+            </p>
+          )}
+          <button disabled={busy || blocked}>启动工作流</button>
         </form>
       )}
       <form

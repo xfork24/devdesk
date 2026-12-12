@@ -187,6 +187,7 @@
 | [tests/settings_concurrency.rs](../../../crates/adapters/tests/settings_concurrency.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（全局设置并发版本控制测试） |
 | [tests/standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（规范快照与采用合同测试） |
 | [tests/support/agent_messages.rs](../../../crates/adapters/tests/support/agent_messages.rs) | Two native workers, a real SQLite project and real tool admission. The deterministic harness substitutes only the provider, never the mailbox. |
+| [tests/support/auto_plan.rs](../../../crates/adapters/tests/support/auto_plan.rs) | V10–12. Exercise the real start command, native control channel and durable leases. |
 | [tests/support/control_modes.rs](../../../crates/adapters/tests/support/control_modes.rs) | V17. Compare identical public control requests without ticking the selected driver. |
 | [tests/support/decision_principals.rs](../../../crates/adapters/tests/support/decision_principals.rs) | D13 exercises real workflow writes and durable SQLite receipts. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |

@@ -354,7 +354,7 @@ impl DomainPackages {
                 "requested_workflow_ref":reference}),
             ));
         }
-        if mode == "agent" && !package.agent_workflows.contains(reference) {
+        if matches!(mode, "agent" | "agent_auto") && !package.agent_workflows.contains(reference) {
             return Err(err(
                 "configuration_required",
                 "此 Workflow 未配置编排 Agent",

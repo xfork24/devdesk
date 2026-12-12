@@ -2,6 +2,7 @@
 // owned by the RPC contract, not the UI.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
+export type OrchestrationMode = "manual" | "rust" | "agent" | "agent_auto";
 export type RequestOptions = {
   signal?: AbortSignal;
   fresh?: boolean;

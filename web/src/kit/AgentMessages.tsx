@@ -2,6 +2,8 @@ import { useState } from "react";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { shortId } from "../sdk/display-text";
 import type { Request, Row } from "../sdk/rpc-types";
+import { SelectRules } from "./PlanningProgress";
+import { selectedRules } from "./rule-reference";
 import { useReading } from "./reading-state";
 
 const actions: Record<string, string> = {
@@ -44,6 +46,7 @@ export function AgentMessages({
     session.revision,
   );
   const channel = record.value?.data?.channel;
+  const rules = selectedRules(project)?.rules;
   const options = useReading(
     request,
     "query.sessions",
@@ -119,6 +122,9 @@ export function AgentMessages({
               撤销通信授权
             </ActionButton>
           )}
+          {channel.rules && (
+            <p>本次沟通基于已确认规则 {channel.rules.digest.slice(0, 12)}</p>
+          )}
           <ol aria-label="双方通信记录">
             {channel.messages.map((r: Row) => (
               <li key={r.id} id={"peer-" + r.id}>
@@ -128,6 +134,19 @@ export function AgentMessages({
                 </strong>{" "}
                 · {time(r.sent_at)}
                 <p>{r.message.text}</p>
+                {channel.rules &&
+                  !channel.revoked_at &&
+                  channel.expires_at > Date.now() &&
+                  r.message.kind === "answer" &&
+                  !r.stopped && (
+                    <SelectRules
+                      project={project}
+                      selection={{
+                        rules: channel.rules,
+                        reply: { session_id: r.recipient, message_id: r.id },
+                      }}
+                    />
+                  )}
                 已收件 · {r.message.message_id}
                 {r.message.reply_to && (
                   <a href={"#peer-" + r.message.reply_to}> 查看原请求</a>
@@ -180,6 +199,7 @@ export function AgentMessages({
               const limit = Number(data.get("cost"));
               void configure({
                 peer_session_id: data.get("peer"),
+                ...(rules && data.has("rules") ? { rules } : {}),
                 expires_at: Date.now() + 3600000,
                 budget: {
                   max_messages: 16,
@@ -202,6 +222,13 @@ export function AgentMessages({
               仅连接同项目的两个普通会话。双方须使用只读沙箱、只读禁网
               Harness，且仅启用 Agent Message 工具。每个会话只可授权一次。
             </p>
+            {rules && (
+              <label>
+                <input type="checkbox" name="rules" />
+                与双方共享已确认规则及其引用的材料原文（摘要{" "}
+                {rules.digest.slice(0, 12)}）
+              </label>
+            )}
             <label>
               对端会话
               <ActionSelect name="peer" key={offset} required defaultValue="">

@@ -1,6 +1,7 @@
 import { useDiscussionScope } from "./DiscussionScope";
 import { useEffect, useState } from "react";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
+import { SelectRules } from "../kit/PlanningProgress";
 import { RoleConversation } from "../kit/RoleConversation";
 import { standaloneRequest as request } from "../sdk/workbench-request";
 import type { Row } from "../sdk/rpc-types";
@@ -200,6 +201,9 @@ function Rules({ session, project }: { session: string; project: string }) {
           </strong>
           <p>{r.accept}</p>
           <p>
+            业务角色 {r.role} · 执行版本 {r.role_ref || "按标识匹配项目授权"}
+          </p>
+          <p>
             人工决定 {r.decision_by || "无"} · 前置规则{" "}
             {r.needs.join("、") || "无"}
           </p>
@@ -241,7 +245,15 @@ function Rules({ session, project }: { session: string; project: string }) {
         <pre>{JSON.stringify(basis, null, 2)}</pre>
       </details>
       {confirmation ? (
-        <p role="status">已确认 · {confirmation.subject_id}</p>
+        <>
+          <p role="status">已确认 · {confirmation.subject_id}</p>
+          {project && (
+            <SelectRules
+              project={project}
+              selection={{ rules: { session_id: session, digest } }}
+            />
+          )}
+        </>
       ) : (
         <ActionButton
           type="button"

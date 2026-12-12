@@ -299,6 +299,8 @@ pub use permission_resources::{
 #[path = "configuration/policy/permission_switch.rs"]
 mod permission_switch;
 pub use permission_switch::permission_switch_id;
+#[path = "workflow/planning/auto_planning.rs"]
+mod auto_planning;
 #[path = "runtime/bootstrap_recovery.rs"]
 mod bootstrap_recovery;
 #[path = "workflow/controller/controller_definitions.rs"]

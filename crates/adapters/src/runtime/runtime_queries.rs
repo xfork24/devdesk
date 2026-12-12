@@ -71,7 +71,7 @@ pub(super) const CONTROLLER_TIMEOUT_RECOVERY_READY: &str = "(
      AND json_extract(root.data,'$.status') NOT IN ('completed','cancelled')
      AND coalesce(json_extract(root.data,'$.paused'),0)=0
      AND coalesce(json_extract(root.data,'$.cancel_requested'),0)=0
-     AND json_extract(driver.data,'$.mode')='agent'
+     AND json_extract(driver.data,'$.mode') IN ('agent','agent_auto')
      AND json_extract(driver.data,'$.controller_id')=c.id)
  AND (SELECT t.status FROM turns t WHERE t.session_id=json_extract(c.data,'$.session_id')
    ORDER BY t.rowid DESC LIMIT 1)='cancelled'

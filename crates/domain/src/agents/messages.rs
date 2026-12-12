@@ -96,8 +96,16 @@ impl PeerBudget {
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleReference {
+    pub session_id: Id,
+    pub digest: String,
+}
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PeerChannel {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<RuleReference>,
     pub peers: [PeerAddress; 2],
     pub expires_at: u64,
     pub budget: PeerBudget,

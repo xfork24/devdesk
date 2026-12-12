@@ -914,7 +914,7 @@ impl Engine {
                 driver
                     .value
                     .as_ref()
-                    .is_none_or(|row| row["data"]["mode"] != "agent"),
+                    .is_none_or(|row| !agent_driver(&row["data"]["mode"])),
                 "Agent 流程的人工决定只能确认；结果必须由团队主管接纳",
             )?;
             require(
@@ -1156,7 +1156,7 @@ impl Engine {
                             && driver
                                 .value
                                 .as_ref()
-                                .is_none_or(|row| row["data"]["mode"] != "agent")
+                                .is_none_or(|row| !agent_driver(&row["data"]["mode"]))
                     );
                     self.prepare_native_confirmation(
                         commit,

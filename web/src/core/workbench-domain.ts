@@ -1,5 +1,9 @@
 import type { Data } from "../sdk/context";
-import { RpcError, type HostVersion } from "../sdk/rpc-types";
+import {
+  RpcError,
+  type HostVersion,
+  type OrchestrationMode,
+} from "../sdk/rpc-types";
 import { version } from "../../package.json";
 
 export type Lifecycle = HostVersion & { status?: string };
@@ -42,6 +46,8 @@ export type DomainView = {
     | null;
   sources: CoreRecord[] | null;
   agent_workflows?: string[] | null;
+  agent_auto_workflows?: string[] | null;
+  orchestration_modes?: OrchestrationMode[];
   project_connection?: string;
   entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
 };
@@ -63,6 +69,8 @@ export type Directory = {
     | null;
   sources: CoreRecord[] | null;
   agent_workflows?: string[] | null;
+  agent_auto_workflows?: string[] | null;
+  orchestration_modes?: OrchestrationMode[];
   project_connection?: string;
   entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
 };
@@ -207,6 +215,8 @@ export function enabledDomainsOf(directory?: Directory): DomainView[] {
       targets: directory.targets,
       sources: directory.sources,
       agent_workflows: directory.agent_workflows,
+      agent_auto_workflows: directory.agent_auto_workflows,
+      orchestration_modes: directory.orchestration_modes,
       project_connection: directory.project_connection,
       entity_types: directory.entity_types,
     },
@@ -253,6 +263,8 @@ export function asDirectory(
     targets: domain.targets,
     sources: domain.sources,
     agent_workflows: domain.agent_workflows,
+    agent_auto_workflows: domain.agent_auto_workflows,
+    orchestration_modes: domain.orchestration_modes,
     project_connection: domain.project_connection,
     entity_types: domain.entity_types,
   };

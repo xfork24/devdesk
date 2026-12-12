@@ -66,10 +66,26 @@ def check_work_configuration(db, stored, context, selection, frozen, parent=None
         "SELECT version,refs,content_hash FROM governance_records WHERE type='work_configuration' "
         "AND id=? AND immutable=1 AND definition_id=? AND owner_project=? AND json_extract(scope,'$')=?",
         (ref, owner, project, 'project:' + project)).fetchone()
-    require(row and row[0] > 0 and ref == f'work-configuration.{owner}:{row[0]}',
+    automatic = parent is None and context.get('mode') == 'agent_auto'
+    suffix = f".execution.{frozen['instance_id']}" if automatic else ''
+    require(row and row[0] > 0 and ref == f'work-configuration.{owner}{suffix}:{row[0]}',
             'Missing immutable work configuration for this project and owner')
     work = stored('work_configuration', ref)
     require(value_digest([json.loads(row[1]), work]) == row[2], 'Work configuration digest mismatch')
+    if automatic:
+        run = frozen['instance_id']
+        admission = stored('workflow_plan_admission', 'workflow-plan-admission:' + run)
+        request = admission['request']
+        require(run == context['root'] == request['instance_id'] and work.get('execution_only') is True
+                and admission['configuration_ref'] == ref and request['workflow_ref'] == plan['workflow_revision_id']
+                and request['role_agent_bindings'] == frozen['role_agent_bindings'] and plan['document_override'] is True
+                and all(key == role['role_ref'] and request['role_agent_bindings'][key] in plan['definitions']
+                        for key, role in plan['roles'].items()) and plan['roles'],
+                'Wrong admitted automatic execution selection')
+        # Inline plans put project ownership in the guarded work record, and
+        # bind agents in the immutable request instead of the source codec.
+        plan = dict(plan, project_id=work['work']['project'], workflow_ref=plan['workflow_revision_id'],
+                    sandbox_ref=plan['execution_selection']['sandbox_ref'], role_agent_bindings=request['role_agent_bindings'])
     require(plan['project_id'] == project and work['work'] == {'kind': 'entity', 'project': project, 'id': owner},
             'Wrong work configuration owner')
     if parent is None:
@@ -383,7 +399,7 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
                         'Plan belongs to another workflow or owner')
                 source = frozen_document(db, frozen)
                 if plan is None:
-                    plan = source
+                    plan = frozen['plan'].get('document', source)
                     require(frozen['workflow_ref'] == runtime['workflow_ref'] and
                             payload(frozen['inputs']) == payload(runtime['inputs']) and
                             frozen['role_agent_bindings'] == runtime['role_agent_bindings'],
