@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the four governance pilots and retain evidence for an exact source tree."""
+"""Select and run governance checks and retain evidence for an exact source tree."""
 
 import argparse
 import hashlib
@@ -12,16 +12,11 @@ import subprocess
 import sys
 import time
 
+from impact import PLAN, ROOT, closure, git, lookup, module_inventory, selection
 
-ROOT = Path(__file__).resolve().parents[2]
-PLAN = json.loads(Path(__file__).with_name('pilots.json').read_text())
 SOURCE_PATHS = ('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'crates', 'web', 'plugins',
                 'kernel', 'permissions', 'schemas', 'sql', 'sdk', 'tests', 'scripts', '.github/workflows/quality-pilots.yml')
 PROJECT_IMAGE = os.environ.get('DEVDESK_TEST_PROJECT_IMAGE', 'devdesk/project-tests:1')
-
-
-def git(*args):
-    return subprocess.check_output(['git', *args], cwd=ROOT)
 
 
 def read_json(path):
@@ -205,14 +200,6 @@ def aggregate(output, identity):
     return data
 
 
-def lookup(key):
-    return {name: {**item, 'scenarios': [scenario for scenario, rule in PLAN['scenarios'].items()
-                                          if name in rule['modules']]}
-            for name, item in PLAN['modules'].items()
-            if key == name or key in item['entry'] or any(
-                key.rstrip('/') == path.rstrip('/') or key.startswith(path.rstrip('/') + '/') for path in item['paths'])}
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path)
@@ -222,13 +209,16 @@ def main():
     selector.add_argument('--module', choices=sorted(PLAN['modules']))
     selector.add_argument('--step', action='append', choices=list(PLAN['steps']))
     selector.add_argument('--lookup')
+    selector.add_argument('--inventory', action='store_true')
+    selector.add_argument('--impact', nargs='+', metavar='PATH_OR_ENTRY')
     selector.add_argument('--report', action='store_true')
     parser.add_argument('--retry', action='store_true', help='retain earlier logs while retrying failed checks')
     args = parser.parse_args()
-    if args.lookup:
-        result = lookup(args.lookup)
+    if args.lookup or args.inventory or args.impact:
+        result = module_inventory() if args.inventory else (
+            selection(args.impact) if args.impact else lookup(args.lookup))
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 0 if result else 1
+        return 0 if result and not result.get("violations") else 1
     if args.output is None:
         parser.error('--output is required')
     output = args.output.resolve()
@@ -238,13 +228,7 @@ def main():
         aggregate(output, identity)
         return 0
     if args.module:
-        selected = set(PLAN['modules'][args.module]['checks'])
-        outstanding = list(selected)
-        while outstanding:
-            for need in PLAN['steps'][outstanding.pop()].get('needs', []):
-                if need not in selected:
-                    selected.add(need)
-                    outstanding.append(need)
+        selected = closure(PLAN['modules'][args.module]['checks'])
     else:
         selected = set(args.step or (name for name, step in PLAN['steps'].items()
                                     if not args.lane or step['lane'] in args.lane))
