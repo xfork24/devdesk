@@ -1,6 +1,13 @@
 name: quality-pilots
 
 on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+  schedule:
+    - cron: '30 19 * * 6'
   workflow_dispatch:
 
 permissions:
@@ -11,6 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
       QUALITY_OUTPUT: review/quality-pilots
       CARGO_BUILD_JOBS: "3"
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -18,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          # The immutable D17 denominator and PR base both predate the candidate.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -26,44 +36,67 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
-          python-version: "3.13.11"
+          python-version: "3.12.14"
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
         with:
           components: llvm-tools-preview
           cache: false
-      - name: Prepare tooling and credential-free test images
+      - name: Install pinned size and contract tools
         run: |
           python3 -m pip install -r scripts/check/requirements.txt
           npm --prefix web ci
+          cd "$RUNNER_TEMP"
+          curl --proto '=https' -fsSL --retry 3 https://github.com/AlDanial/cloc/archive/refs/tags/v2.10.tar.gz -o cloc.tgz
+          echo "a8fac35f4cf42728765580ba11afc2568ad205509a22204663f526169548436d  cloc.tgz" | sha256sum -c -
+          tar -xOzf cloc.tgz cloc-2.10/cloc >cloc
+          chmod +x cloc
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Check contracts, implementation size and impacted PR tests
+        if: github.event_name == 'pull_request'
+        run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --pr "$PR_BASE"
+      - name: Check contracts and implementation size for full candidates
+        if: github.event_name != 'pull_request'
+        run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane static
+      - name: Prepare coverage and credential-free test images
+        if: github.event_name != 'pull_request'
+        run: |
           npm --prefix web exec -- playwright install --with-deps chromium
           cargo install cargo-llvm-cov --locked --version 0.6.21
           python3 tests/entrypoints/prepare_domain_worker_runtime.py
           python3 tests/entrypoints/prepare_project_test_runtime.py
       - name: Build exact Release artifacts
+        if: github.event_name != 'pull_request'
         run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane artifacts
       - name: Install the named Linux sandbox policy
+        if: github.event_name != 'pull_request'
         run: sudo ./target/release/devdesk-host sandbox-policy --install
       - name: Run Rust tests, independent L0 acceptance and dependency checks
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane rust --lane pure --lane p2
       - name: Run browser and worker coverage, integration and regression
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane web
       - name: Run isolated release latency probes
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --lane perf
       - name: Collate results for this candidate
         if: always()
         run: |
-          python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --report
+          flags=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then flags=(--pr "$PR_BASE"); fi
+          result=0
+          python3 scripts/quality/run.py --output "$QUALITY_OUTPUT" --report "${flags[@]}" || result=$?
           cat "$QUALITY_OUTPUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+          exit "$result"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: quality-pilots-${{ github.sha }}
+          name: quality-pilots-${{ github.sha }}-${{ github.run_attempt }}
+          if-no-files-found: error
           path: |
             review/quality-pilots/identity.json
             review/quality-pilots/report.*
+            review/quality-pilots/selection.json
             review/quality-pilots/steps/
             review/quality-pilots/logs/
             review/quality-pilots/*coverage.json
