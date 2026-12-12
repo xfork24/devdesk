@@ -138,13 +138,16 @@ impl Engine {
             None
         };
         let result = seal_failure.as_ref().unwrap_or(result);
-        // No operation was admitted. Preserve the exact durable command for a
-        // fresh scheduling pass; a transient conflict is not a failed execution.
-        // A committed receipt takes precedence over the caller's stale response.
+        // A competing sender may still be sealing this command. Updating its
+        // intent here invalidates the original sender's prepared read set.
+        // A committed receipt takes precedence over either transient response.
         if receipt.is_none()
-            && result
-                .as_ref()
-                .is_err_and(|error| error.retryable_conflict())
+            && result.as_ref().is_err_and(|error| {
+                error.retryable_conflict()
+                    || (method == "conversation.send"
+                        && error.code == "resource_pending"
+                        && error.execution_failure.is_none())
+            })
         {
             return Ok(());
         }

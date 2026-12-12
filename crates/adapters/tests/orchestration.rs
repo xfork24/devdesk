@@ -6364,6 +6364,123 @@ fn child_agent_retry_preserves_document_inputs_and_delivers_the_exact_repair_act
     }));
 }
 #[test]
+fn pending_seal_observer_does_not_invalidate_the_original_controller_send() {
+    use std::sync::{Mutex, mpsc};
+    use std::time::Duration;
+    // Hold the actual file publication after the durable seal has been
+    // prepared. A second scheduler sees the same command in this interval.
+    struct Gate {
+        files: Arc<dyn ports::ArtifactStore>,
+        entered: mpsc::Sender<()>,
+        resume: Mutex<Option<mpsc::Receiver<()>>>,
+    }
+    impl ports::ArtifactStore for Gate {
+        fn seal_prepared(&self, seal: &ArtifactSeal, body: &str) -> Result<Artifact> {
+            let wait = self.resume.lock().unwrap().take();
+            if let Some(wait) = wait {
+                self.entered.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(30)).unwrap();
+            }
+            self.files.seal_prepared(seal, body)
+        }
+        fn inspect_prepared(&self, seal: &ArtifactSeal) -> Result<Option<Artifact>> {
+            self.files.inspect_prepared(seal)
+        }
+        fn read(&self, artifact: &Artifact) -> Result<Vec<u8>> {
+            self.files.read(artifact)
+        }
+        fn seal(&self, f: &str, t: Option<&str>, k: &str, v: &str) -> Result<Artifact> {
+            self.files.seal(f, t, k, v)
+        }
+    }
+    let d = tempfile::tempdir().unwrap();
+    let mut e = engine(d.path());
+    e.harness = Arc::new(NativeManager::default());
+    let root = start(&e, document());
+    cmd(
+        &e,
+        "orchestration.open",
+        Some(&root),
+        json!({
+            "role_ref":"software-development.role-team-manager:2",
+            "agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11",
+            "policy":WorkflowControlPolicy::default()
+        }),
+    )
+    .unwrap();
+    let send = (0..20)
+        .find_map(|_| {
+            drive_manager_with_send(&e, false);
+            e.pending_workflow_intents()
+                .unwrap()
+                .into_iter()
+                .find(|i| i.data["method"] == "conversation.send")
+        })
+        .expect("controller send");
+    let cmd: Command = serde_json::from_value(send.data["command"].clone()).unwrap();
+    let fp = devdesk_core::command_fingerprint("conversation.send", &cmd);
+    let (entered, ready) = mpsc::channel();
+    let (resume, wait) = mpsc::channel();
+    e.artifacts = Arc::new(Gate {
+        files: e.artifacts.clone(),
+        entered,
+        resume: Mutex::new(Some(wait)),
+    });
+    let execute = || workflow_intents::execute(&e, "conversation.send", cmd.clone(), &fp);
+    let (first, late, still_prepared) = std::thread::scope(|s| {
+        let original = s.spawn(execute);
+        ready.recv_timeout(Duration::from_secs(30)).unwrap();
+        let contender = e.prepare_workflow_intent(&send.id).unwrap();
+        let pending = execute();
+        assert_eq!(pending.as_ref().unwrap_err().code, "resource_pending");
+        e.observe_workflow_intent(&contender, &pending).unwrap();
+        let pending_still_present = e
+            .pending_workflow_intents()
+            .unwrap()
+            .iter()
+            .any(|i| i.id == send.id && i.revision == send.revision);
+        resume.send(()).unwrap();
+        (original.join().unwrap(), pending, pending_still_present)
+    });
+    assert!(
+        still_prepared,
+        "the contending observer consumed an in-flight send: {first:?}"
+    );
+    let committed = first.unwrap();
+    // A late report of contention must yield to the exact committed receipt.
+    e.observe_workflow_intent(&send, &late).unwrap();
+    assert_eq!(execute().unwrap(), committed);
+    drop(e);
+    let reopened = engine(d.path());
+    let state = reopened.store.snapshot().unwrap();
+    let row = state.configuration(&send.id).unwrap();
+    assert_eq!(row.data["status"], "completed");
+    assert_eq!(row.data["result"]["id"], committed["id"]);
+    let observation = state
+        .configuration(row.data["observation_id"].as_str().unwrap())
+        .unwrap();
+    assert_eq!(
+        observation.data["value"]["reported"]["error"]["code"],
+        "resource_pending"
+    );
+    assert_eq!(
+        state
+            .turns
+            .iter()
+            .filter(|t| Some(&t.session_id) == cmd.target.as_ref())
+            .count(),
+        1
+    );
+    assert!(
+        !reopened
+            .pending_workflow_intents()
+            .unwrap()
+            .iter()
+            .any(|i| i.id == send.id)
+    );
+}
+
+#[test]
 fn switching_agent_to_rust_rejects_already_prepared_native_calls() {
     let d = tempfile::tempdir().unwrap();
     let mut e = engine(d.path());
