@@ -89,6 +89,50 @@ fn a_later_human_stop_survives_reconciliation_of_an_earlier_kernel_stop() {
     );
 }
 
+#[test]
+fn sqlite_retains_improvement_evaluation_across_header_changes_and_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let root = start(&e, document());
+    let request = format!("workflow_improvement_request:{}", id());
+    let catalog = e.store.configuration_snapshot().unwrap();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let row = state.governance.iter_mut().find(|r| r.id == root).unwrap();
+            row.refs
+                .insert("improvement_evaluation".into(), json!(request));
+            row.content_hash = content_digest(&row.refs, &row.data);
+            row.revision += 1;
+            let encoded = e.store.encode_configuration_record(&catalog, row)?;
+            assert_eq!(encoded["refs"]["improvement_evaluation"], request);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    cmd(
+        &e,
+        "workflow.pause",
+        Some(&root),
+        json!({"reason":"pause evaluation"}),
+    )
+    .unwrap();
+    drop(e);
+    let e = Engine::new(
+        Arc::new(SqliteStore::open_fixture(dir.path()).unwrap()),
+        Arc::new(FileArtifacts::new(dir.path().into())),
+        runtime::adapters(),
+    );
+    let key = concurrency::ResourceKey::new("governance", &root);
+    let records = e.store.read_resources(&[key]).unwrap();
+    let stored = records[0].value.as_ref().unwrap();
+    assert_eq!(stored["refs"]["improvement_evaluation"], request);
+    assert!(stored["data"].get("improvement_evaluation").is_none());
+    let restored = e.store.restore_runtime_record(stored).unwrap();
+    assert_eq!(restored["improvement_evaluation"], request);
+    let row: ConfigurationRecord = serde_json::from_value(restored).unwrap();
+    assert_eq!(row.refs["improvement_evaluation"], request);
+    assert_eq!(runtime(&e, &root)["runtime"]["paused"], true);
+}
+
 fn engine(path: &std::path::Path) -> Engine {
     let e = Engine::new(
         Arc::new(SqliteStore::open_fixture(path).unwrap()),

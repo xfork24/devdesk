@@ -170,7 +170,12 @@ impl ConfigurationRecord {
         let mut value = serde_json::to_value(self).expect("serializable configuration");
         let object = value.as_object_mut().expect("record is an object");
         let mut refs = serde_json::Map::new();
-        for key in reference_fields(&self.r#type) {
+        // Runtime links belong in the same column but are not source-definition fields.
+        let keys = match self.r#type.as_str() {
+            "workflow_instance" => &["improvement_evaluation"][..],
+            kind => reference_fields(kind),
+        };
+        for key in keys {
             if let Some(reference) = object.remove(*key) {
                 refs.insert((*key).into(), reference);
             }
