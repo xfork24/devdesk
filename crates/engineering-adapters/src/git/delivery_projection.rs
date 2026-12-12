@@ -257,7 +257,7 @@ impl CliGit {
         require(
             context.target.owner == context.project
                 && context.target.branch == context.workspace.mainline
-                && context.source.branch.starts_with("devdesk/features/"),
+                && DeliveryBranch::is(&context.source.branch, WorkspaceSlotKind::Primary),
             "仅 Feature 到项目主干可生成交付投影",
         )?;
         let repo = self.context(context)?;

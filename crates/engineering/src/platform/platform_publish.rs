@@ -33,10 +33,11 @@ impl Eng<'_> {
         &self,
         effect: &ConfigurationRecord,
         phase: &str,
-        project: &str,
+        context: &RepositoryContext,
         candidate: &str,
         inspect_only: bool,
     ) -> Result<String> {
+        let project = context.project.as_str();
         let previous = one(
             self.store.as_ref(),
             "governance",
@@ -60,6 +61,14 @@ impl Eng<'_> {
                 return Ok(branch);
             }
             return Err(err("storage", "候选分支与原发布身份不符"));
+        }
+        if let Some(name) = DeliveryBranch::parse(&context.source.branch).and_then(|b| b.namespace)
+        {
+            require(
+                context.workspace.mainline == name,
+                "交付投影必须沿用原项目命名空间",
+            )?;
+            return DeliveryBranch::named(name, WorkspaceSlotKind::Candidate, candidate);
         }
         if !inspect_only
             && let Some(domain) = &self.domain_reader
@@ -301,13 +310,8 @@ impl Eng<'_> {
             return Err(err("storage", "原发布意图类型不符"));
         };
         let physical = stable_object_id(self.store.as_ref(), operation, "publication")?;
-        let candidate_branch = self.delivery_candidate_branch(
-            effect,
-            "candidate",
-            &context.project,
-            &physical,
-            inspect_only,
-        )?;
+        let candidate_branch =
+            self.delivery_candidate_branch(effect, "candidate", context, &physical, inspect_only)?;
         for (name, branch, revision, stage) in [
             (
                 "base",

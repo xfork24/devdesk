@@ -211,14 +211,7 @@ impl GitHubPullRequests {
             "PR 归属无效",
         )?;
         require(
-            (r.head_branch == format!("devdesk/candidates/{}", r.merge)
-                || ["devdesk/tasks/", "devdesk/features/"]
-                    .iter()
-                    .any(|prefix| {
-                        r.head_branch
-                            .strip_prefix(prefix)
-                            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
-                    }))
+            r.valid_delivery_branch()
                 && r.candidate.len() == 40
                 && r.candidate.bytes().all(|v| v.is_ascii_hexdigit())
                 && !r.base_branch.is_empty(),

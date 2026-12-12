@@ -774,7 +774,7 @@ impl Eng<'_> {
                 let branch = self.delivery_candidate_branch(
                     effect,
                     "candidate-ref",
-                    &context.project,
+                    context,
                     delivery,
                     inspect,
                 )?;

@@ -104,7 +104,7 @@ impl Eng<'_> {
         if operation.project_id != context.project
             || json!(original) != json!(context)
             || merge != delivery
-            || !branch.starts_with("devdesk/candidates/")
+            || !DeliveryBranch::is(&branch, WorkspaceSlotKind::Candidate)
         {
             return Ok(None);
         }
@@ -245,13 +245,8 @@ impl Eng<'_> {
             .map(|_| restored(self.0, state))
             .transpose()?;
         let previous = previous.as_ref().map(|row| &row.data["publication"]);
-        let branch = self.delivery_candidate_branch(
-            effect,
-            "projected-ref",
-            &context.project,
-            delivery,
-            inspect,
-        )?;
+        let branch =
+            self.delivery_candidate_branch(effect, "projected-ref", context, delivery, inspect)?;
         let id = stable_object_id(self.store.as_ref(), op, "projected-ref")?;
         let publish = operation(
             &id,

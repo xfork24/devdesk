@@ -307,6 +307,7 @@ fn connect_receipt(op: &RepositoryOperation, root: &str) -> RepositoryReceipt {
     let RepositoryAction::Connect {
         repository,
         mainline,
+        ..
     } = &op.action
     else {
         panic!("expected repository connect")

@@ -108,6 +108,47 @@ fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, RepositoryContext,
 }
 
 #[test]
+fn connected_namespace_is_reused_by_actual_worktrees_and_frozen_reconciliation() {
+    let (_directory, adapter, context, base) = snapshot_worktree_fixture();
+    let namespace = "team/rehearsal-1";
+    for kind in [WorkspaceSlotKind::Primary, WorkspaceSlotKind::Child] {
+        let owner = id();
+        let branch = DeliveryBranch::named(namespace, kind, &owner).unwrap();
+        let operation = RepositoryOperation {
+            id: id(),
+            project_id: context.project.clone(),
+            revision: 1,
+            status: RepositoryOperationStatus::Dispatched,
+            receipt: None,
+            reason: String::new(),
+            action: RepositoryAction::CreateWorktree {
+                owner: owner.clone(),
+                worktree_kind: kind,
+                base: base.clone(),
+                branch: Some(branch.clone()),
+            },
+        };
+        let RepositoryReceipt::WorkspaceSlot { worktree } =
+            adapter.repository_operation(&operation).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(worktree.branch, branch);
+        assert_eq!(
+            git(Path::new(&worktree.path), &["branch", "--show-current"]),
+            branch
+        );
+        let Some(RepositoryReceipt::WorkspaceSlot { worktree: replay }) =
+            adapter.inspect_repository_operation(&operation).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(replay.branch, branch);
+        assert_eq!(replay.owner_id, owner);
+    }
+}
+
+#[test]
 fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() {
     let (directory, adapter, mut context, base) = snapshot_worktree_fixture();
     let root = Path::new(&context.workspace.path).parent().unwrap();

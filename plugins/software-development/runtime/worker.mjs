@@ -133,6 +133,10 @@ export function connectProject(input) {
   if (!mainline || mainline.startsWith("-") || /\s/.test(mainline)) {
     throw refuse("branch_invalid", "Invalid target branch");
   }
+  if (input.branch_namespace !== undefined) {
+    if (input.branch_namespace !== mainline) throw refuse("branch_invalid", "Namespace must equal the target branch");
+    return { repository, mainline, branch_namespace: mainline };
+  }
   return { repository, mainline };
 }
 

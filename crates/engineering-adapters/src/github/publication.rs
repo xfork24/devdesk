@@ -67,9 +67,7 @@ impl GitHubPullRequests {
         })?;
         let policy: Policy = serde_json::from_slice(&bytes)
             .map_err(|_| blocked("github-publication-policy.json 格式无效，请核对发布策略"))?;
-        let feature_branch = branch
-            .strip_prefix("devdesk/features/")
-            .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok());
+        let feature_branch = DeliveryBranch::is(branch, WorkspaceSlotKind::Primary);
         let has_exact = policy.targets.iter().any(|target| {
             target.repository.eq_ignore_ascii_case(repository) && target.branch == branch
         });
@@ -79,7 +77,8 @@ impl GitHubPullRequests {
                     target.branch == branch
                 } else {
                     feature_branch
-                        && target.branch == "devdesk/features/*"
+                        && target.branch.strip_suffix("/*")
+                            == branch.rsplit_once('/').map(|(stem, _)| stem)
                         && matches!(target.policy, Mode::LocalUnprotected)
                 }
         });

@@ -1029,9 +1029,9 @@ impl EngineExtension for EngineeringEngineExtension {
         project_id: &str,
         connection: &Value,
     ) -> Result<()> {
-        let Ok((repository, mainline)) = git_connection(connection) else {
+        if git_connection(connection).is_err() {
             return Ok(());
-        };
+        }
         let state = repository_ledger::project_status(engine.store.as_ref(), project_id)?;
         if state
             .value
@@ -1044,8 +1044,23 @@ impl EngineExtension for EngineeringEngineExtension {
                     command_id: format!("domain-project-connect:{project_id}"),
                     target: Some(project_id.into()),
                     expected_revision: Some(engine.store.project_metadata()?.revision),
-                    payload: json!({"repository": repository, "mainline": mainline}),
+                    payload: connection.clone(),
                 },
+            )?;
+        } else if let Some(requested) = connection.get("branch_namespace") {
+            let saved = repository_ledger::read_key(
+                engine.store.as_ref(),
+                repository_ledger::ledger_key(
+                    "extension_op_by_dedup",
+                    project_id,
+                    repository_ledger::CONNECTION_DEDUP,
+                ),
+            )?;
+            require(
+                saved
+                    .value
+                    .is_some_and(|v| v["action"]["branch_namespace"] == *requested),
+                "已绑定的项目分支命名空间不同，不能复用",
             )?;
         }
         Ok(())
@@ -1196,10 +1211,9 @@ pub fn git_connection(connection: &Value) -> Result<(String, String)> {
             .map(str::to_owned)
             .ok_or_else(|| err("domain_contract", missing))
     };
-    Ok((
-        field("repository", "连接缺少仓库")?,
-        field("mainline", "连接缺少目标分支")?,
-    ))
+    let mainline = field("mainline", "连接缺少目标分支")?;
+    DeliveryBranch::namespace_for(connection, &mainline)?;
+    Ok((field("repository", "连接缺少仓库")?, mainline))
 }
 
 #[cfg(test)]
