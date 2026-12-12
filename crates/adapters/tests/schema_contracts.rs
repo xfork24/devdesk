@@ -535,6 +535,34 @@ fn execution_summary_reads_are_scoped_and_driver_selection_requires_both_version
 }
 
 #[test]
+fn channel_schema_keeps_spend_local_and_requires_opt_in_for_excerpts() {
+    let validator = SCHEMAS.validator("rpc.schema.json");
+    let valid = |payload: &Value| {
+        validator.is_valid(&json!({
+            "jsonrpc":"2.0","id":1,"method":"agent.channel.configure",
+            "params":{"project_id":"here","target":"local","command_id":"test",
+            "expected_revision":1,"payload":payload}
+        }))
+    };
+    let mut grant = json!({"peer_session_id":"other","expires_at":123,
+        "budget":{"max_messages":4,"max_bytes":4096,"max_turns":2,"allow_delegation":true,
+        "spend":{"currency":"CNY","max_micros":100}}});
+    assert!(valid(&grant));
+    grant["remote"] = json!({"peer":{"host":"peer","project_id":"there","session_id":"other",
+        "agent_instance_id":"worker","agent_revision_id":"worker:1"}});
+    assert!(!valid(&grant));
+    grant["budget"].as_object_mut().unwrap().remove("spend");
+    assert!(valid(&grant));
+    grant["remote"]["exports"] = json!([{"excerpt":"summary","source":{
+        "project_id":"here","session_id":"local","turn_id":"turn","input_digest":"hash"}}]);
+    assert!(!valid(&grant));
+    grant["remote"]["allow_excerpts"] = json!(false);
+    assert!(!valid(&grant));
+    grant["remote"]["allow_excerpts"] = json!(true);
+    assert!(valid(&grant));
+}
+
+#[test]
 fn rpc_request_dispatch_validates_the_current_parameter_contracts() {
     let validator = SCHEMAS.validator("rpc.schema.json");
     for method in [
