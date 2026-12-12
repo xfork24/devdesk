@@ -140,659 +140,690 @@ impl Engine {
             commit.require_no_change(&root.record.id)?;
         }
         let reason = c.payload["reason"].as_str().unwrap_or(method);
-        match method {
+        let result = match method {
             "workflow.pause" | "workflow.resume" | "workflow.cancel" => {
-                root.guard_request(c, None)?;
-                let mut next = root.instance.as_ref().clone();
-                next.control_version += 1;
-                let active = one(
-                    self.store.as_ref(),
-                    "workflow_active_pause",
-                    &root.record.id,
-                )?;
-                commit.witness([version(&active)])?;
-                if method == "workflow.pause" {
-                    if !next.paused {
-                        require(active.value.is_none(), "原暂停区间尚未结束")?;
-                        commit.new_record(
-                            record(
-                                "workflow_pause_interval",
-                                root.record.id.clone(),
-                                root.record.scope.clone(),
-                                reason.into(),
-                                1,
-                                None,
-                                json!({"started":now(),"finished":null,"actor":context.actor()}),
-                                false,
-                            ),
-                            "workflow-pause-interval",
-                        )?;
-                    }
-                    next.paused = true;
-                } else {
-                    if active.value.is_some() {
-                        let row = restored(self, &active)?;
-                        let mut data = row.data.clone();
-                        data["finished"] = json!(now());
-                        commit.replace_record(
-                            &ResourceSnapshot {
-                                resource: ResourceKey::new("governance", &row.id),
-                                revision: active.revision,
-                                value: active.value.clone(),
-                            },
-                            row,
-                            data,
-                        )?;
-                    }
-                    next.paused = false;
-                    if method == "workflow.cancel" {
-                        next.cancel_requested = true;
-                    }
-                }
-                commit.header(&root, &next)?;
-                commit.decision(&root, None, method.rsplit('.').next().unwrap(), reason)?;
-                commit.finish(fingerprint,json!({"id":root.record.id,"accepted":true,"control_version":next.control_version})).map(Some)
+                self.prepare_instance_control(&mut commit, &root, reason)?
             }
             "workflow.step.confirm" | "workflow.step.approve" | "workflow.step.accept" => {
-                let key = c.payload["execution_id"]
-                    .as_str()
-                    .or_else(|| c.payload["step"].as_str())
-                    .ok_or_else(|| err("invalid_params", "缺少原执行"))?;
-                let resources = root.step(self, key)?;
-                root.guard_request(c, Some(&resources.step))?;
-                self.require_execution_time(&resources)?;
-                commit.witness(resources.reads.versions().iter().cloned())?;
-                let definition = resources
-                    .instance
-                    .plan
-                    .document
-                    .steps
-                    .iter()
-                    .find(|s| s.key == resources.execution.step)
-                    .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
-                let mut selected = FactSelection::default();
-                selected.rule(&definition.completion);
-                selected.approval(&definition.key);
-                let facts = resources.selected_facts(self.store.as_ref(), &selected)?;
-                commit.witness(facts.reads.versions().iter().cloned())?;
-                require(
-                    c.payload["execution_id"] == resources.execution.id
-                        && c.payload["input_digest"] == resources.execution.input_digest
-                        && c.payload["outputs"] == json!(resources.execution.outputs),
-                    "决定必须绑定原执行、原输入和原产物",
-                )?;
-                if method == "workflow.step.accept" {
-                    commit.require_acceptance(&resources, &facts.facts)?;
-                    let (wait_reads, wait_changes) =
-                        self.resume_native_workflow_wait(&resources.execution)?;
-                    commit.witness(wait_reads.versions().iter().cloned())?;
-                    for change in wait_changes {
-                        commit.change(change)?;
-                    }
-                    let mut next = resources.execution.clone();
-                    next.status = StepExecutionStatus::Completed;
-                    // Also settle legacy reconciled results whose positive
-                    // outputs were admitted without clearing the old failure.
-                    if let Some(failure) = next.failure.take()
-                        && next.reason == failure.message
-                    {
-                        next.reason = "原执行结果已核对并接纳".into();
-                    }
-                    commit.step(&resources, &mut next)?;
-                    let decision =
-                        commit.decision(&root, Some(&resources.execution), "accept", reason)?;
-                    commit.finish(fingerprint,json!({"id":root.record.id,"execution":next,"decision_id":decision,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version})).map(Some)
-                } else {
-                    self.prepare_native_confirmation(
-                        &mut commit,
-                        &resources,
-                        &c.payload,
-                        method == "workflow.step.approve",
-                        &facts.facts,
-                    )?;
-                    self.settle_matching_step_decisions(&mut commit, &resources, reason, None)?;
-                    commit.decision(
-                        &root,
-                        Some(&resources.execution),
-                        if method == "workflow.step.approve" {
-                            "approve"
-                        } else {
-                            "confirm"
-                        },
-                        reason,
-                    )?;
-                    commit
-                        .finish(fingerprint, json!({"id":root.record.id,"accepted":true}))
-                        .map(Some)
-                }
+                self.prepare_step_control(&mut commit, &root, reason)?
             }
             "workflow.materials.import" => {
-                root.guard_request(c, None)?;
-                let catalog = self.store.configuration_snapshot()?;
-                let delivery = catalog
-                    .state
-                    .configuration(&text(&c.payload, "delivery_ref")?)?;
-                require(
-                    delivery.r#type == "delivery_type"
-                        && delivery.scope.visible_from(&root.record.scope),
-                    "交付类型不可用",
-                )?;
-                let definition: DeliveryTypeDefinition = delivery.decode()?;
-                require(
-                    !matches!(
-                        definition.producer,
-                        Some(DeliveryProducer::Platform { .. } | DeliveryProducer::Workflow)
-                    ),
-                    "平台或子流程产物必须引用实际执行",
-                )?;
-                let value = c
-                    .payload
-                    .get("value")
-                    .ok_or_else(|| err("invalid_params", "缺少材料正文"))?;
-                self.enforce_delivery_value(&catalog.state, delivery, value)?;
-                commit.witness([ResourceVersion {
-                    resource: ResourceKey::new("catalog_clock", "configuration"),
-                    revision: catalog.revision,
-                }])?;
-                let body = value.to_string();
-                let seal = ArtifactSeal::prepare(
-                    stable_object_id(
-                        self.store.as_ref(),
-                        &c.command_id,
-                        "workflow-material-artifact",
-                    )?,
-                    &MaterialOwner::Project {
-                        id: root.instance.project_id.clone(),
-                    },
-                    "materials",
-                    &body,
-                    Origin::Human,
-                )?;
-                let material = TypedMaterial {
-                    project_id: root.instance.project_id.clone(),
-                    root_instance_id: root.instance.root_instance_id.clone(),
-                    delivery_ref: delivery.id.clone(),
-                    value: value.clone(),
-                    value_digest: configuration_hash(value),
-                    artifact_id: seal.artifact.id.clone(),
-                    source: text(&c.payload, "source")?,
-                };
-                let id = commit.new_record(
-                    record(
-                        "typed_material",
-                        root.instance.root_instance_id.clone(),
-                        root.record.scope.clone(),
-                        reason.into(),
-                        1,
-                        None,
-                        json!(material),
-                        true,
-                    ),
-                    "workflow-material",
-                )?;
-                commit.decision(&root, None, "import", reason)?;
-                self.seal_command_changes(
-                    commit.prepare(fingerprint, json!({"id":id,"material":material}))?,
-                    seal,
-                    &body,
-                    root.record.scope.clone(),
-                )
-                .map(Some)
+                return self
+                    .import_workflow_material(commit, &root, reason, fingerprint)
+                    .map(Some);
             }
             "workflow.decision.request" => {
-                let read_current = || {
-                    json!({
-                        "instance_id":root.record.id,"view":"summary",
-                        "expected_revision":root.record.revision,
-                        "plan_revision_id":root.instance.active_plan_revision_id,
-                        "control_version":root.instance.control_version
-                    })
-                };
-                root.guard_request(c, None).map_err(|error| {
-                    error.with_context("workflow.decision.request", read_current())
-                })?;
-                let operation = text(&c.payload, "operation")?;
-                text(&c.payload, "reason")?;
-                require(
-                    crate::controllers::CONTROL_TOOLS.contains(&operation.as_str())
-                        || matches!(
-                            operation.as_str(),
-                            "workflow.step.confirm" | "workflow.step.approve"
-                        ),
-                    "不是可请求的人类决定",
-                )?;
-                let arguments = &c.payload["arguments"];
-                if !arguments.is_object()
-                    || arguments["plan_revision_id"] != root.instance.active_plan_revision_id
-                {
-                    return Err(err("blocked", format!(
-                        "arguments.plan_revision_id 必填，须与 instance_id={} 的原计划 {} 一致。顶层 plan_revision_id 不能替代它。计划已变化时先重新核对原请求。",
-                        root.record.id, root.instance.active_plan_revision_id
-                    )).with_context("workflow.decision.request", read_current()));
-                }
-                if (operation.starts_with("workflow.step.")
-                    || operation == "workflow.execution.reconcile")
-                    && arguments["execution_id"].as_str().is_none_or(str::is_empty)
-                {
-                    return Err(err("invalid_params",
-                        "arguments.execution_id 必填。请使用 workflow.inspect 返回的当前步骤 execution.id，步骤名和产物 ID 不能作为执行 ID。")
-                        .with_context("workflow.decision.request", read_current()));
-                }
-                if let Some(target) = arguments["instance_id"]
-                    .as_str()
-                    .or_else(|| arguments["id"].as_str())
-                {
-                    require(target == root.record.id, "决定目标与流程不一致")?;
-                }
-                if arguments["execution_id"].is_string()
-                    && !matches!(
-                        operation.as_str(),
-                        "workflow.step.confirm" | "workflow.step.accept" | "workflow.step.approve"
-                    )
-                {
-                    self.require_step_decision(&mut commit, &root, &operation, arguments)?;
-                }
-                let time_resources = if matches!(
-                    operation.as_str(),
-                    "workflow.step.confirm" | "workflow.step.accept" | "workflow.step.approve"
-                ) {
-                    let resources = root.step(self, &text(arguments, "execution_id")?)?;
-                    self.require_execution_time(&resources)?;
-                    commit.witness(resources.reads.versions().iter().cloned())?;
-                    require(
-                        matches!(
-                            resources.execution.status,
-                            StepExecutionStatus::AwaitingAcceptance
-                                | StepExecutionStatus::WaitingConfirmation
-                        ) && arguments["input_digest"] == resources.execution.input_digest
-                            && arguments["outputs"] == json!(resources.execution.outputs),
-                        "决定必须绑定当前可接纳的原产物",
-                    )?;
-                    if matches!(context.actor(), WorkflowActor::Controller { .. })
-                        && (self.test_recovery(&mut commit, &resources)?.is_some()
-                            || self.review_recovery(&mut commit, &root, &resources)?["status"]
-                                == "needs_manager")
-                    {
-                        return Err(err(
-                            "technical_recovery_pending",
-                            "当前结果须先走适用的恢复和返工流程",
-                        ));
-                    }
-                    Some(resources)
-                } else {
-                    None
-                };
-                let mut request = c.payload.clone();
-                if operation == "workflow.step.approve" {
-                    let resources = root.step(self, &text(arguments, "execution_id")?)?;
-                    require(
-                        self.test_recovery(&mut commit, &resources)?.is_none(),
-                        "此独立测试失败应由团队主管恢复",
-                    )?;
-                    request["approval_basis"] =
-                        self.native_approval_basis(&mut commit, &resources)?;
-                    for field in ["issues", "recommendation"] {
-                        text(&request["interaction"], field)?;
-                    }
-                    // One request per exact result, including requests a human
-                    // rejected. A new command ID cannot recreate the same plea.
-                    let mut guard = record(
-                        "workflow_approval_request",
+                self.prepare_decision_request(&mut commit, &root, reason)?
+            }
+            "workflow.complete" => self.prepare_workflow_completion(&mut commit, &root, reason)?,
+            _ => unreachable!(),
+        };
+        commit.finish(fingerprint, result).map(Some)
+    }
+
+    fn prepare_instance_control(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        reason: &str,
+    ) -> Result<Value> {
+        let c = commit.command;
+        let method = commit.method;
+        let context = commit.context;
+        root.guard_request(c, None)?;
+        let mut next = root.instance.as_ref().clone();
+        next.control_version += 1;
+        let active = one(
+            self.store.as_ref(),
+            "workflow_active_pause",
+            &root.record.id,
+        )?;
+        commit.witness([version(&active)])?;
+        if method == "workflow.pause" {
+            if !next.paused {
+                require(active.value.is_none(), "原暂停区间尚未结束")?;
+                commit.new_record(
+                    record(
+                        "workflow_pause_interval",
                         root.record.id.clone(),
                         root.record.scope.clone(),
                         reason.into(),
                         1,
                         None,
-                        json!({"basis":request["approval_basis"]}),
-                        true,
-                    );
-                    guard.id = format!(
-                        "workflow-approval:{}",
-                        configuration_hash(&request["approval_basis"])
-                    );
-                    commit.insert_record(&guard)?;
-                }
-                if matches!(context.actor(), WorkflowActor::Controller { .. })
-                    || !request["interaction"].is_null()
-                {
-                    request["interaction"] = self.validate_controller_interaction(
-                        &mut commit,
-                        &root,
-                        &request["interaction"],
-                        arguments,
-                    )?;
-                }
-                if operation == "workflow.step.input"
-                    && let WorkflowActor::Controller {
-                        controller_id,
-                        epoch,
-                        ..
-                    } = context.actor()
-                {
-                    let resources = root.step(self, &text(arguments, "execution_id")?)?;
-                    let reviewed = one(
-                        self.store.as_ref(),
-                        "controller_execution_review",
-                        &json!([controller_id, epoch, root.record.id, resources.execution.id])
-                            .to_string(),
-                    )?;
-                    require(
-                        reviewed.value.is_some(),
-                        "请先实际读取此执行及已有材料，再请求只有人类可提供的输入",
-                    )?;
-                    commit.witness([version(&reviewed)])?;
-                    require(
-                        commit
-                            .resolve_material_input(&root, &text(arguments, "input")?)?
-                            .is_none(),
-                        "已读到的原始平台材料应直接转交，不需要人类签署",
-                    )?;
-                    require(
-                        request["interaction"]["evidence"]
-                            .as_array()
-                            .is_some_and(|items| {
-                                items.iter().any(|item| {
-                                    item["execution_id"] == resources.execution.id
-                                        && item["instance_id"] == root.record.id
-                                })
-                            }),
-                        "向人类请求事实前，经理必须引用已核对的原执行依据",
-                    )?;
-                    let decisions = one(
-                        self.store.as_ref(),
-                        "workflow_step_decisions",
-                        &resources.execution.id,
-                    )?;
-                    commit.witness([version(&decisions)])?;
-                    require(
-                        !decisions
-                            .value
-                            .as_ref()
-                            .and_then(Value::as_array)
-                            .into_iter()
-                            .flatten()
-                            .any(|row| {
-                                row["data"]["request"]["operation"] == "workflow.step.input"
-                                    && row["data"]["request"]["arguments"]["expected_step_revision"]
-                                        == resources.step.revision
-                            }),
-                        "此执行已有待处理的补充输入请求",
-                    )?;
-                }
-                if let Some(resources) = time_resources
-                    && resources
-                        .execution
-                        .time_budget
-                        .as_ref()
-                        .is_some_and(|b| b.human_wait_closed)
-                {
-                    let approvals = one(
-                        self.store.as_ref(),
-                        "workflow_confirmations",
-                        &resources.execution.id,
-                    )?;
-                    commit.witness([version(&approvals)])?;
-                    let signed = approvals
-                        .value
-                        .as_ref()
-                        .and_then(Value::as_array)
-                        .is_some_and(|rows| {
-                            rows.iter().any(|row| {
-                                row["data"]["input_digest"] == resources.execution.input_digest
-                                    && row["data"]["outputs"] == json!(resources.execution.outputs)
-                            })
-                        });
-                    if !signed {
-                        let mut next = resources.execution.clone();
-                        let budget = next.time_budget.as_mut().unwrap();
-                        budget.human_wait_closed = false;
-                        budget.human_wait_started_at = None;
-                        commit.step(&resources, &mut next)?;
-                    }
-                }
-                let mut pending = record(
-                    "workflow_pending_decision",
-                    root.record.id.clone(),
-                    root.record.scope.clone(),
-                    reason.into(),
-                    1,
-                    None,
-                    json!({"status":"pending","plan_revision_id":root.instance.active_plan_revision_id,"request":request,"actor":context.actor(),"operator":context.operator_identity()}),
-                    false,
-                );
-                let id = if let WorkflowActor::Segment { .. } = context.actor() {
-                    let resources = root.step(self, &text(arguments, "execution_id")?)?;
-                    pending.id =
-                        crate::workflow_segments::segment_human_request_id(&resources.execution);
-                    let id = pending.id.clone();
-                    commit.insert_record(&pending)?;
-                    id
+                        json!({"started":now(),"finished":null,"actor":context.actor()}),
+                        false,
+                    ),
+                    "workflow-pause-interval",
+                )?;
+            }
+            next.paused = true;
+        } else {
+            if active.value.is_some() {
+                let row = restored(self, &active)?;
+                let mut data = row.data.clone();
+                data["finished"] = json!(now());
+                commit.replace_record(
+                    &ResourceSnapshot {
+                        resource: ResourceKey::new("governance", &row.id),
+                        revision: active.revision,
+                        value: active.value.clone(),
+                    },
+                    row,
+                    data,
+                )?;
+            }
+            next.paused = false;
+            if method == "workflow.cancel" {
+                next.cancel_requested = true;
+            }
+        }
+        commit.header(root, &next)?;
+        commit.decision(root, None, method.rsplit('.').next().unwrap(), reason)?;
+        Ok(json!({"id":root.record.id,"accepted":true,"control_version":next.control_version}))
+    }
+
+    fn prepare_step_control(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        reason: &str,
+    ) -> Result<Value> {
+        let c = commit.command;
+        let method = commit.method;
+        let key = c.payload["execution_id"]
+            .as_str()
+            .or_else(|| c.payload["step"].as_str())
+            .ok_or_else(|| err("invalid_params", "缺少原执行"))?;
+        let resources = root.step(self, key)?;
+        root.guard_request(c, Some(&resources.step))?;
+        self.require_execution_time(&resources)?;
+        commit.witness(resources.reads.versions().iter().cloned())?;
+        let definition = resources
+            .instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .find(|s| s.key == resources.execution.step)
+            .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
+        let mut selected = FactSelection::default();
+        selected.rule(&definition.completion);
+        selected.approval(&definition.key);
+        let facts = resources.selected_facts(self.store.as_ref(), &selected)?;
+        commit.witness(facts.reads.versions().iter().cloned())?;
+        require(
+            c.payload["execution_id"] == resources.execution.id
+                && c.payload["input_digest"] == resources.execution.input_digest
+                && c.payload["outputs"] == json!(resources.execution.outputs),
+            "决定必须绑定原执行、原输入和原产物",
+        )?;
+        if method == "workflow.step.accept" {
+            commit.require_acceptance(&resources, &facts.facts)?;
+            let (wait_reads, wait_changes) =
+                self.resume_native_workflow_wait(&resources.execution)?;
+            commit.witness(wait_reads.versions().iter().cloned())?;
+            for change in wait_changes {
+                commit.change(change)?;
+            }
+            let mut next = resources.execution.clone();
+            next.status = StepExecutionStatus::Completed;
+            // Also settle legacy reconciled results whose positive
+            // outputs were admitted without clearing the old failure.
+            if let Some(failure) = next.failure.take()
+                && next.reason == failure.message
+            {
+                next.reason = "原执行结果已核对并接纳".into();
+            }
+            commit.step(&resources, &mut next)?;
+            let decision = commit.decision(root, Some(&resources.execution), "accept", reason)?;
+            Ok(
+                json!({"id":root.record.id,"execution":next,"decision_id":decision,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version}),
+            )
+        } else {
+            self.prepare_native_confirmation(
+                commit,
+                &resources,
+                &c.payload,
+                method == "workflow.step.approve",
+                &facts.facts,
+            )?;
+            self.settle_matching_step_decisions(commit, &resources, reason, None)?;
+            commit.decision(
+                root,
+                Some(&resources.execution),
+                if method == "workflow.step.approve" {
+                    "approve"
                 } else {
-                    commit.new_record(pending, "workflow-pending-decision")?
-                };
-                commit
-                    .finish(fingerprint, json!({"id":id,"status":"pending"}))
-                    .map(Some)
-            }
-            "workflow.complete" => {
-                root.guard_request(c, None)?;
-                require(
-                    root.instance.steps.iter().all(|e| {
-                        matches!(
-                            e.status,
-                            StepExecutionStatus::Completed | StepExecutionStatus::Skipped
-                        )
-                    }),
-                    "仍有未接纳的步骤",
-                )?;
-                let first = root
-                    .instance
-                    .steps
-                    .first()
-                    .ok_or_else(|| err("storage", "流程没有步骤"))?;
-                let resources = root.step(self, &first.id)?;
-                let mut selection = FactSelection::default();
-                selection.rule(&root.instance.plan.document.completion);
-                for source in root.instance.plan.document.outputs.values() {
-                    selection.source(source);
-                }
-                let evidence = root
-                    .instance
-                    .plan
-                    .document
-                    .operation_evidence
-                    .values()
-                    .filter_map(|contract| {
-                        contract
-                            .checks
-                            .get("$completion")
-                            .map(|names| (contract, names))
-                    })
-                    .flat_map(|(contract, names)| names.iter().map(|name| &contract.sources[name]))
-                    .collect::<Vec<_>>();
-                for entry in &evidence {
-                    selection.source(&entry.source);
-                }
-                let facts = resources.selected_facts(self.store.as_ref(), &selection)?;
-                commit.witness(facts.reads.versions().iter().cloned())?;
-                let keys = root
-                    .instance
-                    .steps
-                    .iter()
-                    .map(|e| {
-                        ResourceKey::new("workflow_step", json!([root.record.id, e.id]).to_string())
-                    })
-                    .collect::<Vec<_>>();
-                let rows = self.store.read_resources(&keys)?;
-                require(
-                    rows.len() == keys.len()
-                        && rows.iter().zip(&keys).all(|(r, k)| {
-                            &r.resource == k
-                                && r.value.as_ref().is_some_and(|v| {
-                                    matches!(v["status"].as_str(), Some("completed" | "skipped"))
-                                })
-                        }),
-                    "原步骤已变化",
-                )?;
-                commit.witness(rows.iter().map(version))?;
-                require(
-                    commit.rule(
-                        &root.instance,
-                        "$workflow",
-                        &root.instance.plan.document.completion,
-                        &facts.facts,
-                    )? && root
-                        .instance
-                        .plan
-                        .document
-                        .outputs
-                        .values()
-                        .all(|source| facts.facts.value(source).is_some()),
-                    "整体完成条件或最终交付未满足",
-                )?;
-                for entry in evidence {
-                    let skipped_conditional = root
-                        .instance
-                        .steps
-                        .iter()
-                        .find(|step| step.step == entry.source.step)
-                        .is_some_and(|step| step.status == StepExecutionStatus::Skipped)
-                        && root
-                            .instance
-                            .plan
-                            .document
-                            .steps
-                            .iter()
-                            .find(|step| step.key == entry.source.step)
-                            .is_some_and(|step| step.condition != CompletionRule::Always);
-                    if skipped_conditional {
-                        continue;
-                    }
-                    let proof = facts
-                        .facts
-                        .value(&entry.source)
-                        .ok_or_else(|| err("blocked", "流程完成需要已接纳的证据"))?;
-                    // A source annotated with a platform operation is witnessed here. One
-                    // annotated with a Human confirmation, or left unannotated, is a sealed
-                    // step result that the contract's verifier weighs below.
-                    let Some(operation) = entry.platform_operation.as_deref() else {
-                        continue;
-                    };
-                    let execution = root
-                        .instance
-                        .steps
-                        .iter()
-                        .find(|step| step.step == entry.source.step)
-                        .ok_or_else(|| err("storage", "完成证据生产步骤缺失"))?;
-                    commit.witness(self.witnessed_platform_evidence(
-                        &root.record.id,
-                        &root.instance.root_instance_id,
-                        execution,
-                        operation,
-                        proof,
-                    )?)?;
-                }
-                // Every contract that guards completion has to allow it, with the same
-                // facts and context an operation gets.
-                let guards: Vec<(String, OperationEvidence)> = root
-                    .instance
-                    .plan
-                    .document
-                    .operation_evidence
-                    .iter()
-                    .filter(|(_, binding)| binding.checks.contains_key("$completion"))
-                    .map(|(contract, binding)| (contract.clone(), binding.clone()))
-                    .collect();
-                for (contract, binding) in guards {
-                    let mut evidence = PlatformPlan {
-                        domain_checks: Vec::new(),
-                        action: PlatformAction::Value(Value::Null),
-                        basis: ReadSet::new(Vec::new())?,
-                        changes: Vec::new(),
-                        head: None,
-                        fence: None,
-                        permit: None,
-                    };
-                    let names = binding.checks["$completion"].clone();
-                    let sealed =
-                        self.operation_facts(&binding, &names, &resources, &mut evidence, None)?;
-                    let input = self.completion_evidence_input(
-                        &contract,
-                        &binding,
-                        &resources,
-                        sealed,
-                        &mut evidence,
-                    )?;
-                    commit.witness(evidence.basis.versions().iter().cloned())?;
-                    // The answer is observed against the facts it was given. Until the facts
-                    // change, a later attempt replays it instead of asking the verifier again.
-                    let mut anchor = record(
-                        "workflow_completion_evidence",
-                        root.record.id.clone(),
-                        root.record.scope.clone(),
-                        contract.clone(),
-                        1,
-                        None,
-                        json!({"contract":contract,"verifier":binding.verifier}),
-                        true,
-                    );
-                    anchor.id = format!(
-                        "workflow-completion-evidence:{}",
-                        configuration_hash(&(root.record.id.as_str(), contract.as_str()))
-                    );
-                    let phase = format!("domain-authorization:{}", configuration_hash(&input));
-                    let answer = if let Some((witnessed, answer)) =
-                        self.platform_observed(&anchor, &phase)?
-                    {
-                        commit.witness([witnessed])?;
-                        answer
-                    } else {
-                        let answer = self
-                            .read_evidence_decision(
-                                &root.instance.project_id,
-                                &binding.verifier,
-                                input,
-                            )
-                            .map(Some);
-                        let witnessed = self.platform_observe(&anchor, &phase, &answer)?;
-                        commit.witness([witnessed])?;
-                        answer
-                    };
-                    let decision =
-                        answer?.ok_or_else(|| err("storage", "领域验证器没有给出决定"))?;
-                    commit.new_record(
-                        record(
-                            "workflow_completion_evidence",
-                            root.record.id.clone(),
-                            root.record.scope.clone(),
-                            contract.clone(),
-                            1,
-                            None,
-                            json!({"contract":contract,"verifier":binding.verifier,"decision":decision}),
-                            false,
-                        ),
-                        "workflow-completion-evidence",
-                    )?;
-                }
-                let decision = commit.decision(&root, None, "complete", reason)?;
-                let submitted =
-                    commit.commit_domain_outputs(&root.instance, &facts.facts, &decision)?;
-                commit.record_domain_submission(&root.instance, &submitted)?;
-                commit.new_record(record("workflow_completion",root.record.id.clone(),root.record.scope.clone(),reason.into(),1,None,json!({"plan_revision_id":root.instance.active_plan_revision_id,"decision_id":decision}),true),"workflow-completion")?;
-                let mut next = root.instance.as_ref().clone();
-                next.status = StepExecutionStatus::Completed;
-                next.control_version += 1;
-                commit.header(&root, &next)?;
-                commit
-                    .finish(
-                        fingerprint,
-                        json!({"completed":true,"decision_id":decision}),
-                    )
-                    .map(Some)
-            }
-            _ => unreachable!(),
+                    "confirm"
+                },
+                reason,
+            )?;
+            Ok(json!({"id":root.record.id,"accepted":true}))
         }
     }
+
+    fn import_workflow_material(
+        &self,
+        mut commit: WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        reason: &str,
+        fingerprint: &str,
+    ) -> Result<Value> {
+        let c = commit.command;
+        root.guard_request(c, None)?;
+        let catalog = self.store.configuration_snapshot()?;
+        let delivery = catalog
+            .state
+            .configuration(&text(&c.payload, "delivery_ref")?)?;
+        require(
+            delivery.r#type == "delivery_type" && delivery.scope.visible_from(&root.record.scope),
+            "交付类型不可用",
+        )?;
+        let definition: DeliveryTypeDefinition = delivery.decode()?;
+        require(
+            !matches!(
+                definition.producer,
+                Some(DeliveryProducer::Platform { .. } | DeliveryProducer::Workflow)
+            ),
+            "平台或子流程产物必须引用实际执行",
+        )?;
+        let value = c
+            .payload
+            .get("value")
+            .ok_or_else(|| err("invalid_params", "缺少材料正文"))?;
+        self.enforce_delivery_value(&catalog.state, delivery, value)?;
+        commit.witness([ResourceVersion {
+            resource: ResourceKey::new("catalog_clock", "configuration"),
+            revision: catalog.revision,
+        }])?;
+        let body = value.to_string();
+        let seal = ArtifactSeal::prepare(
+            stable_object_id(
+                self.store.as_ref(),
+                &c.command_id,
+                "workflow-material-artifact",
+            )?,
+            &MaterialOwner::Project {
+                id: root.instance.project_id.clone(),
+            },
+            "materials",
+            &body,
+            Origin::Human,
+        )?;
+        let material = TypedMaterial {
+            project_id: root.instance.project_id.clone(),
+            root_instance_id: root.instance.root_instance_id.clone(),
+            delivery_ref: delivery.id.clone(),
+            value: value.clone(),
+            value_digest: configuration_hash(value),
+            artifact_id: seal.artifact.id.clone(),
+            source: text(&c.payload, "source")?,
+        };
+        let id = commit.new_record(
+            record(
+                "typed_material",
+                root.instance.root_instance_id.clone(),
+                root.record.scope.clone(),
+                reason.into(),
+                1,
+                None,
+                json!(material),
+                true,
+            ),
+            "workflow-material",
+        )?;
+        commit.decision(root, None, "import", reason)?;
+        self.seal_command_changes(
+            commit.prepare(fingerprint, json!({"id":id,"material":material}))?,
+            seal,
+            &body,
+            root.record.scope.clone(),
+        )
+    }
+
+    fn prepare_decision_request(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        reason: &str,
+    ) -> Result<Value> {
+        let c = commit.command;
+        let context = commit.context;
+        let read_current = || {
+            json!({
+                "instance_id":root.record.id,"view":"summary",
+                "expected_revision":root.record.revision,
+                "plan_revision_id":root.instance.active_plan_revision_id,
+                "control_version":root.instance.control_version
+            })
+        };
+        root.guard_request(c, None)
+            .map_err(|error| error.with_context("workflow.decision.request", read_current()))?;
+        let operation = text(&c.payload, "operation")?;
+        text(&c.payload, "reason")?;
+        require(
+            crate::controllers::CONTROL_TOOLS.contains(&operation.as_str())
+                || matches!(
+                    operation.as_str(),
+                    "workflow.step.confirm" | "workflow.step.approve"
+                ),
+            "不是可请求的人类决定",
+        )?;
+        let arguments = &c.payload["arguments"];
+        if !arguments.is_object()
+            || arguments["plan_revision_id"] != root.instance.active_plan_revision_id
+        {
+            return Err(err("blocked", format!(
+                "arguments.plan_revision_id 必填，须与 instance_id={} 的原计划 {} 一致。顶层 plan_revision_id 不能替代它。计划已变化时先重新核对原请求。",
+                root.record.id, root.instance.active_plan_revision_id
+            )).with_context("workflow.decision.request", read_current()));
+        }
+        if (operation.starts_with("workflow.step.") || operation == "workflow.execution.reconcile")
+            && arguments["execution_id"].as_str().is_none_or(str::is_empty)
+        {
+            return Err(err("invalid_params",
+                "arguments.execution_id 必填。请使用 workflow.inspect 返回的当前步骤 execution.id，步骤名和产物 ID 不能作为执行 ID。")
+                .with_context("workflow.decision.request", read_current()));
+        }
+        if let Some(target) = arguments["instance_id"]
+            .as_str()
+            .or_else(|| arguments["id"].as_str())
+        {
+            require(target == root.record.id, "决定目标与流程不一致")?;
+        }
+        if arguments["execution_id"].is_string()
+            && !matches!(
+                operation.as_str(),
+                "workflow.step.confirm" | "workflow.step.accept" | "workflow.step.approve"
+            )
+        {
+            self.require_step_decision(commit, root, &operation, arguments)?;
+        }
+        let time_resources = if matches!(
+            operation.as_str(),
+            "workflow.step.confirm" | "workflow.step.accept" | "workflow.step.approve"
+        ) {
+            let resources = root.step(self, &text(arguments, "execution_id")?)?;
+            self.require_execution_time(&resources)?;
+            commit.witness(resources.reads.versions().iter().cloned())?;
+            require(
+                matches!(
+                    resources.execution.status,
+                    StepExecutionStatus::AwaitingAcceptance
+                        | StepExecutionStatus::WaitingConfirmation
+                ) && arguments["input_digest"] == resources.execution.input_digest
+                    && arguments["outputs"] == json!(resources.execution.outputs),
+                "决定必须绑定当前可接纳的原产物",
+            )?;
+            if matches!(context.actor(), WorkflowActor::Controller { .. })
+                && (self.test_recovery(commit, &resources)?.is_some()
+                    || self.review_recovery(commit, root, &resources)?["status"] == "needs_manager")
+            {
+                return Err(err(
+                    "technical_recovery_pending",
+                    "当前结果须先走适用的恢复和返工流程",
+                ));
+            }
+            Some(resources)
+        } else {
+            None
+        };
+        let mut request = c.payload.clone();
+        if operation == "workflow.step.approve" {
+            let resources = root.step(self, &text(arguments, "execution_id")?)?;
+            require(
+                self.test_recovery(commit, &resources)?.is_none(),
+                "此独立测试失败应由团队主管恢复",
+            )?;
+            request["approval_basis"] = self.native_approval_basis(commit, &resources)?;
+            for field in ["issues", "recommendation"] {
+                text(&request["interaction"], field)?;
+            }
+            // One request per exact result, including requests a human
+            // rejected. A new command ID cannot recreate the same plea.
+            let mut guard = record(
+                "workflow_approval_request",
+                root.record.id.clone(),
+                root.record.scope.clone(),
+                reason.into(),
+                1,
+                None,
+                json!({"basis":request["approval_basis"]}),
+                true,
+            );
+            guard.id = format!(
+                "workflow-approval:{}",
+                configuration_hash(&request["approval_basis"])
+            );
+            commit.insert_record(&guard)?;
+        }
+        if matches!(context.actor(), WorkflowActor::Controller { .. })
+            || !request["interaction"].is_null()
+        {
+            request["interaction"] = self.validate_controller_interaction(
+                commit,
+                root,
+                &request["interaction"],
+                arguments,
+            )?;
+        }
+        if operation == "workflow.step.input"
+            && let WorkflowActor::Controller {
+                controller_id,
+                epoch,
+                ..
+            } = context.actor()
+        {
+            let resources = root.step(self, &text(arguments, "execution_id")?)?;
+            let reviewed = one(
+                self.store.as_ref(),
+                "controller_execution_review",
+                &json!([controller_id, epoch, root.record.id, resources.execution.id]).to_string(),
+            )?;
+            require(
+                reviewed.value.is_some(),
+                "请先实际读取此执行及已有材料，再请求只有人类可提供的输入",
+            )?;
+            commit.witness([version(&reviewed)])?;
+            require(
+                commit
+                    .resolve_material_input(root, &text(arguments, "input")?)?
+                    .is_none(),
+                "已读到的原始平台材料应直接转交，不需要人类签署",
+            )?;
+            require(
+                request["interaction"]["evidence"]
+                    .as_array()
+                    .is_some_and(|items| {
+                        items.iter().any(|item| {
+                            item["execution_id"] == resources.execution.id
+                                && item["instance_id"] == root.record.id
+                        })
+                    }),
+                "向人类请求事实前，经理必须引用已核对的原执行依据",
+            )?;
+            let decisions = one(
+                self.store.as_ref(),
+                "workflow_step_decisions",
+                &resources.execution.id,
+            )?;
+            commit.witness([version(&decisions)])?;
+            require(
+                !decisions
+                    .value
+                    .as_ref()
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .any(|row| {
+                        row["data"]["request"]["operation"] == "workflow.step.input"
+                            && row["data"]["request"]["arguments"]["expected_step_revision"]
+                                == resources.step.revision
+                    }),
+                "此执行已有待处理的补充输入请求",
+            )?;
+        }
+        if let Some(resources) = time_resources
+            && resources
+                .execution
+                .time_budget
+                .as_ref()
+                .is_some_and(|b| b.human_wait_closed)
+        {
+            let approvals = one(
+                self.store.as_ref(),
+                "workflow_confirmations",
+                &resources.execution.id,
+            )?;
+            commit.witness([version(&approvals)])?;
+            let signed = approvals
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(|rows| {
+                    rows.iter().any(|row| {
+                        row["data"]["input_digest"] == resources.execution.input_digest
+                            && row["data"]["outputs"] == json!(resources.execution.outputs)
+                    })
+                });
+            if !signed {
+                let mut next = resources.execution.clone();
+                let budget = next.time_budget.as_mut().unwrap();
+                budget.human_wait_closed = false;
+                budget.human_wait_started_at = None;
+                commit.step(&resources, &mut next)?;
+            }
+        }
+        let mut pending = record(
+            "workflow_pending_decision",
+            root.record.id.clone(),
+            root.record.scope.clone(),
+            reason.into(),
+            1,
+            None,
+            json!({"status":"pending","plan_revision_id":root.instance.active_plan_revision_id,"request":request,"actor":context.actor(),"operator":context.operator_identity()}),
+            false,
+        );
+        let id = if let WorkflowActor::Segment { .. } = context.actor() {
+            let resources = root.step(self, &text(arguments, "execution_id")?)?;
+            pending.id = crate::workflow_segments::segment_human_request_id(&resources.execution);
+            let id = pending.id.clone();
+            commit.insert_record(&pending)?;
+            id
+        } else {
+            commit.new_record(pending, "workflow-pending-decision")?
+        };
+        Ok(json!({"id":id,"status":"pending"}))
+    }
+
+    fn prepare_workflow_completion(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        reason: &str,
+    ) -> Result<Value> {
+        let c = commit.command;
+        root.guard_request(c, None)?;
+        require(
+            root.instance.steps.iter().all(|e| {
+                matches!(
+                    e.status,
+                    StepExecutionStatus::Completed | StepExecutionStatus::Skipped
+                )
+            }),
+            "仍有未接纳的步骤",
+        )?;
+        let first = root
+            .instance
+            .steps
+            .first()
+            .ok_or_else(|| err("storage", "流程没有步骤"))?;
+        let resources = root.step(self, &first.id)?;
+        let mut selection = FactSelection::default();
+        selection.rule(&root.instance.plan.document.completion);
+        for source in root.instance.plan.document.outputs.values() {
+            selection.source(source);
+        }
+        let evidence = root
+            .instance
+            .plan
+            .document
+            .operation_evidence
+            .values()
+            .filter_map(|contract| {
+                contract
+                    .checks
+                    .get("$completion")
+                    .map(|names| (contract, names))
+            })
+            .flat_map(|(contract, names)| names.iter().map(|name| &contract.sources[name]))
+            .collect::<Vec<_>>();
+        for entry in &evidence {
+            selection.source(&entry.source);
+        }
+        let facts = resources.selected_facts(self.store.as_ref(), &selection)?;
+        commit.witness(facts.reads.versions().iter().cloned())?;
+        let keys = root
+            .instance
+            .steps
+            .iter()
+            .map(|e| ResourceKey::new("workflow_step", json!([root.record.id, e.id]).to_string()))
+            .collect::<Vec<_>>();
+        let rows = self.store.read_resources(&keys)?;
+        require(
+            rows.len() == keys.len()
+                && rows.iter().zip(&keys).all(|(r, k)| {
+                    &r.resource == k
+                        && r.value.as_ref().is_some_and(|v| {
+                            matches!(v["status"].as_str(), Some("completed" | "skipped"))
+                        })
+                }),
+            "原步骤已变化",
+        )?;
+        commit.witness(rows.iter().map(version))?;
+        require(
+            commit.rule(
+                &root.instance,
+                "$workflow",
+                &root.instance.plan.document.completion,
+                &facts.facts,
+            )? && root
+                .instance
+                .plan
+                .document
+                .outputs
+                .values()
+                .all(|source| facts.facts.value(source).is_some()),
+            "整体完成条件或最终交付未满足",
+        )?;
+        for entry in evidence {
+            let skipped_conditional = root
+                .instance
+                .steps
+                .iter()
+                .find(|step| step.step == entry.source.step)
+                .is_some_and(|step| step.status == StepExecutionStatus::Skipped)
+                && root
+                    .instance
+                    .plan
+                    .document
+                    .steps
+                    .iter()
+                    .find(|step| step.key == entry.source.step)
+                    .is_some_and(|step| step.condition != CompletionRule::Always);
+            if skipped_conditional {
+                continue;
+            }
+            let proof = facts
+                .facts
+                .value(&entry.source)
+                .ok_or_else(|| err("blocked", "流程完成需要已接纳的证据"))?;
+            // A source annotated with a platform operation is witnessed here. One
+            // annotated with a Human confirmation, or left unannotated, is a sealed
+            // step result that the contract's verifier weighs below.
+            let Some(operation) = entry.platform_operation.as_deref() else {
+                continue;
+            };
+            let execution = root
+                .instance
+                .steps
+                .iter()
+                .find(|step| step.step == entry.source.step)
+                .ok_or_else(|| err("storage", "完成证据生产步骤缺失"))?;
+            commit.witness(self.witnessed_platform_evidence(
+                &root.record.id,
+                &root.instance.root_instance_id,
+                execution,
+                operation,
+                proof,
+            )?)?;
+        }
+        // Every contract that guards completion has to allow it, with the same
+        // facts and context an operation gets.
+        let guards: Vec<(String, OperationEvidence)> = root
+            .instance
+            .plan
+            .document
+            .operation_evidence
+            .iter()
+            .filter(|(_, binding)| binding.checks.contains_key("$completion"))
+            .map(|(contract, binding)| (contract.clone(), binding.clone()))
+            .collect();
+        for (contract, binding) in guards {
+            let mut evidence = PlatformPlan {
+                domain_checks: Vec::new(),
+                action: PlatformAction::Value(Value::Null),
+                basis: ReadSet::new(Vec::new())?,
+                changes: Vec::new(),
+                head: None,
+                fence: None,
+                permit: None,
+            };
+            let names = binding.checks["$completion"].clone();
+            let sealed = self.operation_facts(&binding, &names, &resources, &mut evidence, None)?;
+            let input = self.completion_evidence_input(
+                &contract,
+                &binding,
+                &resources,
+                sealed,
+                &mut evidence,
+            )?;
+            commit.witness(evidence.basis.versions().iter().cloned())?;
+            // The answer is observed against the facts it was given. Until the facts
+            // change, a later attempt replays it instead of asking the verifier again.
+            let mut anchor = record(
+                "workflow_completion_evidence",
+                root.record.id.clone(),
+                root.record.scope.clone(),
+                contract.clone(),
+                1,
+                None,
+                json!({"contract":contract,"verifier":binding.verifier}),
+                true,
+            );
+            anchor.id = format!(
+                "workflow-completion-evidence:{}",
+                configuration_hash(&(root.record.id.as_str(), contract.as_str()))
+            );
+            let phase = format!("domain-authorization:{}", configuration_hash(&input));
+            let answer =
+                if let Some((witnessed, answer)) = self.platform_observed(&anchor, &phase)? {
+                    commit.witness([witnessed])?;
+                    answer
+                } else {
+                    let answer = self
+                        .read_evidence_decision(&root.instance.project_id, &binding.verifier, input)
+                        .map(Some);
+                    let witnessed = self.platform_observe(&anchor, &phase, &answer)?;
+                    commit.witness([witnessed])?;
+                    answer
+                };
+            let decision = answer?.ok_or_else(|| err("storage", "领域验证器没有给出决定"))?;
+            commit.new_record(
+                record(
+                    "workflow_completion_evidence",
+                    root.record.id.clone(),
+                    root.record.scope.clone(),
+                    contract.clone(),
+                    1,
+                    None,
+                    json!({"contract":contract,"verifier":binding.verifier,"decision":decision}),
+                    false,
+                ),
+                "workflow-completion-evidence",
+            )?;
+        }
+        let decision = commit.decision(root, None, "complete", reason)?;
+        let submitted = commit.commit_domain_outputs(&root.instance, &facts.facts, &decision)?;
+        commit.record_domain_submission(&root.instance, &submitted)?;
+        commit.new_record(record("workflow_completion",root.record.id.clone(),root.record.scope.clone(),reason.into(),1,None,json!({"plan_revision_id":root.instance.active_plan_revision_id,"decision_id":decision}),true),"workflow-completion")?;
+        let mut next = root.instance.as_ref().clone();
+        next.status = StepExecutionStatus::Completed;
+        next.control_version += 1;
+        commit.header(root, &next)?;
+        Ok(json!({"completed":true,"decision_id":decision}))
+    }
+
     pub(crate) fn prepare_native_confirmation(
         &self,
         commit: &mut WorkflowCommit<'_>,
