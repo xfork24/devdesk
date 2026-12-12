@@ -122,6 +122,7 @@
 | [src/workflow/execution/workflow_segments.rs](../../../crates/core/src/workflow/execution/workflow_segments.rs) | Finite delegation consumes its own operation budget in the step commit. |
 | [src/workflow/execution/workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs) | Work start compiles only the complete configuration catalog. Native owner and active-root predicates protect creation, plan publication and source heads. |
 | [src/workflow/improvement/adoption.rs](../../../crates/core/src/workflow/improvement/adoption.rs) | Derive a single reversible change against the current saved selection. Project Standard overrides remain expressed against the original graph. |
+| [src/workflow/improvement/diagnosis.rs](../../../crates/core/src/workflow/improvement/diagnosis.rs) | A diagnosis can route evidence. It cannot grant a retry, publish a fix or answer a business decision. |
 | [src/workflow/improvement/driving.rs](../../../crates/core/src/workflow/improvement/driving.rs) | Execute proposal, verification, adoption, use and feedback from a sealed request. |
 | [src/workflow/improvement/evaluation.rs](../../../crates/core/src/workflow/improvement/evaluation.rs) | Only completed, sealed workflow outputs and Host session bindings can authorize adoption. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |

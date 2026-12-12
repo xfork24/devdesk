@@ -108,6 +108,15 @@
 
 按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待原提案 Agent 签收。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。
 
+### 基于实证的责任路由
+
+项目操作员可在命名改进策略中使用 `diagnosis`。按 `baseline_ref` 及可选的 `matching.failure_kind` 匹配一类错误，也可从授权经验讨论发起。省略 `failure_step`、`failure_code` 和 `feedback_workflow_ref`。诊断不能预选候选、编辑字段或验收集，`lifecycle.can_write` 为假。正常的改进策略继续按确切步骤和错误码登记。
+
+- `proposer_ref` 和 `proposal_workflow_ref` 指定首位读者和流程，`diagnosis.delegates` 是最多八组接收 Agent 修订到流程修订的映射。每位读者都须具备受委托的改进能力，角色不能重复。流程只有一个只读 `diagnose` 步骤，接收 `request`，交付 `report`。项目繁忙时沿用原有项目工作占用规则。`max_attempts` 包含首轮，最多三轮。每轮通过原有启动、计量、会话和产物见证。
+- `query.workflow_improvement` 的 `data.origin` 是原失败或经验来源。失败事实包含执行、冻结输入和运行环境摘要、能力与观察引用。已证实重试完成时返回 `recovered` 及原执行、新执行和产物。外部结果未核对时先转 `reconcile`，已记录的执行预检缺口转 `preflight`。预检快照不能用作当前的执行授权。
+- 读者的报告包含 `evidence_digest`、`reason` 和 `action`。按 `action.type` 选择 `transfer`（附 `agent_ref`）、`method`、`handoff`、`capability`（附 `operation` 和 `reproduction`）、`clarify` 或 `unknown`。拒绝越权、循环和超限转交。请求保留 `rounds` 和最终的 `diagnosis`，升级记录只登记一次。已登记的能力仍要核对实际调用，目录中没有该操作时转平台复核。角色方法、流程与平台的正式修订仍各自需要操作授权和独立验收。
+- 业务决定使用 `needs_input`，按 `input_kind=business_decision` 提问。`summary` 是包含 `question` 和 2 至 5 个 `options` 的 JSON 文本，逐项写明 `answer` 和 `impact`。通过原有 `workflow.decision.request` 和 `workflow.decision.resolve` 批准精确的 `workflow.step.input` 参数，再原样附上 `decision_ref` 继续同一执行。未签署、变更选项或以平台材料代替回答均不放行。
+
 ### 项目采用与回退
 
 `workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。Skill 候选只替换对应角色的 Agent，校验有效模型、Harness、工具和规范。原有项目权限保持不变。

@@ -189,6 +189,7 @@
 | [tests/support/agent_messages.rs](../../../crates/adapters/tests/support/agent_messages.rs) | Two native workers, a real SQLite project and real tool admission. The deterministic harness substitutes only the provider, never the mailbox. |
 | [tests/support/control_modes.rs](../../../crates/adapters/tests/support/control_modes.rs) | V17. Compare identical public control requests without ticking the selected driver. |
 | [tests/support/decision_principals.rs](../../../crates/adapters/tests/support/decision_principals.rs) | D13 exercises real workflow writes and durable SQLite receipts. |
+| [tests/support/diagnosis.rs](../../../crates/adapters/tests/support/diagnosis.rs) | Real project configuration, authority, source commands and Agent receipts. The deterministic reader supplies only a proposed diagnosis, never a grant. |
 | [tests/support/improvement_matching.rs](../../../crates/adapters/tests/support/improvement_matching.rs) | T01/T02. Real project grants, publication, admission, replay and scoped SQLite reads. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
 | [tests/support/segment_actions.rs](../../../crates/adapters/tests/support/segment_actions.rs) | 分段委托完成与人工门禁保留的共享测试断言 |

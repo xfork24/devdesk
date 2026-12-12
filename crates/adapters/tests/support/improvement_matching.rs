@@ -518,3 +518,6 @@ fn t01_expiry_and_revocation_stop_only_the_named_request() {
         assert!(save(&e, &rules[2], 1).is_err());
     });
 }
+
+#[path = "diagnosis.rs"]
+mod diagnosis;

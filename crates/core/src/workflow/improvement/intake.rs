@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 mod adoption;
 #[path = "driving.rs"]
 mod driving;
+pub(crate) use driving::diagnosis::receive_answer;
 #[path = "matching.rs"]
 mod matching;
 #[path = "platform.rs"]
@@ -49,7 +50,9 @@ pub(crate) struct ImprovementPolicy {
     proposer_ref: Id,
     proposal_workflow_ref: Id,
     required_skill_refs: Vec<Id>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     failure_step: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     failure_code: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     skill: Option<SkillTarget>,
@@ -57,11 +60,15 @@ pub(crate) struct ImprovementPolicy {
     platform: Option<PlatformTarget>,
     #[serde(default)]
     editable_fields: BTreeMap<String, Vec<Value>>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     feedback_workflow_ref: Id,
+    #[serde(default)]
     verification_cases: Vec<ImprovementVerificationCase>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     evaluation: Option<EvaluationPlan>,
     max_attempts: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    diagnosis: Option<driving::diagnosis::Grant>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -90,8 +97,8 @@ impl ImprovementPolicy {
         }
     }
 
-    fn require_improvement_capability(&self, catalog: &ProjectState) -> Result<()> {
-        let proposer = catalog.resolve_agent(&self.proposer_ref)?;
+    fn require_improvement_capability(&self, catalog: &ProjectState, actor: &str) -> Result<()> {
+        let proposer = catalog.resolve_agent(actor)?;
         let reference = proposer
             .capability_ref
             .as_deref()
@@ -106,6 +113,9 @@ impl ImprovementPolicy {
 
     fn validate(&self, engine: &Engine, catalog: &ProjectState, scope: &Scope) -> Result<()> {
         let base = reference(catalog, &self.baseline_ref, "workflow", scope)?;
+        if let Some(grant) = &self.diagnosis {
+            return grant.validate(self, catalog, scope);
+        }
         require(
             !self.failure_code.is_empty()
                 && base.data["steps"]
@@ -269,6 +279,26 @@ impl ImprovementLaunch {
                 .insert("improvement_evaluation".into(), json!(self.request.id));
             row.content_hash = content_digest(&row.refs, &row.data);
         }
+        if self.run == ImprovementRun::Proposal
+            && self.request.data["policy"]["diagnosis"].is_object()
+        {
+            let snapshot = engine.store.configuration_snapshot()?;
+            let project = text(&self.request.data["policy"]["delegation"], "project_id")?;
+            require(
+                self.request.data["policy"]["selection_ref"]
+                    == adoption::current(&snapshot.state, &project)?.id,
+                "诊断项目选择已变化",
+            )?;
+            commit.witness([ResourceVersion {
+                resource: ResourceKey::new("catalog_clock", "configuration"),
+                revision: snapshot.revision,
+            }])?;
+            let lock = plan
+                .permission_locks
+                .get(&format!("{}:diagnose", self.workflow_ref))
+                .ok_or_else(|| err("permission_denied", "诊断缺少冻结权限"))?;
+            return require_read_only_review(lock);
+        }
         if !matches!(
             self.run,
             ImprovementRun::Baseline | ImprovementRun::Verification | ImprovementRun::Review
@@ -382,7 +412,7 @@ impl Engine {
             let current = adoption::current(&snapshot.state, &project)?;
             let effective = adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
             policy.validate(self, &effective, &scope)?;
-            policy.require_improvement_capability(&snapshot.state)?;
+            policy.require_improvement_capability(&snapshot.state, &policy.proposer_ref)?;
             let actor = snapshot.state.resolve_agent(&policy.proposer_ref)?;
             policy.matching.validate(actor.role_ref.as_deref())?;
             if let Some(target) = &mut policy.platform {
@@ -705,18 +735,19 @@ impl Engine {
             return commit.witness(reads.versions().iter().cloned());
         }
         let mut batch = Admission::new(reads);
-        for raw in steps.iter().filter(|s| s["status"] == "failed") {
+        let reconciling = steps.iter().any(|s| s["status"] == "needs_reconciliation");
+        for raw in steps.iter().filter(|s| {
+            matches!(
+                s["status"].as_str(),
+                Some("failed" | "needs_reconciliation")
+            )
+        }) {
             let step: StepExecution =
                 serde_json::from_value(self.store.restore_runtime_value(raw)?)
                     .map_err(|e| err("storage", e.to_string()))?;
             let Some(failure) = &step.failure else {
                 continue;
             };
-            if step.status != StepExecutionStatus::Failed
-                || failure.effect != ExecutionFailureEffect::NotApplied
-            {
-                continue;
-            }
             let doc = &root.instance.plan.document;
             let role_ref = doc
                 .steps
@@ -732,10 +763,22 @@ impl Engine {
                 role_ref,
             };
             for group in groups(&policies, &trigger) {
+                let diagnostic = group.diagnostic;
+                if !diagnostic
+                    && (reconciling
+                        || step.status != StepExecutionStatus::Failed
+                        || failure.effect != ExecutionFailureEffect::NotApplied)
+                {
+                    continue;
+                }
                 let mut origin = json!({"kind":"workflow_failure",
                     "workflow_ref": root.instance.workflow_ref, "instance_id":root.record.id,
                     "plan_revision_id":step.plan_revision_id, "execution_id":step.id, "input_digest":step.input_digest,
                     "failure":failure, "step":step.step});
+                if diagnostic {
+                    origin["facts"] =
+                        driving::diagnosis::facts(self, root, &step, failure, commit)?;
+                }
                 if let Some((_, policy)) = group.selected
                     && let Some(target) = &policy.skill
                 {

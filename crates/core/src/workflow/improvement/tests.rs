@@ -30,6 +30,7 @@ fn fixture() -> (ConfigurationRecord, ImprovementPolicy, &'static str) {
         verification_cases: vec![],
         evaluation: None,
         max_attempts: 2,
+        diagnosis: None,
     };
     (base, policy, path)
 }

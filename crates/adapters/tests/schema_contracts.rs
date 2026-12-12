@@ -917,3 +917,29 @@ fn t01_policy_selectors_and_preview_never_grant_mutation() {
         assert!(!rule.is_valid(&bad));
     }
 }
+
+#[test]
+fn t03_diagnosis_cannot_preload_a_route_code_or_editable_candidate() {
+    let policy = SCHEMAS.validator(&definition("WorkflowImprovementPolicy"));
+    let grant = json!({"enabled":true,"policy_id":"routing","baseline_ref":"base:1",
+        "proposer_ref":"actor:1","proposal_workflow_ref":"read:1","required_skill_refs":["skill:1"],
+        "matching":{"failure_kind":"technical"},"diagnosis":{"delegates":{"actor:2":"read:2"}},"max_attempts":3});
+    assert!(policy.is_valid(&grant));
+    for (k, v) in [
+        ("failure_step", json!("known")),
+        ("failure_code", json!("known")),
+        ("max_attempts", json!(4)),
+        (
+            "editable_fields",
+            json!({"/steps/0/executor/arguments/value":[42]}),
+        ),
+        ("diagnosis", json!({"delegates":{},"route":"ready"})),
+    ] {
+        let mut invalid = grant.clone();
+        invalid[k] = v;
+        assert!(!policy.is_valid(&invalid), "{k}");
+    }
+    let mut ordinary = grant.clone();
+    ordinary.as_object_mut().unwrap().remove("diagnosis");
+    assert!(!policy.is_valid(&ordinary));
+}

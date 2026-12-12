@@ -94,6 +94,8 @@ impl ImprovementRun {
 pub enum ImprovementEvent {
     Launch(ImprovementRun),
     Registered,
+    Transferred,
+    DiagnosisRecorded,
     Interrupted,
     Recovered,
     Delivered,
@@ -171,7 +173,9 @@ impl ImprovementStatus {
             can_advance,
             can_cancel: !archivable,
             // Feedback and observation may append evidence, but cannot publish an asset.
-            can_write: can_advance && self != Self::Notifying,
+            can_write: can_advance
+                && self != Self::Notifying
+                && facts["policy"]["diagnosis"].is_null(),
             archivable,
             observed_execution_id: run.and_then(|r| facts[r.field()].as_str()),
         }
@@ -216,6 +220,17 @@ impl ImprovementRequest {
                 Blocked
             }
             (Pending, Launch(Run::Proposal)) => Proposing,
+            (Proposing, Transferred)
+                if self.asset == ImprovementAsset::Workflow && self.attempt < limit =>
+            {
+                self.attempt += 1;
+                Pending
+            }
+            (Pending | Proposing, DiagnosisRecorded)
+                if self.asset == ImprovementAsset::Workflow =>
+            {
+                Finished
+            }
             (Proposing, Registered) if platform => Delivering,
             (Delivering, Launch(Run::Delivery)) if platform => Delivering,
             (Delivering, Interrupted) if platform => {
