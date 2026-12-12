@@ -125,7 +125,7 @@ def packed_artifact(snapshot, project_root, sha256):
 def feature_pack_path(project_root, feature):
     if str(uuid.UUID(feature)) != feature:
         raise ValueError('invalid Feature pack identity')
-    packed = project_root / 'features' / (feature + '.pack')
+    packed = project_root / 'workflows' / (feature + '.pack')
     if packed.is_symlink() or packed.parent.is_symlink():
         raise ValueError('symlink in Feature pack')
     return packed

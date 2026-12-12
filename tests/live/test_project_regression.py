@@ -14,7 +14,7 @@ from engineering_evidence import check_publication, check_scope, value_digest
 from export_evidence import feature_database, read_payload, record_reader
 
 from verify_project_regression import (check_confirmation, check_merge, check_risks, check_signature,
-                                       check_test, check_unassisted, read_output)
+                                       check_test, check_unassisted, check_work_configuration, project_selection, read_output)
 
 
 class ActualExecutionTests(unittest.TestCase):
@@ -225,8 +225,8 @@ class CurrentDeliveryTests(unittest.TestCase):
                     pass
             body = b'{"approved":true}'
             sha = hashlib.sha256(body).hexdigest()
-            (directory / 'features').mkdir()
-            pack = directory / 'features' / (feature + '.pack')
+            (directory / 'workflows').mkdir()
+            pack = directory / 'workflows' / (feature + '.pack')
             raw = directory / 'frozen.sqlite3'
             history = json.dumps([{'table': 'governance_records', 'id': 'original',
                                    'body': json.dumps({'value': {'approved': True}})}]).encode()
@@ -255,10 +255,117 @@ class CurrentDeliveryTests(unittest.TestCase):
                 ref['$devdesk_project_payload_v1']['bytes'] -= 1
                 with self.assertRaisesRegex(ValueError, 'corrupt'):
                     read_payload(hot, db, directory, ref)
+            legacy = directory / 'features' / pack.name
+            legacy.parent.mkdir()
+            pack.rename(legacy)
+            with self.assertRaises(FileNotFoundError):
+                with feature_database(hot, directory, feature, require_pack=True):
+                    pass
             pack.write_bytes(b'changed')
             with self.assertRaisesRegex(ValueError, 'digest'):
                 with feature_database(hot, directory, feature):
                     pass
+
+
+class FrozenSelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(':memory:')
+        self.addCleanup(self.db.close)
+        self.db.executescript("""
+            CREATE TABLE source_definitions(reference,identity,type,scope,refs,data);
+            CREATE TABLE governance_records(id,type,owner_project,scope,definition_id,immutable,version,refs,content_hash,data);
+        """)
+        self.config = dict(workflow_ref='feature-flow', standard_ref='standard', orchestration={'mode': 'agent'},
+                           role_agent_bindings={'r': 'agent', 'r2': 'agent'}, test_configuration={'regression': {}},
+                           harness_permission_ref='harness', sandbox_ref='container', sandbox_permission_ref='sandbox')
+        self.context = dict(self.config, configuration_id='project:9', project='project', feature='feature', mode='agent')
+        for kind, ref, data in [('project_configuration', 'project:9', self.config),
+                                ('standard', 'standard', {}), ('sandbox', 'container', {}),
+                                ('role', 'r', {}), ('role', 'r2', {}), ('agent', 'agent', {}),
+                                ('permission_profile', 'sandbox', {'target_kind': 'sandbox'}),
+                                ('permission_profile', 'harness', {'target_kind': 'harness'})]:
+            refs = {'root_workflow_refs': ['feature-flow', 'task-flow']} if kind == 'standard' else {}
+            self.db.execute('INSERT INTO source_definitions VALUES(?,?,?,?,?,?)',
+                            (ref, ref.split(':')[0], kind, '"project:project"', json.dumps(refs), json.dumps(data)))
+        self.read = record_reader(self.db, Path(), 'feature')
+        self.feature = 'work-configuration.feature:3'
+
+    def check(self, owner='feature', *, context=None, item_changes=None, call_changes=None, plan_changes=None,
+              metadata=None, **changes):
+        context = context or self.context
+        ref = f'work-configuration.{owner}:3'
+        work = {'kind': 'entity', 'project': 'project', 'id': owner}
+        flow = owner + '-flow'
+        data = dict(self.config, work=work, workflow_ref=flow, base_workflow_ref=flow,
+                    source_configuration_ref='project:9' if owner == 'feature' else self.feature)
+        data.update(changes)
+        self.db.execute('DELETE FROM governance_records')
+        self.db.execute("INSERT INTO governance_records VALUES(?,'work_configuration','project',?,?,1,3,'{}',?,?)",
+                        (ref, '"project:project"', owner, value_digest([{}, data]), json.dumps(data)))
+        if metadata:
+            self.db.execute(f'UPDATE governance_records SET {metadata}')
+        binding = dict(work_configuration_ref=ref, workflow_ref=flow, standard_ref='standard')
+        plan = dict(binding, base_workflow_ref=flow, project_id='project', role_agent_bindings={'r': 'agent'},
+                    harness_permission_ref='harness', sandbox_ref='container',
+                    execution_selection={'sandbox_ref': 'container',
+                                         'harness': {'mode': 'profile', 'permission_revision_id': 'harness'},
+                                         'sandbox': {'mode': 'profile', 'permission_revision_id': 'sandbox'}})
+        plan.update(plan_changes or {})
+        frozen = dict(binding, plan=plan, owner_id=owner, role_agent_bindings=self.config['role_agent_bindings'])
+        parent = None
+        if owner != 'feature':
+            item = dict(id=owner, work_ref=work, relations={'feature': ['feature']})
+            item.update(item_changes or {})
+            inputs = {'item': item}
+            call = dict(binding, owner_id=owner, member_identity=owner, input_digest=value_digest(inputs))
+            call.update(call_changes or {})
+            parent = self.feature, call, inputs
+        check_work_configuration(self.db, self.read, context, project_selection(self.db, context), frozen, parent)
+
+    def test_project_and_work_revisions_are_distinct_and_roles_may_be_a_subset(self):
+        self.check()
+        self.check('task')
+        for metadata in ("immutable=0", "owner_project='other'", "definition_id='other'", "version=9",
+                         "content_hash='changed'", "scope='\"project:other\"'"):
+            with self.subTest(metadata=metadata), self.assertRaises(AssertionError):
+                self.check(metadata=metadata)
+
+    def test_only_the_pinned_project_source_can_corroborate_the_context(self):
+        for mutation in [dict(configuration_id=self.feature), dict(configuration_id=None),
+                         dict(workflow_ref='task-flow'), dict(role_agent_bindings={'r': 'other'})]:
+            with self.subTest(mutation=mutation), self.assertRaises(AssertionError):
+                self.check(context={**self.context, **mutation})
+        for kind in ('role', 'agent', 'permission_profile', 'sandbox', 'standard', 'project_configuration'):
+            with self.subTest(kind=kind), self.assertRaisesRegex(AssertionError, 'Missing or foreign'):
+                self.db.execute("UPDATE source_definitions SET scope='\"project:other\"' WHERE type=?", (kind,))
+                self.check()
+            self.db.execute("UPDATE source_definitions SET scope='\"project:project\"' WHERE type=?", (kind,))
+        self.db.execute("DELETE FROM source_definitions WHERE type='project_configuration'")
+        with self.assertRaisesRegex(AssertionError, 'Missing or foreign'):
+            self.check()
+
+    def test_task_needs_standard_entry_and_permissions_for_the_correct_target(self):
+        self.db.execute("UPDATE source_definitions SET refs=? WHERE type='standard'",
+                        (json.dumps({'root_workflow_refs': ['feature-flow']}),))
+        with self.assertRaisesRegex(AssertionError, 'workflow or Standard'):
+            self.check('task')
+        self.db.execute("UPDATE source_definitions SET data=? WHERE reference='harness'",
+                        (json.dumps({'target_kind': 'sandbox'}),))
+        with self.assertRaisesRegex(AssertionError, 'permission target'):
+            self.check()
+
+    def test_rehashed_but_wrong_selection_and_task_inheritance_fail(self):
+        for mutation in [dict(source_configuration_ref='project:8'), dict(workflow_ref='task-flow'),
+                         dict(standard_ref='other'), dict(sandbox_permission_ref='other'),
+                         dict(role_agent_bindings={'r': 'agent'}), dict(plan_changes={'role_agent_bindings': {'r': 'other'}}),
+                         dict(work={'id': 'foreign', 'project': 'project', 'kind': 'entity'})]:
+            with self.subTest(mutation=mutation), self.assertRaises(AssertionError):
+                self.check(**mutation)
+        for mutation in [dict(source_configuration_ref='project:9'), dict(source_configuration_ref='work-configuration.feature:2'),
+                         dict(item_changes={'relations': {'feature': ['other']}}), dict(call_changes={'owner_id': 'other'}),
+                         dict(call_changes={'workflow_ref': 'feature-flow'}), dict(call_changes={'input_digest': 'stale'})]:
+            with self.subTest(mutation=mutation), self.assertRaises(AssertionError):
+                self.check('task', **mutation)
 
 
 class OutputReadTests(unittest.TestCase):

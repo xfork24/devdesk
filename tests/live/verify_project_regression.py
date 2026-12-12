@@ -28,6 +28,84 @@ def nonempty(value):
     return isinstance(value, str) and bool(value.strip())
 
 
+def project_selection(db, context):
+    """Resolve only the pinned project revision and its dependencies in this snapshot."""
+    project = context['project']
+    scope = 'project:' + project
+
+    def source(kind, ref):
+        row = db.execute("SELECT identity,json_extract(scope,'$'),refs,data FROM source_definitions "
+                         "WHERE reference=? AND type=?", (ref, kind)).fetchone()
+        require(row and row[1] in ('global', scope), f'Missing or foreign frozen {kind}')
+        if kind == 'project_configuration':
+            require(row[0] == project and row[1] == scope, 'Wrong project configuration owner')
+        return row
+
+    saved = json.loads(source('project_configuration', context.get('configuration_id'))[3])
+    fields = ('role_agent_bindings', 'workflow_ref', 'standard_ref', 'test_configuration')
+    require(all(saved[k] == context[k] for k in fields) and saved['orchestration']['mode'] == context['mode'],
+            'Context differs from saved project configuration')
+    for role, agent in saved['role_agent_bindings'].items():
+        source('role', role)
+        source('agent', agent)
+    source('sandbox', saved['sandbox_ref'])
+    for target in ('harness', 'sandbox'):
+        permission = source('permission_profile', saved[target + '_permission_ref'])
+        require(json.loads(permission[3])['target_kind'] == target, 'Wrong permission target')
+    roots = json.loads(source('standard', saved['standard_ref'])[2])['root_workflow_refs']
+    require(isinstance(roots, list), 'Invalid frozen Standard roots')
+    return saved, roots
+
+
+def check_work_configuration(db, stored, context, selection, frozen, parent=None):
+    """The launch plan pins an entity revision, which in turn pins its source."""
+    saved, roots = selection
+    project, owner = context['project'], frozen['owner_id']
+    ref, plan = frozen['work_configuration_ref'], frozen['plan']
+    row = db.execute(
+        "SELECT version,refs,content_hash FROM governance_records WHERE type='work_configuration' "
+        "AND id=? AND immutable=1 AND definition_id=? AND owner_project=? AND json_extract(scope,'$')=?",
+        (ref, owner, project, 'project:' + project)).fetchone()
+    require(row and row[0] > 0 and ref == f'work-configuration.{owner}:{row[0]}',
+            'Missing immutable work configuration for this project and owner')
+    work = stored('work_configuration', ref)
+    require(value_digest([json.loads(row[1]), work]) == row[2], 'Work configuration digest mismatch')
+    require(plan['project_id'] == project and work['work'] == {'kind': 'entity', 'project': project, 'id': owner},
+            'Wrong work configuration owner')
+    if parent is None:
+        source = context['configuration_id']
+        require(owner == context['feature'] and work['workflow_ref'] == saved['workflow_ref'],
+                'Wrong Feature owner or workflow')
+    else:
+        source, invocation, inputs = parent
+        item = inputs['item']
+        require(owner != context['feature'] and item['id'] == owner and item['work_ref'] == work['work'] and
+                item['relations']['feature'] == [context['feature']] and
+                invocation['owner_id'] == invocation['member_identity'] == owner and
+                invocation['input_digest'] == value_digest(inputs) and
+                all(invocation[k] == frozen[k] for k in ('workflow_ref', 'work_configuration_ref', 'standard_ref')),
+                'Wrong Task owner, invocation or Feature membership')
+    require(work['source_configuration_ref'] == source, 'Wrong saved configuration ancestry')
+    base = work['base_workflow_ref']
+    rewrites = (saved.get('standard_provenance') or {}).get('source_rewrites', {})
+    require(base in roots and rewrites.get(base, base) == work['workflow_ref'] and
+            plan['work_configuration_ref'] == ref and
+            all(work[k] == frozen[k] == plan[k] for k in ('standard_ref', 'workflow_ref')) and
+            all(plan[k] == work[k] for k in ('base_workflow_ref', 'harness_permission_ref', 'sandbox_ref')),
+            'Wrong frozen workflow or Standard')
+    inherited = ('standard_ref', 'role_agent_bindings', 'test_configuration', 'orchestration',
+                 'harness_permission_ref', 'sandbox_ref', 'sandbox_permission_ref')
+    execution = plan['execution_selection']
+    require(all(work[k] == saved[k] for k in inherited) and execution['sandbox_ref'] == work['sandbox_ref'] and
+            all(execution[target]['mode'] == 'profile' and
+                execution[target].get('permission_revision_id') == saved[target + '_permission_ref']
+                for target in ('harness', 'sandbox')), 'Wrong inherited project selection')
+    roles = work['role_agent_bindings']
+    require(roles == frozen['role_agent_bindings'] and plan['role_agent_bindings'] and
+            all(roles.get(role) == agent for role, agent in plan['role_agent_bindings'].items()),
+            'Wrong saved role selection')
+
+
 def check_confirmation(decision, step):
     require(decision.get('actor', {}).get('kind') == 'human', 'Missing actual Human decision')
     require(decision.get('execution_id') == step['id'] and
@@ -260,6 +338,18 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
 
         stored = record_reader(db, directory, feature)
 
+        if context:
+            implementation = next(step for step in tree[root]['runtime']['steps'] if step['step'] == 'implementation')
+            invocations = {}
+            for row, in db.execute("SELECT id FROM governance_records WHERE type='workflow_invocation' "
+                                   "AND definition_id=? AND owner_project=? AND immutable=1",
+                                   (implementation['id'], project)):
+                call = stored('workflow_invocation', row)
+                child = call['child_instance_id']
+                require(child not in invocations and call['parent_execution_id'] == implementation['id'] and
+                        call['parent_plan_revision_id'] == implementation['plan_revision_id'], 'Invalid Task invocation')
+                invocations[child] = call
+
         if unassisted:
             rows = [(kind, definition, json.loads(raw)) for kind, definition, raw in db.execute(
                 'SELECT type,definition_id,data FROM governance_records WHERE type IN '
@@ -269,7 +359,8 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
             cid = db.execute("SELECT id FROM governance_records WHERE type='workflow_controller' AND json_extract(data,'$.root_instance_id')=?", (root,)).fetchone()[0]
             check_unassisted(rows, root, set(tree), {**controller, 'id': cid})
             report['unassisted'] = True
-        for identity, view in tree.items():
+        # Establish the Feature's original selection before validating its Tasks.
+        for identity, view in sorted(tree.items(), key=lambda pair: pair[0] != root):
             runtime = stored('workflow_instance', identity)
             observed = view['runtime']
             require(all(runtime[k] == observed[k] for k in ('project_id', 'owner_id', 'root_instance_id',
@@ -285,9 +376,11 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
             plan = None
             while revision:
                 require(revision not in seen, 'Plan ancestry cycle')
+                initial_revision = revision
                 seen.add(revision)
                 frozen = stored('workflow_plan_revision', revision)
-                require(frozen['instance_id'] == identity, 'Plan belongs to another workflow')
+                require(frozen['instance_id'] == identity and frozen['owner_id'] == runtime['owner_id'],
+                        'Plan belongs to another workflow or owner')
                 source = frozen_document(db, frozen)
                 if plan is None:
                     plan = source
@@ -299,14 +392,18 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
             verify_source_contract(source, plan, unassisted)
             require(runtime['role_agent_bindings'] == frozen['role_agent_bindings'],
                     'Frozen role bindings changed')
-            if context and identity == root:
-                require(frozen['workflow_ref'] == context['workflow_ref'] and
-                        frozen['standard_ref'] == context['standard_ref'], 'Changed root contract')
-                if context.get('configuration_id'):
-                    require(frozen['work_configuration_ref'] == context['configuration_id'] and
-                            all(context['role_agent_bindings'].get(role) == agent
-                                for role, agent in frozen['role_agent_bindings'].items()),
-                            'Wrong saved configuration or role selection')
+            if context:
+                inherited = None
+                if identity == root:
+                    require(implementation['plan_revision_id'] in seen, 'Wrong Feature parent plan')
+                    selection = project_selection(db, context)
+                    feature_ref = frozen['work_configuration_ref']
+                else:
+                    invocation = invocations.get(identity)
+                    require(invocation and invocation['initial_plan_revision_id'] == initial_revision,
+                            'Missing original Task invocation')
+                    inherited = feature_ref, invocation, payload(frozen['inputs'])
+                check_work_configuration(db, stored, context, selection, frozen, inherited)
             for kind in ('workflow_waiver', 'workflow_change'):
                 for raw, in db.execute('SELECT data FROM governance_records WHERE type=?', (kind,)):
                     item = json.loads(raw)
