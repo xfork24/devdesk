@@ -535,6 +535,38 @@ fn execution_summary_reads_are_scoped_and_driver_selection_requires_both_version
 }
 
 #[test]
+fn channel_schema_keeps_spend_local_and_requires_opt_in_for_excerpts() {
+    let validator = SCHEMAS.validator("rpc.schema.json");
+    let valid = |payload: &Value| {
+        validator.is_valid(&json!({
+            "jsonrpc":"2.0","id":1,"method":"agent.channel.configure",
+            "params":{"project_id":"here","target":"local","command_id":"test",
+            "expected_revision":1,"payload":payload}
+        }))
+    };
+    let mut grant = json!({"peer_session_id":"other","expires_at":123,
+        "budget":{"max_messages":4,"max_bytes":4096,"max_turns":2,"allow_delegation":true,
+        "spend":{"currency":"CNY","max_micros":100}}});
+    assert!(valid(&grant));
+    grant["remote"] = json!({"peer":{"host":"peer","project_id":"there","session_id":"other",
+        "agent_instance_id":"worker","agent_revision_id":"worker:1"}});
+    assert!(!valid(&grant));
+    grant["budget"].as_object_mut().unwrap().remove("spend");
+    assert!(valid(&grant));
+    grant["remote"]["exports"] = json!([{"excerpt":"summary","source":{
+        "project_id":"here","session_id":"local","turn_id":"turn","input_digest":"hash"}}]);
+    assert!(!valid(&grant));
+    grant["remote"]["allow_excerpts"] = json!(false);
+    assert!(!valid(&grant));
+    grant["remote"]["allow_excerpts"] = json!(true);
+    assert!(valid(&grant));
+    grant["rules"] = json!({"session_id":"analyst","digest":"a".repeat(64)});
+    assert!(!valid(&grant));
+    grant.as_object_mut().unwrap().remove("remote");
+    assert!(valid(&grant));
+}
+
+#[test]
 fn rpc_request_dispatch_validates_the_current_parameter_contracts() {
     let validator = SCHEMAS.validator("rpc.schema.json");
     for method in [
@@ -916,4 +948,34 @@ fn t01_policy_selectors_and_preview_never_grant_mutation() {
     ] {
         assert!(!rule.is_valid(&bad));
     }
+}
+
+#[test]
+fn t18_scoped_scheduling_requires_a_versioned_bounded_handoff() {
+    let validator = SCHEMAS.validator("rpc.schema.json");
+    let mut input = json!({"jsonrpc":"2.0","method":"workflow.segment.dispatch","id":1,"params":{"command_id":"allocate","target":"root","project_id":"p","expected_revision":2,
+        "payload":{"steps":["a"],"control_version":1,"plan_revision_id":"base","reason":"Delegate",
+            "planner":{"session_id":"sender","expires_at":300,"max_operations":4}}}});
+    assert!(validator.is_valid(&input));
+    for (field, value) in [
+        ("max_operations", json!(65)),
+        ("expires_at", json!(0)),
+        ("approve", json!(true)),
+    ] {
+        let mut invalid = input.clone();
+        invalid["params"]["payload"]["planner"][field] = value;
+        assert!(!validator.is_valid(&invalid));
+    }
+    input["params"]["payload"]["handoff"] = json!({"id":"prior","revision":3,"epoch":1});
+    assert!(validator.is_valid(&input));
+    input["params"]["payload"]
+        .as_object_mut()
+        .unwrap()
+        .remove("planner");
+    assert!(validator.is_valid(&input));
+    input["params"]["payload"]["handoff"]
+        .as_object_mut()
+        .unwrap()
+        .remove("epoch");
+    assert!(!validator.is_valid(&input));
 }

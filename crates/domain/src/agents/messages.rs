@@ -3,6 +3,7 @@
 use crate::*;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PeerAddress {
     pub host: Id,
     pub project_id: Id,
@@ -25,7 +26,7 @@ pub enum PeerAction {
     Cancel,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PeerMaterial {
     pub project_id: Id,

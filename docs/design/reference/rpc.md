@@ -92,6 +92,15 @@
 | **通用外部接入与项目** | `integration.*`、`project.*` | [integrations.rs](../../../crates/host/src/workspace/integrations/integrations.rs)、[projects.rs](../../../crates/host/src/workspace/projects.rs) |
 | **L1 工程操作** | `git.*`、`workspace.*`、`github.*`、`repository.*`、`tests.*`、工程专属查询与交付重发 | [工程 RPC 清单](../../../crates/engineering/src/rpc_contracts.json)、[工程适配器](../../crates/devdesk-engineering-adapters/overview.md) |
 
+### 同一工作内的多角色调度
+
+`workflow.segment.dispatch` 可以将不同子图的调度分别交给两个或多个独立 Agent。L0 保留实际派发、依赖和验收检查，SQLite 在提交时复核节点租约、控制版本及期限。普通分段委托沿用原合同。此入口只安排已冻结的自动步骤，不能代签人工决定或改变项目默认流程。
+
+1. 操作员先用 `agent.channel.configure` 为两个不同的同项目只读讨论实例授权，开启 `budget.allow_delegation`。原授权人向 `workflow.segment.dispatch` 提交 `project_id`、流程实例 `target`、原 `expected_revision` 和 `command_id`。在 `payload` 内指定 `plan_revision_id`、`control_version`、`reason`、`steps`，另加 `planner`。其中 `session_id` 是可发起本次邀请的会话，`expires_at` 是有效期截止的 Unix 毫秒时间，不能超过通信期限，`max_operations` 限定 1 到 64 个派发或接纳操作。响应包含分段 `id` 和 `invitation`。节点已被其他调度者占用时需重新核对。
+2. 获授权的发起 Agent 用 `agent.message` 发送 `delegate`，正文为返回的 `invitation` 对象的 JSON 文本。接收方可以拒绝，或以 `accept` 接单，再在实际获准的工作轮次以 `result` 提交子计划。正文示例为 `{"revision":1,"order":["second","first"],"reason":"先核对较新的原件"}`。每次再次邀请后修订号递增一，`order` 仅能排列分到的所有步骤。调度时优先处理就绪且优先级较高的步骤，不能增加等待、跨图改写或放宽权限。消息答复与执行产物各有独立回执，平台只据后者接纳工作。普通问答沿用原通信路径。
+3. 用 `query.workflow_record` 传项目、`owner_id` 和分段 `record_id` 读取 `record.revision`、`data.status`、已消费的 `operations` 和 `data.scope`。可按 `epoch`、`cursor`、`versions` 中的消息与轮次标识追溯安排，按 `actions` 中的执行和命令标识核对实际派发、接纳及汇合。通信原文只通过原始授权渠道查看。
+4. 单侧离线、撤权或超额后先核对原执行、待处理邀请和写者状态。操作员以原节点全集再发分段命令，`handoff` 传原 `id`、`revision`、`epoch`。不带 `planner` 表示收回该子图，附带新授权则分配后继，保留原已消费操作数。活动写者或未核实结果阻断交接。更换受托节点先收回对应租约，再通过 `workflow.change.preview`、`workflow.change.apply`。其他子图的稳定节点、执行和合同均不变时仍可继续。全局暂停和取消仍服从原工作控制规则。
+
 ### 关键查询与会话契约要点
 
 - **分层视图读取**：`query.orchestration` 支持 `view: "current" | "history" | "decision"` 分离待处理与历史决定；`query.workflow_driver` 的 `view: "actions"` 一次最多核对 20 个步骤；`query.workflow_instance` 的 `view: "reason"` 补全被截断的调度与核对原因；`query.workflow_executions` 支持 `owners` / `without_facts` / `directory`（及 `include_default: true`）；`query.workflow_materials` 同样支持 `include_default: true`。

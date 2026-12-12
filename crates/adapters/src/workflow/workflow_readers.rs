@@ -316,6 +316,7 @@ fn read_record(
         "{SCOPE} SELECT EXISTS(SELECT 1 FROM governance_records r WHERE r.id=?3 AND r.owner_project=?2 AND (
             (r.type='workflow_plan_revision' AND json_extract(r.data,'$.instance_id') IN (SELECT id FROM selected))
             OR (r.type='workflow_change' AND r.definition_id IN (SELECT id FROM selected))
+            OR (r.type='workflow_segment' AND json_type(r.data,'$.scope')='object' AND r.definition_id IN (SELECT id FROM selected))
             OR EXISTS(SELECT 1 FROM entries e WHERE {RELATED} OR (
                 r.type='workflow_retry_draft' AND r.immutable=1
                 AND r.definition_id=json_extract(e.execution,'$.id')

@@ -84,6 +84,7 @@
 | [src/session/interaction_delivery.rs](../../../crates/core/src/session/interaction_delivery.rs) | Human answers are delivered by the actual native worker, once per original answer revision. An unknown reply never acquires another external attempt. |
 | [src/session/live_runs.rs](../../../crates/core/src/session/live_runs.rs) | `stop_owned_runtime`、`stop_owned_external_tools` |
 | [src/session/native_context_calls.rs](../../../crates/core/src/session/native_context_calls.rs) | Resource-owned read intents and once-admitted native context replies. |
+| [src/session/peer_relay.rs](../../../crates/core/src/session/peer_relay.rs) | The original 2-party channel owns both delivery and work. Its remote half uses a local durable outbox, so a transport failure never schedules a retry of the Agent's work or turns a send into a successful delivery. |
 | [src/session/provider_tools.rs](../../../crates/core/src/session/provider_tools.rs) | Native worker tool requests cross a durable observation/admission boundary. Context/platform calls retain a guarded bridge until their writer family moves. |
 | [src/session/session_assembly.rs](../../../crates/core/src/session/session_assembly.rs) | Application assembly of immutable Agent/Session choices. Environment facts arrive via ports. |
 | [src/session/session_commands.rs](../../../crates/core/src/session/session_commands.rs) | Public discussion Session admission uses native ownership, immutable Agent sources and the actual predecessor. Formal sessions retain their own grants. |
@@ -110,6 +111,7 @@
 | [src/workflow/evidence/workflow_resources.rs](../../../crates/core/src/workflow/evidence/workflow_resources.rs) | Actual workflow resources, with independent native step/header epochs. |
 | [src/workflow/execution/configured_runtime.rs](../../../crates/core/src/workflow/execution/configured_runtime.rs) | Durable execution of configuration-owned steps using the existing native ports. |
 | [src/workflow/execution/configured_workflows.rs](../../../crates/core/src/workflow/execution/configured_workflows.rs) | Generic work definitions. Business identifiers never select an executor. |
+| [src/workflow/execution/scoped_segments.rs](../../../crates/core/src/workflow/execution/scoped_segments.rs) | Operator leases reserve exact executions. Only the named peer can propose their priority. A message never carries a command or a Human signature. |
 | [src/workflow/execution/workflow_budget.rs](../../../crates/core/src/workflow/execution/workflow_budget.rs) | Budget time is the union of real pause/wait intervals. Overlapping parent, child and human waits are counted once; an open interval causes no tick writes. |
 | [src/workflow/execution/workflow_children.rs](../../../crates/core/src/workflow/execution/workflow_children.rs) | Foreach expands the declared collection into actual child roots in one native grant. Work bindings validate each selected owner and frozen catalog. |
 | [src/workflow/execution/workflow_controls.rs](../../../crates/core/src/workflow/execution/workflow_controls.rs) | Public workflow controls retain their original draft and native versions. |

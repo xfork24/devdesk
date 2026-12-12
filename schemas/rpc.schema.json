@@ -7892,6 +7892,32 @@
       }
     },
     {
+      "if": {"properties": {"method": {"const": "workflow.segment.dispatch"},
+        "params": {"type": "object", "required": ["payload"], "properties": {
+          "payload": {"type":"object","anyOf":[{"required":["planner"]},{"required":["handoff"]}]}
+        }}}, "required": ["params"]},
+      "then": {"properties": {"params": {
+        "$ref": "#/$defs/Command", "required": ["project_id","target","expected_revision"],
+        "properties": {"project_id":{"type":"string","minLength":1},"target":{"type":"string","minLength":1},
+          "expected_revision":{"type":"integer","minimum":1},
+          "payload":{"type":"object","additionalProperties":false,
+            "required":["steps","reason","control_version","plan_revision_id"],
+            "properties":{
+              "steps":{"type":"array","minItems":1,"maxItems":32,"uniqueItems":true,"items":{"type":"string","minLength":1}},
+              "reason":{"type":"string","minLength":1},
+              "control_version":{"type":"integer","minimum":1},
+              "plan_revision_id":{"type":"string","minLength":1},
+              "planner":{"type":"object","additionalProperties":false,"required":["session_id","expires_at","max_operations"],
+                "properties":{"session_id":{"type":"string","minLength":1},"expires_at":{"type":"integer","minimum":1},
+                  "max_operations":{"type":"integer","minimum":1,"maximum":64}}},
+              "handoff":{"type":"object","additionalProperties":false,"required":["id","revision","epoch"],
+                "properties":{"id":{"type":"string","minLength":1},"revision":{"type":"integer","minimum":1},"epoch":{"type":"integer","minimum":1}}}
+            }
+          }
+        }
+      }}}
+    },
+    {
       "if": {"properties": {"method": {"const": "query.agent_messages"}}},
       "then": {
         "required": ["params"],
@@ -7910,13 +7936,45 @@
             "project_id": {"type": "string"}, "target": {"type": "string"},
             "expected_revision": {"type": "integer", "minimum": 0},
             "payload": {"oneOf": [
+              {"type": "object", "additionalProperties": false, "required": ["result_review"],
+               "properties": {"result_review": {"type": "object", "additionalProperties": false,
+                 "required": ["message_id", "digest", "accepted", "reason"],
+                 "properties": {"message_id": {"type": "string"}, "digest": {"type": "string"},
+                   "accepted": {"type": "boolean"}, "reason": {"type": "string", "minLength": 1, "maxLength": 2048}}}}},
               {"const": {"revoke": true}},
               {"type": "object", "additionalProperties": false,
                "required": ["peer_session_id", "expires_at", "budget"],
+               "if": {"required": ["remote"]},
+               "then": {"properties": {"rules": false, "budget": {"properties": {"spend": false}}}},
                "properties": {
                  "peer_session_id": {"type": "string"},
                  "rules":{"type":"object","additionalProperties":false,"required":["session_id","digest"],
                      "properties":{"session_id":{"type":"string","minLength":1},"digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},
+                 "remote": {"type": "object", "additionalProperties": false, "required": ["peer"],
+                   "if": {"required": ["exports"], "properties": {"exports": {"minItems": 1}}},
+                   "then": {"required": ["allow_excerpts"], "properties": {"allow_excerpts": {"const": true}}},
+                   "properties": {
+                     "peer": {"type": "object","additionalProperties": false,
+                       "required": ["host", "project_id", "session_id", "agent_instance_id", "agent_revision_id"],
+                       "properties": {
+                         "host": {"type": "string", "minLength": 1}, "project_id": {"type": "string", "minLength": 1},
+                         "session_id": {"type": "string", "minLength": 1}, "agent_instance_id": {"type": "string", "minLength": 1},
+                         "agent_revision_id": {"type": "string", "minLength": 1}
+                       }},
+                     "allow_excerpts": {"type": "boolean"},
+                     "exports": {"type": "array", "maxItems": 3, "items": {
+                       "type": "object", "required": ["source", "excerpt"], "additionalProperties": false,
+                       "properties": {
+                         "excerpt": {"type": "string", "minLength": 1, "maxLength": 2048},
+                         "source": {"type": "object", "additionalProperties": false,
+                           "required": ["project_id", "session_id", "turn_id", "input_digest"],
+                           "properties": {
+                             "project_id": {"type": "string"}, "session_id": {"type": "string"},
+                             "turn_id": {"type": "string"}, "input_digest": {"type": "string"}
+                           }}
+                       }
+                     }}
+                   }},
                  "expires_at": {"type": "integer", "minimum": 1},
                  "budget": {"type": "object", "additionalProperties": false,
                    "required": ["max_messages", "max_turns", "max_bytes", "allow_delegation"],
