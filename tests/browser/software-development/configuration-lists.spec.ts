@@ -433,8 +433,10 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
   const harnessEntries = harness.locator("button:has(strong)");
   await expect(harnessEntries.first()).toHaveAttribute("aria-pressed", "true");
   await expect(harnessEntries.locator("strong")).toHaveText([
+    "Harness Confined Read",
     "Harness Full Access",
     "Harness Read-Only",
+    "Harness Workspace",
   ]);
   await expect(sandbox).toHaveJSProperty("open", false);
   await sandbox.getByText("Sandbox", { exact: true }).click();
@@ -444,6 +446,7 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
   await expect(sandbox.locator("button strong")).toHaveText([
     "Sandbox Full Access",
     "Sandbox Read-Only",
+    "Sandbox Workspace",
   ]);
   await sandboxEntry.click();
   await expect(sandboxEntry).toHaveAttribute("aria-pressed", "true");
@@ -670,7 +673,7 @@ test("MCP 与 HTTP 的接入源、绑定和动作共用排序与首项选择", a
   }
 });
 
-test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧修订本地草稿自动更新到最新版本", async ({
+test("Agent 与 Capability 列表展示岗位、改进职责和模型，未修改的旧修订本地草稿自动更新到最新版本", async ({
   page,
 }) => {
   await page.goto("/?tab=actors&config_tab=agent");
@@ -686,9 +689,11 @@ test("Agent 与 Capability 列表全部遵循三段命名，且未修改的旧�
   };
   await expect(list).toHaveCount(await catalogCount("agent"));
   const agentNames = await list.locator("strong").allTextContents();
-  expect(agentNames.filter((name) => name.split(" · ").length !== 3)).toEqual(
-    [],
-  );
+  // The two dedicated improvement agents also name the work they improve.
+  expect(agentNames.filter((name) => name.split(" · ").length !== 3)).toEqual([
+    "Team Manager · Workflow Improvement · Codex · GPT-6.2 Sol High",
+    "Test Engineer · Method Improvement · Codex · GPT-6.2 Sol High",
+  ]);
 
   // Revise the agent once, then seed an unmodified stale localStorage draft
   // pointing to the superseded revision to verify automatic head advancement.
