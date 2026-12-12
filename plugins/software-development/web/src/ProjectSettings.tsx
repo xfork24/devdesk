@@ -18,6 +18,7 @@ import {
   ProjectImprovement,
 } from "@devdesk/web-kit";
 
+import { SchedulingOptions } from "./FeatureStart";
 import { ProjectIntegrationBindings } from "./ProjectIntegrationBindings";
 import { ProjectTestPreflight } from "./ProjectTestPreflight";
 import { RepositorySettings } from "./RepositorySettings";
@@ -74,7 +75,7 @@ export function ProjectSettings({
     [testDiscovery, setTestDiscovery] = useState<Row>(),
     [requirements, setRequirements] = useState<Row>(),
     [busy, setBusy] = useState(false);
-  const [orchestration, setOrchestration] = useState<Row>({ mode: "agent" });
+  const [orchestration, setOrchestration] = useState<Row>({ mode: "agent_auto" });
   const orchestrationEdited = useRef(false);
   const [preview, setPreview] = useState<Row>();
   const [waiverConsent, setWaiverConsent] = useState("");
@@ -139,7 +140,7 @@ export function ProjectSettings({
     if (!orchestrationEdited.current)
       setOrchestration(
         configuration.configuration?.data.orchestration ||
-          preset?.orchestration || { mode: "agent" },
+          preset?.orchestration || { mode: "agent_auto" },
       );
     const harnessProfile =
       configuration.configuration?.data.harness_permission_ref ||
@@ -439,7 +440,7 @@ export function ProjectSettings({
                   setOverrideSource("");
                   setOverrideReplacement("");
                   orchestrationEdited.current = true;
-                  setOrchestration(defaults.orchestration || { mode: "agent" });
+                  setOrchestration(defaults.orchestration || { mode: "agent_auto" });
                   return setDraft({
                     sandbox_ref: defaults.sandbox_ref || "",
                     sandbox_permission_ref:
@@ -921,10 +922,7 @@ export function ProjectSettings({
                     });
                   }}
                 >
-                  <option value="manual">人工控制</option>
-                  <option value="rust">Rust 自动调度</option>
-                  <option value="agent">Agent 调度</option>
-                  <option value="agent_auto">Agent 全自动调度</option>
+                  <SchedulingOptions />
                 </ActionSelect>
               </label>
               <RevisionSelect

@@ -218,7 +218,7 @@ fn four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution() 
         let epoch = epochs[name];
         let wf_ref = format!("{name}.flow:1");
         let project_id = packages
-            .with_workflow(Some(name), epoch, (&wf_ref, "rust", None), |pkg| {
+            .with_workflow(Some(name), epoch, (&wf_ref, Some("rust"), None), |pkg| {
                 let created = workspace.create_project(crate::workspace::RequestOrigin::Fixture,
                     Command {
                         command_id: id(),

@@ -392,8 +392,10 @@ def run(origin, action, args):
         defaults = active["defaults"]
         with zipfile.ZipFile(archive) as package:
             packaged_defaults = json.loads(package.read("configurations/defaults.json"))
-        for key in ("standard_ref", "workflow_ref", "task_workflow_ref"):
+        for key in ("standard_ref", "workflow_ref", "task_workflow_ref", "orchestration"):
             assert defaults[key] == packaged_defaults[key], (key, defaults[key], packaged_defaults[key])
+        assert defaults["orchestration"] == {"mode": "agent_auto"}
+        assert defaults["workflow_ref"] in active["agent_auto_workflows"]
         assert {defaults["workflow_ref"], defaults["task_workflow_ref"]} <= set(active["agent_workflows"])
         feature = defaults["workflow_ref"]
         task = defaults["task_workflow_ref"]
@@ -449,7 +451,7 @@ def run(origin, action, args):
         assert plan["body"].splitlines()[0] == marker and revision in plan["body"]
         run = client.call("domain.workflow.start", epoch=epoch, project_id=project, entity_id=owner,
                           expected_revision=1, command_id=uuid.uuid4().hex,
-                          workflow_ref="software-development.repository-preflight:1")
+                          workflow_ref="software-development.repository-preflight:1", mode="rust")
         completed = wait_view(client, epoch, run, lambda view: view["record"]["data"]["status"] == "completed")
         entity_id = completed["domain_submission"]["entities"]["test_configuration"]
         proof = client.call("query.domain.entity", epoch=epoch, project_id=project, entity_id=entity_id)

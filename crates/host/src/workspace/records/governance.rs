@@ -934,7 +934,7 @@ mod standard_comparison_tests {
                 )
                 .unwrap();
             let current = w.global.project(&project).unwrap().unwrap();
-            let configuration=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":current.revision,"payload":{"standard_ref":standard["id"],"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+            let configuration=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":current.revision,"payload":{"standard_ref":standard["id"],"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
             assert_eq!(configuration["data"]["standard_ref"], standard["id"]);
             projects.push(project);
             standards.push(standard["id"].clone());
@@ -964,7 +964,7 @@ mod standard_comparison_tests {
                 .project_metadata()
                 .unwrap()
                 .revision;
-            w.dispatch("workflow.start",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":rev,"payload":{"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+            w.dispatch("workflow.start",json!({"command_id":id(),"project_id":project,"target":project,"expected_revision":rev,"payload":{"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
             features.push(project.clone());
         }
         let executed = w

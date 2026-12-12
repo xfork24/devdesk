@@ -48,6 +48,7 @@ export type DomainView = {
   agent_workflows?: string[] | null;
   agent_auto_workflows?: string[] | null;
   orchestration_modes?: OrchestrationMode[];
+  defaults?: { orchestration?: { mode: OrchestrationMode } };
   project_connection?: string;
   entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
 };
@@ -71,6 +72,7 @@ export type Directory = {
   agent_workflows?: string[] | null;
   agent_auto_workflows?: string[] | null;
   orchestration_modes?: OrchestrationMode[];
+  defaults?: { orchestration?: { mode: OrchestrationMode } };
   project_connection?: string;
   entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
 };

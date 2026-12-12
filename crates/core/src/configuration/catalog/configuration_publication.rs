@@ -630,14 +630,7 @@ impl Engine {
         };
         guards.push(configuration_transfer_witness(self.store.as_ref())?);
         let mut next = before.state.as_ref().clone();
-        let inherited = crate::standards::work_configuration(&next, owner).cloned();
-        let selection = crate::standards::select_work_configuration_for(
-            &mut next,
-            &work,
-            &scope,
-            &c.payload,
-            inherited.as_ref(),
-        )?;
+        let selection = self.select_work_update(&mut next, &work, &scope, &c.payload)?;
         let selected =
             crate::standards::work_selection_state(&next, &selection.data, &selection.scope)?;
         let workflow = selected.configuration(selection.data["workflow_ref"].as_str().unwrap())?;

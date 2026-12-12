@@ -95,10 +95,13 @@ fn submit(e: &mut Engine, proposal: Value) -> ToolReceipt {
 
 #[test]
 fn auto_plan_reserves_then_commits_via_native_manager() {
-    for preset in [true, false] {
+    for (preset, explicit) in [(true, true), (false, true), (true, false), (false, false)] {
         let dir = tempfile::tempdir().unwrap();
         let e = engine(dir.path());
-        let c = request(&e, preset);
+        let mut c = request(&e, preset);
+        if !explicit {
+            c.payload.as_object_mut().unwrap().remove("orchestration");
+        }
         let result = reserve(&e, c.clone());
         drop(e);
         let mut e = engine(dir.path());
@@ -594,5 +597,98 @@ fn t13_repeated_invalid_plan_pauses_and_keeps_the_unresolved_goal_on_restart() {
             .governance
             .iter()
             .any(|row| row.r#type == "workflow_instance")
+    );
+}
+
+#[test]
+fn auto_plan_t22_saved_project_work_override_and_frozen_driver_survive_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let c = request(&e, true);
+    let owner = c.target.as_deref();
+    let base =
+        json!({"workflow_ref":c.payload["workflow_ref"],"role_agent_bindings":{(ROLE):AGENT}});
+    let save = |payload| cmd(&e, "project.configuration.update", owner, payload).unwrap();
+    assert_eq!(
+        save(base.clone())["data"]["orchestration"]["mode"],
+        "agent_auto"
+    );
+    let mut changed = base.clone();
+    changed["orchestration"] = json!({"mode":"manual"});
+    save(changed);
+    let project = save(base.clone());
+    assert_eq!(project["data"]["orchestration"]["mode"], "manual");
+    let work = cmd(
+        &e,
+        "work.configuration.update",
+        owner,
+        json!({"orchestration":{"mode":"rust"}}),
+    )
+    .unwrap();
+    assert_eq!(work["data"]["source_configuration_ref"], project["id"]);
+    assert_eq!(
+        work["data"]["workflow_ref"],
+        project["data"]["workflow_ref"]
+    );
+    let started = cmd(&e, "workflow.start", owner, json!({})).unwrap();
+    let mut new_default = base;
+    new_default["orchestration"] = json!({"mode":"agent"});
+    assert_eq!(save(new_default)["data"]["orchestration"]["mode"], "agent");
+    drop(e);
+    let e = engine(dir.path());
+    let snapshot = e.store.snapshot().unwrap();
+    let root = snapshot
+        .configuration(started["id"].as_str().unwrap())
+        .unwrap();
+    let driver = snapshot
+        .configuration(&format!("workflow-driver:{}", root.id))
+        .unwrap();
+    assert_eq!(driver.data["mode"], "rust");
+    let frozen = snapshot
+        .configuration(
+            root.data["plan"]["work_configuration_ref"]
+                .as_str()
+                .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(frozen.data["orchestration"]["mode"], "rust");
+    assert_eq!(frozen.data["source_configuration_ref"], work["id"]);
+}
+
+#[test]
+fn auto_plan_t22_missing_planner_requires_explicit_alternative() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let c = request(&e, true);
+    let mut selection = json!({"workflow_ref":c.payload["workflow_ref"],"role_agent_bindings":{}});
+    let error = cmd(
+        &e,
+        "project.configuration.update",
+        c.target.as_deref(),
+        selection.clone(),
+    )
+    .unwrap_err();
+    assert!(error.message.contains("未绑定 Agent"), "{error}");
+    assert!(
+        !e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|r| matches!(
+                r.r#type.as_str(),
+                "workflow_controller" | "workflow_driver" | "project_configuration"
+            ))
+    );
+    selection["orchestration"] = json!({"mode":"manual"});
+    assert_eq!(
+        cmd(
+            &e,
+            "project.configuration.update",
+            c.target.as_deref(),
+            selection
+        )
+        .unwrap()["data"]["orchestration"]["mode"],
+        "manual"
     );
 }

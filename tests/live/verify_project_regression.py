@@ -342,7 +342,7 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
     repository = directory / 'repository'
     database = directory / 'project.sqlite3'
     report = {'root': root, 'project': project, 'instances': [], 'passed': False}
-    agent_mode = not context or context.get('mode', 'agent') == 'agent'
+    agent_mode = not context or context.get('mode', 'agent') in ('agent', 'agent_auto')
     sessions, deliveries, numbers = set(), {}, set()
     with ExitStack() as stack:
         hot = stack.enter_context(closing(sqlite3.connect(database.as_uri() + '?mode=ro', uri=True)))

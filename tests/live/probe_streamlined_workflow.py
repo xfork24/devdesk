@@ -19,7 +19,7 @@ parser.add_argument('--codex-auth-source', type=Path)
 parser.add_argument('--github-repo', required=True)
 parser.add_argument('--mainline', default='main')
 parser.add_argument('--initial-sha', help='Exact initial SHA on the dedicated self-delivery branch')
-parser.add_argument('--mode', choices=('manual', 'rust', 'agent', 'agent_auto'), default='agent')
+parser.add_argument('--mode', choices=('manual', 'rust', 'agent', 'agent_auto'), help='Omit to inherit the saved project or release selection')
 parser.add_argument('--manager-harness', choices=('codex', 'dsh'), default='codex',
                     help='Prepare the Harness selected for the root manager')
 parser.add_argument('--web-dir', type=Path, help='Serve release Web Core for browser review')
@@ -52,7 +52,8 @@ domain_archive = args.domain_zip.read_bytes()
 domain_digest = hashlib.sha256(domain_archive).hexdigest()
 if args.resume:
     context = json.loads((out / 'context.json').read_text())
-    require(context['domain_digest'] == domain_digest and context.get('mode', 'agent') == args.mode,
+    args.mode = args.mode or context['mode']
+    require(context['domain_digest'] == domain_digest and context['mode'] == args.mode,
             'Resume must retain the original domain digest and driver mode')
     if isolated:
         require(context['binary_sha256'] == hashlib.sha256(args.binary.read_bytes()).hexdigest(),
@@ -151,7 +152,7 @@ try:
             client.command('project.update', project, current['revision'], {'concurrency': 4})
             current = client.rpc('query.workspace')['active_project']
         configuration_fields = ['workflow_ref', 'standard_ref', 'role_agent_bindings',
-                                'harness_permission_ref', 'sandbox_ref', 'sandbox_permission_ref', 'orchestration']
+                                'harness_permission_ref', 'sandbox_ref', 'sandbox_permission_ref']
         configured = {key: defaults[key] for key in configuration_fields}
         if args.standard_ref:
             configured.pop('workflow_ref')
@@ -163,8 +164,15 @@ try:
                 'software-development.role-architect:2': 'software-development.agent-gpt-6-2-sol-architect:10'}
         if args.test_configuration:
             configured['test_configuration'] = json.loads(args.test_configuration.read_text())
-        configured['orchestration'] = {**configured['orchestration'], 'mode': args.mode}
+        previous = client.rpc('query.project_configuration', {'view': 'selection'}).get('configuration')
+        expected_mode = args.mode or (previous['data'] if previous else defaults)['orchestration']['mode']
+        if args.mode:
+            configured['orchestration'] = {'mode': args.mode}
+        elif not previous:
+            require(expected_mode == 'agent_auto', 'New projects must default to Agent automatic planning')
         configuration = client.command('project.configuration.update', project, current['revision'], configured)
+        args.mode = configuration['data']['orchestration']['mode']
+        require(args.mode == expected_mode, 'Saved driver differs from explicit, project or release selection')
         (out / 'adoption-receipt.json').write_text(json.dumps(configuration, ensure_ascii=False, indent=2))
         test_configuration = configuration['data']['test_configuration']
         require(test_configuration and test_configuration.get('regression') and not test_configuration.get('waiver'),
@@ -217,6 +225,7 @@ try:
                                               'payload':payload, 'result':result}) + '\n')
 
     awaiting_plan = args.mode == 'agent_auto'
+    driver_checked = False
     seen = set()
     deadline = time.monotonic() + args.timeout_seconds
     while True:
@@ -244,6 +253,19 @@ try:
         tree = read_workflow_tree(client, context['root'])
         tree_finished = time.perf_counter()
         manager = client.rpc('query.orchestration', {'root_instance_id': context['root']})
+        if not driver_checked:
+            actual = client.rpc('query.workflow_driver', {'id': context['root']})
+            driver = (actual['driver'] or {}).get('data', {})
+            require(actual['root_instance_id'] == context['root'] and
+                    driver.get('mode', 'manual') == args.mode, 'Effective root driver differs from saved mode')
+            if args.mode in ('agent', 'agent_auto'):
+                controller = manager['record']
+                role = controller['data']['role_ref']
+                require(driver['controller_id'] == controller['id'] and
+                        controller['data']['agent_revision_id'] == context['role_agent_bindings'][role],
+                        'Actual manager differs from the selected project binding')
+            (attempt / 'root-driver.json').write_text(json.dumps(actual, ensure_ascii=False, indent=2))
+            driver_checked = True
         if args.performance:
             with (out / 'observer-query-timings.jsonl').open('a') as measurements:
                 measurements.write(json.dumps({'time': time.time(), 'instances': len(tree), 'tree_ms': (tree_finished-query_started)*1000, 'manager_ms': (time.perf_counter()-tree_finished)*1000}) + '\n')

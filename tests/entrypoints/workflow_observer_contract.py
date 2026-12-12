@@ -43,7 +43,7 @@ def run(binary):
                                'executor': {'type': 'control'}, 'confirmation': 'human'}]}})
                 workflow = client.command('workflow.publish', draft['id'], draft['revision'])
                 root = client.command('workflow.start', project, 1,
-                    {'workflow_ref': workflow['id'], 'role_agent_bindings': {}})['id']
+                    {'workflow_ref': workflow['id'], 'role_agent_bindings': {}, 'orchestration': {'mode': 'manual'}})['id']
                 view = client.rpc('query.workflow_instance', {'id': root, 'view': 'status'})
                 execution = view['runtime']['steps'][0]
                 client.command('workflow.step.dispatch', root, view['record']['revision'], {

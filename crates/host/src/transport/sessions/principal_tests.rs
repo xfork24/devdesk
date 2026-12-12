@@ -115,7 +115,7 @@ async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
         .as_str()
         .unwrap()
         .to_owned();
-    let run=w.dispatch("workflow.start",json!({"project_id":project,"command_id":id(),"target":project,"expected_revision":1,"payload":{"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
+    let run=w.dispatch("workflow.start",json!({"project_id":project,"command_id":id(),"target":project,"expected_revision":1,"payload":{"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{}}})).unwrap();
     let engine = w.project_engine(Some(&project)).unwrap();
     let snapshot = || {
         engine

@@ -739,7 +739,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
     project.id,
     project.id,
     workspace.active_project.revision,
-    { workflow_ref: parent, standard_ref: sa.id, role_agent_bindings: {} },
+    { workflow_ref: parent, standard_ref: sa.id, role_agent_bindings: {}, orchestration: { mode: "manual" } },
   );
   const active = await rpc(page, "query.domain.active", {});
   const featureId = crypto.randomUUID();

@@ -59,7 +59,7 @@ fn start(engine: &Engine, project: &str, workflow: &str) -> String {
         engine,
         "workflow.start",
         Some(project),
-        json!({"workflow_ref":workflow,"role_agent_bindings":{}}),
+        json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow,"role_agent_bindings":{}}),
     )["id"]
         .as_str()
         .unwrap()

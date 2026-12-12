@@ -12,10 +12,9 @@ use crate::{
 
 impl Engine {
     pub(crate) fn project_orchestrator_role(&self, project: &str) -> Result<Option<String>> {
-        match self.domain_reader.as_ref() {
-            Some(reader) => reader.project_orchestrator_role(project),
-            None => Ok(None),
-        }
+        Ok(self
+            .package_default(project, "orchestrator_role_ref")?
+            .and_then(|value| value.as_str().map(str::to_owned)))
     }
 }
 

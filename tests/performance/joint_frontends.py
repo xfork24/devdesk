@@ -441,7 +441,7 @@ def run(args):
                             return result
                         feature=command('feature.create',payload={'project_id':project,'title':'Continuous deterministic load fixture','initial_requirement':'Control-only performance fixture; no native PM','start_workflow':False})
                         detail=rpc('query.workspace',{'project_id':project,'feature_id':feature['id']},'renew_observe')
-                        run=command('workflow.start',feature['id'],detail['detail']['feature']['revision'])
+                        run=command('workflow.start',feature['id'],detail['detail']['feature']['revision'],{'orchestration':{'mode':'manual'}})
                         header=rpc('query.workflow_management_summary',{'project_id':project,'id':run['id']},'renew_observe')['record']
                         command('workflow.driver.select',run['id'],header['revision'],{'mode':'rust','expected_driver_epoch':0,'plan_revision_id':header['data']['active_plan_revision_id'],'control_version':header['data']['control_version']})
                         next_root={'project_id':project,'id':run['id'],'feature_id':feature['id'],'write_owner_id':root['write_owner_id']}

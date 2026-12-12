@@ -1467,7 +1467,7 @@ fn dsh_workers_compile_custom_workflows_without_platform_tool_grants() {
         "project.configuration.update",
         Some(project_id),
         json!({
-            "workflow_ref": workflow["id"],
+            "orchestration":{"mode":"manual"},"workflow_ref": workflow["id"],
             "role_agent_bindings": bindings,
             "role_runtime_bindings": runtime_bindings,
             "harness_permission_ref": context["id"],

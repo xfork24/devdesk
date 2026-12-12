@@ -194,7 +194,7 @@ fn cmd(e: &Engine, method: &str, target: Option<&str>, mut p: Value) -> Result<V
             e,
             "project.configuration.update",
             Some(&project.id),
-            json!({"workflow_ref":root.data["workflow_ref"],"role_agent_bindings":root.data["role_agent_bindings"],
+            json!({"orchestration":{"mode":"manual"},"workflow_ref":root.data["workflow_ref"],"role_agent_bindings":root.data["role_agent_bindings"],
                 "harness_permission_ref":context["id"]}),
         )?;
         p["harness_permission_ref"] = context["id"].clone();
@@ -335,7 +335,7 @@ fn start(e: &Engine, mut doc: Value) -> String {
                     target: Some(entity_id),
                     expected_revision: Some(1),
                     payload: json!({
-                        "workflow_ref": workflow["id"],
+                        "orchestration":{"mode":"manual"},"workflow_ref": workflow["id"],
                         "role_agent_bindings": e.configuration_defaults(Some(&existing.id)).unwrap()["role_agent_bindings"],
                     }),
                 },
@@ -365,7 +365,7 @@ fn start(e: &Engine, mut doc: Value) -> String {
         e,
         "workflow.start",
         project["id"].as_str(),
-        json!({"workflow_ref":workflow["id"],"role_agent_bindings":e.configuration_defaults(Some(project["id"].as_str().unwrap())).unwrap()["role_agent_bindings"]}),
+        json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":e.configuration_defaults(Some(project["id"].as_str().unwrap())).unwrap()["role_agent_bindings"]}),
     )
     .unwrap()["id"]
         .as_str()
@@ -1839,7 +1839,7 @@ fn native_manager_wait_delivers_children_created_by_its_own_dispatch() {
     )
     .unwrap();
     let workflow = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
-    let root = cmd(&e, "workflow.start", project["id"].as_str(), json!({"workflow_ref":workflow["id"],"role_agent_bindings":{},"inputs":{"items":["A","B"]}})).unwrap();
+    let root = cmd(&e, "workflow.start", project["id"].as_str(), json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{},"inputs":{"items":["A","B"]}})).unwrap();
     let root = root["id"].as_str().unwrap();
     cmd(&e, "orchestration.open", Some(root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
     cmd(
@@ -6634,7 +6634,7 @@ fn foreach_capacity_is_shared_by_inspection_admission_and_rust_selection() {
     )
     .unwrap();
     let workflow = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
-    let root = cmd(&e,"workflow.start",project["id"].as_str(),json!({"workflow_ref":workflow["id"],"role_agent_bindings":{},"inputs":{"items":["A","B"]}})).unwrap()["id"].as_str().unwrap().to_owned();
+    let root = cmd(&e,"workflow.start",project["id"].as_str(),json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{},"inputs":{"items":["A","B"]}})).unwrap()["id"].as_str().unwrap().to_owned();
     cmd(
         &e,
         "workflow.step.dispatch",
@@ -7105,7 +7105,7 @@ fn one_root_schedules_three_bound_entities_with_concurrency_and_human_gate() {
                 target: Some(parent_entity.clone()),
                 expected_revision: Some(1),
                 payload: json!({
-                    "workflow_ref": parent["id"],
+                    "orchestration":{"mode":"manual"},"workflow_ref": parent["id"],
                     "role_agent_bindings": {},
                     "inputs": {"items": members},
                 }),

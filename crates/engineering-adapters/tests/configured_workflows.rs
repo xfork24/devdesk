@@ -44,6 +44,13 @@ fn command(
     target: Option<&str>,
     mut payload: Value,
 ) -> Result<Value> {
+    // Legacy workflow fixtures dispatch and reconcile each step themselves.
+    if matches!(method, "workflow.start" | "project.configuration.update")
+        && payload["workflow_ref"].is_string()
+        && payload.get("orchestration").is_none()
+    {
+        payload["orchestration"] = json!({"mode":"manual"});
+    }
     if method == "workflow.driver.select" && payload["policy_ref"].is_object() {
         let patch = payload
             .as_object_mut()
@@ -1237,7 +1244,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                 command_id: id(),
                 target: Some(feature.clone()),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":selected_workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+                payload: json!({"orchestration":{"mode":"manual"},"workflow_ref":selected_workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
             },
             &binding,
         )
@@ -5857,7 +5864,7 @@ fn actual_git_candidate(
                 command_id: id(),
                 target: Some(if task_owner { task.clone() } else { feature.clone() }),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]},"test_configuration":if regression.is_some_and(|outcome| outcome != "unconfigured") { fixture_test_configuration() } else { json!(VerificationConfiguration::default()) }}),
+                payload: json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]},"test_configuration":if regression.is_some_and(|outcome| outcome != "unconfigured") { fixture_test_configuration() } else { json!(VerificationConfiguration::default()) }}),
             },
             &binding,
         )
@@ -6433,7 +6440,7 @@ fn actual_git_candidate(
                     command_id: id(),
                     target: Some(task.clone()),
                     expected_revision: Some(1),
-                    payload: json!({"workflow_ref":foreign["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+                    payload: json!({"orchestration":{"mode":"manual"},"workflow_ref":foreign["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
                 },
                 &binding,
             )
@@ -6603,7 +6610,7 @@ fn task_creation_keeps_business_metadata_and_dependent_worktrees_use_the_latest_
                 command_id: id(),
                 target: Some(feature.clone()),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
+                payload: json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
             },
             &binding,
         )
@@ -7405,7 +7412,7 @@ fn task_agent_steps_own_distinct_sessions_even_while_the_same_agent_has_an_activ
                 command_id: id(),
                 target: Some(task.clone()),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
+                payload: json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}}),
             },
             &binding,
         )
@@ -9999,6 +10006,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         automatic["data"]["test_configuration"],
         json!(VerificationConfiguration::default())
     );
+    assert_eq!(automatic["data"]["orchestration"]["mode"], "agent_auto");
     let launch = json!({"standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"]});
     let mut unsupported = launch.clone();
     unsupported["test_configuration"] = fixture_test_configuration();
@@ -10027,6 +10035,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             .any(|r| r.r#type == "workflow_instance")
     );
     let mut selection = launch.clone();
+    selection["orchestration"] = json!({"mode":"manual"});
     selection["test_configuration"] = automatic["data"]["test_configuration"].clone();
     selection["test_configuration"]["waiver"] =
         json!({"mode":"exploration","reason":"Prototype contains no existing suite"});
@@ -11721,7 +11730,7 @@ fn frozen_plan_memo_keeps_live_execution_facts_and_exact_source_selection() {
         project["id"].as_str().unwrap(),
         "Independent plan selection",
         None,
-        json!({"workflow_ref": other["id"], "role_agent_bindings": {}}),
+        json!({"workflow_ref": other["id"], "role_agent_bindings": {}, "orchestration":{"mode":"manual"}}),
     );
     let changed = e
         .query("query.workflow_control", &json!({"id":next["id"]}), 1)

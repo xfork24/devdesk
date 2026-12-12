@@ -32,8 +32,8 @@ impl DomainReader for ProjectReader {
         self.packages.extension_enabled(project, group)
     }
 
-    fn project_orchestrator_role(&self, project: &str) -> devdesk_domain::Result<Option<String>> {
-        self.packages.project_orchestrator_role(project)
+    fn project_default(&self, project: &str, key: &str) -> devdesk_domain::Result<Option<Value>> {
+        self.packages.project_default(project, key)
     }
 
     fn hook(
@@ -148,7 +148,7 @@ fn start_configured_domain_work(
     (domain_id, epoch): (Option<&str>, u64),
     (project, entity, revision): (&str, &str, u64),
     (command, context): (&str, InvocationContext),
-    expected_configuration: Option<&str>,
+    (expected_configuration, mode_override): (Option<&str>, Option<&str>),
     (inputs, rule_handoff): (Value, Option<&Value>),
 ) -> devdesk_domain::Result<Value> {
     let digest = packages.with_project(project, epoch, |digest| Ok(digest.to_owned()))?;
@@ -164,6 +164,10 @@ fn start_configured_domain_work(
         &inputs,
         rule_handoff,
     ));
+    let fingerprint = match mode_override {
+        Some(mode) => devdesk_domain::configuration_hash(&(fingerprint, mode)),
+        None => fingerprint,
+    };
     let result = |record: &Value| json!({"project_id":project,"execution_id":record["id"],"owner_id":entity});
     if let Some(receipt) = engine.store.replay_commit(&command_id, &fingerprint)? {
         return Ok(result(
@@ -196,8 +200,8 @@ fn start_configured_domain_work(
                 "当前执行配置没有声明入口 Workflow",
             )
         })?;
-    let mode = configuration["data"]["orchestration"]["mode"]
-        .as_str()
+    let mode = mode_override
+        .or_else(|| configuration["data"]["orchestration"]["mode"].as_str())
         .filter(|mode| matches!(*mode, "manual" | "rust" | "agent" | "agent_auto"))
         .ok_or_else(|| {
             err(
@@ -216,7 +220,7 @@ fn start_configured_domain_work(
         .with_workflow(
             domain_id,
             epoch,
-            (package_reference, mode, Some(project)),
+            (package_reference, Some(mode), Some(project)),
             |package| {
                 let binding = package.entity_bindings.get(kind).ok_or_else(|| {
                     err(
@@ -645,12 +649,9 @@ pub(super) fn dispatch(
                 .map(|_| text("work_configuration_ref"))
                 .transpose()?;
             let command = command_identity(&params)?;
-            let mode = if params.get("mode").is_some() {
-                text("mode")?
-            } else {
-                "rust"
-            };
-            if !matches!(mode, "manual" | "rust" | "agent" | "agent_auto") {
+            let mode = params.get("mode").map(|_| text("mode")).transpose()?;
+            if mode.is_some_and(|mode| !matches!(mode, "manual" | "rust" | "agent" | "agent_auto"))
+            {
                 return Err(err(
                     "invalid_params",
                     "领域工作流需要 manual、rust、agent 或 agent_auto 模式",
@@ -671,16 +672,13 @@ pub(super) fn dispatch(
             if params.get("workflow_ref").is_none() {
                 let owner = owner
                     .ok_or_else(|| err("invalid_params", "需要项目和工作对象来解析启动配置"))?;
-                if params.get("mode").is_some() {
-                    return Err(err("invalid_params", "调度模式由当前执行配置决定"));
-                }
                 return start_configured_domain_work(
                     &workspace,
                     packages,
                     (domain_id, epoch()?),
                     owner,
                     (command, origin.context(Some(owner.0.into()))?),
-                    configuration,
+                    (configuration, mode),
                     (inputs, params.get("rule_handoff")),
                 );
             }
@@ -691,11 +689,32 @@ pub(super) fn dispatch(
             if configuration.is_some() && owner.is_none() {
                 return Err(err("invalid_params", "执行配置需要所属项目和工作对象"));
             }
+            // Owned work resolves its saved selection inside the same catalog read as launch.
+            // For standalone workflows validate the release choice before creating a project.
+            let release;
+            let mode = if mode.is_none() && owner.is_none() {
+                let defaults = packages.defaults_at(domain_id, epoch()?)?;
+                release =
+                    match defaults.as_ref().and_then(|v| v.get("orchestration")) {
+                        Some(value) => serde_json::from_value::<
+                            devdesk_domain::OrchestrationSelection,
+                        >(value.clone())
+                        .map_err(|_| err("invalid_configuration", "领域包默认调度模式无效"))?,
+                        None => devdesk_domain::OrchestrationSelection::default(),
+                    };
+                release.validate()?;
+                Some(release.mode.as_str())
+            } else {
+                mode
+            };
             packages.with_workflow(domain_id, epoch()?, (reference, mode, owner.map(|owner| owner.0)), |package| {
                 let identity = devdesk_domain::configuration_hash(&(package.digest, command));
-                let mut payload = json!({"workflow_ref":reference,"orchestration":{"mode":mode},
+                let mut payload = json!({"workflow_ref":reference,
                     "role_agent_bindings":package.role_agent_bindings,"inputs":inputs});
-                if mode=="agent_auto" && owner.is_none(){
+                if let Some(mode) = mode {
+                    payload["orchestration"] = json!({"mode":mode});
+                }
+                if mode==Some("agent_auto") && owner.is_none(){
                     payload["user_request"]=json!(text("user_request")?);
                 }
                 if let Some(configuration) = configuration {
@@ -714,7 +733,7 @@ pub(super) fn dispatch(
                         command_id: format!("domain-entity-start:{identity}"),
                         target: Some(entity.into()), expected_revision: Some(revision), payload,
                     }, binding,None,&origin.context(Some(project.into()))?)?;
-                    return Ok(json!({"project_id":project,"execution_id":result["id"],"owner_id":entity}));
+                    return Ok(json!({"project_id":project,"execution_id":result["id"],"owner_id":entity,"planning":result["data"]["status"]=="planning"}));
                 }
                 if !package.entity_bindings.is_empty() {
                     return Err(err("invalid_params", "此工作流需要包声明的领域对象作为归属"));

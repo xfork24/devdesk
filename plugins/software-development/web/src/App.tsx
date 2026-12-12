@@ -40,10 +40,10 @@ import {
   MarkdownPreview,
   RuntimePreparationStatus,
   PlanningProgress,
-  StartWithRules,
   KernelConnection,
 } from "@devdesk/web-kit";
 
+import { FeatureStart } from "./FeatureStart";
 import { WorkflowExecutionRecords } from "./workflow/records/WorkflowExecutionRecords";
 import { executionDirectoryParams } from "./workflow/records/workflow-record-data";
 
@@ -1552,6 +1552,8 @@ function App({
                     expected_revision: revision ?? getRevision(target) ?? 1,
                     command_id: crypto.randomUUID(),
                     inputs: payload.inputs || {},
+                    work_configuration_ref: payload.work_configuration_ref,
+                    ...(payload.mode && { mode: payload.mode }),
                     ...(payload.rule_handoff
                       ? { rule_handoff: payload.rule_handoff }
                       : {}),
@@ -2358,42 +2360,14 @@ function App({
                   ownerId={f.id}
                   onAdmitted={() => void load(true)}
                 >
-                  <section className="panel" aria-label="启动 Feature">
-                    <div className="panel-heading">
-                      <div>
-                        <h3>Feature 尚未启动</h3>
-                        <p>
-                          已保存需求和执行配置，点击启动后创建工作流并采用已选调度模式。
-                        </p>
-                      </div>
-                      <ActionButton
-                        className="primary"
-                        disabled={busy || !repositoryReady}
-                        onClick={() =>
-                          void command(
-                            "domain.workflow.start",
-                            f.id,
-                            {},
-                            f.revision,
-                          ).catch(() => {})
-                        }
-                      >
-                        启动 Feature
-                      </ActionButton>
-                    </div>
-                    <StartWithRules
-                      project={projectId}
-                      disabled={busy || !repositoryReady}
-                      start={(rule_handoff) =>
-                        command(
-                          "domain.workflow.start",
-                          f.id,
-                          { rule_handoff },
-                          f.revision,
-                        )
-                      }
-                    />
-                  </section>
+                  <FeatureStart
+                    key={`${f.revision}:${configurationReadVersion}`}
+                    request={rpc}
+                    project={projectId}
+                    owner={f.id}
+                    disabled={busy || !repositoryReady}
+                    start={(payload) => command("domain.workflow.start", f.id, payload, f.revision)}
+                  />
                   <WorkStandard
                     request={rpc}
                     projectId={projectId}

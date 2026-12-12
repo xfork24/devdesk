@@ -82,7 +82,7 @@ try:
     draft=c.command("workflow.create",payload={"name":"Harness 控制的数字工作流","document":document});workflow=c.command("workflow.publish",draft["id"],draft["revision"])
     bindings={role["id"]:agent["id"],**defaults["role_agent_bindings"]}
     p=c.rpc("query.workspace")["active_project"]
-    config=c.command("project.configuration.update",project,p["revision"],{"workflow_ref":workflow["id"],"role_agent_bindings":bindings,"orchestrator_role_ref":defaults["orchestrator_role_ref"],"harness_permission_ref":defaults["harness_permission_ref"]})
+    config=c.command("project.configuration.update",project,p["revision"],{"workflow_ref":workflow["id"],"role_agent_bindings":bindings,"orchestration":{"mode":"agent"},"orchestrator_role_ref":defaults["orchestrator_role_ref"],"harness_permission_ref":defaults["harness_permission_ref"]})
     p=c.rpc("query.workspace")["active_project"];manager=c.command("orchestration.open",project,p["revision"],{})["id"]
     controller_command(c,"orchestration.input",manager,{"input":"请读取本项目当前配置，通过 workflow.start 建立它的工作流。只建立根实例，保持所有业务步骤 queued；不派发任何步骤，不调整计划，不 complete。建立后结束 Turn 等待我继续。"})
     def started():

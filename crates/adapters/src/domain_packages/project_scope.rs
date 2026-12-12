@@ -220,7 +220,7 @@ impl DomainPackages {
             .map(|id| format!("{id}.")))
     }
 
-    pub fn project_orchestrator_role(&self, project: &str) -> Result<Option<String>> {
+    pub fn project_default(&self, project: &str, key: &str) -> Result<Option<Value>> {
         let Some(domain) = self.project_domain(project)?.filter(|id| !id.is_empty()) else {
             return Ok(None);
         };
@@ -228,11 +228,9 @@ impl DomainPackages {
             return Ok(None);
         };
         let guard = self.try_read_slot(&slot)?;
-        Ok(guard.as_ref().and_then(|entry| {
-            entry.package.defaults["orchestrator_role_ref"]
-                .as_str()
-                .map(str::to_owned)
-        }))
+        Ok(guard
+            .as_ref()
+            .and_then(|entry| entry.package.defaults.get(key).cloned()))
     }
 
     pub(super) fn project_required_extensions(
