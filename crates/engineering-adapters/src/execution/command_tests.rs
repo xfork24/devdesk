@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const NODE_REPORTER_DIGEST: &str =
     "c4c8b9854e5c6e4b933420a7d80b0343476077ca3add3a7325df4937080baf36";
 const PROJECT_REPORTER_DIGEST: &str =
-    "8ba7ad3f7882c09c8def2e041871388e0f46106eb5685b121510a93aac582872";
+    "f348dc4d5566d7af7d1c5b4208bf4b8f508243726bee617afed26ef2e694e519";
 
 // The executor regression embeds frozen reporter fixtures; packages supply their own.
 #[cfg(any(feature = "test-fixtures", test))]
