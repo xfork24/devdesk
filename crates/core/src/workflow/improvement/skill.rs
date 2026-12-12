@@ -1,6 +1,10 @@
 //! A method candidate can replace one Skill body while preserving the Agent's execution authority.
 use super::*;
-use crate::handler_registry::{EvaluationOutcome, ReceiptAssessment};
+use crate::{
+    handler_registry::{EvaluationOutcome, ReceiptAssessment},
+    platform_facts::{PlatformAction, PlatformPlan},
+    workflow_resources::WorkflowResources,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -261,7 +265,45 @@ impl SkillTarget {
                 && call.data["receipt"] == value,
             "评价证据与冻结的实际调用不一致",
         )?;
-        let decision = verifier.assess(&request["arguments"], &value)?;
+        let (decision, reads) = if root.record.refs.contains_key("improvement_evaluation") {
+            let row = one(
+                engine.store.as_ref(),
+                "governance",
+                &text(&call.data, "effect_id")?,
+            )?;
+            let effect = restored(engine, &row)?;
+            let frozen: PlatformToolRequest = serde_json::from_value(request.clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+            let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+            require(
+                effect.r#type == "platform_effect_intent"
+                    && effect.immutable
+                    && effect.scope == call.scope
+                    && effect.definition_id == call.id
+                    && effect.data["request_digest"] == configuration_hash(&frozen),
+                "评价缺少对应调用的冻结执行计划",
+            )?;
+            let decision = match plan.action {
+                PlatformAction::EngineExtension {
+                    handler: actual,
+                    plan,
+                    ..
+                }
+                | PlatformAction::Extension {
+                    handler: actual,
+                    plan,
+                    ..
+                } => {
+                    require(actual == handler, "独立评价工具与原操作不符")?;
+                    verifier.assess_planned(&frozen.arguments, &value, &plan)?
+                }
+                _ => verifier.assess(&frozen.arguments, &value)?,
+            };
+            (decision, reads.merge([version(&row)])?)
+        } else {
+            (verifier.assess(&request["arguments"], &value)?, reads)
+        };
         Ok(Some((
             json!({"output_id":id,"execution_id":step.id,"call_id":call_id,"input_digest":step.input_digest,
             "digest":configuration_hash(&value),"verifier":verifier.contract(),"handler":handler}),
@@ -374,6 +416,39 @@ impl SkillTarget {
 }
 
 impl Engine {
+    /// Only the selected evidence step of an active Skill trial may vary its
+    /// evaluated work product. Other steps keep their normal identity checks.
+    pub fn skill_evaluation_witness(
+        &self,
+        resources: &WorkflowResources,
+    ) -> Result<Option<ResourceVersion>> {
+        let Some(id) = resources
+            .record
+            .refs
+            .get("improvement_evaluation")
+            .and_then(Value::as_str)
+        else {
+            return Ok(None);
+        };
+        let row = one(self.store.as_ref(), "governance", id)?;
+        let request = restored(self, &row)?;
+        let skill = &request.data["policy"]["skill"];
+        if skill["evaluation_workflow_ref"] != resources.instance.workflow_ref
+            || skill["failure_evidence_step"] != resources.execution.step
+        {
+            return Ok(None);
+        }
+        require(
+            request.r#type == REQUEST
+                && request.scope == resources.record.scope
+                && [ImprovementRun::Baseline, ImprovementRun::Verification]
+                    .iter()
+                    .any(|run| request.data[run.field()] == resources.record.id),
+            "岗位核验不属于当前授权的对照执行",
+        )?;
+        Ok(Some(version(&row)))
+    }
+
     /// Observe normal work after a bounded evaluation. Never replay the delivery
     /// workflow as a test just to obtain a first-use receipt.
     pub(crate) fn observe_improvement_use(

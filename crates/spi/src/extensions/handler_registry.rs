@@ -40,6 +40,17 @@ pub trait ReceiptVerifier: Send + Sync + std::fmt::Debug {
     fn contract(&self) -> &'static str;
     fn assess(&self, arguments: &Value, receipt: &Value) -> Result<ReceiptAssessment>;
 
+    /// Optional comparison evidence from the original, immutable platform action.
+    /// Never sourced from caller-provided arguments or the reported verdict.
+    fn assess_planned(
+        &self,
+        arguments: &Value,
+        receipt: &Value,
+        _plan: &Value,
+    ) -> Result<ReceiptAssessment> {
+        self.assess(arguments, receipt)
+    }
+
     fn execution_failure(
         &self,
         _call: &str,

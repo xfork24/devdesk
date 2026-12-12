@@ -144,6 +144,42 @@ impl ReceiptVerifier for Report {
         })
     }
 
+    fn assess_planned(
+        &self,
+        arguments: &Value,
+        receipt: &Value,
+        plan: &Value,
+    ) -> Result<ReceiptAssessment> {
+        let mut assessment = self.assess(arguments, receipt)?;
+        let action = &plan["Test"];
+        let Some(base) = action["test_base"].as_str() else {
+            return Ok(assessment);
+        };
+        let workspace = &arguments["workspace"];
+        require(
+            workspace["changes"]["base_revision"] == base
+                && action["origin"] == "external"
+                && workspace["changes"]["revision"] == receipt["candidate"]
+                && ["candidate", "operation_id", "environment", "recipe"]
+                    .iter()
+                    .all(|k| !action[*k].is_null() && action[*k] == receipt[*k])
+                && action["recipe"]["image"] == receipt["image_digest"],
+            "独立测试与已核对的原基线、冻结环境或配方不一致",
+        )?;
+        // The runner and all its options stay fixed. Only declared test files
+        // can vary, after Git has verified the complete delta for this action.
+        let mut settings = action["recipe"].clone();
+        let Value::Object(recipe) = &mut settings else {
+            return Err(devdesk_domain::err("adapter_contract", "冻结执行配方缺失"));
+        };
+        recipe.remove("files");
+        assessment.environment = json!({"test_base":base,"owner_id":workspace["owner_id"],"recipe":settings,
+            "runner":receipt["recipe"]["runner"],"reporter":action["reporter"]["digest"],
+            "image_digest":receipt["image_digest"],"permissions":receipt["permissions"]});
+        assessment.observation["test_base"] = json!(base);
+        Ok(assessment)
+    }
+
     fn execution_failure(
         &self,
         call: &str,
@@ -337,6 +373,76 @@ mod tests {
             EvaluationOutcome::Environment
         );
     }
+    #[test]
+    fn v06_different_test_commits_share_only_a_verified_business_baseline() {
+        let base = "a".repeat(40);
+        let owner = devdesk_core::id();
+        let image = format!("sha256:{}", "d".repeat(64));
+        let recipe = json!({"runner":"node_test","files":[format!("tests/.devdesk/{owner}/delivery.test.mjs")],"image":image,"timeout_seconds":60});
+        let counts = json!({"tests":1,"passed":1,"failed":0});
+        let log = json!({"devdesk_test_report":1,"event":"summary","counts":counts}).to_string();
+        let sample = |commit: char| {
+            let candidate = commit.to_string().repeat(40);
+            let workspace = json!({"revision":candidate,"owner_id":owner,"workspace_id":"work","changes":{"base_revision":base,"revision":candidate}});
+            let args = json!({"workspace":workspace,"recipe":recipe});
+            let r = json!({"candidate":candidate,"image_digest":image,"container_id":"c".repeat(64),
+                "operation_id":"run","environment":"sandbox","permissions":devdesk_domain::isolated_test_permissions(),
+                "recipe":recipe,"origin":"external","writer_revoked":true,"exit_code":0,
+                "status":"succeeded","assertion_failed":false,"expected_failure":false,
+                "counts":counts,"report":log,"report_sha256":format!("{:x}",Sha256::digest(log.as_bytes()))});
+            let plan = json!({"Test":{"operation_id":"run","environment":"sandbox","origin":"external","candidate":candidate,"recipe":recipe,"test_base":base}});
+            (args, r, plan)
+        };
+        let (a, r, plan) = sample('b');
+        let (other, s, other_plan) = sample('f');
+        let replay = crate::platform_plan::EngineeringPlatformAction::from_value(&plan).unwrap();
+        let first = REPORT.assess_planned(&a, &r, &json!(replay)).unwrap();
+        let next = REPORT.assess_planned(&other, &s, &other_plan).unwrap();
+        assert_ne!(
+            first.observation["candidate"],
+            next.observation["candidate"]
+        );
+        assert_eq!(first.environment, next.environment);
+        assert_eq!(first.observation["test_base"], base);
+        // A caller-supplied base without an independently verified action is not evidence.
+        assert_ne!(
+            REPORT.assess(&a, &r).unwrap().environment,
+            REPORT.assess(&other, &s).unwrap().environment
+        );
+        assert!(REPORT.assess_planned(&a, &r, &other_plan).is_err());
+        let mut changed = plan.clone();
+        changed["Test"]["test_base"] = json!("d".repeat(40));
+        assert!(REPORT.assess_planned(&a, &r, &changed).is_err());
+        for key in [
+            "recipe",
+            "image_digest",
+            "permissions",
+            "operation_id",
+            "environment",
+        ] {
+            let mut invalid = r.clone();
+            invalid[key] = Value::Null;
+            assert!(
+                REPORT.assess_planned(&a, &invalid, &plan).is_err(),
+                "missing {key}"
+            );
+        }
+        let mut wrong_runner = r.clone();
+        wrong_runner["recipe"]["runner"] = json!("command");
+        assert!(REPORT.assess_planned(&a, &wrong_runner, &plan).is_err());
+        let mut slower = r.clone();
+        slower["recipe"]["timeout_seconds"] = json!(120);
+        let mut slow_plan = plan.clone();
+        slow_plan["Test"]["recipe"] = slower["recipe"].clone();
+        assert_ne!(
+            first.environment,
+            REPORT
+                .assess_planned(&a, &slower, &slow_plan)
+                .unwrap()
+                .environment
+        );
+    }
+
     #[test]
     fn passing_red_candidate_needs_coverage_audit() {
         let arguments = json!({"expect_assertion_failure":true});

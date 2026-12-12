@@ -170,6 +170,16 @@ pub trait Git: Send + Sync {
     ) -> Result<Option<bool>> {
         Err(err("unsupported", "Git 适配器未提供候选文件核对"))
     }
+    /// Require the complete change set to consist of regular files under this task's test scope.
+    fn verify_test_checkpoint(
+        &self,
+        _context: &RepositoryContext,
+        _base: &str,
+        _revision: &str,
+        _files: &[String],
+    ) -> Result<()> {
+        Err(err("unsupported", "Git 适配器未提供独立测试变更核对"))
+    }
     fn diff(&self, _context: &RepositoryContext, _base: &str, _head: &str) -> Result<String> {
         Err(err("unsupported", "Git 适配器未提供固定版本 diff"))
     }

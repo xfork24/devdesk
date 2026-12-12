@@ -21,7 +21,12 @@ pub(crate) enum EngineeringPlatformAction {
         include_diff: bool,
         scope_base: Option<String>,
     },
-    Test(ports::TestRequest),
+    Test {
+        #[serde(flatten)]
+        request: ports::TestRequest,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        test_base: Option<String>,
+    },
     Candidate {
         context: RepositoryContext,
         source: String,
@@ -573,18 +578,52 @@ impl Eng<'_> {
                                 })
                                 .transpose()?
                                 .flatten();
-                            EngineeringPlatformAction::Test(ports::TestRequest {
-                                reporter,
-                                operation_id: runtime.operation_id.clone(),
-                                session_id: None,
-                                candidate: text(&p["workspace"], "revision")?,
-                                environment: runtime.id.clone(),
-                                origin: Origin::External,
-                                code: Some(context),
-                                runtime: Some(runtime),
-                                recipe: Some(recipe),
-                                expect_assertion_failure: p["expect_assertion_failure"] == true,
-                            })
+                            let subject = &p["workspace"];
+                            let candidate = text(subject, "revision")?;
+                            let test_base = if handler == "tests.run"
+                                && subject["changes"].is_object()
+                                && let Some(witness) = self.skill_evaluation_witness(resources)?
+                            {
+                                let base = text(&subject["changes"], "base_revision")?;
+                                require(
+                                    subject["changes"]["revision"] == candidate
+                                        && subject["owner_id"] == context.source.owner
+                                        && subject["source_rebase"].is_null(),
+                                    "对照测试需要同一任务的原始检查点",
+                                )?;
+                                plan.basis = plan.basis.merge([
+                                    witness,
+                                    self.platform_receipt_proof(
+                                        &resources.instance.root_instance_id,
+                                        "workspace.checkpoint",
+                                        subject,
+                                    )?,
+                                ])?;
+                                self.git().verify_test_checkpoint(
+                                    &context,
+                                    &base,
+                                    &candidate,
+                                    &recipe.files,
+                                )?;
+                                Some(base)
+                            } else {
+                                None
+                            };
+                            EngineeringPlatformAction::Test {
+                                test_base,
+                                request: ports::TestRequest {
+                                    reporter,
+                                    operation_id: runtime.operation_id.clone(),
+                                    session_id: None,
+                                    candidate,
+                                    environment: runtime.id.clone(),
+                                    origin: Origin::External,
+                                    code: Some(context),
+                                    runtime: Some(runtime),
+                                    recipe: Some(recipe),
+                                    expect_assertion_failure: p["expect_assertion_failure"] == true,
+                                },
+                            }
                             .into_platform_action(handler)?
                         }
                     }
@@ -689,7 +728,7 @@ impl Eng<'_> {
             EngineeringPlatformAction::Delivery(delivery) => {
                 Ok(terminal(self.drive_delivery(effect, delivery, false)))
             }
-            EngineeringPlatformAction::Test(test) => {
+            EngineeringPlatformAction::Test { request: test, .. } => {
                 if fresh {
                     let result = self.tests().poll_test(test);
                     let phase = if matches!(&result, Ok(None)) {
@@ -898,7 +937,7 @@ impl Eng<'_> {
                     }))
                 }))
             }
-            EngineeringPlatformAction::Test(request) => {
+            EngineeringPlatformAction::Test { request, .. } => {
                 Ok(match self.tests().inspect_test(request)? {
                     ports::TestExecutionObservation::Completed { result } => Ok(Some(result)),
                     ports::TestExecutionObservation::Running { .. } => Ok(None),
@@ -926,7 +965,7 @@ impl Eng<'_> {
         receipt: &Value,
     ) -> Result<()> {
         let action = EngineeringPlatformAction::from_value(action_plan)?;
-        if let EngineeringPlatformAction::Test(request) = action {
+        if let EngineeringPlatformAction::Test { request, .. } = action {
             let observed: TestResult = serde_json::from_value(receipt.clone())
                 .map_err(|e| err("adapter_contract", e.to_string()))?;
             require(
@@ -950,7 +989,7 @@ impl Eng<'_> {
         let action = EngineeringPlatformAction::from_value(action_plan)?;
         let mut changes = Vec::new();
         match &action {
-            EngineeringPlatformAction::Test(test) => {
+            EngineeringPlatformAction::Test { request: test, .. } => {
                 self.prepare_platform_test_cleanup(effect, test, observation)?;
             }
             EngineeringPlatformAction::Delivery(delivery) => {

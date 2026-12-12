@@ -155,6 +155,70 @@ fn export_rejects_content_drift_without_touching_host_files_outside_the_executio
 }
 #[test]
 #[ignore = "requires the pinned Linux Node image and actual Docker daemon"]
+fn v06_paired_test_checkpoints_keep_real_git_and_docker_evidence() {
+    use devdesk_core::handler_registry::EvaluationOutcome;
+    use devdesk_engineering::ports::Git;
+    let root = tempfile::tempdir().unwrap();
+    let tests = CommandTests::new(root.path()).unwrap();
+    let cli = CliGit::new(root.path()).unwrap();
+    let seed = fixture(root.path(), "export const answer = 42;", "green");
+    let code = seed.code.as_ref().unwrap();
+    let repo = Path::new(&code.source.worktree);
+    let owner = &code.source.owner;
+    let verifier = tests_extension()
+        .handlers
+        .into_iter()
+        .find(|h| h.name == "tests.run")
+        .unwrap()
+        .semantics
+        .verifier
+        .unwrap();
+    let run = |name: &str, expected: i32| {
+        let mut request = seed.clone();
+        request.operation_id = id();
+        request.environment = id();
+        let runtime = request.runtime.as_mut().unwrap();
+        runtime.operation_id.clone_from(&request.operation_id);
+        runtime.id.clone_from(&request.environment);
+        git(repo, &["switch", "-c", name, &seed.candidate]);
+        let file = format!("tests/.devdesk/{owner}/{name}.test.mjs");
+        fs::create_dir_all(repo.join(&file).parent().unwrap()).unwrap();
+        fs::write(repo.join(&file), format!("import {{test}} from 'node:test'; import assert from 'node:assert/strict'; import {{answer}} from '../../actual.test.mjs'; test('answer',()=>assert.equal(answer,{expected}));")).unwrap();
+        git(repo, &["add", &file]);
+        git(repo, &["commit", "-m", name]);
+        request.candidate = git(repo, &["rev-parse", "HEAD"]);
+        let recipe = request.recipe.as_mut().unwrap();
+        recipe.files = vec![file];
+        cli.verify_test_checkpoint(code, &seed.candidate, &request.candidate, &recipe.files)
+            .unwrap();
+        let args = serde_json::json!({"workspace":{"owner_id":owner,"revision":request.candidate,
+            "changes":{"base_revision":seed.candidate,"revision":request.candidate}},"recipe":recipe});
+        let mut plan = serde_json::json!({"Test":request});
+        plan["Test"]["test_base"] = serde_json::json!(seed.candidate);
+        let receipt = finish(&tests, &request);
+        let assessment = verifier.assess_planned(&args, &receipt, &plan).unwrap();
+        assert_eq!(assessment.observation["candidate"], request.candidate);
+        assert_eq!(assessment.observation["test_base"], seed.candidate);
+        eprintln!(
+            "{name} {} {}",
+            assessment.environment, assessment.observation
+        );
+        assessment
+    };
+    let old = run("baseline", 41);
+    let new = run("revision", 42);
+    assert_eq!(old.outcome, EvaluationOutcome::Failed);
+    assert_eq!(new.outcome, EvaluationOutcome::Passed);
+    assert_ne!(
+        old.observation["container_id"],
+        new.observation["container_id"]
+    );
+    assert_ne!(old.observation["candidate"], new.observation["candidate"]);
+    assert_eq!(old.environment, new.environment);
+}
+
+#[test]
+#[ignore = "requires the pinned Linux Node image and actual Docker daemon"]
 fn actual_node_red_green_environment_failure_and_stopped_receipts() {
     let root = tempfile::tempdir().unwrap();
     let tests = CommandTests::new(root.path()).unwrap();

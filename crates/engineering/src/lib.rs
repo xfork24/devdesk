@@ -365,7 +365,7 @@ impl EngineExtension for EngineeringEngineExtension {
         _handler: &str,
         action_plan: &Value,
     ) -> Result<()> {
-        if let platform_plan::EngineeringPlatformAction::Test(test) =
+        if let platform_plan::EngineeringPlatformAction::Test { request: test, .. } =
             platform_plan::EngineeringPlatformAction::from_value(action_plan)?
         {
             Eng(engine).stop_platform_test(effect, &test)?;

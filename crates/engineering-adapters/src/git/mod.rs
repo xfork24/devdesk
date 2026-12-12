@@ -2762,6 +2762,32 @@ impl ports::Git for CliGit {
         require(valid_oid(&result), "没有唯一可核验的共同祖先")?;
         Ok(result)
     }
+    fn verify_test_checkpoint(
+        &self,
+        context: &RepositoryContext,
+        base: &str,
+        revision: &str,
+        files: &[String],
+    ) -> Result<()> {
+        let owner = &context.source.owner;
+        let prefix = format!("tests/.devdesk/{owner}/");
+        let delta = self.raw_files(&self.context(context)?, base, revision)?;
+        require(
+            uuid::Uuid::parse_str(owner).is_ok()
+                && self.commit_parents(context, revision)? == [base]
+                && files
+                    .iter()
+                    .all(|f| test_relative_path(f) && f.starts_with(&prefix))
+                && !delta.is_empty()
+                && delta.iter().all(|(path, metadata, _)| {
+                    let mut parts = metadata.split_whitespace();
+                    files.contains(path)
+                        && matches!(parts.nth(1), Some("100644" | "100755"))
+                        && matches!(parts.last(), Some("A" | "M"))
+                }),
+            "岗位对照只允许在同一直接基线上新增或修改本任务配方声明的独立测试文件",
+        )
+    }
     fn same_changed_paths(
         &self,
         context: &RepositoryContext,
@@ -2803,6 +2829,7 @@ impl ports::Git for CliGit {
             candidate,
             "--",
         ];
+        let prefix_len = args.len();
         for path in changed
             .stdout
             .split(|b| *b == 0)
@@ -2818,7 +2845,7 @@ impl ports::Git for CliGit {
                 args.push(path);
             }
         }
-        if args.last() == Some(&"--") {
+        if args.len() == prefix_len {
             return Ok(None);
         }
         let result = self.git(&repo, &args, None)?;
