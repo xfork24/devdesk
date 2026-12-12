@@ -133,8 +133,10 @@ fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> R
                 t["status"] == "completed"
                     && human_input(t)
                     && t["input"].as_str().is_some_and(|s| {
+                        // Only one terminal punctuation mark may follow a complete revision.
+                        // Dots and colons inside a token remain part of the identifier.
                         s.split(|c: char| !(c.is_ascii_alphanumeric() || "_-.:".contains(c)))
-                            .any(|part| part == reference)
+                            .any(|part| part.strip_suffix(['.', ':']).unwrap_or(part) == reference)
                     })
             });
             if !supplied || parse_source_reference(reference).is_err() {
@@ -603,8 +605,24 @@ fn confirmed_rules_bind_obligations_to_required_outputs_predecessors_and_human_d
         "id":"user-turn","input_digest":"input-hash"});
         compile(&reply, std::iter::once(&source)).unwrap()["issues"].clone()
     };
-    assert_eq!(issues("原文 author:1 reader:2"), json!([]));
-    assert_ne!(issues("原文 author:1 reader:21"), json!([]));
+    for text in [
+        "原文 author:1 reader:2",
+        "原文 author:1. Next reader:2.",
+        "原文 author:1: 编制，reader:2: 复核。",
+        "原文（author:1），审阅者 `reader:2`。",
+    ] {
+        assert_eq!(issues(text), json!([]), "{text}");
+    }
+    for other in "reader:21 reader:02 reader:2.1 reader:2:1 reader:2b reader:2-extra reader:2_note \
+                  reader:2.other reader:2:other other.reader:2 other:reader:2 other-reader:2 \
+                  reader:2reader:3 .reader:2 :reader:2 reader:2.. reader:2.:"
+        .split_whitespace()
+    {
+        for suffix in ["", ".", ":"] {
+            let text = format!("原文 author:1 {other}{suffix}");
+            assert_ne!(issues(&text), json!([]), "{text}");
+        }
+    }
     let mut absent = doc.clone();
     absent.steps.pop();
     assert!(
