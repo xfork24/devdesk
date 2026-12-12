@@ -160,8 +160,17 @@ impl Workspace {
         Ok(())
     }
 
-    pub(super) fn open_conversation(&self, e: &Engine, command: Command) -> Result<Value> {
-        e.open_prepared_session(&self.session_resources(), command)
+    pub(super) fn open_conversation(
+        &self,
+        e: &Engine,
+        command: Command,
+        origin: RequestOrigin<'_>,
+    ) -> Result<Value> {
+        e.open_prepared_session_in_context(
+            &self.session_resources(),
+            command,
+            &origin.context(e.store.project_id())?,
+        )
     }
     #[cfg(all(test, feature = "builtin-engineering"))]
     pub(crate) fn performance_discussion_fixture(&self) -> Result<Arc<Engine>> {
@@ -215,6 +224,7 @@ impl Workspace {
         method: &str,
         params: Value,
         domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
     ) -> Result<Value> {
         require(params["project_id"].is_null(), "全局讨论不能同时指定项目")?;
         let existing = {
@@ -251,7 +261,7 @@ impl Workspace {
             e.import_discussion_agent(&sources, instance)?;
         }
         if method == "experience.restore" {
-            return self.restore_experience(&params, &e, domain_epoch);
+            return self.restore_experience(&params, &e, domain_epoch, origin);
         }
         if method == "session.open" {
             require(params["target"] == "global", "全局讨论必须以 global 为目标")?;
@@ -264,12 +274,13 @@ impl Workspace {
             return self.open_conversation(
                 &e,
                 serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?,
+                origin,
             );
         }
         if method == "conversation.send" {
             let c = serde_json::from_value(params.clone())
                 .map_err(|e| err("invalid_params", e.to_string()))?;
-            if let Some(result) = self.send_permission_conversation(&e, c)? {
+            if let Some(result) = self.send_permission_conversation(&e, c, origin)? {
                 return Ok(result);
             }
         }
@@ -288,9 +299,10 @@ impl Workspace {
             }
             return Ok(result);
         }
-        e.execute(
+        e.execute_in_context(
             method,
             serde_json::from_value(params).map_err(|e| err("invalid_params", e.to_string()))?,
+            &origin.context(e.store.project_id())?,
         )
     }
 }

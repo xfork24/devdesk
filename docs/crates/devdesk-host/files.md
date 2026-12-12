@@ -19,6 +19,8 @@
 | [src/main.rs](../../../crates/host/src/main.rs) | [HTTP、认证、SSE 与 CLI 入口](http-and-security.md)（路由、认证中间件与 CLI 子命令） |
 | [src/transport/event_admission.rs](../../../crates/host/src/transport/event_admission.rs) | Authenticated event admission and the independent HTTP/1 browser safeguard. |
 | [src/transport/event_hub.rs](../../../crates/host/src/transport/event_hub.rs) | Shared, bounded invalidation tails and exact historical replay. |
+| [src/transport/sessions/principal_tests.rs](../../../crates/host/src/transport/sessions/principal_tests.rs) | `write`、`sessions`、`login` |
+| [src/transport/sessions/principals.rs](../../../crates/host/src/transport/sessions/principals.rs) | Optional private project credentials. Read locks span command admission through commit. A policy replacement invalidates affected leases before becoming active. |
 | [src/transport/sessions.rs](../../../crates/host/src/transport/sessions.rs) | The control plane issues opaque, process-local leases after a credential exchange. |
 | [src/workspace/adapter_injection_tests.rs](../../../crates/host/src/workspace/adapter_injection_tests.rs) | `shutdown_during_tick_preserves_queued_work_and_cleans_up_the_started_writer`、`StopOnDispatch`、`open_session` |
 | [src/workspace/configuration/configuration_read.rs](../../../crates/host/src/workspace/configuration/configuration_read.rs) | Capture committed configuration views once; never synchronize or restore engineering history on a directory read. |

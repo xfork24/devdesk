@@ -54,7 +54,7 @@ fn discussion_open_resolves_an_instance_from_the_agent_definition() {
         .unwrap();
     assert_eq!(request["agent"], agent);
     let sessions = workspace
-        .global_conversation_dispatch("query.sessions", request, epoch)
+        .global_conversation_dispatch("query.sessions", request, epoch, RequestOrigin::Fixture)
         .unwrap();
     assert_eq!(sessions["total"], 2);
     let before = engine

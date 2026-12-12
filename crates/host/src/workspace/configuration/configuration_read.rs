@@ -451,7 +451,7 @@ impl Workspace {
                         let info=template_bundle_info()?;
                         Ok(json!({"generation":template_catalog_generation(&view.state),"bundle_version":info["bundle_version"],"bundle_hash":info["bundle_hash"],"current_bundle_version":template_catalog_state(&view.state).map(|r|&r.data["bundle_version"]),"counts":template_catalog_counts(&view.state)}))
                     }
-                    "query.permission_resources" => self.permission_resource_api_at(method,params,Some(view.clone()),Some(global.state.as_ref())).expect("permission read"),
+                    "query.permission_resources" => self.permission_resource_api_at(method,params,Some(view.clone()),Some(global.state.as_ref()),RequestOrigin::Client).expect("permission read"),
                     "query.configurations" | "query.workflows" if local => local_directory(&view,&global,method,params,project),
                     _ => pinned.query(method,&compute_params,self.global.concurrency()?),
                 }

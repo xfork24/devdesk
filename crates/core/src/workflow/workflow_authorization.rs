@@ -44,7 +44,9 @@ impl WorkflowCommit<'_> {
         let actor = self.context.actor();
         let method = self.method;
         if matches!(actor, WorkflowActor::Human) {
-            return Ok(());
+            return self
+                .context
+                .authorize_method(method, self.engine.store.project_id().as_deref());
         }
         require(
             ![

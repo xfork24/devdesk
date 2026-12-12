@@ -1,9 +1,47 @@
 //! Trusted invocation metadata is created at an application boundary, never decoded from RPC.
 use crate::*;
+/// The Host authenticates credentials. Core owns the project permission matrix.
+/// Named approvers act on a frozen request only, never by direct step mutation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProjectRole {
+    Operator,
+    Approver,
+    Auditor,
+    Service,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectGrant {
+    pub project_id: Id,
+    pub role: ProjectRole,
+    pub version: u64,
+}
+impl ProjectGrant {
+    pub fn permits(&self, method: &str) -> bool {
+        match method {
+            "query.workflow_instance" | "query.workflow_record" | "query.workflow_executions" => {
+                true
+            }
+            "query.workflow_improvement" => {
+                matches!(self.role, ProjectRole::Operator | ProjectRole::Auditor)
+            }
+            "workflow.decision.request"
+            | "workflow.improvement.configure"
+            | "workflow.pause"
+            | "workflow.resume"
+            | "workflow.step.dispatch" => self.role == ProjectRole::Operator,
+            "workflow.decision.resolve" => self.role == ProjectRole::Approver,
+            _ => false,
+        }
+    }
+}
 #[derive(Debug, Clone, Serialize)]
 pub struct OperatorIdentity {
     pub subject_id: Id,
     pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grant: Option<ProjectGrant>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -172,11 +210,31 @@ impl InvocationContext {
             original_authority: Default::default(),
         }
     }
+    pub(crate) fn local_engine(project_id: Option<Id>) -> Self {
+        Self::operator(project_id, "local-engine".into(), "local_engine")
+    }
+    pub fn project_principal(subject_id: Id, grant: ProjectGrant) -> Result<Self> {
+        if subject_id.trim().is_empty()
+            || grant.version == 0
+            || grant.project_id.trim().is_empty()
+            || grant.project_id == GLOBAL_DISCUSSION_NAMESPACE
+        {
+            return Err(err("permission_denied", "项目身份或授权版本无效"));
+        }
+        let mut context = Self::human(Some(grant.project_id.clone()));
+        context.operator = Some(OperatorIdentity {
+            subject_id,
+            source: "local_principal".into(),
+            grant: Some(grant),
+        });
+        Ok(context)
+    }
     pub fn operator(project_id: Option<Id>, subject_id: Id, source: &str) -> Self {
         let mut context = Self::human(project_id);
         context.operator = Some(OperatorIdentity {
             subject_id,
             source: source.to_owned(),
+            grant: None,
         });
         context
     }
@@ -189,7 +247,54 @@ impl InvocationContext {
         self.operator.as_ref()
     }
     pub fn can_sign_human_decision(&self) -> bool {
-        matches!(self.actor, WorkflowActor::Human) && self.domain_frame.is_none()
+        matches!(self.actor, WorkflowActor::Human)
+            && self.domain_frame.is_none()
+            && self.operator.as_ref().is_some_and(|op| {
+                !op.subject_id.trim().is_empty()
+                    && op
+                        .grant
+                        .as_ref()
+                        .is_none_or(|grant| grant.role == ProjectRole::Approver)
+            })
+    }
+    pub(crate) fn authorize_method(&self, method: &str, project: Option<&str>) -> Result<()> {
+        if let Some(grant) = self.operator.as_ref().and_then(|op| op.grant.as_ref()) {
+            self.require_scope(project)?;
+            if !grant.permits(method) {
+                return Err(err("permission_denied", "当前项目角色无此权限"));
+            }
+        } else if Self::requires_operator(method)
+            && matches!(self.actor, WorkflowActor::Human)
+            && !self.can_sign_human_decision()
+        {
+            return Err(err("permission_denied", "此操作需要操作员授权"));
+        }
+        Ok(())
+    }
+    pub(crate) fn decision_binding(&self, pending: &ConfigurationRecord) -> Result<Value> {
+        let requester = &pending.data["operator"];
+        let signer = self
+            .operator_identity()
+            .filter(|_| self.can_sign_human_decision())
+            .ok_or_else(|| err("permission_denied", "缺少签署主体"))?;
+        let same_subject = requester["subject_id"] == signer.subject_id;
+        let independent = !requester["grant"].is_null() || signer.grant.is_some();
+        if independent
+            && (same_subject
+                || signer.grant.is_none()
+                || (pending.data["actor"]["kind"] == "human"
+                    && !requester["subject_id"].is_string()))
+        {
+            return Err(err(
+                "permission_denied",
+                "当前决定需要其他已授权的项目审批者",
+            ));
+        }
+        Ok(json!({
+            "project_id": self.project_id, "request_id": pending.id, "request_revision": pending.revision,
+            "request_digest": configuration_hash(&pending.data["request"]), "requester": requester,
+            "same_subject": same_subject, "independent_required": independent,
+        }))
     }
     /// An isolated contribution can initiate a scoped request, while the Host
     /// requires a trusted operator for signing, reconciliation and configuration.

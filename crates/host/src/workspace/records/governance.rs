@@ -70,6 +70,7 @@ impl Workspace {
         params: &Value,
         e: &Engine,
         domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
     ) -> Result<Value> {
         let p = &params["payload"];
         let read_pid = self.experience_scope(params, p, domain_epoch)?;
@@ -93,13 +94,13 @@ impl Workspace {
             &command,
             &pid,
             &detail,
-            &InvocationContext::human((pid != GLOBAL_DISCUSSION_NAMESPACE).then(|| pid.clone())),
+            &origin.context((pid != GLOBAL_DISCUSSION_NAMESPACE).then(|| pid.clone()))?,
         )?;
         let mut opened = command;
         opened.command_id = format!("{}:restore-session", opened.command_id);
         opened.payload = json!({"agent_instance_id":p["agent_instance_id"],"snapshot_id":snapid,"work_type":"discussion","force_new":true});
         // Use session.open's own idempotency key; the import is independently idempotent.
-        self.open_conversation(e, opened)
+        self.open_conversation(e, opened, origin)
     }
 
     pub(super) fn tick_workflow_engine(
@@ -131,7 +132,7 @@ impl Workspace {
             }
             let result = match method {
                 "workflow.tool.execute" => self.execute_configured_tool(e, command),
-                "session.open" => self.open_conversation(e, command),
+                "session.open" => e.open_prepared_session(&self.session_resources(), command),
                 _ => e.execute(method, command),
             };
             let ready = if method == "workflow.tool.execute" {
@@ -175,6 +176,7 @@ impl Workspace {
         method: &str,
         params: &Value,
         domain_epoch: Option<u64>,
+        origin: RequestOrigin<'_>,
     ) -> Option<Result<Value>> {
         if method.starts_with("configuration.transfer.") {
             return Some((|| {
@@ -636,6 +638,7 @@ impl Workspace {
                 }
                 engine.query(method, params, self.global.concurrency()?)
             } else {
+                let context = origin.context(engine.store.project_id())?;
                 let c = serde_json::from_value(params.clone())
                     .map_err(|e| err("invalid_params", e.to_string()))?;
                 if !local
@@ -646,10 +649,10 @@ impl Workspace {
                     // definitions are written through the global engine.
                     let sources = self.domain_packages()?.domain_sources_at(None, epoch)?;
                     return devdesk_core::with_ephemeral_domain_sources(sources, || {
-                        engine.execute(method, c)
+                        engine.execute_in_context(method, c, &context)
                     });
                 }
-                engine.execute(method, c)
+                engine.execute_in_context(method, c, &context)
             }
         })())
     }
