@@ -135,7 +135,15 @@ pub(crate) fn controller_definition(
         })
         .ok_or_else(|| err("configuration_required", "编排 Role 尚未绑定 Agent"))?;
     let agent = catalog.configuration(agent)?;
-    let composition = catalog.resolve_agent(&agent.id)?;
+    let runtime = match root {
+        Some((_, instance)) => instance.plan.role_runtime_bindings.get(&role.id).cloned(),
+        None => pending_work
+            .or(config)
+            .map(|row| crate::standards::role_runtime_bindings(&row.data["role_runtime_bindings"]))
+            .transpose()?
+            .and_then(|mut map| map.remove(&role.id)),
+    };
+    let composition = catalog.resolve_agent_with_runtime(&agent.id, runtime.as_ref())?;
     require(
         composition.role == role.definition_id
             && !configuration_retired(catalog, agent)
@@ -183,6 +191,7 @@ pub(crate) fn controller_definition(
         owner_id: owner.into(),
         root_instance_id: root.map(|(id, _)| id.into()),
         agent_revision_id: agent.id.clone(),
+        role_runtime_binding: runtime,
         role_ref: role.id.clone(),
         harness_permission_ref: profile,
         policy_digest: configuration_hash(&policy),

@@ -39,6 +39,8 @@ fn source_closure(state: &ProjectState, value: &Value, ids: &mut BTreeSet<String
         "execution_selection",
         "base_workflow_ref",
         "role_agent_bindings",
+        "role_runtime_bindings",
+        "runtime_tools",
         "permission_bindings",
         "integration_bindings",
     ] {
@@ -325,7 +327,9 @@ pub fn restore_plan(
         workflow,
         &scope,
         Some(&bindings),
-        None,
+        Some(&crate::standards::role_runtime_bindings(
+            &value["role_runtime_bindings"],
+        )?),
         resolve_permission_lock,
     )?;
     plan.harness_permission_ref = value["harness_permission_ref"].as_str().map(str::to_owned);

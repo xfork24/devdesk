@@ -134,6 +134,17 @@ fn cmd(e: &Engine, method: &str, target: Option<&str>, mut p: Value) -> Result<V
             e,
             json!({"name":"Fixture controller Profile","data":data}),
         )?;
+        // These legacy scenarios deliberately exercise five waiver grants that
+        // the stock manager cannot assume. Authorize this fixture explicitly.
+        let project = &state.projects[0];
+        let root = state.configuration(target.unwrap())?;
+        cmd(
+            e,
+            "project.configuration.update",
+            Some(&project.id),
+            json!({"workflow_ref":root.data["workflow_ref"],"role_agent_bindings":root.data["role_agent_bindings"],
+                "harness_permission_ref":context["id"]}),
+        )?;
         p["harness_permission_ref"] = context["id"].clone();
     }
     if method == "workflow.driver.select" && p["policy_ref"].is_object() {

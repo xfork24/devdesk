@@ -259,6 +259,7 @@ mod freeze_tests {
             base_workflow_ref: None,
             document_override: true,
             document,
+            role_runtime_bindings: BTreeMap::new(),
             roles: BTreeMap::new(),
             definitions: BTreeMap::from([(base.id.clone(), base.clone())]),
             permission_locks: BTreeMap::new(),
