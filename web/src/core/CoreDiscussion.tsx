@@ -112,6 +112,9 @@ function RuleChanges({ label, delta }: { label: string; delta?: Row }) {
       与{label}相比，{delta.goal && "目标有变更，"}
       {delta.questions && "待决问题有变更，"}
       变更规则 {delta.rule_ids.join("、") || "无"}。
+      {delta.affected?.length > 0 && (
+        <>需复核的交付 {delta.affected.join("、")}。</>
+      )}
     </p>
   );
 }
@@ -186,6 +189,11 @@ function Rules({ session, project }: { session: string; project: string }) {
     <section aria-label="最新业务规则" className="business-rules">
       <h3>最新业务规则</h3>
       <p>{draft.goal}</p>
+      {basis.domain_id && (
+        <p>
+          业务编号 {basis.domain_id} · 版本 {basis.domain_revision}
+        </p>
+      )}
       <RuleChanges label="最近可见的确认版" delta={preview.changes} />
       <RuleChanges label="上一轮未确认草稿" delta={preview.draft_changes} />
       {!confirmation && (preview.changes || preview.draft_changes) && (
@@ -205,8 +213,9 @@ function Rules({ session, project }: { session: string; project: string }) {
           </p>
           <p>
             人工决定 {r.decision_by || "无"} · 前置规则{" "}
-            {r.needs.join("、") || "无"}
+            {(basis.rules.dependencies?.[r.id] ?? r.needs).join("、") || "无"}
           </p>
+          {r.within_minutes && <p>处理时限 {r.within_minutes} 分钟</p>}
           <p>正例 {r.positive}</p>
           <p>拒绝条件 {r.reject}</p>
           <p>反例 {r.negative}</p>
@@ -218,9 +227,22 @@ function Rules({ session, project }: { session: string; project: string }) {
               {r.delivery}
             </p>
           </details>
+          <blockquote>{r.source}</blockquote>
+          {r.material && (
+            <p>
+              材料版本 {r.material.version} · 责任人 {r.material.owner}
+              {r.material.expires_at && (
+                <> · 截止 {new Date(r.material.expires_at).toLocaleString()}</>
+              )}
+            </p>
+          )}
+          <p>
+            使用范围{" "}
+            {r.material?.scope === "package" ? "可写入领域包" : "仅限当前范围"}
+          </p>
           <details>
-            <summary>材料原文</summary>
-            <blockquote>{r.source}</blockquote>轮次 {sources[r.id]?.turn_id}
+            <summary>材料原文与来源</summary>
+            轮次 {sources[r.id]?.turn_id}
             ，材料摘要 {sources[r.id]?.input_digest}
           </details>
         </article>
