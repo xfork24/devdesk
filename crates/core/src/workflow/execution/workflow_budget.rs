@@ -382,7 +382,12 @@ impl Engine {
             next.paused = false;
         }
         commit.header(&root, &next)?;
-        if next.status == StepExecutionStatus::Failed && !next.paused && !next.cancel_requested {
+        if matches!(
+            next.status,
+            StepExecutionStatus::Failed | StepExecutionStatus::NeedsReconciliation
+        ) && !next.paused
+            && !next.cancel_requested
+        {
             self.prepare_improvement_failure(&root, &states, &mut commit)?;
         }
         let fingerprint = configuration_hash(&(

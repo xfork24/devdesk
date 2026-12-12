@@ -32,6 +32,7 @@ fn fixture() -> (ConfigurationRecord, ImprovementPolicy, &'static str) {
         evaluation: None,
         max_attempts: 2,
         budget: None,
+        diagnosis: None,
     };
     (base, policy, path)
 }

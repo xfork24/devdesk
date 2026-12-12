@@ -644,3 +644,6 @@ fn t07_trial_roots_are_exclusive_per_request_and_do_not_take_the_business_root()
     start().unwrap();
     assert!(start().is_err());
 }
+
+#[path = "diagnosis.rs"]
+mod diagnosis;

@@ -10,6 +10,23 @@ use crate::{
 };
 use std::collections::BTreeMap;
 impl Engine {
+    pub(crate) fn rust_retry_ready(
+        &self,
+        resources: &WorkflowResources,
+        ready: &Value,
+    ) -> Result<bool> {
+        let plan = &resources.instance.plan.document;
+        let scheduling = &plan.scheduling;
+        let Some(failure) = resources.execution.failure.as_ref() else {
+            return Ok(false);
+        };
+        Ok(ready["actions"]["retry"]["allowed"] == true
+            && failure.automatic_retry_safe()
+            && ((failure.code == "stale_target" && plan.uses_repository_delivery())
+                || (scheduling.retry_error_codes.contains(&failure.code)
+                    && self.rust_retry_count(resources)?.1 < scheduling.max_retries)))
+    }
+
     pub(crate) fn native_driver_select(
         &self,
         c: &Command,
@@ -698,19 +715,7 @@ impl Engine {
                     self.handoff_rust_recovery(&selected, &root, &resources, &catalog)?;
                     return Ok(());
                 }
-                let scheduling = &member.instance.plan.document.scheduling;
-                let retry = if permits("retry")
-                    && ready["actions"]["retry"]["allowed"] == true
-                    && let Some(failure) = &e.failure
-                    && failure.automatic_retry_safe()
-                {
-                    (failure.code == "stale_target"
-                        && member.instance.plan.document.uses_repository_delivery())
-                        || (scheduling.retry_error_codes.contains(&failure.code)
-                            && self.rust_retry_count(&resources)?.1 < scheduling.max_retries)
-                } else {
-                    false
-                };
+                let retry = permits("retry") && self.rust_retry_ready(&resources, &ready)?;
                 let method = if retry {
                     Some("workflow.step.retry")
                 } else if permits("accept") && ready["actions"]["accept"]["allowed"] == true {
