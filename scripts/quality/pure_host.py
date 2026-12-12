@@ -100,4 +100,6 @@ if __name__ == '__main__':
     for name in ('host', 'report', '--sdk', '--software'):
         parser.add_argument(name, type=lambda path: Path(path).resolve())
     parser.add_argument('--engineering', action='store_true')
-    check(**vars(parser.parse_args()))
+    args = parser.parse_args()
+    check(**vars(args))
+    print(f'Host check passed for {args.host}, evidence in {args.report}')

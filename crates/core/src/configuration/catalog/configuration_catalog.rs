@@ -638,11 +638,18 @@ pub fn retain_closed_governance(
 pub fn compose_configuration_directory(
     global: &ConfigurationCatalogSnapshot,
     domain_sources: &[ConfigurationRecord],
+    domain_defaults: Option<&Value>,
     projects: &[Arc<ConfigurationCatalogSnapshot>],
     include_project: impl Fn(&str) -> bool,
     domain_record: impl Fn(&ConfigurationRecord) -> bool,
 ) -> Result<ConfigurationCatalogSnapshot> {
     let mut state = global.state.as_ref().clone();
+    // Package defaults can pin platform agents. Retain the exact dependency closure for
+    // resolution without adding workbench-only entries to the domain's public index.
+    let pinned: BTreeSet<_> = crate::templates::pinned_template_records(&state, domain_defaults)
+        .into_iter()
+        .map(|source| source.id)
+        .collect();
     let package_roles: BTreeSet<_> = domain_sources
         .iter()
         .filter_map(package_role_identity)
@@ -665,6 +672,7 @@ pub fn compose_configuration_directory(
     let visible = |record: &ConfigurationRecord| {
         record.scope.project_id().is_none_or(&include_project)
             && (domain_sources.is_empty()
+                || pinned.contains(&record.id)
                 || !source_identity(record).starts_with(crate::templates::CORE_WORKBENCH_PREFIX))
             && package_role_identity(record).is_none_or(|role| package_roles.contains(role))
             && (!domain_record(record) || provided.contains(source_identity(record)))
@@ -747,6 +755,9 @@ pub fn compose_configuration_directory(
     }
     let mut catalog = ConfigurationCatalogSnapshot::new(state, global.revision, false)?;
     catalog.domain_catalog = !domain_sources.is_empty();
+    if let Some(defaults) = domain_defaults {
+        catalog = catalog.with_domain_defaults(defaults);
+    }
     Ok(catalog)
 }
 
@@ -863,6 +874,7 @@ mod tests {
         let directory = compose_configuration_directory(
             &global,
             std::slice::from_ref(&packaged),
+            None,
             std::slice::from_ref(&local),
             |_| true,
             |_| false,
@@ -889,6 +901,48 @@ mod tests {
         assert_eq!(view.record(&prior_revision.id), Some(&prior_revision));
         assert!(view.is_archived(&prior_revision));
         assert!(view.record(&foreign_role.id).is_none());
+    }
+
+    #[test]
+    fn domain_defaults_resolve_only_pinned_workbench_dependencies_without_listing_them() {
+        let role = |id: &str| {
+            record(
+                "role",
+                id.into(),
+                Scope::global(),
+                id.into(),
+                1,
+                None,
+                json!({"instructions":"Review."}),
+                true,
+            )
+        };
+        let pinned = role("builtin-devdesk-reviewer");
+        let other = role("builtin-devdesk-editor");
+        let package = role("sample-domain.reviewer");
+        let global = ConfigurationCatalogSnapshot::new(
+            ProjectState {
+                governance: vec![pinned.clone(), other.clone()],
+                ..Default::default()
+            },
+            1,
+            false,
+        )
+        .unwrap();
+        let defaults = json!({"role_ref":pinned.id});
+        let view = compose_configuration_directory(
+            &global,
+            std::slice::from_ref(&package),
+            Some(&defaults),
+            &[],
+            |_| true,
+            |_| false,
+        )
+        .unwrap();
+        assert_eq!(view.record(&pinned.id), Some(&pinned));
+        assert!(view.record(&other.id).is_none());
+        assert!(!view.is_listed(&pinned));
+        assert!(view.is_listed(&package));
     }
 
     #[test]
@@ -984,6 +1038,7 @@ mod tests {
         let active = compose_configuration_directory(
             &global,
             &[packaged.clone(), packaged_role.clone()],
+            None,
             &[],
             |_| true,
             is_domain,
@@ -1004,7 +1059,7 @@ mod tests {
         );
 
         let inactive =
-            compose_configuration_directory(&global, &[], &[], |_| true, is_domain).unwrap();
+            compose_configuration_directory(&global, &[], None, &[], |_| true, is_domain).unwrap();
         assert!(inactive.record(&packaged.id).is_none());
         assert!(inactive.record(&packaged_role.id).is_none());
         assert!(inactive.record(&capability.id).is_none());
@@ -1048,9 +1103,15 @@ mod tests {
         );
 
         // Older hosts could publish package Roles into the shared catalog.
-        let core =
-            compose_configuration_directory(&global, &[], &[Arc::new(local)], |_| true, |_| false)
-                .unwrap();
+        let core = compose_configuration_directory(
+            &global,
+            &[],
+            None,
+            &[Arc::new(local)],
+            |_| true,
+            |_| false,
+        )
+        .unwrap();
         assert_eq!(core.records("role").count(), 0);
         assert!(core.record(&member_id).is_none());
         let core_project = compose_configuration_catalog(&core, &composed, "project").unwrap();

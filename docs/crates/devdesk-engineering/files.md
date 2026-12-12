@@ -7,7 +7,7 @@
 | 文件 | 阅读入口或源码职责 |
 |---|---|
 | [Cargo.toml](../../../crates/engineering/Cargo.toml) | Crate 清单（零 I/O 依赖：`devdesk-domain`、`devdesk-core`、`serde`、`serde_json`） |
-| [build.rs](../../../crates/engineering/build.rs) | `main`、`ENGINEERING_FILES`、`read_catalog` |
+| [build.rs](../../../crates/engineering/build.rs) | `main` 通过[共用构建代码](../../../scripts/rust/catalog_build.rs)生成 `ENGINEERING_FILES` |
 | [src/delivery_recovery/mod.rs](../../../crates/engineering/src/delivery_recovery/mod.rs) | Recovery and receipt reuse for engineering delivery operations. |
 | [src/delivery_recovery/publication_retry.rs](../../../crates/engineering/src/delivery_recovery/publication_retry.rs) | Explicit retries may adopt an already completed publication from their own exact lineage. Old cancellation and physical operation identities stay intact. |
 | [src/delivery_recovery/recovery.rs](../../../crates/engineering/src/delivery_recovery/recovery.rs) | Recovery of frozen delivery actions under a new reconciliation authorization. |

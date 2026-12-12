@@ -1,0 +1,29 @@
+{
+  "type": "permission_profile",
+  "identity": "builtin-permission-sandbox-workspace",
+  "revision": 1,
+  "name": "Sandbox Workspace",
+  "scope": "global",
+  "data": {
+    "policy": {
+      "filesystem": {
+        "mode": "scoped",
+        "rules": [
+          {
+            "path": "/",
+            "access": "read"
+          },
+          {
+            "path": "/work",
+            "access": "read_write"
+          }
+        ]
+      },
+      "network": {
+        "mode": "enabled"
+      }
+    },
+    "schema_version": 2,
+    "target_kind": "sandbox"
+  }
+}

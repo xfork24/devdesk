@@ -39,6 +39,8 @@ fn source_closure(state: &ProjectState, value: &Value, ids: &mut BTreeSet<String
         "execution_selection",
         "base_workflow_ref",
         "role_agent_bindings",
+        "role_runtime_bindings",
+        "runtime_tools",
         "permission_bindings",
         "integration_bindings",
     ] {
@@ -318,7 +320,18 @@ pub fn restore_plan(
     let bindings: BTreeMap<Id, Id> =
         serde_json::from_value(value["role_agent_bindings"].clone()).map_err(storage)?;
     let workflow = context.configuration(value["workflow_ref"].as_str().unwrap_or(""))?;
-    let mut plan = compile_workflow_sources(None, &context, workflow, &scope, Some(&bindings))?;
+    // Rehydrate exact sealed choices. Only fresh admissions consult current grants.
+    let mut plan = crate::configured_workflows::compile_workflow_sources_with_runtime(
+        None,
+        &context,
+        workflow,
+        &scope,
+        Some(&bindings),
+        Some(&crate::standards::role_runtime_bindings(
+            &value["role_runtime_bindings"],
+        )?),
+        resolve_permission_lock,
+    )?;
     plan.harness_permission_ref = value["harness_permission_ref"].as_str().map(str::to_owned);
     plan.standard_ref = value["standard_ref"].as_str().map(str::to_owned);
     plan.work_configuration_ref = value["work_configuration_ref"].as_str().map(str::to_owned);

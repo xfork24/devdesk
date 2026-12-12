@@ -6,7 +6,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from run import PLAN, ROOT, git, lookup, write_json
+from impact import ROOT, module_inventory
+from run import write_json
 
 LAYERS = {
     'devdesk-domain': 'L0', 'devdesk-spi': 'L0', 'devdesk-core': 'L0',
@@ -51,50 +52,6 @@ def cargo_dependencies():
     scopes = Counter(f'{edge["from"]}->{edge["to"]}' for edge in edges if edge['kind'] != 'dev')
     return {'crates': LAYERS, 'edges': edges, 'production_matrix': dict(scopes),
             'pure_host_l1_crates': pure_leaks, 'violations': violations}
-
-
-def module_inventory(capabilities):
-    scopes = ('crates', 'web/src', 'kernel', 'sdk/domain', 'plugins/software-development')
-    names = git('ls-files', '-z', '--', *scopes).decode().split('\0')
-    production = {name for name in names
-                  if Path(name).suffix in {'.rs', '.ts', '.tsx', '.mjs', '.js', '.json', '.css'}
-                  and Path(name).is_file()
-                  and not set(Path(name).parts) & {'tests', 'fixtures'}
-                  and (not name.startswith('crates/') or '/src/' in name)}
-    advertised = (set(capabilities['rpc']) | set(capabilities['platform_handlers'])
-                  | {f'{item["id"]}/{item["version"]}' for item in capabilities['extensions']})
-    contracts, assigned, violations = {}, {}, []
-    for name, module in PLAN['modules'].items():
-        entry = module['entry']
-        checks = module['checks']
-        if not (module['authority'] and entry and module['paths'] and checks):
-            violations.append(f'incomplete module contract {name}')
-        for path in module['paths']:
-            if not Path(path).exists():
-                violations.append(f'unknown path {path} for {name}')
-        unknown = set(checks) - PLAN['steps'].keys()
-        if unknown:
-            violations.append(f'unknown acceptance checks {sorted(unknown)} for {name}')
-        files = sorted(path for path in production if name in lookup(path))
-        if not files:
-            violations.append(f'no inventoried production files for {name}')
-        for path in files:
-            if path in assigned:
-                violations.append(f'module ownership overlap: {path} {name}/{assigned[path]}')
-            assigned[path] = name
-        contracts[name] = {'files': len(files), 'checks': checks,
-                           'advertised_entries': sorted(advertised & set(entry))}
-    examples = {
-        'workflow.execution.reconcile': ['L0-WORKFLOW'],
-        'tests.project': ['L1-TEST'],
-        'plugins/software-development/web/src/workflow/manager/WorkflowController.tsx': ['L2-SOFTWARE-UI'],
-    }
-    for key, expected in examples.items():
-        if list(lookup(key)) != expected:
-            violations.append(f'lookup mismatch for {key}')
-    return {'registered': len(contracts), 'owned_file_count': len(assigned),
-            'tracked_input_file_count': len(production),
-            'contracts': contracts, 'lookup_examples': examples, 'violations': violations}
 
 
 def main(output):

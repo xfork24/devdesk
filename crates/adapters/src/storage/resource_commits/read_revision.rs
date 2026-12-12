@@ -303,6 +303,9 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             value(conn, key)?.is_some_and(|v| v["eligible"] == true),
         ));
     }
+    if key.kind == "domain_entity_snapshot" {
+        return crate::store_changes::cursor(conn);
+    }
     if key.kind == "project_live" {
         return Ok(u64::from(
             value(conn, key)?.is_some_and(|v| v["live"] == true),

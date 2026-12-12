@@ -19,8 +19,8 @@ from p5a_repository_delivery import Client, ROOT, digest, read, save, source
 from p5c_platform_improvement import ENTITY, NS, PROPOSER, ROLE, WORKFLOW, object_schema, package
 
 
-PROPOSAL = "software-development.workflow-platform-improvement-proposal:1"
-FEEDBACK = "software-development.workflow-platform-improvement-feedback:1"
+PROPOSAL = "software-development.workflow-platform-improvement-proposal:2"
+FEEDBACK = "software-development.workflow-platform-improvement-feedback:2"
 DELIVERY = NS + ".feedback-closure:1"
 LOCAL_RECEIPT = {"mode": "local_feedback_fixture", "published": False}
 

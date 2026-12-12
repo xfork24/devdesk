@@ -303,13 +303,9 @@ impl RuntimeWorkers {
             None
         };
 
-        if let Some(p) = &binding.permissions {
-            permissions::validate_execution_permissions(p, provider)?;
-        }
+        permissions::validate_execution_permissions(p, provider)?;
         let frozen = meta.join("permissions.json");
-        if let Some(p) = &binding.permissions {
-            write_private(&frozen, &serde_json::to_vec_pretty(p).map_err(storage)?)?;
-        }
+        write_private(&frozen, &serde_json::to_vec_pretty(p).map_err(storage)?)?;
         let mut secrets = Vec::new();
         let mut env = None;
         let mut profile = None;
@@ -358,47 +354,15 @@ impl RuntimeWorkers {
                         secrets.push(s.into())
                     }
                 }
-                let mut filesystem = String::from(
-                    "\":root\"=\"deny\"\n\":minimal\"=\"read\"\n\"/work\"=\"read\"\n\"/state\"=\"deny\"\n",
-                );
-                for relative in &binding.writable_paths {
-                    let path = if relative == "." {
-                        "/work".into()
-                    } else {
-                        format!("/work/{relative}")
-                    };
-                    filesystem.push_str(&format!(
-                        "{}=\"write\"\n",
-                        serde_json::to_string(&path).map_err(storage)?
-                    ));
+                let mut config = permissions::codex_config(p);
+                if skill_directory.is_some() {
+                    config = config.replace(
+                        "[permissions.devdesk.network]",
+                        "\"/skills\"=\"read\"\n[permissions.devdesk.network]",
+                    );
                 }
-                for relative in &binding.read_only_paths {
-                    filesystem.push_str(&format!(
-                        "{}=\"read\"\n",
-                        serde_json::to_string(&format!("/work/{relative}")).map_err(storage)?
-                    ));
-                }
-                // Do not emit the same TOML key twice when granting the work root.
-                if binding.tool_policy == ToolPolicy::WorkspaceWrite {
-                    filesystem = filesystem.replacen("\"/work\"=\"read\"\n", "", 1);
-                }
-                write_private(&home.join("config.toml"),format!("cli_auth_credentials_store=\"file\"\ndefault_permissions=\"devdesk\"\n[permissions.devdesk.filesystem]\n{filesystem}[permissions.devdesk.network]\nenabled=false\n[projects.\"/work\"]\ntrust_level=\"untrusted\"\n[features]\nhooks=false\nplugins=false\napps=false\nmulti_agent=false\ncode_mode_host=true\nworkspace_dependencies=false\nskill_mcp_dependency_install=false\nbrowser_use=false\ncomputer_use=false\n").as_bytes())?;
-                if let Some(p) = &binding.permissions {
-                    write_private(
-                        &home.join("config.toml"),
-                        permissions::codex_config(p)
-                            .replace(
-                                "[permissions.devdesk.network]",
-                                if skill_directory.is_some() {
-                                    "\"/skills\"=\"read\"\n[permissions.devdesk.network]"
-                                } else {
-                                    "[permissions.devdesk.network]"
-                                },
-                            )
-                            .as_bytes(),
-                    )?;
-                }
-                vec!["codex".into(), "app-server".into()]
+                write_private(&home.join("config.toml"), config.as_bytes())?;
+                permissions::codex_command(p, &["app-server"])
             }
             HarnessProvider::Dsh => {
                 let (connection, worker_endpoint) = model_connection

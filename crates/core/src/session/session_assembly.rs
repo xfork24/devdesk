@@ -214,7 +214,10 @@ impl Engine {
             )?;
             return Ok(());
         };
-        let agent = state.resolve_agent(&record.id)?;
+        let agent = state.resolve_agent_with_runtime(
+            &record.id,
+            formal.and_then(|p| p.request.role_runtime_binding.as_ref()),
+        )?;
         let owner = command.target.as_deref().unwrap_or("");
         let configured = formal.map(|prepared| prepared.request.clone());
         let frozen = configured.is_some();
@@ -445,12 +448,15 @@ impl Engine {
             command.payload.get("permission_overrides").is_none(),
             "旧权限覆盖已移除",
         )?;
-        let composition = state.resolve_agent(agent)?;
-        let selection = permission_selection(state)?;
         let lock = if let Some(configured) = &configured {
             configured.permissions.clone()
         } else {
-            resolve_permission_lock(state, &composition.harness_ref, &selection)?
+            let composition = state.resolve_agent(agent)?;
+            resolve_permission_lock(
+                state,
+                &composition.harness_ref,
+                &permission_selection(state)?,
+            )?
         };
         resources.verify_permissions(state, &lock, &installation)?;
         let resolved_permissions = resources.compile_permissions(

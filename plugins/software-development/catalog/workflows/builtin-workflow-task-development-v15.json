@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "software-development.workflow-task-development",
-  "revision": 14,
+  "revision": 15,
   "name": "Task Development",
   "scope": "global",
   "data": {
@@ -151,13 +151,13 @@
         "spec_refs": [
           "software-development.spec-test-design:3"
         ],
-        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "harness_permission_ref": "builtin-permission-harness-workspace:1",
         "access": {
           "workspace_input": "workspace",
           "delivery_input_references": true,
           "workspace_input_internal": true
         },
-        "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2"
+        "sandbox_permission_ref": "builtin-permission-sandbox-workspace:1"
       },
       {
         "key": "tests_snapshot",
@@ -363,13 +363,13 @@
         "spec_refs": [
           "software-development.spec-implementation-report:3"
         ],
-        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "harness_permission_ref": "builtin-permission-harness-workspace:1",
         "access": {
           "workspace_input": "workspace",
           "delivery_input_references": true,
           "workspace_input_internal": true
         },
-        "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2"
+        "sandbox_permission_ref": "builtin-permission-sandbox-workspace:1"
       },
       {
         "key": "implementation_snapshot",
@@ -625,7 +625,7 @@
             }
           ]
         },
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "access": {
           "workspace_input": "workspace",
           "delivery_input_references": true

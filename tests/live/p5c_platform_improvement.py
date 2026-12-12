@@ -14,7 +14,7 @@ import tempfile
 from uuid import uuid4
 
 from p5a_improvement import capture_run, literal, src, tool_step
-from p5a_repository_delivery import Client, DOMAIN, ROOT, boot, digest, read, save, source
+from p5a_repository_delivery import Client, DOMAIN, FEATURE_WORKFLOW, ROOT, boot, digest, read, save, source
 from workflow_observer import read_workflow_tree
 
 NS = "software-development.p5c-trial"
@@ -22,7 +22,7 @@ WORKFLOW = NS + ".inspect:1"
 ENTITY = NS + ".probe:1"
 PROPOSER = "builtin-devdesk-agent-administrator:2"
 ROLE = "builtin-devdesk-role-administrator:1"
-DELIVERY = "software-development.workflow-feature-development:17"
+DELIVERY = FEATURE_WORKFLOW
 
 
 def object_schema(properties):
@@ -152,8 +152,8 @@ def start(args, *, delivery_fixture=None, role_overrides=None):
     policy = client.command("workflow.improvement.configure", project, 0, {
         "enabled": True, "baseline_ref": WORKFLOW, "proposer_ref": PROPOSER,
         "required_skill_refs": ["builtin-skill-agent-improvement:1", "builtin-devdesk-skill-platform-improvement:1"],
-        "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
-        "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+        "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:2",
+        "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:2",
         "failure_step": "verify", "failure_code": "domain_handler_rejected",
         "platform": {"entity_type_ref": "software-development.feature:1", "delivery_workflow_ref": delivery},
         "verification_cases": [], "max_attempts": 1,

@@ -9,6 +9,8 @@ use std::{
 };
 mod delivery_projection;
 mod diff;
+mod export;
+pub use export::ExportBudget;
 mod test_configuration;
 mod workspace_continuation;
 
@@ -60,6 +62,7 @@ pub struct RepositoryFacts {
     pub mainline: String,
     pub head: String,
     pub object_format: String,
+    pub export: ExportReport,
 }
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
 pub struct WorktreeReceipt {
@@ -896,7 +899,11 @@ impl CliGit {
                 != 0,
             "首版不支持子模块项目",
         )?;
+        let export = self
+            .export_plan(&path, project, &head, &[], ExportBudget::default())?
+            .report;
         Ok(RepositoryFacts {
+            export,
             path: path.to_string_lossy().into(),
             repository: repository.into(),
             mainline: mainline.into(),
@@ -1515,176 +1522,6 @@ impl CliGit {
                 "执行 worktree 存在未封存修改，需保留现场并核对来源、封存或恢复后再派发",
             ));
         }
-        Ok(())
-    }
-    /// Export exact blobs without invoking archive filters or extracting an untrusted host tar stream.
-    pub fn export_revision(
-        &self,
-        c: &RepositoryContext,
-        revision: &str,
-        destination: &Path,
-    ) -> Result<()> {
-        let repo = self.context(c)?;
-        require(
-            valid_oid(revision) && self.oid(&repo, revision)? == revision,
-            "测试代码对象无效",
-        )?;
-        let project = self.project(&c.project)?;
-        let parent = destination
-            .parent()
-            .ok_or_else(|| err("blocked", "导出目录无父目录"))?;
-        let parent = fs::canonicalize(parent).map_err(storage)?;
-        require(
-            parent.starts_with(project.join("execution")),
-            "代码只能导出到所属项目执行目录",
-        )?;
-        reject_symlink(destination)?;
-        let marker = parent.join("export-revision");
-        reject_symlink(&marker)?;
-        if destination.is_dir() {
-            require(
-                fs::read_to_string(&marker).map_err(storage)? == revision,
-                "测试代码导出身份不符",
-            )?;
-            let manifest: Vec<(String, String, bool)> = serde_json::from_slice(
-                &fs::read(parent.join("export-manifest.json")).map_err(storage)?,
-            )
-            .map_err(storage)?;
-            fn count_files(path: &Path) -> Result<usize> {
-                let mut count = 0;
-                for entry in fs::read_dir(path).map_err(storage)? {
-                    let entry = entry.map_err(storage)?;
-                    let kind = entry.file_type().map_err(storage)?;
-                    require(!kind.is_symlink(), "测试代码出现 symlink 漂移")?;
-                    if kind.is_dir() {
-                        count += count_files(&entry.path())?;
-                    } else {
-                        require(kind.is_file(), "测试代码出现特殊对象")?;
-                        count += 1;
-                    }
-                }
-                Ok(count)
-            }
-            require(
-                count_files(destination)? == manifest.len(),
-                "测试代码清单发生漂移",
-            )?;
-            for (name, digest, executable) in manifest {
-                let path = destination.join(name);
-                reject_symlink(&path)?;
-                require(
-                    fs::canonicalize(&path)
-                        .map_err(storage)?
-                        .starts_with(destination),
-                    "测试代码目录漂移",
-                )?;
-                require(
-                    format!("{:x}", Sha256::digest(fs::read(&path).map_err(storage)?)) == digest,
-                    "测试代码内容偏离冻结对象",
-                )?;
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::PermissionsExt;
-                    require(
-                        (fs::metadata(path).map_err(storage)?.permissions().mode() & 0o111 != 0)
-                            == executable,
-                        "测试代码执行位发生漂移",
-                    )?;
-                }
-            }
-            return Ok(());
-        }
-        let staging = parent.join("export-staging");
-        require(!staging.exists(), "存在未完成代码导出，请核对原操作")?;
-        let listing = self.git(
-            &repo,
-            &["ls-tree", "-r", "-z", "--full-tree", revision],
-            None,
-        )?;
-        require(
-            listing.code == 0 && !listing.truncated,
-            "代码清单过大或不可读取",
-        )?;
-        let entries: Vec<_> = listing
-            .stdout
-            .split(|b| *b == 0)
-            .filter(|v| !v.is_empty())
-            .collect();
-        const MAX_EXPORT_FILES: usize = 4096;
-        const MAX_EXPORT_BYTES: usize = 32 * 1024 * 1024;
-        require(
-            entries.len() <= MAX_EXPORT_FILES,
-            format!("代码导出最多 {MAX_EXPORT_FILES} 个文件"),
-        )?;
-        fs::create_dir(&staging).map_err(storage)?;
-        let mut total = 0;
-        let mut manifest = vec![];
-        for entry in entries {
-            let entry = std::str::from_utf8(entry).map_err(storage)?;
-            let (metadata, name) = entry
-                .split_once('\t')
-                .ok_or_else(|| err("blocked", "代码清单无效"))?;
-            let parts: Vec<_> = metadata.split(' ').collect();
-            require(
-                parts.len() == 3 && ["100644", "100755"].contains(&parts[0]) && parts[1] == "blob",
-                "首版导出不支持 symlink、子模块或特殊对象",
-            )?;
-            require(
-                !name.starts_with('/')
-                    && name.split('/').all(|part| {
-                        !part.is_empty() && part != "." && part != ".." && part != ".git"
-                    }),
-                "代码路径越界",
-            )?;
-            let blob = self.git_with_credential(
-                &repo,
-                &["cat-file", "blob", parts[2]],
-                None,
-                Duration::from_secs(30),
-                None,
-                Some(MAX_EXPORT_BYTES - total),
-            )?;
-            total += blob.stdout.len();
-            require(
-                blob.code == 0 && !blob.truncated && total <= MAX_EXPORT_BYTES,
-                "代码文件或总量超过导出限制",
-            )?;
-            manifest.push((
-                name.to_string(),
-                format!("{:x}", Sha256::digest(&blob.stdout)),
-                parts[0] == "100755",
-            ));
-            let path = staging.join(name);
-            fs::create_dir_all(path.parent().unwrap()).map_err(storage)?;
-            fs::write(&path, &blob.stdout).map_err(storage)?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(
-                    &path,
-                    fs::Permissions::from_mode(if parts[0] == "100755" { 0o700 } else { 0o600 }),
-                )
-                .map_err(storage)?;
-            }
-            File::open(path)
-                .and_then(|f| f.sync_all())
-                .map_err(storage)?;
-        }
-        let manifest_path = parent.join("export-manifest.json");
-        reject_symlink(&manifest_path)?;
-        fs::write(
-            &manifest_path,
-            serde_json::to_vec(&manifest).map_err(storage)?,
-        )
-        .map_err(storage)?;
-        File::open(&manifest_path)
-            .and_then(|f| f.sync_all())
-            .map_err(storage)?;
-        fs::write(&marker, revision).map_err(storage)?;
-        File::open(&marker)
-            .and_then(|f| f.sync_all())
-            .map_err(storage)?;
-        fs::rename(&staging, destination).map_err(storage)?;
         Ok(())
     }
     fn target_clean(&self, c: &RepositoryContext, expected: &str) -> Result<()> {
@@ -2326,6 +2163,7 @@ impl CliGit {
                     .to_string();
                 let work = self.prepare_mainline(&op.project_id, mainline, &facts.head, &phase)?;
                 Ok(RepositoryReceipt::Connected {
+                    export: facts.export,
                     policy,
                     workspace: Workspace {
                         repository: facts.repository,
@@ -2497,6 +2335,7 @@ impl CliGit {
                     return Ok(None);
                 };
                 let RepositoryReceipt::Connected {
+                    export,
                     workspace,
                     head,
                     worktree,
@@ -2506,7 +2345,8 @@ impl CliGit {
                     unreachable!()
                 };
                 require(
-                    workspace.repository == *repository
+                    export.matches_tree(&op.project_id, head)
+                        && workspace.repository == *repository
                         && workspace.mainline == *mainline
                         && policy.compatible
                         && policy.head.as_ref() == Some(head)
