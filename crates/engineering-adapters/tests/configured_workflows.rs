@@ -3336,15 +3336,28 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
     );
 }
 
-/// Says the project's package requires every extension group it is asked about.
-struct EnabledReader;
+#[derive(Default)]
+struct EnabledReader(Option<devdesk_adapters::domain_packages::DomainPackages>);
 
 impl ports::DomainReader for EnabledReader {
     fn read(&self, _project: &str, _handler: &str, _input: Value) -> Result<Value> {
         Err(err("unsupported", "this fixture has no handler"))
     }
-    fn extension_enabled(&self, _project: &str, _group: &str) -> Result<bool> {
-        Ok(true)
+    fn extension_enabled(&self, project: &str, group: &str) -> Result<bool> {
+        self.0
+            .as_ref()
+            .map_or(Ok(true), |p| p.extension_enabled(project, group))
+    }
+    fn resource(
+        &self,
+        project: &str,
+        group: &str,
+        collection: &str,
+        key: &str,
+    ) -> Result<Option<(String, String)>> {
+        self.0
+            .as_ref()
+            .map_or(Ok(None), |p| p.resource(project, group, collection, key))
     }
 }
 
@@ -3554,7 +3567,7 @@ fn a_workflow_input_is_filled_only_when_it_declares_its_provider() {
             .unwrap()
             .configuration
     );
-    e.domain_reader = Some(Arc::new(EnabledReader));
+    e.domain_reader = Some(Arc::new(EnabledReader::default()));
     let run = start(&e, &declared).unwrap();
     assert_eq!(
         instance(&e, &run["id"])["inputs"]["test_configuration"],
@@ -5650,7 +5663,26 @@ fn actual_git_candidate(
         .unwrap();
     devdesk_engineering::set_engine_git(&mut engine, adapter.clone());
     // The workflow's test configuration input names engineering.tests/1 as its provider.
-    engine.domain_reader = Some(Arc::new(EnabledReader));
+    let mut reader = EnabledReader::default();
+    if preflight_docker {
+        devdesk_engineering_adapters::register();
+        let catalog = dir.path().join("package-store");
+        std::fs::create_dir(&catalog).unwrap();
+        let packages =
+            devdesk_adapters::domain_packages::DomainPackages::open(&catalog, &catalog).unwrap();
+        let installed = packages
+            .install(include_bytes!(
+                "../../../tests/fixtures/domain-packages/software-development-current.zip"
+            ))
+            .unwrap();
+        let digest = installed["digest"].as_str().unwrap();
+        packages
+            .activate(digest, 0, |_| Ok(()), |_| Ok(()))
+            .unwrap();
+        packages.bind_project(&project, digest).unwrap();
+        reader.0 = Some(packages);
+    }
+    engine.domain_reader = Some(Arc::new(reader));
     if regression == Some("preflight") || preflight_docker {
         return preflight_project(&engine, &project, &base, &candidate_tests, preflight_docker);
     }

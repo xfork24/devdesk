@@ -300,12 +300,10 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     );
   expect(overrideBoxes).toHaveLength(3);
   expect(new Set(overrideBoxes).size).toBe(1);
-  await panel
-    .getByLabel("要覆盖的规范项", { exact: true })
-    .selectOption(spec.id);
-  await panel
-    .getByLabel("替换为", { exact: true })
-    .selectOption(replacement.id);
+  await source.selectOption(spec.id);
+  await target.focus();
+  await expect(target.locator(`option[value="${spec.id}"]`)).toHaveCount(0);
+  await target.selectOption(replacement.id);
   await panel.getByRole("button", { name: "添加覆盖", exact: true }).click();
   await expect(save).toBeEnabled();
   await expect(

@@ -149,7 +149,10 @@ export function ProjectSettings({
       ...records,
       ...(configuration.pinned_records ?? [])
         .filter((row: Row) => !ids.has(row.id))
-        .map((row: Row) => decodeConfigurationIndex(row)),
+        .map((row: Row) => ({
+          ...decodeConfigurationIndex(row),
+          pinnedOnly: true,
+        })),
     ];
     setRecords(availableRecords);
     setConfiguration(
@@ -660,8 +663,9 @@ export function ProjectSettings({
                 <RevisionSelect
                   label="替换为"
                   records={records.filter(
-                    (r) => r.type === overrideKind && r.id !== overrideSource,
+                    (r) => r.type === overrideKind && !r.pinnedOnly,
                   )}
+                  accepts={(row) => row.id !== overrideSource}
                   value={overrideReplacement}
                   onChange={setOverrideReplacement}
                 />
