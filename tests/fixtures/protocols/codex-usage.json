@@ -1,0 +1,31 @@
+{
+  "source": "codex app-server",
+  "version": "codex-cli 0.172.0",
+  "model": "gpt-6.2-sol",
+  "usage": [
+    {
+      "turnId": "native-turn",
+      "tokenUsage": {
+        "last": {
+          "totalTokens": 10284,
+          "inputTokens": 10277,
+          "cachedInputTokens": 8064,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 7,
+          "reasoningOutputTokens": 0
+        },
+        "total": {
+          "totalTokens": 10284,
+          "inputTokens": 10277,
+          "cachedInputTokens": 8064,
+          "cacheWriteInputTokens": 0,
+          "outputTokens": 7,
+          "reasoningOutputTokens": 0
+        }
+      }
+    }
+  ],
+  "resolved_model": "gpt-6.2-sol",
+  "response_matched": true,
+  "status": "completed"
+}

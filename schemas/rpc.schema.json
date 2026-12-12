@@ -1542,9 +1542,37 @@
       "type": "string",
       "pattern": "^(global|project:[^:\\s]+|feature:[^:\\s]+:[^:\\s]+)$"
     },
+    "ModelRate": {"type": "integer", "minimum": 0, "maximum": 1000000000000},
     "ModelDefinition": {
       "type": "object",
       "properties": {
+        "pricing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["revision", "currency", "rule", "tiers"],
+          "properties": {
+            "revision": {"type": "string", "minLength": 1, "maxLength": 128},
+            "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+            "rule": {"const": "micros_per_million_half_up_v1"},
+            "tiers": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["input", "cached_input", "output"],
+                "properties": {
+                  "through_input_tokens": {"type": ["integer", "null"], "minimum": 1},
+                  "input": {"$ref": "#/$defs/ModelRate"},
+                  "cached_input": {"$ref": "#/$defs/ModelRate"},
+                  "cache_write_input": {"type": ["integer", "null"], "minimum": 0, "maximum": 1000000000000},
+                  "output": {"$ref": "#/$defs/ModelRate"}
+                }
+              }
+            }
+          }
+        },
         "provider": {
           "type": "string",
           "minLength": 1

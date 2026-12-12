@@ -420,6 +420,9 @@ pub fn validate_reasoning_effort(effort: &str) -> Result<()> {
 
 /// Validates model fields against the provider's published facts; no I/O, no state.
 pub fn validate_model_definition(m: &ModelDefinition, facts: &ProviderFacts) -> Result<()> {
+    if let Some(pricing) = &m.pricing {
+        pricing.validate()?;
+    }
     require(
         !m.model.trim().is_empty()
             && m.model.len() <= 160

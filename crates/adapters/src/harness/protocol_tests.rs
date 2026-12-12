@@ -195,8 +195,18 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
         reply["result"],
         json!({"success":true,"contentItems":[{"type":"inputText","text":result.to_string()}]})
     );
-    let counts = json!({"inputTokens":120,"cachedInputTokens":20,"outputTokens":15,"reasoningOutputTokens":12,"totalTokens":135});
-    let usage = json!({"method":"thread/tokenUsage/updated","params":{"threadId":"thread","turnId":"native-turn","tokenUsage":{"last":counts,"total":counts,"unknown":"discard"}}});
+    let live: Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/protocols/codex-usage.json"
+    ))
+    .unwrap();
+    let mut usage = json!({"method":"thread/tokenUsage/updated","params":live["usage"][0]});
+    usage["params"]["threadId"] = json!("thread");
+    usage["params"]["tokenUsage"]["unknown"] = json!("discard");
+    let pricing: ModelPricing = serde_json::from_value(json!({
+        "revision":"replay-only","currency":"USD","rule":"micros_per_million_half_up_v1",
+        "tiers":[{"input":1_000_000,"cached_input":250_000,"output":2_000_000}]
+    }))
+    .unwrap();
     let mut foreign = usage.clone();
     foreign["params"]["turnId"] = json!("foreign");
     let observations = worker.project(&mut activity, vec![
@@ -223,7 +233,9 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
         let sample: ModelUsage = serde_json::from_str(content).unwrap();
         assert!(sample.last.valid());
         assert_eq!(sample.total.as_ref(), Some(&sample.last));
-        assert_eq!(sample.last.cached_input_tokens, 20);
+        assert_eq!(json!(sample), live["usage"][0]["tokenUsage"]);
+        // 2,213 uncached + 8,064 / 4 cache hits + 7 * 2 output.
+        assert_eq!(pricing.cost_micros(&sample.last), Some(4_243));
         assert!(!content.contains("discard"));
     }
     assert_eq!(keys[0], keys[1]);
