@@ -31,7 +31,7 @@
 
 | 对象类型 | 关系（Relations） | 关键字段 | 绑定工作流 |
 | --- | --- | --- | --- |
-| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:1`（输入 `repository`，输出 `test_configuration`） |
+| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:1`（只读发现）与 `project-test-preflight:1`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
 | `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:19`（输入 `feature`） |
 | `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance` | `workflow-task-development:16`（输入 `item`） |
@@ -71,9 +71,9 @@
 
 ---
 
-## 三条核心工作流
+## 交付与仓库预检工作流
 
-Engineering Standard `v19` 将 `workflow-feature-development:19` 与 `workflow-task-development:16` 注册为根工作流（默认启动 Feature `v19`），另有一条挂接在仓库对象上的 `repository-preflight:1`。
+Engineering Standard `v19` 将 `workflow-feature-development:19` 与 `workflow-task-development:16` 注册为根工作流（默认启动 Feature `v19`）。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development `v19`（5 阶段 / 20 步骤）
 
@@ -124,7 +124,7 @@ Task 完成条件（`completion`）由内核强制校验 5 条规则：
 
 ### 4. Project Test Preflight `v1`（1 阶段 / 2 步骤）
 
-同样绑定在仓库实体上。通过 `workspace.current` 读取主线，再用 `tests.project` 运行当前项目保存的配方。详见[项目回归与测试入口发现](#项目回归与测试入口发现)。
+`workspace` 核对项目主线是否仍指向选定提交，`regression` 使用 `engineering.tests/1` 提供的冻结配方执行。保留流程和测试回执，重复预检同一份项目配置与提交会复用原仓库版本对象。详见[项目回归与测试入口发现](#项目回归与测试入口发现)。
 
 ---
 
@@ -205,7 +205,7 @@ Feature `v19` 与 Task `v16` 均在工作流中声明 `operation_evidence["git.d
 
 ### 评审拒绝与返工策略（`rework_policies` & `review_policies`）
 
-两条核心工作流均为每个评审门禁配置了受控返工策略，统一上限 **`max_reworks: 5`**，并允许在确需人工裁决时启用 `allow_human_approval: true`：
+Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策略，统一上限 **`max_reworks: 5`**，并允许在确需人工裁决时启用 `allow_human_approval: true`：
 
 - **Feature `v19`**：
   - `feature_requirements`（入口 `requirements`）、`feature_design`（入口 `design`）、`feature_planning`（入口 `planning`）：允许回退至 `producer_step` 或 `after_confirmed_checkpoint`；
