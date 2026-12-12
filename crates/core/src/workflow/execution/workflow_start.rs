@@ -249,7 +249,7 @@ impl Engine {
         if let Some(launch) = &improvement {
             require(
                 (if domain.is_some() {
-                    launch.execution_field == "delivery_execution_id"
+                    launch.run == ImprovementRun::Delivery
                         && launch.request.data["delivery_work"]["id"] == owner.id
                         && launch.request.data["delivery_work"]["project"] == owner.project
                 } else {
@@ -519,7 +519,7 @@ impl Engine {
         row.id = instance_id;
         if let Some(launch) = improvement {
             let resource = launch.selected.resource.clone();
-            let admitted = launch.admitted(&row.id);
+            let admitted = launch.admitted(&row.id, &c.command_id)?;
             commit.change(ResourceChange {
                 resource,
                 value: self.store.encode_runtime_record(&admitted)?,

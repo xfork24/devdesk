@@ -59,6 +59,16 @@ struct SkillTarget {
 }
 
 impl ImprovementPolicy {
+    fn asset(&self) -> ImprovementAsset {
+        if self.platform.is_some() {
+            ImprovementAsset::Platform
+        } else if self.skill.is_some() {
+            ImprovementAsset::Skill
+        } else {
+            ImprovementAsset::Workflow
+        }
+    }
+
     fn require_improvement_capability(&self, catalog: &ProjectState) -> Result<()> {
         let proposer = catalog.resolve_agent(&self.proposer_ref)?;
         let reference = proposer
@@ -66,16 +76,9 @@ impl ImprovementPolicy {
             .as_deref()
             .ok_or_else(|| err("configuration_required", "提案 Agent 缺少 Capability"))?;
         let capability = catalog.configuration(reference)?;
-        let asset = if self.platform.is_some() {
-            ImprovementAsset::Platform
-        } else if self.skill.is_some() {
-            ImprovementAsset::Skill
-        } else {
-            ImprovementAsset::Workflow
-        };
         require(
             improvement_capability(&capability.data)?
-                .is_some_and(|descriptor| descriptor.targets.contains(&asset)),
+                .is_some_and(|descriptor| descriptor.targets.contains(&self.asset())),
             "提案 Agent 须绑定支持本类资产的自我改进 Capability",
         )
     }
@@ -190,44 +193,42 @@ pub(crate) struct ImprovementLaunch {
     pub policy: ResourceSnapshot,
     pub request: ConfigurationRecord,
     pub workflow_ref: Id,
-    pub status: String,
-    pub execution_field: &'static str,
+    pub run: ImprovementRun,
 }
 
 impl ImprovementLaunch {
-    pub(crate) fn admitted(mut self, root: &str) -> ConfigurationRecord {
+    pub(crate) fn admitted(self, root: &str, command: &str) -> Result<ConfigurationRecord> {
         let mut data = self.request.data.clone();
-        data["status"] = json!(self.status);
-        data[self.execution_field] = json!(root);
-        update_record(&mut self.request, data);
-        self.request
+        require(
+            !root.is_empty() && data[self.run.field()].is_null(),
+            "改进执行已经派发或缺少执行标识",
+        )?;
+        data[self.run.field()] = json!(root);
+        driving::transition(
+            &self.request,
+            &self.selected,
+            &self.policy,
+            ImprovementEvent::Launch(self.run),
+            data,
+            command,
+        )
     }
 }
 
-fn policy_key(project: &str) -> String {
-    format!("{POLICY}:{project}")
+fn policy_key(project: &str, policy: &str) -> String {
+    format!("{POLICY}:{project}:{policy}")
 }
 
 impl Engine {
-    pub(crate) fn drive_workflow_improvements(&self) -> Result<()> {
-        let Some(project) = self.store.project_id() else {
-            return Ok(());
-        };
-        if one(self.store.as_ref(), "governance", &policy_key(&project))?
-            .value
-            .is_none()
-        {
-            return Ok(());
-        }
-        self.drive_improvement_proposals()?;
-        self.drive_improvement_iterations()
-    }
-
     fn improvement_policy(
         &self,
         project: &str,
     ) -> Result<Option<(ResourceSnapshot, ImprovementPolicy)>> {
-        let row = one(self.store.as_ref(), "governance", &policy_key(project))?;
+        let row = one(
+            self.store.as_ref(),
+            "governance",
+            &policy_key(project, DEFAULT_IMPROVEMENT_POLICY),
+        )?;
         let Some(_) = row.value else { return Ok(None) };
         let source = restored(self, &row)?;
         require(
@@ -260,7 +261,7 @@ impl Engine {
         if let Some(receipt) = self.store.replay_commit(&command.command_id, fingerprint)? {
             return Ok(receipt.result);
         }
-        let key = policy_key(&project);
+        let key = policy_key(&project, DEFAULT_IMPROVEMENT_POLICY);
         let selected = one(self.store.as_ref(), "governance", &key)?;
         if command.expected_revision != Some(selected.revision) {
             return Err(err("revision_conflict", "项目改进策略已变化"));
@@ -293,7 +294,7 @@ impl Engine {
         } else {
             record(
                 POLICY,
-                project.clone(),
+                DEFAULT_IMPROVEMENT_POLICY.into(),
                 scope,
                 "Workflow improvement policy".into(),
                 1,
@@ -327,7 +328,7 @@ impl Engine {
                     },
                     provenance,
                 ],
-                result: json!({"policy": row.data, "revision": selected.revision + 1}),
+                result: json!({"policy_id":row.definition_id, "policy": row.data, "revision": selected.revision + 1}),
                 time: now() as i64,
             })?
             .result)
@@ -341,7 +342,7 @@ impl Engine {
         let (kind, key) = if let Some(id) = params["id"].as_str() {
             (REQUEST, id.to_owned())
         } else {
-            (POLICY, policy_key(&project))
+            (POLICY, policy_key(&project, DEFAULT_IMPROVEMENT_POLICY))
         };
         let row = one(self.store.as_ref(), "governance", &key)?;
         if row.value.is_none() {
@@ -352,7 +353,11 @@ impl Engine {
             source.r#type == kind && source.scope == Scope::project(&project),
             "改进记录不属于当前项目",
         )?;
-        Ok(json!({"id": source.id, "revision": row.revision, "data": source.data}))
+        let mut result = json!({"id": source.id, "revision": row.revision, "data": source.data});
+        if kind == POLICY {
+            result["policy_id"] = json!(source.definition_id);
+        }
+        Ok(result)
     }
 
     fn improvement_request(
@@ -366,6 +371,20 @@ impl Engine {
             .project_id()
             .ok_or_else(|| err("project_required", "需要项目"))?;
         let id = format!("{REQUEST}:{identity}");
+        let mut data = json!({"rounds":[], "policy":policy.1, "origin":origin,
+            "policy_ref": policy.0.resource.id, "granted_policy_revision": policy.0.revision,
+            "verification_digest":configuration_hash(&policy.1.verification_cases)});
+        driving::project_state(
+            &mut data,
+            &ImprovementRequest {
+                policy_id: DEFAULT_IMPROVEMENT_POLICY.into(),
+                policy_revision: policy.0.revision,
+                status: ImprovementStatus::Pending,
+                attempt: 1,
+                reason_code: None,
+                asset: policy.1.asset(),
+            },
+        );
         let mut row = record(
             REQUEST,
             project.clone(),
@@ -373,7 +392,7 @@ impl Engine {
             "Workflow improvement request".into(),
             1,
             None,
-            json!({"status":"pending", "attempt":1, "rounds":[], "policy_revision":policy.0.revision, "policy":policy.1, "origin":origin}),
+            data,
             false,
         );
         row.id = id;
@@ -511,30 +530,24 @@ impl Engine {
         Ok(())
     }
 
-    fn drive_improvement_proposals(&self) -> Result<()> {
-        let Some(project) = self.store.project_id() else {
-            return Ok(());
-        };
-        let Some(selected) = self
-            .pending_runtime_records(REQUEST, "pending")?
-            .into_iter()
-            .next()
-        else {
-            return Ok(());
-        };
+    fn start_improvement_proposal(
+        &self,
+        selected: ResourceSnapshot,
+        request: ConfigurationRecord,
+        policy_row: ResourceSnapshot,
+        policy: ImprovementPolicy,
+    ) -> Result<()> {
+        let project = request
+            .scope
+            .project_id()
+            .ok_or_else(|| err("storage", "改进请求缺少项目"))?
+            .to_owned();
         let active = one(self.store.as_ref(), "workflow_active_owner", &project)?;
         if active
             .value
             .as_ref()
             .is_none_or(|value| value["active"] != false)
         {
-            return Ok(());
-        }
-        let request = restored(self, &selected)?;
-        let Some((policy_row, policy)) = self.improvement_policy(&project)? else {
-            return Ok(());
-        };
-        if request.data["policy_revision"] != policy_row.revision {
             return Ok(());
         }
         let snapshot = self.store.configuration_snapshot()?;
@@ -572,9 +585,9 @@ impl Engine {
             input["skill_body"] = skill.data["body"].clone();
         }
         let command = Command {
-            command_id: format!(
-                "improvement-propose:{}:{}",
-                request.id, request.data["attempt"]
+            command_id: driving::command_id(
+                &request,
+                ImprovementEvent::Launch(ImprovementRun::Proposal),
             ),
             target: Some(project.clone()),
             expected_revision: Some(owner.owner.revision),
@@ -585,21 +598,16 @@ impl Engine {
                 "inputs":{"request":input},
             }),
         };
-        let result = self.start_improvement_run(
+        self.start_improvement_run(
             &command,
             ImprovementLaunch {
                 selected,
                 policy: policy_row,
                 request,
                 workflow_ref: policy.proposal_workflow_ref,
-                status: "proposing".into(),
-                execution_field: "proposal_execution_id",
+                run: ImprovementRun::Proposal,
             },
-        );
-        match result {
-            Ok(_) => Ok(()),
-            Err(error) if error.retryable_conflict() => Ok(()),
-            Err(error) => Err(error),
-        }
+        )?;
+        Ok(())
     }
 }

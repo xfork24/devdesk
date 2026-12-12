@@ -18,47 +18,98 @@ fn archive_cleanup_keeps_stable_execution_mount_ancestors() {
 use std::{io::Write, os::unix::fs::FileExt};
 
 #[test]
-fn archive_waits_for_a_linked_improvement_to_finish_feedback() {
+fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
+    use ImprovementStatus::*;
     let dir = tempfile::tempdir().unwrap();
-    let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();
-    let request = json!({
-        "status": "notifying",
-        "delivery_work": {"feature_id": "work-a"},
-        "delivery_execution_id": "delivery",
-        "policy": {"platform": {}}
-    });
-    conn.execute(
-        "INSERT INTO governance_records VALUES
-          ('improvement','workflow_improvement_request','project','{}','request',
-           1,NULL,'hash','[]',?1,0,1,0)",
-        [request.to_string()],
-    )
-    .unwrap();
-
-    ownership(&conn, "work-b", &[], None).unwrap();
-    assert!(!feature_records_busy(&conn).unwrap());
-    ownership(&conn, "work-a", &[], None).unwrap();
-    assert!(feature_records_busy(&conn).unwrap());
-
-    conn.execute(
-        "UPDATE governance_records
-         SET data=json_set(data,'$.status','blocked','$.reason','平台交付流程中止')",
-        [],
-    )
-    .unwrap();
-    assert!(feature_records_busy(&conn).unwrap());
-    conn.execute(
-        "UPDATE governance_records SET data=json_set(data,'$.reason','反馈工作流中止')",
-        [],
-    )
-    .unwrap();
-    assert!(!feature_records_busy(&conn).unwrap());
-    conn.execute(
-        "UPDATE governance_records SET data=json_set(data,'$.status','finished')",
-        [],
-    )
-    .unwrap();
-    assert!(!feature_records_busy(&conn).unwrap());
+    let path = dir.path().join("project.sqlite3");
+    let mut db = open_engineering_connection(&path).unwrap();
+    let work = id();
+    initialize(&db).unwrap();
+    feature_projection::initialize(&db).unwrap();
+    db.execute_batch("INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision)
+               VALUES('project','test','unused',1,'live',1);
+        INSERT INTO governance_records VALUES
+          ('improvement','workflow_improvement_request','project','{}','request',1,NULL,'hash','[]','{}',0,1,0),
+          ('policy','workflow_improvement_policy','project','{}','default',1,NULL,'hash','[]','{}',0,1,0),
+          ('run','workflow_instance','project','{}','run',1,NULL,'hash','[]',
+            json_object('project_id','project','root_instance_id','run','owner_id','project','steps',json_array(),'status','completed'),0,1,0);").unwrap();
+    let mut data = json!({"delivery_work":{"feature_id":work},"policy_ref":"policy","policy_revision":1,
+                         "reason":"平台交付流程中止"});
+    for run in [
+        ImprovementRun::Delivery,
+        ImprovementRun::Proposal,
+        ImprovementRun::Use,
+        ImprovementRun::Baseline,
+        ImprovementRun::Feedback,
+    ] {
+        data[run.field()] = json!("run");
+    }
+    let wake = |conn: &Connection| {
+        crate::runtime_queries::workflow_observations(conn, &crate::runtime_queries::utc_clock())
+            .unwrap()
+    };
+    for phase in ImprovementStatus::ACTIVE
+        .into_iter()
+        .chain([Blocked, Finished])
+    {
+        data["status"] = json!(phase);
+        data["lifecycle"] = json!(phase.lifecycle(&data));
+        db.execute(
+            "UPDATE governance_records SET data=?1 WHERE id='improvement'",
+            [data.to_string()],
+        )
+        .unwrap();
+        let conn = open_engineering_connection(&path).unwrap();
+        ownership(&conn, "work-b", &[], None).unwrap();
+        assert!(!feature_records_busy(&conn).unwrap());
+        ownership(&conn, &work, &[], None).unwrap();
+        let active = !matches!(phase, Finished | Blocked);
+        assert_eq!(feature_records_busy(&conn).unwrap(), active, "{phase:?}");
+        for (status, ready) in [
+            (
+                "waiting_confirmation",
+                matches!(phase, Pending | AwaitingDeliveryRecovery),
+            ),
+            ("failed", active && phase != AwaitingDeliveryRecovery),
+            ("completed", active),
+            ("cancelled", active),
+        ] {
+            db.execute(
+                "UPDATE governance_records SET data=json_set(data,'$.status',?1) WHERE id='run'",
+                [status],
+            )
+            .unwrap();
+            assert_eq!(wake(&conn), ready, "{phase:?} {status}");
+        }
+        db.execute(
+            "UPDATE governance_records SET revision=2 WHERE id='policy'",
+            [],
+        )
+        .unwrap();
+        assert_eq!(wake(&conn), active);
+        db.execute(
+            "UPDATE governance_records SET revision=1 WHERE id='policy'",
+            [],
+        )
+        .unwrap();
+    }
+    let root = dir.path();
+    let sql = "SELECT data FROM governance_records WHERE id='improvement'";
+    let hot = strings(&db, sql).unwrap();
+    assert_eq!(hot, [data.to_string()]);
+    package(&mut db, root, "project", &work, &[], false).unwrap();
+    feature_projection::cut(&mut db, root, &work).unwrap();
+    assert!(strings(&db, sql).unwrap().is_empty());
+    let _scope = feature_read_scope(
+        root,
+        "query.workflow_improvement",
+        &json!({"id":"improvement"}),
+    );
+    let gate = std::sync::Mutex::new(());
+    let (cold, _) = crate::feature_cache::read(&db, root, &gate, |_| Ok(None))
+        .unwrap()
+        .unwrap();
+    assert_eq!(strings(&cold, sql).unwrap(), hot);
 }
 
 #[test]
