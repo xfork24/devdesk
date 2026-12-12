@@ -348,6 +348,23 @@ pub(crate) fn work_selection_state(
     scope: &Scope,
 ) -> Result<ProjectState> {
     let mut selected = selection_state(state, selection);
+    if selection["work"].is_object() {
+        let work = permission_selection(&selected)?;
+        if permission_selection(state)? != work {
+            for (role, agent) in selection["role_agent_bindings"]
+                .as_object()
+                .into_iter()
+                .flatten()
+            {
+                let runtime: Option<AgentRuntimeBinding> =
+                    serde_json::from_value(selection["role_runtime_bindings"][role].clone())
+                        .map_err(|e| err("invalid_params", e.to_string()))?;
+                let composition = state
+                    .resolve_agent_with_runtime(agent.as_str().unwrap_or(""), runtime.as_ref())?;
+                resolve_scoped_permission_lock(state, &composition.harness_ref, &work)?;
+            }
+        }
+    }
     let provenance = &selection["standard_provenance"];
     if let Some(base) = provenance["base_standard_ref"].as_str()
         && provenance["overrides"]

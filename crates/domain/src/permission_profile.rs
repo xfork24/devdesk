@@ -71,6 +71,29 @@ pub struct ProfilePolicy {
     pub approval: Option<ApprovalPolicy>,
 }
 impl ProfilePolicy {
+    fn within(&self, ceiling: &Self) -> bool {
+        let current = self.platform.clone().unwrap_or_default();
+        let limit = ceiling.platform.clone().unwrap_or_default();
+        self.portable().within(&ceiling.portable())
+            && (self.approval != Some(ApprovalPolicy::OnRequest)
+                || self.approval == ceiling.approval)
+            && ceiling.tool_refs.as_ref().is_none_or(|refs| {
+                self.tool_refs
+                    .as_ref()
+                    .is_some_and(|tools| tools.iter().all(|t| refs.contains(t)))
+            })
+            && current
+                .allowed_operations
+                .is_subset(&limit.allowed_operations)
+            && limit
+                .human_operations
+                .intersection(&current.allowed_operations)
+                .all(|op| current.human_operations.contains(op))
+            && current
+                .waivable_requirements
+                .is_subset(&limit.waivable_requirements)
+            && (!current.allow_task_revision || limit.allow_task_revision)
+    }
     pub fn portable(&self) -> PermissionPolicy {
         PermissionPolicy {
             filesystem: self.filesystem.clone(),
@@ -338,6 +361,43 @@ pub fn resolve_permission_lock(
             &selection.sandbox,
         )?,
     })
+}
+
+/// An execution override may narrow, never replace, its supervising grant.
+/// Resolve each layer against the same runtime, including a role override.
+pub fn resolve_scoped_permission_lock(
+    s: &ProjectState,
+    harness: &str,
+    selection: &ExecutionPermissionSelection,
+) -> Result<VersionedPermissionLock> {
+    let lock = resolve_permission_lock(s, harness, selection)?;
+    let baseline = permission_selection(s)?;
+    for (bound, selected, limit) in [
+        (&lock.harness, &selection.harness, &baseline.harness),
+        (&lock.sandbox, &selection.sandbox, &baseline.sandbox),
+    ] {
+        let target = &bound.binding.target;
+        let switch_sandbox = target.kind == PermissionTargetKind::Sandbox
+            && target.revision_id != baseline.sandbox_ref;
+        if selected != limit || switch_sandbox {
+            let parent = if switch_sandbox {
+                permission_target(s, PermissionTargetKind::Sandbox, &baseline.sandbox_ref)?
+            } else {
+                target.clone()
+            };
+            let parent = resolve_bound_permission(s, parent, limit)?;
+            if !bound.profile.policy.within(&parent.profile.policy) {
+                return Err(err(
+                    "permission_denied",
+                    format!(
+                        "权限覆盖 {} 超出授权 {}",
+                        bound.profile.id, parent.profile.id
+                    ),
+                ));
+            }
+        }
+    }
+    Ok(lock)
 }
 
 pub fn selected_harness_profile(s: &ProjectState) -> Option<&ConfigurationRecord> {

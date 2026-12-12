@@ -405,11 +405,8 @@ impl Engine {
                     &workflow,
                     &scope,
                     Some(&bindings),
-                    if runtime_bindings.is_empty() {
-                        None
-                    } else {
-                        Some(&runtime_bindings)
-                    },
+                    (!runtime_bindings.is_empty()).then_some(&runtime_bindings),
+                    resolve_scoped_permission_lock,
                 )?;
                 let standard_ref = project_standard
                     .as_ref()
@@ -767,8 +764,11 @@ impl Engine {
                     }
                     if bindings.is_none() {
                         let selection = step_permission_selection(&state, &step)?;
-                        let permission_lock =
-                            resolve_permission_lock(&state, &composition.harness_ref, &selection)?;
+                        let permission_lock = resolve_scoped_permission_lock(
+                            &state,
+                            &composition.harness_ref,
+                            &selection,
+                        )?;
                         let mut integration_lock = crate::integrations::freeze_integrations(
                             &state,
                             &composition,
@@ -894,17 +894,29 @@ pub fn compile_workflow_sources(
     scope: &Scope,
     bindings: Option<&BTreeMap<Id, Id>>,
 ) -> Result<ConfiguredWorkflowPlan> {
-    compile_workflow_sources_with_runtime(validator, state, workflow, scope, bindings, None)
+    compile_workflow_sources_with_runtime(
+        validator,
+        state,
+        workflow,
+        scope,
+        bindings,
+        None,
+        resolve_scoped_permission_lock,
+    )
 }
 
+type StepLockResolver =
+    fn(&ProjectState, &str, &ExecutionPermissionSelection) -> Result<VersionedPermissionLock>;
+
 /// Resolve an immutable source graph with optional per-role `(harness_ref, model_ref)` runtime overrides.
-pub fn compile_workflow_sources_with_runtime(
+pub(crate) fn compile_workflow_sources_with_runtime(
     validator: Option<&dyn ports::ToolExecutor>,
     state: &ProjectState,
     workflow: &ConfigurationRecord,
     scope: &Scope,
     bindings: Option<&BTreeMap<Id, Id>>,
     runtime_bindings: Option<&BTreeMap<Id, AgentRuntimeBinding>>,
+    resolve_step: StepLockResolver,
 ) -> Result<ConfiguredWorkflowPlan> {
     // Recursive visitor threading one accumulator per recursion level; the
     // parameter list is the explicit traversal contract.
@@ -916,6 +928,7 @@ pub fn compile_workflow_sources_with_runtime(
         scope: &Scope,
         bindings: Option<&BTreeMap<Id, Id>>,
         runtime_bindings: Option<&BTreeMap<Id, AgentRuntimeBinding>>,
+        resolve_step: StepLockResolver,
         stack: &mut Vec<Id>,
         count: &mut usize,
         plan: &mut ConfiguredWorkflowPlan,
@@ -988,7 +1001,7 @@ pub fn compile_workflow_sources_with_runtime(
                     crate::governance::validate_composition(state, &composition, scope)?;
                     let selection = step_permission_selection(state, step)?;
                     let permission_lock =
-                        resolve_permission_lock(state, &composition.harness_ref, &selection)?;
+                        resolve_step(state, &composition.harness_ref, &selection)?;
                     let mut integration_lock = crate::integrations::freeze_integrations(
                         state,
                         &composition,
@@ -1348,6 +1361,7 @@ pub fn compile_workflow_sources_with_runtime(
                         scope,
                         bindings,
                         runtime_bindings,
+                        resolve_step,
                         stack,
                         count,
                         plan,
@@ -1385,6 +1399,7 @@ pub fn compile_workflow_sources_with_runtime(
         scope,
         bindings,
         runtime_bindings,
+        resolve_step,
         &mut vec![],
         &mut 0,
         &mut plan,

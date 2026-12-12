@@ -202,7 +202,7 @@ impl Engine {
                 composition.role == role.definition_id,
                 "编排 Agent 角色不匹配",
             )?;
-            let permissions = resolve_permission_lock(
+            let permissions = resolve_scoped_permission_lock(
                 &catalog.state,
                 &composition.harness_ref,
                 &permission_selection_with_profile(&catalog.state, &actual.harness_permission_ref)?,

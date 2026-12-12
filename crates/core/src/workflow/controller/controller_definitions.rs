@@ -152,18 +152,14 @@ pub(crate) fn controller_definition(
         "此 Harness 尚不支持编排原生工具桥",
     )?;
     crate::governance::validate_composition(catalog, &composition, &Scope::project(project))?;
-    let profile = p["harness_permission_ref"]
-        .as_str()
-        .map(str::to_owned)
-        .or_else(|| {
-            permission_selection(catalog)
-                .and_then(|selection| {
-                    resolve_permission_lock(catalog, &composition.harness_ref, &selection)
-                })
-                .ok()
-                .map(|l| l.harness.profile.id)
-        })
-        .ok_or_else(|| err("permission_unconfigured", "请选择经理授权 Profile"))?;
+    let selection = match p["harness_permission_ref"].as_str() {
+        Some(profile) => permission_selection_with_profile(catalog, profile)?,
+        None => permission_selection(catalog)?,
+    };
+    let profile = resolve_scoped_permission_lock(catalog, &composition.harness_ref, &selection)?
+        .harness
+        .profile
+        .id;
     crate::governance::reference(
         catalog,
         &profile,

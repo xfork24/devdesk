@@ -623,6 +623,66 @@ fn compiler_rejects_unenforceable_rules_and_checks_the_real_scope() {
 }
 
 #[test]
+fn default_grants_bound_both_layers_and_reject_unenforceable_overrides() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, e) = global(dir.path());
+    e.ensure_default_permissions(&permission_contract).unwrap();
+    let state = e.store.snapshot().unwrap();
+    let defaults = permission_selection(&state).unwrap();
+    for harness in [DEFAULT_HARNESS_ID, "builtin-harness-dsh-multi-provider:3"] {
+        let lock = resolve_scoped_permission_lock(&state, harness, &defaults).unwrap();
+        let compiled = compile_permission_profiles(&state, &lock, None).unwrap();
+        assert_eq!(compiled.isolation.credential_boundary, "confined-tools");
+        assert_eq!(compiled.scope.writable_paths, ["."]);
+        let read =
+            permission_selection_with_profile(&state, "builtin-permission-harness-confined-read:1")
+                .unwrap();
+        let narrow = resolve_scoped_permission_lock(&state, harness, &read).unwrap();
+        assert!(
+            compile_permission_profiles(&state, &narrow, None)
+                .unwrap()
+                .scope
+                .writable_paths
+                .is_empty()
+        );
+    }
+    for harness in [
+        "builtin-harness-pi-managed:2",
+        "builtin-harness-opencode-managed:2",
+    ] {
+        let lock = resolve_scoped_permission_lock(&state, harness, &defaults).unwrap();
+        assert_eq!(
+            compile_permission_profiles(&state, &lock, None)
+                .unwrap_err()
+                .code,
+            "permission_unsupported"
+        );
+    }
+    for (layer, id) in [
+        ("harness", "builtin-permission-harness-full-access:2"),
+        ("harness", "builtin-permission-harness-read-only:2"),
+        ("sandbox", "builtin-permission-sandbox-full-access:2"),
+    ] {
+        let mut selection = defaults.clone();
+        let field = if layer == "sandbox" {
+            &mut selection.sandbox
+        } else {
+            &mut selection.harness
+        };
+        *field = PermissionSelection::Profile {
+            permission_revision_id: id.into(),
+        };
+        assert_eq!(
+            resolve_scoped_permission_lock(&state, DEFAULT_HARNESS_ID, &selection)
+                .unwrap_err()
+                .code,
+            "permission_denied",
+            "{id}"
+        );
+    }
+}
+
+#[test]
 fn defaults_use_v2_directly_and_restart_does_not_create_compatibility_records() {
     let dir = tempfile::tempdir().unwrap();
     let (store, e) = global(dir.path());
@@ -918,6 +978,23 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
         .unwrap()
         .to_owned();
     let defaults = e.configuration_defaults(Some(&project)).unwrap();
+    // The shipped review step deliberately narrows both grants. This scenario
+    // exercises a caller-owned workflow that actually follows its target.
+    let draft = execute(&e,command("workflow.create",json!({"name":"Followed review","document":{
+        "schema_version":6,"stages":[{"key":"review","name":"Review","default_role_ref":default_role_id("reviewer")}],
+        "steps":[{"key":"plan_review","name":"Review plan","stage":"review","executor":{"type":"agent"},
+            "task_instructions":"Review the supplied plan.","outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}]
+    }}),None,None)).unwrap();
+    let workflow = execute(
+        &e,
+        command(
+            "workflow.publish",
+            json!({}),
+            draft["id"].as_str(),
+            draft["revision"].as_u64(),
+        ),
+    )
+    .unwrap();
     let mut agents = defaults["role_agent_bindings"].clone();
     let role_key = e
         .store
@@ -945,7 +1022,7 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
         &e,
         command(
             "project.configuration.update",
-            json!({"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":agents,"test_configuration":fixture_test_configuration()}),
+            json!({"workflow_ref":workflow["id"],"role_agent_bindings":agents,"test_configuration":fixture_test_configuration()}),
             Some(&project),
             Some(revision),
         ),
@@ -956,7 +1033,7 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
         &e,
         command(
             "workflow.start",
-            json!({"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":agents}),
+            json!({"workflow_ref":workflow["id"],"role_agent_bindings":agents}),
             Some(&project),
             Some(rev),
         ),
@@ -1180,8 +1257,11 @@ fn v2_binding_compiles_into_real_codex_and_dsh_file_and_network_boundaries() {
         } else {
             js.push_str("if(hasNetwork)process.exit(4);");
         }
+        if provider == "dsh" || network == "disabled" {
+            js.push_str("if(fs.existsSync('/state/private-canary')||fs.existsSync('/run/devdesk/runner')||process.env.DEEPSEEK_API_KEY)process.exit(5);");
+        }
         if provider == "dsh" {
-            js.push_str("if(fs.existsSync('/state/private-canary')||fs.existsSync('/run/devdesk/runner')||fs.existsSync('/proc/self/environ'))process.exit(5);");
+            js.push_str("if(fs.existsSync('/proc/self/environ'))process.exit(6);");
         }
         let mut profile_file = None;
         let mut runner_file = None;
@@ -1192,14 +1272,7 @@ fn v2_binding_compiles_into_real_codex_and_dsh_file_and_network_boundaries() {
                 permissions::codex_config(&plan),
             )
             .unwrap();
-            vec![
-                "codex".into(),
-                "sandbox".into(),
-                "--".into(),
-                "node".into(),
-                "-e".into(),
-                js,
-            ]
+            permissions::codex_command(&plan, &["sandbox", "--", "node", "-e", &js])
         } else {
             let shell = format!("node -e {}", serde_json::to_string(&js).unwrap());
             let module = format!(

@@ -393,6 +393,56 @@ fn project_authorization_is_validated_before_selection_and_does_not_modify_agent
 }
 
 #[test]
+fn neither_work_nor_a_writable_child_step_can_enlarge_a_project_grant() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = project_engine(dir.path());
+    let project = command(
+        &engine,
+        "project.create",
+        None,
+        json!({"title":"Bounded overrides"}),
+    )
+    .unwrap();
+    let id = project["id"].as_str().unwrap();
+    let defaults = engine.configuration_defaults(Some(id)).unwrap();
+    let mut selected = json!({
+        "workflow_ref":defaults["workflow_ref"], "role_agent_bindings":defaults["role_agent_bindings"],
+        "harness_permission_ref":"builtin-permission-harness-workspace:1",
+        "sandbox_permission_ref":"builtin-permission-sandbox-workspace:1"
+    });
+    command(
+        &engine,
+        "project.configuration.update",
+        Some(id),
+        selected.clone(),
+    )
+    .unwrap();
+    for (field, broader) in [
+        (
+            "harness_permission_ref",
+            "builtin-permission-harness-full-access:2",
+        ),
+        (
+            "sandbox_permission_ref",
+            "builtin-permission-sandbox-full-access:2",
+        ),
+    ] {
+        let mut work = selected.clone();
+        work[field] = json!(broader);
+        let error = command(&engine, "work.configuration.update", Some(id), work).unwrap_err();
+        assert_eq!(error.code, "permission_denied");
+    }
+    selected["harness_permission_ref"] = json!("builtin-permission-harness-confined-read:1");
+    let error = command(&engine, "project.configuration.update", Some(id), selected).unwrap_err();
+    assert_eq!(error.code, "permission_denied");
+    assert!(
+        error
+            .message
+            .contains("builtin-permission-harness-workspace:1")
+    );
+}
+
+#[test]
 fn delivery_reuses_the_same_pinned_spec_for_producers_and_consumers() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
@@ -1026,18 +1076,18 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
     let product_agent = defaults["role_agent_bindings"][product_role]
         .as_str()
         .unwrap();
-    let pi = state.resolve_agent(product_agent).unwrap();
-    assert_eq!(pi.harness_ref, "builtin-harness-pi-managed:2");
-    assert_eq!(pi.model_ref, "builtin-model-glm-5-3-flash:1");
+    let selected = state.resolve_agent(product_agent).unwrap();
+    assert_eq!(selected.harness_ref, "builtin-harness-codex-managed:2");
+    assert_eq!(selected.model_ref, "builtin-model-gpt-6-2-sol-high:1");
     assert_eq!(
-        pi.skills,
+        selected.skills,
         [
             "software-development.skill-engineering-context:4",
             "software-development.skill-deliverable-validation:1"
         ]
     );
     assert_eq!(
-        pi.spec_refs,
+        selected.spec_refs,
         ["software-development.spec-product-acceptance-opinion:1"]
     );
     let pairs = [
@@ -1082,8 +1132,8 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
             composition.tools,
             [format!("builtin-tool-{provider}-native:2")]
         );
-        assert_eq!(composition.skills, pi.skills);
-        assert_eq!(composition.spec_refs, pi.spec_refs);
+        assert_eq!(composition.skills, selected.skills);
+        assert_eq!(composition.spec_refs, selected.spec_refs);
         let capability = state
             .configuration(composition.capability_ref.as_deref().unwrap())
             .unwrap();
