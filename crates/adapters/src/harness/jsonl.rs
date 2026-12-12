@@ -13,12 +13,76 @@ use std::{
 };
 
 const FRAME_LIMIT: usize = 1024 * 1024;
-const RESUME_REPLY_LIMIT: usize = 16 * FRAME_LIMIT;
+const LARGE_FRAME_LIMIT: usize = 16 * FRAME_LIMIT;
 
+// Inspect the envelope before allocating a large JSON tree. Only a pending
+// resume or a managed Codex command's output string can exceed FRAME_LIMIT.
 #[derive(serde::Deserialize)]
-struct ReplyHeader {
+struct LargeFrame<'a> {
     id: Option<u64>,
-    method: Option<String>,
+    method: Option<&'a str>,
+    #[serde(borrow)]
+    params: Option<CommandParams<'a>>,
+}
+#[derive(serde::Deserialize)]
+struct CommandParams<'a> {
+    #[serde(borrow)]
+    item: CommandItem<'a>,
+}
+#[derive(serde::Deserialize)]
+struct CommandItem<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    #[serde(rename = "aggregatedOutput", borrow)]
+    output: &'a serde_json::value::RawValue,
+}
+
+fn decode_frame(
+    bytes: &[u8],
+    resumes: &Mutex<HashSet<u64>>,
+    managed_codex: bool,
+) -> Option<(Value, bool)> {
+    let pending = |id| resumes.lock().is_ok_and(|ids| ids.contains(&id));
+    if bytes.len() > LARGE_FRAME_LIMIT {
+        return None;
+    }
+    if bytes.len() > FRAME_LIMIT {
+        let header: LargeFrame = serde_json::from_slice(bytes).ok()?;
+        match (header.method, header.id) {
+            (None, Some(id)) if pending(id) => (),
+            (Some("item/completed"), None) if managed_codex => {
+                let item = header.params?.item;
+                if item.kind != "commandExecution"
+                    || !item.output.get().starts_with('"')
+                    || bytes.len() - item.output.get().len() > FRAME_LIMIT - 256
+                {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+    }
+    let frame: Value = serde_json::from_slice(bytes).ok()?;
+    let resume = frame.get("method").is_none() && frame["id"].as_u64().is_some_and(pending);
+    if bytes.len() > FRAME_LIMIT && !resume {
+        let p = &frame["params"];
+        if !managed_codex
+            // Never let another driver's stream handling intercept the command
+            // before its output has been recorded.
+            || frame.as_object()?.keys().any(|k| !matches!(k.as_str(), "method" | "params" | "jsonrpc"))
+            || frame.get("jsonrpc").is_some_and(|v| v!="2.0")
+            || p.get("delta").is_some()
+            || frame["method"] != "item/completed"
+            || p["item"]["type"] != "commandExecution"
+            || !p["item"]["aggregatedOutput"].is_string()
+            || [&p["threadId"], &p["turnId"], &p["item"]["id"]]
+                .iter()
+                .any(|id| id.as_str().is_none_or(|s| s.trim().is_empty()))
+        {
+            return None;
+        }
+    }
+    Some((frame, resume))
 }
 
 struct Journal {
@@ -362,25 +426,27 @@ pub(crate) struct JsonlProcess {
 }
 impl JsonlProcess {
     pub fn spawn(command: Command) -> Result<Self> {
-        Self::spawn_inner(command, None, vec![], None)
+        Self::spawn_inner(command, None, vec![], None, false)
     }
     #[cfg(test)]
     pub fn managed(command: Command, journal: &Path, secrets: Vec<String>) -> Result<Self> {
-        Self::spawn_inner(command, Some(journal), secrets, None)
+        Self::spawn_inner(command, Some(journal), secrets, None, true)
     }
     pub fn managed_with_wakeup(
         command: Command,
         journal: &Path,
         secrets: Vec<String>,
         wakeup: Arc<dyn Fn() + Send + Sync>,
+        codex: bool,
     ) -> Result<Self> {
-        Self::spawn_inner(command, Some(journal), secrets, Some(wakeup))
+        Self::spawn_inner(command, Some(journal), secrets, Some(wakeup), codex)
     }
     fn spawn_inner(
         mut command: Command,
         path: Option<&Path>,
         secrets: Vec<String>,
         wakeup: Option<Arc<dyn Fn() + Send + Sync>>,
+        codex: bool,
     ) -> Result<Self> {
         let journal = if let Some(path) = path {
             reject_symlink(path)?;
@@ -474,7 +540,7 @@ impl JsonlProcess {
                 let mut bytes = Vec::new();
                 let read = reader
                     .by_ref()
-                    .take(RESUME_REPLY_LIMIT as u64 + 1)
+                    .take(LARGE_FRAME_LIMIT as u64 + 1)
                     .read_until(b'\n', &mut bytes);
                 if !matches!(read, Ok(1..)) {
                     break;
@@ -483,40 +549,12 @@ impl JsonlProcess {
                     .as_ref()
                     .and_then(|log| log.timing.as_ref())
                     .map(|_| performance::NativeProtocolTiming::observed());
-                if bytes.len() > RESUME_REPLY_LIMIT {
+                let Some((frame, resume_reply)) =
+                    decode_frame(&bytes, &expected_resumes, codex && log.is_some())
+                else {
                     signal.store(true, Ordering::Release);
                     break;
-                }
-                if bytes.len() > FRAME_LIMIT {
-                    // Read only the envelope before allocating a large Value.
-                    // Only our outstanding resume metadata reply gets this limit.
-                    let allowed = serde_json::from_slice::<ReplyHeader>(&bytes)
-                        .ok()
-                        .filter(|h| h.method.is_none())
-                        .and_then(|h| h.id)
-                        .is_some_and(|id| {
-                            expected_resumes.lock().is_ok_and(|ids| ids.contains(&id))
-                        });
-                    if !allowed {
-                        signal.store(true, Ordering::Release);
-                        break;
-                    }
-                }
-                let frame = match serde_json::from_slice::<Value>(&bytes) {
-                    Ok(frame) => frame,
-                    Err(_) => {
-                        signal.store(true, Ordering::Release);
-                        break;
-                    }
                 };
-                let resume_reply = frame.get("method").is_none()
-                    && frame["id"].as_u64().is_some_and(|id| {
-                        expected_resumes.lock().is_ok_and(|ids| ids.contains(&id))
-                    });
-                if bytes.len() > FRAME_LIMIT && !resume_reply {
-                    signal.store(true, Ordering::Release);
-                    break;
-                }
                 if let Some(timing) = log.as_ref().and_then(|log| log.timing.as_ref()) {
                     timing.request(&frame, observed.unwrap());
                 }
@@ -554,6 +592,15 @@ impl JsonlProcess {
                     {
                         thread.remove("turns");
                     }
+                }
+                if bytes.len() > FRAME_LIMIT && !resume_reply {
+                    // Both the journal and the immutable command file are durable
+                    // and sanitized at this point. Never queue another large copy.
+                    let key = crate::native_command_output::output_key(&frame);
+                    let item = &mut frame["params"]["item"];
+                    let size = item["aggregatedOutput"].as_str().unwrap().len();
+                    item["aggregatedOutput"] =
+                        json!(format!("[{size} sanitized bytes in {key}.json]"));
                 }
                 // Keep bounded memory while avoiding a frame-count overflow when a
                 // valid evidence delivery arrives as thousands of tiny text deltas.
@@ -905,6 +952,7 @@ mod tests {
             &directory.path().join("wire.jsonl"),
             vec![],
             wakeup,
+            false,
         )
         .unwrap();
         receiver.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -925,6 +973,97 @@ mod tests {
         assert_eq!(batch.push(delta("first", "y")), vec![delta("second", "x")]);
         assert_eq!(batch.finish(), Some(delta("first", "y")));
         assert_eq!(batch.finish(), None);
+    }
+
+    #[test]
+    fn large_output_exception_requires_an_exact_managed_command() {
+        let resumes = Mutex::new(HashSet::from([9]));
+        let frame = json!({"method":"item/completed","params":{"threadId":"t","turnId":"u","item":{
+            "id":"i","type":"commandExecution","aggregatedOutput":"x".repeat(FRAME_LIMIT)
+        }}});
+        let accepts = |value: &Value, codex| {
+            decode_frame(&serde_json::to_vec(value).unwrap(), &resumes, codex).is_some()
+        };
+        assert!(accepts(&frame, true));
+        assert!(!accepts(&frame, false));
+        for (key, value) in [
+            ("id", json!(9)),
+            ("id", Value::Null),
+            ("result", json!({})),
+            ("error", json!({})),
+            ("method", json!("item/started")),
+            ("assistantMessageEvent", json!({"type":"text_delta"})),
+            ("type", json!("message_update")),
+            ("jsonrpc", json!("1.0")),
+        ] {
+            let mut invalid = frame.clone();
+            invalid[key] = value;
+            assert!(!accepts(&invalid, true), "{key}");
+        }
+        for (key, value) in [
+            ("/params/threadId", json!("")),
+            ("/params/turnId", Value::Null),
+            ("/params/item/id", json!(1)),
+            ("/params/item/type", json!("agentMessage")),
+            (
+                "/params/item/aggregatedOutput",
+                json!(["x".repeat(FRAME_LIMIT)]),
+            ),
+        ] {
+            let mut invalid = frame.clone();
+            *invalid.pointer_mut(key).unwrap() = value;
+            assert!(!accepts(&invalid, true), "{key}");
+        }
+        let mut invalid = frame;
+        invalid["params"]["item"]["command"] = json!("x".repeat(FRAME_LIMIT));
+        assert!(!accepts(&invalid, true));
+        invalid["params"]["item"]["aggregatedOutput"] = json!("x".repeat(LARGE_FRAME_LIMIT));
+        assert!(!accepts(&invalid, true));
+    }
+
+    #[test]
+    fn managed_command_journals_large_escaped_output_before_ordered_completion() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("commands.jsonl");
+        let mut command = Command::new("node");
+        command.args(["-e", r#"
+            const send = o => console.log(JSON.stringify(o));
+            for(const [id,output] of [['quoted','"\n'.repeat(510000)],['large','x'.repeat(2400000)]]) {
+                const item = {id,type:'commandExecution',command:'rg',status:'completed',
+                              exitCode:0,aggregatedOutput:output+'private-canary'};
+                send({method:'item/completed',params:{threadId:'t',turnId:'u',item}});
+            }
+            send({method:'turn/completed',params:{turn:{id:'u',status:'completed'}}});
+        "#]);
+        let mut wire =
+            JsonlProcess::managed(command, &path, vec!["private-canary".into()]).unwrap();
+        wire.reader.take().unwrap().join().unwrap();
+        let frames = wire.drain().unwrap();
+        assert_eq!(frames.len(), 3);
+        assert_eq!(frames[2]["method"], "turn/completed");
+        let journal = fs::read_to_string(&path).unwrap();
+        assert!(!journal.contains("private-canary"));
+        let files = crate::native_command_output::directory(&path).unwrap();
+        for (i, (id, text)) in [
+            ("quoted", "\"\n".repeat(510000)),
+            ("large", "x".repeat(2400000)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let item = &frames[i]["params"]["item"];
+            assert_eq!(item["id"], id);
+            assert_eq!(item["exitCode"], 0);
+            assert_eq!(item["status"], "completed");
+            assert!(item.to_string().len() < 512);
+            let key = configuration_hash(&json!(["t", "u", id]));
+            assert!(item["aggregatedOutput"].as_str().unwrap().contains(&key));
+            let bytes = fs::read(files.join(format!("{key}.json"))).unwrap();
+            let saved: Value = serde_json::from_slice(&bytes).unwrap();
+            let raw: Value = serde_json::from_str(journal.lines().nth(i).unwrap()).unwrap();
+            assert_eq!(saved["item"], raw["frame"]["params"]["item"]);
+            assert_eq!(saved["item"]["aggregatedOutput"], text + "[redacted]");
+        }
     }
 
     #[test]

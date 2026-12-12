@@ -534,6 +534,7 @@ impl RuntimeWorkers {
             &log,
             secrets,
             Arc::new(move || wakeups.notify()),
+            matches!(provider, HarnessProvider::Codex),
         )?;
         let initialized = (|| -> Result<String> {
             let _span = performance::Span::new("native.start.protocol_initialize");

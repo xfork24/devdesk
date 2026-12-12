@@ -17,6 +17,11 @@ pub(crate) fn directory(journal: &Path) -> Result<PathBuf> {
     Ok(parent.join(format!("{stem}.command-output")))
 }
 
+pub(crate) fn output_key(frame: &Value) -> String {
+    let p = &frame["params"];
+    configuration_hash(&json!([p["threadId"], p["turnId"], p["item"]["id"]]))
+}
+
 pub(crate) struct CommandOutputs {
     root: PathBuf,
     usage: Mutex<(usize, u64)>,
@@ -56,11 +61,7 @@ impl CommandOutputs {
             return Ok(());
         }
         require(item["id"].is_string(), "原生命令结果缺少确切身份")?;
-        let key = configuration_hash(&json!([
-            frame["params"]["threadId"],
-            frame["params"]["turnId"],
-            item["id"]
-        ]));
+        let key = output_key(frame);
         let file = self.root.join(format!("{key}.json"));
         let bytes=serde_json::to_vec(&json!({"source":"sanitized_native_command_observation","thread_id":frame["params"]["threadId"],"turn_id":frame["params"]["turnId"],"item":item})).map_err(storage)?;
         let mut usage = self.usage.lock().map_err(storage)?;
