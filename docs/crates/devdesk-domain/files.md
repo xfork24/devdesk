@@ -37,6 +37,7 @@
 | [src/workflow/improvement.rs](../../../crates/domain/src/workflow/improvement.rs) | The request owns execution facts. A policy revision grants authority, never progress. |
 | [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
 | [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |
+| [src/workflow/paired_evaluation.rs](../../../crates/domain/src/workflow/paired_evaluation.rs) | Admission is a decision about one sealed suite, never a claim about future work. |
 | [src/workflow/tests.rs](../../../crates/domain/src/workflow/tests.rs) | `workflow`、`arbitrary_business_steps_inherit_roles_without_named_actions`、`ports_dependencies_tasks_and_resource_ranges_are_real_constraints` |
 | [src/workflow/workflow_change.rs](../../../crates/domain/src/workflow/workflow_change.rs) | Typed changes and impact analysis; no external actions or state mutations. |
 | [src/workflow/workflow_driver.rs](../../../crates/domain/src/workflow/workflow_driver.rs) | Data policies for the installed workflow scheduling primitive. |

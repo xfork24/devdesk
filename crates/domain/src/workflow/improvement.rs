@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 #[serde(deny_unknown_fields)]
 pub struct ImprovementVerificationCase {
     pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub class: Option<EvaluationClass>,
     pub inputs: BTreeMap<String, Value>,
     pub checks: Vec<ImprovementOutputCheck>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -67,6 +69,7 @@ pub enum ImprovementRun {
     Delivery,
     Baseline,
     Verification,
+    Review,
     Use,
     Feedback,
 }
@@ -77,6 +80,7 @@ impl ImprovementRun {
             Self::Proposal => "proposal_execution_id",
             Self::Delivery => "delivery_execution_id",
             Self::Baseline => "baseline_execution_id",
+            Self::Review => "review_execution_id",
             Self::Verification => "verification_execution_id",
             Self::Use => "use_execution_id",
             Self::Feedback => "feedback_execution_id",
@@ -144,7 +148,9 @@ impl ImprovementStatus {
             Self::AwaitingDeliveryRecovery => (Handler::Recovery, Some(Run::Delivery)),
             Self::Verifying => (
                 Handler::Evaluator,
-                Some(if facts[Run::Baseline.field()].is_string() {
+                Some(if facts[Run::Review.field()].is_string() {
+                    Run::Review
+                } else if facts[Run::Baseline.field()].is_string() {
                     Run::Baseline
                 } else {
                     Run::Verification
@@ -217,11 +223,12 @@ impl ImprovementRequest {
             }
             (Delivering, Delivered) if platform => Notifying,
             (Proposing, Published) if !platform => Verifying,
-            (Verifying, Launch(Run::Baseline)) if self.asset == ImprovementAsset::Skill => {
+            (Verifying, Launch(Run::Baseline | Run::Verification | Run::Review) | CaseChecked)
+                if !platform =>
+            {
                 Verifying
             }
-            (Verifying, Launch(Run::Verification) | CaseChecked) if !platform => Verifying,
-            (Verifying, BaselineMismatch) if self.asset == ImprovementAsset::Skill => {
+            (Verifying, BaselineMismatch) if !platform => {
                 self.reason_code = Some(Reason::BaselineMismatch);
                 Notifying
             }
