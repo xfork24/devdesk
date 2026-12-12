@@ -246,15 +246,21 @@ try {
   const activate = async (file) => {
     await openManagement(page);
     await page.getByLabel("领域 ZIP").setInputFiles(file);
-    const installed = page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/rpc") &&
-        r.request().postDataJSON()?.method === "domain.install",
-    );
-    await page.getByRole("button", { name: "审阅权限", exact: true }).click();
-    await page.getByRole("button", { name: "确认安装", exact: true }).click();
-    const installReply = await (await installed).json();
-    assert(!installReply.error, JSON.stringify(installReply.error));
+    const submit = async (name, method) => {
+      const [response] = await Promise.all([
+        page.waitForResponse(
+          (r) =>
+            r.url().endsWith("/rpc") &&
+            r.request().postDataJSON()?.method === method,
+        ),
+        page.getByRole("button", { name, exact: true }).click(),
+      ]);
+      const reply = await response.json();
+      assert(!reply.error, `${method}: ${JSON.stringify(reply.error)}`);
+      return reply;
+    };
+    await submit("审阅权限", "domain.review");
+    const installReply = await submit("确认安装", "domain.install");
     const row = packageRow(page, installReply.result.id, installReply.result.version);
     // A first activation reopens every project of the domain; give that time.
     const activated = page.waitForResponse(

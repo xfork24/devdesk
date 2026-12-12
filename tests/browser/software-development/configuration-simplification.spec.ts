@@ -1152,7 +1152,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const panel = page.getByRole("region", { name: "项目配置", exact: true });
   const mode = panel.getByLabel("默认调度模式", { exact: true });
   const profile = panel.getByLabel("Harness Profile", { exact: true });
-  const fullAccess = "builtin-permission-harness-full-access:2";
+  const workspaceAccess = "builtin-permission-harness-workspace:1";
   const defaultNotice = page.locator(".notice").filter({
     hasText: "默认配置已准备好",
   });
@@ -1184,9 +1184,16 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     defaults.role_agent_bindings[
       "software-development.role-product-project-manager:1"
     ],
-  ).toMatch(/^software-development\.agent-product-project-manager:[1-9]\d*$/);
-  expect(Object.keys(defaults.role_agent_bindings)).toHaveLength(7);
-  const bindings = Object.entries(defaults.role_agent_bindings);
+  ).toBe(
+    "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+  );
+  const { ["builtin-devdesk-role-administrator:1"]: administrator, ...roles } =
+    defaults.role_agent_bindings;
+  expect(administrator).toMatch(
+    /^builtin-devdesk-agent-administrator:[1-9]\d*$/,
+  );
+  const bindings = Object.entries(roles);
+  expect(bindings).toHaveLength(7);
   const { records } = await rpc(page, "query.configuration_records", {
     project_id: project.id,
     refs: bindings.flat(),
@@ -1204,20 +1211,20 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     await expect(select.locator("option:checked")).toContainText(agent.name);
   }
   await expect(mode).toHaveValue("agent");
-  await expect(profile).toHaveValue(fullAccess);
+  await expect(profile).toHaveValue(workspaceAccess);
   await expect(profile.locator("option:checked")).toContainText(
-    "Harness Full Access",
+    "Harness Workspace",
   );
   await expect(
     panel.getByLabel("Harness Profile（留空采用默认）", { exact: true }),
   ).toHaveCount(0);
   await mode.selectOption("manual");
-  await profile.selectOption("builtin-permission-harness-read-only:2");
+  await profile.selectOption("builtin-permission-harness-confined-read:1");
   await adoptDefaults.click();
   await expect(mode).toHaveValue("agent");
-  await expect(profile).toHaveValue(fullAccess);
+  await expect(profile).toHaveValue(workspaceAccess);
   await expect(defaultNotice).toBeVisible();
-  async function saveProject(expectedMode: string, expectedProfile: string) {
+  async function submitProject() {
     const response = page.waitForResponse(
       (r) =>
         r.url().endsWith("/rpc") &&
@@ -1226,7 +1233,10 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     await panel
       .getByRole("button", { name: "保存项目配置", exact: true })
       .click();
-    expect((await (await response).json()).error).toBeUndefined();
+    return (await response).json();
+  }
+  async function saveProject(expectedMode: string, expectedProfile: string) {
+    expect((await submitProject()).error).toBeUndefined();
     const saved = await rpc(page, "query.project_configuration", {
       project_id: project.id,
     });
@@ -1240,17 +1250,48 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     await expect(defaultNotice).toHaveCount(0);
     await expect(adoptDefaults).toHaveCount(0);
   }
-  await saveProject("agent", fullAccess);
+  await saveProject("agent", workspaceAccess);
   await page.reload();
   await expect(mode).toHaveValue("agent");
-  await expect(profile).toHaveValue(fullAccess);
+  await expect(profile).toHaveValue(workspaceAccess);
   await expect(defaultNotice).toHaveCount(0);
   await mode.selectOption("manual");
-  await profile.selectOption("builtin-permission-harness-read-only:2");
-  await saveProject("manual", "builtin-permission-harness-read-only:2");
+  await profile.selectOption("builtin-permission-harness-confined-read:1");
+  expect((await submitProject()).error.data.code).toBe("permission_denied");
+  const {
+    records: [source],
+  } = await rpc(page, "query.configuration_records", {
+    project_id: project.id,
+    refs: [workspaceAccess],
+  });
+  const custom = await rpc(page, "permission.profile.create", {
+    command_id: crypto.randomUUID(),
+    payload: {
+      name: "项目专用工作区",
+      identity: "project-test-workspace",
+      target_kind: "harness",
+      policy: source.data.policy,
+    },
+  });
+  const customRef = `${custom.identity}:${custom.revision}`;
+  await page.reload();
+  await expect(mode).toHaveValue("agent");
+  // The rejected draft survives locally. The saved project must keep its authority.
+  await expect(profile).toHaveValue(
+    "builtin-permission-harness-confined-read:1",
+  );
+  const unchanged = await rpc(page, "query.project_configuration", {
+    project_id: project.id,
+  });
+  expect(unchanged.configuration.data.harness_permission_ref).toBe(
+    workspaceAccess,
+  );
+  await mode.selectOption("manual");
+  await profile.selectOption(customRef);
+  await saveProject("manual", customRef);
   await page.reload();
   await expect(mode).toHaveValue("manual");
-  await expect(profile).toHaveValue("builtin-permission-harness-read-only:2");
+  await expect(profile).toHaveValue(customRef);
   await expect(defaultNotice).toHaveCount(0);
   await expect(adoptDefaults).toHaveCount(0);
   await expect(

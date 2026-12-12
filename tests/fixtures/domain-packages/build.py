@@ -195,7 +195,7 @@ def package(target: Path, identity: str, title: str, handler: str, core: str | N
                         "task_instructions": "Read /work/artifact using the native shell tool and return the exact title in proof.",
                         "inputs": {"material": {"type": "source", "source": {"step": "seal", "port": "sealed"}}},
                         "access": {"workspace_input": "material"},
-                        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
                         "executor": {"type": "agent", "role_ref": f"{identity}.proof-reader:1"},
                         "outputs": {"proof": {"delivery_ref": f"{identity}.read-material:1"}},
                     }], "outputs": {"proof": {"step": "read", "port": "proof"}},
