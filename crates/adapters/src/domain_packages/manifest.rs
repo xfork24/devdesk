@@ -277,6 +277,7 @@ pub(super) fn decode_contract<T: serde::de::DeserializeOwned>(
 pub(super) fn validate_exchange(schema: Option<&Value>, value: &Value) -> Result<()> {
     if let Some(schema) = schema {
         let validator = jsonschema::options()
+            .should_validate_formats(schema["x-devdesk-formats"] == true)
             .offline()
             .build(schema)
             .map_err(|_| invalid("领域处理器 Schema 不可用"))?;

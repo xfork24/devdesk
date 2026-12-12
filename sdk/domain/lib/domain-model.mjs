@@ -1,23 +1,14 @@
 import { createHash } from "node:crypto";
 import { Failure } from "./sdk.mjs";
 
-const entries = (items = {}) =>
-  Object.entries(items).sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
-const object = (items, transform) =>
-  Object.fromEntries(entries(items).map(transform));
-const shape = (fields) => ({
-  type: "object",
-  required: entries(fields).map(([key]) => key),
-  properties: object(fields, ([key, type]) => [key, { type }]),
-});
-
-function lookup(items, key, location) {
-  if (!items || !Object.hasOwn(items, key))
-    throw new Failure(`${location} 引用了未定义的 ${key}`);
-  return items[key];
-}
+import {
+  entries,
+  object,
+  shape,
+  lookup,
+  resolveBindings,
+  checkPorts,
+} from "./model-types.mjs";
 
 // Only called with a fresh Host preview. These files are design inputs. The
 // planner must re-read the same digest and subject from the issuing Host.
@@ -26,7 +17,9 @@ export function discussionModel(view, { id, project_id = null }, digest) {
   // Keys in the v1 rule grammar are ASCII and start with a letter. Rebuild
   // the Host's sorted JSON before hashing, independently of transport order.
   const bytes = JSON.stringify(basis, (_, v) =>
-    v && typeof v === "object" && !Array.isArray(v) ? object(v, (entry) => entry) : v,
+    v && typeof v === "object" && !Array.isArray(v)
+      ? object(v, (entry) => entry)
+      : v,
   );
   if (
     !confirmation?.subject_id ||
@@ -48,7 +41,10 @@ export function discussionModel(view, { id, project_id = null }, digest) {
     if (!rule || rule.needs.some((dep) => !deliveries.has(dep)))
       throw new Failure("规则与前置顺序不一致");
     rules.delete(key);
-    entities.set(rule.object, { name: rule.object, fields: { state: "string" } });
+    entities.set(rule.object, {
+      name: rule.object,
+      fields: { state: "string" },
+    });
     deliveries.set(key, {
       name: rule.delivery,
       fields: { evidence: "string" },
@@ -59,7 +55,18 @@ export function discussionModel(view, { id, project_id = null }, digest) {
     throw new Failure("规则数量与编译顺序不符");
   return {
     schema_version: 1,
-    domain: { id: `rules-${digest.slice(0, 24)}`, name: draft.goal, revision: 1, version: "0.0.1" },
+    domain: {
+      id:
+        basis.domain_id ??
+        "rules-" +
+          createHash("sha256")
+            .update(JSON.stringify([project_id, id]))
+            .digest("hex")
+            .slice(0, 24),
+      name: draft.goal,
+      revision: basis.domain_revision ?? 1,
+      version: "0.0." + (basis.domain_revision ?? 1),
+    },
     roles: {},
     bindings: {},
     entities: Object.fromEntries(entities),
@@ -72,6 +79,10 @@ export function discussionModel(view, { id, project_id = null }, digest) {
 export function compileDomainModel(model, sdk) {
   const { domain, roles, entities, deliveries, workflows, bindings } = model;
   const ref = (key) => `${domain.id}.${key}:${domain.revision}`;
+  const shapes = object(deliveries, ([key, d]) => [
+    key,
+    shape(d.fields, "deliveries/" + key),
+  ]);
   const files = new Map();
   const types = {};
   const requires = new Set();
@@ -116,7 +127,7 @@ export function compileDomainModel(model, sdk) {
   for (const [key, instructions] of entries(roles))
     source("role", key, key, { instructions });
   for (const [key, delivery] of entries(deliveries)) {
-    const data = { format: "json", content_schema: shape(delivery.fields) };
+    const data = { format: "json", content_schema: shapes[key] };
     if (delivery.producedBy)
       data.producer = {
         kind: "platform",
@@ -148,32 +159,40 @@ export function compileDomainModel(model, sdk) {
       lookup(deliveries, delivery, `${location}/inputs/${port}`);
       return [port, { delivery_ref: ref(delivery) }];
     });
-    const seen = new Set();
+    const seen = Object.create(null);
     const steps = workflow.steps.map((step) => {
       const stepLocation = `${location}/steps/${step.id}`;
-      if (seen.has(step.id)) throw new Failure(`步骤重复 ${stepLocation}`);
+      if (Object.hasOwn(seen, step.id))
+        throw new Failure(`步骤重复 ${stepLocation}`);
       const dependencies = step.after ?? [];
-      if (dependencies.some((id) => !seen.has(id)))
+      if (dependencies.some((id) => !Object.hasOwn(seen, id)))
         throw new Failure(`${stepLocation} 的前置步骤必须出现在它之前`);
-      seen.add(step.id);
-      const { reference } = operation(step.operation, stepLocation);
+      const { reference, tool } = operation(step.operation, stepLocation);
       const delivery = lookup(deliveries, step.output, stepLocation);
       if (delivery.producedBy && delivery.producedBy !== step.operation)
         throw new Failure(`${stepLocation} 的操作与交付物来源不一致`);
-      const bindings = object(step.arguments, ([argument, value]) => {
-        if (Object.hasOwn(value, "literal"))
-          return [argument, { type: "constant", value: value.literal }];
-        lookup(inputs, value.input, `${stepLocation}/arguments/${argument}`);
-        const source = { step: "$input", port: value.input };
-        if (value.pointer !== undefined) source.pointer = value.pointer;
-        return [argument, { type: "source", source }];
-      });
+      const { args, condition, types } = resolveBindings(
+        step,
+        stepLocation,
+        workflow.inputs,
+        seen,
+        shapes,
+      );
+      checkPorts(tool.input_schema, types, stepLocation + "/arguments");
+      const output = shapes[step.output];
+      if (tool.output_schema?.properties)
+        checkPorts(
+          output,
+          new Map(entries(tool.output_schema.properties)),
+          stepLocation + "/outputs/" + step.output,
+        );
       return {
         key: step.id,
         name: step.name,
         stage: "work",
         dependencies,
-        executor: { type: "tool", tool_ref: reference, arguments: bindings },
+        executor: { type: "tool", tool_ref: reference, arguments: args },
+        ...(condition ? { condition } : {}),
         outputs: { result: { delivery_ref: ref(step.output) } },
         ...(step.approval ? { confirmation: step.approval } : {}),
       };
@@ -191,18 +210,42 @@ export function compileDomainModel(model, sdk) {
     ref(key),
     {
       name: definition.name,
-      schema: { ...shape(definition.fields), additionalProperties: false },
+      schema: {
+        ...shape(definition.fields, "entities/" + key, definition.lifecycle),
+        additionalProperties: false,
+      },
       relations: object(definition.relations, ([name, relation]) => {
         lookup(entities, relation.target, `entities/${key}/relations/${name}`);
+        if (relation.min > relation.max)
+          throw new Failure(
+            "entities/" + key + "/relations/" + name + " 基数下限超过上限",
+          );
         return [
           name,
-          { target: ref(relation.target), max_items: relation.max },
+          {
+            target: ref(relation.target),
+            min_items: relation.min ?? 0,
+            max_items: relation.max,
+          },
         ];
       }),
       workflows: Object.fromEntries(
         entries(definition.workflows).map(([key, input]) => {
           const workflow = lookup(byWorkflow, key, `entities/workflows/${key}`);
-          lookup(workflow.inputs, input, `entities/workflows/${key}`);
+          lookup(workflow.inputs, input, "entities/workflows/" + key);
+          const target = shapes[workflows[key].inputs[input]];
+          const provided = shape(definition.fields, "entities/" + key);
+          checkPorts(
+            target,
+            new Map(entries(provided.properties)),
+            "entities/workflows/" + key + "/" + input,
+          );
+          if (
+            target.required.some((field) => !provided.required.includes(field))
+          )
+            throw new Failure(
+              "entities/workflows/" + key + "/" + input + " 必填字段无法保证",
+            );
           return [ref(key), { input, outputs: {} }];
         }),
       ),
@@ -215,7 +258,13 @@ export function compileDomainModel(model, sdk) {
     defaults: "defaults.json",
   });
   files.set("catalog/defaults.json", {});
+  const templates = "configurations/integration-templates/model.json";
+  if (model.integration_templates)
+    files.set(templates, model.integration_templates);
   files.set("domain.json", {
+    ...(model.integration_templates
+      ? { integration_templates: templates }
+      : {}),
     id: domain.id,
     version: domain.version,
     requires: {

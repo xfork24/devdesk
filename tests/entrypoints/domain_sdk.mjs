@@ -542,3 +542,45 @@ test("confirmed discussion compiles only the requested scope, version and depend
   await assert.rejects(cli(["compile-rules", params.id, "--url", "http://127.0.0.1:1",
     "--project", params.project_id, "--global", "--digest", digest, "--out", "invalid"]), /只选/);
 });
+
+test("typed domain contracts reject unit errors, impossible states and unmatched branches before emission", async () => {
+  const source = JSON.parse(readFileSync(path.join(repo, "tests/fixtures/domain-models/editorial.json")));
+  const entity = source.entities.manuscript;
+  source.entities.topic = { name: "Topic", fields: { title: "string" } };
+  entity.relations.topic = { target: "topic", min: 1, max: 1 };
+  entity.fields.cost = { type: "integer", minimum: 0, unit: "cents" };
+  source.deliveries["submitted-manuscript"].fields.cost = { ...entity.fields.cost };
+  entity.fields.status = { type: "string", enum: ["new", "accepted"] };
+  entity.lifecycle = { field: "status", initial: "new", transitions: { new: ["accepted"] } };
+  const steps = source.workflows.approve.steps;
+  const second = { id: "copy", name: "Copy", operation: "capture", output: "review-receipt",
+    arguments: { receipt: { step: "review", pointer: "/operation_id" } }, after: ["review"] };
+  steps.push(second);
+  const root = mkdtempSync(path.join(os.tmpdir(), "model-check-"));
+  try {
+    const model = path.join(root, "domain-model.json");
+    const compile = (name) => {
+      writeFileSync(model, JSON.stringify(source));
+      return cli(["compile-model", model, "--out", path.join(root, name)]);
+    };
+    await compile("ok");
+    const data = JSON.parse(readFileSync(path.join(root, "ok/configurations/entity-types/model.json")));
+    assert.equal(data["editorial-review.manuscript:1"].relations.topic.min_items, 1);
+    assert.equal(data["editorial-review.manuscript:1"].schema["x-devdesk-lifecycle"].initial, "new");
+    entity.fields.cost.unit = "euros";
+    await assert.rejects(compile("unit"), /approve\/manuscript\/cost/);
+    assert(!existsSync(path.join(root, "unit")));
+    entity.fields.cost.unit = "cents";
+    entity.lifecycle.transitions.accepted = ["new"];
+    await assert.rejects(compile("cycle"), /无界循环/);
+    delete entity.lifecycle.transitions.accepted;
+    steps[0].when = { exists: { input: "manuscript", pointer: "/title" } };
+    await assert.rejects(compile("branch"), /分支/);
+    second.when = steps[0].when;
+    await compile("guarded");
+    entity.relations.topic.min = 2;
+    await assert.rejects(compile("bound"), /基数/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -271,6 +271,7 @@ fn validator(schema: &Value) -> Result<jsonschema::Validator> {
     validate_schema_tree(schema, 0)?;
     schema_budget(schema, schema, 0, &mut 4096, &mut vec![])?;
     jsonschema::options()
+        .should_validate_formats(schema["x-devdesk-formats"] == true)
         .with_pattern_options(
             jsonschema::PatternOptions::regex()
                 .size_limit(1024 * 1024)
