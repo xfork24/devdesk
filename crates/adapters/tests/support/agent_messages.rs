@@ -255,6 +255,7 @@ fn v21_sender_exit_redelivery_conflict_and_material_revocation() {
             "agent_messages::v21_sender_exit_redelivery_conflict_and_material_revocation",
         ])
         .env(CHILD, dir.path())
+        .stdout(std::process::Stdio::null())
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(17));
