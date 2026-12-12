@@ -686,10 +686,11 @@ mod tests {
         drop(w);
         let w = workspace(dir.path());
         read_project(&w, &a);
-        assert_eq!(
-            w.dispatch("query.roles", json!({"limit":100})).unwrap()["total"],
-            roles.len()
-        );
+        let global = w.dispatch("query.roles", json!({"limit":100})).unwrap();
+        assert_eq!(global["total"], bindings.len());
+        for row in global["records"].as_array().unwrap() {
+            assert!(bindings.contains_key(row["id"].as_str().unwrap()), "{row}");
+        }
         assert_eq!(
             w.dispatch("query.project_configuration", json!({"project_id":a}))
                 .unwrap()["configuration"],
