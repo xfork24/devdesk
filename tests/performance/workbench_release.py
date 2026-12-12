@@ -88,9 +88,10 @@ def start(host, dataset, web, output):
     if os.environ.get("DEVDESK_BENCHMARK_TRACE") == "1":
         environment["DEVDESK_PERF_LOG"] = "1"
     log_path = output / "host.log"
+    web_args = ["--web-dir", str(web)] if web is not None else []
     with log_path.open("w") as log:
         process = subprocess.Popen(
-            [str(host), "--data", str(dataset), "--web-dir", str(web),
+            [str(host), "--data", str(dataset), *web_args,
              "--host", "127.0.0.1", "--port", "0"],
             cwd=output, env=environment, stdout=log, stderr=log)
         try:

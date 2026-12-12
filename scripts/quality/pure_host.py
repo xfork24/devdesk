@@ -50,7 +50,8 @@ def check_catalog(host, client, basic, sdk, fixture):
 def check(host, report, *, sdk=None, software=None, engineering=False):
     with tempfile.TemporaryDirectory(prefix='devdesk-pure-host-') as temp:
         fixture = Path(temp)
-        process, address = start(host, fixture / 'data', ROOT / 'web/dist/core', fixture)
+        # This contract runs before any Web build on the Rust matrix.
+        process, address = start(host, fixture / 'data', None, fixture)
         try:
             client = Client(address)
             with client.request('/capabilities') as response:
