@@ -1,5 +1,17 @@
 import { Failure } from "./sdk.mjs";
 
+function validateNames(names, field, context) {
+  const seen = new Set();
+  for (const [index, name] of names.entries()) {
+    if (typeof name !== "string" || name.trim() === "")
+      throw new Failure(`${context} ${field}[${index}] 名称必须是非空白字符串`);
+    if (seen.has(name))
+      throw new Failure(`${context} ${field}[${index}] 名称重复`);
+    seen.add(name);
+  }
+  return seen;
+}
+
 // Schemas and tool revisions come from the SDK. Availability comes from the
 // selected Host snapshot, which may have a different extension set.
 export function discoverCapabilities(sdk, catalog) {
@@ -15,11 +27,13 @@ export function discoverCapabilities(sdk, catalog) {
   if (![platform_handlers, extensions, core_inputs, rpc].every(Array.isArray))
     throw new Failure("Host 能力快照缺少处理器、扩展、内核输入或 RPC 列表");
 
-  const registered = new Set(platform_handlers);
+  const context = discovery ? "Host 能力详情关联的登记列表" : "Host 能力快照的登记列表";
+  const registered = validateNames(platform_handlers, "platform_handlers", context);
+  validateNames(rpc, "rpc", context);
+
   if (discovery) {
     const sameKeys = (names, entries) =>
       entries &&
-      new Set(names).size === names.length &&
       names.length === Object.keys(entries).length &&
       names.every((name) => Object.hasOwn(entries, name));
     if (
