@@ -38,16 +38,27 @@ def check_confirmation(decision, step):
             'Completion exception cannot substitute for evidence')
 
 
+def check_principal(operator, project, role):
+    require(isinstance(operator, dict) and nonempty(operator.get('subject_id')), 'Missing operator identity')
+    grant = operator.get('grant')
+    if grant is None:
+        require(operator.get('source') in ('configured_token', 'local_bootstrap'), 'Unknown personal login')
+        return False
+    require(operator.get('source') == 'local_principal' and isinstance(grant, dict)
+            and grant.get('project_id') == project and grant.get('role') == role
+            and type(grant.get('version')) is int and grant['version'] > 0, 'Invalid named project grant')
+    return True
+
+
 def check_signature(db, instance, runtime, step, *, requested):
     (raw,), = db.execute("SELECT data FROM governance_records WHERE type='workflow_confirmation' AND definition_id=?",
                          (step['id'],)).fetchall()
     confirmation = json.loads(raw)
     check_confirmation(confirmation, step)
     operator = confirmation.get('operator') or {}
-    require(nonempty(operator.get('subject_id')) and nonempty(operator.get('source')),
-            'Missing signer identity')
+    named = check_principal(operator, runtime['project_id'], 'approver')
     request_id = confirmation.get('request_id')
-    if requested or request_id:
+    if requested or named or request_id:
         require(request_id and nonempty(confirmation.get('reason')), 'Missing signed request or reason')
         (identity, raw), = db.execute("SELECT id,data FROM governance_records WHERE type='workflow_human_decision' AND definition_id=?",
                                       (request_id,)).fetchall()
@@ -67,15 +78,20 @@ def check_signature(db, instance, runtime, step, *, requested):
                 args['outputs'] == step['outputs'] and args['input_digest'] == step['input_digest'] and
                 decision['plan_revision_id'] == args['plan_revision_id'] == original['plan_revision_id'] and
                 binding['project_id'] == runtime['project_id'] and binding['request_id'] == request_id and
-                binding['request_revision'] + 1 == revision and binding['request_digest'] == value_digest(request),
+                type(binding['request_revision']) is int and 0 < binding['request_revision'] == revision - 1
+                and binding['request_digest'] == value_digest(request),
                 'Stale or unrelated human signature')
-        grant = operator.get('grant')
-        requester = original.get('operator') or {}
-        require(binding.get('requester') == original.get('operator'), 'Wrong requester')
-        if grant or requester.get('grant') or binding['independent_required']:
-            require(grant and grant['project_id'] == runtime['project_id'] and grant['role'] == 'approver'
-                    and grant['version'] > 0 and binding['independent_required'] and not binding['same_subject']
-                    and requester.get('subject_id') != operator['subject_id'], 'Wrong project approver')
+        requester = original.get('operator')
+        require(binding['requester'] == requester, 'Wrong requester')
+        if requester is None:
+            require(original.get('actor', {}).get('kind') in ('controller', 'driver', 'segment'),
+                    'Missing request origin')
+        else:
+            if check_principal(requester, runtime['project_id'], 'operator'):
+                require(named, 'Named request needs a project approver')
+        same = (requester or {}).get('subject_id') == operator['subject_id']
+        require(binding['independent_required'] is named and binding['same_subject'] is same
+                and not (named and same), 'Wrong project approver')
     return confirmation
 
 
@@ -418,6 +434,7 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
                     sizes.append(int(size))
             report['instances'].append({'id': identity, 'owner': runtime['owner_id'],
                 'steps': len(steps), 'human_confirmations': len(signatures),
+                'named_approvals': sum(s['operator'].get('grant') is not None for s in signatures.values()),
                 'signers': {key: {k: decision[k] for k in ('operator', 'execution_id', 'request_id', 'outputs')}
                             for key, decision in signatures.items()}, 'regressions': regressions,
                 'independent_tests': independent,

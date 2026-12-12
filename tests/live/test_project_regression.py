@@ -140,8 +140,10 @@ class CurrentDeliveryTests(unittest.TestCase):
                    'outputs': step['outputs']}}
         signer = {'subject_id': 'reviewer', 'source': 'local_principal',
                   'grant': {'project_id': 'project', 'role': 'approver', 'version': 1}}
+        requester = {'subject_id': 'requester', 'source': 'local_principal',
+                     'grant': {'project_id': 'project', 'role': 'operator', 'version': 1}}
         pending = {'request': request, 'status': 'approved', 'decision_ref': 'signed',
-                   'plan_revision_id': 'plan', 'operator': {'subject_id': 'requester'}}
+                   'plan_revision_id': 'plan', 'actor': {'kind': 'human'}, 'operator': requester}
         common = {'operator': signer, 'reason': 'verified', 'actor': {'kind': 'human'}}
         confirmation = {**common, 'execution_id': 'approval', 'outputs': step['outputs'],
                         'input_digest': 'digest', 'request_id': 'request'}
@@ -158,9 +160,38 @@ class CurrentDeliveryTests(unittest.TestCase):
         self.assertEqual(sign(), confirmation)
         for change in [{'operator': {}}, {'approved': False}, {'binding': {**binding, 'request_revision': 6}},
                        {'binding': {**binding, 'project_id': 'other'}}, {'binding': {**binding, 'same_subject': True}},
+                       {'binding': {**binding, 'independent_required': 'false'}},
+                       {'binding': {**binding, 'same_subject': 0}},
                        {'binding': {**binding, 'request_digest': 'stale'}}]:
             db.execute("UPDATE governance_records SET data=? WHERE id='signed'", (json.dumps({**decision, **change}),))
             with self.subTest(change=change), self.assertRaises(AssertionError):
+                sign()
+
+        def replace_operators(author, reviewer, independent, kind='human'):
+            updated = {**binding, 'requester': author, 'independent_required': independent,
+                       'same_subject': author == reviewer}
+            for key, row in [('request', {**pending, 'operator': author, 'actor': {'kind': kind}}),
+                             ('confirmation', {**confirmation, 'operator': reviewer}),
+                             ('signed', {**decision, 'operator': reviewer, 'binding': updated})]:
+                db.execute("UPDATE governance_records SET data=? WHERE id=?", (json.dumps(row), key))
+
+        personal = {'source': 'local_bootstrap', 'subject_id': 'local-owner'}
+        replace_operators(None, personal, False, 'controller')
+        self.assertEqual(sign()['operator'], personal)
+        replace_operators(None, signer, True, 'controller')
+        self.assertEqual(sign()['operator'], signer)
+        replace_operators(personal, personal, False)
+        self.assertEqual(sign()['operator'], personal)
+        for author, reviewer in [
+            (requester, {**signer, 'source': 'configured_token'}),
+            (requester, {**signer, 'source': 'unknown'}),
+            (requester, {**signer, 'grant': {**signer['grant'], 'version': True}}),
+            (requester, {**signer, 'subject_id': requester['subject_id']}),
+            ({**requester, 'source': 'local_bootstrap'}, signer),
+            (None, signer),
+        ]:
+            replace_operators(author, reviewer, True)
+            with self.subTest(author=author, reviewer=reviewer), self.assertRaises(AssertionError):
                 sign()
 
     def test_blocking_advice_and_partial_or_replayed_risk_signatures(self):
