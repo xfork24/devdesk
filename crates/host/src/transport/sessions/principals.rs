@@ -2,6 +2,7 @@
 //! commit. A policy replacement invalidates affected leases before becoming active.
 use super::*;
 use devdesk_core::{InvocationContext, ProjectGrant, ProjectRole};
+use devdesk_core::{Membership, extension_runtime::now};
 use devdesk_domain::configuration_hash;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,6 +20,15 @@ struct Credential {
     subject_id: String,
     key_sha256: String,
     grant: ProjectGrant,
+    membership: Option<Membership>,
+}
+impl Credential {
+    fn assignment(&self) -> Option<&str> {
+        self.membership.as_ref().map(|m| m.id.as_str())
+    }
+    fn active(&self) -> bool {
+        self.membership.as_ref().is_none_or(|m| m.active(now()))
+    }
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -60,19 +70,29 @@ impl Policy {
         if policy.revision == 0 {
             return Err(invalid());
         }
-        let mut subjects = HashSet::from([
+        let reserved = [
             sessions.operator.subject.as_str(),
             "read-only-client",
             "local-engine",
-        ]);
+        ];
+        let mut subjects = BTreeMap::new();
+        let mut postings = HashSet::new();
         let mut keys = HashSet::from([digest(sessions.operator_key.as_bytes())]);
         if let Some(client) = &sessions.client_key {
             keys.insert(digest(client.as_bytes()));
         }
         for credential in &policy.subjects {
             let key = &credential.key_sha256;
+            let identity = credential
+                .membership
+                .as_ref()
+                .map(|m| (&m.source, credential.grant.role == ProjectRole::Service));
             if !valid_subject(&credential.subject_id)
-                || !subjects.insert(&credential.subject_id)
+                || reserved.contains(&credential.subject_id.as_str())
+                || subjects
+                    .insert(&credential.subject_id, identity)
+                    .is_some_and(|prior| prior.is_none() || prior != identity)
+                || !postings.insert((&credential.subject_id, credential.assignment()))
                 || key.len() != 64
                 || !key
                     .bytes()
@@ -81,9 +101,10 @@ impl Policy {
             {
                 return Err(invalid());
             }
-            InvocationContext::project_principal(
+            InvocationContext::project_member(
                 credential.subject_id.clone(),
                 credential.grant.clone(),
+                credential.membership.clone(),
             )?;
         }
         policy.digest = digest(&raw);
@@ -95,19 +116,23 @@ impl Policy {
         let entry = self
             .subjects
             .iter()
-            .find(|entry| matches_key(&entry.key_sha256, &hash))?;
+            .find(|entry| matches_key(&entry.key_sha256, &hash) && entry.active())?;
         Some(Principal {
             subject: entry.subject_id.clone(),
             source: "local_principal",
             operator: false,
             grant: Some(entry.grant.clone()),
+            membership: entry.membership.clone(),
         })
     }
     fn permits(&self, principal: &Principal) -> bool {
         principal.grant.as_ref().is_none_or(|grant| {
-            self.subjects
-                .iter()
-                .any(|entry| entry.subject_id == principal.subject && entry.grant == *grant)
+            self.subjects.iter().any(|entry| {
+                entry.subject_id == principal.subject
+                    && entry.grant == *grant
+                    && entry.membership == principal.membership
+                    && entry.active()
+            })
         })
     }
 }
@@ -170,7 +195,7 @@ impl Directory {
         let grants = policy
             .subjects
             .iter()
-            .map(|entry| json!({"subject_id":entry.subject_id,"grant":entry.grant}))
+            .map(|entry| json!({"subject_id":entry.subject_id,"grant":entry.grant,"membership":entry.membership}))
             .collect::<Vec<_>>();
         self.append(json!({"action":"identity.policy","revision":policy.revision,"digest":policy.digest,"result":"accepted","grants":grants}))
     }
@@ -198,11 +223,11 @@ impl Directory {
                 return Err(invalid());
             }
             for next in &latest.subjects {
-                if let Some(old) = policy
-                    .subjects
-                    .iter()
-                    .find(|old| old.subject_id == next.subject_id)
-                    && (old.key_sha256 != next.key_sha256 || old.grant != next.grant)
+                if let Some(old) = policy.subjects.iter().find(|old| {
+                    old.subject_id == next.subject_id && old.assignment() == next.assignment()
+                }) && (old.key_sha256 != next.key_sha256
+                    || old.grant != next.grant
+                    || old.membership != next.membership)
                     && next.grant.version <= old.grant.version
                 {
                     return Err(invalid());
@@ -254,7 +279,7 @@ impl Sessions {
         }
         if let Some(grant) = &lease.principal.grant {
             if bridge
-                || !grant.permits(method)
+                || !grant.effective(lease.principal.membership.as_ref(), method, now())
                 || params["project_id"] != grant.project_id
                 || params["payload"]
                     .get("project_id")
@@ -337,8 +362,26 @@ impl Sessions {
         directory.append(json!({
             "action":action,"result":result,"subject_id":principal.map(|p|&p.subject),
             "source":principal.map(|p|p.source),"grant":principal.and_then(|p|p.grant.as_ref()),
-            "command_hash":request.map(configuration_hash)
+            "membership":principal.and_then(|p|p.membership.as_ref()),"command_hash":request.map(configuration_hash)
         }))
+    }
+    pub(crate) fn self_access(&self, lease: &Lease) -> Result<Value> {
+        let policy = self.policy()?;
+        let member = &lease.principal;
+        if !lease.valid() || policy.as_ref().is_some_and(|p| !p.permits(member)) {
+            return Err(denied());
+        }
+        let time = now();
+        let actions = member.grant.as_ref().map(|grant| {
+            devdesk_core::rpc_contracts::kernel_inventory()
+                .keys()
+                .filter(|method| grant.effective(member.membership.as_ref(), method, time))
+                .collect::<Vec<_>>()
+        });
+        Ok(
+            json!({"subject_id":member.subject, "source":member.source, "grant":member.grant,
+            "membership":member.membership, "operator":member.operator, "actions":actions}),
+        )
     }
     pub(crate) fn audit_page(&self, lease: &Lease, offset: usize) -> Result<Value> {
         let directory = self.directory.as_ref().ok_or_else(denied)?;
@@ -369,10 +412,15 @@ impl Sessions {
                         .iter()
                         .filter(|entry| entry["grant"]["project_id"] == *id)
                         .map(|entry| {
-                            Ok((
-                                entry["subject_id"].as_str().ok_or_else(invalid)?.to_owned(),
-                                entry["grant"].clone(),
-                            ))
+                            let subject = entry["subject_id"].as_str().ok_or_else(invalid)?;
+                            let mut grant = entry["grant"].clone();
+                            let key = if let Some(post) = entry["membership"]["id"].as_str() {
+                                grant["membership"] = entry["membership"].clone();
+                                format!("{subject}/{post}")
+                            } else {
+                                subject.to_owned()
+                            };
+                            Ok((key, grant))
                         })
                         .collect::<Result<BTreeMap<_, _>>>()?;
                     if next == grants {

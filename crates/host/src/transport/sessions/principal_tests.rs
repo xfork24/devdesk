@@ -268,3 +268,80 @@ async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
             && r["command_hash"] == configuration_hash(&sign["command_id"])));
     }
 }
+
+#[test]
+fn x01_assignment_terms_revocation_and_project_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("people.json");
+    let keys: [String; 3] = std::array::from_fn(|_| random_key());
+    let mut primary = subject("avery", &keys[0], "one", "operator");
+    primary["membership"] = json!({"id":"a","organization_id":"org","team_id":"team1","position_id":"lead",
+        "source":"staff","starts_at":0,"expires_at":now()+100_000,"actions":["workflow.pause"]});
+    let mut other = subject("avery", &keys[1], "two", "approver");
+    other["membership"] = primary["membership"].clone();
+    other["membership"]["id"] = json!("b");
+    other["membership"]["actions"] = json!(["workflow.decision.resolve"]);
+    let mut expired = subject("pat", &keys[2], "one", "operator");
+    expired["membership"] = primary["membership"].clone();
+    expired["membership"]["expires_at"] = json!(now());
+    write(
+        &path,
+        &json!({"revision":1,"subjects":[primary,other,expired]}),
+    );
+    let store = sessions(&path).unwrap();
+    let [a, b] = [login(&store, &keys[0]), login(&store, &keys[1])];
+    assert!(
+        store
+            .exchange(&keys[2], IpAddr::from([127, 0, 0, 1]), &HeaderMap::new())
+            .is_err()
+    );
+    assert_eq!(
+        store.self_access(&a).unwrap()["actions"],
+        json!(["workflow.pause"])
+    );
+    let one = json!({"project_id":"one"});
+    assert!(store.admit(&a, "workflow.pause", &one, false).is_ok());
+    assert!(store.admit(&a, "workflow.resume", &one, false).is_err());
+    assert!(
+        store
+            .admit(&a, "workflow.pause", &json!({"project_id":"two"}), false)
+            .is_err()
+    );
+    assert!(
+        store
+            .admit(&b, "workflow.decision.resolve", &one, false)
+            .is_err()
+    );
+    primary["membership"]["team_id"] = json!("new_team");
+    write(&path, &json!({"revision":2,"subjects":[primary,other]}));
+    assert!(store.admit(&a, "workflow.pause", &one, false).is_err());
+    primary["grant"]["version"] = json!(2);
+    write(&path, &json!({"revision":2,"subjects":[primary,other]}));
+    assert!(store.admit(&a, "workflow.pause", &one, false).is_err());
+    assert!(!a.valid());
+    assert!(
+        store
+            .admit(
+                &b,
+                "workflow.decision.resolve",
+                &json!({"project_id":"two"}),
+                false
+            )
+            .is_ok()
+    );
+    let fresh = login(&store, &keys[0]);
+    assert_eq!(
+        store.self_access(&fresh).unwrap()["membership"]["team_id"],
+        "new_team"
+    );
+    write(&path, &json!({"revision":3,"subjects":[other]}));
+    assert!(store.self_access(&fresh).is_err());
+    assert!(!fresh.valid());
+    assert!(b.valid());
+    let owner = login(&store, &"admin".repeat(10));
+    let history = store.audit_page(&owner, 0).unwrap().to_string();
+    assert!(history.contains("team1") && history.contains("new_team"));
+    other["membership"]["actions"] = json!(["workflow.pause"]);
+    write(&path, &json!({"revision":4,"subjects":[other]}));
+    assert!(sessions(&path).is_err());
+}

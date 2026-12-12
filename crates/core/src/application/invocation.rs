@@ -41,12 +41,68 @@ impl ProjectGrant {
         }
     }
 }
+/// Assignments can only narrow the project grant. Several assignments
+/// for one person preserve a single subject ID for independent decisions.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Membership {
+    pub id: Id,
+    pub organization_id: Id,
+    pub team_id: Id,
+    pub position_id: Id,
+    pub source: Id,
+    pub starts_at: u64,
+    pub expires_at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actions: Option<Vec<String>>,
+}
+impl Membership {
+    pub fn active(&self, time: u64) -> bool {
+        self.starts_at <= time && time < self.expires_at
+    }
+    pub fn validate(&self, grant: &ProjectGrant) -> Result<()> {
+        require(
+            [
+                &self.id,
+                &self.organization_id,
+                &self.team_id,
+                &self.position_id,
+                &self.source,
+            ]
+            .into_iter()
+            .all(|key| {
+                !key.is_empty()
+                    && key.len() <= 128
+                    && key.trim() == key
+                    && !key.chars().any(char::is_control)
+            }) && self.starts_at < self.expires_at
+                && self.actions.as_ref().is_none_or(|actions| {
+                    actions.len() <= 64 && actions.iter().all(|method| grant.permits(method))
+                }),
+            "项目任职范围、岗位或任期无效",
+        )
+    }
+}
+impl ProjectGrant {
+    pub fn effective(&self, membership: Option<&Membership>, method: &str, time: u64) -> bool {
+        self.permits(method)
+            && membership.is_none_or(|entry| {
+                entry.active(time)
+                    && entry
+                        .actions
+                        .as_ref()
+                        .is_none_or(|a| a.iter().any(|s| s == method))
+            })
+    }
+}
 #[derive(Debug, Clone, Serialize)]
 pub struct OperatorIdentity {
     pub subject_id: Id,
     pub source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grant: Option<ProjectGrant>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub membership: Option<Membership>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -219,6 +275,16 @@ impl InvocationContext {
         Self::operator(project_id, "local-engine".into(), "local_engine")
     }
     pub fn project_principal(subject_id: Id, grant: ProjectGrant) -> Result<Self> {
+        Self::project_member(subject_id, grant, None)
+    }
+    pub fn project_member(
+        subject_id: Id,
+        grant: ProjectGrant,
+        membership: Option<Membership>,
+    ) -> Result<Self> {
+        if let Some(member) = &membership {
+            member.validate(&grant)?;
+        }
         if subject_id.trim().is_empty()
             || grant.version == 0
             || grant.project_id.trim().is_empty()
@@ -231,6 +297,7 @@ impl InvocationContext {
             subject_id,
             source: "local_principal".into(),
             grant: Some(grant),
+            membership,
         });
         Ok(context)
     }
@@ -240,6 +307,7 @@ impl InvocationContext {
             subject_id,
             source: source.to_owned(),
             grant: None,
+            membership: None,
         });
         context
     }
@@ -265,7 +333,11 @@ impl InvocationContext {
     pub(crate) fn authorize_method(&self, method: &str, project: Option<&str>) -> Result<()> {
         if let Some(grant) = self.operator.as_ref().and_then(|op| op.grant.as_ref()) {
             self.require_scope(project)?;
-            if !grant.permits(method) {
+            if !grant.effective(
+                self.operator.as_ref().and_then(|o| o.membership.as_ref()),
+                method,
+                now(),
+            ) {
                 return Err(err("permission_denied", "当前项目角色无此权限"));
             }
         } else if Self::requires_operator(method)

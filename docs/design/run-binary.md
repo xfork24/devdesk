@@ -151,7 +151,15 @@ export DEVDESK_OPERATOR_ID="operations"
 }
 ```
 
-个人授权通过项目 RPC 使用，调用时必须显式传 `params.project_id`。每个稳定主体 ID 和密钥在同一份文件中只能出现一次。管理员保管配置文件，并保证不同主体属于不同的实际人员。每个主体仅绑定一个项目和一个角色，均可读本项目的 `query.workflow_instance`、`query.workflow_executions`、`query.workflow_record`。独立会话没有全局设置、事件流、领域页代理或工作台引导权限。
+个人授权通过项目 RPC 使用，调用时必须显式传 `params.project_id`。管理员保管配置文件，保证主体 ID 标识稳定且不同人员不共用身份。密钥不得重复。每张凭据仅绑定一个项目和一个角色，均可读本项目的 `query.workflow_instance`、`query.workflow_executions`、`query.workflow_record`。独立会话没有全局设置、事件流、领域页代理或工作台引导权限。
+
+需要团队、兼岗或有期限的岗位时，在单个主体记录中与 `grant` 并列加入 `membership`。例如
+
+```json
+{"id":"review-east","source":"staff","organization_id":"org","team_id":"east","position_id":"reviewer","starts_at":1780000000000,"expires_at":1810000000000,"actions":["workflow.decision.resolve"]}
+```
+
+同一主体兼岗时每条记录都须有任职，使用相同目录来源与不同的任职 ID 和密钥，服务与自然人身份不可混用。任期为 Unix 毫秒，含起点、不含终点。可选的 `actions` 只允许收窄当前角色的 RPC 范围，空数组表示不允许任何 RPC。更新任职时同时递增授权版本。移除一项任职不会中断同一人的其他岗位。代理或兼岗不改变签署人的身份。用 `GET /session/audit?self=1` 查看本人当前的主体、授权、任职和可用方法，Host 仍在实际提交时核验项目、角色和任期。项目审计记录用 `subject_id/任职ID` 区分同一人的不同岗位。
 
 | 角色 | 额外权限 |
 |---|---|

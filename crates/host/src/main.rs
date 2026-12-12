@@ -251,8 +251,16 @@ async fn audit_page(
     Query(query): Query<HashMap<String, usize>>,
 ) -> Response {
     let offset = query.get("offset").copied().unwrap_or(0);
-    match tokio::task::spawn_blocking(move || app.sessions.audit_page(&lease, offset)).await {
-        Ok(Ok(page)) => Json(page).into_response(),
+    match tokio::task::spawn_blocking(move || {
+        if query.get("self") == Some(&1) {
+            app.sessions.self_access(&lease)
+        } else {
+            app.sessions.audit_page(&lease, offset)
+        }
+    })
+    .await
+    {
+        Ok(Ok(page)) => ([(header::CACHE_CONTROL, "no-store")], Json(page)).into_response(),
         Ok(Err(e)) if e.code == "permission_denied" => StatusCode::FORBIDDEN.into_response(),
         _ => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }

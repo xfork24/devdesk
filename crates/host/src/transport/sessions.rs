@@ -27,6 +27,7 @@ pub(crate) struct Principal {
     pub(crate) source: &'static str,
     pub(crate) operator: bool,
     pub(crate) grant: Option<devdesk_core::ProjectGrant>,
+    pub(crate) membership: Option<devdesk_core::Membership>,
 }
 
 #[derive(Clone)]
@@ -38,7 +39,13 @@ pub(crate) struct Lease {
 }
 impl Lease {
     fn valid(&self) -> bool {
-        self.expires > Instant::now() && !*self.revoked.borrow()
+        self.expires > Instant::now()
+            && !*self.revoked.borrow()
+            && self
+                .principal
+                .membership
+                .as_ref()
+                .is_none_or(|m| m.active(devdesk_core::extension_runtime::now()))
     }
 
     pub(crate) async fn ended(mut self) {
@@ -134,6 +141,7 @@ impl Sessions {
                 source,
                 operator: true,
                 grant: None,
+                membership: None,
             },
             client_key,
             directory: None,
@@ -193,6 +201,7 @@ impl Sessions {
                     source: "client_token",
                     operator: false,
                     grant: None,
+                    membership: None,
                 })
                 .or_else(|| policy.as_ref()?.authenticate(presented))
         };
