@@ -1,11 +1,46 @@
 //! What a domain package asks of the kernel, and what this Host answers.
 use crate::{handler_registry, rpc_contracts};
-use devdesk_domain::{Result, err};
+use devdesk_domain::{ImprovementAsset, ImprovementCapability, Result, err};
 use serde::{Deserialize, Serialize};
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{borrow::Cow, collections::BTreeMap, sync::OnceLock};
 
 pub const PACKAGE_FORMAT: u32 = 2;
 pub const DOMAIN_PROTOCOL: u32 = 3;
+
+/// The Host-wide improvement capability compiled into the detailed catalog.
+pub fn agent_improvement_descriptor() -> Result<&'static ImprovementCapability> {
+    static DESCRIPTOR: OnceLock<Result<ImprovementCapability>> = OnceLock::new();
+    DESCRIPTOR
+        .get_or_init(|| {
+            let descriptor: ImprovementCapability =
+                serde_json::from_slice(include_bytes!("agent_improvement.json"))
+                    .map_err(|error| {
+                        err("internal", format!("Invalid agent_improvement.json: {error}"))
+                    })?;
+            let targets = &descriptor.targets;
+            if descriptor.schema_version != 1
+                || ![
+                    ImprovementAsset::Workflow,
+                    ImprovementAsset::Skill,
+                    ImprovementAsset::Platform,
+                ]
+                .iter()
+                .all(|target| targets.contains(target))
+                || targets
+                    .iter()
+                    .enumerate()
+                    .any(|(index, target)| targets[..index].contains(target))
+            {
+                return Err(err(
+                    "internal",
+                    "Invalid agent_improvement.json: expected version 1 and unique supported targets",
+                ));
+            }
+            Ok(descriptor)
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
 
 /// The kernel surface a package depends on. Its build tool derives the lists from the package.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
