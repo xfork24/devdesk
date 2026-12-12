@@ -19,9 +19,11 @@ export function discoverCapabilities(sdk, catalog) {
   if (discovery) {
     const sameKeys = (names, entries) =>
       entries &&
+      new Set(names).size === names.length &&
       names.length === Object.keys(entries).length &&
       names.every((name) => Object.hasOwn(entries, name));
     if (
+      discovery.schema_version !== 1 ||
       !sameKeys(platform_handlers, discovery.handlers) ||
       !sameKeys(rpc, discovery.rpc)
     )

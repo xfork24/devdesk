@@ -181,10 +181,38 @@ fn execution_and_interaction_schemas_match_serde_defaults_and_nested_values() {
         "AgentInstance",
         json!({"agent_revision_id":"agent-1","scope":"global"}),
     );
-    let workflow = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[{"key":"finish","name":"Finish","stage":"work","executor":{"type":"control"}}]});
+}
+
+#[test]
+fn workflow_contract_matches_host_and_sdk_inputs() {
+    let samples: Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/configuration/workflow-contract.json"
+    ))
+    .unwrap();
+    let workflow = samples["valid"].clone();
     let doc: WorkflowDefinition = serde_json::from_value(workflow.clone()).unwrap();
     doc.validate().unwrap();
-    round_trip::<WorkflowDefinition>("WorkflowDefinition", workflow);
+    let saved = round_trip::<WorkflowDefinition>("WorkflowDefinition", workflow.clone());
+    assert_eq!(saved["scheduling"]["max_concurrency"], 4);
+    let schema = SCHEMAS.validator("workflow.schema.json");
+    let reject = |field: &str, input: Value| {
+        assert!(!schema.is_valid(&input), "schema accepted {field}");
+        assert!(
+            serde_json::from_value::<WorkflowDefinition>(input).is_err(),
+            "Host accepted {field}"
+        );
+    };
+    for (field, patch) in samples["invalid"].as_object().unwrap() {
+        let mut input = workflow.clone();
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        reject(field, input);
+    }
+    let mut missing = workflow;
+    missing.as_object_mut().unwrap().remove("steps");
+    reject("missing steps", missing);
 }
 
 #[test]
