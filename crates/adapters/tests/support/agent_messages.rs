@@ -40,14 +40,13 @@ fn open(e: &Engine, project: &str, a: &str, b: &str) -> InvocationContext {
             json!({"peer_session_id":b,"expires_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64+3600000,"budget":{"max_messages":16,"max_bytes":4096,"allow_delegation":true,"max_turns":8}}),
         )
     };
-    assert!(
-        e.execute_in_context(
-            "agent.channel.configure",
-            command.clone(),
-            &principal(project, "audit", ProjectRole::Auditor)
-        )
-        .is_err()
-    );
+    for role in [ProjectRole::Auditor, ProjectRole::Operator] {
+        let restricted = principal(project, "restricted", role);
+        let denied = e
+            .execute_in_context("agent.channel.configure", command.clone(), &restricted)
+            .unwrap_err();
+        assert_eq!(denied.code, "permission_denied");
+    }
     let result = e
         .execute_in_context("agent.channel.configure", command.clone(), &operator)
         .unwrap();

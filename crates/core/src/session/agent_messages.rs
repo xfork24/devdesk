@@ -291,6 +291,9 @@ impl Engine {
             guards.push(version(&basis));
             (row, basis.revision + 1)
         } else {
+            // A channel reserves both sessions for this exact principal.
+            // Reject grants that would lock both peers out of their inputs.
+            context.authorize_method("conversation.send", Some(&project))?;
             require(c.expected_revision == Some(0), "新通信必须从未授权会话发起")?;
             let open: Open = serde_json::from_value(c.payload.clone())
                 .map_err(|e| err("invalid_params", e.to_string()))?;
