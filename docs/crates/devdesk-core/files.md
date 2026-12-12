@@ -84,6 +84,7 @@
 | [src/session/interaction_delivery.rs](../../../crates/core/src/session/interaction_delivery.rs) | Human answers are delivered by the actual native worker, once per original answer revision. An unknown reply never acquires another external attempt. |
 | [src/session/live_runs.rs](../../../crates/core/src/session/live_runs.rs) | `stop_owned_runtime`、`stop_owned_external_tools` |
 | [src/session/native_context_calls.rs](../../../crates/core/src/session/native_context_calls.rs) | Resource-owned read intents and once-admitted native context replies. |
+| [src/session/peer_relay.rs](../../../crates/core/src/session/peer_relay.rs) | The original 2-party channel owns both delivery and work. Its remote half uses a local durable outbox, so a transport failure never schedules a retry of the Agent's work or turns a send into a successful delivery. |
 | [src/session/provider_tools.rs](../../../crates/core/src/session/provider_tools.rs) | Native worker tool requests cross a durable observation/admission boundary. Context/platform calls retain a guarded bridge until their writer family moves. |
 | [src/session/session_assembly.rs](../../../crates/core/src/session/session_assembly.rs) | Application assembly of immutable Agent/Session choices. Environment facts arrive via ports. |
 | [src/session/session_commands.rs](../../../crates/core/src/session/session_commands.rs) | Public discussion Session admission uses native ownership, immutable Agent sources and the actual predecessor. Formal sessions retain their own grants. |

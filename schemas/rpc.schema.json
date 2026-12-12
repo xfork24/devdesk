@@ -7900,6 +7900,29 @@
                "required": ["peer_session_id", "expires_at", "budget"],
                "properties": {
                  "peer_session_id": {"type": "string"},
+                 "remote": {"type": "object", "additionalProperties": false, "required": ["peer"],
+                   "properties": {
+                     "peer": {"type": "object","additionalProperties": false,
+                       "required": ["host", "project_id", "session_id", "agent_instance_id", "agent_revision_id"],
+                       "properties": {
+                         "host": {"type": "string", "minLength": 1}, "project_id": {"type": "string", "minLength": 1},
+                         "session_id": {"type": "string", "minLength": 1}, "agent_instance_id": {"type": "string", "minLength": 1},
+                         "agent_revision_id": {"type": "string", "minLength": 1}
+                       }},
+                     "allow_excerpts": {"type": "boolean"},
+                     "exports": {"type": "array", "maxItems": 3, "items": {
+                       "type": "object", "required": ["source", "excerpt"], "additionalProperties": false,
+                       "properties": {
+                         "excerpt": {"type": "string", "minLength": 1, "maxLength": 2048},
+                         "source": {"type": "object", "additionalProperties": false,
+                           "required": ["project_id", "session_id", "turn_id", "input_digest"],
+                           "properties": {
+                             "project_id": {"type": "string"}, "session_id": {"type": "string"},
+                             "turn_id": {"type": "string"}, "input_digest": {"type": "string"}
+                           }}
+                       }
+                     }}
+                   }},
                  "expires_at": {"type": "integer", "minimum": 1},
                  "budget": {"type": "object", "additionalProperties": false,
                    "required": ["max_messages", "max_turns", "max_bytes", "allow_delegation"],

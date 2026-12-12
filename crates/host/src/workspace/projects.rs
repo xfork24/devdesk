@@ -91,6 +91,15 @@ impl Workspace {
         data_parent: &Path,
         adapters: ports::ExecutionAdapters,
     ) -> Result<Arc<Self>> {
+        let transport = std::env::var_os("DEVDESK_PEER_LINK")
+            .map(|path| peer_link::Loopback::open(Path::new(&path)))
+            .transpose()?;
+        let adapters = match &transport {
+            Some(transport) => {
+                adapters.with_service(Arc::new(peer_transport::PeerLink(transport.clone())))
+            }
+            None => adapters,
+        };
         let global = Arc::new(GlobalStore::open(root)?);
         let configuration = engine(global.clone(), &adapters, Path::new(&global.root()));
         configuration.bootstrap()?;
@@ -210,6 +219,16 @@ impl Workspace {
                 "{}",
                 json!({"type":"template_reset_recovery","generation":job.generation,"error_code":error.code,"message":error.message,"context":error.context})
             );
+        }
+        if let Some(transport) = transport {
+            let local = Arc::downgrade(&workspace);
+            transport.listen(move |source, request| {
+                let w = local
+                    .upgrade()
+                    .ok_or_else(|| err("peer_disabled", "Host 已停止"))?;
+                w.project_engine(Some(&request.project_id))?
+                    .receive_peer_packet(source, request)
+            })?;
         }
         Ok(workspace)
     }
