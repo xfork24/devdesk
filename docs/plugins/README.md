@@ -17,7 +17,7 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 | 依赖扩展组（`requires.extensions`） | `engineering.git/1`、`engineering.tests/1` | 无 |
 | 隔离页面 RPC 示例（`requires.rpc`） | 项目配置、流程与角色讨论、Feature 永久清理及归档缓存 | 领域项目与实体、履约流程与角色讨论 |
 | 标准（Standard） | `Engineering Standard` (`v19`) | `电商出库履约规范` (`v4`) |
-| 工作流（Workflow） | Feature `v19`、Task `v16`、Repository Preflight `v1` 和 6 个改进工作流 | 3 个：下单 `v3`、库房操作 `v4`、物流配送 `v4` |
+| 工作流（Workflow） | Feature `v19`、Task `v16`、Repository Preflight `v1`、Project Test Preflight `v1` 和 6 个改进工作流 | 3 个：下单 `v3`、库房操作 `v4`、物流配送 `v4` |
 | 对象类型（Entity Types） | 4 种：`repository:1`、`test-configuration:1`、`feature:1`、`task:1` | 7 种：`order:1`、`sales-order:1`、`shipment:1`、`delivery-receipt:1`、`warehouse:1`、`carrier:1`、`stock-item:1` |
 | 角色 / 能力 / Agent | 7 角色、7 Capability、7 Agent | 6 角色、6 Capability、6 Agent |
 | 技能 / 规范 / 交付类型 | 15 Skill、17 Spec、24 Delivery Type | 7 Skill、19 Spec、19 Delivery Type |

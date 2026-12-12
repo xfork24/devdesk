@@ -5,12 +5,15 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock
 from delivery_target import delivery_target, usage_snapshot, verify_target
+from engineering_evidence import check_scope
 
 
 class DeliveryTargetTests(unittest.TestCase):
     def test_guard_on_first_run_and_resume(self):
         repo, branch, sha = 'xfork24/devdesk', 'codex/teams-live-g1-abc', 'a' * 40
-        for args in [(repo, 'main', sha), (repo, branch + '/main', sha),
+        external = 'xfork24/devdesk-integration-test'
+        check_scope(dict(github_repo=external, branch_namespace=None), external)
+        for args in [(repo, 'main', sha), (repo, branch + '/main', sha), (repo, 'codex/teams-live-other', sha),
                      ('unrelated/test', branch, sha), (repo, branch, 'HEAD')]:
             with self.assertRaises(ValueError):
                 delivery_target(*args)

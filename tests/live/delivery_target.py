@@ -9,12 +9,17 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def is_self_target(repository, branch, revision):
+    return bool(repository == 'xfork24/devdesk' and
+            re.fullmatch(r'codex/teams-live-g1-[a-z0-9][a-z0-9-]{0,75}', branch or '') and
+            re.fullmatch('[0-9a-f]{40}', revision or ''))
+
+
 def delivery_target(repository, branch, revision):
     result = {'repository': repository, 'mainline': branch}
     if repository == 'xfork24/devdesk':
-        require(re.fullmatch(r'codex/teams-live-[a-z0-9][a-z0-9-]{0,78}[a-z0-9]', branch),
-                'Self delivery needs an isolated teams-live branch')
-        require(re.fullmatch('[0-9a-f]{40}', revision or ''), 'Pin the initial commit before connecting')
+        require(is_self_target(repository, branch, revision),
+                'Self delivery needs an isolated teams-live-g1 branch and exact initial commit')
         result['branch_namespace'] = branch
     else:
         require(repository == 'xfork24/devdesk-integration-test', 'Unknown test repository')

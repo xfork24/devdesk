@@ -1,6 +1,6 @@
 import { type Request, Row, displayText, ActionButton } from "@devdesk/web-sdk";
 
-import { incrementalRepair } from "./incremental-repair";
+import { canRepair, incrementalRepair } from "./incremental-repair";
 import { useEffect, useId, useRef, useState } from "react";
 
 import {
@@ -296,6 +296,7 @@ function WorkStandardEditor({
     }
   }
   const ended = runtime && ["completed", "cancelled"].includes(runtime.status);
+  const canProposeRepair = canRepair(runtime);
   const repairing = preview?.changeset?.operations?.[0]?.type === "upsert_step";
   return (
     <>
@@ -428,7 +429,7 @@ function WorkStandardEditor({
       {instance && !ended ? (
         <div className="sd-work-standard-actions">
           <label>
-            变更原因或增量修复范围
+            {canProposeRepair ? "变更原因或增量修复范围" : "规范切换原因"}
             <input
               disabled={busy}
               value={reason}
@@ -469,7 +470,7 @@ function WorkStandardEditor({
           >
             预演规范切换
           </ActionButton>
-          {!runtime.parent_execution_id && (
+          {canProposeRepair && (
             <ActionButton
               disabled={busy || !reason.trim()}
               onClick={() =>

@@ -1,5 +1,23 @@
 import type { Row } from "@devdesk/web-sdk";
 
+export function canRepair(runtime: Row | undefined, previous?: string) {
+  return (
+    !runtime?.parent_execution_id &&
+    runtime?.steps?.some(
+      (step: Row) =>
+        step.status === "completed" &&
+        (previous
+          ? previous === step.step
+          : /(^|_)implementation$/.test(step.step)),
+    ) &&
+    runtime.steps.some(
+      (step: Row) =>
+        step.step === "merge" &&
+        !["completed", "running", "needs_reconciliation"].includes(step.status),
+    )
+  );
+}
+
 // This is a proposal for the regular Host preview and apply commands. Copy
 // only from the active frozen workflow, including its human review and permissions.
 export function incrementalRepair(runtime: Row | undefined, reason: string) {
@@ -24,14 +42,7 @@ export function incrementalRepair(runtime: Row | undefined, reason: string) {
     !document.review_policies?.plan_review ||
     !document.rework_policies?.feature_planning ||
     node("plan_review")?.confirmation !== "human" ||
-    !runtime.steps?.some(
-      (e: Row) => e.step === previous && e.status === "completed",
-    ) ||
-    !runtime.steps?.some(
-      (e: Row) =>
-        e.step === "merge" &&
-        !["completed", "running", "needs_reconciliation"].includes(e.status),
-    )
+    !canRepair(runtime, previous)
   )
     return undefined;
 

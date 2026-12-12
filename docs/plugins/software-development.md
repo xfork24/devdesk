@@ -122,6 +122,10 @@ Task 完成条件（`completion`）由内核强制校验 5 条规则：
 
 绑定在 `software-development.repository:1` 上，执行单步 `discover`（调用领域工具 `software-development.detect-test-entry:1` → Worker 处理器 `software-development.tests.discover`），在指定提交 SHA 的只读 Git 快照上生成并持久化 `software-development.test-configuration:1`。
 
+### 4. Project Test Preflight `v1`（1 阶段 / 2 步骤）
+
+同样绑定在仓库实体上。通过 `workspace.current` 读取主线，再用 `tests.project` 运行当前项目保存的配方。详见[项目回归与测试入口发现](#项目回归与测试入口发现)。
+
 ---
 
 ## 独立测试与项目回归

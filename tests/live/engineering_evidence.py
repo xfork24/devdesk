@@ -2,6 +2,7 @@
 import hashlib,json,os,re,sqlite3,subprocess
 from pathlib import PurePosixPath
 from autonomous_orchestration import verify as verify_autonomy
+from delivery_target import is_self_target
 
 def value_digest(value):
     """The Host hashes serde_json::Value with ordered keys and UTF-8 bytes."""
@@ -17,11 +18,10 @@ def require(condition, message):
 def check_scope(context, repository):
     require(context.get('github_repo') == repository and
             re.fullmatch(r'[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+', repository), 'Acceptance repository mismatch')
-    if repository.lower() == 'xfork24/devdesk' or 'branch_namespace' in context:
-        require(repository == 'xfork24/devdesk' and
-                context['mainline'] == context.get('branch_namespace') and
-                re.fullmatch(r'codex/teams-live-g1-[A-Za-z0-9_-]+', context['mainline']) and
-                re.fullmatch('[0-9a-f]{40}', context['initial_sha']), 'Unscoped self-repository delivery')
+    if repository.lower() == 'xfork24/devdesk' or context.get('branch_namespace') is not None:
+        require(context['mainline'] == context.get('branch_namespace') and
+                is_self_target(repository, context['mainline'], context.get('initial_sha')),
+                'Unscoped self-repository delivery')
 
 
 def check_publication(context, identity, runtime, publication, root_owner):
