@@ -1,5 +1,6 @@
 // Exercise the dependency gate with API responses; never call GitHub from tests.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import gate from '../../.github/scripts/e2e-gate.cjs';
 
@@ -88,4 +89,13 @@ test('PR browser checks still run independently from candidate-only requirements
   const result = await ready(pr(2), [pr(1)], [pr(2)], [], []);
   assert.equal(result.result, 'true');
   assert.equal(result.calls.length, 2);
+});
+
+test('native acceptance reads the exact event commit and the historical export baseline', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/e2e.yml', import.meta.url), 'utf8');
+  const job = workflow.split('\n  e2e:\n')[1];
+  const checkout = job.split('      - uses: actions/checkout@')[1].split('\n      - ')[0];
+  assert.match(checkout, /^          ref: \$\{\{ github\.event\.workflow_run\.head_sha \}\}$/m);
+  assert.match(checkout, /^          fetch-depth: 0$/m);
+  assert.match(checkout, /^          persist-credentials: false$/m);
 });
