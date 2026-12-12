@@ -163,7 +163,7 @@ pub(super) fn page(
         "SELECT id FROM (
             SELECT e.id, row_number() OVER (
                 PARTITION BY json_extract(s.runtime_binding,'$.agent_configuration.model_provider'), e.provider_item
-                ORDER BY e.rowid
+                ORDER BY e.time,e.id
             ) AS occurrence
             FROM sessions s JOIN turns t ON t.session_id=s.id AND t.project_id=s.project_id
             JOIN conversation_events e ON e.turn_id=t.id AND e.session_id=s.id

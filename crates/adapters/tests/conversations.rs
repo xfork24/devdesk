@@ -2206,7 +2206,9 @@ fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
         )
         .unwrap();
     let mut sessions = Vec::new();
-    for response in ["native-1", "native-1", "native-2"] {
+    // Consume a delayed earlier receipt after the replay. Database row order can
+    // also change when a session is read from a different archive pack.
+    for (response, received) in [("native-1", 3), ("native-1", 2), ("native-2", 2)] {
         let (session, turn) =
             runtime::queue_conversation_with(&e, project["id"].as_str().unwrap(), |_, binding| {
                 binding.installation.key.provider = HarnessProvider::Pi;
@@ -2222,7 +2224,7 @@ fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
             t.consumed=true;
             state.conversation_events.push(ConversationEvent{
                 id:id(),turn_id:turn.clone(),session_id:session.clone(),sequence:1,
-                kind:ConversationEventKind::Usage,time:2,mode:MessageMode::Full,
+                kind:ConversationEventKind::Usage,time:received,mode:MessageMode::Full,
                 content:json!({"last":{"inputTokens":15,"cachedInputTokens":3,"cacheWriteInputTokens":2,
                             "outputTokens":5,"totalTokens":20}}).to_string(),
                 provider_item:Some(format!("pi:usage:{}",configuration_hash(&response))),
@@ -2261,5 +2263,5 @@ fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
         per_session.iter().sum::<u64>(),
         totals["known_tokens"].as_u64().unwrap()
     );
-    assert_eq!(per_session, [20, 0, 20]);
+    assert_eq!(per_session, [0, 20, 20]);
 }
