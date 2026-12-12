@@ -4,6 +4,7 @@ use devdesk_domain::{Result, err};
 use rusqlite::{Connection, OpenFlags};
 use std::{
     cell::Cell,
+    collections::VecDeque,
     ops::{Deref, DerefMut},
     path::{Path, PathBuf},
     sync::{
@@ -78,16 +79,19 @@ impl ManagedConnection {
     }
 
     fn open_flags(path: &Path, flags: OpenFlags) -> Result<Self> {
+        Self::open_until(path, flags, Instant::now() + Duration::from_secs(2))
+    }
+
+    fn open_until(path: &Path, flags: OpenFlags, deadline: Instant) -> Result<Self> {
         let _span = performance::Span::new("sqlite.connection_budget_wait");
-        let deadline = Instant::now() + Duration::from_secs(2);
         let permit = loop {
+            if Instant::now() >= deadline {
+                return Err(err("storage_busy", "数据库连接预算已用尽"));
+            }
             if let Some(permit) = Permit::acquire() {
                 break permit;
             }
             evict_idle();
-            if Instant::now() >= deadline {
-                return Err(err("storage_busy", "数据库连接预算已用尽"));
-            }
             std::thread::sleep(Duration::from_millis(1));
         };
         // Reserve before opening: initialization and standalone readers also count.
@@ -121,19 +125,70 @@ impl DerefMut for ManagedConnection {
 struct Available {
     idle: Vec<ManagedConnection>,
     created: usize,
+    waiters: VecDeque<Arc<Condvar>>,
 }
 struct Lane {
     available: Mutex<Available>,
-    wake: Condvar,
     limit: usize,
 }
 impl Lane {
     fn new(limit: usize) -> Self {
         Self {
             available: Default::default(),
-            wake: Condvar::new(),
             limit,
         }
+    }
+    fn ready(&self, a: &Available) -> bool {
+        !a.idle.is_empty() || a.created < self.limit
+    }
+
+    // A notification alone does not reserve a slot: a fast caller can otherwise
+    // drop and reacquire its lease indefinitely while an older reader wakes up.
+    fn notify(&self, a: &Available) {
+        if self.ready(a)
+            && let Some(next) = a.waiters.front()
+        {
+            next.notify_one();
+        }
+    }
+
+    fn reserve(&self, deadline: Instant) -> Result<Option<ManagedConnection>> {
+        let mut a = self.available.lock().map_err(storage)?;
+        let timeout = || err("storage_busy", "等待数据库连接超时");
+        if Instant::now() >= deadline {
+            return Err(timeout());
+        }
+        if !a.waiters.is_empty() || !self.ready(&a) {
+            let waiter = Arc::new(Condvar::new());
+            a.waiters.push_back(waiter.clone());
+            loop {
+                let now = Instant::now();
+                if now >= deadline {
+                    a.waiters.retain(|w| !Arc::ptr_eq(w, &waiter));
+                    self.notify(&a);
+                    return Err(timeout());
+                }
+                if self.ready(&a) && a.waiters.front().is_some_and(|w| Arc::ptr_eq(w, &waiter)) {
+                    a.waiters.pop_front();
+                    break;
+                }
+                a = waiter.wait_timeout(a, deadline - now).map_err(storage)?.0;
+            }
+        }
+        let existing = a.idle.pop();
+        a.created += usize::from(existing.is_none());
+        self.notify(&a);
+        Ok(existing)
+    }
+
+    fn release(&self, connection: Option<ManagedConnection>) {
+        let mut a = self.available.lock().unwrap();
+        if let Some(conn) = connection {
+            a.idle.push(conn);
+        } else {
+            a.created -= 1;
+        }
+        self.notify(&a);
     }
 }
 struct PoolInner {
@@ -411,74 +466,28 @@ impl ConnectionPool {
         } else {
             &self.0.submitters
         };
-        loop {
-            if Instant::now() >= deadline {
-                return Err(err("storage_busy", "等待数据库连接超时"));
-            }
-            let mut available = lane.available.lock().map_err(storage)?;
-            if let Some(connection) = available.idle.pop() {
-                return Ok(PooledConnection {
-                    pool: self.0.clone(),
-                    read_only,
-                    connection: Some(connection),
-                    archive_snapshot: None,
-                    feature_reader: None,
-                });
-            }
-            if available.created < lane.limit {
-                available.created += 1;
-                drop(available);
-                if let Some(permit) = Permit::acquire() {
-                    let flags = if read_only {
-                        OpenFlags::SQLITE_OPEN_READ_ONLY
-                    } else {
-                        OpenFlags::SQLITE_OPEN_READ_WRITE
-                    };
-                    let opened = (|| {
-                        let mut conn =
-                            Connection::open_with_flags(&self.0.path, flags).map_err(storage)?;
-                        conn.execute_batch("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=25;")
-                            .map_err(storage)?;
-                        if read_only {
-                            conn.execute_batch("PRAGMA query_only=ON;")
-                                .map_err(storage)?;
-                        }
-                        conn.busy_handler(Some(bounded_busy)).map_err(storage)?;
-                        Ok(conn)
-                    })();
-                    match opened {
-                        Ok(connection) => {
-                            return Ok(PooledConnection {
-                                pool: self.0.clone(),
-                                read_only,
-                                connection: Some(ManagedConnection {
-                                    connection,
-                                    _permit: permit,
-                                }),
-                                archive_snapshot: None,
-                                feature_reader: None,
-                            });
-                        }
-                        Err(error) => {
-                            lane.available.lock().map_err(storage)?.created -= 1;
-                            lane.wake.notify_one();
-                            return Err(error);
-                        }
-                    }
-                }
-                lane.available.lock().map_err(storage)?.created -= 1;
-                evict_idle();
-                available = lane.available.lock().map_err(storage)?;
-            }
-            if Instant::now() >= deadline {
-                return Err(err("storage_busy", "等待数据库连接超时"));
-            }
-            drop(
-                lane.wake
-                    .wait_timeout(available, Duration::from_millis(5))
-                    .map_err(storage)?,
-            );
-        }
+        let connection = if let Some(conn) = lane.reserve(deadline)? {
+            conn
+        } else {
+            let flags = if read_only {
+                OpenFlags::SQLITE_OPEN_READ_ONLY
+            } else {
+                OpenFlags::SQLITE_OPEN_READ_WRITE
+            };
+            ManagedConnection::open_until(&self.0.path, flags, deadline)
+                .and_then(|mut conn| {
+                    conn.busy_handler(Some(bounded_busy)).map_err(storage)?;
+                    Ok(conn)
+                })
+                .inspect_err(|_| lane.release(None))?
+        };
+        Ok(PooledConnection {
+            pool: self.0.clone(),
+            read_only,
+            connection: Some(connection),
+            archive_snapshot: None,
+            feature_reader: None,
+        })
     }
 }
 
@@ -497,7 +506,9 @@ fn evict_idle() {
             return;
         }
         for lane in [&pool.readers, &pool.submitters] {
-            let evicted = if let Ok(mut available) = lane.available.try_lock() {
+            let evicted = if let Ok(mut available) = lane.available.try_lock()
+                && available.waiters.is_empty()
+            {
                 let item = available.idle.pop();
                 if item.is_some() {
                     available.created -= 1;
@@ -508,7 +519,6 @@ fn evict_idle() {
             };
             if evicted.is_some() {
                 drop(evicted);
-                lane.wake.notify_one();
                 return;
             }
         }
@@ -565,14 +575,7 @@ impl Drop for PooledConnection<'_> {
         } else {
             &self.pool.submitters
         };
-        let mut available = lane.available.lock().unwrap();
-        if reusable {
-            available.idle.push(connection);
-        } else {
-            available.created -= 1;
-        }
-        drop(available);
-        lane.wake.notify_one();
+        lane.release(reusable.then_some(connection));
     }
 }
 
@@ -584,6 +587,54 @@ mod tests {
         let conn = ManagedConnection::open(path).unwrap();
         conn.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS values_at(id INTEGER PRIMARY KEY, value INTEGER); INSERT OR IGNORE INTO values_at VALUES(1,0);").unwrap();
         ConnectionPool::new(path, conn).unwrap()
+    }
+
+    #[test]
+    fn contended_slots_follow_arrival_order_and_expired_waiters_leave_the_queue() {
+        let lane = Lane::new(1);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        assert!(lane.reserve(deadline).unwrap().is_none());
+        let order = Mutex::new(vec![]);
+        std::thread::scope(|scope| {
+            for i in 0..8 {
+                let (lane, order) = (&lane, &order);
+                scope.spawn(move || {
+                    assert!(lane.reserve(deadline).unwrap().is_none());
+                    order.lock().unwrap().push(i);
+                    lane.release(None);
+                });
+                // Establish order without relying on scheduler timing.
+                while lane.available.lock().unwrap().waiters.len() != i + 1 {
+                    assert!(Instant::now() < deadline);
+                    std::thread::yield_now();
+                }
+            }
+            assert!(matches!(
+                lane.reserve(Instant::now() + Duration::from_millis(10)),
+                Err(e) if e.code == "storage_busy"
+            ));
+            assert_eq!(lane.available.lock().unwrap().waiters.len(), 8);
+            lane.release(None);
+            // The releasing thread must also wait its turn on immediate re-entry.
+            assert!(lane.reserve(deadline).unwrap().is_none());
+            assert_eq!(*order.lock().unwrap(), (0..8).collect::<Vec<_>>());
+            lane.release(None);
+        });
+        let state = lane.available.lock().unwrap();
+        assert!(state.waiters.is_empty());
+        assert_eq!(state.created, 0);
+    }
+
+    #[test]
+    fn opening_a_missing_database_returns_the_reserved_slot() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("db.sqlite3");
+        let seed = ManagedConnection::open(&directory.path().join("seed.sqlite3")).unwrap();
+        let pool = ConnectionPool::new(&path, seed).unwrap();
+        assert!(pool.read().is_err());
+        assert_eq!(pool.0.readers.available.lock().unwrap().created, 0);
+        drop(ManagedConnection::open(&path).unwrap());
+        assert!(pool.read().unwrap().is_autocommit());
     }
 
     #[test]
