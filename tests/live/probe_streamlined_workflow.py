@@ -19,7 +19,7 @@ parser.add_argument('--codex-auth-source', type=Path)
 parser.add_argument('--github-repo', required=True)
 parser.add_argument('--mainline', default='main')
 parser.add_argument('--initial-sha', help='Exact initial SHA on the dedicated self-delivery branch')
-parser.add_argument('--mode', choices=('manual', 'rust', 'agent'), default='agent')
+parser.add_argument('--mode', choices=('manual', 'rust', 'agent', 'agent_auto'), default='agent')
 parser.add_argument('--manager-harness', choices=('codex', 'dsh'), default='codex',
                     help='Prepare the Harness selected for the root manager')
 parser.add_argument('--web-dir', type=Path, help='Serve release Web Core for browser review')
@@ -216,10 +216,30 @@ try:
                     actions.write(json.dumps({'time':time.time(), 'method':command, 'instance':identity,
                                               'payload':payload, 'result':result}) + '\n')
 
+    awaiting_plan = args.mode == 'agent_auto'
     seen = set()
     deadline = time.monotonic() + args.timeout_seconds
     while True:
         assert time.monotonic() < deadline, 'Observation deadline exceeded; original workflow remains available for inspection/resume'
+        if awaiting_plan:
+            progress = client.rpc('query.orchestration', {'owner_id': context['feature'],
+                                  'workspace_only': False, 'view': 'current'})
+            (out / 'latest-planning.json').write_text(json.dumps(progress, ensure_ascii=False, indent=2))
+            record = progress['record']
+            control = record['data']
+            require(control['owner_id'] == context['feature'] and control['project_id'] == context['project'],
+                    'Unexpected automatic planning owner')
+            if not control.get('root_instance_id'):
+                require(control.get('planning_instance_id') == context['root'] and control['status'] != 'closed',
+                        'Reservation was cancelled or replaced')
+                time.sleep(3)
+                continue
+            admission = progress['admission']
+            require(control['root_instance_id'] == context['root'] and
+                    admission['request_id'] == 'workflow-plan-request:' + context['root'] and
+                    admission['actor']['controller_id'] == record['id'] and admission['plan_revision_id'],
+                    'Admitted graph differs from reserved goal or leased controller')
+            awaiting_plan = False
         query_started = time.perf_counter()
         tree = read_workflow_tree(client, context['root'])
         tree_finished = time.perf_counter()
@@ -246,13 +266,13 @@ try:
                 history.write(json.dumps({'time': time.time(), 'statuses': statuses, 'instances': [{'id': key, 'status': value['runtime']['status'], 'owner_id': value['runtime']['owner_id']} for key, value in tree.items()]}, ensure_ascii=False) + '\n')
             print(json.dumps(statuses, ensure_ascii=False), flush=True)
             seen.add(status_digest)
-        complete = (workflow_settled(tree, manager, context['root']) if args.mode == 'agent'
+        complete = (workflow_settled(tree, manager, context['root']) if args.mode in ('agent', 'agent_auto')
                     else all(view['runtime']['status'] == 'completed' for view in tree.values()))
         if complete:
             pages = usage_snapshot(client, context['root'])
             (attempt / 'usage.json').write_text(json.dumps(pages, ensure_ascii=False, indent=2))
             (out / 'completed.json').write_text(json.dumps({'time': time.time(), 'root': context['root'],
-                'mode': args.mode, 'controller_status': 'closed' if args.mode == 'agent' else None,
+                'mode': args.mode, 'controller_status': 'closed' if args.mode in ('agent', 'agent_auto') else None,
                 'human_decisions_by_probe': 0}))
             print('Real default workflow completed; evidence audit still required.', flush=True)
             break

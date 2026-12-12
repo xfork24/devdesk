@@ -278,3 +278,39 @@ fn auto_plan_rejects_missing_goal_and_unknown_role() {
             .any(|r| r.r#type == "workflow_controller")
     );
 }
+
+#[test]
+fn auto_plan_never_replaces_the_effective_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let mut c = request(&e, true);
+    let mut doc = document();
+    doc["orchestrator_role_ref"] = json!(ROLE);
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"另一个流程","document":doc}),
+    )
+    .unwrap();
+    let workflow = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    cmd(&e,"project.configuration.update",c.target.as_deref(),json!({
+        "workflow_ref":c.payload["workflow_ref"],"role_agent_bindings":c.payload["role_agent_bindings"],"orchestration":{"mode":"manual"}
+    })).unwrap();
+    c.expected_revision = Some(
+        e.store
+            .snapshot()
+            .unwrap()
+            .projects
+            .iter()
+            .find(|p| Some(&p.id) == c.target.as_ref())
+            .unwrap()
+            .revision,
+    );
+    let mut alternate = c.clone();
+    alternate.command_id = id();
+    alternate.payload["workflow_ref"] = workflow["id"].clone();
+    let err = e.execute("workflow.start", alternate).unwrap_err();
+    assert_eq!(err.code, "revision_conflict");
+    reserve(&e, c);
+}

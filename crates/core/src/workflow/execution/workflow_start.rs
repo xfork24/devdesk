@@ -265,11 +265,26 @@ impl Engine {
             .get("orchestration")
             .unwrap_or(&prior["orchestration"])["mode"]
             == "agent_auto";
+        if automatic {
+            let current =
+                crate::standards::current_work_configuration(&catalog, &owner.id, &owner.project);
+            if current.map(|r| &r.id) != inherited.map(|r| &r.id)
+                || ["workflow_ref", "standard_ref"].iter().any(|key| {
+                    prior[*key].is_string()
+                        && c.payload.get(*key).is_some_and(|v| v != &prior[*key])
+                })
+            {
+                return Err(err(
+                    "revision_conflict",
+                    "全自动规划必须使用当前生效的执行规范与入口",
+                ));
+            }
+        }
         if let Some(submission) = &proposal {
             require(
                 automatic
                     && submission.request["authority_digest"]
-                        == crate::auto_planning::planning_digest(&before.state),
+                        == crate::auto_planning::planning_digest(&before.state, &owner),
                 "规划期间项目配置已变化，请重新发起",
             )?;
             submission.materialize(&mut catalog, &owner.scope)?;
@@ -347,14 +362,19 @@ impl Engine {
             &plan,
             frozen_entity.as_ref(),
         )?;
-        if automatic && proposal.is_none() {
+        if let Some(submission) = &proposal {
+            require(
+                submission.request["materials_digest"] == configuration_hash(&inputs),
+                "规划期间输入资料已变化，请重新发起",
+            )?;
+        } else if automatic {
             return self.reserve_plan(
                 commit,
                 fingerprint,
                 &owner,
                 &before,
                 domain,
-                Some((&configuration, &workflow)),
+                Some((&configuration, &workflow, &inputs)),
             );
         }
         let steps = plan

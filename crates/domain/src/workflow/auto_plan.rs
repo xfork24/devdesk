@@ -65,7 +65,10 @@ impl AgentPlanProposal {
             self.result.is_none() && keys.len() == base.steps.len(),
             "必须完整覆盖原流程的交付、审核与签署",
         )?;
+        let mut has_agent = false;
+        let mut elaborated = false;
         for step in &mut base.steps {
+            has_agent |= matches!(step.executor, StepExecutor::Agent { .. });
             let node = self
                 .nodes
                 .iter()
@@ -81,6 +84,11 @@ impl AgentPlanProposal {
             )?;
             step.dependencies.clone_from(&node.dependencies);
             if let Some(task) = &node.task {
+                require(
+                    matches!(step.executor, StepExecutor::Agent { .. }),
+                    "只能补充 Agent 执行任务",
+                )?;
+                elaborated = true;
                 let text = step
                     .task_instructions
                     .as_mut()
@@ -89,6 +97,10 @@ impl AgentPlanProposal {
                 text.push_str(task);
             }
         }
+        require(
+            !has_agent || elaborated,
+            "请为本次目标细化至少一个 Agent 任务",
+        )?;
         base.validate()?;
         Ok(base)
     }

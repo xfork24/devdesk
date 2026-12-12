@@ -53,25 +53,21 @@ pub(crate) struct Proposal {
 
 // Opening a native session advances the catalog clock and can materialize
 // an agent instance. Those runtime identities do not alter the planning grant.
-pub(crate) fn planning_digest(state: &ProjectState) -> String {
+pub(crate) fn planning_digest(state: &ProjectState, owner: &WorkOwnerFacts) -> String {
     let authorities = state
         .governance
         .iter()
         .filter(|r| {
-            r.is_definition()
-                || matches!(
-                    r.r#type.as_str(),
-                    "project_configuration"
-                        | "work_configuration"
-                        | "integration_project_configuration"
-                        | "agent_instance_retirement"
-                        | "skill_package"
-                        | "configuration_retirement"
-                        | "role_retirement"
-                        | "template_catalog_state"
-                        | "permission_binding"
-                        | "permission_assignment"
-                )
+            crate::configuration_changes::is_authority(r)
+                && r.scope.project_id().is_none_or(|p| p == owner.project)
+                && match r.r#type.as_str() {
+                    "agent_instance" => false,
+                    "work_configuration" => {
+                        r.definition_id == owner.id && r.data["execution_only"] != true
+                    }
+                    "project_configuration" => r.definition_id == owner.project,
+                    _ => true,
+                }
         })
         .map(|r| (&r.id, (&r.content_hash, r.revision)))
         .collect::<BTreeMap<_, _>>();
@@ -257,7 +253,11 @@ impl Engine {
         owner: &WorkOwnerFacts,
         catalog: &ConfigurationCatalogSnapshot,
         domain: Option<&DomainWorkflowBinding>,
-        selection: Option<(&ConfigurationRecord, &ConfigurationRecord)>,
+        selection: Option<(
+            &ConfigurationRecord,
+            &ConfigurationRecord,
+            &BTreeMap<String, Value>,
+        )>,
     ) -> Result<Value> {
         require(
             matches!(commit.context.actor(), WorkflowActor::Human),
@@ -286,7 +286,7 @@ impl Engine {
         let project =
             crate::standards::current_work_configuration(&catalog.state, &owner.id, &owner.project);
         let data = selection
-            .map(|(config, _)| &config.data)
+            .map(|(config, ..)| &config.data)
             .or(project.map(|r| &r.data))
             .unwrap_or(&Value::Null);
         let mut bindings: BTreeMap<Id, Id> = serde_json::from_value(
@@ -297,7 +297,7 @@ impl Engine {
         )
         .map_err(|e| err("invalid_params", e.to_string()))?;
         let base: Option<WorkflowDefinition> = selection
-            .map(|(_, workflow)| workflow.decode())
+            .map(|(_, workflow, _)| workflow.decode())
             .transpose()?;
         let role = base
             .as_ref()
@@ -339,12 +339,24 @@ impl Engine {
             true,
         );
         stored.id = format!("workflow-plan-request:{instance}");
+        let materials_digest = match selection {
+            Some((_, _, inputs)) => configuration_hash(inputs),
+            None => {
+                require(
+                    c.payload
+                        .get("inputs")
+                        .is_none_or(|v| v.as_object().is_some_and(|o| o.is_empty())),
+                    "未选择执行规范时请在目标中提供资料",
+                )?;
+                configuration_hash(&json!({}))
+            }
+        };
         let required=base.as_ref().map(|b|b.steps.iter().map(|s|json!({"key":s.key,"name":s.name,"dependencies":s.dependencies,"agent":matches!(s.executor,StepExecutor::Agent{..}),"confirmation":s.confirmation})).collect::<Vec<_>>());
         controller.planning = Some(
             json!({"instance_id":instance,"request_id":stored.id,"request_digest":stored.content_hash,
-            "expected_revision":owner.owner.revision,"goal":goal,"materials_digest":configuration_hash(&c.payload["inputs"]),
-            "required":required,"workflow_ref":selection.map(|(_,w)|w.id.clone()).unwrap_or_else(||format!("{}:1",generated(&instance))),
-            "source_digest":selection.map(|(_,w)|&w.content_hash),"catalog_revision":catalog.revision,"authority_digest":planning_digest(&catalog.state),"package":self.planning_package(&owner.project)?,
+            "expected_revision":owner.owner.revision,"goal":goal,"materials_digest":materials_digest,
+            "required":required,"workflow_ref":selection.map(|(_,w,_)|w.id.clone()).unwrap_or_else(||format!("{}:1",generated(&instance))),
+            "source_digest":selection.map(|(_,w,_)|&w.content_hash),"catalog_revision":catalog.revision,"authority_digest":planning_digest(&catalog.state,owner),"package":self.planning_package(&owner.project)?,
             "role_agent_bindings":bindings,"planner_role":controller.role_ref,"expires_at":now()+controller.policy.timeout_seconds*3000}),
         );
         commit.witness([ResourceVersion {

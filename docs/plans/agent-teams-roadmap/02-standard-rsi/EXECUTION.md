@@ -14,3 +14,9 @@
 首轮真实项目保存错误使用全局角色。修复为读取项目所属领域的编排角色。后续连续目标测试发现根已完成时主管仍可能在结束上一轮，等原租约关闭才发起下一目标。首批结果保留在本机忽略目录 `review/agent-teams/G2/08f2481a97e2947d62e994f734331b03c02bc7ec/auto-trial/`，用 `python3 -B verify.py` 核对已存交付。原生产试验未接入外部仓库。结论限于该次签名 Host 和实际输入。
 
 复跑基础测试可执行 `cargo test --locked -p devdesk-domain --test auto_plan`、`cargo test --locked -p devdesk-adapters --features test-fixtures --test orchestration auto_plan`。构建 Host、Core 和软件包后运行 `DEVDESK_E2E_PROFILE=debug npm --prefix web run test:e2e -- project-standard-overrides.spec.ts --grep 四种调度模式`。使用独立数据目录，真实模型只使用获准的现有额度。
+
+## 2G 软件工作流接入，独立分支
+
+- 复现已保存流程可被另一入口替换、含 Agent 的原图可无任务细化直接提交两项反例。修复后强制校验生效选择、绑定材料和上游义务。排除无关工作的运行配置。保留单一配置权威类型清单。
+- 域层 2 项、编排 108 项、观察器 19 项、目标范围 7 项全部通过。格式、文档、架构和相关四个 crate 的 Clippy 均通过。
+- 真实签名 Host 在隔离分支运行同一 SDK 需求。独立观察器按已安装包的实际定义复核首版 20 个步骤、控制器 Turn、冻结输入、计划摘要和首次派发，识别到 4 处针对本次目标的任务细化。完整交付与独立签收单列，当前不据此判定 V13 或 G2 通过。

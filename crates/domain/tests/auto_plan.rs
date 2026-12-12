@@ -74,6 +74,7 @@ fn mandatory_edges_and_approval_survive_refinement() {
     );
     for (path, value) in [
         ("/nodes", json!([p["nodes"][1]])),
+        ("/nodes/0/task", Value::Null),
         ("/nodes/0/key", json!("other")),
         ("/nodes/1/dependencies", json!([])),
         ("/nodes/0/dependencies", json!(["report"])),
