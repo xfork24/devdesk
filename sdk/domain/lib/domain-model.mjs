@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { team, workers, child, validateNesting } from "./model-team.mjs";
 import { Failure } from "./sdk.mjs";
 
 import {
@@ -35,12 +36,34 @@ export function discussionModel(view, { id, project_id = null }, digest) {
   const { draft, order } = basis.rules;
   const rules = new Map(draft.rules.map((r) => [r.id, r]));
   const deliveries = new Map();
-  const entities = new Map();
+  const entities = new Map(),
+    roles = new Map(),
+    steps = [];
   for (const key of order) {
     const rule = rules.get(key);
     if (!rule || rule.needs.some((dep) => !deliveries.has(dep)))
       throw new Failure("规则与前置顺序不一致");
     rules.delete(key);
+    if (rule.role) {
+      if (rule.material && rule.material.scope !== "package")
+        throw new Failure("规则 " + key + " 的材料尚未授权发布");
+      const needs = basis.rules.dependencies?.[key] ?? rule.needs;
+      roles.set(
+        rule.role,
+        "按业务义务负责 " + rule.role + "，给出证据，例外时提交决定。",
+      );
+      steps.push({
+        id: key,
+        name: rule.object + " " + rule.from + " → " + rule.to,
+        role: rule.role,
+        after: needs,
+        arguments: Object.fromEntries(needs.map((step) => [step, { step }])),
+        port: rule.delivery,
+        output: key,
+        ...(rule.within_minutes ? { timeout: rule.within_minutes * 60 } : {}),
+        ...(rule.decision_by ? { approval: "human" } : {}),
+      });
+    }
     entities.set(rule.object, {
       name: rule.object,
       fields: { state: "string" },
@@ -48,7 +71,15 @@ export function discussionModel(view, { id, project_id = null }, digest) {
     deliveries.set(key, {
       name: rule.delivery,
       fields: { evidence: "string" },
-      acceptance: rule.accept,
+      acceptance: rule.role
+        ? [
+            rule.accept,
+            "拒绝条件 " + rule.reject,
+            "例外 " + rule.exception,
+            "正例 " + rule.positive,
+            "反例 " + rule.negative,
+          ].join("\n")
+        : rule.accept,
     });
   }
   if (!order.length || draft.rules.length !== deliveries.size || rules.size)
@@ -67,7 +98,10 @@ export function discussionModel(view, { id, project_id = null }, digest) {
       revision: basis.domain_revision ?? 1,
       version: "0.0." + (basis.domain_revision ?? 1),
     },
-    roles: {},
+    roles: Object.fromEntries(roles),
+    ...(steps.length
+      ? { workflows: { obligations: { name: draft.goal, steps } } }
+      : {}),
     bindings: {},
     entities: Object.fromEntries(entities),
     deliveries: Object.fromEntries(deliveries),
@@ -77,7 +111,7 @@ export function discussionModel(view, { id, project_id = null }, digest) {
 // The pilot emits only configuration sources. Executable implementations stay in
 // the regular SDK/Host contracts; the compiler has no model or network calls.
 export function compileDomainModel(model, sdk) {
-  const { domain, roles, entities, deliveries, workflows, bindings } = model;
+  const { domain, entities, deliveries, workflows, bindings } = model;
   const ref = (key) => `${domain.id}.${key}:${domain.revision}`;
   const shapes = object(deliveries, ([key, d]) => [
     key,
@@ -124,8 +158,9 @@ export function compileDomainModel(model, sdk) {
     return { reference, tool };
   }
 
-  for (const [key, instructions] of entries(roles))
-    source("role", key, key, { instructions });
+  validateNesting(workflows);
+  const agents = team(model, sdk, source);
+  const worker = workers(model, shapes, files, source);
   for (const [key, delivery] of entries(deliveries)) {
     const data = { format: "json", content_schema: shapes[key] };
     if (delivery.producedBy)
@@ -167,7 +202,6 @@ export function compileDomainModel(model, sdk) {
       const dependencies = step.after ?? [];
       if (dependencies.some((id) => !Object.hasOwn(seen, id)))
         throw new Failure(`${stepLocation} 的前置步骤必须出现在它之前`);
-      const { reference, tool } = operation(step.operation, stepLocation);
       const delivery = lookup(deliveries, step.output, stepLocation);
       if (delivery.producedBy && delivery.producedBy !== step.operation)
         throw new Failure(`${stepLocation} 的操作与交付物来源不一致`);
@@ -178,28 +212,79 @@ export function compileDomainModel(model, sdk) {
         seen,
         shapes,
       );
-      checkPorts(tool.input_schema, types, stepLocation + "/arguments");
-      const output = shapes[step.output];
-      if (tool.output_schema?.properties)
-        checkPorts(
-          output,
-          new Map(entries(tool.output_schema.properties)),
-          stepLocation + "/outputs/" + step.output,
-        );
+      let assignment;
+      if (step.role) {
+        assignment = {
+          ...agents.compile(step.role, stepLocation),
+          inputs: args,
+          task_instructions: step.name + "\n" + delivery.acceptance,
+        };
+      } else if (step.workflow) {
+        child(model, step, types, shapes, stepLocation);
+        assignment = {
+          executor: { type: "workflow", workflow_ref: ref(step.workflow) },
+          inputs: args,
+        };
+      } else if (step.worker) {
+        assignment = {
+          executor: {
+            type: "tool",
+            tool_ref: worker.compile(step, types, stepLocation),
+            arguments: args,
+          },
+        };
+      } else {
+        const { reference, tool } = operation(step.operation, stepLocation);
+        assignment = {
+          executor: { type: "tool", tool_ref: reference, arguments: args },
+        };
+        checkPorts(tool.input_schema, types, stepLocation + "/arguments");
+        const output = shapes[step.output];
+        if (tool.output_schema?.properties)
+          checkPorts(
+            output,
+            new Map(entries(tool.output_schema.properties)),
+            stepLocation + "/outputs/" + step.output,
+          );
+      }
       return {
         key: step.id,
         name: step.name,
         stage: "work",
         dependencies,
-        executor: { type: "tool", tool_ref: reference, arguments: args },
+        ...assignment,
+        ...(step.timeout
+          ? {
+              budget: {
+                max_turns: 8,
+                retry_limit: 5,
+                timeout_seconds: step.timeout,
+              },
+            }
+          : {}),
         ...(condition ? { condition } : {}),
-        outputs: { result: { delivery_ref: ref(step.output) } },
+        outputs: {
+          [step.port ?? "result"]: { delivery_ref: ref(step.output) },
+        },
         ...(step.approval ? { confirmation: step.approval } : {}),
       };
     });
+    const result =
+      workflow.result && lookup(seen, workflow.result, location).step;
+    if (result?.when) throw new Failure(location + " 不能导出条件结果");
     byWorkflow[key] = { inputs, steps };
     source("workflow", key, workflow.name, {
       schema_version: 6,
+      ...(agents.defaults.orchestrator_role_ref
+        ? { orchestrator_role_ref: agents.defaults.orchestrator_role_ref }
+        : {}),
+      ...(result
+        ? {
+            outputs: {
+              result: { step: result.id, port: result.port ?? "result" },
+            },
+          }
+        : {}),
       stages: [{ key: "work", name: workflow.name }],
       inputs,
       steps,
@@ -257,11 +342,30 @@ export function compileDomainModel(model, sdk) {
     types,
     defaults: "defaults.json",
   });
-  files.set("catalog/defaults.json", {});
+  files.set("catalog/defaults.json", agents.defaults);
+  if (worker.runtime || agents.defaults.orchestration) {
+    files.set(
+      "tests/contract.test.mjs",
+      [
+        'import assert from "node:assert/strict";',
+        'import { readFileSync } from "node:fs";',
+        'const read = path => JSON.parse(readFileSync(new URL("../"+path,import.meta.url)));',
+        'assert.deepEqual(read("catalog/defaults.json"),' +
+          JSON.stringify(agents.defaults) +
+          ");",
+        'assert.deepEqual(read("domain.json").runtime?.handlers??{},' +
+          JSON.stringify(worker.runtime?.handlers ?? {}) +
+          ");",
+        "",
+      ].join("\n"),
+    );
+  }
   const templates = "configurations/integration-templates/model.json";
   if (model.integration_templates)
     files.set(templates, model.integration_templates);
   files.set("domain.json", {
+    ...(files.has("tests/contract.test.mjs") ? { exclude: ["tests"] } : {}),
+    ...(worker.runtime ? { runtime: worker.runtime } : {}),
     ...(model.integration_templates
       ? { integration_templates: templates }
       : {}),

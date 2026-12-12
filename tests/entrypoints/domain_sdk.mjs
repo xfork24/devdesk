@@ -584,3 +584,41 @@ test("typed domain contracts reject unit errors, impossible states and unmatched
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("team generation binds planner, specialists and a pure worker reproducibly", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "team-sdk-"));
+  try {
+    const model = path.join(repo, "tests/fixtures/domain-models/production.json");
+    async function build(name) {
+      const dir = path.join(root, name);
+      await cli(["compile-model", model, "--out", dir]);
+      const zip = dir + ".zip";
+      await cli(["build", dir, "--out", zip]);
+      return readFileSync(zip);
+    }
+    const [a, b] = await Promise.all([build("one"), build("two")]);
+    assert.deepEqual(a, b);
+    const dir = path.join(root, "one");
+    await cli(["test", dir]);
+    const { handlers } = await import(path.join(dir, "runtime/worker.mjs"));
+    const seal = handlers["production.seal"];
+    assert.deepEqual(seal({ title: "Title", ready: true }), { title: "Title" });
+    assert.throws(() => seal({ title: "Title", ready: false }), /ready/);
+    const data = JSON.parse(readFileSync(model));
+    const source = path.join(root, "bad.json");
+    const invalid = path.join(root, "invalid");
+    const verify = async pattern => {
+      writeFileSync(source, JSON.stringify(data));
+      await assert.rejects(cli(["compile-model", source, "--out", invalid]), pattern);
+      assert.equal(existsSync(invalid), false);
+    };
+    const first = data.workflows.print.steps[0];
+    first.role = "writer";
+    await verify(/角色未绑定/);
+    delete first.role;
+    first.workflow = "print";
+    await verify(/循环/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

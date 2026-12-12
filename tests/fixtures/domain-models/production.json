@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "domain": { "id": "production", "version": "1.0.0", "revision": 1, "name": "制版校核" },
+  "goal": true,
+  "roles": { "editor": "核对稿件证据，不可在未见材料时声称可以制版。" },
+  "bindings": {},
+  "deliveries": {
+    "draft": { "name": "校样", "fields": { "title": "string", "ready": "boolean" }, "acceptance": "判断标题是否与原文吻合" },
+    "receipt": { "name": "付印签收", "fields": { "title": "string" }, "acceptance": "记录审核通过的准确标题" }
+  },
+  "workers": {
+    "seal": { "fields": { "title": "string", "ready": "boolean" }, "require": { "ready": true }, "output": "receipt", "select": { "title": "title" } }
+  },
+  "workflows": {
+    "print": {
+      "name": "制版校核",
+      "steps": [
+        { "id": "review", "name": "核对原文", "role": "editor", "output": "draft", "approval": "human", "timeout": 600 },
+        { "id": "pass", "name": "签收", "after": ["review"], "worker": "seal",
+          "arguments": { "title": { "step": "review", "pointer": "/title" }, "ready": { "step": "review", "pointer": "/ready" } },
+          "output": "receipt" }
+      ],
+      "result": "pass"
+    }
+  }
+}

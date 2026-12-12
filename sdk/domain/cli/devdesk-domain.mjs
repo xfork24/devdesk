@@ -22,6 +22,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   watch,
   writeFileSync,
@@ -709,12 +710,20 @@ try {
     }]);
     if (problem) throw new Failure(problem);
     const files = compileDomainModel(model, sdk);
-    if (preview) files.set("discussion-rules.json", preview);
-    mkdirSync(output, { mode: 0o700 });
-    for (const [file, data] of files) {
-      const destination = path.join(output, file);
-      mkdirSync(path.dirname(destination), { recursive: true });
-      writeFileSync(destination, `${JSON.stringify(data, null, 2)}\n`, { flag: "wx" });
+    if (preview) files.set(".discussion-rules.json", preview);
+    if (existsSync(output)) throw new Failure("输出目录已存在");
+    const temporary = mkdtempSync(path.resolve(output) + ".tmp-");
+    try {
+      for (const [file, data] of files) {
+        const destination = path.join(temporary, file);
+        mkdirSync(path.dirname(destination), { recursive: true });
+        const contents = typeof data === "string" ? data : JSON.stringify(data, null, 2) + "\n";
+        writeFileSync(destination, contents, { flag: "wx", mode: 0o600 });
+      }
+      checkPackage(temporary, sdk);
+      renameSync(temporary, output);
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
     }
     console.log(`devdesk-domain: 生成 ${files.size} 个 SDK 输入文件`);
   } else if (command === "discover") {
