@@ -15,6 +15,8 @@ use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+#[path = "support/control_modes.rs"]
+mod control_modes;
 #[path = "support/decision_principals.rs"]
 mod decision_principals;
 #[path = "support/segment_actions.rs"]
