@@ -99,7 +99,7 @@ my-domain/
     "name": "订单",
     "schema": { "type": "object", "required": ["order_number"], "properties": {} },
     "workflows": {
-      "ecommerce-outbound.workflow-order-placement:2": {
+      "ecommerce-outbound.workflow-order-placement:3": {
         "input": "order",
         "outputs": {
           "sales_order": "ecommerce-outbound.sales-order:1"
@@ -124,7 +124,7 @@ my-domain/
 }
 ```
 
-**`owner_relations` 的作用**：当 `workflow-order-placement:2` 完成时，Host 会在同一数据库事务中用已接纳的 `sales_order` 产物创建新的 `ecommerce-outbound.sales-order:1` 对象，并自动把它的 `order` 关系指向触发本次流程的原 `order` 对象 ID。安装时 Host 会严格核对：
+**`owner_relations` 的作用**：当 `workflow-order-placement:3` 完成时，Host 会在同一数据库事务中用已接纳的 `sales_order` 产物创建新的 `ecommerce-outbound.sales-order:1` 对象，并自动把它的 `order` 关系指向触发本次流程的原 `order` 对象 ID。安装时 Host 会严格核对：
 - `owner_relations` 的每个键必须存在于 `outputs` 中；
 - 声明的每个关系名必须在目标对象类型的 `relations` 中存在，且其 `target` 等于当前归属对象类型、`min_items <= 1`。
 
@@ -172,8 +172,8 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" check "$DEMO_DOMAIN" --write
 
 ```json
 {
-  "workflow_ref": "ecommerce-outbound.workflow-order-placement:2",
-  "standard_ref": "ecommerce-outbound.standard-outbound-fulfillment:3",
+  "workflow_ref": "ecommerce-outbound.workflow-order-placement:3",
+  "standard_ref": "ecommerce-outbound.standard-outbound-fulfillment:4",
   "model_ref": "builtin-model-gpt-6-2-sol-high:1",
   "harness_ref": "builtin-harness-codex-managed:2",
   "sandbox_ref": "builtin-sandbox-docker:2",
@@ -182,8 +182,8 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" check "$DEMO_DOMAIN" --write
     "ecommerce-outbound.role-order-reviewer:1": "ecommerce-outbound.agent-order-reviewer:3",
     "ecommerce-outbound.role-outbound-manager:2": "ecommerce-outbound.agent-outbound-manager:4"
   },
-  "harness_permission_ref": "ecommerce-outbound.permission-read:1",
-  "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",
+  "harness_permission_ref": "ecommerce-outbound.permission-read:2",
+  "sandbox_permission_ref": "builtin-permission-sandbox-workspace:1",
   "orchestration": { "mode": "agent" },
   "orchestrator_role_ref": "ecommerce-outbound.role-outbound-manager:2"
 }

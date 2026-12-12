@@ -58,7 +58,7 @@
       }
     },
     "workflows": {
-      "ecommerce-outbound.workflow-order-placement:2": {
+      "ecommerce-outbound.workflow-order-placement:3": {
         "input": "order",
         "outputs": {
           "sales_order": "ecommerce-outbound.sales-order:1"
@@ -145,7 +145,7 @@
       }
     },
     "workflows": {
-      "ecommerce-outbound.workflow-warehouse-operations:3": {
+      "ecommerce-outbound.workflow-warehouse-operations:4": {
         "input": "sales_order",
         "outputs": {
           "shipment": "ecommerce-outbound.shipment:1"
@@ -246,7 +246,7 @@
       }
     },
     "workflows": {
-      "ecommerce-outbound.workflow-logistics-delivery:3": {
+      "ecommerce-outbound.workflow-logistics-delivery:4": {
         "input": "shipment",
         "outputs": {
           "delivery_receipt": "ecommerce-outbound.delivery-receipt:1"

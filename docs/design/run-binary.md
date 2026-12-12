@@ -30,7 +30,7 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
 | **软件开发领域包** | `software-development-0.6.51.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
-| **电商出库领域包** | `ecommerce-outbound-0.1.20.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
+| **电商出库领域包** | `ecommerce-outbound-0.1.21.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
 
 ### 导入与激活领域包
 

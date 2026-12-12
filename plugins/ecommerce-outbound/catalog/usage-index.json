@@ -391,10 +391,10 @@
     ],
     "ecommerce-outbound.delivery-allocation-plan:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/outputs/allocation_plan/delivery_ref",
         "kind": "step_output",
@@ -409,10 +409,10 @@
         "port": "allocation_plan"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/inputs/allocation_plan",
         "kind": "step_input",
@@ -427,10 +427,10 @@
         "port": "allocation_plan"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/allocation_plan",
         "kind": "step_argument",
@@ -445,10 +445,10 @@
         "port": "allocation_plan"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/inputs/allocation_plan",
         "kind": "step_input",
@@ -463,10 +463,10 @@
         "port": "allocation_plan"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/inputs/allocation_plan",
         "kind": "step_input",
@@ -483,10 +483,10 @@
     ],
     "ecommerce-outbound.delivery-carrier-plan:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/outputs/carrier_plan/delivery_ref",
         "kind": "step_output",
@@ -501,10 +501,10 @@
         "port": "carrier_plan"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/inputs/carrier_plan",
         "kind": "step_input",
@@ -519,10 +519,10 @@
         "port": "carrier_plan"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/carrier_plan",
         "kind": "step_argument",
@@ -537,10 +537,10 @@
         "port": "carrier_plan"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/inputs/carrier_plan",
         "kind": "step_input",
@@ -557,10 +557,10 @@
     ],
     "ecommerce-outbound.delivery-corrected-order:1": [
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/1/outputs/corrected_order/delivery_ref",
         "kind": "step_output",
@@ -575,10 +575,10 @@
         "port": "corrected_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/corrected_order",
         "kind": "step_argument",
@@ -593,10 +593,10 @@
         "port": "corrected_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/2/inputs/corrected_order",
         "kind": "step_input",
@@ -613,20 +613,20 @@
     ],
     "ecommerce-outbound.delivery-delivery-receipt:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/outputs/delivery_receipt",
         "kind": "workflow_output",
         "port": "delivery_receipt"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/6/outputs/delivery_receipt/delivery_ref",
         "kind": "step_output",
@@ -643,10 +643,10 @@
     ],
     "ecommerce-outbound.delivery-dispatch-plan:2": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/outputs/dispatch_plan/delivery_ref",
         "kind": "step_output",
@@ -663,10 +663,10 @@
     ],
     "ecommerce-outbound.delivery-dispatch-record:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/outputs/dispatch_record/delivery_ref",
         "kind": "step_output",
@@ -681,10 +681,10 @@
         "port": "dispatch_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/inputs/dispatch_record",
         "kind": "step_input",
@@ -699,10 +699,10 @@
         "port": "dispatch_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/executor/arguments/dispatch_record",
         "kind": "step_argument",
@@ -717,10 +717,10 @@
         "port": "dispatch_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/inputs/dispatch_record",
         "kind": "step_input",
@@ -735,10 +735,10 @@
         "port": "dispatch_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/inputs/dispatch_record",
         "kind": "step_input",
@@ -753,10 +753,10 @@
         "port": "dispatch_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/6/executor/arguments/dispatch_record",
         "kind": "step_argument",
@@ -771,10 +771,10 @@
         "port": "dispatch_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/6/inputs/dispatch_record",
         "kind": "step_input",
@@ -791,10 +791,10 @@
     ],
     "ecommerce-outbound.delivery-exception-report:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/outputs/exception_report/delivery_ref",
         "kind": "step_output",
@@ -811,10 +811,10 @@
     ],
     "ecommerce-outbound.delivery-order-check:1": [
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/outputs/order_check/delivery_ref",
         "kind": "step_output",
@@ -829,10 +829,10 @@
         "port": "order_check"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/1/inputs/order_check",
         "kind": "step_input",
@@ -849,20 +849,20 @@
     ],
     "ecommerce-outbound.delivery-order-input:1": [
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/inputs/order/delivery_ref",
         "kind": "workflow_input",
         "port": "order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/executor/arguments/order",
         "kind": "step_argument",
@@ -877,10 +877,10 @@
         "port": "order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/inputs/order",
         "kind": "step_input",
@@ -895,10 +895,10 @@
         "port": "order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/1/inputs/order",
         "kind": "step_input",
@@ -913,10 +913,10 @@
         "port": "order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/order",
         "kind": "step_argument",
@@ -931,10 +931,10 @@
         "port": "order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/2/inputs/order",
         "kind": "step_input",
@@ -951,10 +951,10 @@
     ],
     "ecommerce-outbound.delivery-order-review:2": [
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/1/outputs/order_review/delivery_ref",
         "kind": "step_output",
@@ -971,10 +971,10 @@
     ],
     "ecommerce-outbound.delivery-packing-list:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/outputs/packing_list/delivery_ref",
         "kind": "step_output",
@@ -989,10 +989,10 @@
         "port": "packing_list"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/inputs/packing_list",
         "kind": "step_input",
@@ -1007,10 +1007,10 @@
         "port": "packing_list"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/executor/arguments/packing_list",
         "kind": "step_argument",
@@ -1025,10 +1025,10 @@
         "port": "packing_list"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/inputs/packing_list",
         "kind": "step_input",
@@ -1045,10 +1045,10 @@
     ],
     "ecommerce-outbound.delivery-pick-list:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/outputs/pick_list/delivery_ref",
         "kind": "step_output",
@@ -1065,10 +1065,10 @@
     ],
     "ecommerce-outbound.delivery-pick-record:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/outputs/pick_record/delivery_ref",
         "kind": "step_output",
@@ -1083,10 +1083,10 @@
         "port": "pick_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/executor/arguments/pick_record",
         "kind": "step_argument",
@@ -1101,10 +1101,10 @@
         "port": "pick_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/inputs/pick_record",
         "kind": "step_input",
@@ -1119,10 +1119,10 @@
         "port": "pick_record"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/inputs/pick_record",
         "kind": "step_input",
@@ -1139,10 +1139,10 @@
     ],
     "ecommerce-outbound.delivery-qc-report:2": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/outputs/qc_report/delivery_ref",
         "kind": "step_output",
@@ -1159,20 +1159,20 @@
     ],
     "ecommerce-outbound.delivery-sales-order:1": [
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/outputs/sales_order",
         "kind": "workflow_output",
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/2/outputs/sales_order/delivery_ref",
         "kind": "step_output",
@@ -1187,20 +1187,20 @@
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/inputs/sales_order/delivery_ref",
         "kind": "workflow_input",
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/executor/arguments/sales_order",
         "kind": "step_argument",
@@ -1215,10 +1215,10 @@
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/inputs/sales_order",
         "kind": "step_input",
@@ -1233,10 +1233,10 @@
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/inputs/sales_order",
         "kind": "step_input",
@@ -1251,10 +1251,10 @@
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/executor/arguments/sales_order",
         "kind": "step_argument",
@@ -1269,10 +1269,10 @@
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/inputs/sales_order",
         "kind": "step_input",
@@ -1287,10 +1287,10 @@
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/inputs/sales_order",
         "kind": "step_input",
@@ -1305,10 +1305,10 @@
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/executor/arguments/sales_order",
         "kind": "step_argument",
@@ -1323,10 +1323,10 @@
         "port": "sales_order"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/inputs/sales_order",
         "kind": "step_input",
@@ -1343,10 +1343,10 @@
     ],
     "ecommerce-outbound.delivery-scan-events:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/outputs/scan_events/delivery_ref",
         "kind": "step_output",
@@ -1361,10 +1361,10 @@
         "port": "scan_events"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/executor/arguments/scan_events",
         "kind": "step_argument",
@@ -1379,10 +1379,10 @@
         "port": "scan_events"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/inputs/scan_events",
         "kind": "step_input",
@@ -1399,20 +1399,20 @@
     ],
     "ecommerce-outbound.delivery-shipment:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/inputs/shipment/delivery_ref",
         "kind": "workflow_input",
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/executor/arguments/shipment",
         "kind": "step_argument",
@@ -1427,10 +1427,10 @@
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/inputs/shipment",
         "kind": "step_input",
@@ -1445,10 +1445,10 @@
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/inputs/shipment",
         "kind": "step_input",
@@ -1463,10 +1463,10 @@
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/shipment",
         "kind": "step_argument",
@@ -1481,10 +1481,10 @@
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/inputs/shipment",
         "kind": "step_input",
@@ -1499,10 +1499,10 @@
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/6/executor/arguments/shipment",
         "kind": "step_argument",
@@ -1517,10 +1517,10 @@
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/6/inputs/shipment",
         "kind": "step_input",
@@ -1535,20 +1535,20 @@
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/outputs/shipment",
         "kind": "workflow_output",
         "port": "shipment"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/outputs/shipment/delivery_ref",
         "kind": "step_output",
@@ -1565,10 +1565,10 @@
     ],
     "ecommerce-outbound.delivery-short-picks:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/outputs/short_picks/delivery_ref",
         "kind": "step_output",
@@ -1583,10 +1583,10 @@
         "port": "short_picks"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/short_picks",
         "kind": "step_argument",
@@ -1601,10 +1601,10 @@
         "port": "short_picks"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/inputs/short_picks",
         "kind": "step_input",
@@ -1621,10 +1621,10 @@
     ],
     "ecommerce-outbound.delivery-tracking-timeline:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/outputs/tracking_timeline/delivery_ref",
         "kind": "step_output",
@@ -1639,10 +1639,10 @@
         "port": "tracking_timeline"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/inputs/tracking_timeline",
         "kind": "step_input",
@@ -1657,10 +1657,10 @@
         "port": "tracking_timeline"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/6/executor/arguments/tracking_timeline",
         "kind": "step_argument",
@@ -1675,10 +1675,10 @@
         "port": "tracking_timeline"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/6/inputs/tracking_timeline",
         "kind": "step_input",
@@ -1695,10 +1695,10 @@
     ],
     "ecommerce-outbound.logistics-deliver:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/6/executor/tool_ref",
         "kind": "step_tool",
@@ -1714,10 +1714,10 @@
     ],
     "ecommerce-outbound.logistics-dispatch:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/executor/tool_ref",
         "kind": "step_tool",
@@ -1733,10 +1733,10 @@
     ],
     "ecommerce-outbound.logistics-select-carrier:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/executor/tool_ref",
         "kind": "step_tool",
@@ -1752,10 +1752,10 @@
     ],
     "ecommerce-outbound.logistics-track:1": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/executor/tool_ref",
         "kind": "step_tool",
@@ -1771,10 +1771,10 @@
     ],
     "ecommerce-outbound.order-accept:1": [
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/2/executor/tool_ref",
         "kind": "step_tool",
@@ -1799,10 +1799,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/executor/tool_ref",
         "kind": "step_tool",
@@ -1818,28 +1818,28 @@
     ],
     "ecommerce-outbound.role-outbound-manager:2": [
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
@@ -2009,10 +2009,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/1",
         "kind": "step_spec",
@@ -2075,10 +2075,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -2123,10 +2123,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/spec_refs/0",
         "kind": "step_spec",
@@ -2191,10 +2191,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-order-placement:2",
+        "reference": "ecommerce-outbound.workflow-order-placement:3",
         "name": "下单流程",
         "type": "workflow",
-        "version": 2,
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -2239,10 +2239,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -2296,10 +2296,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/4/spec_refs/0",
         "kind": "step_spec",
@@ -2344,10 +2344,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-logistics-delivery:3",
+        "reference": "ecommerce-outbound.workflow-logistics-delivery:4",
         "name": "物流配送流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/spec_refs/0",
         "kind": "step_spec",
@@ -2392,10 +2392,10 @@
         "kind": "reference"
       },
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/1",
         "kind": "step_spec",
@@ -2422,10 +2422,10 @@
     ],
     "ecommerce-outbound.warehouse-allocate:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/executor/tool_ref",
         "kind": "step_tool",
@@ -2441,10 +2441,10 @@
     ],
     "ecommerce-outbound.warehouse-handover:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/5/executor/tool_ref",
         "kind": "step_tool",
@@ -2460,10 +2460,10 @@
     ],
     "ecommerce-outbound.warehouse-pack:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/3/executor/tool_ref",
         "kind": "step_tool",
@@ -2479,10 +2479,10 @@
     ],
     "ecommerce-outbound.warehouse-pick:1": [
       {
-        "reference": "ecommerce-outbound.workflow-warehouse-operations:3",
+        "reference": "ecommerce-outbound.workflow-warehouse-operations:4",
         "name": "库房操作流程",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/2/executor/tool_ref",
         "kind": "step_tool",

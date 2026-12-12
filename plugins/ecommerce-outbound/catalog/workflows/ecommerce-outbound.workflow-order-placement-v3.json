@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "ecommerce-outbound.workflow-order-placement",
-  "revision": 2,
+  "revision": 3,
   "name": "下单流程",
   "scope": "global",
   "data": {
@@ -75,7 +75,7 @@
         "dependencies": [
           "validate"
         ],
-        "harness_permission_ref": "ecommerce-outbound.permission-order-review:1",
+        "harness_permission_ref": "ecommerce-outbound.permission-order-review:2",
         "required_skill_refs": [
           "ecommerce-outbound.skill-order-review:1",
           "ecommerce-outbound.skill-workflow-coordination:2"

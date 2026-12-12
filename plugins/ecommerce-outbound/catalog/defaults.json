@@ -1,6 +1,6 @@
 {
-  "workflow_ref": "ecommerce-outbound.workflow-order-placement:2",
-  "standard_ref": "ecommerce-outbound.standard-outbound-fulfillment:3",
+  "workflow_ref": "ecommerce-outbound.workflow-order-placement:3",
+  "standard_ref": "ecommerce-outbound.standard-outbound-fulfillment:4",
   "model_ref": "builtin-model-gpt-6-2-sol-high:1",
   "harness_ref": "builtin-harness-codex-managed:2",
   "sandbox_ref": "builtin-sandbox-docker:2",
@@ -13,8 +13,8 @@
     "ecommerce-outbound.role-exception-handler:1": "ecommerce-outbound.agent-exception-handler:3",
     "ecommerce-outbound.role-outbound-manager:2": "ecommerce-outbound.agent-outbound-manager:4"
   },
-  "harness_permission_ref": "ecommerce-outbound.permission-read:1",
-  "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2",
+  "harness_permission_ref": "ecommerce-outbound.permission-read:2",
+  "sandbox_permission_ref": "builtin-permission-sandbox-workspace:1",
   "orchestration": {
     "mode": "agent"
   },

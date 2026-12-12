@@ -31,8 +31,8 @@
 | `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v8`，15 类共 104 条源定义，包含默认配置、空领域管理员与自检流程、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、7 权限预设、48 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，8 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.55`，Engineering Standard v18，Feature v18 / Task v15，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
-| `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.20`，Standard v3，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
+| `plugins/software-development` | 软件开发领域包（`0.6.56`，Engineering Standard v18，Feature v18 / Task v15，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.21`，Standard v4，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 33 个离线 Draft 2020-12 JSON Schema 契约；SQLite 全局库（v25）与项目库（v65）结构及 v24→v25 迁移脚本 |
 

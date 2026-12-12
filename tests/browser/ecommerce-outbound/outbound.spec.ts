@@ -113,7 +113,7 @@ test("忙碌的领域仍可与其他领域共存，强制操作只针对该领�
     entity_id: order.id,
     expected_revision: order.revision,
     command_id: crypto.randomUUID(),
-    workflow_ref: "ecommerce-outbound.workflow-order-placement:2",
+    workflow_ref: "ecommerce-outbound.workflow-order-placement:3",
     mode: "manual",
   });
   expect(started.error).toBeUndefined();
@@ -1156,7 +1156,7 @@ test("调度恢复阻塞时，物流扫描可核对后重试并接纳有效产�
               update.status === "needs_reconciliation"
                 ? update.status
                 : "running",
-            workflow_ref: "ecommerce-outbound.workflow-logistics-delivery:3",
+            workflow_ref: "ecommerce-outbound.workflow-logistics-delivery:4",
             active_plan_revision_id: "scan-plan",
             control_version: 2,
             steps: [
@@ -1659,7 +1659,7 @@ test("电商讨论、流程、角色和基础组件都保留店铺与领域目�
       await main.getByRole("tab", { name: "Standard", exact: true }).click();
       await expect(
         main.getByRole("combobox", { name: "查看 Standard", exact: true }),
-      ).toHaveValue("ecommerce-outbound.standard-outbound-fulfillment:3");
+      ).toHaveValue("ecommerce-outbound.standard-outbound-fulfillment:4");
     }
     if (name === "角色与代理") {
       await expect(

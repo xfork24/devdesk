@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "ecommerce-outbound-2",
+  "bundle_version": "ecommerce-outbound-3",
   "usage_index": "usage-index.json",
   "defaults": "defaults.json",
   "types": {
@@ -43,12 +43,12 @@
       "specs/ecommerce-outbound.spec-delivery-receipt-v1.json"
     ],
     "standard": [
-      "standards/ecommerce-outbound.standard-outbound-fulfillment-v3.json"
+      "standards/ecommerce-outbound.standard-outbound-fulfillment-v4.json"
     ],
     "workflow": [
-      "workflows/ecommerce-outbound.workflow-order-placement-v2.json",
-      "workflows/ecommerce-outbound.workflow-warehouse-operations-v3.json",
-      "workflows/ecommerce-outbound.workflow-logistics-delivery-v3.json"
+      "workflows/ecommerce-outbound.workflow-order-placement-v3.json",
+      "workflows/ecommerce-outbound.workflow-warehouse-operations-v4.json",
+      "workflows/ecommerce-outbound.workflow-logistics-delivery-v4.json"
     ],
     "delivery_type": [
       "deliveries/ecommerce-outbound.delivery-order-input-v1.json",
@@ -103,9 +103,9 @@
       "tools/ecommerce-outbound.logistics-deliver-v1.json"
     ],
     "permission_profile": [
-      "permissions/profiles/ecommerce-outbound.permission-read-v1.json",
-      "permissions/profiles/ecommerce-outbound.permission-order-review-v1.json",
-      "permissions/profiles/ecommerce-outbound.permission-draft-v1.json"
+      "permissions/profiles/ecommerce-outbound.permission-read-v2.json",
+      "permissions/profiles/ecommerce-outbound.permission-order-review-v2.json",
+      "permissions/profiles/ecommerce-outbound.permission-draft-v2.json"
     ],
     "model_provider": [],
     "model_catalog": []

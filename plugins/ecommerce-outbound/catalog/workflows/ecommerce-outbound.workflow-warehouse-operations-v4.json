@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "ecommerce-outbound.workflow-warehouse-operations",
-  "revision": 3,
+  "revision": 4,
   "name": "库房操作流程",
   "scope": "global",
   "data": {
@@ -80,7 +80,7 @@
         "dependencies": [
           "allocate"
         ],
-        "harness_permission_ref": "ecommerce-outbound.permission-draft:1",
+        "harness_permission_ref": "ecommerce-outbound.permission-draft:2",
         "required_skill_refs": [
           "ecommerce-outbound.skill-inventory-allocation:1",
           "ecommerce-outbound.skill-pick-and-pack:1"
@@ -245,7 +245,7 @@
         "dependencies": [
           "pack"
         ],
-        "harness_permission_ref": "ecommerce-outbound.permission-read:1",
+        "harness_permission_ref": "ecommerce-outbound.permission-read:2",
         "required_skill_refs": [
           "ecommerce-outbound.skill-quality-check:1",
           "ecommerce-outbound.skill-workflow-coordination:2"

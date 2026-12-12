@@ -1,7 +1,7 @@
 {
   "type": "permission_profile",
   "identity": "ecommerce-outbound.permission-read",
-  "revision": 1,
+  "revision": 2,
   "name": "出库只读权限",
   "scope": "global",
   "data": {
@@ -23,7 +23,7 @@
         ]
       },
       "network": {
-        "mode": "enabled"
+        "mode": "disabled"
       },
       "tools": {
         "mode": "all_available"

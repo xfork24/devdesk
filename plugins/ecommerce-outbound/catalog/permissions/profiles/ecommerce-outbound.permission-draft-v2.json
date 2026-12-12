@@ -1,8 +1,8 @@
 {
   "type": "permission_profile",
-  "identity": "ecommerce-outbound.permission-order-review",
-  "revision": 1,
-  "name": "订单审核权限",
+  "identity": "ecommerce-outbound.permission-draft",
+  "revision": 2,
+  "name": "出库起草权限",
   "scope": "global",
   "data": {
     "schema_version": 2,
@@ -18,12 +18,12 @@
           },
           {
             "path": "/work",
-            "access": "read"
+            "access": "read_write"
           }
         ]
       },
       "network": {
-        "mode": "enabled"
+        "mode": "disabled"
       },
       "tools": {
         "mode": "all_available"
@@ -31,8 +31,7 @@
       "tool_refs": [
         "builtin-tool-codex-native:2",
         "builtin-tool-workflow-outputs-read:3",
-        "builtin-tool-spec-lint:2",
-        "ecommerce-outbound.order-validate:1"
+        "builtin-tool-spec-lint:2"
       ]
     }
   }

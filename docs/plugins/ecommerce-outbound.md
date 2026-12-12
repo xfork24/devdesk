@@ -1,6 +1,6 @@
 # 电商出库领域插件（`ecommerce-outbound`）
 
-`plugins/ecommerce-outbound`（当前版本 `0.1.20`，出厂目录版本 `ecommerce-outbound-2`）是仅依赖 L0 通用能力的 L2 领域包，覆盖**下单审核 → 库房拣配质检 → 物流配送签收**。包内定义对象、流程、纯函数处理器和 React 页面，Host 提供持久化、工作流与审批。隔离工作台通过 `requires.rpc` 声明履约、讨论、配置目录及项目流程草稿所需的接口。全局配置、历史与内核运行设置由工作台提供内核入口。
+`plugins/ecommerce-outbound`（当前版本 `0.1.21`，出厂目录版本 `ecommerce-outbound-3`）是仅依赖 L0 通用能力的 L2 领域包，覆盖**下单审核 → 库房拣配质检 → 物流配送签收**。包内定义对象、流程、纯函数处理器和 React 页面，Host 提供持久化、工作流与审批。隔离工作台通过 `requires.rpc` 声明履约、讨论、配置目录及项目流程草稿所需的接口。全局配置、历史与内核运行设置由工作台提供内核入口。
 
 ---
 
@@ -8,7 +8,7 @@
 
 `plugins/ecommerce-outbound/domain.json` 仅使用最精简的领域包声明：
 
-- **标识与版本**：`id: "ecommerce-outbound"`、`version: "0.1.20"`
+- **标识与版本**：`id: "ecommerce-outbound"`、`version: "0.1.21"`
 - **领域能力**：`requires.rpc` 声明 iframe 工作台所用的内核方法。业务计算由插件自带的 10 个 `implementation: "domain"` 工具与 3 个 `operation_evidence` 验证器完成。
 - **对象类型清单**：`entity_types: "configurations/entity-types/outbound.json"`（打包自 `entity-types/outbound.json`）。
 - **运行时入口**：`runtime.entry = "runtime/worker.mjs"`，零第三方依赖、零文件/网络 I/O，共注册 13 个纯函数处理器（完整输入/输出 Schema 均内联声明于 `domain.json`）。
@@ -22,9 +22,9 @@
 
 ```mermaid
 flowchart LR
-  Order["order:1 订单"] -->|"workflow-order-placement:2"| SalesOrder["sales-order:1 销售订单"]
-  SalesOrder -->|"workflow-warehouse-operations:3"| Shipment["shipment:1 发货单"]
-  Shipment -->|"workflow-logistics-delivery:3"| Receipt["delivery-receipt:1 签收凭证"]
+  Order["order:1 订单"] -->|"workflow-order-placement:3"| SalesOrder["sales-order:1 销售订单"]
+  SalesOrder -->|"workflow-warehouse-operations:4"| Shipment["shipment:1 发货单"]
+  Shipment -->|"workflow-logistics-delivery:4"| Receipt["delivery-receipt:1 签收凭证"]
   Warehouse["warehouse:1 仓库"] -.->|"relation: warehouse (0..16)"| Stock["stock-item:1 库存商品"]
   Carrier["carrier:1 承运商"]
 ```
@@ -33,9 +33,9 @@ flowchart LR
 
 | 对象类型 | 关系（Relations） | 核心字段 | 绑定工作流与自动建单 |
 | --- | --- | --- | --- |
-| `ecommerce-outbound.order:1`（订单） | 无 | `order_number`、客户信息、`service_level`（`standard`/`express`）、四级 `address`、`items`、`discount`、`shipping_fee`、`total_amount`、`payment_status`（`paid`/`unpaid`/`pending`）、`created_at` | `workflow-order-placement:2`（输入 `order`，输出 `sales_order` → 自动创建 `sales-order:1` 并建立 `order` 关系） |
-| `ecommerce-outbound.sales-order:1`（销售订单） | `order` → `order:1`（`1..1`） | `sales_order_no`（`SO-<order_number>`）、带 `reserved_qty`/`weight_kg`/`volume_cm3`/`fragile` 的商品明细、`promised_ship_by`、`accepted_at` | `workflow-warehouse-operations:3`（输入 `sales_order`，输出 `shipment` → 自动创建 `shipment:1` 并建立 `sales_order` 关系） |
-| `ecommerce-outbound.shipment:1`（发货单） | `sales_order` → `sales-order:1`（`1..1`） | `shipment_no`（`SH-<order_number>`）、`warehouse_code`、`destination`、收件人、`packages`（含箱型 `S/M/L/XL`、重量/体积/易碎标记）、`total_weight_kg`、`handover_deadline`、`handover_at` | `workflow-logistics-delivery:3`（输入 `shipment`，输出 `delivery_receipt` → 自动创建 `delivery-receipt:1` 并建立 `shipment` 关系） |
+| `ecommerce-outbound.order:1`（订单） | 无 | `order_number`、客户信息、`service_level`（`standard`/`express`）、四级 `address`、`items`、`discount`、`shipping_fee`、`total_amount`、`payment_status`（`paid`/`unpaid`/`pending`）、`created_at` | `workflow-order-placement:3`（输入 `order`，输出 `sales_order` → 自动创建 `sales-order:1` 并建立 `order` 关系） |
+| `ecommerce-outbound.sales-order:1`（销售订单） | `order` → `order:1`（`1..1`） | `sales_order_no`（`SO-<order_number>`）、带 `reserved_qty`/`weight_kg`/`volume_cm3`/`fragile` 的商品明细、`promised_ship_by`、`accepted_at` | `workflow-warehouse-operations:4`（输入 `sales_order`，输出 `shipment` → 自动创建 `shipment:1` 并建立 `sales_order` 关系） |
+| `ecommerce-outbound.shipment:1`（发货单） | `sales_order` → `sales-order:1`（`1..1`） | `shipment_no`（`SH-<order_number>`）、`warehouse_code`、`destination`、收件人、`packages`（含箱型 `S/M/L/XL`、重量/体积/易碎标记）、`total_weight_kg`、`handover_deadline`、`handover_at` | `workflow-logistics-delivery:4`（输入 `shipment`，输出 `delivery_receipt` → 自动创建 `delivery-receipt:1` 并建立 `shipment` 关系） |
 | `ecommerce-outbound.delivery-receipt:1`（签收凭证） | `shipment` → `shipment:1`（`1..1`） | `receipt_no`（`DR-<shipment_no>`）、`waybill_no`、`carrier_code`、`status`（`signed`/`refused`/`damaged`）、`signed_by`、`signed_at`、`proof_ref`、`had_exception` | 终态凭证，无下游工作流 |
 
 ### 主数据对象（3 种）
@@ -50,11 +50,11 @@ flowchart LR
 
 ## 出厂目录：角色、权限与规范
 
-出厂目录（`catalog/manifest.json`）包含 **6 个岗位/Capability/Agent**、**7 个 Skill**、**19 个 Spec**、**19 个 Delivery Type**、**10 个领域 Tool**、**3 个自定义权限配置**、**3 条工作流**与 **1 套标准（Standard `v3`）**。
+出厂目录（`catalog/manifest.json`）包含 **6 个岗位/Capability/Agent**、**7 个 Skill**、**19 个 Spec**、**19 个 Delivery Type**、**10 个领域 Tool**、**3 个自定义权限配置**、**3 条工作流**与 **1 套标准（Standard `v4`）**。
 
 ### 6 个角色与默认绑定
 
-Standard `v3`（`ecommerce-outbound.standard-outbound-fulfillment:3`）将全部三条工作流注册为根工作流（默认 `workflow-order-placement:2`），默认由 `role-outbound-manager:2` 调度（`catalog/defaults.json` 默认使用 `Codex` + `GPT-6.2 Sol High` + `Docker` 沙箱，可按店铺项目覆盖）：
+Standard `v4`（`ecommerce-outbound.standard-outbound-fulfillment:4`）将全部三条工作流注册为根工作流（默认 `workflow-order-placement:3`），默认由 `role-outbound-manager:2` 调度（`catalog/defaults.json` 默认使用 `Codex` + `GPT-6.2 Sol High` + `Docker` 沙箱，可按店铺项目覆盖）：
 
 | 角色（Role） | 默认 Agent | 负责环节 |
 | --- | --- | --- |
@@ -67,13 +67,13 @@ Standard `v3`（`ecommerce-outbound.standard-outbound-fulfillment:3`）将全部
 
 ### 3 个自定义 Harness 权限配置
 
-所有权限配置均为 `schema_version: 2`、`target_kind: "harness"`，按岗位需要精确收口文件系统读写与工具白名单：
+所有权限配置均为 `schema_version: 2`、`target_kind: "harness"`，默认使用离线工作区沙箱，三个岗位权限均禁用网络，分别约束文件读写和工具白名单：
 
 | 权限配置 | `/work` 权限 | 允许工具列表（`tool_refs`） | 使用场景 |
 | --- | --- | --- | --- |
-| `ecommerce-outbound.permission-read:1`（出库只读权限） | `read` | `codex-native:2`、`workflow-outputs-read:3`、`spec-lint:2` | 默认权限、独立出库质检（`inspect`） |
-| `ecommerce-outbound.permission-order-review:1`（订单审核权限） | `read` | 上述 3 项 + **`ecommerce-outbound.order-validate:1`** | 订单审核步骤（`review`），允许人工补充更正字段后主动复验 |
-| `ecommerce-outbound.permission-draft:1`（出库起草权限） | `read_write` | `codex-native:2`、`workflow-outputs-read:3`、`spec-lint:2` | 拣货单编制、发运计划、扫描整理与异常处理起草 |
+| `ecommerce-outbound.permission-read:2`（出库只读权限） | `read` | `codex-native:2`、`workflow-outputs-read:3`、`spec-lint:2` | 默认权限、独立出库质检（`inspect`） |
+| `ecommerce-outbound.permission-order-review:2`（订单审核权限） | `read` | 上述 3 项 + **`ecommerce-outbound.order-validate:1`** | 订单审核步骤（`review`），允许人工补充更正字段后主动复验 |
+| `ecommerce-outbound.permission-draft:2`（出库起草权限） | `read_write` | `codex-native:2`、`workflow-outputs-read:3`、`spec-lint:2` | 拣货单编制、发运计划、扫描整理与异常处理起草 |
 
 ---
 
@@ -81,7 +81,7 @@ Standard `v3`（`ecommerce-outbound.standard-outbound-fulfillment:3`）将全部
 
 所有工作流生成的时间戳均统一采用东八区北京时间格式（`+08:00`），并具备明确的人工确认门禁与异常处置路径。
 
-### 1. 下单流程（`workflow-order-placement:2`，3 阶段 / 3 步骤）
+### 1. 下单流程（`workflow-order-placement:3`，3 阶段 / 3 步骤）
 
 1. **校验（`validate`）**：调用 `ecommerce-outbound.order-validate:1`（注入 `stock-item:1` 快照），核验金额公式 `subtotal - discount + shipping_fee === total_amount`（误差 ≤ 0.01）、四级地址完整性、`payment_status === "paid"` 与 SKU 库存可用性。问题分为可更正（`amount_mismatch`、`missing_address_field`、`payment_not_settled`）与不可更正（`unknown_sku`、`insufficient_stock`）。
 2. **审核（`review`）**：`role-order-reviewer:1` 基于封存的 `order_check` 出具 `order_review`（Markdown）与 `corrected_order`（JSON）：
@@ -91,7 +91,7 @@ Standard `v3`（`ecommerce-outbound.standard-outbound-fulfillment:3`）将全部
    - 步骤配置 `confirmation: "human"`，必须经人工确认后才放行。
 3. **确认（`accept`）**：通过 `operation_evidence["order-acceptance"]` 验签后，调用 `ecommerce-outbound.order-accept:1` 生成 `sales_order`（承诺发货时限：`express` 为下单后 24 小时、`standard` 为 48 小时，北京时间 `+08:00`），并自动创建关联的 `sales-order:1` 实体。
 
-### 2. 库房操作流程（`workflow-warehouse-operations:3`，4 阶段 / 6 步骤）
+### 2. 库房操作流程（`workflow-warehouse-operations:4`，4 阶段 / 6 步骤）
 
 1. **计划 (`plan`)**：
    - `allocate`（`warehouse-allocate:1`）：注入启用仓库与库存商品快照。优先寻找能够**整单单仓满足**的仓库（排序：同省优先 → 总可用库存降序 → 仓码升序）；否则按行跨仓拆单，仍无法满足时记录 `shortages` 并标记 `has_shortage: true`。
@@ -105,7 +105,7 @@ Standard `v3`（`ecommerce-outbound.standard-outbound-fulfillment:3`）将全部
    - `handover`（`warehouse-handover:1`）：经 `operation_evidence["warehouse-handover"]` 门禁验证无缺货（`has_shortage === false`）、无短拣（`has_short_pick === false`）、质检通过且已人工确认后，生成 `shipment`（交接截止时限为 `promised_ship_by` 前 2 小时，`+08:00`），自动创建 `shipment:1` 实体。
    - **缺货与短拣处理**：若 `allocate` 出现缺货或 `pick` 出现短拣，证据门禁会阻断交接发货；操作员可在履约工作台补足仓库库存、触发库房调拨重试或人工取消流程。
 
-### 3. 物流配送流程（`workflow-logistics-delivery:3`，4 阶段 / 7 步骤）
+### 3. 物流配送流程（`workflow-logistics-delivery:4`，4 阶段 / 7 步骤）
 
 1. **分派 (`assign`)**：
    - `select-carrier`（`logistics-select-carrier:1`）：注入 `carrier:1` 快照，过滤启用、覆盖目标省份、满足整单与服务重量上限的承运商，按「服务等级匹配 → 时效小时数升序 → 最大承重降序 → 编码升序」选优并计算预计送达时间（`+08:00`）。
@@ -183,7 +183,7 @@ npm --prefix plugins/ecommerce-outbound/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/ecommerce-outbound.zip）
 python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
 
-# 3. 正式发布打包（写入 dist/ecommerce-outbound-0.1.20.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/ecommerce-outbound-0.1.21.zip 及 .sha256）
 ./scripts/release/package.sh ecommerce-outbound
 
 # 4. 离线单测全部 13 个 Worker 纯函数处理器（经 sdk/domain/worker/bootstrap.mjs 执行）
