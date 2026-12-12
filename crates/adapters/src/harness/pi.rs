@@ -198,6 +198,20 @@ pub(super) fn project(
             }
             "message_end" if frame["message"]["role"] == "assistant" => {
                 let message = &frame["message"];
+                if message["usage"].is_object() {
+                    // Pi reports separate read/write/input counters. Its catalog
+                    // cost is not authoritative. Ignore it and retain the split.
+                    let sample = pi_usage(message);
+                    let item = format!("pi:usage:{}", configuration_hash(&message["responseId"]));
+                    output.push(Obs::Message {
+                        turn: activity.turn.clone(),
+                        key: format!("{}:{item}", activity.turn),
+                        content: serde_json::to_string(&sample).map_err(storage)?,
+                        kind: ConversationEventKind::Usage,
+                        mode: MessageMode::Full,
+                        item,
+                    });
+                }
                 let text: String = message["content"]
                     .as_array()
                     .into_iter()
@@ -254,6 +268,26 @@ pub(super) fn project(
         }
     }
     Ok(output)
+}
+
+fn pi_usage(message: &Value) -> Option<ModelUsage> {
+    // Never invent a distinct call from a duplicate or an unidentifiable frame.
+    message["responseId"].as_str().filter(|id| !id.is_empty())?;
+    let raw = &message["usage"];
+    let read = raw["cacheRead"].as_u64()?;
+    let write = raw["cacheWrite"].as_u64()?;
+    let last = TokenCounts {
+        input_tokens: raw["input"]
+            .as_u64()?
+            .checked_add(read)?
+            .checked_add(write)?,
+        cached_input_tokens: read,
+        cache_write_input_tokens: write,
+        output_tokens: raw["output"].as_u64()?,
+        reasoning_output_tokens: raw["reasoning"].as_u64(),
+        total_tokens: raw["totalTokens"].as_u64()?,
+    };
+    Some(ModelUsage { last, total: None })
 }
 
 fn assistant(activity: &Activity, content: String, mode: MessageMode) -> Obs {
@@ -464,11 +498,35 @@ mod tests {
             .position(|frame| frame["type"] == "tool_execution_end")
             .unwrap();
         frames.insert(before_out, tool);
+        let reply = &mut frames
+            .iter_mut()
+            .find(|f| f["type"] == "message_end" && f["message"]["role"] == "assistant")
+            .unwrap()["message"];
+        reply["responseId"] = json!("response");
+        reply["usage"] =
+            json!({"input":20,"cacheRead":10,"cacheWrite":5,"output":2,"totalTokens":37});
         let facts = project(&mut worker, &mut activity, frames).unwrap();
         assert!(matches!(
             &facts[..2],
             [Obs::Admitted { .. }, Obs::Consumed { .. }]
         ));
+        let usage = facts
+            .iter()
+            .find_map(|o| match o {
+                Obs::Message {
+                    kind: ConversationEventKind::Usage,
+                    content,
+                    ..
+                } => serde_json::from_str::<ModelUsage>(content).ok(),
+                _ => None,
+            })
+            .unwrap();
+        assert!(
+            usage.total.is_none()
+                && usage.last.valid()
+                && usage.last.reasoning_output_tokens.is_none()
+        );
+        assert_eq!(usage.last.input_tokens, 35);
         let tool_calls: Vec<_> = facts
             .iter()
             .filter(|fact| matches!(fact, Obs::ToolCall { .. }))
