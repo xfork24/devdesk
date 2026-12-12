@@ -413,34 +413,7 @@ fn v20_host_routes_native_tools_and_reopens_the_same_channel() {
     w.install_software_domain();
     let project = create(&w, "Peer collaboration");
     let e = w.project_engine(Some(&project)).unwrap();
-    let add = |method: &str, payload: Value| {
-        w.dispatch(
-            method,
-            json!({"project_id":project,"command_id":id(),"payload":payload}),
-        )
-        .unwrap_or_else(|e| panic!("{method} {e:?}"))["id"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
-    let capability = add(
-        "capability.create",
-        json!({"name":"Bilateral","model_ref":DEFAULT_MODEL_ID,"harness_ref":"builtin-harness-codex-managed:2","tools":["builtin-tool-agent-message:1"],"skills":[],"spec_refs":[],"data":{}}),
-    );
-    let peer = |role: &str| {
-        let agent = add(
-            "agent.create",
-            json!({"name":role,"role_ref":default_role_id(role),"capability_ref":capability,"data":{}}),
-        );
-        let instance = add(
-            "agent.instance.create",
-            json!({"name":role,"agent_revision_id":agent,"scope":format!("project:{project}"),"project_id":project}),
-        );
-        w.sync_configuration(&e).unwrap();
-        peers::queue_peer(&e, &project, &agent, &instance, w.global.as_ref())
-    };
-    let (a, b) = (peer("analyst"), peer("architect"));
-    peers::settle(&e);
+    let (a, b) = paired_sessions(&w, &e, &project);
     let payload = json!({"peer_session_id":b,"expires_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64+3600000,"budget":{"max_messages":8,"max_bytes":4096,"allow_delegation":true,"max_turns":4}});
     let grant = json!({"project_id":project,"command_id":id(),"target":a,"expected_revision":0,"payload":payload});
     w.dispatch("agent.channel.configure", grant).unwrap();
@@ -719,4 +692,124 @@ fn t08_one_available_slot_rotates_across_two_projects_despite_a_persistent_head_
             assert!(proof.data["admission"]["window_pending"].as_u64().unwrap() > 0);
         }
     }
+}
+
+#[cfg(feature = "builtin-engineering")]
+fn paired_sessions(w: &Workspace, e: &Engine, project: &str) -> (Id, Id) {
+    let add = |method: &str, payload: Value| {
+        w.dispatch(
+            method,
+            json!({"project_id":project,"command_id":id(),"payload":payload}),
+        )
+        .unwrap_or_else(|e| panic!("{method} {e:?}"))["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let capability = add(
+        "capability.create",
+        json!({"name":"Bilateral","model_ref":DEFAULT_MODEL_ID,"harness_ref":"builtin-harness-codex-managed:2","tools":["builtin-tool-agent-message:1"],"skills":[],"spec_refs":[],"data":{}}),
+    );
+    let peer = |role: &str| {
+        let agent = add(
+            "agent.create",
+            json!({"name":role,"role_ref":default_role_id(role),"capability_ref":capability,"data":{}}),
+        );
+        let instance = add(
+            "agent.instance.create",
+            json!({"name":role,"agent_revision_id":agent,"scope":format!("project:{project}"),"project_id":project}),
+        );
+        w.sync_configuration(e).unwrap();
+        peers::queue_peer(e, project, &agent, &instance, w.global.as_ref())
+    };
+    let (a, b) = (peer("analyst"), peer("architect"));
+    peers::settle(e);
+    (a, b)
+}
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn x08_two_local_projects_require_matching_agreements_and_review() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut providers = runtime::adapters();
+    providers.harness = Arc::new(peers::Peers::default());
+    let w = Workspace::open_with_adapters(dir.path(), providers).unwrap();
+    w.install_software_domain();
+    let addresses = ["first", "second"].map(|name| {
+        let project = create(&w, name);
+        let e = w.project_engine(Some(&project)).unwrap();
+        let (a, b) = paired_sessions(&w, &e, &project);
+        let sid = if name == "first" { a } else { b };
+        let state = e.store.snapshot().unwrap();
+        let session = state.sessions.iter().find(|s| s.id == sid).unwrap();
+        let agent = session
+            .runtime_binding
+            .as_ref()
+            .unwrap()
+            .agent_configuration
+            .as_ref()
+            .unwrap();
+        PeerAddress {
+            host: format!("project/{project}"),
+            project_id: project,
+            session_id: sid,
+            agent_revision_id: agent.agent_revision_id.clone(),
+            agent_instance_id: agent.agent_instance_id.clone(),
+        }
+    });
+    let deadline = devdesk_core::extension_runtime::now() + 120_000;
+    for n in [0, 1] {
+        let (me, other) = (&addresses[n], &addresses[1 - n]);
+        let mut open = json!({"project_id":me.project_id,"target":me.session_id,"command_id":id(),"expected_revision":0,
+            "payload":{"peer_session_id":other.session_id,"expires_at":deadline,"remote":{"peer":other},
+            "contract":{"goal":"Draft summary","version":1,"acceptance":"Verified summary","deliverables":["summary"],"allowed_effects":[],"deadline":deadline},
+            "budget":{"max_messages":8,"max_turns":5,"max_bytes":8192,"allow_delegation":true}}});
+        let bad = open.clone();
+        open["payload"]["contract"]["deadline"] = json!(deadline + 1);
+        assert!(w.dispatch("agent.channel.configure", open).is_err());
+        w.dispatch("agent.channel.configure", bad).unwrap();
+    }
+    let me = &addresses[0];
+    let e = w.project_engine(Some(&me.project_id)).unwrap();
+    let q = json!({"project_id":me.project_id,"session_id":me.session_id});
+    let read = || w.dispatch("query.agent_messages", q.clone()).unwrap();
+    let snapshot = e.store.snapshot().unwrap();
+    let session = snapshot
+        .sessions
+        .iter()
+        .find(|s| s.id == me.session_id)
+        .unwrap();
+    let request = Command {
+        target: Some(me.session_id.clone()),
+        expected_revision: Some(session.revision),
+        ..peers::cmd(
+            json!({"input":json!({"message":{"message_id":id(),"text":"Draft summary","kind":"delegate"}}).to_string(),"client_message_id":id()}),
+        )
+    };
+    e.execute_in_context(
+        "conversation.send",
+        request,
+        &RequestOrigin::Fixture
+            .context(Some(me.project_id.clone()))
+            .unwrap(),
+    )
+    .unwrap();
+    for _ in 0..32 {
+        w.tick_fixture(|| false).unwrap();
+        if read()["delegations"][0]["status"] == "delivered" {
+            break;
+        }
+    }
+    let state = read();
+    let item = &state["delegations"][0];
+    assert_eq!(item["status"], "delivered", "{state}");
+    assert!(item["acceptance_id"].is_string());
+    let mut review = json!({"project_id":me.project_id,"target":me.session_id,"command_id":id(),"expected_revision":state["revision"],
+        "payload":{"result_review":{"message_id":item["result_id"],"digest":"wrong","accepted":true,"reason":"Reviewed"}}});
+    assert!(
+        w.dispatch("agent.channel.configure", review.clone())
+            .is_err()
+    );
+    review["payload"]["result_review"]["digest"] = item["result_digest"].clone();
+    w.dispatch("agent.channel.configure", review).unwrap();
+    assert_eq!(read()["delegations"][0]["status"], "signed");
 }

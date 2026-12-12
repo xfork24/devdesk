@@ -42,8 +42,7 @@ pub(super) fn review_result(
     let operator = row.data["operator"].clone();
     let proof = &mut row.data["inbox"][&id];
     require(
-        ch.peers[1].host != "local"
-            && ch.peers[0].session_id == sid
+        (ch.peers[1].host == "local" || ch.peers[0].session_id == sid)
             && proof["digest"].is_string()
             && proof["digest"] == review["digest"]
             && proof["review"].is_null()
@@ -92,6 +91,23 @@ fn packet(
 
 impl Engine {
     fn link(&self, ch: &PeerChannel) -> Result<Arc<PeerLink>> {
+        if ch.peers[1].host.starts_with("project/") {
+            let target = &ch.peers[1].project_id;
+            let project = self
+                .store
+                .project_id()
+                .ok_or_else(|| err("invalid_scope", "缺少本地项目"))?;
+            require(
+                ch.peers[0].project_id == project
+                    && ch.peers[1].host == format!("project/{target}")
+                    && *target != project,
+                "本机通信项目不一致",
+            )?;
+            let routes = self
+                .extension_service::<peer_transport::ProjectRoutes>()
+                .ok_or_else(|| err("peer_disabled", "未启用本机项目通信"))?;
+            return Ok((routes.0)(&project, target));
+        }
         let link = match self.extension_service::<peer_transport::PeerRoutes>() {
             Some(routes) => routes.0.get(&ch.peers[1].host).cloned(),
             None => self.extension_service::<PeerLink>(),
@@ -154,6 +170,9 @@ impl Engine {
             &ch.budget,
             remote.allow_excerpts
         )));
+        if data["contract"].is_object() {
+            data["binding"] = json!(configuration_hash(&(&data["binding"], &data["contract"])));
+        }
         data["allow_excerpts"] = json!(remote.allow_excerpts);
         data["exports"] = json!(remote.exports);
         Ok(())
@@ -174,11 +193,11 @@ impl Engine {
         let ledger = channel(&row, project)?;
         ledger.authorized(now())?;
         require(
-            ledger.peers[0].session_id == sid
-                && ledger.peers[1].host != "local"
+            (ledger.peers[1].host == "local" || ledger.peers[0].session_id == sid)
                 && operator.is_none_or(|op| row.data["operator"] == *op),
             "需要本地通信授权人选择跨端记录",
         )?;
+        let local = ledger.peers[1].host == "local";
         let delivered = |entry: &PeerReceipt| {
             let proof = if entry.sender == sid {
                 &row.data["outbox"][&entry.id]
@@ -229,11 +248,15 @@ impl Engine {
             }),
             "委托已取消或拒绝",
         )?;
+        if !local && incoming && message.message.kind == PeerAction::Delegate {
+            self.require_remote_sender(&row, &ledger, message)?;
+        }
+        self.peer_spend(&row, &ledger)?;
         let mut guards = self.peer_sources(&ledger, Some(accepted))?;
         guards.push(version(&basis));
         Ok((
             json!({"binding":row.data["binding"],"delegation_id":delegation,"acceptance_id":accepted.id,
-            "message_id":id,"digest":link["digest"],"kind":message.message.kind}),
+            "message_id":id,"digest":link["digest"],"kind":message.message.kind,"contract":row.data["contract"]}),
             guards,
         ))
     }
