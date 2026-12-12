@@ -147,7 +147,7 @@ pub(crate) fn active_root_workflows(owner: &str, project: Option<&str>) -> Strin
         format!(" AND owner_project={project}")
     });
     format!(
-        "EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance'{project} AND json_extract(data,'$.owner_id')={owner} AND json_extract(data,'$.parent_execution_id') IS NULL AND json_extract(data,'$.status') NOT IN ('completed','cancelled'))"
+        "EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_instance'{project} AND json_extract(data,'$.owner_id')={owner} AND json_extract(data,'$.parent_execution_id') IS NULL AND (owner_project IS NOT json_extract(data,'$.owner_id') OR json_extract(refs,'$.improvement_evaluation') IS NULL) AND json_extract(data,'$.status') NOT IN ('completed','cancelled'))"
     )
 }
 

@@ -58,6 +58,59 @@ pub(super) fn effective(
     Ok(catalog)
 }
 
+// The saved selection is immutable. Rebase a proposal only when its exact root,
+// transitive closure and relevant role/runtime bindings did not change. Compare
+// all other settings (including new fields) conservatively.
+pub(super) fn unchanged_inputs(
+    state: &ProjectState,
+    policy: &ImprovementPolicy,
+    current: &ConfigurationRecord,
+) -> Result<bool> {
+    let original = state.configuration(policy.selection_ref.as_deref().unwrap_or_default())?;
+    if original.id == current.id {
+        return Ok(true);
+    }
+    if original.scope != current.scope
+        || original.definition_id != current.definition_id
+        || original.r#type != current.r#type
+    {
+        return Ok(false);
+    }
+    let project = |selection: &ConfigurationRecord| -> Result<Value> {
+        let effective = effective(state, selection, &policy.baseline_ref)?;
+        let graph = resolve_standard_sources(
+            &effective,
+            std::slice::from_ref(&policy.baseline_ref),
+            &selection.scope,
+        )?;
+        let mut roles = std::collections::BTreeSet::new();
+        for node in graph.nodes.iter().filter(|n| n.kind == "workflow") {
+            let flow: WorkflowDefinition = effective.configuration(&node.reference)?.decode()?;
+            for step in &flow.steps {
+                roles.extend(flow.role(step).map(str::to_owned));
+                roles.extend(flow.responsible_role(step).map(str::to_owned));
+            }
+            roles.extend(flow.orchestrator_role_ref);
+        }
+        let mut inputs = selection.data.clone();
+        roles.extend(inputs["orchestrator_role_ref"].as_str().map(str::to_owned));
+        for key in ["role_agent_bindings", "role_runtime_bindings"] {
+            if let Some(bindings) = inputs.get_mut(key).and_then(Value::as_object_mut) {
+                bindings.retain(|role, _| roles.contains(role));
+                if bindings.is_empty() {
+                    inputs.as_object_mut().unwrap().remove(key);
+                }
+            }
+        }
+        // effective() resolves the Standard provenance and verifies its default entry.
+        inputs["workflow_ref"] = json!(policy.baseline_ref);
+        inputs["standard_provenance"] = json!(graph.snapshot_digest);
+        Ok(inputs)
+    };
+    let baseline = project(original)?;
+    Ok(project(current).is_ok_and(|now| now == baseline))
+}
+
 pub(super) struct Plan {
     pub selection: Value,
     pub preview: Value,

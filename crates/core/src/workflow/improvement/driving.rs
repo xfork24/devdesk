@@ -128,7 +128,7 @@ pub(super) fn transition(
             }
             Event::AdoptionPrepared => {
                 observing.is_none()
-                    && request.data["adoption_preview"].is_null()
+                    && request.data["adoption_preview"] != data["adoption_preview"]
                     && data["adoption"].is_null()
                     && data["adoption_preview"]["preview_digest"].is_string()
             }
@@ -773,7 +773,7 @@ impl Iteration<'_> {
         let before = self.engine.store.configuration_snapshot()?;
         let current = crate::standards::project_configuration(&before.state, project)
             .ok_or_else(|| err("configuration_required", "项目没有采用基线"))?;
-        if self.policy.selection_ref.as_deref() != Some(current.id.as_str()) {
+        if !adoption::unchanged_inputs(&before.state, &self.policy, current)? {
             return self.finish_blocked(
                 Reason::SelectionChanged,
                 "项目选择已改变，候选需要重新评价",
@@ -863,7 +863,7 @@ impl Iteration<'_> {
             &next["adoption"],
             false,
         )?;
-        if self.request.data["adoption_preview"].is_null() {
+        if self.request.data["adoption_preview"] != plan.preview {
             let mut next = self.request.data.clone();
             next["adoption_preview"] = plan.preview;
             return self.save(
@@ -873,13 +873,6 @@ impl Iteration<'_> {
                     resource: ResourceKey::new("catalog_clock", "configuration"),
                     revision: before.revision,
                 }])?,
-            );
-        }
-        if self.request.data["adoption_preview"] != plan.preview {
-            return self.finish_blocked(
-                Reason::SelectionChanged,
-                "采用预演已变化，需要重新评价",
-                owner.read_set,
             );
         }
         let selection = plan.selection;
@@ -930,11 +923,12 @@ impl Iteration<'_> {
     ) -> Result<()> {
         let project = self.project()?;
         let owner = crate::work_owners::WorkOwnerFacts::read(self.engine.store.as_ref(), project)?;
-        let active = one(self.engine.store.as_ref(), "workflow_active_owner", project)?;
-        if active.value.as_ref().is_none_or(|v| v["active"] != false) {
+        let use_selection = slot == Run::Use;
+        if use_selection
+            && one(self.engine.store.as_ref(), "workflow_active_owner", project)?.revision != 0
+        {
             return Ok(());
         }
-        let use_selection = slot == Run::Use;
         let mut payload = json!({});
         if !use_selection {
             if matches!(slot, Run::Baseline | Run::Verification) {

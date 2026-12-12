@@ -13,6 +13,14 @@ const FLOW: &str = "builtin-devdesk-workflow-smoke:1";
 fn policies(e: &Engine) -> Vec<Value> {
     let project = cmd(e, "project.create", None, json!({"title":"Policy intake"})).unwrap();
     let pid = project["id"].as_str().unwrap();
+    let delivery = cmd(
+        e,
+        "delivery_type.create",
+        None,
+        json!({"name":"Request","spec_refs":["fixture-spec:1"],
+        "data":{"format":"json","content_schema":{"type":"object"}}}),
+    )
+    .unwrap();
     let mut bindings = json!({});
     let mut policies = vec![];
     for (index, role) in ROLES.into_iter().enumerate() {
@@ -27,7 +35,9 @@ fn policies(e: &Engine) -> Vec<Value> {
         bindings[role] = proposer["id"].clone();
         let draft=cmd(e,"workflow.create",None,json!({"name":format!("Review {index}"),
             "document":{"schema_version":6,"stages":[{"key":"work","name":"Review"}],
+            "inputs":{"request":{"delivery_ref":delivery["id"]}},
             "steps":[{"key":"review","stage":"work","name":"Review","task_instructions":"Inspect evidence",
+            "inputs":{"request":{"type":"source","source":{"step":"$input","port":"request"}}},
             "executor":{"type":"agent","role_ref":role}}]}})).unwrap();
         let review = cmd(e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
         let cases=["original","holdout"].map(|case|json!({"key":case,"inputs":{},
@@ -243,7 +253,12 @@ fn t02_ten_observers_register_once_and_keep_distinct_executions() {
             .collect::<Vec<_>>(),
         ["three", "two", "one"]
     );
-    assert_eq!(request.data["status"], "pending");
+    assert_eq!(
+        request.data["status"], "proposing",
+        "{}",
+        request.data["reason"]
+    );
+    assert!(request.data["proposal_execution_id"].is_string());
     let page = load(&e, json!({"view":"sources","id":request.id,"limit":1}));
     assert_eq!(page["items"][0], origins[0]);
     let more = load(
@@ -503,6 +518,7 @@ fn t01_expiry_and_revocation_stop_only_the_named_request() {
         .to_owned();
     failed(&e, &root, "target", "not_applied");
     e.evaluate_workflows().unwrap();
+    e.evaluate_workflows().unwrap();
     let request = requests(&e).pop().unwrap();
     save(&e, &rules[0], 0).unwrap();
     rules[0]["enabled"] = json!(false);
@@ -517,4 +533,73 @@ fn t01_expiry_and_revocation_stop_only_the_named_request() {
         assert_eq!(stopped["data"]["policy"], request.data["policy"]);
         assert!(save(&e, &rules[2], 1).is_err());
     });
+}
+
+#[test]
+fn t07_trial_roots_are_exclusive_per_request_and_do_not_take_the_business_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let rules = policies(&e);
+    let project = e.store.project_id().unwrap();
+    for rule in &rules[..2] {
+        let grant = save(&e, rule, 0).unwrap();
+        let policy = load(&e, json!({"policy_id":rule["policy_id"]}));
+        let mut row = extension_runtime::record(
+            "workflow_improvement_request",
+            project.clone(),
+            Scope::project(&project),
+            "trial".into(),
+            1,
+            None,
+            json!({"policy_id":rule["policy_id"],"policy_ref":policy["id"],"asset":"workflow",
+                "policy":grant["policy"],"policy_revision":grant["revision"],"status":"pending","attempt":1,"rounds":[]}),
+            false,
+        );
+        row.id = format!("workflow_improvement_request:{}", id());
+        e.store
+            .seed_fixture_state(None, &mut |s| {
+                s.governance.push(row.clone());
+                Ok(Value::Null)
+            })
+            .unwrap();
+    }
+    for _ in 0..3 {
+        e.evaluate_workflows().unwrap();
+    }
+    let state = e.store.snapshot().unwrap();
+    let trials: Vec<_> = state
+        .governance
+        .iter()
+        .filter(|row| row.r#type == "workflow_instance")
+        .collect();
+    assert_eq!(
+        trials.len(),
+        2,
+        "{:?}",
+        requests(&e)
+            .iter()
+            .map(|r| &r.data["reason"])
+            .collect::<Vec<_>>()
+    );
+    for row in requests(&e) {
+        assert_eq!(row.data["status"], "proposing");
+        assert_eq!(
+            trials
+                .iter()
+                .filter(|t| t.refs["improvement_evaluation"] == row.id
+                    && row.data["proposal_execution_id"] == t.id)
+                .count(),
+            1
+        );
+    }
+    let start = || {
+        cmd(
+            &e,
+            "workflow.start",
+            Some(&project),
+            json!({"workflow_ref":FLOW}),
+        )
+    };
+    start().unwrap();
+    assert!(start().is_err());
 }

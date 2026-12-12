@@ -1161,6 +1161,26 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             }
         }
         let (key, mut competitor) = stage(false);
+        // T07. An editor changes a role outside the closure after preview. The
+        // next tick may refresh the preview, but cannot adopt the stale one.
+        if root == task {
+            let old_preview = read(Some(&key))["data"]["adoption_preview"].clone();
+            let mut edit = selection["data"].clone();
+            edit["role_agent_bindings"][role] = proposer["id"].clone();
+            selection = cmd(&e, "project.configuration.update", Some(&project), edit).unwrap();
+            assert_ne!(selection["id"], old_preview["selection_id"]);
+            e.evaluate_workflows().unwrap();
+            let fresh = read(Some(&key));
+            assert!(fresh["data"]["adoption"].is_null());
+            assert_ne!(
+                old_preview["preview_digest"],
+                fresh["data"]["adoption_preview"]["preview_digest"]
+            );
+            assert_eq!(
+                read(None)["data"]["selection_ref"],
+                old_preview["selection_id"]
+            );
+        }
         let staged = read(Some(&key));
         assert!(
             staged["data"]["adoption_preview"].is_object(),
@@ -1221,7 +1241,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             crash.evaluate_workflows().unwrap();
             assert!(store.hit.load(std::sync::atomic::Ordering::SeqCst));
             assert_eq!(read(Some(&key)), staged);
-            assert_eq!(read(None)["data"]["selection_ref"], selection["id"]);
+            assert_ne!(read(None)["data"]["selection_ref"], selection["id"]);
             assert_eq!(
                 e.store
                     .snapshot()
@@ -1286,10 +1306,15 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             updated["data"]["reason"]
         );
         let state = e.store.snapshot().unwrap();
+        let before_commit = selection;
         selection = json!(
             state
                 .configuration(adopted["selection_id"].as_str().unwrap())
                 .unwrap()
+        );
+        assert_eq!(
+            selection["data"]["role_agent_bindings"][role],
+            proposer["id"]
         );
         assert_eq!(selection["data"]["workflow_ref"], plan["entry_after"]);
         for field in [
@@ -1301,7 +1326,10 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             "orchestration",
             "standard_ref",
         ] {
-            assert_eq!(selection["data"][field], initial["data"][field], "{field}");
+            assert_eq!(
+                selection["data"][field], before_commit["data"][field],
+                "{field}"
+            );
         }
         let rewrites = &selection["data"]["standard_provenance"]["source_rewrites"];
         if root == task {

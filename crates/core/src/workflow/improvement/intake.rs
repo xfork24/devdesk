@@ -769,14 +769,6 @@ impl Engine {
             .project_id()
             .ok_or_else(|| err("storage", "改进请求缺少项目"))?
             .to_owned();
-        let active = one(self.store.as_ref(), "workflow_active_owner", &project)?;
-        if active
-            .value
-            .as_ref()
-            .is_none_or(|value| value["active"] != false)
-        {
-            return Ok(());
-        }
         let snapshot = self.store.configuration_snapshot()?;
         let selected_project = adoption::current(&snapshot.state, &project)?;
         let effective =
