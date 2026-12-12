@@ -190,17 +190,20 @@ impl CommandTests {
         if let Some(value) = Self::read(&job.join("result.json"))? {
             return Ok(Some(value));
         }
+        let work = job.join("work");
         if allow_start {
             require(
                 Self::read(&job.join("cancelled.json"))?.is_none(),
                 "测试已取消，不能恢复或重跑旧 operation",
             )?;
-        }
-        if allow_start && job.join("work").exists() {
+            require(
+                !state.start_dispatched || work.is_dir(),
+                "已派发测试缺少冻结工作目录",
+            )?;
             CliGit::new(&self.root)?.export_revision(
                 r.code.as_ref().unwrap(),
                 &r.candidate,
-                &job.join("work"),
+                &work,
             )?;
         }
         let sandbox = DockerSandbox::for_dataset(&root, &self.root)?;
@@ -210,12 +213,6 @@ impl CommandTests {
                 *observation = Some(ports::TestExecutionObservation::NotStarted);
                 return Ok(None);
             }
-            let work = job.join("work");
-            CliGit::new(&self.root)?.export_revision(
-                r.code.as_ref().unwrap(),
-                &r.candidate,
-                &work,
-            )?;
             let state_dir = job.join("state");
             fs::create_dir_all(&state_dir).map_err(storage)?;
             let reporter = job.join("reporter.mjs");
