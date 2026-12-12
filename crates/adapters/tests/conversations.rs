@@ -1790,6 +1790,14 @@ fn compare_rule_versions(e: &Engine, sid: &str, reply: &std::sync::Mutex<String>
             .replace("有署名", "须双签"),
     )
     .unwrap();
+    assert_eq!(
+        final_view["basis"]["domain_id"],
+        pending["basis"]["domain_id"]
+    );
+    assert!(
+        final_view["basis"]["domain_revision"].as_u64().unwrap()
+            > pending["basis"]["domain_revision"].as_u64().unwrap()
+    );
     assert_eq!(final_view["changes"]["digest"], saved["digest"]);
     assert_eq!(final_view["changes"]["questions"], false);
     let draft = &final_view["draft_changes"];

@@ -16,7 +16,7 @@ mod delegation;
 mod relay;
 pub(crate) const CLIENT_PREFIX: &str = "agent-mail:";
 const KIND: &str = "agent_channel";
-const TOOL: &str = "builtin-tool-agent-message:1";
+pub(crate) const TOOL: &str = "builtin-tool-agent-message:1";
 const CONFIGURE: &str = "agent.channel.configure";
 
 #[derive(Deserialize)]
@@ -705,6 +705,18 @@ impl Engine {
         let Some(message) = input.message else {
             return Ok(json!({"id":row.id,"channel":ledger}));
         };
+        if (!matches!(message.kind, PeerAction::Question | PeerAction::Answer)
+            || !message.materials.is_empty())
+            && crate::discussion_rules::analyst(
+                &self.store.configuration_snapshot()?.state,
+                &session.agent,
+            )
+        {
+            return Err(err(
+                "permission_denied",
+                "分析师仅能问答，不得委托、接单或附送材料",
+            ));
+        }
         let (command_id, fingerprint) = post_key(&caller, &row.id, &message);
         if let Some(saved) = self.store.replay_commit(&command_id, &fingerprint)? {
             return Ok(saved.result);
