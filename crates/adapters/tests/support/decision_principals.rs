@@ -870,6 +870,7 @@ fn paired_receipts(request: &mut ConfigurationRecord) {
         data[name]=json!(rows.iter().map(|m|json!({"case":m.case,"workflow_ref":m.subject,"run_id":m.run_id,"passed":m.passed,"measurement":m})).collect::<Vec<_>>());
     }
     data["evaluation_report"] = json!(report);
+    data["proposal_output"] = json!({"agent_revision_id":data["policy"]["proposer_ref"],"session_id":id(),"turn_id":id(),"model_identity":{"family":"first","model":"first"}});
     let digest = configuration_hash(&json!([
         request.id,
         data["candidate_ref"],
@@ -880,8 +881,9 @@ fn paired_receipts(request: &mut ConfigurationRecord) {
         data["verification"],
         report
     ]));
-    data["independent_review"] = json!({"run_id":id(),"output":{"agent_revision_id":plan.reviewer_ref,"read_only":true},"receipt":{"approve":true,"request_id":request.id,
-    "candidate_digest":data["candidate_digest"],"evidence_digest":digest,"reason":"V02 fixed measurements"}});
+    let approval = json!({"approve":true,"request_id":request.id,"candidate_digest":data["candidate_digest"],"evidence_digest":digest,"reason":"V02 fixed measurements"});
+    data["independent_review"] = json!({"run_id":id(),"output":{"agent_revision_id":plan.reviewer_ref,"read_only":true,"digest":configuration_hash(&approval),
+    "session_id":id(),"turn_id":id(),"model_identity":{"family":"second","model":"second"}},"receipt":approval});
     request.content_hash = content_digest(&request.refs, data);
 }
 
@@ -1032,7 +1034,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
                 Ok(Value::Null)
             })
             .unwrap();
-        let stage = || {
+        let stage = |tamper: bool| {
             let policy=e.execute_in_context("workflow.improvement.configure",Command{
             command_id:id(),target:Some(project.clone()),expected_revision:read(None)["revision"].as_u64(),
             payload:json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
@@ -1056,6 +1058,11 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             );
             request.id = key.clone();
             paired_receipts(&mut request);
+            if tamper {
+                request.data["independent_review"]["output"]["session_id"] =
+                    request.data["proposal_output"]["session_id"].clone();
+                request.content_hash = content_digest(&request.refs, &request.data);
+            }
             e.store
                 .seed_fixture_state(None, &mut |s| {
                     s.governance.push(request.clone());
@@ -1066,8 +1073,13 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             (key, request)
         };
         if root == task {
+            let (forged, _) = stage(true);
+            let denied = read(Some(&forged));
+            assert_eq!(denied["data"]["reason_code"], "invalid_evidence");
+            assert!(denied["data"]["adoption_preview"].is_null());
+            assert!(denied["data"]["adoption"].is_null());
             for cause in ["selection_changed", "policy_changed"] {
-                let (key, _) = stage();
+                let (key, _) = stage(false);
                 assert!(read(Some(&key))["data"]["adoption_preview"].is_object());
                 if cause == "selection_changed" {
                     let mut edit = selection["data"].clone();
@@ -1102,7 +1114,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
                 assert_eq!(read(None)["data"]["baseline_ref"], task);
             }
         }
-        let (key, mut competitor) = stage();
+        let (key, mut competitor) = stage(false);
         let staged = read(Some(&key));
         assert!(
             staged["data"]["adoption_preview"].is_object(),

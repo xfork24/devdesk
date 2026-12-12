@@ -103,27 +103,19 @@ impl ReceiptVerifier for Report {
                 && r["permissions"] == json!(devdesk_domain::isolated_test_permissions()),
             "独立验证缺少原工作版本、真实容器、权限或报告摘要",
         )?;
-        let counts = &r["counts"];
-        let total = counts["tests"].as_u64().unwrap_or(0);
-        let failed = counts["failed"].as_u64();
-        let complete = !environment
-            && total > 0
-            && counts["passed"]
-                .as_u64()
-                .zip(failed)
-                .is_some_and(|(p, f)| p.checked_add(f) == Some(total));
+        let failed = observed["failed"].as_u64();
         let (outcome, reason) = match self.recovery(arguments, r) {
             Some(RecoveryAdvice::Environment) if environment => {
                 (EvaluationOutcome::Environment, "environment")
             }
             Some(RecoveryAdvice::Assertion)
-                if complete
+                if !environment
                     && failed > Some(0)
                     && r["exit_code"].as_i64().is_some_and(|code| code != 0) =>
             {
                 (EvaluationOutcome::Failed, "assertion")
             }
-            None if complete
+            None if !environment
                 && failed == Some(0)
                 && r["status"] == "succeeded"
                 && r["exit_code"] == 0
@@ -139,7 +131,7 @@ impl ReceiptVerifier for Report {
             reason: reason.into(),
             environment: json!({"candidate":candidate,"image_digest":r["image_digest"],"runner":runner,"permissions":r["permissions"]}),
             observation: json!({"container_id":r["container_id"],"candidate":candidate,"image_digest":r["image_digest"],
-                "status":r["status"],"counts":counts,"recipe":r["recipe"],"assertion_failed":r["assertion_failed"],
+                "status":r["status"],"counts":observed,"recipe":r["recipe"],"assertion_failed":r["assertion_failed"],
                 "report_sha256":r["report_sha256"],"report_excerpt":log.chars().take(4096).collect::<String>()}),
         })
     }
@@ -242,6 +234,23 @@ impl ReceiptVerifier for Report {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_report_requires_one_complete_summary_without_skips() {
+        let summary = |counts: Value| {
+            json!({"devdesk_test_report":1,"event":"summary","counts":counts}).to_string()
+        };
+        let complete = summary(json!({"tests":1,"passed":1,"failed":0}));
+        assert!(!parse_test_report(&complete, 0, false).1);
+        for log in [
+            format!("{complete}\n{complete}"),
+            summary(json!({"tests":1,"passed":1})),
+            summary(json!({"tests":2,"passed":1,"failed":0})),
+            summary(json!({"tests":1,"passed":1,"failed":0,"skipped":1})),
+        ] {
+            assert!(parse_test_report(&log, 0, false).1, "{log}");
+        }
+    }
 
     #[test]
     fn signed_context_and_native_report_are_required_for_an_attributable_outcome() {

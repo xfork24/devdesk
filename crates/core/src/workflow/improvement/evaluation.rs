@@ -239,14 +239,44 @@ impl Iteration<'_> {
             facts["verification"],
             report
         ]));
+        // The review runs before the adoption preview. Recheck the same
+        // independent identities and sealed decision when resuming that preview.
+        let verify_review = |receipt: &Value, output: &Value| -> Result<()> {
+            let proposal = &facts["proposal_output"];
+            require(
+                output["agent_revision_id"] == rule.reviewer_ref
+                    && proposal["agent_revision_id"] == self.policy.proposer_ref,
+                "评审流程或实际参与者不匹配",
+            )?;
+            require(output["read_only"] == true, "评审会话存在写权限")?;
+            require(
+                independent(&proposal["model_identity"], &output["model_identity"])
+                    && ["session_id", "turn_id"].iter().all(|k| {
+                        proposal[k].is_string() && output[k].is_string() && proposal[k] != output[k]
+                    }),
+                "评审须使用独立模型族、会话和运行轮次",
+            )?;
+            require(
+                output["digest"] == configuration_hash(receipt)
+                    && receipt["request_id"] == self.request.id
+                    && receipt["candidate_digest"] == facts["candidate_digest"]
+                    && receipt["evidence_digest"] == evidence_digest,
+                "评审回执未绑定请求、候选与评价摘要",
+            )?;
+            require(
+                receipt["approve"].is_boolean()
+                    && receipt["reason"]
+                        .as_str()
+                        .is_some_and(|s| !s.trim().is_empty()),
+                "评审回执缺少决定或理由",
+            )
+        };
         let proof = &facts["independent_review"];
         if proof.is_object() {
+            verify_review(&proof["receipt"], &proof["output"])?;
             require(
                 proof["receipt"]["approve"] == true
-                    && proof["receipt"]["request_id"] == self.request.id
-                    && proof["receipt"]["candidate_digest"] == facts["candidate_digest"]
-                    && proof["receipt"]["evidence_digest"] == evidence_digest
-                    && proof["output"]["agent_revision_id"] == rule.reviewer_ref
+                    && proof["run_id"].as_str().is_some_and(|id| !id.is_empty())
                     && facts["evaluation_report"] == json!(report),
                 "独立批准未绑定原请求、候选或所有配对证据",
             )?;
@@ -263,34 +293,11 @@ impl Iteration<'_> {
         }
         let (receipt, reads, output) = self.source_output(&run, "review", "receipt", "")?;
         let reads = reads.merge(run_guards(&run))?;
-        let proposal = &facts["proposal_output"];
         require(
-            run.instance.workflow_ref == rule.review_workflow_ref
-                && output["agent_revision_id"] == rule.reviewer_ref
-                && proposal["agent_revision_id"] == self.policy.proposer_ref,
-            "评审流程或实际参与者不匹配",
+            run.instance.workflow_ref == rule.review_workflow_ref,
+            "评审流程不匹配",
         )?;
-        require(output["read_only"] == true, "评审会话存在写权限")?;
-        require(
-            independent(&proposal["model_identity"], &output["model_identity"])
-                && ["session_id", "turn_id"].iter().all(|k| {
-                    proposal[k].is_string() && output[k].is_string() && proposal[k] != output[k]
-                }),
-            "评审须使用独立模型族、会话和运行轮次",
-        )?;
-        require(
-            receipt["request_id"] == self.request.id
-                && receipt["candidate_digest"] == facts["candidate_digest"]
-                && receipt["evidence_digest"] == evidence_digest,
-            "评审回执未绑定请求、候选与评价摘要",
-        )?;
-        require(
-            receipt["approve"].is_boolean()
-                && receipt["reason"]
-                    .as_str()
-                    .is_some_and(|s| !s.trim().is_empty()),
-            "评审回执缺少决定或理由",
-        )?;
+        verify_review(&receipt, &output)?;
         let mut next = facts.clone();
         next["independent_review"] =
             json!({"run_id":run.record.id,"output":output,"receipt":receipt});

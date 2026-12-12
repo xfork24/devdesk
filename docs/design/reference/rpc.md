@@ -108,7 +108,7 @@
 `workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。Skill 候选只替换对应角色的 Agent，校验有效模型、Harness、工具和规范。原有项目权限保持不变。
 
 - 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。
-- 自动采用先写入 `data.adoption_preview`。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。
+- 自动采用先写入 `data.adoption_preview`。`evaluation_digest` 绑定候选执行数组，`approval_digest` 绑定独立评审回执及其来源。评审中的 `evidence_digest` 同时覆盖基线、候选、任务与配对报告。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。
 - 已认证项目操作员用 `workflow.improvement.rollback` 提交 `project_id`、新 `command_id`、`target` 为原请求 ID、`expected_revision` 为回退预演的 `policy_revision`，并在 `payload.preview_digest` 传入本次回退摘要。项目变化后须重新预演。策略撤销、目标被其他版本替换或重复回退均拒绝。原命令同一主体可重放，回执中的 `selection_id` 指向回退后的新项目选择。
 - 按请求 ID 查询仍可读取原始 `data.adoption`、`data.use_receipt` 和反馈。回退后顶层另有 `rollback`，记录操作员、之前与之后的选择、原采用版本和摘要。工作包可归档原请求，项目采用凭证随项目保留。
 

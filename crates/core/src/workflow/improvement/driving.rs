@@ -137,8 +137,7 @@ pub(super) fn transition(
                     && request.data["adoption_preview"]["preview_digest"].is_string()
                     && request.data["adoption_preview"] == data["adoption_preview"]
             }
-            Event::EvaluationClosed => true,
-            Event::Stop(_) => true,
+            Event::EvaluationClosed | Event::Stop(_) => true,
             _ => observing.is_some(),
         },
         "改进回执缺少对应执行或已有执行仍在进行",
@@ -759,12 +758,7 @@ impl Iteration<'_> {
         let before = self.engine.store.configuration_snapshot()?;
         let current = crate::standards::project_configuration(&before.state, project)
             .ok_or_else(|| err("configuration_required", "项目没有采用基线"))?;
-        if self
-            .policy
-            .selection_ref
-            .as_deref()
-            .is_some_and(|reference| reference != current.id)
-        {
+        if self.policy.selection_ref.as_deref() != Some(current.id.as_str()) {
             return self.finish_blocked(
                 Reason::SelectionChanged,
                 "项目选择已改变，候选需要重新评价",
