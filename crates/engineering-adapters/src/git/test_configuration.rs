@@ -199,7 +199,7 @@ fn detect(
         if !entries.keys().any(|p| p.ends_with("_test.go")) {
             return Ok(());
         }
-        command(result, "go.mod", "Go", &["go", "test", "./..."]);
+        command(result, "go.mod", "Go", &["go", "test", "-v", "./..."]);
         result
             .notes
             .push("运行环境需要 Go 工具链与项目依赖。".into());

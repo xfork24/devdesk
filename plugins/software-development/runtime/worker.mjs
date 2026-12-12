@@ -81,7 +81,7 @@ export function discoverTests({ revision, files, paths, omitted, matches }) {
   if (files["go.mod"] !== undefined) {
     result.configuration.language = "Go";
     return paths.some((path) => path.endsWith("_test.go"))
-      ? command("go.mod", "Go", ["go", "test", "./..."], "运行环境需要 Go 工具链与项目依赖。")
+      ? command("go.mod", "Go", ["go", "test", "-v", "./..."], "运行环境需要 Go 工具链与项目依赖。")
       : result;
   }
   const pythonManifests = ["pytest.ini", "pyproject.toml", "setup.cfg"];

@@ -227,7 +227,7 @@ fn common_compiled_project_manifests_supply_real_test_commands() {
     ]);
     assert_eq!(
         go.configuration.regression.unwrap().command.unwrap().argv,
-        ["go", "test", "./..."]
+        ["go", "test", "-v", "./..."]
     );
 }
 
@@ -236,6 +236,7 @@ fn common_compiled_project_manifests_supply_real_test_commands() {
 fn software_domain_worker_matches_legacy_test_discovery() {
     use devdesk_adapters::domain_packages::DomainPackages;
 
+    devdesk_engineering_adapters::register();
     let temporary = tempfile::tempdir().unwrap();
     devdesk_adapters::seed_factory_configuration(&mut ProjectState::default());
     let packages = DomainPackages::open(temporary.path(), temporary.path()).unwrap();
@@ -289,8 +290,8 @@ fn software_domain_worker_matches_legacy_test_discovery() {
 fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_resend() {
     use devdesk_adapters::{FileArtifacts, SqliteStore, domain_packages::DomainPackages};
     use devdesk_core::{
-        Command as EngineCommand, Engine, ProjectStore, concurrency::ResourceKey,
-        ports::DomainReader,
+        Command as EngineCommand, Engine, InvocationContext, ProjectStore, ResourceCommitStore,
+        concurrency::ResourceKey, ports::DomainReader,
     };
     use serde_json::Value;
     use std::sync::{
@@ -303,6 +304,9 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
         store: Arc<dyn ProjectStore>,
     }
     impl DomainReader for PackageReader {
+        fn extension_enabled(&self, project: &str, group: &str) -> Result<bool> {
+            self.packages.extension_enabled(project, group)
+        }
         fn read(&self, project: &str, handler: &str, input: Value) -> Result<Value> {
             self.packages
                 .read_for_project(project, handler, input, &self.store)
@@ -392,9 +396,18 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
 
     let root = tempfile::tempdir().unwrap();
     let project = id();
+    devdesk_engineering_adapters::register();
+    devdesk_adapters::seed_factory_configuration(&mut ProjectState::default());
+    let packages = DomainPackages::open(root.path(), root.path()).unwrap();
+    let installed = packages.install(SOFTWARE_DOMAIN_FIXTURE).unwrap();
+    let digest = installed["digest"].as_str().unwrap();
+    packages
+        .activate(digest, 0, |_| Ok(()), |_| Ok(()))
+        .unwrap();
+    packages.bind_project(&project, digest).unwrap();
     let store = Arc::new(SqliteStore::open_project(root.path(), &project).unwrap());
     let (repository, revision) = seed_repository(
-        root.path(),
+        Path::new(&store.root()).parent().unwrap().parent().unwrap(),
         &project,
         &[
             ("README", "Worktree base"),
@@ -426,13 +439,6 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
             },
         )
         .unwrap();
-    let packages = DomainPackages::open(root.path(), root.path()).unwrap();
-    let installed = packages.install(SOFTWARE_DOMAIN_FIXTURE).unwrap();
-    let digest = installed["digest"].as_str().unwrap();
-    packages
-        .activate(digest, 0, |_| Ok(()), |_| Ok(()))
-        .unwrap();
-    packages.bind_project(&project, digest).unwrap();
     engine.domain_reader = Some(Arc::new(PackageReader {
         packages,
         store: engine.store.clone(),
@@ -452,29 +458,27 @@ fn software_domain_branch_is_frozen_before_git_writes_and_inspected_without_rese
 
     let feature = id();
     let task = id();
+    for (kind, owner) in [("feature", &feature), ("task", &task)] {
+        let rules = if kind == "task" {
+            std::collections::BTreeMap::from([(
+                "feature".into(),
+                devdesk_core::DomainRelation {
+                    target: "software-development.feature:1".into(),
+                    min_items: 1,
+                    max_items: 1,
+                },
+            )])
+        } else {
+            Default::default()
+        };
+        engine.write_domain_entity("fixture", &rules, &EngineCommand {
+            command_id: id(), target: Some(owner.clone()), expected_revision: Some(0),
+            payload: json!({"type_ref":format!("software-development.{kind}:1"), "data":{"title":format!("Private {kind}")},
+                "relations":if kind == "task" { json!({"feature":[feature]}) } else { json!({}) }}),
+        }, &InvocationContext::human(Some(project.clone()))).unwrap();
+    }
     store
         .seed_fixture_state(None, &mut |state| {
-            state.features.push(Feature {
-                id: feature.clone(),
-                project_id: project.clone(),
-                title: "Private feature".into(),
-                status: Status::Draft,
-                revision: 1,
-                input_version: 1,
-                predecessor: None,
-                source_materials: vec![],
-            });
-            state.tasks.push(Task {
-                id: task.clone(),
-                feature_id: feature.clone(),
-                title: "Private task".into(),
-                status: Status::Draft,
-                revision: 1,
-                inherited_snapshot: None,
-                dependencies: vec![],
-                worktree: String::new(),
-                scope: Default::default(),
-            });
             for (owner, kind) in [
                 (&feature, WorkspaceSlotKind::Primary),
                 (&task, WorkspaceSlotKind::Child),

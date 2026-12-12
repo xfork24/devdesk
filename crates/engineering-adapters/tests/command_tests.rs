@@ -187,6 +187,27 @@ fn actual_node_red_green_environment_failure_and_stopped_receipts() {
         ),
         (
             "green",
+            "export const unused = 1;",
+            "failed",
+            false,
+            Some("environment"),
+        ),
+        (
+            "green",
+            "import {test} from 'node:test';test.skip('not exercised',()=>{});",
+            "failed",
+            false,
+            Some("environment"),
+        ),
+        (
+            "red",
+            "import {test} from 'node:test';test('already green',()=>{});",
+            "failed",
+            false,
+            Some("unexpected_pass"),
+        ),
+        (
+            "green",
             "this is invalid syntax !",
             "failed",
             false,
@@ -391,7 +412,7 @@ fn python_assertions_environment_errors_and_project_commands_have_real_receipts(
     let recipe = request.recipe.as_mut().unwrap();
     recipe.image = support::image("project");
     recipe.runner = TestRunner::Command;
-    recipe.command = Some(TestCommand { argv:vec!["python3".into(),"-c".into(),"from pathlib import Path; assert Path('/state/prepared').read_text() == 'ready'; print('actual project regression')".into()],cwd:".".into(),environment:Default::default() });
+    recipe.command = Some(TestCommand { argv:vec!["python3".into(),"-c".into(),"import unittest\nfrom pathlib import Path\nclass Prepared(unittest.TestCase):\n def test_preparation(self):\n  self.assertEqual(Path('/state/prepared').read_text(), 'ready')\n  print('actual project regression')\nunittest.main()".into()],cwd:".".into(),environment:Default::default() });
     recipe.preparation = vec![TestCommand {
         argv: vec![
             "python3".into(),
@@ -437,6 +458,18 @@ fn actual_python_regression_and_missing_command_environment_keep_real_results() 
             TestRunner::PythonUnittest,
             "import devdesk_missing_dependency\n",
             None,
+            "failed",
+        ),
+        (
+            TestRunner::Command,
+            "",
+            Some(vec!["python3", "-c", "pass"]),
+            "failed",
+        ),
+        (
+            TestRunner::Command,
+            "",
+            Some(vec!["python3", "-c", "import unittest;unittest.main()"]),
             "failed",
         ),
         (

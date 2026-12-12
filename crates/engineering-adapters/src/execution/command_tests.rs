@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const NODE_REPORTER_DIGEST: &str =
-    "4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb";
+    "c4c8b9854e5c6e4b933420a7d80b0343476077ca3add3a7325df4937080baf36";
 const PROJECT_REPORTER_DIGEST: &str =
-    "9538ce6eb3cabe73f2238cff30dbf961c2f2a0b4b66b70768d143f5df49cfe84";
+    "8ba7ad3f7882c09c8def2e041871388e0f46106eb5685b121510a93aac582872";
 
 // The executor regression embeds frozen reporter fixtures; packages supply their own.
 #[cfg(any(feature = "test-fixtures", test))]
@@ -383,7 +383,7 @@ impl CommandTests {
                         Some("aggregate") => {}
                         _ => environment = true,
                     },
-                    Some("summary") => summary = Some(value["counts"].clone()),
+                    Some("summary") if summary.is_none() => summary = Some(value["counts"].clone()),
                     Some("diagnostic")
                         if value["source"].as_str().is_some_and(|source| {
                             ["test:stdout", "test:stderr", "test:diagnostic"].contains(&source)
@@ -398,13 +398,26 @@ impl CommandTests {
         let total = counts["tests"].as_u64().unwrap_or(0);
         environment |= timed_out
             || total == 0
-            || counts.is_null()
+            || counts["failed"].as_u64().is_none()
+            || counts["passed"]
+                .as_u64()
+                .and_then(|n| n.checked_add(failed))
+                != Some(total)
+            || ["skipped", "cancelled", "todo"]
+                .iter()
+                .any(|key| counts.get(key).is_some_and(|n| n.as_u64() != Some(0)))
+            || (failed == 0 && assertions != 0)
             || (receipt.exit_code == 0 && failed > 0)
             || (receipt.exit_code != 0 && failed == 0)
             || (failed > 0 && assertions == 0);
         let assertion_failed = !environment && failed > 0;
         let expected_failure = r.expect_assertion_failure && assertion_failed;
-        let passed = !environment && (receipt.exit_code == 0 || expected_failure);
+        let passed = !environment
+            && (if r.expect_assertion_failure {
+                expected_failure
+            } else {
+                receipt.exit_code == 0
+            });
         let result = TestResult {
             operation_id: r.operation_id.clone(),
             status: if passed {
@@ -419,6 +432,8 @@ impl CommandTests {
             expected_failure,
             failure_type: if environment {
                 Some(if timed_out { "timeout" } else { "environment" }.into())
+            } else if r.expect_assertion_failure && !expected_failure {
+                Some("unexpected_pass".into())
             } else if assertion_failed && !expected_failure {
                 Some("assertion".into())
             } else {
