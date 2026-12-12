@@ -10,6 +10,7 @@
 | [src/execution/command_tests.rs](../../../crates/engineering-adapters/src/execution/command_tests.rs) | Credential-free, fixed-revision tests in owned Docker containers. Never infer test success from LLM output. |
 | [src/git/delivery_projection.rs](../../../crates/engineering-adapters/src/git/delivery_projection.rs) | Construct a code-only commit without checking out, editing, or advancing the source Feature, its Tasks, or main. No remote effect happens here. |
 | [src/git/diff.rs](../../../crates/engineering-adapters/src/git/diff.rs) | Compare committed Git objects, bounding patch expansion before reading blobs. Large objects remain addressable by their exact names and object identities. |
+| [src/git/export.rs](../../../crates/engineering-adapters/src/git/export.rs) | Read an exact tree with bounded Git processes and publish only a verified workspace. |
 | [src/git/mod.rs](../../../crates/engineering-adapters/src/git/mod.rs) | Coordinator-only Git operations. Candidate and advance identities survive lost DB receipts. |
 | [src/git/test_configuration.rs](../../../crates/engineering-adapters/src/git/test_configuration.rs) | Read bounded, tracked manifests from the selected mainline. Never execute project scripts here. |
 | [src/git/workspace_continuation.rs](../../../crates/engineering-adapters/src/git/workspace_continuation.rs) | A native writer may continue only the exact quiescent work recorded by the kernel for that execution, frozen input and permission scope. A stopped author needs a kernel-verified checkpoint to hand its work to a successor. |
@@ -25,5 +26,6 @@
 | [tests/git_resources.rs](../../../crates/engineering-adapters/tests/git_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（Git 工作树、快照与 checkpoint 回归测试） |
 | [tests/github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（PR marker 断线恢复集成测试） |
 | [tests/project_test_configuration.rs](../../../crates/engineering-adapters/tests/project_test_configuration.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（主线快照测试发现集成测试） |
+| [tests/support/revision_exports.rs](../../../crates/engineering-adapters/tests/support/revision_exports.rs) | D03/D04/D12. No remote access, private disposable project, exact local Git objects. |
 
 <!-- crate-files:end -->

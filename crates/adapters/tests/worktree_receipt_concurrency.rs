@@ -314,6 +314,18 @@ fn connect_receipt(op: &RepositoryOperation, root: &str) -> RepositoryReceipt {
     let project = &op.project_id;
     let head = "b".repeat(40);
     RepositoryReceipt::Connected {
+        export: ExportReport {
+            project_id: project.clone(),
+            revision: head.clone(),
+            scope: vec![],
+            budget_digest: "b".repeat(64),
+            manifest_digest: "c".repeat(64),
+            files: 1,
+            total_bytes: 1,
+            largest_file_bytes: 1,
+            available_bytes: 1000,
+            estimated_ms: 1,
+        },
         policy: GitHubRepositoryPolicy {
             repository: repository.clone(),
             repository_id: "fixture".into(),

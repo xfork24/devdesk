@@ -4965,16 +4965,6 @@
           "additionalProperties": {
             "$ref": "#/$defs/OperationEvidence"
           }
-        },
-        "delivery_policy": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/WorkflowDeliveryPolicy"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       },
       "required": [
@@ -7146,48 +7136,6 @@
               "pointer": { "type": "string", "pattern": "^(/.*)?$" }
             }
           }
-        }
-      }
-    },
-    "WorkflowDeliveryPolicy": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "source_regression_step",
-        "code_review_step",
-        "merge_regression_step",
-        "source_publication_step"
-      ],
-      "properties": {
-        "source_regression_step": {
-          "type": "string"
-        },
-        "code_review_step": {
-          "type": "string"
-        },
-        "merge_regression_step": {
-          "type": "string"
-        },
-        "independent_green_step": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "human_confirmation_step": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "children_step": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "source_publication_step": {
-          "type": "string"
         }
       }
     },

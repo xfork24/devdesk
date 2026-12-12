@@ -1,0 +1,15 @@
+{
+  "valid": {
+    "schema_version": 6,
+    "stages": [{"key":"work","name":"Work"}],
+    "steps": [{"key":"finish","name":"Finish","stage":"work","executor":{"type":"control"}}]
+  },
+  "invalid": {
+    "delivery_policy": {"delivery_policy":null},
+    "unknown": {"unknown":1},
+    "schema_version": {"schema_version":"6"},
+    "scheduling.max_concurrency": {"scheduling":{"max_concurrency":"4","max_actions_per_tick":16,"lease_seconds":60}},
+    "scheduling.extra": {"scheduling":{"max_concurrency":4,"max_actions_per_tick":16,"lease_seconds":60,"extra":true}},
+    "steps.0.executor.type": {"steps":[{"key":"finish","name":"Finish","stage":"work","executor":{"type":"invalid"}}]}
+  }
+}

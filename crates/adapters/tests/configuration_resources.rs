@@ -967,14 +967,42 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         "deepseek-pro",
         "deepseek-flash",
     ];
-    let catalog_agents = state
+    let (specialists, catalog_agents): (Vec<_>, Vec<_>) = state
         .governance
         .iter()
         .filter(|r| r.r#type == "agent" && r.definition_id.starts_with("software-development."))
         .map(|r| state.resolve_agent(&r.id).unwrap())
-        .collect::<Vec<_>>();
+        .partition(|agent| {
+            agent
+                .capability_ref
+                .as_deref()
+                .is_some_and(|id| id.contains("-improvement-"))
+        });
+    let specialist_refs = specialists
+        .iter()
+        .map(|agent| agent.capability_ref.as_deref().unwrap())
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(specialists.len(), 4);
+    for target in ["test-method", "workflow"] {
+        for revision in [1, 2] {
+            let reference = format!(
+                "software-development.capability-{target}-improvement-gpt-6-2-sol-codex:{revision}"
+            );
+            assert!(specialist_refs.contains(reference.as_str()), "{reference}");
+        }
+    }
     let bindings = defaults["role_agent_bindings"].as_object().unwrap();
-    assert_eq!(catalog_agents.len(), 23 * bindings.len());
+    let software_roles = bindings
+        .iter()
+        .filter(|(role, _)| role.starts_with("software-development."))
+        .collect::<Vec<_>>();
+    assert_eq!(software_roles.len(), 7);
+    assert_eq!(bindings.len(), software_roles.len() + 1);
+    assert_eq!(
+        bindings["builtin-devdesk-role-administrator:1"],
+        "builtin-devdesk-agent-administrator:2"
+    );
+    assert_eq!(catalog_agents.len(), 23 * software_roles.len());
     for (driver, harness_ref, models) in [
         (
             "codex",
@@ -1004,7 +1032,7 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
             let model_ref = format!("builtin-model-{model}:1");
             let mut runtime_bindings = serde_json::Map::new();
             let native_tool = format!("builtin-tool-{driver}-native:2");
-            for (role, default_agent) in bindings {
+            for &(role, default_agent) in &software_roles {
                 let matching = catalog_agents
                     .iter()
                     .filter(|agent| {
