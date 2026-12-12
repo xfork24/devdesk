@@ -11,6 +11,29 @@ fn version(row: &ResourceSnapshot) -> ResourceVersion {
 }
 
 impl Engine {
+    // Domain frames act on behalf of a project. Only an identified human can
+    // supply the business statements that an analyst quotes for confirmation.
+    pub(crate) fn require_analyst_author(
+        &self,
+        agent: &str,
+        context: &InvocationContext,
+        client: &str,
+    ) -> Result<()> {
+        if (!matches!(context.actor(), WorkflowActor::Human)
+            || context
+                .operator_identity()
+                .is_none_or(|op| op.subject_id.trim().is_empty())
+            || client.starts_with(crate::agent_messages::CLIENT_PREFIX))
+            && discussion_rules::analyst(&self.store.configuration_snapshot()?.state, agent)
+        {
+            return Err(err(
+                "permission_denied",
+                "分析师业务材料需要已认证的人工输入",
+            ));
+        }
+        Ok(())
+    }
+
     pub(crate) fn native_conversation_submission(
         &self,
         method: &str,
@@ -55,15 +78,7 @@ impl Engine {
             )?,
         )
         .map_err(|e| err("storage", e.to_string()))?;
-        if !matches!(context.actor(), WorkflowActor::Human) || client.starts_with("agent-mail:") {
-            require(
-                !discussion_rules::analyst(
-                    &self.store.configuration_snapshot()?.state,
-                    &session.agent,
-                ),
-                "自动消息不能作为分析师的人工业务材料",
-            )?;
-        }
+        self.require_analyst_author(&session.agent, context, &client)?;
         let state = rows[1]
             .value
             .as_ref()

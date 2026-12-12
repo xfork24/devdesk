@@ -16,6 +16,7 @@ impl Workspace {
         c: Command,
         origin: RequestOrigin<'_>,
     ) -> Result<Option<Value>> {
+        let context = origin.context(e.store.project_id())?;
         let fp = command_fingerprint("conversation.send", &c);
         if let Some(previous) = e.store.replay(&c.command_id, &fp)? {
             return Ok(Some(previous));
@@ -38,7 +39,7 @@ impl Workspace {
             let next = transition["data"]["effective_session_id"]
                 .as_str()
                 .ok_or_else(|| err("invalid_configuration", "后继会话缺失"))?;
-            return e.replay_successor_input(&c, next).map(Some);
+            return e.replay_successor_input(&c, next, &context).map(Some);
         }
         let catalog = e.store.configuration_snapshot()?;
         let s = catalog.state.as_ref();
@@ -68,7 +69,9 @@ impl Workspace {
             let intent = ConfigurationRecord::from_storage(e.store.restore_runtime_record(value)?)?;
             let next: RuntimeBinding = serde_json::from_value(intent.data["binding"].clone())
                 .map_err(|e| err("invalid_configuration", e.to_string()))?;
-            return e.send_with_permission_binding(c, next).map(Some);
+            return e
+                .send_with_permission_binding_at(c, next, catalog.revision, &context)
+                .map(Some);
         }
         let a = s.resolve_agent(&session.agent)?;
         let frozen = rows[3]
@@ -122,11 +125,7 @@ impl Workspace {
                     .and_then(|p| p.binding_lock.as_ref())
         {
             return e
-                .execute_in_context(
-                    "conversation.send",
-                    c,
-                    &origin.context(e.store.project_id())?,
-                )
+                .execute_in_context("conversation.send", c, &context)
                 .map(Some);
         }
         let permissions = compile_permission_profiles(
@@ -160,7 +159,7 @@ impl Workspace {
                 .ok_or_else(|| err("not_found", "冻结 Agent 定义不存在"))?,
             &next,
         )?;
-        e.send_with_permission_binding_at(c, next, catalog.revision)
+        e.send_with_permission_binding_at(c, next, catalog.revision, &context)
             .map(Some)
     }
 

@@ -75,14 +75,21 @@ impl Engine {
         binding: RuntimeBinding,
     ) -> Result<Value> {
         let catalog = self.store.catalog_revision()?;
-        self.send_with_permission_binding_at(c, binding, catalog)
+        self.send_with_permission_binding_at(
+            c,
+            binding,
+            catalog,
+            &InvocationContext::local_engine(self.store.project_id()),
+        )
     }
     pub fn send_with_permission_binding_at(
         &self,
         c: Command,
         binding: RuntimeBinding,
         catalog_revision: u64,
+        context: &InvocationContext,
     ) -> Result<Value> {
+        context.require_scope(self.store.project_id().as_deref())?;
         require(!c.command_id.is_empty(), "command_id 不能为空")?;
         let fingerprint = command_fingerprint("conversation.send", &c);
         if let Some(result) = self.replay_sealed_command(&c.command_id, &fingerprint)? {
@@ -151,6 +158,11 @@ impl Engine {
                 )?,
             )
             .map_err(|e| err("storage", e.to_string()))?;
+            self.require_analyst_author(
+                &session.agent,
+                context,
+                &text(&c.payload, "client_message_id")?,
+            )?;
             require(
                 c.expected_revision == Some(session.revision),
                 "Session 原版本已改变",
@@ -248,7 +260,7 @@ impl Engine {
                 "原请求的权限后继".into(),
                 1,
                 None,
-                json!({"status":"prepared","command":c,"fingerprint":fingerprint,"binding":binding,"basis":basis,"session_state":state,"origin":{"kind":"human","project_id":owner.project}}),
+                json!({"status":"prepared","command":c,"fingerprint":fingerprint,"binding":binding,"basis":basis,"session_state":state,"origin":{"kind":"human","project_id":owner.project,"operator":context.operator_identity()}}),
                 false,
             );
             intent.id = intent_key.id.clone();
@@ -291,6 +303,7 @@ impl Engine {
             intent.r#type == "permission_switch"
                 && intent.data["command"] == json!(c)
                 && intent.data["fingerprint"] == fingerprint
+                && intent.data["origin"]["operator"] == json!(context.operator_identity())
                 && intent.data["binding"] == json!(binding)
                 && matches!(
                     intent.data["status"].as_str(),
@@ -610,7 +623,6 @@ impl Engine {
             resource: intent_key,
             value: self.store.encode_runtime_record(&adopted)?,
         });
-        let context = InvocationContext::human(Some(owner.project));
         let provenance = context.prepare_record("conversation.send", &c);
         self.admit_native_conversation_input(
             &c,
@@ -636,7 +648,12 @@ impl Engine {
 }
 
 impl Engine {
-    pub fn replay_successor_input(&self, c: &Command, next: &str) -> Result<Value> {
+    pub fn replay_successor_input(
+        &self,
+        c: &Command,
+        next: &str,
+        context: &InvocationContext,
+    ) -> Result<Value> {
         use crate::concurrency::*;
         let fingerprint = command_fingerprint("conversation.send", c);
         if let Some(receipt) = self.store.replay_commit(&c.command_id, &fingerprint)? {
@@ -706,8 +723,8 @@ impl Engine {
             self.store.project_id().is_none_or(|id| id == project),
             "后继输入不能跨项目",
         )?;
-        let context =
-            InvocationContext::human((session["scope"] != "global").then(|| project.to_owned()));
+        context.require_scope((session["scope"] != "global").then_some(project))?;
+        self.require_analyst_author(&text(session, "agent")?, context, &client)?;
         let provenance = context.prepare_record("conversation.send", c);
         let read_set = ReadSet::new(
             rows.iter()
