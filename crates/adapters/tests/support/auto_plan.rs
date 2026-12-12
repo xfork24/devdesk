@@ -358,3 +358,241 @@ fn auto_plan_never_replaces_the_effective_entry() {
     assert_eq!(err.code, "revision_conflict");
     reserve(&e, c);
 }
+
+#[test]
+fn t11_replan_cannot_replace_a_human_gate_or_generate_work_without_evidence() {
+    for preset in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        let result = reserve(&e, request(&e, preset));
+        let root = result["id"].as_str().unwrap();
+        let proposal = if preset {
+            json!({"reason":"保留签署","nodes":[{"key":"one","dependencies":[]},{"key":"two","dependencies":["one"]}]})
+        } else {
+            json!({"reason":"先收集资料再形成结论","nodes":[{"key":"collect","role_ref":ROLE,"task":"整理资料","dependencies":[]},{"key":"report","role_ref":ROLE,"task":"分析","dependencies":["collect"]}],"result":"report"})
+        };
+        let receipt = submit(&mut e, proposal);
+        assert!(receipt.success, "{receipt:?}");
+        let before = runtime(&e, root)["runtime"].clone();
+        let mut step = before["plan"]["document"]["steps"][1].clone();
+        if preset {
+            step["confirmation"] = json!("automatic");
+        } else {
+            step["task_instructions"] = json!("无证据的重复修订");
+        }
+        let change = json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"临时精简","operations":[{"type":"upsert_step","step":step}]});
+        let preview = e.query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":change}),
+            4,
+        );
+        assert!(
+            preview.is_err(),
+            "unjustified change accepted for preset={preset}"
+        );
+        assert!(
+            cmd(
+                &e,
+                "workflow.change.apply",
+                Some(root),
+                json!({"changeset":change,"preview_hash":"stale"})
+            )
+            .is_err()
+        );
+        assert_eq!(
+            runtime(&e, root)["runtime"]["active_plan_revision_id"],
+            before["active_plan_revision_id"]
+        );
+    }
+}
+
+#[test]
+fn t10_receipt_opens_two_branches_and_join_without_repeating_the_probe() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let mut c = request(&e, false);
+    let doc = json!({"schema_version":6,"orchestrator_role_ref":ROLE,
+        "stages":[{"key":"work","name":"整理"}],"steps":[
+          {"key":"discover","name":"收集","stage":"work","executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
+            "arguments":{"checks":{"type":"constant","value":["cost","date"]}},"output_mapping":{"receipt":""}},
+            "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}},
+          {"key":"report","name":"整理","stage":"work","executor":{"type":"agent","role_ref":ROLE},"task_instructions":"依据收件整理",
+            "inputs":{"observed":{"type":"source","source":{"step":"discover","port":"receipt"}}},"dependencies":["discover"],
+            "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}
+        ],"outputs":{"result":{"step":"report","port":"result"}}});
+    let draft = cmd(
+        &e,
+        "workflow.create",
+        None,
+        json!({"name":"收件后规划","document":doc}),
+    )
+    .unwrap();
+    let source = cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap();
+    c.payload["workflow_ref"] = source["id"].clone();
+    let result = reserve(&e, c);
+    let root = result["id"].as_str().unwrap();
+    let submitted = submit(
+        &mut e,
+        json!({"reason":"根据登记结果执行核对","nodes":[{"key":"discover","dependencies":[]},{"key":"report","dependencies":["discover"],"task":"覆盖需要的核对项"}]}),
+    );
+    assert!(submitted.success, "{submitted:?}");
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(root),
+        json!({"step":"discover"}),
+    )
+    .unwrap();
+    let intent = e
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.data["method"] == "workflow.tool.execute")
+        .unwrap();
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+    let dispatch = e.enqueue_prepared_platform_tool(&command, prepared.request(), &prepared);
+    e.observe_workflow_intent(&intent, &dispatch).unwrap();
+    dispatch.unwrap();
+    e.drive_platform_tools().unwrap();
+    e.evaluate_workflows().unwrap();
+    accept(&e, root, "discover");
+    let before = runtime(&e, root)["runtime"].clone();
+    let proof = &before["steps"][0];
+    assert_eq!(proof["status"], "completed");
+    let template = &before["plan"]["document"]["steps"][1];
+    let mut join = template.clone();
+    let mut ops = vec![];
+    for key in ["cost", "date"] {
+        let mut branch = template.clone();
+        branch["key"] = json!(key);
+        branch["name"] = json!(key);
+        branch["node_id"] = json!("");
+        branch["task_instructions"] = json!(format!("核对 {key}"));
+        ops.push(json!({"type":"upsert_step","step":branch}));
+        join["dependencies"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(key));
+        join["inputs"][key] = json!({"type":"source","source":{"step":key,"port":"result"}});
+    }
+    ops.push(json!({"type":"upsert_step","step":join}));
+    let changes = json!({"plan_revision_id":before["active_plan_revision_id"],"reason":"收件要求核对成本和日期","operations":ops});
+    let preview = |e: &Engine| {
+        e.query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":changes}),
+            4,
+        )
+        .unwrap()
+    };
+    let old = preview(&e);
+    let audit = &old["replanning"];
+    assert_eq!(audit["added"], json!(["cost", "date"]));
+    assert_eq!(
+        audit["evidence"][proof["id"].as_str().unwrap()]["outputs"],
+        proof["outputs"]
+    );
+    assert_eq!(audit["iteration"], 1);
+    drop(e);
+    let e = engine(dir.path());
+    assert_eq!(preview(&e)["preview_hash"], old["preview_hash"]);
+    let payload = json!({"changeset":changes,"preview_hash":old["preview_hash"]});
+    cmd(&e, "workflow.change.apply", Some(root), payload.clone()).unwrap();
+    assert!(cmd(&e, "workflow.change.apply", Some(root), payload).is_err());
+    let current = runtime(&e, root)["runtime"].clone();
+    assert_ne!(
+        current["active_plan_revision_id"],
+        before["active_plan_revision_id"]
+    );
+    assert_eq!(current["steps"][0]["id"], proof["id"]);
+    assert_eq!(current["steps"][0]["outputs"], proof["outputs"]);
+    assert_eq!(current["steps"].as_array().unwrap().len(), 4);
+    let history = || {
+        e.query(
+            "query.orchestration",
+            &json!({"id":result["data"]["controller_id"],"view":"current"}),
+            4,
+        )
+        .unwrap()["admission"]["revisions"]
+            .clone()
+    };
+    let revisions = history();
+    assert_eq!(revisions.as_array().unwrap().len(), 1);
+    assert_eq!(revisions[0]["preview_hash"], old["preview_hash"]);
+    assert_eq!(revisions[0]["sources"][0]["outputs"], proof["outputs"]);
+    assert_eq!(revisions[0]["graph"].as_array().unwrap().len(), 4);
+    assert_eq!(history(), revisions);
+    for key in ["cost", "date"] {
+        let branch = current["plan"]["document"]["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == key)
+            .unwrap();
+        assert_eq!(branch["dependencies"], json!(["discover"]));
+    }
+    let mut again = current["plan"]["document"]["steps"][1].clone();
+    again["task_instructions"] = json!("原地重复");
+    let retry = json!({"plan_revision_id":current["active_plan_revision_id"],"reason":"尚无新证据","operations":[{"type":"upsert_step","step":again}]});
+    let rejected = e
+        .query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":retry}),
+            4,
+        )
+        .unwrap_err();
+    assert!(rejected.message.contains("新交付"), "{rejected:?}");
+}
+
+#[test]
+fn t13_repeated_invalid_plan_pauses_and_keeps_the_unresolved_goal_on_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let r = reserve(&e, request(&e, false));
+    let plan = json!({"reason":"未知岗位","nodes":[{"key":"invalid","dependencies":[],"role_ref":"unavailable:1","task":"核验"}],"result":"invalid"});
+    let manager = Arc::new(NativeManager {
+        plan_change: Some(plan.clone()),
+        corrected_plan: Some(plan),
+        ..Default::default()
+    });
+    e.harness = manager.clone();
+    let id = r["data"]["controller_id"].as_str().unwrap();
+    let read = |e: &Engine| {
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(id)
+            .unwrap()
+            .data
+            .clone()
+    };
+    for _ in 0..32 {
+        drive_manager(&e);
+        if read(&e)["status"] == "paused" {
+            break;
+        }
+    }
+    let paused = read(&e);
+    assert_eq!(paused["status"], "paused", "{}", paused["reason"]);
+    assert_eq!(paused["plan_rejections"].as_array().unwrap().len(), 3);
+    assert!(paused["planning"]["goal"].is_string());
+    assert!(paused["root_instance_id"].is_null());
+    assert_eq!(paused["epoch"], 2);
+    drop(e);
+    let mut e = engine(dir.path());
+    e.harness = manager;
+    for _ in 0..3 {
+        drive_manager(&e);
+    }
+    assert_eq!(read(&e)["plan_rejections"], paused["plan_rejections"]);
+    assert_eq!(read(&e)["status"], "paused");
+    assert!(
+        !e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|row| row.r#type == "workflow_instance")
+    );
+}

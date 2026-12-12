@@ -187,6 +187,7 @@ pub(crate) fn controller_definition(
     policy.validate()?;
     Ok(WorkflowController {
         planning: None,
+        plan_rejections: vec![],
         workspace_only,
         project_id: project.into(),
         owner_id: owner.into(),
@@ -287,6 +288,7 @@ impl Engine {
             )?;
             if controller.root_instance_id.is_none() {
                 if let Some(request) = controller.planning.take() {
+                    controller.plan_rejections.clear();
                     require(
                         request["instance_id"] == root.id
                             && matches!(commit.context.actor(),WorkflowActor::Controller{controller_id,..} if controller_id==&row.id),

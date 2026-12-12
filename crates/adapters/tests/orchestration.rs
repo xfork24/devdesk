@@ -1172,6 +1172,7 @@ fn plan_changes_do_not_publish_sources_but_external_catalog_changes_still_confli
 
 #[derive(Default)]
 struct NativeManager {
+    stopped: std::sync::Mutex<Vec<ports::WorkerStop>>,
     automated_segment: bool,
     plan_change: Option<Value>,
     corrected_plan: Option<Value>,
@@ -1524,17 +1525,23 @@ impl ports::Harness for NativeManager {
         let turn = self.turns.lock().unwrap()[&s.id].clone();
         if !r.success
             && let Some(proposal) = &self.corrected_plan
-            && self.replies.lock().unwrap().len() == 1
+            && self.replies.lock().unwrap().len()
+                <= if self.corrected_plan == self.plan_change {
+                    3
+                } else {
+                    1
+                }
         {
+            let attempt = self.replies.lock().unwrap().len();
             let input = self.deliveries.lock().unwrap();
             let request = &input[&s.id]["planning"];
             self.pending.lock().unwrap().insert(
                 s.id.clone(),
                 vec![ports::ConversationObservation::ToolCall {
-                    turn: turn.clone(), request: json!(18),
+                    turn: turn.clone(), request: json!(17+attempt),
                     thread: s.external_session.clone().unwrap(),
                     external_turn: format!("native-turn-{turn}"),
-                    call: format!("correct-{turn}"),
+                    call: format!("correct-{turn}-{attempt}"),
                     tool: "devdesk_workflow_start".into(),
                     workspace_dir: String::new(),
                     arguments: json!({"expected_revision":request["expected_revision"],"workflow_ref":request["workflow_ref"],
@@ -1627,13 +1634,29 @@ impl ports::Harness for NativeManager {
         );
         Ok(())
     }
-    fn stop_session(&self, _: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
-        Ok(ports::WorkerStop {
+    fn stop_session(&self, s: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
+        self.pending.lock().unwrap().remove(&s.id);
+        let receipt = ports::WorkerStop {
             operation_id: e.operation_id.clone(),
             writer_revoked: true,
             mode: "fixture".into(),
             requires_successor: false,
-        })
+        };
+        self.stopped.lock().unwrap().push(receipt.clone());
+        Ok(receipt)
+    }
+    fn inspect_worker_stop(
+        &self,
+        _: &Session,
+        e: &RuntimeExecution,
+    ) -> Result<Option<ports::WorkerStop>> {
+        Ok(self
+            .stopped
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|r| r.operation_id == e.operation_id)
+            .cloned())
     }
     fn cleanup_worker(&self, _: &Session, _: &RuntimeExecution) -> Result<()> {
         Ok(())

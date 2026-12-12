@@ -9,6 +9,52 @@ use crate::{
 use std::collections::BTreeMap;
 
 impl Engine {
+    /// Follow only committed changes of this admission, newest first. This
+    /// read never asks the planner to reconstruct events or execute a tool.
+    fn applied_revisions(&self, root: &str, proof: &ConfigurationRecord) -> Result<Vec<Value>> {
+        let header = one(self.store.as_ref(), "workflow_header", root)?;
+        let mut plan = text(&header.value.unwrap_or_default(), "active_plan_revision_id")?;
+        let mut revisions = Vec::new();
+        while proof.data["plan_revision_id"] != plan {
+            require(revisions.len() < 8, "自动修订链超过预算")?;
+            let source = one(
+                self.store.as_ref(),
+                "workflow_change_for_plan",
+                &json!([root, plan]).to_string(),
+            )?;
+            let row = restored(self, &source)?;
+            let proposal = &row.data["changeset"];
+            let preview = &row.data["preview"];
+            let trace = &preview["footprint"]["replanning"];
+            require(
+                row.definition_id == root
+                    && row.scope == proof.scope
+                    && row.data["new_plan_revision_id"] == plan
+                    && trace["admission_id"] == proof.id
+                    && trace["admission_digest"] == proof.content_hash
+                    && trace["base"] == proposal["plan_revision_id"],
+                "自动修订与接纳记录不符",
+            )?;
+            require(
+                trace["proposal_digest"] == configuration_hash(proposal),
+                "计划差异摘要与申请时不符",
+            )?;
+            let graph = preview["plan"]["document"]["steps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|s| json!({"key":s["key"],"dependencies":s["dependencies"]}))
+                .collect::<Vec<_>>();
+            let sources=trace["evidence"].as_object().into_iter().flatten().map(|(id,x)|json!({"execution_id":id,"step":x["step"],"outputs":x["outputs"],"failure_code":x["failure"]["code"]})).collect::<Vec<_>>();
+            revisions.push(json!({"id":row.id,"plan_revision_id":plan,"parent":trace["base"],"actor":row.data["actor"],
+                "decision_ref":row.data["origin_command"]["payload"]["decision_ref"],"iteration":trace["iteration"],
+                "reason":proposal["reason"],"added":trace["added"],"changed":trace["changed"],"affected":preview["affected"],
+                "preview_hash":preview["preview_hash"],"graph":graph,"sources":sources}));
+            plan = text(trace, "base")?;
+        }
+        Ok(revisions)
+    }
+
     pub(crate) fn controller_workspace_view(&self, p: &Value) -> Result<Value> {
         use crate::read_models::{ControllerQuery, fields, identifier};
         let current = match p.get("view").and_then(Value::as_str) {
@@ -104,7 +150,8 @@ impl Engine {
                     "规划接纳记录无效",
                 )?;
                 let request = &proof.data["request"];
-                value["admission"] = json!({"id":proof.id,"request_id":request["request_id"],"goal":request["goal"],
+                let revisions = self.applied_revisions(root, &proof)?;
+                value["admission"] = json!({"id":proof.id,"request_id":request["request_id"],"goal":request["goal"],"revisions":revisions,
                     "rules_ref":request["rules"]["reference"],"clarification_id":request["rules"]["clarification"]["answer"]["id"],
                     "reason":proof.data["proposal"]["reason"],"actor":proof.data["actor"],"proposal_digest":proof.data["proposal_digest"],
                     "plan_revision_id":proof.data["plan_revision_id"],"materials_digest":request["materials_digest"]});

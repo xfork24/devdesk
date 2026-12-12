@@ -645,6 +645,7 @@ impl Engine {
                     "controller-input",
                 )?;
                 controller.status = "active".into();
+                controller.plan_rejections.clear();
                 controller.run_state = "runnable".into();
                 controller.reason.clear();
                 controller.wakeup_turns = 0;

@@ -143,6 +143,9 @@ impl WorkflowControlPolicy {
 pub struct WorkflowController {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub planning: Option<serde_json::Value>,
+    /// Failed planning call IDs since the last accepted plan or operator input.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plan_rejections: Vec<Id>,
     #[serde(default)]
     pub workspace_only: bool,
     pub project_id: Id,
@@ -183,6 +186,12 @@ pub struct WorkflowController {
     #[serde(default)]
     pub bootstrap_epoch: u64,
     pub reason: String,
+}
+
+impl WorkflowController {
+    pub fn plan_exhausted(&self) -> bool {
+        self.plan_rejections.len() >= 3
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

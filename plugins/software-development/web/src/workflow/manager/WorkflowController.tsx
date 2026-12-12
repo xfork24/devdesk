@@ -762,6 +762,30 @@ export function WorkflowController({
           <p>首版计划 {data.admission.plan_revision_id}</p>
           <p>资料摘要 {data.admission.materials_digest}</p>
           <p>候选摘要 {data.admission.proposal_digest}</p>
+          {data.admission.revisions?.map((item: Row) => (
+            <details key={item.id}>
+              <summary>第 {item.iteration} 次调整 · {item.reason}</summary>
+              <p>原计划 {item.parent} → {item.plan_revision_id}</p>
+              <p>新增步骤 {item.added.join("、") || "无"} · 受影响步骤 {item.affected.join("、")}</p>
+              <p>调整依据</p>
+              <ul>
+                {item.sources.map((s: Row) => (
+                  <li key={s.execution_id}>
+                    {s.step} · {s.execution_id} · {s.failure_code || Object.values(s.outputs).join("、")}
+                  </li>
+                ))}
+              </ul>
+              <p>调整后的依赖</p>
+              <ul>
+                {item.graph.map((s: Row) => (
+                  <li key={s.key}>{s.key} ← {s.dependencies.join("、") || "起点"}</li>
+                ))}
+              </ul>
+              <p>执行者 {item.actor.session_id || item.actor.kind}</p>
+              {item.decision_ref && <p>批准记录 {item.decision_ref}</p>}
+              <p>预演摘要 {item.preview_hash}</p>
+            </details>
+          ))}
         </details>
       )}
       {!workspaceOnly && (

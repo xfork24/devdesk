@@ -67,6 +67,14 @@ pub struct WorkflowChangeSet {
     pub operations: Vec<WorkflowChangeOperation>,
     pub reason: String,
 }
+impl StepDefinition {
+    pub fn clear_compiled_access(&mut self) {
+        self.access.writable_paths.clear();
+        self.access.read_only_paths.clear();
+        self.access.tool_refs.clear();
+    }
+}
+
 impl WorkflowChangeSet {
     pub fn validate(&self) -> Result<()> {
         require(

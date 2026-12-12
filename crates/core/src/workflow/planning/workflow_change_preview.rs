@@ -369,10 +369,122 @@ impl Engine {
         root: &WorkflowHeaderFacts,
         change: &WorkflowChangeSet,
     ) -> Result<(NativePreview, ChangeFacts)> {
-        let facts = self.native_change_facts(root, change)?;
-        let preview = self.native_change_preview_in(&facts, &root.record, change)?;
+        let mut facts = self.native_change_facts(root, change)?;
+        let instance = &root.instance;
+        let receipt_id = format!("workflow-plan-admission:{}", instance.root_instance_id);
+        let admission = facts.row(self, "governance", &receipt_id)?;
+        let mut preview = self.native_change_preview_in(&facts, &root.record, change)?;
+        if let Some(proof) = admission {
+            let basis = self.revision_basis(root, change, &mut facts, &proof)?;
+            require(
+                preview.bindings == instance.role_agent_bindings
+                    && preview.inputs == instance.inputs
+                    && preview.plan.integration_locks == instance.plan.integration_locks
+                    && preview.plan.tool_bindings == instance.plan.tool_bindings,
+                "自动修订不能改变执行身份、输入或工具权限",
+            )?;
+            for (key, lock) in &preview.plan.permission_locks {
+                let prior = &instance.plan.permission_locks;
+                require(
+                    if let Some(previous) = prior.get(key) {
+                        previous == lock
+                    } else {
+                        prior.values().any(|v| v == lock)
+                    },
+                    "自动修订不能引入新的权限锁",
+                )?;
+            }
+            preview.preview_hash = configuration_hash(&(&preview.preview_hash, &basis));
+            preview.footprint["replanning"] = basis;
+        }
         Ok((preview, facts))
     }
+
+    fn revision_basis(
+        &self,
+        root: &WorkflowHeaderFacts,
+        change: &WorkflowChangeSet,
+        facts: &mut ChangeFacts,
+        admission: &ConfigurationRecord,
+    ) -> Result<Value> {
+        let instance = &root.instance;
+        require(
+            admission.r#type == "workflow_plan_admission"
+                && admission.definition_id == root.record.id
+                && admission.scope == root.record.scope
+                && !instance.cancel_requested
+                && !instance.paused,
+            "自动计划只能在原目标与生效中的调度范围内修订",
+        )?;
+        let first = admission.data["plan_revision_id"] == instance.active_plan_revision_id;
+        let previous = if first {
+            Value::Null
+        } else {
+            let id = json!([root.record.id, instance.active_plan_revision_id]).to_string();
+            let prior = facts
+                .row(self, "workflow_change_for_plan", &id)?
+                .ok_or_else(|| err("storage", "自动计划缺少上次修订"))?;
+            prior.data["preview"]["footprint"]["replanning"].clone()
+        };
+        let (count, added) = if first {
+            (0, 0)
+        } else {
+            (
+                previous["iteration"]
+                    .as_u64()
+                    .ok_or_else(|| err("storage", "缺少修订次数"))?,
+                previous["added_total"]
+                    .as_u64()
+                    .ok_or_else(|| err("storage", "缺少新增节点用量"))?,
+            )
+        };
+        require(
+            count < 8 && added <= 8,
+            "自动修订达到上限，请交由项目负责人决定",
+        )?;
+        let summary = StructuralGrant::runtime_revision(
+            &instance.plan.document,
+            &instance.plan.workflow_revision_id,
+            change,
+            (8 - added) as usize,
+        )?;
+        let mut evidence = BTreeMap::new();
+        for step in &instance.steps {
+            if step.status == StepExecutionStatus::Completed && !step.outputs.is_empty()
+                || step.status == StepExecutionStatus::Failed
+                    && step
+                        .failure
+                        .as_ref()
+                        .is_some_and(|f| f.effect == ExecutionFailureEffect::NotApplied)
+            {
+                evidence.insert(&step.id,json!({"step":step.step,"plan_revision_id":step.plan_revision_id,
+                    "input_digest":step.input_digest,"outputs":step.outputs,"failure":step.failure}));
+            }
+        }
+        let progress = configuration_hash(&evidence);
+        require(
+            evidence.iter().any(|(id, item)| {
+                let old = &previous["evidence"][id.as_str()];
+                old.is_null()
+                    || old["outputs"] != item["outputs"]
+                    || old["failure"] != item["failure"]
+            }),
+            "自动修订需要上次计划之后的新交付或明确未生效的失败回执",
+        )?;
+        facts.reads = facts.reads.merge([ResourceVersion {
+            resource: ResourceKey::new("governance", &root.record.id),
+            revision: root.record.revision,
+        }])?;
+        Ok(
+            json!({"admission_id":admission.id,"admission_digest":admission.content_hash,
+            "request_digest":admission.data["request"]["request_digest"],"base":instance.active_plan_revision_id,
+            "control_version":instance.control_version,"progress":progress,"evidence":evidence,
+            "iteration":count+1,"added_total":added+summary["added"].as_array().map_or(0,Vec::len) as u64,
+            "added":summary["added"],"changed":summary["changed"],"human_gates":summary["human_gates"],
+            "proposal_digest":configuration_hash(&json!(change))}),
+        )
+    }
+
     pub(crate) fn preview_native_workflow_change(&self, p: &Value) -> Result<Value> {
         let root = WorkflowHeaderFacts::read(
             self,
@@ -414,7 +526,7 @@ impl Engine {
             }
         }
         Ok(
-            json!({"preview_hash":preview.preview_hash,"standard_ref":preview.plan.standard_ref,"standard_diff":preview.standard_diff,"invalidation_causes":preview.footprint["invalidation_causes"],"before_standard_ref":root.instance.plan.standard_ref,"affected":preview.affected,"budget_updates":preview.budget_updates,"aggregation_updates":preview.aggregation_updates,"bypassed":preview.bypassed,"waivers":preview.waivers,"must_stop":stop,"document":preview.plan.document,"plan_revision_id":root.instance.active_plan_revision_id,"changeset":change,"reverted_change_id":preview.reverted_change_id,"restored_execution_ids":preview.restored_executions.iter().map(|e|&e.id).collect::<Vec<_>>()}),
+            json!({"preview_hash":preview.preview_hash,"replanning":preview.footprint["replanning"],"standard_ref":preview.plan.standard_ref,"standard_diff":preview.standard_diff,"invalidation_causes":preview.footprint["invalidation_causes"],"before_standard_ref":root.instance.plan.standard_ref,"affected":preview.affected,"budget_updates":preview.budget_updates,"aggregation_updates":preview.aggregation_updates,"bypassed":preview.bypassed,"waivers":preview.waivers,"must_stop":stop,"document":preview.plan.document,"plan_revision_id":root.instance.active_plan_revision_id,"changeset":change,"reverted_change_id":preview.reverted_change_id,"restored_execution_ids":preview.restored_executions.iter().map(|e|&e.id).collect::<Vec<_>>()}),
         )
     }
     fn revert_native_preview(
@@ -933,9 +1045,7 @@ impl Engine {
         document.assign_node_ids(&base_source.definition_id);
         let mut source_document = document.clone();
         for step in &mut source_document.steps {
-            step.access.writable_paths.clear();
-            step.access.read_only_paths.clear();
-            step.access.tool_refs.clear();
+            step.clear_compiled_access();
         }
         // Compile the draft in memory under its existing source identity.
         let mut candidate = base_source.clone();

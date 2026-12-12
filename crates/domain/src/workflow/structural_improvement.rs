@@ -75,6 +75,74 @@ impl StructuralGrant {
                 .all(|s| !s.trim().is_empty() && s.len() <= 4096),
             "结构候选必须绑定基线、证据、变更原因、预期和影响，最多 16 项操作",
         )?;
+        let (after, mut summary) = self.analyze(original, base, change)?;
+        summary["evidence_digest"] = json!(evidence);
+        summary["proposal_digest"] = json!(configuration_hash(proposal));
+        Ok((after, summary))
+    }
+
+    /// Reuse the structural checks for a single run. Nodes from the admitted
+    /// graph remain mandatory and we never grant optional steps or new roles.
+    pub fn runtime_revision(
+        original: &WorkflowDefinition,
+        workflow_ref: &str,
+        change: &WorkflowChangeSet,
+        remaining: usize,
+    ) -> Result<Value> {
+        change.validate()?;
+        require(
+            change.operations.len() <= 16
+                && change.reason.len() <= 4096
+                && change.operations.iter().all(|op| {
+                    matches!(
+                        op,
+                        WorkflowChangeOperation::UpsertStep { .. }
+                            | WorkflowChangeOperation::BindInput { .. }
+                    )
+                }),
+            "自动修订仅允许补充有界的执行步骤、依赖与交接，原授权和审核保持不变",
+        )?;
+        // Compare source contracts. The compiler derives tool lists and path
+        // access again, and the caller must compare the resolved locks too.
+        let mut document = original.clone();
+        for step in &mut document.steps {
+            step.clear_compiled_access();
+        }
+        let mut operations = change.clone();
+        for op in &mut operations.operations {
+            if let WorkflowChangeOperation::UpsertStep { step } = op {
+                require(
+                    step.access == StepAccess::default()
+                        || original.steps.iter().any(|prior| {
+                            prior.executor == step.executor && prior.access == step.access
+                        }),
+                    "自动修订不能自定工具列表或资源范围",
+                )?;
+                step.clear_compiled_access();
+            }
+        }
+        let grant = Self {
+            editable_steps: document
+                .steps
+                .iter()
+                .filter(|s| worker(s))
+                .map(|s| s.key.clone())
+                .collect(),
+            optional_steps: BTreeSet::new(),
+            alternative_roles: BTreeMap::new(),
+            max_added_steps: remaining.min(8),
+        };
+        grant.validate(&document)?;
+        let (_, summary) = grant.analyze(&document, workflow_ref, &operations)?;
+        Ok(summary)
+    }
+
+    fn analyze(
+        &self,
+        original: &WorkflowDefinition,
+        base: &str,
+        change: &WorkflowChangeSet,
+    ) -> Result<(WorkflowDefinition, Value)> {
         original.validate()?;
         let mut before = original.clone();
         before.assign_node_ids(base);
@@ -241,7 +309,7 @@ impl StructuralGrant {
             .filter(|s| affected.contains(&s.key))
             .map(|s| (&s.node_id, (&s.executor, &s.budget, &s.access)))
             .collect::<BTreeMap<_, _>>();
-        let summary = json!({"version":1,"rollback_ref":base,"evidence_digest":evidence,"proposal_digest":configuration_hash(proposal),
+        let summary = json!({"version":1,"rollback_ref":base,
            "document_digest":configuration_hash(&json!(after)),"added":added,"removed":removed,"changed":changed,
            "affected":affected,"invalidated":invalidated,"human_gates":gates,"resources":resources,"requires_independent_review":true});
         Ok((after, summary))

@@ -403,6 +403,7 @@ impl Engine {
         require(
             row.r#type == "workflow_controller"
                 && controller.status == "active"
+                && !controller.plan_exhausted()
                 && call.data["epoch"] == controller.epoch
                 && controller.session_id.as_deref() == call.data["session_id"].as_str(),
             "原经理资格或代次已撤销",
@@ -511,7 +512,7 @@ impl Engine {
             data["observation_id"] = json!(observed.id);
             let mut next = call.clone();
             update_record(&mut next, data);
-            let outcome = self.store.commit_changes(&PreparedChangeSet {
+            let mut update = PreparedChangeSet {
                 command_id: format!("controller-action-admit:{}", call.id),
                 fingerprint: configuration_hash(&(
                     "controller-action-admit/v1",
@@ -531,8 +532,9 @@ impl Engine {
                 }],
                 result: json!({"id":call.id}),
                 time: now() as i64,
-            });
-            if let Err(error) = outcome
+            };
+            self.observe_plan_result(&next, &mut update)?;
+            if let Err(error) = self.store.commit_changes(&update)
                 && !matches!(error.code.as_str(), "revision_conflict" | "storage_busy")
             {
                 return Err(error);
@@ -540,6 +542,80 @@ impl Engine {
         }
         Ok(())
     }
+    // Keep the counter and the accepted call observation in one transaction.
+    // Duplicate delivery, stale epochs and an expected signature challenge cost
+    // no attempts. Only a committed change or operator action resets the bound.
+    fn observe_plan_result(
+        &self,
+        call: &ConfigurationRecord,
+        update: &mut PreparedChangeSet,
+    ) -> Result<()> {
+        let data = &call.data;
+        let Some(method @ ("workflow.start" | "workflow.change.preview" | "workflow.change.apply")) =
+            data["method"].as_str()
+        else {
+            return Ok(());
+        };
+        let failed = data["status"] == "failed"
+            && data["error"]["code"].as_str().is_some_and(|code| {
+                code.starts_with("invalid_")
+                    || matches!(
+                        code,
+                        "blocked" | "permission_denied" | "configuration_required" | "not_found"
+                    )
+            });
+        let applied = method == "workflow.change.apply" && data["status"] == "succeeded";
+        if !failed && !applied {
+            return Ok(());
+        }
+        let selected = one(self.store.as_ref(), "governance", &call.definition_id)?;
+        if selected.value.is_none() {
+            return Ok(());
+        }
+        let mut record = restored(self, &selected)?;
+        let mut controller: WorkflowController = record.decode()?;
+        if controller.status != "active"
+            || data["epoch"] != controller.epoch
+            || data["session_id"].as_str() != controller.session_id.as_deref()
+            || controller.plan_exhausted()
+        {
+            return Ok(());
+        }
+        if method == "workflow.start" {
+            if controller.planning.is_none() {
+                return Ok(());
+            }
+        } else {
+            let Some(root) = &controller.root_instance_id else {
+                return Ok(());
+            };
+            if one(
+                self.store.as_ref(),
+                "governance",
+                &format!("workflow-plan-admission:{root}"),
+            )?
+            .value
+            .is_none()
+            {
+                return Ok(());
+            }
+        }
+        if failed {
+            controller.plan_rejections.push(call.id.clone());
+        } else if controller.plan_rejections.is_empty() {
+            return Ok(());
+        } else {
+            controller.plan_rejections.clear();
+        }
+        update_record(&mut record, json!(controller));
+        update.read_set = update.read_set.clone().merge([version(&selected)])?;
+        update.changes.push(ResourceChange {
+            resource: selected.resource,
+            value: self.store.encode_runtime_record(&record)?,
+        });
+        Ok(())
+    }
+
     fn execute_native_controller_action(
         &self,
         selected: &ResourceSnapshot,

@@ -289,10 +289,15 @@ impl Engine {
         commit.witness([version(selected)])?;
         let (current, instance) = self.controller_instance_current(&controller)?;
         commit.witness(instance.versions().iter().cloned())?;
-        if !current {
+        if !current || controller.plan_exhausted() {
             controller.epoch += 1;
             controller.status = "paused".into();
-            controller.reason = "经理实例已换绑或移除，需要实际人类建立后继会话".into();
+            controller.reason = if current {
+                "计划连续三次未通过校验，已暂停调度。请核对被拒请求和未完成目标，再补充指令或接管。"
+            } else {
+                "经理实例已换绑或移除，需要实际人类建立后继会话"
+            }
+            .into();
             self.prepare_controller_turn_cancellation(&mut commit, &controller)?;
         } else if controller.session_id.is_none() {
             let original = one(
@@ -602,6 +607,19 @@ impl Engine {
                             if let Some(workflow) = root.as_ref() {
                                 let root = &workflow.record.id;
                                 snapshot["human_gates"] = self.controller_human_gates(root)?;
+                                if workflow.instance.plan.document_override
+                                    && one(
+                                        self.store.as_ref(),
+                                        "governance",
+                                        &format!("workflow-plan-admission:{root}"),
+                                    )?
+                                    .value
+                                    .is_some()
+                                {
+                                    snapshot["replanning_instruction"] = json!(
+                                        "Continue the admitted plan when possible. For a new constraint, read the exact completed output with workflow.outputs.read before dispatching affected work. Use workflow.inspect for the current plan. For a necessary revision, submit workflow.change.preview using the current plan_revision_id, a reason citing the observation, and upsert_step operations. Preserve every original node, input, dependency and human gate. New ordinary agent steps must copy a compatible existing agent step and its input and output contracts, change key/name/task_instructions and omit node_id. To join results, add the new keys to an existing downstream worker's dependencies and inputs (type=source, source={step,port}). Apply the identical changeset and preview_hash via workflow.change.apply only if authorized. Inspect the new plan before dispatch. Replan at most once per new observation, with at most eight revisions and eight added nodes in total. Escalate unresolved constraints instead of repeating a rejected plan."
+                                    );
+                                }
                                 if bootstrap {
                                     let (recoverable, blocked) = self.workflow_recovery_attention(
                                         &mut commit,
