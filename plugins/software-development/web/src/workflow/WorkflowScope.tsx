@@ -1,3 +1,4 @@
+import { DecisionForm } from "./manager/DecisionForm";
 import { WorkflowTeamManager } from "./manager/WorkflowTeamManager";
 import { ReadState, WorkflowInstanceView, useReading } from "@devdesk/web-kit";
 import { type Request, Row } from "@devdesk/web-sdk";
@@ -117,6 +118,26 @@ export function WorkflowScope({
         ) : (
           <WorkflowInstanceView
             key={record.id}
+            renderConfirmation={({
+              execution,
+              ownerId: stepOwner,
+              disabled,
+              beginDraft,
+              confirm,
+            }) =>
+              execution.step === "approval" ? (
+                <DecisionForm
+                  key={execution.outputs?.result}
+                  projectId={projectId}
+                  ownerId={stepOwner}
+                  delivery={{ request, outputId: execution.outputs?.result }}
+                  title="确认此版本结果"
+                  disabled={disabled}
+                  capture={beginDraft}
+                  onDecide={(_, reason, signed) => confirm(reason, signed)}
+                />
+              ) : null
+            }
             {...{
               request,
               record,

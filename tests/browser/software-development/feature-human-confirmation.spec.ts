@@ -864,9 +864,9 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
     });
 });
 
-test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输入输出", async ({
-  page,
-}, info) => {
+async function confirmationFixture(page: Page, delivery = false) {
+  const gate = delivery ? "approval" : "requirements_review";
+  const name = delivery ? "正式交付审批" : "PRD 验收与人工确认";
   await setup(page);
   const project = {
     id: "confirmation-project",
@@ -896,8 +896,8 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
         outputs: { result: {} },
       },
       {
-        key: "requirements_review",
-        name: "PRD 验收与人工确认",
+        key: gate,
+        name,
         stage: "requirements",
         executor: { type: "agent" },
         confirmation: "human",
@@ -913,7 +913,7 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
   };
   const execution = {
     id: "review-execution",
-    step: "requirements_review",
+    step: gate,
     status: "waiting_confirmation",
     round: 1,
     input_digest: "frozen-input-digest",
@@ -948,7 +948,7 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
     },
   };
   let confirmation: any = null;
-  let submitted: any;
+  let submitted: any = null;
   await page.route("**/capabilities", (route) =>
     route.fulfill({
       json: { setup_required: false, active_project_id: project.id },
@@ -1007,6 +1007,59 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
           },
         };
         break;
+      case "query.workflow_materials": {
+        if (
+          !delivery ||
+          call.params.output_id !== execution.outputs.result ||
+          call.params.owner_id !== feature.id ||
+          call.params.project_id !== project.id
+        )
+          return route.fallback();
+        const receipt = (candidate: string) => ({
+          candidate,
+          operation_id: candidate,
+          status: "succeeded",
+          writer_revoked: true,
+          exit_code: 0,
+          expected_failure: false,
+          assertion_failed: false,
+          origin: "external",
+          counts: { tests: 2, passed: 2, failed: 0 },
+          container_id: "fixture",
+          image_digest: "fixture",
+          recipe: { image: "fixture" },
+          execution: {
+            exit_code: 0,
+            recipe_digest: "d".repeat(64),
+            termination: {
+              writer_revoked: true,
+              timed_out: false,
+              cancelled: false,
+            },
+          },
+        });
+        result = {
+          record: { id: execution.outputs.result },
+          output: {
+            value: {
+              inputs: {
+                publication: {
+                  source_revision: "source",
+                  revision: "candidate",
+                },
+                source_regression: receipt("source"),
+                merge_regression: receipt("candidate"),
+                review: { approve: true },
+                product_acceptance: {
+                  recommendation: "needs_attention",
+                  open_issues: ["A", "B"],
+                },
+              },
+            },
+          },
+        };
+        break;
+      }
       case "query.workflow_executions":
         if (call.params.view !== "material_references") return route.fallback();
         result = {
@@ -1049,9 +1102,18 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
   await page.goto(
     `/?tab=execution&detail=overview&project_id=${project.id}&feature_id=${feature.id}`,
   );
-  const review = page.getByRole("article", {
-    name: "步骤 · PRD 验收与人工确认",
-  });
+  const review = page.getByRole("article", { name: `步骤 · ${name}` });
+  return { review, execution, submitted: () => submitted };
+}
+
+test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输入输出", async ({
+  page,
+}, info) => {
+  const {
+    review,
+    execution,
+    submitted: receipt,
+  } = await confirmationFixture(page);
   const toggle = review.locator(".workflow-step-toggle");
   const confirm = review.getByRole("button", {
     name: "确认此版本结果",
@@ -1085,6 +1147,7 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
   await expect(
     review.getByRole("button", { name: "接纳此版本", exact: true }),
   ).toBeEnabled();
+  const submitted = receipt();
   expect(submitted.expected_revision).toBe(7);
   expect(submitted.payload).toMatchObject({
     plan_revision_id: "current-plan",
@@ -1093,5 +1156,49 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
     input_digest: execution.input_digest,
     outputs: execution.outputs,
     reason: "已核对需求与评审报告",
+  });
+});
+
+test("D09 流程页逐风险签署原版本，缺一项不能提交普通确认", async ({ page }) => {
+  const { review, execution, submitted } = await confirmationFixture(
+    page,
+    true,
+  );
+  const confirm = review.getByRole("button", {
+    name: "确认此版本结果",
+    exact: true,
+  });
+  await expect(review.getByText("本次交付核对")).toBeVisible();
+  await review.getByLabel("确认说明").fill("本次候选仅部署到测试环境");
+  await expect(confirm).toBeDisabled();
+  await review.getByLabel("风险 1 的接受理由").fill("不影响隔离数据");
+  await expect(confirm).toBeDisabled();
+  expect(submitted()).toBeNull();
+  await review.getByLabel("风险 2 的接受理由").fill("只对测试团队可见");
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect.poll(submitted).toMatchObject({
+    expected_revision: 7,
+    payload: {
+      step: "approval",
+      execution_id: execution.id,
+      input_digest: execution.input_digest,
+      outputs: execution.outputs,
+      reason: "本次候选仅部署到测试环境",
+      acknowledgements: [
+        {
+          issue: "A",
+          candidate: "candidate",
+          decision: "accept_risk",
+          reason: "不影响隔离数据",
+        },
+        {
+          issue: "B",
+          candidate: "candidate",
+          decision: "accept_risk",
+          reason: "只对测试团队可见",
+        },
+      ],
+    },
   });
 });

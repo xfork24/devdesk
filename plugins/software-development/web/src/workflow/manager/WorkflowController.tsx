@@ -597,51 +597,56 @@ export function WorkflowController({
           />
         </article>
       ))}
-      {decisions.map((decision: Row) => (
-        <ManagerInteraction
-          key={decision.id}
-          basis={`${decision.id}:${decision.revision}`}
-          stepOutputs={decision.data.request.arguments.outputs}
-          delivery={
-            decision.data.request.arguments.step === "approval"
-              ? {
-                  request,
-                  outputId: decision.data.request.arguments.outputs?.result,
-                }
-              : undefined
-          }
-          interaction={{
-            ...(data?.approvals?.find(
-              (approval: Row) =>
-                approval.arguments.execution_id ===
-                decision.data.request.arguments.execution_id,
-            )?.interaction || {}),
-            ...(decision.data.request.interaction || {}),
-            rework_budgets: decision.rework_budgets,
-            signed_reason: decision.signed_reason,
-            supplemental_input:
-              decision.data.request.operation === "workflow.step.input"
-                ? decision.data.request.arguments.input
-                : undefined,
-            exception:
-              decision.data.request.operation === "workflow.step.approve",
-          }}
-          projectId={projectId}
-          ownerId={controller?.owner_id || projectId}
-          status={
-            decision.current === false && decision.data.status === "pending"
-              ? "stale"
-              : decision.data.status
-          }
-          busy={busy}
-          requireReason={
-            decision.data.request.operation === "workflow.step.approve"
-          }
-          onDecide={(approved, opinion, signed) =>
-            resolveDecision(decision, approved, opinion, signed)
-          }
-        />
-      ))}
+      {decisions.map((decision: Row) => {
+        const args = decision.data.request.arguments;
+        const stepApproval = approvals.find(
+          (approval: Row) =>
+            approval.arguments.execution_id === args.execution_id,
+        );
+        return (
+          <ManagerInteraction
+            key={decision.id}
+            basis={`${decision.id}:${decision.revision}`}
+            stepOutputs={decision.data.request.arguments.outputs}
+            delivery={
+              (stepApproval?.arguments.step ?? args.step) === "approval"
+                ? {
+                    request,
+                    outputId: decision.data.request.arguments.outputs?.result,
+                  }
+                : undefined
+            }
+            interaction={{
+              ...(stepApproval?.interaction || {}),
+              ...(decision.data.request.interaction || {}),
+              rework_budgets: decision.rework_budgets,
+              signed_reason: decision.signed_reason,
+              supplemental_input:
+                decision.data.request.operation === "workflow.step.input"
+                  ? decision.data.request.arguments.input
+                  : undefined,
+              exception:
+                decision.data.request.operation === "workflow.step.approve",
+            }}
+            projectId={projectId}
+            ownerId={
+              stepApproval?.owner_id || controller?.owner_id || projectId
+            }
+            status={
+              decision.current === false && decision.data.status === "pending"
+                ? "stale"
+                : decision.data.status
+            }
+            busy={busy}
+            requireReason={
+              decision.data.request.operation === "workflow.step.approve"
+            }
+            onDecide={(approved, opinion, signed) =>
+              resolveDecision(decision, approved, opinion, signed)
+            }
+          />
+        );
+      })}
       {decisionPages.length > 0 || data?.more?.decisions ? (
         <div className="actions">
           <ActionButton

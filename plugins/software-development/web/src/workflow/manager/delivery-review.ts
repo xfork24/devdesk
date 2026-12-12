@@ -6,7 +6,13 @@ function check(label: string, revision: string, receipt?: Row) {
   }
   if (!receipt || !revision || revision !== receipt.candidate)
     return row("缺少本版本回执");
-  if (receipt.status !== "succeeded" || receipt.writer_revoked !== true)
+  if (
+    receipt.status !== "succeeded" ||
+    receipt.writer_revoked !== true ||
+    !receipt.operation_id ||
+    receipt.expected_failure !== false ||
+    receipt.assertion_failed !== false
+  )
     return row("未取得完整通过回执");
   if (receipt.skipped) {
     const waiver = receipt.waiver;
@@ -17,6 +23,7 @@ function check(label: string, revision: string, receipt?: Row) {
       waiver.authorization.project_id &&
       waiver.authorization.command_id &&
       receipt.reason === "exploration" &&
+      receipt.counts?.tests === 0 &&
       receipt.exit_code === null &&
       receipt.execution === null
       ? row(
@@ -29,6 +36,13 @@ function check(label: string, revision: string, receipt?: Row) {
   const execution = receipt.execution;
   return !receipt.waived &&
     !receipt.failure_type &&
+    receipt.origin === "external" &&
+    Boolean(
+      receipt.container_id &&
+      receipt.image_digest &&
+      receipt.recipe?.image === receipt.image_digest,
+    ) &&
+    /^[0-9a-f]{64}$/.test(execution?.recipe_digest) &&
     receipt.exit_code === 0 &&
     Number.isSafeInteger(counts?.tests) &&
     counts.tests > 0 &&
@@ -38,9 +52,9 @@ function check(label: string, revision: string, receipt?: Row) {
     !counts.cancelled &&
     !counts.todo &&
     execution?.exit_code === 0 &&
-    execution.termination?.writer_revoked &&
-    !execution.termination.timed_out &&
-    !execution.termination.cancelled
+    execution.termination?.writer_revoked === true &&
+    execution.termination.timed_out === false &&
+    execution.termination.cancelled === false
     ? row(`已执行 · ${counts.passed}/${counts.tests} 通过`, true)
     : row("未取得完整通过回执");
 }
@@ -73,6 +87,13 @@ export function deliveryReview(
   const valid =
     pending &&
     rows.every((row) => row.valid) &&
+    packet.review?.approve === true &&
+    packet.source_regression.operation_id !==
+      packet.merge_regression.operation_id &&
+    packet.source_regression.execution?.recipe_digest ===
+      packet.merge_regression.execution?.recipe_digest &&
+    JSON.stringify(packet.source_regression.waiver) ===
+      JSON.stringify(packet.merge_regression.waiver) &&
     issues.length === opinion?.open_issues?.length &&
     (opinion?.recommendation === "ready" ||
       (opinion?.recommendation === "needs_attention" && issues.length > 0)) &&
