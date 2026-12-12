@@ -54,6 +54,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
+          python3 tests/entrypoints/prepare_domain_worker_runtime.py
           for variant in pure engineering; do
             features=()
             options=()
