@@ -58,3 +58,7 @@ pub trait PeerTransport: Send + Sync {
 }
 
 pub struct PeerLink(pub Arc<dyn PeerTransport>);
+
+/// Multiple independently configured bilateral routes, indexed by verified remote identity.
+#[derive(Default)]
+pub struct PeerRoutes(pub std::collections::BTreeMap<Id, Arc<PeerLink>>);
