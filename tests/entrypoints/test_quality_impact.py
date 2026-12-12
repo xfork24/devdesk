@@ -90,8 +90,10 @@ class Ownership(unittest.TestCase):
                     files = [(ROOT / path) for path in args if path.endswith('.mjs')]
                     if step['evidence'] == 'browser':
                         grep = args[args.index('--grep') + 1]
-                        files = [ROOT / 'tests/browser/software-development' / path for path in args
-                                 if path.endswith('.spec.ts')]
+                        files = []
+                        for pattern in (a for a in args if a.endswith('.spec.ts')):
+                            file, = (ROOT / 'tests/browser').rglob(pattern)
+                            files.append(file)
                         for test in required:
                             self.assertRegex(test, grep)
                     source = '\n'.join(path.read_text() for path in files)

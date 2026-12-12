@@ -809,14 +809,23 @@
         "devdesk-adapters",
         "--features",
         "test-fixtures",
+        "--lib",
         "--test",
         "orchestration",
         "--",
         "driver",
-        "bounded_segment"
+        "bounded_segment",
+        "jsonl::",
+        "native_command_output::",
+        "harness::protocol_tests::"
       ],
       "evidence": "rust",
-      "minimum": 7
+      "minimum": 25,
+      "required_names": [
+        "managed_command_journals_large_escaped_output_before_ordered_completion",
+        "large_output_exception_requires_an_exact_managed_command",
+        "full_command_results_are_immutable_bounded_and_reopenable"
+      ]
     },
     "rust-exceptions": {
       "lane": "rust",
@@ -1332,16 +1341,22 @@
         "test:e2e",
         "--",
         "core-workbench.spec.ts",
+        "domain-management.spec.ts",
         "--grep",
-        "管理员基础流程生成回执|可在编辑器和列表删除草稿",
+        "管理员基础流程生成回执|可在编辑器和列表删除草稿|等待样式后挂载",
         "--reporter=json",
         "--output",
         "{out}/browser/browser-workspace"
       ],
       "evidence": "browser",
-      "minimum": 2,
+      "minimum": 3,
       "needs": [
         "build-artifacts"
+      ],
+      "required_names": [
+        "可在编辑器和列表删除草稿，已发布流程保留精确修订并保护在用引用",
+        "空领域默认提供共享页面，管理员基础流程生成回执并接受人工确认",
+        "等待样式后挂载，跨领域刷新不重插样式，崩溃后可重试或返回管理"
       ]
     },
     "browser-delivery": {
