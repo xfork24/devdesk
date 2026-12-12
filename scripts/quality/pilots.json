@@ -621,10 +621,12 @@
       ],
       "entry": [
         "workflow.improvement.configure",
+        "workflow.improvement.rollback",
         "query.workflow_improvement"
       ],
       "authority": "Improvement requests, proposals and adoption feedback",
       "checks": [
+        "rust-orchestration",
         "rust-archive",
         "browser-workspace"
       ],
@@ -894,17 +896,19 @@
         "reassertion",
         "exact_current_business_gate",
         "exact_signature_across_reopen",
-        "d13_"
+        "d13_",
+        "v02_replace_task"
       ],
       "evidence": "rust",
-      "minimum": 18,
-      "scope": "Workflow retries, reconciliation and exact business signatures after reopening",
+      "minimum": 19,
+      "scope": "Workflow retries, reconciliation, exact business signatures after reopening and versioned improvement adoption and rollback across both project roots",
       "required_names": [
         "delegated_human_execution_waits_for_an_exact_signature_across_reopen",
         "a_pending_human_decision_signs_only_the_exact_current_business_gate",
         "d13_two_principals_sign_one_exact_revision_without_impersonation_or_replay",
         "d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_operator",
-        "d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive"
+        "d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive",
+        "v02_replace_task_then_feature_across_both_project_roots"
       ]
     },
     "rust-commits": {
@@ -1203,14 +1207,16 @@
         "test:e2e",
         "--",
         "core-workbench.spec.ts",
+        "project-improvement.spec.ts",
+        "agent-context.spec.ts",
         "--grep",
-        "管理员基础流程生成回执|可在编辑器和列表删除草稿",
+        "管理员基础流程生成回执|可在编辑器和列表删除草稿|改进策略|项目操作员可启停策略|窄屏固定合同保留改进来源|固定合约下从当前项目经验",
         "--reporter=json",
         "--output",
         "{out}/browser/browser-workspace"
       ],
       "evidence": "browser",
-      "minimum": 2,
+      "minimum": 6,
       "needs": [
         "build-artifacts"
       ]

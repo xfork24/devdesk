@@ -725,7 +725,8 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
     let overridden = new_work();
     let fixed=e.execute("work.configuration.update",Command{
         command_id:id(),target:Some(overridden.clone()),expected_revision:Some(1),
-        payload:json!({"standard_ref":base,"workflow_ref":feature,"role_agent_bindings":defaults["role_agent_bindings"]})
+        payload:json!({"standard_ref":base,"workflow_ref":feature,"role_agent_bindings":defaults["role_agent_bindings"],
+        "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"]})
     }).unwrap();
     let role = "builtin-devdesk-role-administrator:1";
     let proposer = cmd(
