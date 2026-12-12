@@ -95,6 +95,9 @@ class Ownership(unittest.TestCase):
                         self.assertIn(test, source)
 
     def test_delivery_changes_select_real_runner_and_decision_cases(self):
+        self.assertIn('engineering-evidence', MODULES['L0-STORE']['checks'])
+        self.assertEqual(STEPS['engineering-evidence']['command'][1:],
+                         ['-m', 'unittest', 'discover', '-s', 'tests/live', '-p', 'test_*.py'])
         for module, check in (('L0-HOST', 'rust-principals'), ('L0-HOST', 'docker-handoffs'),
                               ('L1-GIT', 'docker-handoffs'), ('L0-CONFIG', 'browser-configuration'),
                               ('L2-SOFTWARE-UI', 'browser-configuration')):

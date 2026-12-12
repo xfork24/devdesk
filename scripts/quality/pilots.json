@@ -294,7 +294,8 @@
       "authority": "Committed resource versions and durable idempotency receipts",
       "checks": [
         "rust-commits",
-        "rust-archive"
+        "rust-archive",
+        "engineering-evidence"
       ],
       "families": [
         "snapshot",
@@ -1484,10 +1485,16 @@
       "lane": "static",
       "command": [
         "{python}",
-        "tests/live/test_engineering_evidence.py"
+        "-m",
+        "unittest",
+        "discover",
+        "-s",
+        "tests/live",
+        "-p",
+        "test_*.py"
       ],
       "evidence": "unittest",
-      "minimum": 27
+      "minimum": 95
     }
   },
   "shared": [
