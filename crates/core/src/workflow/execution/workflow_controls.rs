@@ -557,7 +557,7 @@ impl Engine {
                     reason.into(),
                     1,
                     None,
-                    json!({"status":"pending","plan_revision_id":root.instance.active_plan_revision_id,"request":request,"actor":context.actor()}),
+                    json!({"status":"pending","plan_revision_id":root.instance.active_plan_revision_id,"request":request,"actor":context.actor(),"operator":context.operator_identity()}),
                     false,
                 );
                 let id = if let WorkflowActor::Segment { .. } = context.actor() {
@@ -1030,6 +1030,7 @@ impl Engine {
             commit.context.can_sign_human_decision(),
             "决定需要实际 Human 来源",
         )?;
+        let binding = commit.context.decision_binding(&pending)?;
         let root = WorkflowHeaderFacts::read(self, &pending.definition_id)?;
         root.active()?;
         require(
@@ -1128,7 +1129,7 @@ impl Engine {
                 self.close_execution_human_wait(commit, &resources)?;
             }
         }
-        let id=commit.new_record(record("workflow_human_decision",pending.id.clone(),pending.scope.clone(),reason.into(),1,None,json!({"approved":approved,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":pending.data["plan_revision_id"],"request":pending.data["request"],"reason":reason}),true),"workflow-human-decision")?;
+        let id=commit.new_record(record("workflow_human_decision",pending.id.clone(),pending.scope.clone(),reason.into(),1,None,json!({"binding":binding,"approved":approved,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":pending.data["plan_revision_id"],"request":pending.data["request"],"reason":reason}),true),"workflow-human-decision")?;
         let result = json!({"id":pending.id,"status":if approved{"approved"}else{"rejected"},"decision_ref":id});
         let mut data = pending.data.clone();
         data["status"] = json!(if approved { "approved" } else { "rejected" });
@@ -1183,7 +1184,8 @@ impl Engine {
                 revision: row.revision,
                 value: Some(raw.clone()),
             };
-            let id=commit.new_record(record("workflow_human_decision",row.id.clone(),row.scope.clone(),reason.into(),1,None,json!({"approved":true,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":row.data["plan_revision_id"],"request":row.data["request"],"reason":reason,"source":"workflow_confirmation"}),true),&format!("workflow-human-decision:{}",row.id))?;
+            let binding = commit.context.decision_binding(&row)?;
+            let id=commit.new_record(record("workflow_human_decision",row.id.clone(),row.scope.clone(),reason.into(),1,None,json!({"binding":binding,"approved":true,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":row.data["plan_revision_id"],"request":row.data["request"],"reason":reason,"source":"workflow_confirmation"}),true),&format!("workflow-human-decision:{}",row.id))?;
             let mut data = row.data.clone();
             data["status"] = json!("approved");
             data["decision_ref"] = json!(id);

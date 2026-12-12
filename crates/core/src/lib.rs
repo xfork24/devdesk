@@ -3,7 +3,7 @@
 pub use agent_context::context_tool_definition;
 #[path = "application/invocation.rs"]
 mod invocation;
-pub use invocation::InvocationContext;
+pub use invocation::{InvocationContext, ProjectGrant, ProjectRole};
 #[path = "configuration/catalog/catalog_sync.rs"]
 mod catalog_sync;
 pub use devdesk_spi::concurrency;
@@ -516,7 +516,7 @@ impl Engine {
         self.execute_in_context(
             method,
             c,
-            &InvocationContext::human(self.store.project_id()),
+            &InvocationContext::local_engine(self.store.project_id()),
         )
     }
     /// Trusted coordinator resolves configuration after checking the original request's replay key.
@@ -541,7 +541,7 @@ impl Engine {
             method,
             c,
             Some(original_fingerprint),
-            &InvocationContext::human(self.store.project_id()),
+            &InvocationContext::local_engine(self.store.project_id()),
         )
     }
     pub fn execute_in_context(
@@ -563,11 +563,15 @@ impl Engine {
             !matches!(context.actor(), WorkflowActor::Coordinator { .. }),
             "系统事实投影不能调用公开业务写入",
         )?;
-        if InvocationContext::requires_operator(method)
-            && matches!(context.actor(), WorkflowActor::Human)
-            && !context.can_sign_human_decision()
+        context.authorize_method(method, self.store.project_id().as_deref())?;
+        if matches!(
+            method,
+            "workflow.decision.request" | "workflow.decision.resolve"
+        ) && ["operator", "subject_id", "actor", "signer", "grant"]
+            .iter()
+            .any(|k| c.payload.get(*k).is_some())
         {
-            return Err(err("permission_denied", "此操作需要操作员授权"));
+            return Err(err("permission_denied", "决定主体只能来自认证上下文"));
         }
         if let Some(value) =
             crate::conversation_controls::control(self.store.as_ref(), method, &c, context)?
@@ -585,6 +589,20 @@ impl Engine {
         let fingerprint = original_fingerprint
             .map(str::to_owned)
             .unwrap_or_else(|| command_fingerprint(method, &c));
+        // Resolve the actor before accepting an idempotent decision receipt.
+        let fingerprint = if matches!(
+            method,
+            "workflow.decision.request"
+                | "workflow.decision.resolve"
+                | "workflow.step.confirm"
+                | "workflow.step.approve"
+                | "workflow.step.human_review"
+        ) && let Some(operator) = context.operator_identity()
+        {
+            configuration_hash(&(fingerprint, operator))
+        } else {
+            fingerprint
+        };
         if method == "workflow.improvement.configure" {
             return self.configure_workflow_improvement(&c, &fingerprint, context);
         }
