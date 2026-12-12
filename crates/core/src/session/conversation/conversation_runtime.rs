@@ -7,8 +7,52 @@ use ports::{ConversationObservation as Obs, ProviderTerminal};
 pub(crate) struct SessionSchedule {
     active: RuntimeCursor<Option<Id>>,
     queued: RuntimeCursor<Option<Id>>,
+    admissions: RuntimeCursor<Admissions>,
 }
 
+// Offer one slot to each class in turn. Within a class rotate roles and
+// preserve enqueue order. An unavailable class lends its next slot. Each
+// candidate leaves this bounded page before trying to open it, including errors.
+#[derive(Default)]
+struct Admissions {
+    turns: Vec<ports::QueuedConversation>,
+    role: [Id; 2],
+    next_trial: bool,
+}
+
+impl Admissions {
+    fn next(&mut self, limit: usize) -> Option<(Id, Value)> {
+        let oldest = self.turns.first()?.id.clone();
+        let pending = self.turns.len();
+        let index = self
+            .turns
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, turn)| {
+                (
+                    turn.improvement != self.next_trial,
+                    turn.role <= self.role[turn.improvement as usize],
+                    &turn.role,
+                )
+            })?
+            .0;
+        let item = self.turns.remove(index);
+        let foreground = if self.next_trial {
+            limit / 2
+        } else {
+            limit.div_ceil(2)
+        };
+        let borrowed = self.next_trial != item.improvement;
+        self.next_trial = !item.improvement;
+        self.role[item.improvement as usize] = item.role.clone();
+        Some((
+            item.id,
+            json!({"role":item.role,"improvement":item.improvement,"borrowed":borrowed,
+            "window_pending":pending,"oldest_in_window":oldest,
+            "foreground_slots":foreground,"improvement_slots":limit-foreground}),
+        ))
+    }
+}
 impl SessionSchedule {
     fn page(&self, store: &dyn RuntimeQueueStore, queued: bool) -> Result<ToolCallPage> {
         let cursor = if queued { &self.queued } else { &self.active };
@@ -203,37 +247,35 @@ impl Engine {
         if available == 0 {
             return Ok(());
         }
-        let page = self.session_schedule.page(self.store.as_ref(), true)?;
-        if page.ids.is_empty() {
-            *self.session_schedule.queued.lock() = None;
-            return Ok(());
+        if self.session_schedule.admissions.lock().turns.is_empty() {
+            let page = self.session_schedule.page(self.store.as_ref(), true)?;
+            if page.ids.is_empty() {
+                *self.session_schedule.queued.lock() = None;
+                return Ok(());
+            }
+            let turns = self.store.queued_conversations(&page.ids)?;
+            *self.session_schedule.queued.lock() = page.next_after;
+            self.session_schedule.admissions.lock().turns = turns;
         }
         let started = std::time::Instant::now();
-        let mut visited = 0;
-        let mut last = None;
-        for tid in &page.ids {
-            if should_stop()
-                || available == 0
-                || (visited > 0 && started.elapsed() >= std::time::Duration::from_millis(25))
-            {
+        while !should_stop() && available > 0 {
+            let Some((tid, queue)) = self.session_schedule.admissions.lock().next(limit) else {
                 break;
-            }
-            visited += 1;
-            last = Some(tid.clone());
-            *self.session_schedule.queued.lock() = last.clone();
-            let source = self.store.conversation_start_source(tid)?;
-            if source.turn.status != TurnStatus::Queued {
-                continue;
-            }
-            if self.start_conversation(source, limit)? {
+            };
+            let source = match self.store.conversation_start_source(&tid) {
+                Ok(s) => s,
+                Err(e) if e.code == "not_found" => continue,
+                Err(e) => return Err(e),
+            };
+            if source.turn.status == TurnStatus::Queued
+                && self.start_conversation(source, limit, &queue)?
+            {
                 available -= 1;
             }
+            if started.elapsed() >= std::time::Duration::from_millis(25) {
+                break;
+            }
         }
-        *self.session_schedule.queued.lock() = if visited < page.ids.len() {
-            last
-        } else {
-            page.next_after
-        };
         Ok(())
     }
     fn record_conversation_failure(
@@ -448,4 +490,40 @@ impl Engine {
         self.commit_conversation_transition(&transition, final_guards.versions())?;
         Ok(())
     }
+}
+
+#[cfg(test)]
+#[test]
+fn t08_foreground_and_trial_slots_rotate_roles_then_lend_unused_capacity() {
+    let mut queue = Admissions::default();
+    for (id, role, improvement) in [
+        ("a1", "a", false),
+        ("a2", "a", false),
+        ("b", "b", false),
+        ("x1", "x", true),
+        ("x2", "x", true),
+        ("y1", "y", true),
+        ("y2", "y", true),
+        ("y3", "y", true),
+    ] {
+        queue.turns.push(ports::QueuedConversation {
+            id: id.into(),
+            role: role.into(),
+            improvement,
+        });
+    }
+    for (idx, expected) in ["a1", "x1", "b", "y1", "a2", "x2", "y2", "y3"]
+        .iter()
+        .enumerate()
+    {
+        let (id, proof) = queue.next(1).unwrap();
+        assert_eq!(id, *expected);
+        assert_eq!(proof["borrowed"], idx >= 6);
+        assert_eq!(proof["window_pending"], 8 - idx);
+        assert_eq!(
+            proof["improvement_slots"],
+            usize::from(idx < 6 && idx % 2 == 1)
+        );
+    }
+    assert!(queue.next(1).is_none());
 }

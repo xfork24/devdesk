@@ -218,7 +218,11 @@ impl Engine {
                 )
             {
                 iteration.finish_blocked(
-                    Reason::InvalidEvidence,
+                    if error.code == "improvement_budget_exhausted" {
+                        Reason::BudgetExhausted
+                    } else {
+                        Reason::InvalidEvidence
+                    },
                     &format!("{} · {}", error.code, error.message),
                     ReadSet::default(),
                 )?;
@@ -1114,10 +1118,16 @@ impl Iteration<'_> {
     fn commit(
         &self,
         event: Event,
-        data: Value,
+        mut data: Value,
         reads: ReadSet,
         mut changes: Vec<ResourceChange>,
     ) -> Result<()> {
+        if !matches!(event, Event::Interrupted | Event::Recovered) {
+            self.engine.settle_improvement_run(
+                &mut data,
+                self.request.data["lifecycle"]["observed_execution_id"].as_str(),
+            )?;
+        }
         let command_id = command_id(&self.request, event);
         let next = transition(
             &self.request,

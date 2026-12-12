@@ -61,6 +61,7 @@ pub enum ImprovementReason {
     Cancelled,
     InvalidEvidence,
     AttemptsExhausted,
+    BudgetExhausted,
     BaselineMismatch,
     EvaluationStopped,
 }
@@ -209,6 +210,7 @@ impl ImprovementRequest {
                     | Reason::SelectionChanged
                     | Reason::ExecutionFailed
                     | Reason::Cancelled
+                    | Reason::BudgetExhausted
                     | Reason::InvalidEvidence),
                 ),
             ) => {

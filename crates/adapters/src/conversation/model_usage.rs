@@ -519,6 +519,7 @@ fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
       SELECT CASE WHEN a IS NULL OR b IS NULL OR b<a OR EXISTS(
         SELECT 1 FROM spans WHERE x IS NULL OR y IS NULL OR y<x OR x<a OR y>b)
         THEN 'null' ELSE json_object('provider_observed_ms',b-a,'model_inference_ms',NULL,
+        'observed_tool_calls',(SELECT count(*) FROM spans WHERE kind='tool'),
         'tool_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='tool'),
         'wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='wait'),
         'provider_excluding_tools_and_wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='residual')) END

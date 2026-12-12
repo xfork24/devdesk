@@ -72,6 +72,12 @@
       "properties": {
         "policy_id":{"$ref":"#/$defs/ImprovementPolicyId"},
         "matching":{"$ref":"#/$defs/ImprovementMatching"},
+        "budget":{"oneOf":[
+          {"type":"object","additionalProperties":false,"required":["kind","max_runs","max_turns"],
+            "properties":{"kind":{"const":"non_billable_trial"},"max_runs":{"type":"integer","minimum":1,"maximum":1024},"max_turns":{"type":"integer","minimum":1,"maximum":4096}}},
+          {"type":"object","additionalProperties":false,"required":["kind","currency","max_micros"],
+            "properties":{"kind":{"const":"hard_cost"},"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"max_micros":{"type":"integer","minimum":1}}}
+        ]},
         "enabled": {"type": "boolean"},
         "baseline_ref": {"type": "string"},
         "selection_ref": {"type": ["string", "null"], "description": "The Host records the project selection at policy admission."},

@@ -776,6 +776,12 @@ pub trait WorkflowReadStore: Send + Sync {
     }
 }
 
+pub struct QueuedConversation {
+    pub id: Id,
+    pub role: Id,
+    pub improvement: bool,
+}
+
 /// Bounded runtime scheduling hints, conversation/tool/intent queue pages, and runtime facts.
 pub trait RuntimeQueueStore: ResourceCommitStore {
     /// Conservative scheduling hint; providers without an indexed query remain always eligible.
@@ -864,6 +870,17 @@ pub trait RuntimeQueueStore: ResourceCommitStore {
         _after: Option<&str>,
     ) -> Result<crate::tool_calls::ToolCallPage> {
         Err(err("unsupported", "存储未实现会话轮询分页"))
+    }
+    /// Scheduling hints only. The opening transaction revalidates the actual owner.
+    fn queued_conversations(&self, ids: &[Id]) -> Result<Vec<QueuedConversation>> {
+        Ok(ids
+            .iter()
+            .map(|id| QueuedConversation {
+                id: id.clone(),
+                role: String::new(),
+                improvement: false,
+            })
+            .collect())
     }
     fn conversation_runtime_facts(
         &self,

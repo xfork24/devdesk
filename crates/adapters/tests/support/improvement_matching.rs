@@ -539,9 +539,13 @@ fn t01_expiry_and_revocation_stop_only_the_named_request() {
 fn t07_trial_roots_are_exclusive_per_request_and_do_not_take_the_business_root() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
-    let rules = policies(&e);
+    let mut rules = policies(&e);
     let project = e.store.project_id().unwrap();
-    for rule in &rules[..2] {
+    rules[1]["budget"] = json!({"kind":"non_billable_trial","max_runs":0,"max_turns":1});
+    assert!(save(&e, &rules[1], 0).is_err());
+    rules[1]["budget"]["max_runs"] = json!(1);
+    rules[2]["budget"] = json!({"kind":"hard_cost","currency":"USD","max_micros":20});
+    for rule in &rules {
         let grant = save(&e, rule, 0).unwrap();
         let policy = load(&e, json!({"policy_id":rule["policy_id"]}));
         let mut row = extension_runtime::record(
@@ -581,7 +585,16 @@ fn t07_trial_roots_are_exclusive_per_request_and_do_not_take_the_business_root()
             .map(|r| &r.data["reason"])
             .collect::<Vec<_>>()
     );
-    for row in requests(&e) {
+    let rows = requests(&e);
+    assert_eq!(rows.len(), 3);
+    for row in rows {
+        if row.data["policy_id"] == "asset" {
+            assert_eq!(row.data["reason_code"], "budget_exhausted");
+            assert!(row.data["allocations"].is_null());
+            assert!(row.data["proposal_execution_id"].is_null());
+            continue;
+        }
+        assert_eq!(row.data["allocations"][0]["state"], "reserved");
         assert_eq!(row.data["status"], "proposing");
         assert_eq!(
             trials

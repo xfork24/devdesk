@@ -12,6 +12,8 @@ use std::collections::BTreeMap;
 
 #[path = "adoption.rs"]
 mod adoption;
+#[path = "allocation.rs"]
+mod allocation;
 #[path = "driving.rs"]
 mod driving;
 #[path = "matching.rs"]
@@ -62,6 +64,8 @@ pub(crate) struct ImprovementPolicy {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     evaluation: Option<EvaluationPlan>,
     max_attempts: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    budget: Option<allocation::Budget>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -105,6 +109,9 @@ impl ImprovementPolicy {
     }
 
     fn validate(&self, engine: &Engine, catalog: &ProjectState, scope: &Scope) -> Result<()> {
+        if let Some(budget) = &self.budget {
+            budget.validate()?;
+        }
         let base = reference(catalog, &self.baseline_ref, "workflow", scope)?;
         require(
             !self.failure_code.is_empty()
@@ -264,11 +271,13 @@ impl ImprovementLaunch {
         row: &mut ConfigurationRecord,
         plan: &ConfiguredWorkflowPlan,
     ) -> Result<()> {
+        row.refs
+            .insert("improvement_request".into(), json!(self.request.id));
         if self.run != ImprovementRun::Use {
             row.refs
                 .insert("improvement_evaluation".into(), json!(self.request.id));
-            row.content_hash = content_digest(&row.refs, &row.data);
         }
+        row.content_hash = content_digest(&row.refs, &row.data);
         if !matches!(
             self.run,
             ImprovementRun::Baseline | ImprovementRun::Verification | ImprovementRun::Review
@@ -323,6 +332,11 @@ impl ImprovementLaunch {
     }
     pub(crate) fn admitted(self, root: &str, command: &str) -> Result<ConfigurationRecord> {
         let mut data = self.request.data.clone();
+        if data["allocation_scope"].is_null() {
+            data["allocation_scope"] = json!({"project_id":self.request.scope.project_id(),"request_id":self.request.id,
+                "origin_root":data["origin"]["instance_id"],"policy_id":data["policy_id"],"policy_revision":data["policy_revision"]});
+        }
+        allocation::reserve(&mut data, root, self.run)?;
         data[self.run.field()] = json!(root);
         driving::transition(
             &self.request,

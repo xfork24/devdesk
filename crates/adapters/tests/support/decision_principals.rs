@@ -337,15 +337,20 @@ fn approval_cases() -> Vec<Value> {
 
 #[test]
 fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive() {
-    adoption_history(None);
+    adoption_history(None, None);
 }
 
 #[test]
 fn t01_named_adoption_returns_to_its_exact_grant_after_archive() {
-    adoption_history(Some("review"));
+    adoption_history(Some("review"), Some(34));
 }
 
-fn adoption_history(named: Option<&str>) {
+#[test]
+fn t08_exhausted_non_billable_trial_stops_after_its_first_real_turn() {
+    adoption_history(None, Some(1));
+}
+
+fn adoption_history(named: Option<&str>, runs: Option<usize>) {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     let key = format!("workflow_improvement_request:{}", id());
@@ -470,6 +475,9 @@ fn adoption_history(named: Option<&str>) {
         "proposal_workflow_ref":proposal,"evaluation":rule,"required_skill_refs":["builtin-skill-agent-improvement:1"],
         "feedback_workflow_ref":feedback,"failure_code":"invalid_output","failure_step":"capture",
         "verification_cases":cases,"editable_fields":{path:["devdesk-smoke"]},"max_attempts":1});
+    if let Some(count) = runs {
+        settings["budget"] = json!({"kind":"non_billable_trial","max_runs":count,"max_turns":3});
+    }
     let deadline = 4_200_000_000_000_u64;
     let mut selector = json!({"project_id":project});
     let mut other = settings.clone();
@@ -556,13 +564,39 @@ fn adoption_history(named: Option<&str>) {
     }
     let current = read(&e);
     let facts = &current["data"];
+    if runs == Some(1) {
+        assert_eq!(
+            facts["reason_code"], "budget_exhausted",
+            "{}",
+            facts["reason"]
+        );
+        assert_eq!(facts["reserved_turns"], 1, "{}", facts["allocations"]);
+        let entries = facts["allocations"].as_array().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["state"], "settled", "{}", facts["allocations"]);
+        assert_eq!(entries[0]["usage"]["unknown_cost_turns"], 1);
+        assert!(entries[0]["cost_micros_by_currency"].is_null());
+        drop(e);
+        let e = Engine::new(
+            Arc::new(SqliteStore::open_fixture(dir.path()).unwrap()),
+            Arc::new(FileArtifacts::new(dir.path().into())),
+            runtime::adapters(),
+        );
+        e.evaluate_workflows().unwrap();
+        assert_eq!(read(&e), current);
+        return;
+    }
     assert!(
         facts["adoption"]["selection_id"].is_string(),
-        "status={} reason={} outcome={} last={}",
+        "status={} reason={} outcome={} last={} proof={}",
         facts["status"],
         facts["reason"],
         facts["outcome"],
-        facts["last_feedback"]
+        facts["last_feedback"],
+        facts["allocations"]
+            .as_array()
+            .and_then(|v| v.last())
+            .unwrap_or(&Value::Null)
     );
     let candidate = facts["candidate_ref"].as_str().unwrap().to_owned();
     let candidate_digest = configuration_hash(
@@ -680,6 +714,36 @@ fn adoption_history(named: Option<&str>) {
     }
     let terminal = read(&e);
     assert_eq!(terminal["data"]["status"], "finished", "{terminal}");
+    let entries = terminal["data"]["allocations"].as_array().unwrap();
+    assert_eq!(entries.len(), 34);
+    assert_eq!(terminal["data"]["reserved_turns"], 3);
+    assert_eq!(terminal["data"]["allocation_scope"]["request_id"], key);
+    assert_eq!(terminal["data"]["allocation_scope"]["project_id"], project);
+    assert_eq!(entries[0]["peak_turns"], 1);
+    assert_eq!(entries[0]["usage"]["unknown_cost_turns"], 1);
+    assert!(entries[0]["cost_micros_by_currency"].is_null());
+    let mut roots = BTreeSet::new();
+    for entry in entries {
+        let root = entry["root_instance_id"].as_str().unwrap();
+        assert!(roots.insert(root));
+        assert_eq!(entry["state"], "settled", "{entry}");
+        let ledger = e
+            .query(
+                "query.sessions",
+                &json!({"view":"usage","project_id":project,"root_instance_id":root,"limit":100}),
+                1,
+            )
+            .unwrap();
+        assert_eq!(entry["usage"], ledger["scope_totals"]);
+        assert_eq!(
+            entry["cost_micros_by_currency"],
+            ledger["cost_micros_by_currency"]
+        );
+        assert_eq!(
+            entry["turns"].as_array().unwrap().len(),
+            ledger["turns"].as_array().unwrap().len()
+        );
+    }
     assert_eq!(
         terminal["data"]["feedback_output"]["agent_revision_id"],
         proposer["id"]
