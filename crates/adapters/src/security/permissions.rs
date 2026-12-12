@@ -149,7 +149,12 @@ pub fn compile_resolved_permissions(
                 "docker-default-v1"
             }
             .into(),
-            credential_boundary: "container-trust".into(),
+            credential_boundary: if confined(provider, &harness.policy) {
+                "confined-tools"
+            } else {
+                "container-trust"
+            }
+            .into(),
         },
         limits: ResourceLimits::default(),
         enforcement: PermissionEnforcementPlan {
@@ -230,10 +235,24 @@ pub fn compile_resolved_permissions(
     validate_execution_permissions(&result, provider)?;
     Ok(result)
 }
+fn confined(provider: HarnessProvider, policy: &PermissionPolicy) -> bool {
+    matches!(provider, HarnessProvider::Codex | HarnessProvider::Dsh)
+        && policy.network == NetworkPermission::Disabled
+        && policy.filesystem != FilesystemPermission::FullAccess
+}
+
 pub fn validate_execution_permissions(
     p: &ExecutionPermissions,
     provider: HarnessProvider,
 ) -> Result<()> {
+    if confined(provider, &p.harness.policy)
+        && (p.isolation.credential_boundary != "confined-tools" || !p.isolation.nested_sandbox)
+    {
+        return Err(err(
+            "permission_unsupported",
+            "受限工具需要独立进程和凭据边界，请重新编译冻结权限",
+        ));
+    }
     p.harness.policy.validate()?;
     p.sandbox.policy.validate()?;
     for (layer, policy) in [
@@ -299,11 +318,16 @@ pub fn validate_execution_permissions(
                     "DSH 工具禁网需要 read_only 或 scoped 文件模式以启用原生沙箱执行器",
                 ));
             }
-            if !matches!(&p.harness.policy.tools,ToolPermission::Restricted{allow,deny:_} if allow.iter().all(|n|["bash","ask_user_question"].contains(&n.as_str())))
+            // The DSH tool boundary exposes only the isolated runner and
+            // questions when networking is off. Reject incompatible named grants.
+            if let ToolPermission::Restricted { allow, .. } = &p.harness.policy.tools
+                && allow
+                    .iter()
+                    .any(|n| !["bash", "ask_user_question"].contains(&n.as_str()))
             {
                 return Err(err(
                     "permission_unsupported",
-                    "DSH 工具禁网需要显式限制为受控 bash 和用户问答，其他网络入口尚无执行器",
+                    "DSH 工具禁网只支持受控 bash 和用户问答",
                 ));
             }
         }
@@ -395,6 +419,32 @@ pub fn codex_sandbox_policy(p: &ExecutionPermissions) -> Value {
         json!({"type":"workspaceWrite","writableRoots":roots,"networkAccess":p.harness.policy.network==NetworkPermission::Enabled})
     }
 }
+/// Codex installs its launcher in CODEX_HOME, which confined tools cannot
+/// traverse. Use the same pinned executable through a private, fresh path in
+/// this container. Never expose CODEX_HOME to make the launcher reachable.
+pub fn codex_command(p: &ExecutionPermissions, args: &[&str]) -> Vec<String> {
+    let mut command = if p.isolation.credential_boundary == "confined-tools" {
+        vec!["/bin/sh".into(),"-ec".into(),r#"
+dir=$(mktemp -d /tmp/devdesk-launch.XXXXXXXX)
+for alias in codex-linux-sandbox apply_patch applypatch; do
+    ln -s /usr/local/lib/node_modules/@openai/codex/node_modules/@openai/codex-linux-*/vendor/*/bin/codex "$dir/$alias"
+    test -x "$dir/$alias"
+done
+# The pinned app-server otherwise hard-codes an alias beneath /state.
+# Reserve only its alias slot so both exec and patch use the pinned PATH.
+mkdir -p "$CODEX_HOME/tmp"
+slot="$CODEX_HOME/tmp/arg0-linux"
+test ! -L "$slot" && { test -f "$slot" || (set -C; : > "$slot"); } || exit 1
+export PATH="$dir:$PATH"
+exec codex "$@"
+"#.into(),"devdesk-codex".into()]
+    } else {
+        vec!["codex".into()]
+    };
+    command.extend(args.iter().map(|s| s.to_string()));
+    command
+}
+
 pub fn codex_config(p: &ExecutionPermissions) -> String {
     let approval = if p.approval == ApprovalPolicy::Never {
         "never"

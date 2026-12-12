@@ -2893,6 +2893,90 @@ fn cancelling_a_legacy_session_preflight_failure_allows_a_fresh_run() {
 }
 
 #[test]
+fn role_override_preview_matches_formal_session_and_survives_project_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    recorder.responses.lock().unwrap().push(
+        json!({"status":"completed","summary":"完成调查","outputs":{"finding":{"scope":"role override"}}}));
+    let (role, agent) = research_agent(&e);
+    let workflow = publish(
+        &e,
+        json!({
+        "schema_version":6,"stages":[{"key":"work","name":"调查"}],
+        "steps":[{"key":"study","name":"调查","stage":"work","executor":{"type":"agent","role_ref":role["id"]},
+            "task_instructions":"只调查本次任务。","harness_permission_ref":"builtin-permission-harness-confined-read:1",
+            "sandbox_permission_ref":"builtin-permission-sandbox-read-only:1",
+            "outputs":{"finding":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+    );
+    let project = command(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Frozen runtime"}),
+    )
+    .unwrap();
+    let project = project["id"].as_str();
+    let role = role["id"].as_str().unwrap();
+    let dsh = "builtin-harness-dsh-multi-provider:3";
+    let model = "builtin-model-glm-5-3:1";
+    let mut config = json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role:agent["id"]},
+        "harness_permission_ref":"builtin-permission-harness-workspace:1",
+        "sandbox_permission_ref":"builtin-permission-sandbox-workspace:1",
+        "role_runtime_bindings":{role:{"harness_ref":dsh,"model_ref":model}}});
+    let mut invalid = config.clone();
+    invalid["role_runtime_bindings"][role]["model_ref"] = json!(DEFAULT_MODEL_ID);
+    assert!(command(&e, "project.configuration.update", project, invalid).is_err());
+    command(&e, "project.configuration.update", project, config.clone()).unwrap();
+    let preview = e
+        .query(
+            "query.workflow_requirements",
+            &json!({"id":workflow["id"], "project_id":project,
+        "role_agent_bindings":config["role_agent_bindings"]}),
+            8,
+        )
+        .unwrap();
+    for source in [dsh, model, DEFAULT_DSH_NATIVE_TOOL_ID] {
+        assert!(preview["definition_hashes"][source].is_string(), "{source}");
+    }
+    let run = command(
+        &e,
+        "workflow.start",
+        project,
+        json!({"workflow_ref":workflow["id"]}),
+    )
+    .unwrap();
+    config["role_runtime_bindings"] = json!({});
+    command(&e, "project.configuration.update", project, config).unwrap();
+    drive(&e, 12);
+    let after = instance(&e, &run["id"]);
+    assert_eq!(
+        after["plan"]["role_runtime_bindings"][role]["harness_ref"],
+        dsh
+    );
+    assert_eq!(after["steps"][0]["status"], "completed");
+    let starts = recorder.starts.lock().unwrap();
+    assert_eq!(starts.len(), 1);
+    let runtime = starts[0].session.runtime_binding.as_ref().unwrap();
+    let actual = runtime.agent_configuration.as_ref().unwrap();
+    assert_eq!(actual.harness_revision_id, dsh);
+    assert_eq!(actual.model_revision_id, model);
+    assert_eq!(actual.tool_revisions, [DEFAULT_DSH_NATIVE_TOOL_ID]);
+    assert_eq!(runtime.installation.key.provider, HarnessProvider::Dsh);
+    assert_eq!(runtime.tool_policy, ToolPolicy::ReadOnly);
+    assert_eq!(
+        runtime
+            .permissions
+            .as_ref()
+            .unwrap()
+            .isolation
+            .credential_boundary,
+        "confined-tools"
+    );
+}
+
+#[test]
 fn title_only_project_runs_an_agent_step_without_a_repository_or_workspace() {
     // A domain without an engineering extension has no repository or worktree to lease.
     let dir = tempfile::tempdir().unwrap();
@@ -9497,15 +9581,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:17"
+        "software-development.workflow-feature-development:18"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:14"
+        "software-development.workflow-task-development:15"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:17"
+        "software-development.standard-engineering-delivery:18"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -9598,6 +9682,28 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             assert!(!plan.document.steps.iter().any(|s| s.key == removed));
         }
         for step in &plan.document.steps {
+            if matches!(&step.executor, StepExecutor::Agent { .. }) {
+                let lock = &plan.permission_locks
+                    [&format!("{}:{}", reference.as_str().unwrap(), step.key)];
+                let actual = devdesk_adapters::permission_profiles::compile_permission_profiles(
+                    &state, lock, None,
+                )
+                .unwrap();
+                assert_eq!(actual.isolation.credential_boundary, "confined-tools");
+                assert!(actual.isolation.read_only_root && actual.isolation.nested_sandbox);
+                assert_eq!(actual.harness.policy.network, NetworkPermission::Disabled);
+                let writes = reference == &defaults["task_workflow_ref"]
+                    && matches!(step.key.as_str(), "implementation" | "tests");
+                if writes {
+                    assert_eq!(actual.scope.writable_paths, ["."]);
+                } else {
+                    assert!(actual.scope.writable_paths.is_empty(), "{}", step.key);
+                    assert_eq!(
+                        actual.harness.policy.filesystem,
+                        FilesystemPermission::ReadOnly
+                    );
+                }
+            }
             assert!(
                 plan.document.responsible_role(step).is_some(),
                 "{}",
@@ -9687,7 +9793,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:14" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:15" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),

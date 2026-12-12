@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-16",
+  "bundle_version": "software-development-17",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -53,18 +53,18 @@
       "specs/builtin-spec-platform-improvement-v1.json"
     ],
     "standard": [
-      "standards/builtin-standard-engineering-delivery-v17.json"
+      "standards/builtin-standard-engineering-delivery-v18.json"
     ],
     "workflow": [
-      "workflows/builtin-workflow-test-method-feedback-v1.json",
-      "workflows/builtin-workflow-test-method-proposal-v1.json",
-      "workflows/builtin-workflow-improvement-proposal-v1.json",
-      "workflows/builtin-workflow-improvement-feedback-v1.json",
-      "workflows/builtin-workflow-feature-development-v17.json",
-      "workflows/builtin-workflow-task-development-v14.json",
+      "workflows/builtin-workflow-test-method-feedback-v2.json",
+      "workflows/builtin-workflow-test-method-proposal-v2.json",
+      "workflows/builtin-workflow-improvement-proposal-v2.json",
+      "workflows/builtin-workflow-improvement-feedback-v2.json",
+      "workflows/builtin-workflow-feature-development-v18.json",
+      "workflows/builtin-workflow-task-development-v15.json",
       "workflows/software-development.repository-preflight-v1.json",
-      "workflows/builtin-workflow-platform-improvement-proposal-v1.json",
-      "workflows/builtin-workflow-platform-improvement-feedback-v1.json"
+      "workflows/builtin-workflow-platform-improvement-proposal-v2.json",
+      "workflows/builtin-workflow-platform-improvement-feedback-v2.json"
     ],
     "delivery_type": [
       "deliveries/builtin-delivery-test-method-candidate-v1.json",

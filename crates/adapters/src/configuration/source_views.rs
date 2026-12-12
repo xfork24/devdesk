@@ -378,8 +378,18 @@ fn pack_reference(state: &ProjectState, value: &Value) -> Result<Option<Value>> 
                     .and_then(|r| r.scope.project_id())
             })
             .or_else(|| (state.projects.len() == 1).then(|| state.projects[0].id.as_str()));
+        let runtime_tools: Vec<_> = plan
+            .definitions
+            .values()
+            .filter(|row| {
+                !plan.role_runtime_bindings.is_empty()
+                    && row.r#type == "tool"
+                    && row.data["implementation"] == "harness.native"
+            })
+            .map(|row| &row.id)
+            .collect();
         return Ok(Some(
-            json!({"$source":"workflow_plan","workflow_ref":plan.workflow_revision_id,"standard_ref":plan.standard_ref,"work_configuration_ref":plan.work_configuration_ref,"role_agent_bindings":bindings,
+            json!({"$source":"workflow_plan","role_runtime_bindings":plan.role_runtime_bindings,"runtime_tools":runtime_tools,"workflow_ref":plan.workflow_revision_id,"standard_ref":plan.standard_ref,"work_configuration_ref":plan.work_configuration_ref,"role_agent_bindings":bindings,
                 "harness_permission_ref":plan.harness_permission_ref,"execution_selection":plan.execution_selection,"base_workflow_ref":plan.base_workflow_ref,"permission_bindings":permissions,"integration_bindings":connections,
                 "sandbox_ref":plan.permission_locks.values().next().map(|lock|&lock.sandbox.binding.target.revision_id),"project_id":project_id}),
         ));

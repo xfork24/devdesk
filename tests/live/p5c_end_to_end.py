@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 from p5a_improvement import capture_run, src
-from p5a_repository_delivery import DOMAIN, digest, read, save, source
+from p5a_repository_delivery import DOMAIN, FEATURE_FILE, FEATURE_WORKFLOW, digest, read, save, source
 from p5c_feedback_closure import read_state
 from p5c_platform_improvement import NS, PROPOSER, ROLE, connection, object_schema, start
 from p5c_release_cycle import exercise_candidate, history, restart
@@ -23,7 +23,7 @@ RELEASE_STEP = "verified_host_adoption"
 
 
 def delivery():
-    feature = read(DOMAIN / "catalog/workflows/builtin-workflow-feature-development-v17.json")
+    feature = read(FEATURE_FILE)
     feature.update({"identity": RELEASE, "revision": 1, "name": "P5c Feature engineering delivery and Host adoption"})
     document = feature["data"]
     document["stages"].append({"key": "adoption", "name": "独立候选验证与采用"})
@@ -69,7 +69,7 @@ def launch():
     args = parser.parse_args()
     configuration = delivery()
     save(args.design, {"execution_sources": configuration,
-                       "engineering_base": "software-development.workflow-feature-development:17",
+                       "engineering_base": FEATURE_WORKFLOW,
                        "role_overrides": {PRODUCT: CODEX_PRODUCT}, "argv": sys.argv[1:]})
     start(args, delivery_fixture=configuration, role_overrides={PRODUCT: CODEX_PRODUCT})
 

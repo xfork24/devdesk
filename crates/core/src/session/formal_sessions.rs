@@ -107,7 +107,13 @@ impl Engine {
                 .merge(resources.reads.versions().iter().cloned())?
                 .merge(guards.versions().iter().cloned())?
                 .merge(workspace.versions().iter().cloned())?;
+            let plan = &resources.instance.plan;
             request = ConfiguredAgentRequest {
+                role_runtime_binding: plan
+                    .document
+                    .role(step)
+                    .and_then(|role| plan.role_runtime_bindings.get(role))
+                    .cloned(),
                 integration_lock: resources
                     .instance
                     .plan
@@ -196,13 +202,15 @@ impl Engine {
                     && intent.definition_id == id,
                 "控制器会话的原授权已失效",
             )?;
-            let composition = catalog.state.resolve_agent(&agent)?;
+            let composition = catalog
+                .state
+                .resolve_agent_with_runtime(&agent, actual.role_runtime_binding.as_ref())?;
             let role = crate::configuration::admitted_controller_role(&catalog.state, &actual)?;
             require(
                 composition.role == role.definition_id,
                 "编排 Agent 角色不匹配",
             )?;
-            let permissions = resolve_permission_lock(
+            let permissions = resolve_scoped_permission_lock(
                 &catalog.state,
                 &composition.harness_ref,
                 &permission_selection_with_profile(&catalog.state, &actual.harness_permission_ref)?,
@@ -214,6 +222,7 @@ impl Engine {
                 "编排 Agent 缺少原生控制桥",
             )?;
             request = ConfiguredAgentRequest {
+                role_runtime_binding: actual.role_runtime_binding,
                 permissions,
                 integration_lock,
                 access: StepAccess::default(),
@@ -335,7 +344,7 @@ impl Engine {
             "正式会话的原配置冻结".into(),
             1,
             None,
-            json!({"status":"prepared","command":c,"basis":basis,"request":{"integration_lock":request.integration_lock,"access":request.access,"permissions":request.permissions},"agent_instance_id":instance,"source":source,"catalog_fingerprint":catalog.fingerprint}),
+            json!({"status":"prepared","command":c,"basis":basis,"request":request,"agent_instance_id":instance,"source":source,"catalog_fingerprint":catalog.fingerprint}),
             false,
         );
         grant.id = grant_key.id.clone();
@@ -391,16 +400,8 @@ impl Engine {
                 && row.data["status"] == "prepared",
             "原正式会话冻结已结束或命令被复用",
         )?;
-        let request = ConfiguredAgentRequest {
-            integration_lock: serde_json::from_value(
-                row.data["request"]["integration_lock"].clone(),
-            )
-            .map_err(|e| err("storage", e.to_string()))?,
-            access: serde_json::from_value(row.data["request"]["access"].clone())
-                .map_err(|e| err("storage", e.to_string()))?,
-            permissions: serde_json::from_value(row.data["request"]["permissions"].clone())
-                .map_err(|e| err("storage", e.to_string()))?,
-        };
+        let request = serde_json::from_value(row.data["request"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
         Ok(PreparedFormalSession {
             namespace: self.store.namespace(),
             root: self.store.root(),
@@ -473,7 +474,10 @@ impl Engine {
         let source = catalog
             .state
             .configuration(&configuration.agent_revision_id)?;
-        let composition = catalog.state.resolve_agent(&source.id)?;
+        let composition = catalog.state.resolve_agent_with_runtime(
+            &source.id,
+            prepared.request.role_runtime_binding.as_ref(),
+        )?;
         let instance = catalog.state.configuration(&prepared.agent_instance)?;
         require(
             source.content_hash == configuration.composition_hash
@@ -482,7 +486,16 @@ impl Engine {
                 && catalog.is_head(instance)
                 && instance.data["agent_revision_id"] == source.id
                 && configuration.model_revision_id == composition.model_ref
-                && configuration.harness_revision_id == composition.harness_ref,
+                && configuration.harness_revision_id == composition.harness_ref
+                && prepared
+                    .request
+                    .permissions
+                    .harness
+                    .binding
+                    .target
+                    .revision_id
+                    == composition.harness_ref
+                && configuration.tool_revisions == composition.tools,
             "正式会话运行身份与确切源不符",
         )?;
         let model: ModelDefinition = catalog
