@@ -560,6 +560,7 @@
       "paths": [
         "crates/domain/src/agent_context.rs",
         "crates/domain/src/agent_task.rs",
+        "crates/domain/src/model_usage.rs",
         "crates/domain/src/agents",
         "crates/domain/src/execution",
         "crates/core/src/integration",
@@ -708,10 +709,15 @@
         "--test",
         "advisory_read_bounds",
         "--test",
-        "entities_create"
+        "entities_create",
+        "--test",
+        "read_models"
       ],
       "evidence": "rust",
-      "minimum": 4
+      "minimum": 5,
+      "required_names": [
+        "scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit"
+      ]
     },
     "rust-access": {
       "lane": "rust",
@@ -742,10 +748,17 @@
         "--features",
         "test-fixtures",
         "--test",
-        "runtime_resources"
+        "runtime_resources",
+        "--test",
+        "conversations"
       ],
       "evidence": "rust",
-      "minimum": 2
+      "minimum": 5,
+      "required_names": [
+        "model_usage_cross_batch_disconnect_preserves_late_calls_or_unknown_after_restart",
+        "model_usage_replays_old_prices_counts_retries_and_keeps_unmetered_attempts",
+        "model_usage_pi_response_replay_across_sessions_is_charged_only_once"
+      ]
     },
     "rust-archive": {
       "lane": "rust",
@@ -880,14 +893,18 @@
         "recover",
         "reassertion",
         "exact_current_business_gate",
-        "exact_signature_across_reopen"
+        "exact_signature_across_reopen",
+        "d13_"
       ],
       "evidence": "rust",
-      "minimum": 15,
+      "minimum": 18,
       "scope": "Workflow retries, reconciliation and exact business signatures after reopening",
       "required_names": [
         "delegated_human_execution_waits_for_an_exact_signature_across_reopen",
-        "a_pending_human_decision_signs_only_the_exact_current_business_gate"
+        "a_pending_human_decision_signs_only_the_exact_current_business_gate",
+        "d13_two_principals_sign_one_exact_revision_without_impersonation_or_replay",
+        "d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_operator",
+        "d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive"
       ]
     },
     "rust-commits": {
