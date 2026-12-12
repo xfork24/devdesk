@@ -19,6 +19,7 @@ const CONFIGURE: &str = "agent.channel.configure";
 #[serde(deny_unknown_fields)]
 struct Open {
     peer_session_id: Id,
+    rules: Option<RuleReference>,
     expires_at: u64,
     budget: PeerBudget,
 }
@@ -343,7 +344,11 @@ impl Engine {
                 peers[0].agent_instance_id != peers[1].agent_instance_id,
                 "通信需要两个不同的 Agent 实例",
             )?;
+            if let Some(reference) = &open.rules {
+                self.confirmed_rules(reference, &project, Some(&json!(who)))?;
+            }
             let channel = PeerChannel {
+                rules: open.rules,
                 peers,
                 expires_at: open.expires_at,
                 budget: open.budget,
@@ -395,6 +400,12 @@ impl Engine {
             resource: ResourceKey::new("catalog_clock", "configuration"),
             revision: catalog.revision,
         }];
+        if let Some(reference) = &ledger.rules {
+            guards.extend(
+                self.confirmed_rules(reference, &ledger.peers[0].project_id, None)?
+                    .1,
+            );
+        }
         let mut markers = Vec::new();
         for peer in &ledger.peers {
             let instance = catalog.state.configuration(&peer.agent_instance_id)?;
@@ -445,6 +456,70 @@ impl Engine {
             guards.push(version(&row));
         }
         Ok(ReadSet::default().merge(guards)?.versions().to_vec())
+    }
+
+    pub(crate) fn rule_answer(
+        &self,
+        project: &str,
+        reference: &RuleReference,
+        reply: &Value,
+        operator: Option<&Value>,
+    ) -> Result<(Value, Vec<ResourceVersion>)> {
+        crate::read_models::fields(reply, &["session_id", "message_id"])?;
+        let sid = text(reply, "session_id")?;
+        let (row, snapshot) = self.peer_record(project, &sid)?;
+        let ledger = channel(&row, project)?;
+        ledger.authorized(now())?;
+        require(
+            ledger.rules.as_ref() == Some(reference)
+                && operator.is_none_or(|who| row.data["operator"] == *who),
+            "沟通渠道与本次确认的规则或操作员不符",
+        )?;
+        let answer = ledger
+            .messages
+            .iter()
+            .find(|m| {
+                reply["message_id"] == m.id
+                    && m.recipient == sid
+                    && m.message.kind == PeerAction::Answer
+                    && m.stopped.is_none()
+            })
+            .ok_or_else(|| err("not_found", "需要另一位 Agent 的实际答复"))?;
+        let question = ledger
+            .messages
+            .iter()
+            .find(|m| {
+                Some(&m.id) == answer.message.reply_to.as_ref()
+                    && m.sender == sid
+                    && m.recipient == answer.sender
+                    && m.message.kind == PeerAction::Question
+                    && m.admitted_turn.as_ref() == Some(&answer.turn_id)
+            })
+            .ok_or_else(|| err("invalid_params", "没有可核对的原问题与投递轮次"))?;
+        let mut guards = self.peer_sources(&ledger, Some(answer))?;
+        guards.push(version(&snapshot));
+        for receipt in [question, answer] {
+            let turn = one(self.store.as_ref(), "turn", &receipt.turn_id)?;
+            require(
+                turn.value.as_ref().is_some_and(|v| {
+                    v["status"] == "completed"
+                        && v["session_id"] == receipt.sender
+                        && v["project_id"] == project
+                }),
+                "沟通尚未完成",
+            )?;
+            let removed = one(
+                self.store.as_ref(),
+                "governance",
+                &format!("discussion-turn-deleted:{}", receipt.turn_id),
+            )?;
+            require(removed.value.is_none(), "沟通原件已撤回")?;
+            guards.extend([version(&turn), version(&removed)]);
+        }
+        Ok((
+            json!({"channel_id":row.id,"question":question,"answer":answer}),
+            guards,
+        ))
     }
 
     fn peer_spend(&self, ledger: &PeerChannel) -> Result<()> {
@@ -719,7 +794,12 @@ impl Engine {
             .iter()
             .find(|peer| &peer.session_id == sender)
             .ok_or_else(|| err("storage", "通信发件人缺失"))?;
-        let body = json!({"source":"agent","sender_agent":author.agent_revision_id,"channel_id":id,"message_id":entry.id,"sender_session":sender,
+        let rules = ledger
+            .rules
+            .as_ref()
+            .map(|r| self.confirmed_rules(r, &project, None).map(|v| v.0))
+            .transpose()?;
+        let body = json!({"confirmed_rules":rules,"source":"agent","sender_agent":author.agent_revision_id,"channel_id":id,"message_id":entry.id,"sender_session":sender,
             "purpose":if task{"accepted_delegation"}else{"discussion_only"},
             "message":entry.message,"delegation":original_message.map(|m|&m.message),
             "instructions":if task{"Perform only the accepted discussion task. Send result with agent.message and reply_to set to the original delegation ID. No additional authority is granted."}

@@ -93,6 +93,10 @@ impl Engine {
             revision: catalog.revision,
         }])?;
         let mut handoff = None;
+        require(
+            selection.mode != "agent_auto",
+            "全自动调度必须在创建运行时由 Agent 生成计划",
+        )?;
         let controller = if selection.mode == "agent" {
             let (id, snapshot) = self.prepare_driver_controller(&mut commit, &root, &catalog)?;
             handoff = snapshot;
@@ -184,7 +188,8 @@ impl Engine {
         let selected = one(self.store.as_ref(), "workflow_driver_root", &root.record.id)?;
         commit.witness([version(&selected)])?;
         let Some(raw) = selected.value.as_ref().filter(|row| {
-            row["data"]["mode"] == "agent" && row["data"]["recovery_execution_id"] == execution_id
+            agent_driver(&row["data"]["mode"])
+                && row["data"]["recovery_execution_id"] == execution_id
         }) else {
             return Ok(());
         };

@@ -141,6 +141,8 @@ impl WorkflowControlPolicy {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkflowController {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planning: Option<serde_json::Value>,
     #[serde(default)]
     pub workspace_only: bool,
     pub project_id: Id,

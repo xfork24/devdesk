@@ -293,7 +293,9 @@ class FrozenSelectionTests(unittest.TestCase):
     def check(self, owner='feature', *, context=None, item_changes=None, call_changes=None, plan_changes=None,
               metadata=None, **changes):
         context = context or self.context
-        ref = f'work-configuration.{owner}:3'
+        automatic = context['mode']=='agent_auto'
+        suffix = '.execution.run' if automatic else ''
+        ref = f'work-configuration.{owner}{suffix}:3'
         work = {'kind': 'entity', 'project': 'project', 'id': owner}
         flow = owner + '-flow'
         data = dict(self.config, work=work, workflow_ref=flow, base_workflow_ref=flow,
@@ -310,8 +312,17 @@ class FrozenSelectionTests(unittest.TestCase):
                     execution_selection={'sandbox_ref': 'container',
                                          'harness': {'mode': 'profile', 'permission_revision_id': 'harness'},
                                          'sandbox': {'mode': 'profile', 'permission_revision_id': 'sandbox'}})
+        if automatic:
+            admission = dict(configuration_ref=ref, request=dict(instance_id='run', workflow_ref=flow,
+                             role_agent_bindings=self.config['role_agent_bindings']))
+            self.db.execute("INSERT INTO governance_records(id,type,data) VALUES(?,?,?)",
+                            ('workflow-plan-admission:run', 'workflow_plan_admission', json.dumps(admission)))
+            for key in ('project_id', 'workflow_ref', 'sandbox_ref', 'role_agent_bindings'):
+                plan.pop(key)
+            plan.update(document_override=True, workflow_revision_id=flow, roles={'r':{'role_ref':'r'}},
+                        definitions={'agent':{}})
         plan.update(plan_changes or {})
-        frozen = dict(binding, plan=plan, owner_id=owner, role_agent_bindings=self.config['role_agent_bindings'])
+        frozen = dict(binding, instance_id='run', plan=plan, owner_id=owner, role_agent_bindings=self.config['role_agent_bindings'])
         parent = None
         if owner != 'feature':
             item = dict(id=owner, work_ref=work, relations={'feature': ['feature']})
@@ -321,6 +332,19 @@ class FrozenSelectionTests(unittest.TestCase):
             call.update(call_changes or {})
             parent = self.feature, call, inputs
         check_work_configuration(self.db, self.read, context, project_selection(self.db, context), frozen, parent)
+
+    def test_execution_only_configuration_must_match_the_admitted_root(self):
+        self.config['orchestration'] = {'mode': 'agent_auto'}
+        self.context.update(mode='agent_auto',root='run',orchestration=self.config['orchestration'])
+        self.db.execute("UPDATE source_definitions SET data=? WHERE type='project_configuration'",(json.dumps(self.config),))
+        self.check(execution_only=True)
+        for drift in [{'workflow_revision_id':'other'}, {'roles':{}}, {'definitions':{}}, {'document_override':False}]:
+            with self.subTest(drift=drift), self.assertRaises(AssertionError):
+                self.check(execution_only=True,plan_changes=drift)
+        with self.assertRaises(AssertionError):
+            self.check(execution_only=False)
+        with self.assertRaises(AssertionError):
+            self.check(execution_only=True, context=dict(self.context,root='another-run'))
 
     def test_project_and_work_revisions_are_distinct_and_roles_may_be_a_subset(self):
         self.check()

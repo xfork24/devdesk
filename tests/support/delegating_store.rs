@@ -255,6 +255,12 @@ macro_rules! delegate_aux_store_ports {
             ) -> Result<devdesk_core::tool_calls::ToolCallPage> {
                 self.inner.conversation_page(_queued, _after)
             }
+            fn queued_conversations(
+                &self,
+                ids: &[devdesk_domain::Id],
+            ) -> Result<Vec<devdesk_core::ports::QueuedConversation>> {
+                self.inner.queued_conversations(ids)
+            }
             fn conversation_runtime_facts(
                 &self,
                 _turn: &str,

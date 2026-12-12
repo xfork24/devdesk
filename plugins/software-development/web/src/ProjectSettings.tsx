@@ -924,6 +924,7 @@ export function ProjectSettings({
                   <option value="manual">人工控制</option>
                   <option value="rust">Rust 自动调度</option>
                   <option value="agent">Agent 调度</option>
+                  <option value="agent_auto">Agent 全自动调度</option>
                 </ActionSelect>
               </label>
               <RevisionSelect
@@ -971,7 +972,9 @@ export function ProjectSettings({
                           records={records.filter(accepts)}
                           accepts={accepts}
                           historyKind="agent"
-                          required={orchestration.mode === "agent"}
+                          required={["agent", "agent_auto"].includes(
+                            orchestration.mode,
+                          )}
                           value={draft.role_agent_bindings[roleId] || ""}
                           onChange={(value) => bindAgent(roleId, value)}
                         />

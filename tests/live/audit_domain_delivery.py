@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 from zipfile import ZipFile
 
-from engineering_evidence import check_publication, check_scope, check_tree
+from engineering_evidence import check_publication, check_scope, check_tree, operation_evidence
 from export_evidence import evidence_roots, feature_database, read_payload, record_reader
 from verify_project_regression import check_merge, verify
 
@@ -109,13 +109,6 @@ def read_packaged_configuration(installed, ref, expected_kind=None):
 def packaged_workflow(ref):
     with ZipFile(io.BytesIO(archive)) as installed:
         return read_packaged_configuration(installed, ref, "workflow")["data"]
-
-
-def operation_evidence(workflow):
-    return {
-        name: {**policy, "checks": {step: sorted(checks) for step, checks in policy["checks"].items()}}
-        for name, policy in workflow["operation_evidence"].items()
-    }
 
 
 def verify_plan_lineage(view, expected_ref):
@@ -300,7 +293,8 @@ for (raw,) in db.execute(
         kind = decision["actor"]["kind"]
         dispatch_actors[kind] = dispatch_actors.get(kind, 0) + 1
 if args.require_delivery_evidence:
-    expected = {"manual": {"human"}, "rust": {"driver"}, "agent": {"controller", "segment"}}[mode]
+    expected = {"manual": {"human"}, "rust": {"driver"}, "agent": {"controller", "segment"},
+                "agent_auto": {"controller", "segment"}}[mode]
     assert dispatch_actors and set(dispatch_actors) <= expected
 signers = next(entry['signers'] for entry in verified['instances'] if entry['id'] == context['root'])
 creation_plans = []
@@ -385,6 +379,9 @@ result = {"domain_digest": package_digest, "domain_version": manifest["version"]
           "signers":signers,"sealed":verified["sealed"],
           "dispatch_actors":dispatch_actors,"plan_lineages":plan_lineages,
           "domain_evidence_decisions":evidence_decisions}
+if mode == "agent_auto":
+    from workflow_observer import audit_automatic_plan
+    result["planning"] = audit_automatic_plan(context, db, hot, stored, root_steps, plan_lineages[context["root"]][-1])
 if (context.get("standard_ref") or "").rsplit(":", 1)[0] == "software-development.standard-mixed-harness-engineering":
     result["native_harness_turns"] = mixed_harness_evidence()
 (root / "delivery-audit.json").write_text(json.dumps(result,indent=2,ensure_ascii=False)+"\n")

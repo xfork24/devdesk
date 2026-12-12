@@ -1,0 +1,19 @@
+{
+  "type": "spec",
+  "identity": "builtin-devdesk-spec-text",
+  "revision": 1,
+  "name": "目标交付文档规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 目标交付文档规范\n\n直接回答目标，标明输入来源、结论及待确认事项。",
+    "checks": [
+      {
+        "key": "goal",
+        "name": "核对目标与资料",
+        "instructions": "确认结论与本次目标一致，说明依据，明确标出未验证的假设。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

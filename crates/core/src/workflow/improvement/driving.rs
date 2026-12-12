@@ -128,7 +128,7 @@ pub(super) fn transition(
             }
             Event::AdoptionPrepared => {
                 observing.is_none()
-                    && request.data["adoption_preview"].is_null()
+                    && request.data["adoption_preview"] != data["adoption_preview"]
                     && data["adoption"].is_null()
                     && data["adoption_preview"]["preview_digest"].is_string()
             }
@@ -145,6 +145,14 @@ pub(super) fn transition(
     let limit = request.data["policy"]["max_attempts"]
         .as_u64()
         .ok_or_else(|| err("storage", "改进请求缺少预算"))?;
+    // A long evaluation may finish after its grant expires. Re-observe under the same policy.
+    if !matches!(event, Event::Stop(_))
+        && request.data["policy"]["matching"]["expires_at"]
+            .as_u64()
+            .is_some_and(|until| now() >= until)
+    {
+        return Err(err("revision_conflict", "改进委托已到期"));
+    }
     let next = current.transition(event, policy.revision, limit)?;
     if event == Event::Rejected {
         if next.status == ImprovementStatus::Pending {
@@ -210,7 +218,11 @@ impl Engine {
                 )
             {
                 iteration.finish_blocked(
-                    Reason::InvalidEvidence,
+                    if error.code == "improvement_budget_exhausted" {
+                        Reason::BudgetExhausted
+                    } else {
+                        Reason::InvalidEvidence
+                    },
                     &format!("{} · {}", error.code, error.message),
                     ReadSet::default(),
                 )?;
@@ -234,6 +246,13 @@ impl Iteration<'_> {
             return self.finish_blocked(
                 Reason::PolicyChanged,
                 "项目改进策略已经变化",
+                ReadSet::default(),
+            );
+        }
+        if self.policy.matching.expired(now()) {
+            return self.finish_blocked(
+                Reason::PolicyExpired,
+                "改进委托已到期",
                 ReadSet::default(),
             );
         }
@@ -783,7 +802,7 @@ impl Iteration<'_> {
         let before = self.engine.store.configuration_snapshot()?;
         let current = crate::standards::project_configuration(&before.state, project)
             .ok_or_else(|| err("configuration_required", "项目没有采用基线"))?;
-        if self.policy.selection_ref.as_deref() != Some(current.id.as_str()) {
+        if !adoption::unchanged_inputs(&before.state, &self.policy, current)? {
             return self.finish_blocked(
                 Reason::SelectionChanged,
                 "项目选择已改变，候选需要重新评价",
@@ -889,7 +908,7 @@ impl Iteration<'_> {
             &next["adoption"],
             false,
         )?;
-        if self.request.data["adoption_preview"].is_null() {
+        if self.request.data["adoption_preview"] != plan.preview {
             let mut next = self.request.data.clone();
             next["adoption_preview"] = plan.preview;
             return self.save(
@@ -899,13 +918,6 @@ impl Iteration<'_> {
                     resource: ResourceKey::new("catalog_clock", "configuration"),
                     revision: before.revision,
                 }])?,
-            );
-        }
-        if self.request.data["adoption_preview"] != plan.preview {
-            return self.finish_blocked(
-                Reason::SelectionChanged,
-                "采用预演已变化，需要重新评价",
-                owner.read_set,
             );
         }
         let selection = plan.selection;
@@ -956,11 +968,12 @@ impl Iteration<'_> {
     ) -> Result<()> {
         let project = self.project()?;
         let owner = crate::work_owners::WorkOwnerFacts::read(self.engine.store.as_ref(), project)?;
-        let active = one(self.engine.store.as_ref(), "workflow_active_owner", project)?;
-        if active.value.as_ref().is_none_or(|v| v["active"] != false) {
+        let use_selection = slot == Run::Use;
+        if use_selection
+            && one(self.engine.store.as_ref(), "workflow_active_owner", project)?.revision != 0
+        {
             return Ok(());
         }
-        let use_selection = slot == Run::Use;
         let mut payload = json!({});
         if !use_selection {
             if matches!(slot, Run::Baseline | Run::Verification) {
@@ -1098,10 +1111,14 @@ impl Iteration<'_> {
             require(
                 delegation["project_id"] == project
                     && delegation["delegator"]["subject_id"].is_string()
+                    && policy_record.definition_id == self.policy.policy_id
+                    && next["adoption_preview"]["policy_id"] == self.policy.policy_id
                     && policy_record.data["delegation"] == *delegation,
                 "自动采用的委托与当前策略不符",
             )?;
             next["adoption"]["selection_id"] = json!(selection_id);
+            next["adoption"]["request_id"] = json!(self.request.id);
+            next["adoption"]["policy_id"] = json!(policy_record.definition_id);
             next["adoption"]["delegation"] = delegation.clone();
             next["adoption"]["actor"] = json!(actor);
             next["adoption"]["source_ref"] = next["adoption_preview"]["source_ref"].clone();
@@ -1142,10 +1159,16 @@ impl Iteration<'_> {
     fn commit(
         &self,
         event: Event,
-        data: Value,
+        mut data: Value,
         reads: ReadSet,
         mut changes: Vec<ResourceChange>,
     ) -> Result<()> {
+        if !matches!(event, Event::Interrupted | Event::Recovered) {
+            self.engine.settle_improvement_run(
+                &mut data,
+                self.request.data["lifecycle"]["observed_execution_id"].as_str(),
+            )?;
+        }
         let command_id = command_id(&self.request, event);
         let next = transition(
             &self.request,

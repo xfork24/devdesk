@@ -71,7 +71,7 @@ pub(super) const CONTROLLER_TIMEOUT_RECOVERY_READY: &str = "(
      AND json_extract(root.data,'$.status') NOT IN ('completed','cancelled')
      AND coalesce(json_extract(root.data,'$.paused'),0)=0
      AND coalesce(json_extract(root.data,'$.cancel_requested'),0)=0
-     AND json_extract(driver.data,'$.mode')='agent'
+     AND json_extract(driver.data,'$.mode') IN ('agent','agent_auto')
      AND json_extract(driver.data,'$.controller_id')=c.id)
  AND (SELECT t.status FROM turns t WHERE t.session_id=json_extract(c.data,'$.session_id')
    ORDER BY t.rowid DESC LIMIT 1)='cancelled'
@@ -317,6 +317,7 @@ pub(super) fn workflow_observations(
            LEFT JOIN resource_versions v ON v.kind='governance' AND v.resource_id=p.id
            WHERE r.type='workflow_improvement_request' AND json_extract(r.data,'$.lifecycle.archivable')=0
              AND (coalesce(v.revision,p.revision,0) <> json_extract(r.data,'$.policy_revision')
+               OR json_extract(p.data,'$.matching.expires_at') <= ?1
                OR w.id IS NULL
                OR CASE json_extract(r.data,'$.lifecycle.can_advance')
                   WHEN 1 THEN json_extract(w.data,'$.status') IN ('completed','failed','cancelled')

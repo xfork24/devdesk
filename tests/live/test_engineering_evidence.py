@@ -9,6 +9,29 @@ from engineering_evidence import frozen_document, verify_chunk_reads, verify_sou
 
 
 class FrozenDocumentTests(unittest.TestCase):
+    def test_only_default_empty_context_pointer_can_be_implicit(self):
+        def document(**fields):
+            return dict(steps=[], operation_evidence={'git':dict(checks={}, context={'test':dict(port='test',**fields)})})
+        verify_source_contract(document(),document(pointer=''))
+        with self.assertRaises(AssertionError):
+            verify_source_contract(document(),document(pointer='/other'))
+
+    def test_inline_automatic_plan_is_checked_against_original_mandatory_source(self):
+        with closing(sqlite3.connect(':memory:')) as connection:
+            connection.execute('CREATE TABLE source_definitions(reference TEXT, type TEXT, data TEXT)')
+            node = {'key': 'review', 'confirmation': 'human', 'executor': {'type': 'agent'}}
+            original = {'steps': [node]}
+            connection.execute("INSERT INTO source_definitions VALUES ('f:1', 'workflow', ?)", (json.dumps(original),))
+            plan = dict(document_override=True, workflow_revision_id='f:1', base_workflow_ref='f:1',
+                        document={'steps': [dict(node, task_instructions='review the draft')]})
+            frozen = {'workflow_ref': 'f:1', 'plan': plan}
+            self.assertEqual(frozen_document(connection, frozen), original)
+            for invalid in [dict(plan, document={'steps': []}), dict(plan, base_workflow_ref='f:2'),
+                            dict(plan, document={'steps': [dict(node, confirmation='automatic')]}),
+                            dict(plan, **{'$source': 'workflow_plan'}), dict(plan, document_override=False)]:
+                with self.assertRaises(AssertionError):
+                    frozen_document(connection, dict(frozen, plan=invalid))
+
     def test_original_source_is_selected_even_after_a_new_revision_exists(self):
         with closing(sqlite3.connect(':memory:')) as connection:
             connection.execute('CREATE TABLE source_definitions(reference TEXT, type TEXT, data TEXT)')

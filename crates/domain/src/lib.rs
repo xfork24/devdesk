@@ -203,8 +203,11 @@ pub use configuration_usages::*;
 #[path = "execution/execution_recipe.rs"]
 mod execution_recipe;
 pub use execution_recipe::*;
+#[path = "workflow/auto_plan.rs"]
+mod auto_plan;
 #[path = "workflow/workflow_driver.rs"]
 mod workflow_driver;
+pub use auto_plan::*;
 pub use workflow_driver::*;
 #[path = "delivery/spec_checks.rs"]
 mod spec_checks;

@@ -48,6 +48,12 @@ impl RuntimeQueueStore for SqliteStore {
     fn conversation_answers_pending(&self, turn: &str) -> Result<Vec<PendingInteraction>> {
         conversation_reads::answers(&self.connection, turn)
     }
+    fn queued_conversations(
+        &self,
+        ids: &[Id],
+    ) -> Result<Vec<devdesk_core::ports::QueuedConversation>> {
+        conversation_reads::queued(&self.connection, ids)
+    }
     fn conversation_runtime_facts(
         &self,
         turn: &str,

@@ -873,3 +873,47 @@ fn credential_publication_requires_original_binding_and_provider_versions() {
         assert!(devdesk_core::credential_updates::parse(&invalid).is_err());
     }
 }
+
+#[test]
+fn t01_policy_selectors_and_preview_never_grant_mutation() {
+    let rpc = SCHEMAS.validator("rpc.schema.json");
+    let probe = |params: Value| {
+        rpc.is_valid(
+            &json!({"jsonrpc":"2.0","id":1,"method":"query.workflow_improvement","params":params}),
+        )
+    };
+    assert!(probe(json!({"project_id":"p","view":"match","trigger":{
+        "source":"workflow_failure","workflow_ref":"base:1","step":"s","code":"e","kind":"business"}})));
+    assert!(probe(
+        json!({"project_id":"p","view":"sources","id":"req","limit":16})
+    ));
+    for view in ["adoption_preview", "rollback_preview"] {
+        assert!(probe(json!({"project_id":"p","id":"req","view":view})));
+        assert!(!probe(json!({"project_id":"p","view":view})));
+        assert!(!probe(
+            json!({"project_id":"p","view":view,"id":"req","policy_id":"other"})
+        ));
+    }
+    for bad in [
+        json!({"project_id":"p","id":null}),
+        json!({"project_id":"p","view":"sources"}),
+        json!({"project_id":"p","view":"sources","id":"req","limit":17}),
+        json!({"project_id":"p","view":"match"}),
+        json!({"project_id":"p","policy_id":"other:policy"}),
+        json!({"project_id":"p","view":"match","trigger":{"source":"discussion","proposer_ref":"a","role_ref":"r","grant":true}}),
+    ] {
+        assert!(!probe(bad));
+    }
+    let rule = SCHEMAS.validator(&definition("ImprovementMatching"));
+    assert!(rule.is_valid(&json!({"scope":"role","role_ref":"r:2","priority":5,"threshold":3,"sources":["discussion"]})));
+    for bad in [
+        json!({"scope":"role"}),
+        json!({"priority":-1}),
+        json!({"scope":"team","role_ref":"r"}),
+        json!({"threshold":0}),
+        json!({"sources":["discussion","discussion"]}),
+        json!({"delegation":{}}),
+    ] {
+        assert!(!rule.is_valid(&bad));
+    }
+}

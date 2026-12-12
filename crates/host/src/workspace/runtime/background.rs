@@ -107,6 +107,7 @@ pub(super) struct Background {
     jobs: Mutex<BTreeMap<String, Job>>,
     pub stopped: Arc<AtomicBool>,
     pub stage_next: AtomicUsize,
+    pub conversation_next: AtomicUsize,
     pub catalog_next: AtomicUsize,
     pub wake: Wake,
     pub runnable: AtomicBool,

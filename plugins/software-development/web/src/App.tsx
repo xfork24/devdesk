@@ -39,6 +39,8 @@ import {
   MarkdownField,
   MarkdownPreview,
   RuntimePreparationStatus,
+  PlanningProgress,
+  StartWithRules,
   KernelConnection,
 } from "@devdesk/web-kit";
 
@@ -1550,6 +1552,9 @@ function App({
                     expected_revision: revision ?? getRevision(target) ?? 1,
                     command_id: crypto.randomUUID(),
                     inputs: payload.inputs || {},
+                    ...(payload.rule_handoff
+                      ? { rule_handoff: payload.rule_handoff }
+                      : {}),
                   })
                 : await rpc(method, {
                     project_id: projectId || undefined,
@@ -2346,38 +2351,56 @@ function App({
                 </p>
               )}
               {featureMayStart && executionTab === "manager" && (
-                <section className="panel" aria-label="启动 Feature">
-                  <div className="panel-heading">
-                    <div>
-                      <h3>Feature 尚未启动</h3>
-                      <p>
-                        已保存需求和执行配置，点击启动后创建工作流并采用已选调度模式。
-                      </p>
-                    </div>
-                    <ActionButton
-                      className="primary"
-                      disabled={busy || !repositoryReady}
-                      onClick={() =>
-                        void command(
-                          "domain.workflow.start",
-                          f.id,
-                          {},
-                          f.revision,
-                        ).catch(() => {})
-                      }
-                    >
-                      启动 Feature
-                    </ActionButton>
-                  </div>
-                </section>
-              )}
-              {featureMayStart && executionTab === "manager" && (
-                <WorkStandard
+                <PlanningProgress
+                  key={`${projectId}:${f.id}:${workflowStartNonce}`}
                   request={rpc}
                   projectId={projectId}
-                  owner={f}
-                  refresh={load}
-                />
+                  ownerId={f.id}
+                  onAdmitted={() => void load(true)}
+                >
+                  <section className="panel" aria-label="启动 Feature">
+                    <div className="panel-heading">
+                      <div>
+                        <h3>Feature 尚未启动</h3>
+                        <p>
+                          已保存需求和执行配置，点击启动后创建工作流并采用已选调度模式。
+                        </p>
+                      </div>
+                      <ActionButton
+                        className="primary"
+                        disabled={busy || !repositoryReady}
+                        onClick={() =>
+                          void command(
+                            "domain.workflow.start",
+                            f.id,
+                            {},
+                            f.revision,
+                          ).catch(() => {})
+                        }
+                      >
+                        启动 Feature
+                      </ActionButton>
+                    </div>
+                    <StartWithRules
+                      project={projectId}
+                      disabled={busy || !repositoryReady}
+                      start={(rule_handoff) =>
+                        command(
+                          "domain.workflow.start",
+                          f.id,
+                          { rule_handoff },
+                          f.revision,
+                        )
+                      }
+                    />
+                  </section>
+                  <WorkStandard
+                    request={rpc}
+                    projectId={projectId}
+                    owner={f}
+                    refresh={load}
+                  />
+                </PlanningProgress>
               )}
               {featureId && executionTab === "documents" && (
                 <>

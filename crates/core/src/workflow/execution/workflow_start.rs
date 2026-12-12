@@ -227,6 +227,9 @@ impl Engine {
         owner.require_revision(c.expected_revision)?;
         owner.require_editable()?;
         context.require_project(&owner.project)?;
+        let proposal = self.planning_submission(c, context)?;
+        let c = proposal.as_ref().map(|v| &v.command).unwrap_or(c);
+        let domain = proposal.as_ref().and_then(|v| v.domain.as_ref()).or(domain);
         let frozen_entity = match domain {
             Some(binding) => {
                 let entity = extract(&owner.owner, &owner.project)?
@@ -248,23 +251,100 @@ impl Engine {
         let mut commit = WorkflowCommit::new(self, "workflow.start", c, context)?;
         self.witness_start_authority(&mut commit, &owner, domain, improvement.as_ref())?;
         let before = self.store.configuration_snapshot()?;
+        let existing = self.guard_planning_owner(&mut commit, &owner, proposal.as_ref())?;
         let mut catalog = before.state.as_ref().clone();
+        let inherited = match c.payload["work_configuration_ref"].as_str() {
+            Some(id) => Some(catalog.configuration(id)?),
+            None => {
+                crate::standards::current_work_configuration(&catalog, &owner.id, &owner.project)
+            }
+        };
+        let prior = inherited.map(|row| &row.data).unwrap_or(&Value::Null);
+        let automatic = c
+            .payload
+            .get("orchestration")
+            .unwrap_or(&prior["orchestration"])["mode"]
+            == "agent_auto";
+        require(
+            automatic || c.payload.get("rule_handoff").is_none(),
+            "已确认规则交接仅适用于全自动规划",
+        )?;
+        if automatic {
+            let current =
+                crate::standards::current_work_configuration(&catalog, &owner.id, &owner.project);
+            if current.map(|r| &r.id) != inherited.map(|r| &r.id)
+                || ["workflow_ref", "standard_ref"].iter().any(|key| {
+                    prior[*key].is_string()
+                        && c.payload.get(*key).is_some_and(|v| v != &prior[*key])
+                })
+            {
+                return Err(err(
+                    "revision_conflict",
+                    "全自动规划必须使用当前生效的执行规范与入口",
+                ));
+            }
+        }
+        if let Some(submission) = &proposal {
+            require(
+                automatic
+                    && submission.request["authority_digest"]
+                        == crate::auto_planning::planning_digest(&before.state, &owner),
+                "规划期间项目配置已变化，请重新发起",
+            )?;
+            submission.materialize(&mut catalog, &owner.scope)?;
+        } else if automatic {
+            require(
+                !existing && improvement.is_none(),
+                "请先结束现有主管会话再发起全自动规划",
+            )?;
+            if domain.is_none()
+                && c.payload["workflow_ref"].is_null()
+                && c.payload["standard_ref"].is_null()
+                && prior["workflow_ref"].is_null()
+                && prior["standard_ref"].is_null()
+            {
+                require(
+                    c.payload["work_configuration_ref"].is_null()
+                        || inherited.is_some_and(|r| {
+                            r.definition_id == owner.id && r.r#type == "project_configuration"
+                        }),
+                    "规划配置不属于当前项目",
+                )?;
+                return self.reserve_plan(commit, fingerprint, &owner, &before, None, None);
+            }
+        }
         let (instance_id, configuration) = self.select_launch_configuration(
             &commit,
             &owner,
             &mut catalog,
             domain,
             improvement.as_ref(),
+            proposal.as_ref().map(|v| v.instance.as_str()),
+        )?;
+        require(
+            automatic == (configuration.data["orchestration"]["mode"] == "agent_auto"),
+            "调度模式与启动选择不符",
         )?;
         let selected =
             crate::standards::work_selection_state(&catalog, &configuration.data, &owner.scope)?;
-        let workflow = crate::governance::reference(
+        let mut workflow = crate::governance::reference(
             &selected,
             &text(&configuration.data, "workflow_ref")?,
             "workflow",
             &owner.scope,
         )?
         .clone();
+        if let Some(submission) = &proposal {
+            let rules = self.rule_handoff(&mut commit, &owner.project, &c.payload, false)?;
+            require(
+                rules == submission.request["rules"],
+                "确认后的规则或澄清已变化，请重新核对",
+            )?;
+            submission.apply(&mut workflow, &configuration)?;
+            if submission.request["required"].is_null() {
+                catalog.governance.retain(|r| r.id != workflow.id);
+            }
+        }
         if let Some(launch) = &improvement {
             require(
                 workflow.id == launch.workflow_ref,
@@ -281,7 +361,7 @@ impl Engine {
         plan.base_workflow_ref = configuration.data["base_workflow_ref"]
             .as_str()
             .map(str::to_owned);
-        plan.document_override = catalog.configuration(&workflow.id).is_err();
+        plan.document_override = automatic || catalog.configuration(&workflow.id).is_err();
         plan.work_configuration_ref = Some(configuration.id.clone());
         let inputs = self.bind_launch_inputs(
             c,
@@ -291,6 +371,36 @@ impl Engine {
             &plan,
             frozen_entity.as_ref(),
         )?;
+        if let Some(submission) = &proposal {
+            if let Some(rules) = submission.request["rules"]["draft"]["rules"].as_array() {
+                for rule in rules {
+                    let key = format!("{}:{}", workflow.id, text(rule, "id")?);
+                    let lock = plan
+                        .permission_locks
+                        .get(&key)
+                        .ok_or_else(|| err("permission_denied", "规则缺少确切的权限锁"))?;
+                    require(
+                        profile_pair_workspace_access(&lock.harness.profile, &lock.sandbox.profile)
+                            .0
+                            .is_empty(),
+                        "规则的执行身份必须满足只读权限",
+                    )?;
+                }
+            }
+            require(
+                submission.request["materials_digest"] == configuration_hash(&inputs),
+                "规划期间输入资料已变化，请重新发起",
+            )?;
+        } else if automatic {
+            return self.reserve_plan(
+                commit,
+                fingerprint,
+                &owner,
+                &before,
+                domain,
+                Some((&configuration, &workflow, &inputs)),
+            );
+        }
         let steps = plan
             .document
             .steps
@@ -396,6 +506,21 @@ impl Engine {
             contract.id = workflow_binding_key(&row.id);
             commit.insert_record(&contract)?;
         }
+        if let Some(submission) = &proposal {
+            let mut proof = record(
+                "workflow_plan_admission",
+                row.id.clone(),
+                row.scope.clone(),
+                "规划接纳".into(),
+                1,
+                None,
+                json!({"request":submission.request,"proposal":submission.plan,"proposal_digest":configuration_hash(&submission.plan),
+                    "actor":context.actor(),"plan_revision_id":instance.active_plan_revision_id,"configuration_ref":configuration.id}),
+                true,
+            );
+            proof.id = format!("workflow-plan-admission:{}", row.id);
+            commit.insert_record(&proof)?;
+        }
         commit.initialize_rework_budgets(&instance, &row.scope)?;
         self.prepare_initial_native_driver(
             &mut commit,
@@ -419,12 +544,18 @@ impl Engine {
         let c = commit.command;
         let context = commit.context;
         commit.witness(owner.read_set.versions().iter().cloned())?;
-        let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
-        require(
-            active.value.as_ref().is_some_and(|v| v["active"] == false),
-            "同一工作已有未结束根流程",
-        )?;
-        commit.witness([version(&active)])?;
+        // A trial owns its request, never the business root. Launch and the request's
+        // transition to a single observed execution share the same OCC commit.
+        if improvement.is_none_or(|launch| {
+            matches!(launch.run, ImprovementRun::Use | ImprovementRun::Delivery)
+        }) {
+            let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
+            require(
+                active.value.as_ref().is_some_and(|v| v["active"] == false),
+                "同一工作已有未结束根流程",
+            )?;
+            commit.witness([version(&active)])?;
+        }
         if let Some(launch) = improvement {
             require(
                 (if domain.is_some() {
@@ -512,6 +643,7 @@ impl Engine {
         catalog: &mut ProjectState,
         domain: Option<&DomainWorkflowBinding>,
         improvement: Option<&ImprovementLaunch>,
+        reserved: Option<&str>,
     ) -> Result<(Id, ConfigurationRecord)> {
         let c = commit.command;
         let context = commit.context;
@@ -574,15 +706,23 @@ impl Engine {
             selection_override = Some(selection);
         }
         let selection_payload = selection_override.as_ref().unwrap_or(&c.payload);
-        let instance_id =
-            stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
+        let instance_id = match reserved {
+            Some(id) => id.to_owned(),
+            None => stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?,
+        };
+        let inherited_project = owner.id == owner.project
+            && inherited
+                .as_ref()
+                .is_some_and(|r| r.r#type == "project_configuration");
         let configuration = crate::standards::select_work_configuration_for_run(
             catalog,
             &work,
             &owner.scope,
             selection_payload,
             inherited.as_ref(),
-            improvement.map(|_| instance_id.as_str()),
+            reserved.or_else(|| {
+                (improvement.is_some() || inherited_project).then_some(instance_id.as_str())
+            }),
         )?;
         Ok((instance_id, configuration))
     }

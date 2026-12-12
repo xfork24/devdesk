@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "references": {
+    "builtin-devdesk-delivery-text:1": [],
     "builtin-devdesk-delivery-workflow-smoke:1": [
       {
         "reference": "builtin-devdesk-workflow-smoke:1",
@@ -60,6 +61,17 @@
         "version": 2,
         "scope": "global",
         "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-devdesk-spec-text:1": [
+      {
+        "reference": "builtin-devdesk-delivery-text:1",
+        "name": "目标交付文档",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
         "kind": "reference"
       }
     ],

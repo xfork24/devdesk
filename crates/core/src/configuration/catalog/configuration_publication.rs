@@ -744,6 +744,7 @@ impl Engine {
 pub struct DomainConfiguration {
     pub role_agent_bindings: BTreeMap<Id, Id>,
     pub agent_workflows: BTreeSet<Id>,
+    pub agent_auto_workflows: BTreeSet<Id>,
 }
 
 /// A package's source graph is resolved against the platform bundle before it
@@ -811,6 +812,7 @@ pub fn validate_domain_configuration(
         )?;
     }
     let mut agent_workflows = BTreeSet::new();
+    let mut agent_auto_workflows = BTreeSet::new();
     for source in &bundle.entries {
         for edge in configuration_edges(source)? {
             let target = catalog.configuration(&edge.to)?;
@@ -846,11 +848,15 @@ pub fn validate_domain_configuration(
                     .is_some_and(|provider| driver_supports(provider, "orchestration")),
                 "领域 Workflow 的编排 Agent 需要支持编排工具的 Harness",
             )?;
+            if crate::auto_planning::require_planner(&catalog, &composition, None).is_ok() {
+                agent_auto_workflows.insert(source.id.clone());
+            }
             agent_workflows.insert(source.id.clone());
         }
     }
     Ok(DomainConfiguration {
         role_agent_bindings: bindings,
         agent_workflows,
+        agent_auto_workflows,
     })
 }

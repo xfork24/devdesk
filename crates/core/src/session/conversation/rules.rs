@@ -19,6 +19,8 @@ struct Rule {
     id: Id,
     object: Id,
     role: Id,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    role_ref: Option<Id>,
     from: Id,
     to: Id,
     needs: Vec<Id>,
@@ -31,6 +33,33 @@ struct Rule {
     positive: String,
     negative: String,
     source: String,
+}
+
+impl Rule {
+    fn matches_role(&self, reference: &str) -> bool {
+        self.role_ref.as_ref().map_or_else(
+            || parse_source_reference(reference).is_ok_and(|(id, _)| id == self.role),
+            |required| required == reference,
+        )
+    }
+}
+
+pub(crate) fn validate_bindings(rules: &Value, bindings: &BTreeMap<Id, Id>) -> Result<()> {
+    if rules.is_null() {
+        return Ok(());
+    }
+    let draft: Draft = serde_json::from_value(rules["draft"].clone())
+        .map_err(|e| err("storage", e.to_string()))?;
+    for rule in draft.rules {
+        require(
+            bindings.keys().filter(|id| rule.matches_role(id)).count() == 1,
+            format!(
+                "规则 {} 的角色 {} 未唯一匹配项目授权，请核对角色版本并重新确认",
+                rule.id, rule.role
+            ),
+        )?;
+    }
+    Ok(())
 }
 
 fn label(value: &str) -> bool {
@@ -75,6 +104,7 @@ fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> R
     let mut issues = draft.questions.clone();
     let mut sources = BTreeMap::new();
     let mut transitions = BTreeSet::new();
+    let mut roles = BTreeMap::new();
     let mut graph = vec![];
     require(
         draft.rules.len() <= 64 && draft.questions.len() <= 32,
@@ -85,11 +115,33 @@ fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> R
     }
     for r in &draft.rules {
         let mut report = |reason: &str| issues.push(format!("{} · {reason}", r.id));
-        if ![&r.id, &r.object, &r.role, &r.from, &r.to, &r.delivery]
+        if ![&r.id, &r.object, &r.from, &r.to, &r.delivery]
             .into_iter()
             .all(|s| label(s))
+            || !label(&r.role)
         {
             report("标识须以小写字母开头，限小写字母、数字、连字符及下划线，最长 48 位");
+        }
+        if roles
+            .insert(&r.role, &r.role_ref)
+            .is_some_and(|v| v != &r.role_ref)
+        {
+            report("同一业务角色的执行版本不一致");
+        }
+        if let Some(reference) = &r.role_ref {
+            let supplied = turns.clone().any(|t| {
+                t["status"] == "completed"
+                    && human_input(t)
+                    && t["input"].as_str().is_some_and(|s| {
+                        // Only one terminal punctuation mark may follow a complete revision.
+                        // Dots and colons inside a token remain part of the identifier.
+                        s.split(|c: char| !(c.is_ascii_alphanumeric() || "_-.:".contains(c)))
+                            .any(|part| part.strip_suffix(['.', ':']).unwrap_or(part) == reference)
+                    })
+            });
+            if !supplied || parse_source_reference(reference).is_err() {
+                report("请提供材料中明确指定的角色版本");
+            }
         }
         // Within this subset each source state has a single successful exit.
         // Failure and exception outcomes are recorded separately.
@@ -204,6 +256,9 @@ pub(super) fn analyst(state: &ProjectState, agent: &str) -> bool {
     analyst_role(state, role)
 }
 
+pub(crate) const READ_HARNESS: &str = "builtin-permission-harness-confined-read:1";
+pub(crate) const READ_SANDBOX: &str = "builtin-permission-sandbox-read-only:1";
+
 /// Opening a discussion, reporting its policy and sending the next input must
 /// agree. Following writable workspace defaults here would start a successor.
 pub fn discussion_permission_lock(
@@ -214,10 +269,10 @@ pub fn discussion_permission_lock(
     if analyst_role(state, agent.role_ref.as_deref()) {
         require(agent.tools.is_empty(), "分析师不允许绑定操作工具")?;
         selection.harness = PermissionSelection::Profile {
-            permission_revision_id: "builtin-permission-harness-confined-read:1".into(),
+            permission_revision_id: READ_HARNESS.into(),
         };
         selection.sandbox = PermissionSelection::Profile {
-            permission_revision_id: "builtin-permission-sandbox-read-only:1".into(),
+            permission_revision_id: READ_SANDBOX.into(),
         };
     }
     resolve_permission_lock(state, &agent.harness_ref, &selection)
@@ -343,6 +398,32 @@ impl Engine {
         })
     }
 
+    pub(crate) fn confirmed_rules(
+        &self,
+        reference: &RuleReference,
+        project: &str,
+        operator: Option<&Value>,
+    ) -> Result<(Value, Vec<ResourceVersion>)> {
+        let Preview { view, guards, .. } = self.business_rules(&reference.session_id, false)?;
+        let basis = &view["basis"];
+        require(
+            !project.is_empty()
+                && basis["project_id"] == project
+                && view["digest"] == reference.digest
+                && view["confirmation"].is_object()
+                && operator.is_none_or(|who| view["confirmation"] == *who)
+                && basis["rules"]["issues"] == json!([]),
+            "请使用同一项目内由当前操作员确认且仍有效的业务规则",
+        )?;
+        let rules = json!({"confirmation_id":format!("discussion-rules:{}",text(basis,"turn_id")?),
+            "reference":reference,"draft":basis["rules"]["draft"]});
+        require(
+            rules.to_string().len() <= 32768,
+            "规则超过单次交接预算，请按目标拆分",
+        )?;
+        Ok((rules, guards))
+    }
+
     pub(crate) fn preview_rules(&self, params: &Value) -> Result<Value> {
         self.business_rules(&text(params, "id")?, true)
             .map(|preview| preview.view)
@@ -422,4 +503,167 @@ impl Engine {
             })?
             .result)
     }
+}
+
+/// This subset binds logical obligations to existing node keys and complete
+/// output ports. An unknown authority is a clarification, never an implicit grant.
+pub(crate) fn constrain(
+    workflow: &mut WorkflowDefinition,
+    rules: &Value,
+    generated: bool,
+) -> Result<()> {
+    if rules.is_null() {
+        return Ok(());
+    }
+    let draft: Draft = serde_json::from_value(rules["draft"].clone())
+        .map_err(|e| err("storage", e.to_string()))?;
+    for rule in &draft.rules {
+        let i = workflow
+            .steps
+            .iter()
+            .position(|s| s.key == rule.id)
+            .ok_or_else(|| {
+                err(
+                    "invalid_workflow",
+                    format!("缺少已确认规则节点 {}", rule.id),
+                )
+            })?;
+        let step = &workflow.steps[i];
+        let role = workflow
+            .role(step)
+            .ok_or_else(|| err("invalid_workflow", "规则需要明确的 Agent 角色"))?;
+        let ancestors = workflow.ancestors(step);
+        let linked = draft
+            .rules
+            .iter()
+            .filter(|previous| previous.object == rule.object && previous.to == rule.from);
+        require(
+            rule.matches_role(role)
+                && step.condition == CompletionRule::Always
+                && !step.allow_completion_override
+                && step
+                    .outputs
+                    .get(&rule.delivery)
+                    .is_some_and(|port| port.required)
+                && rule
+                    .needs
+                    .iter()
+                    .chain(linked.map(|r| &r.id))
+                    .all(|k| ancestors.contains(k.as_str())),
+            format!("规则 {} 的角色、前置状态、必经条件或交付端口不符", rule.id),
+        )?;
+        let step = &mut workflow.steps[i];
+        // A business write describes a human decision. It never grants an Agent write access.
+        require(
+            step.access.writable_paths.is_empty()
+                && step.access.tool_refs.is_empty()
+                && step.access.workspace_input.is_none()
+                && !step.access.workspace_input_internal,
+            format!("规则 {} 不允许引入工具或工作区写入", rule.id),
+        )?;
+        if let Some(who) = &rule.decision_by {
+            require(
+                who == "project_operator",
+                format!("规则 {} 需要明确可执行的项目操作员决定", rule.id),
+            )?;
+            if generated {
+                step.confirmation = ConfirmationPolicy::Human;
+            }
+            require(
+                step.confirmation == ConfirmationPolicy::Human,
+                format!("规则 {} 缺少人工决定", rule.id),
+            )?;
+        }
+        let instructions = step
+            .task_instructions
+            .as_mut()
+            .ok_or_else(|| err("invalid_workflow", "规则步骤缺少执行说明"))?;
+        instructions.push_str(&format!(
+            "\n\n已确认的业务规则（不得扩大授权）\n{}",
+            json!(rule)
+        ));
+    }
+    workflow.validate()?;
+    Ok(())
+}
+
+#[test]
+fn confirmed_rules_bind_obligations_to_required_outputs_predecessors_and_human_decisions() {
+    let doc:WorkflowDefinition=serde_json::from_value(json!({"schema_version":6,"stages":[{"key":"work","name":"资料"}],
+        "steps":[{"key":"draft","name":"编制","stage":"work","executor":{"type":"agent","role_ref":"author:1"},
+                 "task_instructions":"编制","outputs":{"result":{"delivery_ref":"text:1"}}},
+            {"key":"review","name":"复核","stage":"work","dependencies":["draft"],"executor":{"type":"agent","role_ref":"reader:2"},
+             "task_instructions":"复核","outputs":{"result":{"delivery_ref":"text:1"}},"confirmation":"human"}]})).unwrap();
+    let rules = json!({"draft":{"goal":"复核材料","questions":[],"rules":[
+        {"id":"draft","object":"case","role":"author","role_ref":"author:1","from":"submitted","to":"prepared","needs":[],"permission":"propose",
+        "delivery":"result","accept":"完整","reject":"不完整","exception":"退回","positive":"完整表","negative":"缺页","source":"原文"},
+        {"id":"review","object":"case","role":"reviewer","role_ref":"reader:2","from":"prepared","to":"approved","needs":["draft"],"permission":"write","decision_by":"project_operator",
+        "delivery":"result","accept":"有署名","reject":"无署名","exception":"退回","positive":"已署名","negative":"空白","source":"原文"}]}});
+    let reply = format!("```devdesk-rules\n{}\n```", rules["draft"]);
+    let issues = |material: &str| {
+        let source = json!({"input":material,"client_message_id":"operator-input","status":"completed",
+        "id":"user-turn","input_digest":"input-hash"});
+        compile(&reply, std::iter::once(&source)).unwrap()["issues"].clone()
+    };
+    for text in [
+        "原文 author:1 reader:2",
+        "原文 author:1. Next reader:2.",
+        "原文 author:1: 编制，reader:2: 复核。",
+        "原文（author:1），审阅者 `reader:2`。",
+    ] {
+        assert_eq!(issues(text), json!([]), "{text}");
+    }
+    for other in "reader:21 reader:02 reader:2.1 reader:2:1 reader:2b reader:2-extra reader:2_note \
+                  reader:2.other reader:2:other other.reader:2 other:reader:2 other-reader:2 \
+                  reader:2reader:3 .reader:2 :reader:2 reader:2.. reader:2.:"
+        .split_whitespace()
+    {
+        for suffix in ["", ".", ":"] {
+            let text = format!("原文 author:1 {other}{suffix}");
+            assert_ne!(issues(&text), json!([]), "{text}");
+        }
+    }
+    let mut absent = doc.clone();
+    absent.steps.pop();
+    assert!(
+        constrain(&mut absent, &rules, true)
+            .unwrap_err()
+            .message
+            .contains("缺少已确认规则节点 review")
+    );
+    let mut ok = doc.clone();
+    let mut bindings = BTreeMap::from([
+        ("author:1".into(), "a:1".into()),
+        ("reader:2".into(), "b:1".into()),
+    ]);
+    validate_bindings(&rules, &bindings).unwrap();
+    bindings.remove("reader:2");
+    bindings.insert("reader:3".into(), "b:1".into());
+    assert!(validate_bindings(&rules, &bindings).is_err());
+    constrain(&mut ok, &rules, false).unwrap();
+    assert!(
+        ok.steps[1]
+            .task_instructions
+            .as_ref()
+            .unwrap()
+            .contains("有署名")
+    );
+    for (path, field) in [
+        ("/steps/1/confirmation", json!("automatic")),
+        ("/steps/1/dependencies", json!([])),
+        ("/steps/1/outputs/result/required", json!(false)),
+        ("/steps/1/executor/role_ref", json!("author:1")),
+        ("/steps/1/executor/role_ref", json!("reader:3")),
+        ("/steps/1/allow_completion_override", json!(true)),
+        ("/steps/1/key", json!("other")),
+    ] {
+        let mut d = json!(doc);
+        *d.pointer_mut(path).unwrap() = field;
+        let mut d = serde_json::from_value(d).unwrap();
+        assert!(constrain(&mut d, &rules, false).is_err(), "{path}");
+    }
+    ok = doc;
+    ok.steps[1].confirmation = ConfirmationPolicy::Automatic;
+    constrain(&mut ok, &rules, true).unwrap();
+    assert_eq!(ok.steps[1].confirmation, ConfirmationPolicy::Human);
 }

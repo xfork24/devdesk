@@ -15,10 +15,14 @@ use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+#[path = "support/auto_plan.rs"]
+mod auto_plan;
 #[path = "support/control_modes.rs"]
 mod control_modes;
 #[path = "support/decision_principals.rs"]
 mod decision_principals;
+#[path = "support/improvement_matching.rs"]
+mod improvement_matching;
 #[path = "support/segment_actions.rs"]
 mod segment_actions;
 
@@ -89,6 +93,50 @@ fn a_later_human_stop_survives_reconciliation_of_an_earlier_kernel_stop() {
                 && r.definition_id == execution
                 && r.data["actor"]["kind"] == "human")
     );
+}
+
+#[test]
+fn sqlite_retains_improvement_evaluation_across_header_changes_and_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let root = start(&e, document());
+    let request = format!("workflow_improvement_request:{}", id());
+    let catalog = e.store.configuration_snapshot().unwrap();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let row = state.governance.iter_mut().find(|r| r.id == root).unwrap();
+            row.refs
+                .insert("improvement_evaluation".into(), json!(request));
+            row.content_hash = content_digest(&row.refs, &row.data);
+            row.revision += 1;
+            let encoded = e.store.encode_configuration_record(&catalog, row)?;
+            assert_eq!(encoded["refs"]["improvement_evaluation"], request);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    cmd(
+        &e,
+        "workflow.pause",
+        Some(&root),
+        json!({"reason":"pause evaluation"}),
+    )
+    .unwrap();
+    drop(e);
+    let e = Engine::new(
+        Arc::new(SqliteStore::open_fixture(dir.path()).unwrap()),
+        Arc::new(FileArtifacts::new(dir.path().into())),
+        runtime::adapters(),
+    );
+    let key = concurrency::ResourceKey::new("governance", &root);
+    let records = e.store.read_resources(&[key]).unwrap();
+    let stored = records[0].value.as_ref().unwrap();
+    assert_eq!(stored["refs"]["improvement_evaluation"], request);
+    assert!(stored["data"].get("improvement_evaluation").is_none());
+    let restored = e.store.restore_runtime_record(stored).unwrap();
+    assert_eq!(restored["improvement_evaluation"], request);
+    let row: ConfigurationRecord = serde_json::from_value(restored).unwrap();
+    assert_eq!(row.refs["improvement_evaluation"], request);
+    assert_eq!(runtime(&e, &root)["runtime"]["paused"], true);
 }
 
 fn engine(path: &std::path::Path) -> Engine {
@@ -1126,6 +1174,7 @@ fn plan_changes_do_not_publish_sources_but_external_catalog_changes_still_confli
 struct NativeManager {
     automated_segment: bool,
     plan_change: Option<Value>,
+    corrected_plan: Option<Value>,
     segment: bool,
     segment_wait: bool,
     human: bool,
@@ -1349,10 +1398,17 @@ impl ports::Harness for NativeManager {
         let plan = instance["plan"].clone();
         let execution = instance["steps"]
             .as_array()
-            .unwrap()
-            .iter()
+            .into_iter()
+            .flatten()
             .find(|s| s["status"] != "completed");
-        let (method, mut args) = if let Some(change) = &self.plan_change {
+        let (method, mut args) = if let Some(request) = input["planning"].as_object() {
+            let proposal = self.plan_change.as_ref().expect("fixture proposal");
+            (
+                "workflow_start",
+                json!({"expected_revision":request["expected_revision"],"workflow_ref":request["workflow_ref"],
+                "role_agent_bindings":request["role_agent_bindings"],"inputs":{"plan":proposal}}),
+            )
+        } else if let Some(change) = &self.plan_change {
             ("workflow_change_apply", change.clone())
         } else if self.delegate_children_before_waiting {
             (
@@ -1387,7 +1443,7 @@ impl ports::Harness for NativeManager {
                 json!({"instance_id":root,"plan_revision_id":plan}),
             )
         };
-        if !self.delegate_children_before_waiting {
+        if method != "workflow_start" && !self.delegate_children_before_waiting {
             args["expected_revision"] = instance["revision"].clone();
             args["control_version"] = instance["control_version"].clone();
         }
@@ -1466,6 +1522,27 @@ impl ports::Harness for NativeManager {
         );
         self.replies.lock().unwrap().push(r.clone());
         let turn = self.turns.lock().unwrap()[&s.id].clone();
+        if !r.success
+            && let Some(proposal) = &self.corrected_plan
+            && self.replies.lock().unwrap().len() == 1
+        {
+            let input = self.deliveries.lock().unwrap();
+            let request = &input[&s.id]["planning"];
+            self.pending.lock().unwrap().insert(
+                s.id.clone(),
+                vec![ports::ConversationObservation::ToolCall {
+                    turn: turn.clone(), request: json!(18),
+                    thread: s.external_session.clone().unwrap(),
+                    external_turn: format!("native-turn-{turn}"),
+                    call: format!("correct-{turn}"),
+                    tool: "devdesk_workflow_start".into(),
+                    workspace_dir: String::new(),
+                    arguments: json!({"expected_revision":request["expected_revision"],"workflow_ref":request["workflow_ref"],
+                         "role_agent_bindings":request["role_agent_bindings"],"inputs":{"plan":proposal}}),
+                }],
+            );
+            return Ok(());
+        }
         if self.delegate_children_before_waiting
             && let Some(receipt) = r.structured_content.as_ref()
             && receipt["status"] == "pending_dispatch"

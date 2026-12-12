@@ -390,7 +390,9 @@ impl Engine {
             {
                 let driver = one(self.store.as_ref(), "workflow_driver_root", &root.record.id)?;
                 commit.witness([version(&driver)])?;
-                if let Some(driver) = driver.value.filter(|row| row["data"]["mode"] == "agent")
+                if let Some(driver) = driver
+                    .value
+                    .filter(|row| agent_driver(&row["data"]["mode"]))
                     && let Some(blocked) = root.instance.steps.iter().find(|step| {
                         impacted.contains(&step.step)
                             && driver["data"]["recovery_execution_id"] == step.id

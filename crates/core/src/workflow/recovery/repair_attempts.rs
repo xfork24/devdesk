@@ -132,7 +132,7 @@ impl Engine {
         let Some(row) = driver.value else {
             return Ok(false);
         };
-        if row["data"]["mode"] == "agent" {
+        if agent_driver(&row["data"]["mode"]) {
             return Ok(true);
         }
         if row["data"]["mode"] != "rust" || row["data"]["recovery_execution_id"] == execution_id {

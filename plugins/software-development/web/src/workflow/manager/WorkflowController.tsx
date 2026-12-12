@@ -689,7 +689,8 @@ export function WorkflowController({
       {approvals
         .filter(
           (approval: Row) =>
-            (data?.driver?.data.mode !== "agent" || approval.human_required) &&
+            (!["agent", "agent_auto"].includes(data?.driver?.data.mode) ||
+              approval.human_required) &&
             !(data?.decisions || []).some(
               (decision: Row) =>
                 decision.current !== false &&
@@ -747,6 +748,22 @@ export function WorkflowController({
       className={embedded ? "sd-manager-collaboration" : "panel"}
     >
       <h3>{displayText(workspaceOnly ? "团队主管工作台" : "团队主管协作")}</h3>
+      {data?.admission && (
+        <details>
+          <summary>全自动规划依据</summary>
+          <p>{data.admission.reason}</p>
+          <p>目标</p>
+          <pre>
+            {typeof data.admission.goal === "string"
+              ? data.admission.goal
+              : JSON.stringify(data.admission.goal, null, 2)}
+          </pre>
+          <p>规划会话 {data.admission.actor.session_id}</p>
+          <p>首版计划 {data.admission.plan_revision_id}</p>
+          <p>资料摘要 {data.admission.materials_digest}</p>
+          <p>候选摘要 {data.admission.proposal_digest}</p>
+        </details>
+      )}
       {!workspaceOnly && (
         <p className="muted">
           在此处理当前流程的待确认事项。主工作流与子流程由同一位团队主管协调，接管或恢复团队主管会影响整个
@@ -779,7 +796,7 @@ export function WorkflowController({
         >
           <h4>当前阻塞点</h4>
           <p className="muted">
-            {data?.driver?.data.mode === "agent" &&
+            {["agent", "agent_auto"].includes(data?.driver?.data.mode) &&
             waiting.some((item) => item.status === "awaiting_acceptance") &&
             !waiting.some((item) => item.recovery) &&
             !waiting.some((item) =>
@@ -838,7 +855,9 @@ export function WorkflowController({
                                   : item.recovery?.status === "needs_manager"
                                     ? "待团队主管恢复"
                                     : item.status === "awaiting_acceptance" &&
-                                        data?.driver?.data.mode === "agent" &&
+                                        ["agent", "agent_auto"].includes(
+                                          data?.driver?.data.mode,
+                                        ) &&
                                         !decisions.some(
                                           (d: Row) =>
                                             d.current !== false &&

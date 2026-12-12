@@ -40,7 +40,7 @@ pub struct OrchestrationSelection {
 impl OrchestrationSelection {
     pub fn validate(&self) -> Result<()> {
         require(
-            ["manual", "rust", "agent"].contains(&self.mode.as_str()),
+            ["manual", "rust", "agent", "agent_auto"].contains(&self.mode.as_str()),
             "未知调度模式",
         )?;
         Ok(())
@@ -58,4 +58,9 @@ impl Default for WorkflowScheduling {
             agent: AgentSchedulingBudget::default(),
         }
     }
+}
+
+/// Both Agent drivers share the same runtime controller after the initial plan is frozen.
+pub fn agent_driver(mode: &serde_json::Value) -> bool {
+    matches!(mode.as_str(), Some("agent" | "agent_auto"))
 }

@@ -79,7 +79,7 @@ pub(super) fn orchestration(
         ControllerSelector::Owner(id) => ("json_extract(data,'$.owner_id')", id),
     };
     let sql = format!(
-        "SELECT id,substr(name,1,128),revision,json_extract(data,'$.project_id'),json_extract(data,'$.owner_id'),json_extract(data,'$.root_instance_id'),json_extract(data,'$.role_ref'),json_extract(data,'$.agent_revision_id'),json_extract(data,'$.harness_permission_ref'),json_extract(data,'$.session_id'),json_extract(data,'$.epoch'),json_extract(data,'$.status'),substr(coalesce(json_extract(data,'$.reason'),''),1,256),length(coalesce(json_extract(data,'$.reason'),''))>256 FROM governance_records WHERE type='workflow_controller' AND {selector}=?1 AND owner_project=?2 AND (?3 IS NULL OR coalesce(json_extract(data,'$.workspace_only'),0)=?3) AND json_extract(data,'$.project_id')=?4 ORDER BY rowid DESC LIMIT 1"
+        "SELECT id,substr(name,1,128),revision,json_extract(data,'$.project_id'),json_extract(data,'$.owner_id'),json_extract(data,'$.root_instance_id'),json_extract(data,'$.role_ref'),json_extract(data,'$.agent_revision_id'),json_extract(data,'$.harness_permission_ref'),json_extract(data,'$.session_id'),json_extract(data,'$.epoch'),json_extract(data,'$.status'),substr(coalesce(json_extract(data,'$.reason'),''),1,256),length(coalesce(json_extract(data,'$.reason'),''))>256,json_extract(data,'$.planning.instance_id') FROM governance_records WHERE type='workflow_controller' AND {selector}=?1 AND owner_project=?2 AND (?3 IS NULL OR coalesce(json_extract(data,'$.workspace_only'),0)=?3) AND json_extract(data,'$.project_id')=?4 ORDER BY rowid DESC LIMIT 1"
     );
     let record = conn
         .query_row(
@@ -93,6 +93,7 @@ pub(super) fn orchestration(
                     name: row.get(1)?,
                     revision: row.get(2)?,
                     data: ControllerState {
+                        planning_instance_id: row.get(14)?,
                         project_id: row.get(3)?,
                         owner_id: row.get(4)?,
                         root_instance_id: row.get(5)?,

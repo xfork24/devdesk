@@ -563,6 +563,10 @@
     "WorkflowController": {
       "type": "object",
       "properties": {
+        "planning": {
+          "type": "object",
+          "required": ["instance_id","request_id","request_digest","expected_revision","goal","materials_digest","required","workflow_ref","catalog_revision","authority_digest","role_agent_bindings","planner_role","expires_at"]
+        },
         "project_id": {
           "type": "string"
         },
@@ -858,7 +862,8 @@
           "enum": [
             "manual",
             "rust",
-            "agent"
+            "agent",
+            "agent_auto"
           ]
         }
       },

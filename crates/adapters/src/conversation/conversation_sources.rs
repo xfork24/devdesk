@@ -247,6 +247,16 @@ pub(super) fn source(
             controller,
         }
     };
+    let root = authority
+        .workflow
+        .as_ref()
+        .and_then(|a| a.instances.last())
+        .or_else(|| authority.controller.as_ref().map(|(_, id, _)| id));
+    let improvement = root.map(|source|conn.query_row(
+        "SELECT root.id,json_extract(root.refs,'$.improvement_request') FROM governance_records src
+         JOIN governance_records root ON root.id=coalesce(json_extract(src.data,'$.root_instance_id'),src.id)
+         WHERE src.id=?1 AND root.type='workflow_instance' AND json_type(root.refs,'$.improvement_request')='text'",
+        [source],|r|Ok((r.get(0)?,r.get(1)?))).optional().map_err(storage)).transpose()?.flatten();
     let scope: SessionScope =
         serde_json::from_value(raw_session["scope"].clone()).map_err(storage)?;
     let pid = raw_session["project_id"]
@@ -382,6 +392,7 @@ pub(super) fn source(
         }
     }
     Ok(ConversationStartSource {
+        improvement,
         session,
         turn,
         agent,

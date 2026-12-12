@@ -222,3 +222,73 @@ def read_workflow_tree(client, root_id, *, representation="status"):
                 "id": identity, "view": representation, "child_offset": offset,
             })
     return views
+
+
+def audit_automatic_plan(context, records, catalog, stored, root_steps, initial_plan):
+    """Compare the admitted revision with the installed obligations and actual dispatches."""
+    import hashlib
+    root = context["root"]
+    def digest(data):
+        encoded = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+        return hashlib.sha256(encoded).hexdigest()
+
+    def immutable(kind, identity, owner):
+        created, revision, frozen, fingerprint = records.execute(
+            "SELECT created_at,definition_id,immutable,content_hash FROM governance_records WHERE id=? AND type=?",
+            (identity, kind)).fetchone()
+        assert frozen and revision == owner
+        return created, fingerprint, stored(kind, identity)
+
+    reserved, fingerprint, goal = immutable("workflow_plan_request", "workflow-plan-request:" + root, context["feature"])
+    admitted, _, proof = immutable("workflow_plan_admission", "workflow-plan-admission:" + root, root)
+    planned, _, revision = immutable("workflow_plan_revision", initial_plan, root)
+    request, actor, graph = proof["request"], proof["actor"], proof["proposal"]
+    assert request["instance_id"] == root and proof["plan_revision_id"] == initial_plan
+    assert request["request_id"] == "workflow-plan-request:" + root and request["request_digest"] == fingerprint
+    assert goal["configuration"] == context["configuration_id"]
+    assert goal["goal"] == revision["inputs"]["feature"] == request["goal"]
+    assert digest(revision["inputs"]) == request["materials_digest"]
+    assert request["package"] == [context["domain_digest"], context["domain_epoch"]]
+    assert request["workflow_ref"] == revision["workflow_ref"] == context["workflow_ref"]
+    assert request["role_agent_bindings"] == revision["role_agent_bindings"]
+    assert proof["configuration_ref"] == revision["work_configuration_ref"]
+    assert revision["standard_ref"] == context["standard_ref"]
+    assert actor["kind"] == "controller" and actor["epoch"] > 0
+    controller = stored("workflow_controller", actor["controller_id"])
+    assert controller["root_instance_id"] == root and controller["owner_id"] == context["feature"]
+    assert controller["role_ref"] == request["planner_role"]
+    assert records.execute("SELECT session_id, status FROM turns WHERE id=?",
+                           (actor["turn_id"],)).fetchone() == (actor["session_id"], "completed")
+    observed = [stamp for stamp, raw in records.execute(
+        "SELECT created_at,data FROM governance_records WHERE type='workflow_dispatch'")
+        if json.loads(raw).get("plan_revision_id") == initial_plan]
+    assert observed and reserved <= planned <= admitted <= min(observed)
+    # Reproduce the typed proposal's wire field order (Rust structs, not sorted maps).
+    nodes = [{k: n[k] for k in ("key", "dependencies", "task", "role_ref")} for n in graph["nodes"]]
+    assert digest(dict(reason=graph["reason"], nodes=nodes, result=graph["result"])) == proof["proposal_digest"]
+    frozen = revision["plan"]["document"]["steps"]
+    actual = {step["key"]: step for step in frozen}
+    proposed = {node["key"]: node for node in nodes}
+    assert len(frozen) == len(nodes) == len(actual) == len(proposed) == len(root_steps)
+    refined = []
+    for source in root_steps:
+        key = source["key"]
+        step, proposal = actual[key], proposed[key]
+        assert set(source.get("dependencies", [])) <= set(step["dependencies"])
+        assert step["dependencies"] == proposal["dependencies"] and proposal["role_ref"] is None
+        assert step["confirmation"] == source.get("confirmation", "automatic")
+        for name, value in source["executor"].items():
+            assert step["executor"][name] == value, (key, name)
+        if proposal["task"]:
+            assert step["executor"]["type"] == "agent" and step["task_instructions"].endswith(proposal["task"])
+            refined.append(key)
+    assert refined
+    name, version, data = catalog.execute(
+        "SELECT identity,revision,data FROM source_definitions WHERE type='project_configuration' "
+        "ORDER BY revision DESC LIMIT 1").fetchone()
+    assert f"{name}:{version}" == context["configuration_id"]
+    for field in ("standard_ref", "workflow_ref", "role_agent_bindings"):
+        assert json.loads(data)[field] == context[field]
+    return {"controller": actor["controller_id"], "turn": actor["turn_id"], "reserved": reserved,
+            "admitted": admitted, "first_dispatch": min(observed), "revision": initial_plan,
+            "refined": refined, "obligations": len(nodes), "proposal_digest": proof["proposal_digest"]}

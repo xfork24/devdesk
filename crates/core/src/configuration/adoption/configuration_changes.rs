@@ -75,28 +75,26 @@ fn diagnostic(
         message: e.message,
     }
 }
+pub(crate) fn is_authority(r: &ConfigurationRecord) -> bool {
+    r.is_definition()
+        || [
+            "project_configuration",
+            "work_configuration",
+            "integration_project_configuration",
+            "agent_instance",
+            "agent_instance_retirement",
+            "skill_package",
+            "configuration_retirement",
+            "role_retirement",
+            "template_catalog_state",
+            "permission_binding",
+            "permission_assignment",
+        ]
+        .contains(&r.r#type.as_str())
+}
+
 pub fn configuration_fingerprint(s: &ProjectState) -> String {
-    let mut records: Vec<_> = s
-        .governance
-        .iter()
-        .filter(|r| {
-            r.is_definition()
-                || [
-                    "project_configuration",
-                    "work_configuration",
-                    "integration_project_configuration",
-                    "agent_instance",
-                    "agent_instance_retirement",
-                    "skill_package",
-                    "configuration_retirement",
-                    "role_retirement",
-                    "template_catalog_state",
-                    "permission_binding",
-                    "permission_assignment",
-                ]
-                .contains(&r.r#type.as_str())
-        })
-        .collect();
+    let mut records: Vec<_> = s.governance.iter().filter(|r| is_authority(r)).collect();
     records.sort_by(|a, b| a.id.cmp(&b.id));
     configuration_hash(&records.iter().map(|r|json!({"id":r.id,"type":r.r#type,"identity":r.definition_id,"version":r.version,"scope":r.scope,"name":r.name,"refs":r.refs,"data":r.data,"immutable":r.immutable,"revision":r.revision,"supersedes":r.supersedes})).collect::<Vec<_>>())
 }

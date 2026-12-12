@@ -13,6 +13,7 @@ pub struct ConversationAuthority {
     pub controller: Option<(Id, Id, u64)>,
 }
 pub struct ConversationStartSource {
+    pub improvement: Option<(Id, Id)>,
     pub session: Session,
     pub turn: ConversationTurn,
     pub agent: Definition,
@@ -315,8 +316,9 @@ impl Engine {
         &self,
         source: ConversationStartSource,
         limit: usize,
+        queue: &Value,
     ) -> Result<bool> {
-        let Some(mut start) = self.prepare_conversation_start(&source, limit)? else {
+        let Some(mut start) = self.prepare_conversation_start(&source, limit, queue)? else {
             return Ok(false);
         };
         let work = (|| -> Result<()> {
@@ -379,6 +381,7 @@ impl Engine {
         &self,
         source: &ConversationStartSource,
         limit: usize,
+        queue: &Value,
     ) -> Result<Option<ConversationStart>> {
         let session = &source.session;
         let turn = &source.turn;
@@ -657,6 +660,24 @@ impl Engine {
                 require(row.value.is_some(), "启动的精确源或材料缺失")?;
             }
         }
+        let mut changes = Vec::new();
+        if let Some((root, request_id)) = &source.improvement {
+            match self.reserve_improvement_turn(request_id, root, turn, &mut guards) {
+                Ok(change) => changes.push(change),
+                Err(error) if error.code == "improvement_budget_exhausted" => {
+                    self.finish_conversation(
+                        session,
+                        &turn.id,
+                        turn.revision,
+                        TurnStatus::Cancelled,
+                        &error.message,
+                        true,
+                    )?;
+                    return Ok(None);
+                }
+                Err(error) => return Err(error),
+            }
+        }
         raw_session["lifecycle"] = json!(SessionLifecycle::Active);
         raw_session["revision"] = json!(session.revision + 1);
         raw_turn["status"] = json!(TurnStatus::Dispatching);
@@ -675,7 +696,7 @@ impl Engine {
             "打开原生会话".into(),
             1,
             None,
-            json!({"status":"prepared","session_id":session.id,"turn_id":turn.id,"worker_operation_id":request.execution.operation_id,"execution_id":request.execution.id,"request_digest":configuration_hash(&request),"request":self.store.encode_runtime_value(&json!(request))?,"input_digest":turn.input_digest,"fingerprint":digest,
+            json!({"status":"prepared","admission":queue,"started_at":request.execution.started,"session_id":session.id,"turn_id":turn.id,"worker_operation_id":request.execution.operation_id,"execution_id":request.execution.id,"request_digest":configuration_hash(&request),"request":self.store.encode_runtime_value(&json!(request))?,"input_digest":turn.input_digest,"fingerprint":digest,
                 "authority":authority,"task_record_id":source.task_record_id,"context_record_id":source.context_record_id,"specification_snapshot_id":request.snapshot.as_ref().map(|s|&s.id),
                 "basis":{"session_revision":request.session.revision,"turn_revision":next_turn.revision},"origin":{"kind":"runtime_coordinator","session_id":session.id,"turn_id":turn.id}}),
             false,
@@ -683,28 +704,29 @@ impl Engine {
         intent.id = intent_key.id.clone();
         guards.extend(source.read_set.versions().iter().cloned());
         guards.extend(rows.iter().map(version));
+        changes.extend([
+            ResourceChange {
+                resource: session_row.resource.clone(),
+                value: raw_session,
+            },
+            ResourceChange {
+                resource: turn_row.resource.clone(),
+                value: raw_turn,
+            },
+            ResourceChange {
+                resource: execution_key,
+                value: self.store.encode_runtime_value(&json!(request.execution))?,
+            },
+            ResourceChange {
+                resource: intent_key.clone(),
+                value: intent.to_storage(),
+            },
+        ]);
         let outcome = self.store.submit_changes(&PreparedChangeSet {
             command_id: command,
             fingerprint: digest.clone(),
             read_set: original_read_set(guards)?,
-            changes: vec![
-                ResourceChange {
-                    resource: session_row.resource.clone(),
-                    value: raw_session,
-                },
-                ResourceChange {
-                    resource: turn_row.resource.clone(),
-                    value: raw_turn,
-                },
-                ResourceChange {
-                    resource: execution_key,
-                    value: self.store.encode_runtime_value(&json!(request.execution))?,
-                },
-                ResourceChange {
-                    resource: intent_key.clone(),
-                    value: intent.to_storage(),
-                },
-            ],
+            changes,
             result: json!({"id":intent.id}),
             time: now() as i64,
         })?;
