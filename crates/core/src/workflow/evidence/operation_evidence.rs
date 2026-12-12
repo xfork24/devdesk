@@ -159,6 +159,7 @@ impl Engine {
                 platform_operation: None,
                 platform_call_id: None,
                 human_confirmation: None,
+                human_acknowledgements: None,
             };
             if let Some(producer) = &evidence.platform_operation {
                 plan.basis = plan.basis.merge(self.witnessed_platform_evidence(
@@ -172,12 +173,10 @@ impl Engine {
                 fact.platform_call_id = execution.tool_call_id.clone();
             }
             if evidence.human_confirmation {
-                fact.human_confirmation = Some(self.witnessed_human_confirmation(
-                    resources,
-                    execution,
-                    confirmed_input,
-                    plan,
-                )?);
+                let (id, signed) =
+                    self.witnessed_human_confirmation(resources, execution, confirmed_input, plan)?;
+                fact.human_confirmation = Some(id);
+                fact.human_acknowledgements = signed;
             }
             facts.insert(name.clone(), json!(fact));
         }
@@ -381,7 +380,7 @@ impl Engine {
         execution: &StepExecution,
         confirmed_input: Option<&Value>,
         plan: &mut PlatformPlan,
-    ) -> Result<String> {
+    ) -> Result<(String, Option<Value>)> {
         require(
             execution.status == StepExecutionStatus::Completed
                 && confirmed_input
@@ -412,6 +411,10 @@ impl Engine {
                 .any(|step| step.id == execution.id),
             "人工决定执行身份不符",
         )?;
-        text(confirmation, "id")
+        let saved = &confirmation["data"];
+        let signed = saved["acknowledgements"].is_array().then(|| json!({
+            "subject_id":saved["operator"]["subject_id"], "reason":saved["reason"], "items":saved["acknowledgements"]
+        }));
+        Ok((text(confirmation, "id")?, signed))
     }
 }

@@ -9,7 +9,8 @@
     "stages": [
       {
         "key": "improvement",
-        "name": "Test Method Improvement"
+        "name": "Test Method Improvement",
+        "description": "核对测试方法的评价与采用结果，记录对漏测问题的影响。"
       }
     ],
     "inputs": {

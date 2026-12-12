@@ -9,7 +9,8 @@
     "stages": [
       {
         "key": "improvement",
-        "name": "Platform Improvement"
+        "name": "Platform Improvement",
+        "description": "依据失败回执定位平台问题，并在获得授权后登记改进请求。"
       }
     ],
     "inputs": {

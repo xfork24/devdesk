@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "software-development.workflow-feature-development",
-  "revision": 18,
+  "revision": 19,
   "name": "Feature Development",
   "scope": "global",
   "data": {
@@ -40,7 +40,7 @@
         "required": false
       },
       "test_configuration": {
-        "delivery_ref": "software-development.delivery-project-test-configuration:2",
+        "delivery_ref": "software-development.delivery-project-test-configuration:3",
         "provided_by": "engineering.tests/1"
       }
     },
@@ -548,7 +548,7 @@
         ],
         "executor": {
           "type": "workflow",
-          "workflow_ref": "software-development.workflow-task-development:15",
+          "workflow_ref": "software-development.workflow-task-development:16",
           "foreach": {
             "source": {
               "step": "tasks",
@@ -1077,7 +1077,7 @@
             }
           }
         },
-        "task_instructions": "基于冻结 PRD、Feature 独立代码评审以及源分支与合入候选的回归测试回执，从产品交付视角提交产品验收与发布意见。\n- 逐项对照核心验收标准与可追溯证据，客观披露跳过、失败、缺失证据、剩余业务风险以及需要人类拍板的事项。\n- 你仅负责给出发布建议，最终合并审批与签核由授权人员完成。\n- 以 JSON 对象提交 result，必须包含 recommendation（ready、needs_attention 或 hold）、summary、evidence 和 open_issues，并按当前步骤的标准输出信封返回单个合法 JSON 对象。",
+        "task_instructions": "基于冻结 PRD、Feature 独立代码评审以及源分支与合入候选的回归测试回执，从产品交付视角提交产品验收与发布意见。\n- 逐项对照核心验收标准与可追溯证据，客观披露跳过、失败、缺失证据、剩余业务风险以及需要人类拍板的事项。\n- 你仅负责给出发布建议，最终合并审批与签核由授权人员完成。\n- 以 JSON 对象提交 result，必须包含 recommendation（ready、needs_attention 或 hold）、summary、evidence 和 open_issues，并按当前步骤的标准输出信封返回单个合法 JSON 对象。\n- hold 需要处理问题并重新评估，普通审批不能放行。needs_attention 必须逐条列出需签署人明确处置的 open_issues。",
         "outputs": {
           "result": {
             "delivery_ref": "software-development.delivery-product-acceptance-opinion:1"
@@ -1085,6 +1085,29 @@
         },
         "access": {
           "delivery_input_references": true
+        },
+        "completion": {
+          "op": "any",
+          "rules": [
+            {
+              "op": "equals",
+              "source": {
+                "step": "product_acceptance",
+                "port": "result",
+                "pointer": "/recommendation"
+              },
+              "value": "ready"
+            },
+            {
+              "op": "equals",
+              "source": {
+                "step": "product_acceptance",
+                "port": "result",
+                "pointer": "/recommendation"
+              },
+              "value": "needs_attention"
+            }
+          ]
         }
       },
       {
@@ -1481,6 +1504,7 @@
             "source_regression",
             "children",
             "candidate_regression",
+            "candidate_advisory",
             "approval"
           ],
           "$completion": [

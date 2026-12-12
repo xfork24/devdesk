@@ -175,6 +175,16 @@ fn start_feature_entity_workflow(
     initial_requirement: Option<&str>,
     payload: Value,
 ) -> (String, Value) {
+    try_start_feature_entity_workflow(engine, project_id, title, initial_requirement, payload)
+        .unwrap()
+}
+fn try_start_feature_entity_workflow(
+    engine: &Engine,
+    project_id: &str,
+    title: &str,
+    initial_requirement: Option<&str>,
+    payload: Value,
+) -> Result<(String, Value)> {
     let feature_id = id();
     let mut data = json!({"title": title});
     if let Some(req) = initial_requirement {
@@ -194,18 +204,16 @@ fn start_feature_entity_workflow(
         input: "feature".into(),
         outputs: Default::default(),
     };
-    let run = engine
-        .start_domain_workflow(
-            &Command {
-                command_id: id(),
-                target: Some(feature_id.clone()),
-                expected_revision: Some(1),
-                payload,
-            },
-            &binding,
-        )
-        .unwrap();
-    (feature_id, run)
+    let run = engine.start_domain_workflow(
+        &Command {
+            command_id: id(),
+            target: Some(feature_id.clone()),
+            expected_revision: Some(1),
+            payload,
+        },
+        &binding,
+    )?;
+    Ok((feature_id, run))
 }
 fn publish(engine: &Engine, mut document: Value) -> Value {
     // Fixtures choose Profiles exactly as production Workflow sources do.
@@ -9464,15 +9472,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:18"
+        "software-development.workflow-feature-development:19"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:15"
+        "software-development.workflow-task-development:16"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:18"
+        "software-development.standard-engineering-delivery:19"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -9613,28 +9621,79 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         automatic["data"]["test_configuration"],
         json!(VerificationConfiguration::default())
     );
-    let automatic_feature_id = start_feature_entity_workflow(
+    let launch = json!({"standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"]});
+    let missing = try_start_feature_entity_workflow(
         &e,
         pid,
-        "Automatic project tests",
+        "Unconfigured formal project",
         None,
-        json!({
-            "standard_ref": defaults["standard_ref"],
-            "role_agent_bindings": defaults["role_agent_bindings"],
-        }),
+        launch.clone(),
     )
-    .0;
-    let automatic_feature = json!({"id": automatic_feature_id});
-    let automatic_state = e.store.snapshot().unwrap();
-    let automatic_run = automatic_state
-        .governance
-        .iter()
-        .find(|r| r.r#type == "workflow_instance" && r.data["owner_id"] == automatic_feature["id"])
-        .unwrap();
-    assert_eq!(
-        automatic_run.data["inputs"]["test_configuration"],
-        json!(VerificationConfiguration::default())
+    .unwrap_err();
+    assert!(
+        missing.message.contains("project-test-configuration:3"),
+        "{missing}"
     );
+    assert!(
+        !e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|r| r.r#type == "workflow_instance")
+    );
+    let mut selection = launch.clone();
+    selection["test_configuration"] = automatic["data"]["test_configuration"].clone();
+    selection["test_configuration"]["waiver"] =
+        json!({"mode":"exploration","reason":"Prototype contains no existing suite"});
+    let unsafe_change = Command {
+        command_id: id(),
+        target: Some(pid.to_string()),
+        expected_revision: Some(e.store.project_metadata().unwrap().revision),
+        payload: selection.clone(),
+    };
+    let no_signer = InvocationContext::domain_frame(Some(pid.into()), "untrusted".into());
+    let rejected = e
+        .execute_in_context("project.configuration.update", unsafe_change, &no_signer)
+        .unwrap_err();
+    assert_eq!(rejected.code, "permission_denied", "{rejected}");
+    let signed = command(
+        &e,
+        "project.configuration.update",
+        Some(pid),
+        selection.clone(),
+    )
+    .unwrap();
+    let accepted = &signed["data"]["test_configuration"];
+    let auth = &accepted["waiver"]["authorization"];
+    assert_eq!(auth["subject_id"], "local-engine");
+    assert_eq!(auth["project_id"], pid);
+    assert!(auth["command_id"].is_string());
+    selection["test_configuration"] = accepted.clone();
+    assert!(command(&e, "project.configuration.update", Some(pid), selection).is_err());
+    let (_, exploration) =
+        start_feature_entity_workflow(&e, pid, "Signed exploration", None, launch);
+    let frozen = e.store.snapshot().unwrap();
+    assert_eq!(
+        frozen
+            .configuration(exploration["id"].as_str().unwrap())
+            .unwrap()
+            .data["inputs"]["test_configuration"],
+        *accepted
+    );
+    let started = instance(&e, &exploration["id"]);
+    let mut forged = started["inputs"].clone();
+    forged["test_configuration"]["waiver"]["authorization"]["subject_id"] = json!("spoof");
+    let forbidden = json!({"plan_revision_id":started["active_plan_revision_id"], "reason":"替换已签署配置",
+        "operations":[{"type":"set_inputs","inputs":forged}]});
+    let error = e
+        .query(
+            "workflow.change.preview",
+            &json!({"id":exploration["id"],"changeset":forbidden}),
+            4,
+        )
+        .unwrap_err();
+    assert!(error.message.contains("已冻结的提供方输入"), "{error}");
     let tests = fixture_test_configuration();
     command(&e,"project.configuration.update",Some(pid),json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":tests})).unwrap();
     let feature_id = start_feature_entity_workflow(
@@ -9676,7 +9735,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:15" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:16" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),
@@ -10756,7 +10815,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
     )
     .unwrap();
     let pid = project["id"].as_str().unwrap();
-    command(&e, "project.configuration.update", Some(pid), json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"manual"}})).unwrap();
+    command(&e, "project.configuration.update", Some(pid), json!({"standard_ref":defaults["standard_ref"],"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":fixture_test_configuration(),"orchestration":{"mode":"manual"}})).unwrap();
     let (feature_id, _) = start_feature_entity_workflow(
         &e,
         pid,

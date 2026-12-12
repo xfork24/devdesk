@@ -505,9 +505,28 @@ impl Eng<'_> {
                                 .and_then(|c| c.get("regression"))
                                 .is_some_and(Value::is_null)
                         {
-                            PlatformAction::Value(
-                                json!({"operation_id":operation,"candidate":text(&p["workspace"], "revision")?,"status":"succeeded","skipped":true,"reason":"no_regression_configured","summary":"未配置项目回归测试，按项目配置直接通过","expected_failure":false,"assertion_failed":false,"writer_revoked":true,"exit_code":0,"counts":{"tests":0,"passed":0,"failed":0},"execution":null,"environment":null}),
-                            )
+                            let waiver = configuration
+                                .and_then(|v| v.get("waiver"))
+                                .filter(|v| !v.is_null());
+                            if let Some(grant) = waiver {
+                                let signer = &grant["authorization"];
+                                require(
+                                    grant["mode"] == "exploration"
+                                        && signer["project_id"] == request.project_id
+                                        && text(signer, "command_id").is_ok()
+                                        && text(signer, "subject_id").is_ok()
+                                        && text(grant, "reason").is_ok(),
+                                    "探索回归豁免与项目或签署人不符",
+                                )?;
+                            }
+                            PlatformAction::Value(json!({
+                                "operation_id":operation, "candidate":text(&p["workspace"], "revision")?,
+                                "status":"succeeded","skipped":true,"waived":waiver.is_some(),"waiver":waiver,
+                                "reason":if waiver.is_some() {"exploration"} else {"no_regression_configured"},
+                                "summary":if waiver.is_some() {"探索项目已授权豁免，未执行回归"} else {"未配置项目回归，不能作为正式交付证据"},
+                                "expected_failure":false,"assertion_failed":false,"writer_revoked":true,
+                                "exit_code":null,"counts":{"tests":0,"passed":0,"failed":0},"execution":null,"environment":null
+                            }))
                         } else {
                             let runtime = request.runtime.clone().ok_or_else(|| {
                                 err("configuration_required", "测试工具缺少冻结环境")
@@ -530,7 +549,7 @@ impl Eng<'_> {
                                 if let Some(image) = recipe
                                     .get("image")
                                     .and_then(Value::as_str)
-                                    .filter(|_| handler == "tests.run")
+                                    .filter(|image| !image.is_empty())
                                 {
                                     require(
                                         runtime.sandbox.image.as_deref() == Some(image),

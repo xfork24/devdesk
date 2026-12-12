@@ -90,6 +90,23 @@ pub struct VerificationConfiguration {
     pub language: String,
     pub independent_runner: TestRunner,
     pub regression: Option<VerificationRecipe>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiver: Option<RegressionWaiver>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegressionWaiver {
+    pub mode: String,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authorization: Option<RegressionAuthorization>,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegressionAuthorization {
+    pub project_id: Id,
+    pub subject_id: Id,
+    pub command_id: Id,
 }
 impl Default for VerificationConfiguration {
     fn default() -> Self {
@@ -97,6 +114,7 @@ impl Default for VerificationConfiguration {
             language: "JavaScript / Node.js".into(),
             independent_runner: TestRunner::NodeTest,
             regression: None,
+            waiver: None,
         }
     }
 }
@@ -216,6 +234,15 @@ impl VerificationConfiguration {
             self.independent_runner != TestRunner::Command,
             "独立测试需要可区分断言与环境失败的执行器",
         )?;
+        if let Some(waiver) = &self.waiver {
+            require(
+                self.regression.is_none()
+                    && waiver.mode == "exploration"
+                    && !waiver.reason.trim().is_empty()
+                    && waiver.reason.len() <= 1000,
+                "仅无项目回归的探索项目可说明豁免理由",
+            )?;
+        }
         if let Some(regression) = &self.regression {
             if !regression.image.is_empty() {
                 regression.validate()?;

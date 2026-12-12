@@ -103,6 +103,16 @@
             "type": "string",
             "minLength": 1
           },
+          "human_acknowledgements": {
+            "type": "object",
+            "required": ["subject_id", "reason", "items"],
+            "properties": {
+              "subject_id": {"type":"string","minLength":1},
+              "reason": {"type":"string","minLength":1},
+              "items": {"type":"array"}
+            },
+            "additionalProperties": false
+          },
           "human_confirmation": {
             "type": "string",
             "minLength": 1

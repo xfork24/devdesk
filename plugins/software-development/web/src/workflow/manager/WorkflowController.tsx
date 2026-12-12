@@ -351,6 +351,7 @@ export function WorkflowController({
     decision: Row,
     approved: boolean,
     opinion: string,
+    acknowledgements?: Row[],
   ) {
     setBusy(true);
     setError("");
@@ -361,6 +362,7 @@ export function WorkflowController({
         expected_revision: decision.revision,
         payload: {
           approved,
+          acknowledgements,
           reason:
             opinion.trim() ||
             (approved ? "用户批准当前确切请求" : "用户拒绝当前请求"),
@@ -375,6 +377,7 @@ export function WorkflowController({
     approval: Row,
     approved: boolean,
     opinion: string,
+    acknowledgements?: Row[],
   ) {
     setBusy(true);
     try {
@@ -386,6 +389,7 @@ export function WorkflowController({
           expected_revision: approval.revision,
           payload: {
             ...approval.arguments,
+            acknowledgements,
             reason: opinion.trim() || "用户确认当前版本结果",
           },
         },
@@ -598,6 +602,14 @@ export function WorkflowController({
           key={decision.id}
           basis={`${decision.id}:${decision.revision}`}
           stepOutputs={decision.data.request.arguments.outputs}
+          delivery={
+            decision.data.request.arguments.step === "approval"
+              ? {
+                  request,
+                  outputId: decision.data.request.arguments.outputs?.result,
+                }
+              : undefined
+          }
           interaction={{
             ...(data?.approvals?.find(
               (approval: Row) =>
@@ -625,8 +637,8 @@ export function WorkflowController({
           requireReason={
             decision.data.request.operation === "workflow.step.approve"
           }
-          onDecide={(approved, opinion) =>
-            resolveDecision(decision, approved, opinion)
+          onDecide={(approved, opinion, signed) =>
+            resolveDecision(decision, approved, opinion, signed)
           }
         />
       ))}
@@ -691,13 +703,21 @@ export function WorkflowController({
             ])}
             interaction={approval.interaction}
             stepOutputs={approval.arguments.outputs}
+            delivery={
+              approval.arguments.step === "approval"
+                ? {
+                    request,
+                    outputId: approval.arguments.outputs?.result,
+                  }
+                : undefined
+            }
             projectId={projectId}
             ownerId={approval.owner_id}
             status="pending"
             busy={busy}
             requireReason={approval.operation === "workflow.step.approve"}
-            onDecide={(approved, opinion) =>
-              confirmStep(approval, approved, opinion)
+            onDecide={(approved, opinion, signed) =>
+              confirmStep(approval, approved, opinion, signed)
             }
           />
         ))}

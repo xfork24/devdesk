@@ -1127,6 +1127,25 @@ impl Engine {
             inputs.keys().all(|k| document.inputs.contains_key(k)),
             "包含未声明流程输入",
         )?;
+        // A provided input was resolved and authorized at launch. Replacing
+        // the plan, changing the port or SetInputs must not impersonate its provider.
+        for (name, port) in old.plan.document.inputs.iter().chain(&document.inputs) {
+            if port.provided_by.is_some() {
+                require(
+                    old.plan
+                        .document
+                        .inputs
+                        .get(name)
+                        .and_then(|p| p.provided_by.as_ref())
+                        == document
+                            .inputs
+                            .get(name)
+                            .and_then(|p| p.provided_by.as_ref())
+                        && old.inputs.get(name) == inputs.get(name),
+                    format!("不可变更已冻结的提供方输入 {name}，请重新启动工作流"),
+                )?;
+            }
+        }
         let mut reset_tasks = BTreeSet::new();
         let mut affected_executions = old
             .steps

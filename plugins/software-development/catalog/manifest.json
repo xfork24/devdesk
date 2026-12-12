@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-17",
+  "bundle_version": "software-development-18",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -53,15 +53,15 @@
       "specs/builtin-spec-platform-improvement-v1.json"
     ],
     "standard": [
-      "standards/builtin-standard-engineering-delivery-v18.json"
+      "standards/builtin-standard-engineering-delivery-v19.json"
     ],
     "workflow": [
       "workflows/builtin-workflow-test-method-feedback-v2.json",
       "workflows/builtin-workflow-test-method-proposal-v2.json",
       "workflows/builtin-workflow-improvement-proposal-v2.json",
       "workflows/builtin-workflow-improvement-feedback-v2.json",
-      "workflows/builtin-workflow-feature-development-v18.json",
-      "workflows/builtin-workflow-task-development-v15.json",
+      "workflows/builtin-workflow-feature-development-v19.json",
+      "workflows/builtin-workflow-task-development-v16.json",
       "workflows/software-development.repository-preflight-v1.json",
       "workflows/builtin-workflow-platform-improvement-proposal-v2.json",
       "workflows/builtin-workflow-platform-improvement-feedback-v2.json"
@@ -82,6 +82,7 @@
       "deliveries/builtin-delivery-merge-sync-v2.json",
       "deliveries/builtin-delivery-prd-v7.json",
       "deliveries/builtin-delivery-project-test-configuration-v2.json",
+      "deliveries/builtin-delivery-project-test-configuration-v3.json",
       "deliveries/builtin-delivery-pull-request-v2.json",
       "deliveries/builtin-delivery-regression-test-receipt-v2.json",
       "deliveries/builtin-delivery-review-v5.json",

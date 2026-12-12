@@ -1,6 +1,12 @@
-import { type Row, displayText, ActionButton } from "@devdesk/web-sdk";
+import {
+  type Request,
+  type Row,
+  displayText,
+  ActionButton,
+} from "@devdesk/web-sdk";
 
-import { materialTitle } from "@devdesk/web-kit";
+import { deliveryReview } from "./delivery-review";
+import { materialTitle, useReading } from "@devdesk/web-kit";
 import { useState } from "react";
 
 import { githubRevisionLinks } from "./github-revision-links";
@@ -16,7 +22,12 @@ type Props = {
   ownerId: string;
   status?: string;
   busy: boolean;
-  onDecide?: (approved: boolean, reason: string) => Promise<void>;
+  delivery?: { request: Request; outputId: string };
+  onDecide?: (
+    approved: boolean,
+    reason: string,
+    acknowledgements?: Row[],
+  ) => Promise<void>;
   requireReason?: boolean;
   awaitingInput?: boolean;
   expanded?: boolean;
@@ -29,6 +40,7 @@ function ManagerMarkdown({ text }: { text: string }) {
 
 export function ManagerInteraction({
   interaction: latestInteraction,
+  delivery,
   stepOutputs,
   basis,
   projectId,
@@ -72,11 +84,29 @@ export function ManagerInteraction({
   };
 
   const [error, setError] = useState("");
+  const [riskReasons, setRiskReasons] = useState<string[]>([]);
+  const packet = useReading(
+    delivery?.request as Request,
+    "query.workflow_materials",
+    { project_id: projectId, owner_id: ownerId, output_id: delivery?.outputId },
+    Boolean(delivery?.outputId) && status === "pending",
+  );
+  const review = delivery
+    ? deliveryReview(
+        delivery.outputId,
+        packet.value,
+        status === "pending" && !packet.error && !packet.loading,
+        riskReasons,
+      )
+    : undefined;
+  const issues = review?.issues || [];
+  const blocked = review && !review.valid;
   async function decide(approved: boolean) {
     setError("");
     try {
       capture();
-      await onDecide?.(approved, reason);
+      if (status !== "pending" || (approved && blocked)) return;
+      await onDecide?.(approved, reason, approved ? review?.signed : undefined);
     } catch (e) {
       setError(String(e));
     }
@@ -324,6 +354,37 @@ export function ManagerInteraction({
           )}
           {onDecide && status === "pending" && (
             <>
+              {review && (
+                <fieldset>
+                  <legend>本次交付核对</legend>
+                  {packet.loading && <p>正在读取确切签署材料…</p>}
+                  {packet.error && <p role="alert">{packet.error}</p>}
+                  {review.rows.map(({ label, revision, text }) => (
+                    <p key={label}>
+                      {label} <code>{revision}</code> · {text}
+                    </p>
+                  ))}
+                  {review.recommendation === "hold" && (
+                    <p role="alert">产品要求暂停。请退回处理并复评。</p>
+                  )}
+                  {issues.map((issue, index) => (
+                    <label key={index}>
+                      风险 {index + 1} · {issue}
+                      <textarea
+                        aria-label={`风险 ${index + 1} 的接受理由`}
+                        placeholder="如决定在本次候选范围内接受，请填写该风险的理由"
+                        value={riskReasons[index] || ""}
+                        onChange={(event) => {
+                          capture();
+                          const next = [...riskReasons];
+                          next[index] = event.target.value;
+                          setRiskReasons(next);
+                        }}
+                      />
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               <label>
                 意见或修改要求
                 <textarea
@@ -337,7 +398,12 @@ export function ManagerInteraction({
               </label>
               <div className="actions">
                 <ActionButton
-                  disabled={busy || !ready || (requireReason && !reason.trim())}
+                  disabled={
+                    busy ||
+                    !ready ||
+                    blocked ||
+                    ((requireReason || issues.length > 0) && !reason.trim())
+                  }
                   onClick={() => void decide(true)}
                 >
                   确认：{displayText(interaction.title || "当前事项")}

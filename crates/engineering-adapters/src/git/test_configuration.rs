@@ -132,6 +132,10 @@ fn detect(
             Ok(configuration)
         }) {
             Ok(mut configuration) => {
+                require(
+                    configuration.waiver.is_none(),
+                    "仓库不得代替用户选择回归豁免",
+                )?;
                 // Runtime identity belongs to the selected Sandbox, not a machine-specific repository file.
                 if let Some(regression) = configuration.regression.as_mut() {
                     regression.image.clear();

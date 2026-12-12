@@ -861,7 +861,15 @@ impl Engine {
                 }),
             "该确切执行与产物已有确认",
         )?;
-        commit.new_record(record("workflow_confirmation",execution.id.clone(),resources.record.scope.clone(),"人工确认".into(),1,None,json!({"execution_id":execution.id,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"input_digest":execution.input_digest,"outputs":execution.outputs,"reason":payload["reason"],"override_completion":!valid,"manual_approval":manual,"approval_basis":payload["approval_basis"],"exception_scope":payload["exception_scope"],"request_id":payload["request_id"]}),true),"workflow-confirmation")?;
+        let acknowledgements = &commit.command.payload["acknowledgements"];
+        if !acknowledgements.is_null() {
+            require(
+                acknowledgements.is_array() && acknowledgements.to_string().len() <= 16 * 1024,
+                "附加确认必须是有界的逐项决定",
+            )?;
+            text(payload, "reason")?;
+        }
+        commit.new_record(record("workflow_confirmation",execution.id.clone(),resources.record.scope.clone(),"人工确认".into(),1,None,json!({"execution_id":execution.id,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"input_digest":execution.input_digest,"outputs":execution.outputs,"reason":payload["reason"],"override_completion":!valid,"manual_approval":manual,"approval_basis":payload["approval_basis"],"exception_scope":payload["exception_scope"],"request_id":payload["request_id"],"acknowledgements":acknowledgements}),true),"workflow-confirmation")?;
         if payload["accept_result"] == true {
             let driver = one(
                 self.store.as_ref(),

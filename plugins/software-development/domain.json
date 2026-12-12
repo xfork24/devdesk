@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.55",
+  "version": "0.6.57",
   "requires": {
     "rpc": [
       "context.update",

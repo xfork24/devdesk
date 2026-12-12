@@ -6,7 +6,8 @@
   "scope": "global",
   "data": {
     "schema_version": 6,
-    "stages": [{"key": "improvement", "name": "Workflow Improvement"}],
+    "stages": [{"key": "improvement", "name": "Workflow Improvement",
+        "description": "根据失败证据提出有范围限制的工作流修订，交由独立评价流程验证。"}],
     "inputs": {
       "request": {"delivery_ref": "software-development.delivery-workflow-feedback:1"}
     },
