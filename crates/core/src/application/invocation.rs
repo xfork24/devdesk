@@ -30,6 +30,7 @@ impl ProjectGrant {
             | "agent.channel.configure"
             | "workflow.improvement.configure"
             | "workflow.improvement.rollback"
+            | "workflow.improvement.release"
             | "workflow.pause"
             | "workflow.resume"
             | "workflow.step.dispatch" => self.role == ProjectRole::Operator,
@@ -344,6 +345,7 @@ impl InvocationContext {
                 | "agent.channel.configure"
                 | "workflow.improvement.configure"
                 | "workflow.improvement.rollback"
+                | "workflow.improvement.release"
                 | "workflow.segment.dispatch"
         )
     }

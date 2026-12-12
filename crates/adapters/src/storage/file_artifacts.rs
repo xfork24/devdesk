@@ -114,6 +114,24 @@ impl FileArtifacts {
     }
 }
 impl ArtifactStore for FileArtifacts {
+    fn verify_signature(&self, key: &str, message: &[u8], signature: &str) -> Result<()> {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        fn decode<const N: usize>(text: &str) -> Result<[u8; N]> {
+            STANDARD
+                .decode(text)
+                .ok()
+                .and_then(|bytes| bytes.try_into().ok())
+                .ok_or_else(|| err("invalid_signature", "签名或公钥编码错误"))
+        }
+        require(
+            crate::domain_packages::signature::ed25519_verify(
+                &decode(key)?,
+                message,
+                &decode(signature)?,
+            ),
+            "签名与授权公钥或原件不一致",
+        )
+    }
     fn seal_prepared(&self, seal: &ArtifactSeal, body: &str) -> Result<Artifact> {
         let _directory_guard = ARTIFACT_DIRECTORIES.read().map_err(storage)?;
         named_artifacts::seal(&self.root, seal, body)

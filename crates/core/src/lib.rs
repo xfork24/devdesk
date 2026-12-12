@@ -620,6 +620,7 @@ impl Engine {
                 | "agent.channel.configure"
                 | "workflow.improvement.configure"
                 | "workflow.improvement.rollback"
+                | "workflow.improvement.release"
                 | "orchestration.input"
         ) && let Some(operator) = context.operator_identity()
         {
@@ -627,6 +628,9 @@ impl Engine {
         } else {
             fingerprint
         };
+        if method == "workflow.improvement.release" {
+            return self.observe_platform_release(&c, &fingerprint, context);
+        }
         if method == "workflow.improvement.rollback" {
             return self.rollback_improvement(&c, &fingerprint, context);
         }

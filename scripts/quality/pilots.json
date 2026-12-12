@@ -639,6 +639,7 @@
       ],
       "entry": [
         "workflow.improvement.configure",
+        "workflow.improvement.release",
         "workflow.improvement.rollback",
         "query.workflow_improvement"
       ],
