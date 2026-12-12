@@ -29,6 +29,8 @@ pub(crate) fn discussion_request_id(turn: &str) -> String {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ImprovementPolicy {
     enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    delegation: Option<Value>,
     baseline_ref: Id,
     #[serde(default)]
     selection_ref: Option<Id>,
@@ -264,8 +266,8 @@ impl Engine {
         context: &InvocationContext,
     ) -> Result<Value> {
         require(
-            context.can_sign_human_decision(),
-            "启用工作流改进需要项目操作员授权",
+            context.operator_identity().is_some() && command.payload.get("delegation").is_none(),
+            "改进委托只能来自已认证的项目操作员",
         )?;
         let project = self
             .store
@@ -286,6 +288,12 @@ impl Engine {
         }
         let mut policy: ImprovementPolicy = serde_json::from_value(command.payload.clone())
             .map_err(|error| err("invalid_params", error.to_string()))?;
+        policy.delegation = Some(json!({
+            "project_id":project, "delegator":context.operator_identity(),
+            "configured_revision":selected.revision+1,
+            "command_context": format!("command-context:{}",configuration_hash(&command.command_id)),
+            "request_digest":command_fingerprint("workflow.improvement.configure",command),
+        }));
         let snapshot = self.store.configuration_snapshot()?;
         let scope = Scope::project(&project);
         if policy.enabled {

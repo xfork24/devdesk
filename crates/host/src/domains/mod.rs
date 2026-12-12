@@ -141,7 +141,7 @@ fn start_configured_domain_work(
     packages: &DomainPackages,
     (domain_id, epoch): (Option<&str>, u64),
     (project, entity, revision): (&str, &str, u64),
-    command: &str,
+    (command, context): (&str, InvocationContext),
     expected_configuration: Option<&str>,
     inputs: Value,
 ) -> devdesk_domain::Result<Value> {
@@ -218,7 +218,7 @@ fn start_configured_domain_work(
                     )
                 })?;
                 engine.adopt_domain_sources(package.sources)?;
-                let started = engine.start_domain_workflow_with_fingerprint(
+                let started = engine.start_domain_workflow_in_context(
                     &Command {
                         command_id,
                         target: Some(entity.into()),
@@ -227,7 +227,8 @@ fn start_configured_domain_work(
                 "work_configuration_ref":id,"inputs":inputs}),
                     },
                     binding,
-                    &fingerprint,
+                    Some(&fingerprint),
+                    &context,
                 )?;
                 Ok(result(&started))
             },
@@ -535,6 +536,7 @@ pub(super) fn dispatch(
                     } else {
                         packages.project_import_root(digest)?;
                         workspace.create_project(
+                            origin,
                             Command {
                                 command_id: format!(
                                     "domain-project:{}",
@@ -666,7 +668,7 @@ pub(super) fn dispatch(
                     packages,
                     (domain_id, epoch()?),
                     owner,
-                    command,
+                    (command, origin.context(Some(owner.0.into()))?),
                     configuration,
                     inputs,
                 );
@@ -691,16 +693,16 @@ pub(super) fn dispatch(
                     // A package can be upgraded while this project stays open. Its
                     // active sources must be adopted before compiling the new run.
                     engine.adopt_domain_sources(package.sources)?;
-                    let result = engine.start_domain_workflow(&Command {
+                    let result = engine.start_domain_workflow_in_context(&Command {
                         command_id: format!("domain-entity-start:{identity}"),
                         target: Some(entity.into()), expected_revision: Some(revision), payload,
-                    }, binding)?;
+                    }, binding,None,&origin.context(Some(project.into()))?)?;
                     return Ok(json!({"project_id":project,"execution_id":result["id"],"owner_id":entity}));
                 }
                 if !package.entity_bindings.is_empty() {
                     return Err(err("invalid_params", "此工作流需要包声明的领域对象作为归属"));
                 }
-                let created = workspace.create_project(
+                let created = workspace.create_project(origin,
                     Command {
                         command_id: format!("domain-project:{identity}"), target: None,
                         expected_revision: None, payload: json!({"title":format!("Domain workflow {reference}")}),
@@ -774,7 +776,7 @@ pub(super) fn dispatch(
                                 expected_revision: Some(expected),
                                 payload,
                             },
-                            &InvocationContext::human(Some(project.into())),
+                            &origin.context(Some(project.into()))?,
                         )
                 },
             )
@@ -806,11 +808,7 @@ pub(super) fn dispatch(
             packages.with_project(project, epoch()?, |digest| {
                 workspace
                     .project_engine(Some(project))?
-                    .delete_domain_entity(
-                        digest,
-                        &command,
-                        &InvocationContext::human(Some(project.into())),
-                    )
+                    .delete_domain_entity(digest, &command, &origin.context(Some(project.into()))?)
             })
         }
         "query.domain.entity" => {

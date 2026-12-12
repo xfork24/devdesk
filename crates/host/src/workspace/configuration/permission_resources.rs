@@ -14,6 +14,7 @@ impl Workspace {
         &self,
         e: &Engine,
         c: Command,
+        origin: RequestOrigin<'_>,
     ) -> Result<Option<Value>> {
         let fp = command_fingerprint("conversation.send", &c);
         if let Some(previous) = e.store.replay(&c.command_id, &fp)? {
@@ -123,7 +124,13 @@ impl Workspace {
                     .as_ref()
                     .and_then(|p| p.binding_lock.as_ref())
         {
-            return e.execute("conversation.send", c).map(Some);
+            return e
+                .execute_in_context(
+                    "conversation.send",
+                    c,
+                    &origin.context(e.store.project_id())?,
+                )
+                .map(Some);
         }
         let permissions = compile_permission_profiles(
             s,
@@ -219,19 +226,13 @@ impl Workspace {
         )
     }
 
-    pub(super) fn permission_resource_api(
-        &self,
-        method: &str,
-        params: &Value,
-    ) -> Option<Result<Value>> {
-        self.permission_resource_api_at(method, params, None, None)
-    }
     pub(super) fn permission_resource_api_at(
         &self,
         method: &str,
         params: &Value,
         catalog: Option<Arc<ConfigurationCatalogSnapshot>>,
         shared: Option<&ProjectState>,
+        origin: RequestOrigin<'_>,
     ) -> Option<Result<Value>> {
         if ![
             "query.permission_resources",
@@ -515,14 +516,25 @@ impl Workspace {
                             .as_ref()
                             .filter(|e| e.store.project_id().as_deref() == scope.project_id())
                             .ok_or_else(|| err("invalid_scope", "绑定需要明确所属项目"))?
-                            .execute_resolved(method, c, &fp),
-                        _ => self.configuration.execute_resolved(method, c, &fp),
+                            .execute_resolved_in_context(
+                                method,
+                                c,
+                                &fp,
+                                &origin.context(scope.project_id().map(str::to_owned))?,
+                            ),
+                        _ => self.configuration.execute_resolved_in_context(
+                            method,
+                            c,
+                            &fp,
+                            &origin.context(None)?,
+                        ),
                     }
                 }
-                _ => self.configuration.execute(
+                _ => self.configuration.execute_in_context(
                     method,
                     serde_json::from_value(params.clone())
                         .map_err(|e| err("invalid_params", e.to_string()))?,
+                    &origin.context(None)?,
                 ),
             }
         })())

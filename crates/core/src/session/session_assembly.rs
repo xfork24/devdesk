@@ -326,9 +326,22 @@ impl Engine {
     pub fn open_prepared_session(
         &self,
         resources: &dyn ports::SessionResources,
+        command: Command,
+    ) -> Result<Value> {
+        self.open_prepared_session_in_context(
+            resources,
+            command,
+            &InvocationContext::local_engine(self.store.project_id()),
+        )
+    }
+    pub fn open_prepared_session_in_context(
+        &self,
+        resources: &dyn ports::SessionResources,
         mut command: Command,
+        context: &InvocationContext,
     ) -> Result<Value> {
         let e = self;
+        context.authorize_method("session.open", self.store.project_id().as_deref())?;
 
         require(!command.command_id.is_empty(), "command_id 不能为空")?;
         require(
@@ -517,7 +530,7 @@ impl Engine {
         if let Some(formal) = formal.as_ref() {
             e.admit_formal_session(&command, &binding, formal)
         } else {
-            e.execute_resolved("session.open", command, &fingerprint)
+            e.execute_resolved_in_context("session.open", command, &fingerprint, context)
         }
     }
 }

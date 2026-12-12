@@ -10,15 +10,27 @@ pub(crate) enum RequestOrigin<'a> {
 }
 
 impl RequestOrigin<'_> {
-    pub(super) fn context(self, project: Option<Id>) -> Result<InvocationContext> {
+    pub(crate) fn context(self, project: Option<Id>) -> Result<InvocationContext> {
         match self {
             #[cfg(test)]
-            Self::Fixture => Ok(InvocationContext::human(project)),
-            Self::Operator(principal) => Ok(InvocationContext::operator(
+            Self::Fixture => Ok(InvocationContext::operator(
                 project,
-                principal.subject.clone(),
-                principal.source,
+                "fixture".into(),
+                "test",
             )),
+            Self::Operator(principal) => match &principal.grant {
+                Some(grant) => {
+                    if project.as_ref() != Some(&grant.project_id) {
+                        return Err(err("invalid_scope", "项目授权与目标不一致"));
+                    }
+                    InvocationContext::project_principal(principal.subject.clone(), grant.clone())
+                }
+                None => Ok(InvocationContext::operator(
+                    project,
+                    principal.subject.clone(),
+                    principal.source,
+                )),
+            },
             Self::DomainFrame(domain) => {
                 Ok(InvocationContext::domain_frame(project, domain.to_owned()))
             }

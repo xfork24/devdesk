@@ -1,4 +1,6 @@
 //! The control plane issues opaque, process-local leases after a credential exchange.
+#[path = "sessions/principals.rs"]
+mod principals;
 use axum::http::{HeaderMap, HeaderValue, header};
 use devdesk_domain::{Error, Result, err};
 use std::{
@@ -24,6 +26,7 @@ pub(crate) struct Principal {
     pub(crate) subject: String,
     pub(crate) source: &'static str,
     pub(crate) operator: bool,
+    pub(crate) grant: Option<devdesk_core::ProjectGrant>,
 }
 
 #[derive(Clone)]
@@ -64,6 +67,7 @@ pub(crate) struct Sessions {
     operator: Principal,
     client_key: Option<String>,
     state: Mutex<State>,
+    directory: Option<principals::Directory>,
 }
 pub(crate) enum ExchangeError {
     Invalid,
@@ -91,6 +95,14 @@ pub(crate) fn validate_key(value: &str) -> Result<()> {
     }
 }
 
+fn valid_subject(subject: &str) -> bool {
+    !subject.is_empty()
+        && subject.len() <= 128
+        && subject
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-@".contains(&b))
+}
+
 impl Sessions {
     pub(crate) fn new(
         port: u16,
@@ -110,12 +122,7 @@ impl Sessions {
                 ));
             }
         }
-        if subject.is_empty()
-            || subject.len() > 128
-            || !subject
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"._-@".contains(&b))
-        {
+        if !valid_subject(&subject) {
             return Err(err("invalid_params", "无效的 DEVDESK_OPERATOR_ID"));
         }
         Ok(Self {
@@ -126,8 +133,10 @@ impl Sessions {
                 subject,
                 source,
                 operator: true,
+                grant: None,
             },
             client_key,
+            directory: None,
             state: Mutex::new(State {
                 active: HashMap::new(),
                 window: Instant::now(),
@@ -172,6 +181,7 @@ impl Sessions {
         peer: IpAddr,
         previous: &HeaderMap,
     ) -> std::result::Result<HeaderValue, ExchangeError> {
+        let policy = self.policy().map_err(|_| ExchangeError::Full)?;
         let principal = if matches_key(&self.operator_key, presented) {
             Some(self.operator.clone())
         } else {
@@ -182,7 +192,9 @@ impl Sessions {
                     subject: "read-only-client".into(),
                     source: "client_token",
                     operator: false,
+                    grant: None,
                 })
+                .or_else(|| policy.as_ref()?.authenticate(presented))
         };
         let now = Instant::now();
         let mut state = self.state.lock().map_err(|_| ExchangeError::Full)?;
@@ -201,6 +213,8 @@ impl Sessions {
                 return Err(ExchangeError::Limited);
             }
             *attempts += 1;
+            self.audit(None, "identity.login", "invalid", None)
+                .map_err(|_| ExchangeError::Full)?;
             return Err(ExchangeError::Invalid);
         };
         // A valid credential can still log in when other callers exhaust the failure budget.
@@ -215,6 +229,8 @@ impl Sessions {
         if state.active.len() >= MAX_SESSIONS {
             return Err(ExchangeError::Full);
         }
+        self.audit(Some(&principal), "identity.login", "accepted", None)
+            .map_err(|_| ExchangeError::Full)?;
         let token = random_key();
         let (revoke, revoked) = watch::channel(false);
         state.active.insert(

@@ -23,10 +23,10 @@ mime_guess = "2"
 uuid.workspace = true
 base64 = "0.22"
 url = "2"
+sha2 = "0.10"
 [dev-dependencies]
 rusqlite = { version = "0.42", features = ["bundled", "fallible_uint"] }
 devdesk-adapters = { path = "../adapters", default-features = false, features = ["test-fixtures"] }
 devdesk-core = { path = "../core", features = ["test-fixtures"] }
-sha2 = "0.10"
 tempfile = "3"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }

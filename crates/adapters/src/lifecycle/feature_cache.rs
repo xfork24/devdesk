@@ -108,6 +108,7 @@ pub fn feature_read_scope(root: &Path, method: &str, args: &Value) -> FeatureRea
         | "query.workflow_contexts"
         | "query.workflow_record" => owner(),
         "query.workflow_instance"
+        | "query.workflow_improvement"
         | "query.workflow_driver"
         | "query.workflow_control"
         | "query.workflow_progress"
