@@ -88,6 +88,8 @@ class Ownership(unittest.TestCase):
                         self.assertIn(test, source)
 
     def test_delivery_changes_select_real_runner_and_decision_cases(self):
+        # --module runs the module's own checks without scenario expansion.
+        self.assertIn('rust-export', MODULES['L1-GIT']['checks'])
         for path, expected in (
                 ('crates/core/src/workflow/evidence/operation_evidence.rs', {'rust-orchestration'}),
                 ('crates/engineering/src/platform/delivery/mod.rs', {'rust-engineering-candidate'}),

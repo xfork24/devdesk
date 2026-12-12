@@ -398,6 +398,7 @@
       ],
       "authority": "Git revisions, workspaces, remote facts and effect reconciliation",
       "checks": [
+        "rust-export",
         "rust-engineering-retry",
         "rust-engineering-candidate"
       ],
