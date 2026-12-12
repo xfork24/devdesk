@@ -235,16 +235,29 @@ export const test = base.extend<Fixtures>({
       await use(page);
       return;
     }
+    // Playwright may finish coverage before its asynchronous getScriptSource
+    // resolves. Capture Chromium's parse-time SHA-256 for the same script IDs.
+    const cdp = await page.context().newCDPSession(page);
+    const documents: { scriptId: string; url: string; hash: string }[][] = [[]];
+    cdp.on("Runtime.executionContextsCleared", () => documents.push([]));
+    cdp.on("Debugger.scriptParsed", ({ scriptId, url, hash }) => {
+      if (url) documents.at(-1)!.push({ scriptId, url, hash });
+    });
+    await cdp.send("Runtime.enable");
+    await cdp.send("Debugger.enable");
+    await cdp.send("Debugger.setSkipAllPauses", { skip: true });
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
     try {
       await use(page);
     } finally {
       if (!page.isClosed()) {
         const entries = await page.coverage.stopJSCoverage();
+        await cdp.send("Debugger.disable");
+        await cdp.detach();
         if (info.status === "passed")
           writeFileSync(
             info.outputPath("v8-coverage.json"),
-            JSON.stringify(entries),
+            JSON.stringify({ entries, documents }),
           );
       }
     }

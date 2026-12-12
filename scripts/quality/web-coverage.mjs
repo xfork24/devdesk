@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   readFileSync,
   readdirSync,
@@ -43,6 +44,40 @@ export function hitsAt(functions, orderedOffsets) {
     while (nested.at(-1)?.endOffset <= offset) nested.pop();
     return (nested.at(-1)?.count ?? 0) > 0;
   });
+}
+
+// Chromium can reuse script IDs after cross-site navigation. Within a
+// document an ID has one URL. Across loads the ID + URL must agree on bytes.
+export function* matchingScripts({ entries, documents }, chunks) {
+  const parsed = new Map();
+  for (const scripts of documents) {
+    const urls = new Map();
+    for (const { scriptId, url, hash } of scripts) {
+      const sources = parsed.get(scriptId) ?? new Map();
+      if (
+        (urls.has(scriptId) && urls.get(scriptId) !== url) ||
+        (sources.has(url) && sources.get(url) !== hash)
+      )
+        throw new Error(`Conflicting coverage script ID ${scriptId}`);
+      urls.set(scriptId, url);
+      sources.set(url, hash);
+      parsed.set(scriptId, sources);
+    }
+  }
+  for (const entry of entries) {
+    const pathname = new URL(entry.url).pathname;
+    const owner = /\/domain-assets\//.test(pathname) ? "software" : "core";
+    const chunk = chunks.get(`${owner}/${basename(pathname)}`);
+    if (!chunk) continue;
+    if (
+      typeof entry.scriptId !== "string" ||
+      !entry.scriptId ||
+      parsed.get(entry.scriptId)?.get(entry.url) !== chunk.hash ||
+      (entry.source !== undefined && entry.source !== chunk.text)
+    )
+      throw new Error(`Coverage source does not match built chunk ${pathname}`);
+    yield { owner, chunk, entry };
+  }
 }
 
 function transpiledLines(path, source) {
@@ -112,7 +147,8 @@ function collect(out) {
       }
       const key = `${owner}/${basename(path, ".map")}`;
       if (chunks.has(key)) throw new Error(`Ambiguous coverage chunk ${key}`);
-      chunks.set(key, { text, points });
+      const hash = createHash("sha256").update(text).digest("hex");
+      chunks.set(key, { text, hash, points });
     }
   }
 
@@ -120,15 +156,8 @@ function collect(out) {
   let browserScripts = 0;
   const seenOwners = new Set();
   for (const profile of profiles) {
-    for (const entry of JSON.parse(readFileSync(profile, "utf8"))) {
-      const pathname = new URL(entry.url).pathname;
-      const owner = /\/domain-assets\//.test(pathname) ? "software" : "core";
-      const chunk = chunks.get(`${owner}/${basename(pathname)}`);
-      if (!chunk) continue;
-      if (entry.source !== chunk.text)
-        throw new Error(
-          `Coverage source does not match built chunk ${pathname}`,
-        );
+    const data = JSON.parse(readFileSync(profile, "utf8"));
+    for (const { owner, chunk, entry } of matchingScripts(data, chunks)) {
       seenOwners.add(owner);
       browserScripts++;
       const hits = hitsAt(
