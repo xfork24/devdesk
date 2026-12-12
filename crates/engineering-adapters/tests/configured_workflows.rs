@@ -2,6 +2,8 @@
 mod configuration_fixture;
 #[path = "../../../tests/support/control.rs"]
 mod control_fixture;
+#[path = "../../adapters/tests/support/mod.rs"]
+mod docker_fixture;
 #[path = "../../../tests/support/workflow_intents.rs"]
 mod workflow_intents;
 // Configuration-driven execution through actual SQLite and Artifact storage.
@@ -1877,6 +1879,9 @@ fn fixture_binding() -> RuntimeBinding {
     serde_json::from_value(json!({"installation":{"id":"fixture-runtime","key":{"provider":"codex","version":"fixture","os":"linux","arch":"aarch64"},"artifact":{"kind":"docker_image","image_id":format!("sha256:{}","a".repeat(64))},"source":"explicit native port fixture","license":"test"},"adapter_version":"fixture/v1","model":"fixture-model","tool_policy":"read_only","work_type":"workflow","configuration_digest":"a".repeat(64)})).unwrap()
 }
 fn drive(engine: &Engine, rounds: usize) {
+    drive_in_image(engine, rounds, None);
+}
+fn drive_in_image(engine: &Engine, rounds: usize, image: Option<&str>) {
     for _ in 0..rounds {
         control_fixture::evaluate(engine).unwrap();
         for row in engine.pending_workflow_intents().unwrap() {
@@ -1892,7 +1897,7 @@ fn drive(engine: &Engine, rounds: usize) {
                     .as_ref()
                     .filter(|_| prepared.runtime_required())
                 {
-                    request.runtime = Some(serde_json::from_value(json!({"id":prepared.runtime_operation_id(),"operation_id":prepared.runtime_operation_id(),"harness":{"id":source.harness_ref,"provider":"fixture","version":"fixture","capabilities":[],"origin":"external"},"sandbox":{"id":source.sandbox_ref,"provider":"fixture","version":"fixture","platform":"linux","image":format!("sha256:{}","a".repeat(64)),"network":false,"origin":"external"},"status":"prepared"})).unwrap());
+                    request.runtime = Some(serde_json::from_value(json!({"id":prepared.runtime_operation_id(),"operation_id":prepared.runtime_operation_id(),"harness":{"id":source.harness_ref,"provider":"fixture","version":"fixture","capabilities":[],"origin":"external"},"sandbox":{"id":source.sandbox_ref,"provider":if image.is_some() {"docker"} else {"fixture"},"version":"fixture","platform":"linux","image":image.map(str::to_owned).unwrap_or_else(||format!("sha256:{}","a".repeat(64))),"network":false,"origin":"external"},"status":"prepared"})).unwrap());
                 }
                 engine.enqueue_prepared_platform_tool(&c, &request, &prepared)
             } else {
@@ -5189,14 +5194,31 @@ fn saved_project_preflight_uses_the_registered_mainline_and_preserves_feature_de
     actual_git_candidate(false, false, false, false, false, Some("preflight"));
 }
 
-fn preflight_project(engine: &Engine, project: &str, head: &str, tests: &CandidateTests) {
+#[test]
+#[ignore = "requires a prepared Docker execution image"]
+fn saved_project_preflight_produces_a_real_project_receipt() {
+    actual_git_candidate(false, false, false, false, false, Some("preflight-docker"));
+}
+
+fn preflight_project(
+    engine: &Engine,
+    project: &str,
+    head: &str,
+    tests: &CandidateTests,
+    docker: bool,
+) {
+    let image = docker.then(|| docker_fixture::image("codex"));
+    let mut selection = fixture_test_configuration();
+    if let Some(digest) = &image {
+        selection["regression"]["image"] = json!(digest);
+    }
     let defaults = engine.configuration_defaults(None).unwrap();
     let saved = command(
         engine,
         "project.configuration.update",
         Some(project),
         json!({"standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"],
-            "test_configuration":fixture_test_configuration()}),
+            "test_configuration":selection}),
     )
     .unwrap();
     let owner = id();
@@ -5234,13 +5256,49 @@ fn preflight_project(engine: &Engine, project: &str, head: &str, tests: &Candida
     let rejected = start(forged).unwrap_err();
     assert!(rejected.message.contains("不能覆盖"), "{rejected}");
     let run = start(recipe.clone()).unwrap();
-    drive(engine, 8);
-    let result = instance(engine, &run["id"]);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(45);
+    drive_in_image(engine, 8, image.as_deref());
+    let detail = loop {
+        let detail = engine
+            .query(
+                "query.workflow_instance",
+                &json!({"project_id":project, "owner_id":owner}),
+                0,
+            )
+            .unwrap();
+        if !docker
+            || detail["record"]["data"]["status"] != "running"
+            || std::time::Instant::now() >= deadline
+        {
+            break detail;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        drive_in_image(engine, 1, image.as_deref());
+    };
+    let result = &detail["record"]["data"];
+    assert_eq!(detail["record"]["id"], run["id"]);
     assert_eq!(result["status"], "completed", "{}", result["steps"]);
     assert_eq!(result["inputs"]["test_configuration"], *recipe);
-    let calls = tests.0.lock().unwrap();
-    assert_eq!(calls.len(), 1);
-    assert_eq!(calls[0].candidate, head);
+    let step = &result["steps"][1];
+    let output = &detail["outputs"][step["outputs"]["result"].as_str().unwrap()];
+    assert_eq!(output["provenance"]["tool"], "tests.project");
+    assert_eq!(output["provenance"]["call_id"], step["tool_call_id"]);
+    assert_eq!(output["value"]["candidate"], head);
+    if let Some(image) = &image {
+        let receipt = &output["value"];
+        assert_eq!(receipt["operation_id"], step["tool_call_id"]);
+        assert_eq!(receipt["image_digest"], *image);
+        assert_eq!(receipt["counts"]["passed"], 1);
+        assert_eq!(receipt["execution"]["termination"]["writer_revoked"], true);
+        println!(
+            "{}",
+            json!({"preflight":run["id"],"commit":head,"image":image,"counts":receipt["counts"]})
+        );
+    } else {
+        let calls = tests.0.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].candidate, head);
+    }
     let state = engine.store.snapshot().unwrap();
     let current = state
         .governance
@@ -5352,6 +5410,19 @@ fn actual_git_candidate(
     std::fs::create_dir_all(&repo).unwrap();
     git(&repo, &["init", "-b", "main"]);
     std::fs::write(repo.join("base.txt"), "baseline\n").unwrap();
+    let preflight_docker = regression == Some("preflight-docker");
+    if preflight_docker {
+        std::fs::create_dir_all(repo.join("tests")).unwrap();
+        std::fs::write(
+            repo.join("tests/fixture.test.mjs"),
+            "import { test } from 'node:test'; test('preflight', () => {});",
+        )
+        .unwrap();
+        devdesk_engineering::set_engine_tests(
+            &mut engine,
+            Arc::new(devdesk_engineering_adapters::CommandTests::new(dir.path()).unwrap()),
+        );
+    }
     git(&repo, &["add", "."]);
     git(&repo, &["commit", "-m", "baseline"]);
     let base = git(&repo, &["rev-parse", "HEAD"]);
@@ -5463,8 +5534,8 @@ fn actual_git_candidate(
     devdesk_engineering::set_engine_git(&mut engine, adapter.clone());
     // The workflow's test configuration input names engineering.tests/1 as its provider.
     engine.domain_reader = Some(Arc::new(EnabledReader));
-    if regression == Some("preflight") {
-        return preflight_project(&engine, &project, &base, &candidate_tests);
+    if regression == Some("preflight") || preflight_docker {
+        return preflight_project(&engine, &project, &base, &candidate_tests, preflight_docker);
     }
     std::fs::write(
         std::path::Path::new(&work.path).join("addition.txt"),
