@@ -75,7 +75,9 @@ export function ProjectSettings({
     [testDiscovery, setTestDiscovery] = useState<Row>(),
     [requirements, setRequirements] = useState<Row>(),
     [busy, setBusy] = useState(false);
-  const [orchestration, setOrchestration] = useState<Row>({ mode: "agent_auto" });
+  const [orchestration, setOrchestration] = useState<Row>({
+    mode: "agent_auto",
+  });
   const orchestrationEdited = useRef(false);
   const [preview, setPreview] = useState<Row>();
   const [waiverConsent, setWaiverConsent] = useState("");
@@ -440,7 +442,9 @@ export function ProjectSettings({
                   setOverrideSource("");
                   setOverrideReplacement("");
                   orchestrationEdited.current = true;
-                  setOrchestration(defaults.orchestration || { mode: "agent_auto" });
+                  setOrchestration(
+                    defaults.orchestration || { mode: "agent_auto" },
+                  );
                   return setDraft({
                     sandbox_ref: defaults.sandbox_ref || "",
                     sandbox_permission_ref:

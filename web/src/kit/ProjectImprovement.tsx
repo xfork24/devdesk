@@ -3,7 +3,8 @@ import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { DomainProvider } from "../sdk/context";
 import type { Request, Row } from "../sdk/rpc-types";
 import { useReading, useImprovementPolicies } from "./reading-state";
-import { ImprovementReceipt, progress, reason } from "./ImprovementReceipt";
+import { ImprovementReceipt } from "./ImprovementReceipt";
+import { progress, reason } from "./improvement-labels";
 import { rememberedRequest } from "./experience-reference";
 
 const fields = {

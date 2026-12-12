@@ -717,7 +717,11 @@ test("Workflow 通用步骤保存发布并恢复草稿，执行确认绑定确�
     expected_revision: (
       await rpc(page, "query.workspace", { project_id: project.id })
     ).active_project.revision,
-    payload: { workflow_ref: workflow.id, role_agent_bindings: {}, orchestration: { mode: "manual" } },
+    payload: {
+      workflow_ref: workflow.id,
+      role_agent_bindings: {},
+      orchestration: { mode: "manual" },
+    },
   });
   await page.goto(`/?tab=execution&detail=overview&project_id=${project.id}`);
   const executionView = page.getByRole("region", {

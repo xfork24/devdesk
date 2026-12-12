@@ -2366,7 +2366,14 @@ function App({
                     project={projectId}
                     owner={f.id}
                     disabled={busy || !repositoryReady}
-                    start={(payload) => command("domain.workflow.start", f.id, payload, f.revision)}
+                    start={(payload) =>
+                      command(
+                        "domain.workflow.start",
+                        f.id,
+                        payload,
+                        f.revision,
+                      )
+                    }
                   />
                   <WorkStandard
                     request={rpc}

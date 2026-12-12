@@ -698,13 +698,20 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   expect(submitted).not.toHaveProperty("mode");
   expect(submitted.work_configuration_ref).toBe(projectConfiguration.id);
   const mode = start.getByLabel("本次调度方式");
-  await expect(mode.locator("option:checked")).toHaveText("沿用项目配置（人工控制）");
+  await expect(mode.locator("option:checked")).toHaveText(
+    "沿用项目配置（人工控制）",
+  );
   for (const explicit of ["agent_auto", "agent", "rust", "manual"]) {
     await mode.selectOption(explicit);
-    await start.getByRole("button", { name: "启动 Feature", exact: true }).click();
-    await expect.poll(() => submitted).toMatchObject({
-      mode: explicit, work_configuration_ref: projectConfiguration.id,
-    });
+    await start
+      .getByRole("button", { name: "启动 Feature", exact: true })
+      .click();
+    await expect
+      .poll(() => submitted)
+      .toMatchObject({
+        mode: explicit,
+        work_configuration_ref: projectConfiguration.id,
+      });
   }
   await expect(start.getByText(/已捕获启动请求/)).toBeVisible();
   workflowStarted = true;

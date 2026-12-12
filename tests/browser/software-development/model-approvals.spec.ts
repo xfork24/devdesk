@@ -99,7 +99,8 @@ for (const allowOverride of [false, true])
       ).active_project.revision,
       payload: {
         workflow_ref: workflow.id,
-        role_agent_bindings: {}, orchestration: { mode: "manual" },
+        role_agent_bindings: {},
+        orchestration: { mode: "manual" },
         inputs: { accepted: { value: false } },
       },
     });
@@ -220,7 +221,8 @@ test("并行等待审批的步骤分别保存理由", async ({ page }) => {
     ).active_project.revision,
     payload: {
       workflow_ref: workflow.id,
-      role_agent_bindings: {}, orchestration: { mode: "manual" },
+      role_agent_bindings: {},
+      orchestration: { mode: "manual" },
       inputs: { accepted: { value: false } },
     },
   });

@@ -643,6 +643,7 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
             ("engineering-tool-source-publish:2", "git.source.publish"),
             ("engineering-tool-target:2", "workspace.target"),
             ("engineering-tool-tests-run:3", "tests.run"),
+            ("engineering-tool-trial-snapshot:1", "workspace.snapshot"),
             ("engineering-tool-workspace-current:2", "workspace.current"),
         ]
     );
@@ -682,7 +683,7 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
             .extension_sources_for(Some("software-development"))
             .unwrap()
             .len(),
-        8
+        9
     );
 }
 

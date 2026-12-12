@@ -406,6 +406,7 @@ fn neither_work_nor_a_writable_child_step_can_enlarge_a_project_grant() {
     let id = project["id"].as_str().unwrap();
     let defaults = engine.configuration_defaults(Some(id)).unwrap();
     let mut selected = json!({
+        "orchestration":{"mode":"manual"},
         "workflow_ref":defaults["workflow_ref"], "role_agent_bindings":defaults["role_agent_bindings"],
         "harness_permission_ref":"builtin-permission-harness-workspace:1",
         "sandbox_permission_ref":"builtin-permission-sandbox-workspace:1"

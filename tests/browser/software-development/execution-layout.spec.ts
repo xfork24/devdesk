@@ -89,7 +89,11 @@ test("通用工作流按阶段排列，真实子流程内联展开且折叠可�
   context.project_id = project.id;
   const started = await command(
     "workflow.start",
-    { workflow_ref: parent.id, role_agent_bindings: {}, orchestration: { mode: "manual" } },
+    {
+      workflow_ref: parent.id,
+      role_agent_bindings: {},
+      orchestration: { mode: "manual" },
+    },
     project.id,
     (await rpc(page, "query.workspace", { project_id: project.id }))
       .active_project.revision,
@@ -304,7 +308,11 @@ test("移动端团队主管保留可展开的执行历史", async ({ page }, inf
     command_id: crypto.randomUUID(),
     target: project.id,
     expected_revision: workspace.active_project.revision,
-    payload: { workflow_ref: published.id, role_agent_bindings: {}, orchestration: { mode: "manual" } },
+    payload: {
+      workflow_ref: published.id,
+      role_agent_bindings: {},
+      orchestration: { mode: "manual" },
+    },
   });
   await page.goto(`/?tab=execution&project_id=${project.id}`);
   const runtime = page.getByRole("region", { name: "当前工作流", exact: true });

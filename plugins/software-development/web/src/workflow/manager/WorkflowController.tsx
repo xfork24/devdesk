@@ -764,21 +764,31 @@ export function WorkflowController({
           <p>候选摘要 {data.admission.proposal_digest}</p>
           {data.admission.revisions?.map((item: Row) => (
             <details key={item.id}>
-              <summary>第 {item.iteration} 次调整 · {item.reason}</summary>
-              <p>原计划 {item.parent} → {item.plan_revision_id}</p>
-              <p>新增步骤 {item.added.join("、") || "无"} · 受影响步骤 {item.affected.join("、")}</p>
+              <summary>
+                第 {item.iteration} 次调整 · {item.reason}
+              </summary>
+              <p>
+                原计划 {item.parent} → {item.plan_revision_id}
+              </p>
+              <p>
+                新增步骤 {item.added.join("、") || "无"} · 受影响步骤{" "}
+                {item.affected.join("、")}
+              </p>
               <p>调整依据</p>
               <ul>
                 {item.sources.map((s: Row) => (
                   <li key={s.execution_id}>
-                    {s.step} · {s.execution_id} · {s.failure_code || Object.values(s.outputs).join("、")}
+                    {s.step} · {s.execution_id} ·{" "}
+                    {s.failure_code || Object.values(s.outputs).join("、")}
                   </li>
                 ))}
               </ul>
               <p>调整后的依赖</p>
               <ul>
                 {item.graph.map((s: Row) => (
-                  <li key={s.key}>{s.key} ← {s.dependencies.join("、") || "起点"}</li>
+                  <li key={s.key}>
+                    {s.key} ← {s.dependencies.join("、") || "起点"}
+                  </li>
                 ))}
               </ul>
               <p>执行者 {item.actor.session_id || item.actor.kind}</p>

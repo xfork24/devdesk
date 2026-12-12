@@ -531,7 +531,7 @@ fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
 #[test]
 fn timing_restores_large_and_archived_tool_observations() {
     let expected = json!({"provider_observed_ms":80,"model_inference_ms":null,
-        "tool_ms":20,"wait_ms":20,"provider_excluding_tools_and_wait_ms":40});
+        "observed_tool_calls":1,"tool_ms":20,"wait_ms":20,"provider_excluding_tools_and_wait_ms":40});
     fn insert(conn: &Connection, id: &str, kind: &str, definition: &str, at: i64, data: Value) {
         conn.execute(r#"INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
             VALUES(?1,?2,?3,'"project:p"',?1,1,'hash','{}',?4,?2!='provider_poll_pending',1,?5)"#,
