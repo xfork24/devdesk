@@ -350,11 +350,12 @@ impl Engine {
         let mut result = json!({"id":tid,"operation_id":tid,"accepted":true});
         if c.payload["workflow_improvement"] == true {
             require(!formal, "工作流改进反馈需要普通讨论")?;
-            let (request, guards) =
-                self.prepare_improvement_feedback(c, session, &prepared.references)?;
-            result["workflow_improvement_id"] = json!(request.resource.id);
-            prepared.read_set = prepared.read_set.merge(guards)?;
-            prepared.changes.push(request);
+            let batch = self.prepare_improvement_feedback(c, session, &prepared.references)?;
+            batch.response.add_to(&mut result);
+            prepared.read_set = prepared
+                .read_set
+                .merge(batch.reads.versions().iter().cloned())?;
+            prepared.changes.extend(batch.changes);
         }
         if creating {
             result["effective_session_id"] = json!(sid);

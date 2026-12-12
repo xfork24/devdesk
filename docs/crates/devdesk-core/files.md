@@ -125,8 +125,10 @@
 | [src/workflow/improvement/driving.rs](../../../crates/core/src/workflow/improvement/driving.rs) | Execute proposal, verification, adoption, use and feedback from a sealed request. |
 | [src/workflow/improvement/evaluation.rs](../../../crates/core/src/workflow/improvement/evaluation.rs) | Only completed, sealed workflow outputs and Host session bindings can authorize adoption. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
+| [src/workflow/improvement/matching.rs](../../../crates/core/src/workflow/improvement/matching.rs) | Project-local policy membership and deterministic, read-only trigger matching. |
 | [src/workflow/improvement/platform.rs](../../../crates/core/src/workflow/improvement/platform.rs) | Platform changes enter a pre-authorized delivery workflow and retain its sealed receipt. |
 | [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |
+| [src/workflow/improvement/sources.rs](../../../crates/core/src/workflow/improvement/sources.rs) | A source is immutable. The per-cause cursor carries no execution authority. |
 | [src/workflow/improvement/tests.rs](../../../crates/core/src/workflow/improvement/tests.rs) | `candidate_changes_only_explicit_values_on_the_frozen_base`、`replay`、`improvement_replay_preserves_every_prefix_across_restarts_conflicts_and_late_receipts` |
 | [src/workflow/planning/workflow_change_commit.rs](../../../crates/core/src/workflow/planning/workflow_change_commit.rs) | Durable plan activation owns only the selected plan, executions and Tasks. Stop requests and immutable observations precede the final optimistic commit. |
 | [src/workflow/planning/workflow_change_preview.rs](../../../crates/core/src/workflow/planning/workflow_change_preview.rs) | Plan preview over a complete configuration catalog and explicitly selected actual runtime facts. No whole-project snapshot or synthetic runtime state. |

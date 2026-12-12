@@ -145,6 +145,14 @@ pub(super) fn transition(
     let limit = request.data["policy"]["max_attempts"]
         .as_u64()
         .ok_or_else(|| err("storage", "改进请求缺少预算"))?;
+    // A long evaluation may finish after its grant expires. Re-observe under the same policy.
+    if !matches!(event, Event::Stop(_))
+        && request.data["policy"]["matching"]["expires_at"]
+            .as_u64()
+            .is_some_and(|until| now() >= until)
+    {
+        return Err(err("revision_conflict", "改进委托已到期"));
+    }
     let next = current.transition(event, policy.revision, limit)?;
     if event == Event::Rejected {
         if next.status == ImprovementStatus::Pending {
@@ -234,6 +242,13 @@ impl Iteration<'_> {
             return self.finish_blocked(
                 Reason::PolicyChanged,
                 "项目改进策略已经变化",
+                ReadSet::default(),
+            );
+        }
+        if self.policy.matching.expired(now()) {
+            return self.finish_blocked(
+                Reason::PolicyExpired,
+                "改进委托已到期",
                 ReadSet::default(),
             );
         }

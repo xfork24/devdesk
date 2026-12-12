@@ -98,9 +98,13 @@
 - **会话消息与续接**：`query.session` 支持独立 `cursor`、`action_cursor`、`reply_cursor`、`events_turn_id`（按轮次过滤）、`compact_completed_events: true`（合并已完成轮次的增量文本）并返回 `delivery_receipts` 与 `active_turn`；`session.open` 通过 `continue_from` 续接原会话或指定 `turn_id` + `turn_revision` 开启独立讨论；`session.delete` 与 `conversation.delete_turn` 清理讨论视图而保留底层审计。
 - **经验查询与删除**：`query.agent_experience` / `query.role_experience` 支持 `offset`/`limit`、`summary_only` 与 `work_name_relation`；`experience.delete`（以 `snapshot_id` 为 `target`、`expected_revision: 0`）与 `experience.restore` 控制目录可见性。
 - **经理历史来源补录**：`orchestration.input.attribute` 允许用户授权为历史缺失来源的已派发经理输入补录有证据的 `message_source`（支持 `supersedes` 订正）。
-- **项目工作流改进**。操作员用 `workflow.improvement.configure` 按策略修订配置确切工作流、Agent、允许的参数变更与独立验收规则。`query.workflow_improvement` 查询策略，附 `id` 可读取请求及其提案、验证、采用和后继回执。`platform` 策略另固定允许创建的领域对象类型、正式交付 Workflow 和安装包摘要，立项后按领域绑定启动交付。普通讨论的 `conversation.send` 可显式传入 `payload.workflow_improvement: true` 与 `experience_refs`，成功时返回 `workflow_improvement_id`。 [P5a 项目改进试点](../../plans/architecture-quality-governance/P5A.md#devdesk-产品闭环试点)
+- **项目工作流改进**。操作员用 `workflow.improvement.configure` 按策略修订配置确切工作流、Agent、允许的参数变更与独立验收规则。`query.workflow_improvement` 查询策略，附 `id` 可读取请求及其提案、验证、采用和后继回执。`platform` 策略另固定允许创建的领域对象类型、正式交付 Workflow 和安装包摘要，立项后按领域绑定启动交付。普通讨论的 `conversation.send` 可显式传入 `payload.workflow_improvement: true` 与 `experience_refs`，返回本轮的 `workflow_improvement_sources` 和 `workflow_improvement_ids`，有请求时保留首个 `workflow_improvement_id`。 [P5a 项目改进试点](../../plans/architecture-quality-governance/P5A.md#devdesk-产品闭环试点)
 
-改进策略在项目内用稳定的 `policy_id` 标识。当前操作的是 `default`，保存后以返回的 `revision` 作为下一次配置的预期修订。请求保留登记时的 `policy`、`granted_policy_revision` 和验收用例摘要。自动采用会原子更新当前策略及该请求的 `policy_revision`，后续各次派发都要核对授权修订。操作员另行修订或停用策略后，旧请求以 `policy_changed` 停止。
+改进策略在项目内用稳定的 `policy_id` 标识，缺省为 `default`。每个项目还可以配置 127 条命名策略。保存后以返回的 `revision` 作为该策略下次配置的预期修订。请求保留登记时的 `policy`、`granted_policy_revision` 和验收用例摘要。自动采用会原子更新当前策略及该请求的 `policy_revision`，后续各次派发都要核对授权修订。操作员另行修订或停用策略后，旧请求以 `policy_changed` 停止。
+
+用 `query.workflow_improvement` 传 `project_id` 和 `policy_id` 可查单项，`view=policies` 按策略名分页。传 `view=match` 及 [trigger](../../../schemas/rpc.schema.json) 可预演失败或讨论命中情况。系统按资产修订分组，先比 `matching.scope` 的具体资产、具体角色、团队默认，再比 `priority` 的数值大小。只有最高位唯一时才可派发。并列冲突保存在 `view=decisions`，保留原始证据和候选理由，修改策略不会重新授权已处理事件。预演不写入请求。
+
+执行失败以原执行与失败来源去重，讨论以轮次和已核实的快照集合去重。两者均绑定项目和资产修订。提案、试验、验证、反馈自身的失败不会重复触发，采用后真实使用的失败可成为新来源。相同原因的独立事件在当前授权修订内汇集，达到 `threshold` 且冷却期 `cooldown_ms` 已过才可新建请求，活动请求只追加证据。用 `view=sources` 和请求 `id` 反查该根因的来源链，`view=source` 和来源 `id` 读取原件。分页以 `next_after` 为下一次 `after`，策略页上限 100，来源页上限 16。授权到达 `expires_at`（Unix 毫秒）后停止新匹配，活动请求按 `policy_expired` 停止。
 
 按请求 ID 查询时，`data.lifecycle` 由[改进状态表](../../../crates/domain/src/workflow/improvement.rs)生成。页面可读取 `handler`、`can_advance`、`can_cancel`、`can_write` 和 `observed_execution_id`。实际执行仍要通过 Host 授权及版本校验。`awaiting_delivery_recovery` 等待同一交付实例恢复，`notifying` 等待原提案 Agent 签收。两者均阻止封包。仅 `finished` 和最终停止的 `blocked` 可归档。归档后仍用同一请求 ID 查询。程序按 `reason_code` 判断原因，`reason` 只用于展示。
 
