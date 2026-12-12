@@ -1,5 +1,13 @@
 import { Failure } from "./sdk.mjs";
 
+function requireJsonObject(value, field) {
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype === Object.prototype || prototype === null) return;
+  }
+  throw new Failure(`Host 能力快照的 ${field} 必须为 JSON 对象`);
+}
+
 // Schemas and tool revisions come from the SDK. Availability comes from the
 // selected Host snapshot, which may have a different extension set.
 export function discoverCapabilities(sdk, catalog) {
@@ -16,16 +24,21 @@ export function discoverCapabilities(sdk, catalog) {
     throw new Failure("Host 能力快照缺少处理器、扩展、内核输入或 RPC 列表");
 
   const registered = new Set(platform_handlers);
-  if (discovery) {
+  if (discovery !== null) {
+    requireJsonObject(discovery, "discovery");
+    const handlers = Object.hasOwn(discovery, "handlers") ? discovery.handlers : undefined;
+    requireJsonObject(handlers, "discovery.handlers");
+    const rpcDetails = Object.hasOwn(discovery, "rpc") ? discovery.rpc : undefined;
+    requireJsonObject(rpcDetails, "discovery.rpc");
+
     const sameKeys = (names, entries) =>
-      entries &&
       new Set(names).size === names.length &&
       names.length === Object.keys(entries).length &&
       names.every((name) => Object.hasOwn(entries, name));
     if (
       discovery.schema_version !== 1 ||
-      !sameKeys(platform_handlers, discovery.handlers) ||
-      !sameKeys(rpc, discovery.rpc)
+      !sameKeys(platform_handlers, handlers) ||
+      !sameKeys(rpc, rpcDetails)
     )
       throw new Failure("Host 的能力详情与登记列表不一致");
   }
