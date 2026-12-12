@@ -40,6 +40,8 @@ pub struct ProviderTurn {
     pub external_turn: Option<String>,
     pub consumed: bool,
     pub cancel_requested: bool,
+    #[serde(default)]
+    pub client_message_id: Id,
     pub input_digest: String,
 }
 pub struct ConversationRuntimeFacts {
@@ -61,6 +63,7 @@ impl From<&ConversationTurn> for ProviderTurn {
             external_turn: turn.external_turn.clone(),
             consumed: turn.consumed,
             cancel_requested: turn.cancel_requested,
+            client_message_id: turn.client_message_id.clone(),
             input_digest: turn.input_digest.clone(),
         }
     }

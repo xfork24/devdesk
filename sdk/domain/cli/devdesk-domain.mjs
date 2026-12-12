@@ -10,6 +10,7 @@
 //   devdesk-domain dev [DIR] [--url HOST] [--watch]   check + test + build (+ hot-reload to Host)
 //   devdesk-domain verify [DIR|ZIP] [--url HOST] [--public-key B64]  verify signature and/or Host capabilities
 //   devdesk-domain discover [--url HOST | --catalog FILE]  emit the public capability catalog as JSON
+//   devdesk-domain compile-rules SESSION --global|--project ID --digest HASH --url HOST --out DIR
 //   devdesk-domain compile-model MODEL --out DIR    emit SDK input from a validated domain model
 //
 // Build independence: this command needs only the SDK artifact, the package directory, Node >= 24,
@@ -31,7 +32,7 @@ import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
 import { assemble } from "../lib/package.mjs";
 import { discoverCapabilities } from "../lib/capability-discovery.mjs";
-import { compileDomainModel } from "../lib/domain-model.mjs";
+import { compileDomainModel, discussionModel } from "../lib/domain-model.mjs";
 import {
   generateKeyPair,
   signEntries,
@@ -682,20 +683,34 @@ try {
         }, 200);
       });
     }
-  } else if (command === "compile-model") {
-    const modelPath = positional();
+  } else if (command === "compile-model" || command === "compile-rules") {
+    const input = positional();
     const output = option("--out");
-    if (!modelPath || !output)
-      throw new Failure("compile-model 需要模型文件及 --out 新目录");
+    if (!input || !output)
+      throw new Failure(`${command} 需要输入及 --out 新目录`);
     const sdk = loadSdk({ flag: option("--sdk") });
-    const model = readJson(modelPath);
+    let model, preview;
+    if (command === "compile-rules") {
+      const url = option("--url");
+      const project = option("--project");
+      const digest = option("--digest");
+      if (!url || !digest || flag("--global") === flag("--project") ||
+          (flag("--project") && (!project || project.startsWith("--"))))
+        throw new Failure("请指定 --url、--digest，且只选 --project ID 或 --global");
+      const params = project ? { id: input, project_id: project } : { id: input, scope: "global" };
+      preview = await rpcCall(url, await openHostSession(url), "query.discussion_rules", params);
+      model = discussionModel(preview, params, digest);
+    } else {
+      model = readJson(input);
+    }
     const [problem] = schemaChecks(sdk, [{
       schema: "domain-model-v1.schema.json",
       instance: model,
     }]);
     if (problem) throw new Failure(problem);
     const files = compileDomainModel(model, sdk);
-    mkdirSync(output);
+    if (preview) files.set("discussion-rules.json", preview);
+    mkdirSync(output, { mode: 0o700 });
     for (const [file, data] of files) {
       const destination = path.join(output, file);
       mkdirSync(path.dirname(destination), { recursive: true });
@@ -753,7 +768,7 @@ try {
     }
   } else {
     throw new Failure(
-      "用法：devdesk-domain init <id> [DIR] [--runtime mjs|wasm] | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR",
+      "用法：devdesk-domain init <id> [DIR] [--runtime mjs|wasm] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR",
     );
   }
 } catch (error) {

@@ -201,6 +201,10 @@ impl ExtensionDescriptor {
 /// Core kernel platform handlers (domain-neutral).
 pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
     RegisteredHandler {
+        name: Cow::Borrowed("agent.message"),
+        semantics: ToolSemantics::standard(),
+    },
+    RegisteredHandler {
         name: Cow::Borrowed("spec.lint"),
         semantics: ToolSemantics::read_only(),
     },

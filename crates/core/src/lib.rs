@@ -45,6 +45,9 @@ mod conversation_start;
 mod conversation_submission;
 #[path = "session/conversation/conversation_workers.rs"]
 mod conversation_workers;
+#[path = "session/conversation/rules.rs"]
+mod discussion_rules;
+pub use discussion_rules::discussion_permission_lock;
 #[path = "runtime/in_flight.rs"]
 mod in_flight;
 #[path = "session/interaction_delivery.rs"]
@@ -281,6 +284,8 @@ pub use integrations::{
 };
 #[path = "session/agent_context.rs"]
 mod agent_context;
+#[path = "session/agent_messages.rs"]
+mod agent_messages;
 pub use orchestration::read_workflow_outputs;
 #[path = "entity/governance.rs"]
 mod governance;
@@ -425,6 +430,7 @@ pub struct Engine {
     pub(crate) provider_poll_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub(crate) conversation_capture_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     session_schedule: conversation_runtime::SessionSchedule,
+    pub(crate) peer_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub(crate) context_call_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub(crate) tool_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub context_reader: Option<Arc<dyn ports::AgentContextReader>>,
@@ -487,6 +493,7 @@ impl Engine {
             provider_poll_cursor: Default::default(),
             conversation_capture_cursor: Default::default(),
             session_schedule: Default::default(),
+            peer_cursor: Default::default(),
             context_call_cursor: Default::default(),
             tool_cursor: Default::default(),
             context_reader: None,
@@ -585,9 +592,10 @@ impl Engine {
         {
             return Err(err("permission_denied", "决定主体只能来自认证上下文"));
         }
-        if let Some(value) =
-            crate::conversation_controls::control(self.store.as_ref(), method, &c, context)?
-        {
+        if method == "conversation.confirm_rules" {
+            return self.confirm_rules(method, &c, context);
+        }
+        if let Some(value) = crate::conversation_controls::control(self, method, &c, context)? {
             return Ok(value);
         }
         if let Some(value) = crate::tool_calls::control(self.store.as_ref(), method, &c, context)? {
@@ -609,6 +617,7 @@ impl Engine {
                 | "workflow.step.confirm"
                 | "workflow.step.approve"
                 | "workflow.step.human_review"
+                | "agent.channel.configure"
                 | "workflow.improvement.configure"
                 | "workflow.improvement.rollback"
                 | "orchestration.input"
@@ -620,6 +629,9 @@ impl Engine {
         };
         if method == "workflow.improvement.rollback" {
             return self.rollback_improvement(&c, &fingerprint, context);
+        }
+        if method == "agent.channel.configure" {
+            return self.configure_agent_channel(&c, &fingerprint, context);
         }
         if method == "workflow.improvement.configure" {
             return self.configure_workflow_improvement(&c, &fingerprint, context);

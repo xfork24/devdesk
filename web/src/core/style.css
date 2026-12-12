@@ -2421,10 +2421,12 @@ pre {
   padding: 12px;
   margin-block: 12px;
 }
+.business-rules,
 .improvement-panel {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.business-rules pre,
 .improvement-panel pre {
   white-space: pre-wrap;
 }
@@ -2437,4 +2439,10 @@ pre {
 }
 .improvement-panel li + li {
   margin-block-start: var(--devdesk-space-5);
+}
+
+.business-rules article {
+  border-inline-start: 2px solid currentColor;
+  padding-inline-start: 0.8rem;
+  margin-block: 1rem;
 }

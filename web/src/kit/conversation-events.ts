@@ -111,8 +111,14 @@ export function conversationParticipantLabel(
   const sender = participantName(source?.sender ?? event.dialogue_sender);
   if (sender) return `${sender} → ${agent}`;
   if (event.kind === "assistant") return agent;
-  if (event.kind === "user" && !controller && messageLabel === "用户")
-    return `用户 → ${agent}`;
+  if (
+    event.kind === "user" &&
+    !controller &&
+    messageLabel &&
+    (messageLabel === "用户" ||
+      event.deduplication_key?.startsWith("input:agent-mail:"))
+  )
+    return `${messageLabel} → ${agent}`;
 }
 
 function linkDialogueReply(
@@ -707,6 +713,18 @@ export function conversationMessage(
     event.kind === "assistant"
       ? conversationRecord(reply?.value)
       : conversationObject(event.content);
+  if (
+    event.kind === "user" &&
+    event.deduplication_key?.startsWith("input:agent-mail:") &&
+    body?.source === "agent"
+  ) {
+    return {
+      ...identity,
+      label: body.sender_agent,
+      text: body.delegation?.text || body.message.text,
+      hasOutputs: false,
+    };
+  }
   const task = body?.task?.task_instructions ? body.task : body;
   if (controller && event.kind === "user") {
     const projected = event.controller_message;

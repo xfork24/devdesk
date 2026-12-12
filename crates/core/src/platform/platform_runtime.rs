@@ -801,6 +801,12 @@ impl Engine {
         crate::drive_engine_platform_cleanup(self)
     }
     pub fn drive_platform_tools(&self) -> Result<()> {
+        if matches!(
+            self.store.namespace(),
+            crate::concurrency::StoreNamespace::Engineering { .. }
+        ) {
+            self.deliver_agent_messages()?;
+        }
         self.drive_agent_context_calls()?;
         crate::drive_engine_platform_cleanup(self)?;
         let started = std::time::Instant::now();

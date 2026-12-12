@@ -451,6 +451,7 @@ impl Engine {
             conversation_capture_cursor: Default::default(),
             session_schedule: Default::default(),
             context_call_cursor: Default::default(),
+            peer_cursor: Default::default(),
             tool_cursor: Default::default(),
             store: Arc::new(CatalogView {
                 catalog,

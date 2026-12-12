@@ -59,7 +59,10 @@ pub use model_provider::*;
 mod agents;
 pub use agents::*;
 mod agent_context;
+#[path = "agents/messages.rs"]
+mod messages;
 pub use agent_context::*;
+pub use messages::*;
 #[path = "agents/conversation.rs"]
 mod conversation;
 pub use conversation::*;

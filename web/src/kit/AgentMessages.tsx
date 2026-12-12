@@ -1,0 +1,261 @@
+import { useState } from "react";
+import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
+import { shortId } from "../sdk/display-text";
+import type { Request, Row } from "../sdk/rpc-types";
+import { useReading } from "./reading-state";
+
+const actions: Record<string, string> = {
+  question: "咨询",
+  answer: "答复",
+  suggestion: "建议",
+  delegate: "委托",
+  accept: "接单",
+  reject: "拒绝",
+  progress: "进度",
+  result: "报告结果",
+  cancel: "取消",
+};
+const time = (t: number) =>
+  new Date(t).toLocaleString("zh-CN", { hour12: false });
+type Props = {
+  request: Request;
+  project: string;
+  session: Row;
+  name: (revision: string) => string;
+  locate: (session: string, turn: string) => void;
+};
+
+export function AgentMessages({
+  request,
+  project,
+  session,
+  name,
+  locate,
+}: Props) {
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [failure, setFailure] = useState("");
+  const [offset, setOffset] = useState(0);
+  const record = useReading(
+    request,
+    "query.agent_messages",
+    { project_id: project, session_id: session.id },
+    open,
+    session.revision,
+  );
+  const channel = record.value?.data?.channel;
+  const options = useReading(
+    request,
+    "query.sessions",
+    { project_id: project, owner_id: project, offset, limit: 100 },
+    open && record.value?.revision === 0,
+  );
+  const configure = async (payload: Row) => {
+    setSaving(true);
+    setFailure("");
+    try {
+      await request("agent.channel.configure", {
+        project_id: project,
+        command_id: crypto.randomUUID(),
+        target: session.id,
+        expected_revision: record.value?.revision,
+        payload,
+      });
+      record.retry();
+    } catch (error) {
+      setFailure(String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const participant = (sid: string) =>
+    name(
+      channel.peers.find((p: Row) => p.session_id === sid)?.agent_revision_id ||
+        sid,
+    );
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Agent 双向通信</summary>
+      <ActionButton
+        type="button"
+        disabled={saving || record.loading}
+        onClick={record.retry}
+      >
+        刷新通信记录
+      </ActionButton>
+      {(record.error || options.error || failure) && (
+        <p role="alert">{record.error || options.error || failure}</p>
+      )}
+      {record.loading && <p role="status">正在读取通信记录…</p>}
+      {channel ? (
+        <>
+          <p>
+            {channel.peers
+              .map(
+                (p: Row) =>
+                  name(p.agent_revision_id) + " · " + shortId(p.session_id),
+              )
+              .join(" ↔ ")}
+          </p>
+          <p>
+            {channel.revoked_at
+              ? "已撤销 " + time(channel.revoked_at)
+              : "授权截至 " + time(channel.expires_at)}{" "}
+            · {channel.budget.allow_delegation ? "可委托" : "仅咨询"} · 最多{" "}
+            {channel.budget.max_messages} 条消息、{channel.budget.max_turns}{" "}
+            轮自动处理、{channel.budget.max_bytes} 字节
+            {channel.budget.spend &&
+              " · 估价上限 " +
+                channel.budget.spend.max_micros / 1e6 +
+                " " +
+                channel.budget.spend.currency}
+          </p>
+          {!channel.revoked_at && (
+            <ActionButton
+              type="button"
+              disabled={saving}
+              onClick={() => configure({ revoke: true })}
+            >
+              撤销通信授权
+            </ActionButton>
+          )}
+          <ol aria-label="双方通信记录">
+            {channel.messages.map((r: Row) => (
+              <li key={r.id} id={"peer-" + r.id}>
+                <strong>
+                  {participant(r.sender)} → {participant(r.recipient)} ·{" "}
+                  {actions[r.message.kind]}
+                </strong>{" "}
+                · {time(r.sent_at)}
+                <p>{r.message.text}</p>
+                已收件 · {r.message.message_id}
+                {r.message.reply_to && (
+                  <a href={"#peer-" + r.message.reply_to}> 查看原请求</a>
+                )}
+                <ActionButton
+                  type="button"
+                  onClick={() => locate(r.sender, r.turn_id)}
+                >
+                  发件轮次
+                </ActionButton>
+                {r.stopped
+                  ? "已停止 · " + r.stopped
+                  : r.queued_for
+                    ? "等待准入"
+                    : null}
+                {r.admitted_turn && (
+                  <ActionButton
+                    type="button"
+                    onClick={() =>
+                      locate(
+                        r.message.kind === "accept" ? r.sender : r.recipient,
+                        r.admitted_turn,
+                      )
+                    }
+                  >
+                    {r.message.kind === "accept" ? "工作已准入" : "已投递"} ·{" "}
+                    {time(r.admitted_at)}
+                  </ActionButton>
+                )}
+                {r.message.materials.map((m: Row) => (
+                  <ActionButton
+                    type="button"
+                    key={m.turn_id}
+                    onClick={() => locate(m.session_id, m.turn_id)}
+                    title={m.input_digest}
+                  >
+                    引用材料 · {shortId(m.input_digest)}
+                  </ActionButton>
+                ))}
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : (
+        record.value?.revision === 0 && (
+          <ActionForm
+            onSubmit={(e) => {
+              e.preventDefault();
+              const data = new FormData(e.currentTarget);
+              const limit = Number(data.get("cost"));
+              void configure({
+                peer_session_id: data.get("peer"),
+                expires_at: Date.now() + 3600000,
+                budget: {
+                  max_messages: 16,
+                  max_turns: 8,
+                  max_bytes: 16384,
+                  allow_delegation: data.has("delegate"),
+                  ...(limit
+                    ? {
+                        spend: {
+                          currency: "USD",
+                          max_micros: Math.round(limit * 1e6),
+                        },
+                      }
+                    : {}),
+                },
+              });
+            }}
+          >
+            <p>
+              仅连接同项目的两个普通会话。双方须使用只读沙箱、只读禁网
+              Harness，且仅启用 Agent Message 工具。每个会话只可授权一次。
+            </p>
+            <label>
+              对端会话
+              <ActionSelect name="peer" key={offset} required defaultValue="">
+                <option value="">请选择另一个 Agent 的会话</option>
+                {options.value?.sessions
+                  ?.filter(
+                    (s: Row) =>
+                      s.id !== session.id &&
+                      s.runtime_binding?.agent_configuration?.tool_revisions?.includes(
+                        "builtin-tool-agent-message:1",
+                      ) &&
+                      !s.workflow_context,
+                  )
+                  .map((s: Row) => (
+                    <option key={s.id} value={s.id}>
+                      {name(s.agent)} · {shortId(s.id)}
+                    </option>
+                  ))}
+              </ActionSelect>
+            </label>
+            {offset > 0 && (
+              <ActionButton
+                type="button"
+                onClick={() => setOffset(offset - 100)}
+              >
+                上一页
+              </ActionButton>
+            )}
+            {options.value?.total > offset + 100 && (
+              <ActionButton
+                type="button"
+                onClick={() => setOffset(offset + 100)}
+              >
+                下一页
+              </ActionButton>
+            )}
+            <label>
+              <input type="checkbox" name="delegate" />
+              允许双方委托只读任务
+            </label>
+            <label>
+              两个会话累计估价上限（美元，可选）
+              <input type="number" min="0.000001" step="0.000001" name="cost" />
+            </label>
+            <p>
+              1 小时内最多 16 条消息、8 轮自动处理、16
+              KiB。设置费用上限后，缺少计价信息将阻止自动投递。
+            </p>
+            <ActionButton type="submit" disabled={saving || options.loading}>
+              授权双向通信
+            </ActionButton>
+          </ActionForm>
+        )
+      )}
+    </details>
+  );
+}

@@ -106,6 +106,7 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "工作台导航" });
   await expect(nav.getByRole("button")).toHaveText([
+    "领域业务分析师",
     "角色讨论",
     "流程与规范",
     "角色与代理",
@@ -242,4 +243,126 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
       );
     })
     .toBe(true);
+});
+
+test("空领域可讨论业务规则，项目范围切换和失效不会回退到全局", async ({
+  page,
+  kernel,
+}) => {
+  const project = await kernel.rpc("project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "规则范围验收" },
+  });
+  expect(project.error).toBeUndefined();
+  const id = String(project.result!.id);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "领域业务分析师", exact: true })
+    .click();
+  const scope = page.getByLabel("材料范围", { exact: true });
+  const open = page.getByRole("button", {
+    name: "开始 / 续用讨论",
+    exact: true,
+  });
+  await expect(scope).toHaveValue("");
+  await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
+    "builtin-devdesk-role-domain-analyst",
+  );
+  await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
+    "builtin-devdesk-agent-domain-analyst:1",
+  );
+  await expect(page.getByLabel("讨论范围", { exact: true })).toHaveCount(0);
+  await scope.selectOption({ label: "规则范围验收" });
+  await expect(scope).toHaveValue(id);
+  await expect(open).toBeEnabled();
+  await page.reload();
+  await expect(scope).toHaveValue(id);
+  await expect(open).toBeEnabled();
+  const url = new URL(page.url());
+  url.searchParams.set("analysis_project", crypto.randomUUID());
+  await page.goto(url.href);
+  await expect(
+    page.getByText("当前项目不可用，请检查材料范围。"),
+  ).toBeVisible();
+  await expect(open).toHaveCount(0);
+  await scope.selectOption("");
+  await expect(open).toBeEnabled();
+});
+
+test("固定合同区分最近确认版、相邻未签草稿和当前签署依据", async ({ page }) => {
+  const session = {
+    id: "analyst-session",
+    owner_id: "global",
+    revision: 7,
+    agent: "builtin-devdesk-agent-domain-analyst:1",
+    runtime_binding: {
+      model: "fixture",
+      installation: { key: { provider: "codex" } },
+      agent_configuration: {},
+    },
+  };
+  const preview = {
+    revision: 9,
+    digest: "current",
+    basis: {
+      rules: {
+        draft: { goal: "审核约定", rules: [] },
+        issues: ["待澄清"],
+        sources: {},
+      },
+    },
+    changes: { digest: "confirmed", goal: true, rule_ids: ["approve"] },
+    draft_changes: {
+      turn_id: "previous",
+      questions: true,
+      rule_ids: ["review"],
+    },
+  };
+  await page.route("**/rpc", async (route) => {
+    const { id, method } = route.request().postDataJSON();
+    let result;
+    switch (method) {
+      case "query.sessions":
+        result = { sessions: [session], total: 1 };
+        break;
+      case "query.session":
+        result = {
+          session,
+          turns: [{ id: "latest", status: "completed", revision: 1 }],
+          events: [],
+          interactions: [],
+          proposals: [],
+          executions: [],
+          next_cursor: 0,
+        };
+        break;
+      case "query.discussion_rules":
+        result = preview;
+        break;
+      default:
+        return route.continue();
+    }
+    return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "领域业务分析师", exact: true })
+    .click();
+  const panel = page.getByRole("region", { name: "最新业务规则" });
+  await expect(panel).toContainText(
+    "与最近可见的确认版相比，目标有变更，变更规则 approve",
+  );
+  await expect(panel).toContainText(
+    "与上一轮未确认草稿相比，待决问题有变更，变更规则 review",
+  );
+  await expect(
+    panel.getByRole("button", { name: "确认当前规则" }),
+  ).toBeDisabled();
+  await panel.getByText("查看 DSL 与版本依据").click();
+  for (const value of [
+    "本轮摘要 current",
+    "最近可见的确认摘要 confirmed",
+    "未确认草稿轮次 previous",
+  ])
+    await expect(panel.getByText(value)).toBeVisible();
 });

@@ -588,13 +588,17 @@
       ],
       "entry": [
         "agent.instance.create",
+        "agent.channel.configure",
+        "agent.message",
+        "query.agent_messages",
         "agent.instance.rebind",
         "agent.instance.remove",
         "agent.experience.list",
         "agent.experience.read",
         "query.role_experience",
         "query.agent_experience",
-        "query.agent_instances"
+        "query.agent_instances",
+        "query.discussion_rules"
       ],
       "authority": "Conversations, integrations, execution bindings and runtime resources",
       "checks": [
@@ -769,14 +773,23 @@
         "--test",
         "runtime_resources",
         "--test",
-        "conversations"
+        "conversations",
+        "--test",
+        "agent_capabilities"
       ],
       "evidence": "rust",
-      "minimum": 5,
+      "minimum": 10,
       "required_names": [
         "model_usage_cross_batch_disconnect_preserves_late_calls_or_unknown_after_restart",
         "model_usage_replays_old_prices_counts_retries_and_keeps_unmetered_attempts",
-        "model_usage_pi_response_replay_across_sessions_is_charged_only_once"
+        "model_usage_pi_response_replay_across_sessions_is_charged_only_once",
+        "v18_v19_analyst_freezes_only_the_current_reply_with_authenticated_confirmation",
+        "v19_compares_visible_confirmation_and_unsigned_draft_across_pages_and_withdrawal",
+        "v20_native_workers_consult_delegate_and_refuse_without_manager",
+        "v21_sender_exit_redelivery_conflict_and_material_revocation",
+        "v21_only_original_grantor_revokes_and_stops_pending_delivery",
+        "v21_cancel_after_accept_stops_running_worker_and_never_creates_a_successor",
+        "v21_unknown_cost_prevents_an_automatic_turn_with_a_currency_ceiling"
       ]
     },
     "rust-archive": {
@@ -1005,13 +1018,15 @@
         "--bin",
         "devdesk-host",
         "--",
-        "d13_"
+        "d13_",
+        "v20_host_routes_native_tools_and_reopens_the_same_channel"
       ],
       "evidence": "rust",
-      "minimum": 2,
+      "minimum": 3,
       "required_names": [
         "d13_invalid_duplicate_and_stale_policy_never_restores_a_lease",
-        "d13_session_to_sqlite_signature_revocation_and_redacted_audit"
+        "d13_session_to_sqlite_signature_revocation_and_redacted_audit",
+        "v20_host_routes_native_tools_and_reopens_the_same_channel"
       ]
     },
     "docker-handoffs": {
@@ -1348,14 +1363,15 @@
         "domain-management.spec.ts",
         "project-improvement.spec.ts",
         "agent-context.spec.ts",
+        "agent-messages.spec.ts",
         "--grep",
-        "管理员基础流程生成回执|可在编辑器和列表删除草稿|等待样式后挂载|改进策略|项目操作员可启停策略|窄屏固定合同保留改进来源|固定合约下从当前项目经验",
+        "管理员基础流程生成回执|可在编辑器和列表删除草稿|等待样式后挂载|改进策略|项目操作员可启停策略|窄屏固定合同保留改进来源|固定合约下从当前项目经验|项目讨论授权、信件来源和撤权|空领域可讨论业务规则|固定合同区分最近确认版",
         "--reporter=json",
         "--output",
         "{out}/browser/browser-workspace"
       ],
       "evidence": "browser",
-      "minimum": 7,
+      "minimum": 10,
       "needs": [
         "build-artifacts"
       ],
@@ -1366,7 +1382,10 @@
         "真实 Host 保存项目改进策略，拒绝越权目标、过期修订和无效启用",
         "窄屏固定合同保留改进来源与失败证据，回退核对确切预演并按原命令重试",
         "真实 Host 核验改进授权和选择版本，项目操作员可启停策略",
-        "固定合约下从当前项目经验提交改进反馈，重试复用请求，来源删除后仍可追溯"
+        "固定合约下从当前项目经验提交改进反馈，重试复用请求，来源删除后仍可追溯",
+        "V20/V21 · 项目讨论授权、信件来源和撤权",
+        "空领域可讨论业务规则，项目范围切换和失效不会回退到全局",
+        "固定合同区分最近确认版、相邻未签草稿和当前签署依据"
       ]
     },
     "browser-delivery": {

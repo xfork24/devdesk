@@ -21,3 +21,13 @@ node sdk/domain/cli/devdesk-domain.mjs build plugins/software-development \
 ```
 
 `check` 校验格式与协议、Schema、扩展组协商、领域工具的命名空间与处理器、引用索引新鲜度（`--write` 刷新）。上述构建命令复用 `target/web/software` 中的 Web 产物。完整契约与工具链参考见[领域开发 SDK 文档](../../docs/sdk/README.md)，首次开发可按[领域开发者上手指南](../../docs/onboard/README.md)搭建项目。回归测试见 `node --test tests/entrypoints/domain_sdk.mjs`，发行与独立构建见[测试索引](../../tests/README.md)。
+
+## 读取确认的业务规则
+
+由操作员在工作台核对并确认规则后，从「查看 DSL 与版本依据」复制会话 ID 和本轮摘要。使用该会话所属的 Host 和全新输出目录。
+
+```sh
+node sdk/domain/cli/devdesk-domain.mjs compile-rules "$SESSION" --global --digest "$DIGEST" --url "$HOST" --out "$DEST"
+```
+
+项目内讨论将 `--global` 替换为 `--project "$PROJECT"`。命令向 Host 查询当前确认，核对作用域、摘要、依赖顺序后，复用模型编译器输出对象、规范与交付类型。原文、约束、正反例、决定人及来源保留在 `discussion-rules.json`，应按原材料权限保管。输出仅供设计和审阅，不生成授权、执行器或工作流。派工前必须在原 Host 重新核对当前确认，跨项目传递另需授权。

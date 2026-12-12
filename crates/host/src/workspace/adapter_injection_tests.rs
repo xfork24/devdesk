@@ -396,3 +396,183 @@ fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
         frozen
     );
 }
+
+#[cfg(feature = "builtin-engineering")]
+use crate::test_runtime as runtime;
+#[cfg(feature = "builtin-engineering")]
+#[path = "../../../../tests/support/peers.rs"]
+mod peers;
+
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn v20_host_routes_native_tools_and_reopens_the_same_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut providers = runtime::adapters();
+    providers.harness = Arc::new(peers::Peers::default());
+    let w = Workspace::open_with_adapters(dir.path(), providers).unwrap();
+    w.install_software_domain();
+    let project = create(&w, "Peer collaboration");
+    let e = w.project_engine(Some(&project)).unwrap();
+    let add = |method: &str, payload: Value| {
+        w.dispatch(
+            method,
+            json!({"project_id":project,"command_id":id(),"payload":payload}),
+        )
+        .unwrap_or_else(|e| panic!("{method} {e:?}"))["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let capability = add(
+        "capability.create",
+        json!({"name":"Bilateral","model_ref":DEFAULT_MODEL_ID,"harness_ref":"builtin-harness-codex-managed:2","tools":["builtin-tool-agent-message:1"],"skills":[],"spec_refs":[],"data":{}}),
+    );
+    let peer = |role: &str| {
+        let agent = add(
+            "agent.create",
+            json!({"name":role,"role_ref":default_role_id(role),"capability_ref":capability,"data":{}}),
+        );
+        let instance = add(
+            "agent.instance.create",
+            json!({"name":role,"agent_revision_id":agent,"scope":format!("project:{project}"),"project_id":project}),
+        );
+        w.sync_configuration(&e).unwrap();
+        peers::queue_peer(&e, &project, &agent, &instance, w.global.as_ref())
+    };
+    let (a, b) = (peer("analyst"), peer("architect"));
+    peers::settle(&e);
+    let payload = json!({"peer_session_id":b,"expires_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64+3600000,"budget":{"max_messages":8,"max_bytes":4096,"allow_delegation":true,"max_turns":4}});
+    let grant = json!({"project_id":project,"command_id":id(),"target":a,"expected_revision":0,"payload":payload});
+    w.dispatch("agent.channel.configure", grant).unwrap();
+    let send = |kind: &str, text: &str| {
+        let revision = e
+            .store
+            .snapshot()
+            .unwrap()
+            .sessions
+            .iter()
+            .find(|s| s.id == a)
+            .unwrap()
+            .revision;
+        let request = Command {
+            target: Some(a.clone()),
+            expected_revision: Some(revision),
+            ..peers::cmd(
+                json!({"input":json!({"message":{"message_id":id(),"text":text,"kind":kind}}).to_string(),"client_message_id":id()}),
+            )
+        };
+        let actor = RequestOrigin::Fixture
+            .context(Some(project.clone()))
+            .unwrap();
+        e.execute_in_context("conversation.send", request, &actor)
+            .unwrap();
+    };
+    send("question", "Help");
+    for _ in 0..16 {
+        w.tick_fixture(|| false).unwrap();
+        let state = e.store.snapshot().unwrap();
+        if state.turns.len() == 4
+            && state
+                .turns
+                .iter()
+                .all(|t| t.status == TurnStatus::Completed)
+        {
+            break;
+        }
+    }
+    let q = json!({"project_id":project,"session_id":a});
+    let view = w.dispatch("query.agent_messages", q.clone()).unwrap();
+    assert_eq!(
+        view["data"]["channel"]["messages"][1]["message"]["kind"],
+        "answer",
+        "{view}: {:?}",
+        e.store
+            .snapshot()
+            .unwrap()
+            .turns
+            .iter()
+            .map(|t| t.status)
+            .collect::<Vec<_>>()
+    );
+    let detail = json!({"project_id":project,"id":b});
+    let history = w.dispatch("query.session", detail.clone()).unwrap();
+    assert!(
+        history["session"]["runtime_binding"]["agent_configuration"]["tool_revisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "builtin-tool-agent-message:1")
+    );
+    assert!(history["events"].as_array().unwrap().iter().any(|v| {
+        v["deduplication_key"]
+            .as_str()
+            .is_some_and(|k| k.starts_with("input:agent-mail:"))
+    }));
+    assert!(
+        w.dispatch_method("query.session", detail.clone(), None, RequestOrigin::Client)
+            .is_err()
+    );
+    assert!(
+        w.dispatch_method(
+            "query.session",
+            detail,
+            None,
+            RequestOrigin::DomainFrame("unrelated")
+        )
+        .is_err()
+    );
+    // An installed domain can normally cancel its project's turns but cannot
+    // interrupt work accepted under someone else's communication grant.
+    send("delegate", "hold");
+    let active = (0..32)
+        .find_map(|_| {
+            peers::step(&e);
+            e.store.snapshot().unwrap().turns.into_iter().find(|t| {
+                t.session_id == b
+                    && t.status == TurnStatus::Running
+                    && t.consumed
+                    && t.input.contains("accepted_delegation")
+            })
+        })
+        .expect("the accepted worker must have consumed its input");
+    let view = w.dispatch("query.agent_messages", q.clone()).unwrap();
+    assert_eq!(
+        view["data"]["channel"]["messages"][3]["admitted_turn"],
+        active.id
+    );
+    let epoch = w
+        .domain_packages()
+        .unwrap()
+        .active_epoch()
+        .unwrap()
+        .unwrap();
+    let cancel = || json!({"project_id":project,"command_id":id(),"target":active.id,"expected_revision":active.revision,"payload":{}});
+    let mut attempted = cancel();
+    attempted["domain_epoch"] = json!(epoch);
+    let denied = w
+        .dispatch_http_rpc(
+            "conversation.cancel",
+            attempted,
+            RequestOrigin::DomainFrame("software-development"),
+        )
+        .err()
+        .expect("a non-member must not be able to cancel");
+    assert_eq!(denied.code, "permission_denied");
+    let cancelled = || {
+        e.store
+            .snapshot()
+            .unwrap()
+            .turns
+            .iter()
+            .find(|t| t.id == active.id)
+            .unwrap()
+            .cancel_requested
+    };
+    assert!(!cancelled());
+    w.dispatch("conversation.cancel", cancel()).unwrap();
+    assert!(cancelled());
+    drop(e);
+    drop(w);
+    let reopened = Workspace::open_with_adapters(dir.path(), runtime::adapters()).unwrap();
+    assert_eq!(reopened.dispatch("query.agent_messages", q).unwrap(), view);
+}

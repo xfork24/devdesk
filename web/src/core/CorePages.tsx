@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
-import { RoleConversation } from "../kit/RoleConversation";
 import { ProjectImprovement } from "../kit/ProjectImprovement";
 import { useReading } from "../kit/reading-state";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
@@ -14,6 +13,7 @@ import type { DomainRoute } from "../sdk/context";
 import type { Row } from "../sdk/rpc-types";
 import { standaloneRequest as request } from "../sdk/workbench-request";
 import { CoreSmokeWorkflow } from "./CoreSmokeWorkflow";
+import { CoreDiscussion } from "./CoreDiscussion";
 
 const { Page: CallHistory } = deferPage(() =>
   import("../kit/Integrations").then((module) => module.CallHistory),
@@ -21,7 +21,7 @@ const { Page: CallHistory } = deferPage(() =>
 
 const coreConfigurationScope = { request, storageNamespace: "core" };
 type ConfigurationTab =
-  "core" | "discussion" | "workflows" | "actors" | "settings";
+  "core" | "discussion" | "analysis" | "workflows" | "actors" | "settings";
 
 export function CorePages({
   page,
@@ -69,7 +69,7 @@ function CoreConfiguration({
   const [data, setData] = useState<Row>();
   const [projectId, selectProject] = useState("");
   const [offset, setOffset] = useState(0);
-  const scoped = page === "settings" || page === "discussion";
+  const scoped = page === "settings";
   const directory = useReading(
     request,
     "query.project_directory",
@@ -213,14 +213,13 @@ function CoreConfiguration({
       {page === "settings" && selected && (
         <ProjectImprovement request={request} projectId={selected.id} />
       )}
-      {page === "discussion" && (!projectId || selected) && (
-        <RoleConversation
-          key={selected?.id || "global"}
-          project={selected}
-          streamGeneration={streamGeneration}
-          request={request}
+      {(page === "analysis" || page === "discussion") && (
+        <CoreDiscussion
+          key={page}
+          analyst={page === "analysis"}
+          route={route}
           refresh={refresh}
-          preferredAgentId="builtin-devdesk-agent-administrator"
+          streamGeneration={streamGeneration}
         />
       )}
       {page === "actors" && (

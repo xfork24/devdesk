@@ -23,11 +23,11 @@ struct DiscussionSource {
     turn_revision: Option<u64>,
 }
 
-fn deleted_session(id: &str) -> ResourceKey {
+pub(crate) fn deleted_session(id: &str) -> ResourceKey {
     ResourceKey::new("governance", format!("discussion-session-deleted:{id}"))
 }
 
-fn deleted_turn(id: &str) -> ResourceKey {
+pub(crate) fn deleted_turn(id: &str) -> ResourceKey {
     ResourceKey::new("governance", format!("discussion-turn-deleted:{id}"))
 }
 
@@ -242,6 +242,8 @@ impl Engine {
                     Some(SessionLifecycle::RequiresSuccessor | SessionLifecycle::Closed)
                 )
             {
+                read_set =
+                    read_set.merge(self.require_peer_authority(&latest.id, Some(context))?)?;
                 read_set = read_set.merge([
                     ResourceVersion {
                         resource: ResourceKey::new("session", &latest.id),
@@ -265,9 +267,19 @@ impl Engine {
                     .map(|r| Some(r.result));
             }
         }
+        // A new conversation may not implicitly inherit a private peer transcript.
         let mut changes = Vec::new();
         let mut handoff = None;
+        let mut latest = latest;
+        if let Some(previous) = &latest {
+            let member = self.require_peer_authority(&previous.id, Some(context))?;
+            if member.as_ref().is_some_and(|g| g.revision != 0) {
+                latest = None;
+            }
+            read_set = read_set.merge(member)?;
+        }
         let branch = if let Some(source) = &continuation {
+            read_set = read_set.merge(self.require_peer_authority(&source.session_id, None)?)?;
             let (original, guards) = self.discussion_source(
                 &source.session_id,
                 c.expected_revision,
@@ -293,6 +305,7 @@ impl Engine {
             None
         };
         if let Some(previous) = &predecessor {
+            read_set = read_set.merge(self.require_peer_authority(previous, None)?)?;
             require(snapshot_id.is_some(), "显式后继会话需要继承快照")?;
             let key = ResourceKey::new("session", previous);
             let row = self
@@ -617,7 +630,9 @@ impl Engine {
                 .is_some_and(Vec::is_empty),
             "请先结束活动轮次或核对未停止的运行，正式会话按原流程保留",
         )?;
-        guards = guards.merge(state.iter().map(version))?;
+        guards = guards
+            .merge(state.iter().map(version))?
+            .merge(self.require_peer_authority(sid, Some(context))?)?;
         let key = tid
             .as_deref()
             .map_or_else(|| deleted_session(sid), deleted_turn);
@@ -762,6 +777,7 @@ impl Engine {
             let session = session
                 .as_str()
                 .ok_or_else(|| err("storage", "快照会话引用无效"))?;
+            guards.extend(self.require_peer_authority(session, None)?);
             let link = self.session_owner_source(session)?;
             if let Some(row) = &link.value
                 && row["data"]["work_owner"]["kind"] == "entity"

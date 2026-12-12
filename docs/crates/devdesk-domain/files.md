@@ -13,6 +13,7 @@
 | [src/agent_task.rs](../../../crates/domain/src/agent_task.rs) | Technical payload bounds shared by the canonical Workflow task renderer. |
 | [src/agents/agents.rs](../../../crates/domain/src/agents/agents.rs) | Agent identity/revisions are independent of runtime installation and model preferences. |
 | [src/agents/conversation.rs](../../../crates/domain/src/agents/conversation.rs) | Discussion is a persistent domain workflow, independent of engineering Attempts and Runs. |
+| [src/agents/messages.rs](../../../crates/domain/src/agents/messages.rs) | Peer addresses, message budgets and delegation transitions for same-Host Agent discussions. |
 | [src/configuration/configuration.rs](../../../crates/domain/src/configuration/configuration.rs) | Independent configuration resources and explicit workflow specifications. |
 | [src/configuration/configuration_graph.rs](../../../crates/domain/src/configuration/configuration_graph.rs) | Typed source edges. Free text, literal inputs and example JSON never create dependencies. |
 | [src/configuration/configuration_usages.rs](../../../crates/domain/src/configuration/configuration_usages.rs) | Read-only reverse references derived from exact source revisions. |

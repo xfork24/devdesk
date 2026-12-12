@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Failure } from "./sdk.mjs";
 
 const entries = (items = {}) =>
@@ -16,6 +17,54 @@ function lookup(items, key, location) {
   if (!items || !Object.hasOwn(items, key))
     throw new Failure(`${location} 引用了未定义的 ${key}`);
   return items[key];
+}
+
+// Only called with a fresh Host preview. These files are design inputs. The
+// planner must re-read the same digest and subject from the issuing Host.
+export function discussionModel(view, { id, project_id = null }, digest) {
+  const { basis, confirmation } = view;
+  // Keys in the v1 rule grammar are ASCII and start with a letter. Rebuild
+  // the Host's sorted JSON before hashing, independently of transport order.
+  const bytes = JSON.stringify(basis, (_, v) =>
+    v && typeof v === "object" && !Array.isArray(v) ? object(v, (entry) => entry) : v,
+  );
+  if (
+    !confirmation?.subject_id ||
+    basis.session_id !== id ||
+    basis.project_id !== project_id ||
+    basis.rules.version !== 1 ||
+    basis.rules.issues.length ||
+    digest !== view.digest ||
+    createHash("sha256").update(bytes).digest("hex") !== digest
+  )
+    throw new Failure("请在原讨论范围确认最新规则并核对摘要");
+
+  const { draft, order } = basis.rules;
+  const rules = new Map(draft.rules.map((r) => [r.id, r]));
+  const deliveries = new Map();
+  const entities = new Map();
+  for (const key of order) {
+    const rule = rules.get(key);
+    if (!rule || rule.needs.some((dep) => !deliveries.has(dep)))
+      throw new Failure("规则与前置顺序不一致");
+    rules.delete(key);
+    entities.set(rule.object, { name: rule.object, fields: { state: "string" } });
+    deliveries.set(key, {
+      name: rule.delivery,
+      fields: { evidence: "string" },
+      acceptance: rule.accept,
+    });
+  }
+  if (!order.length || draft.rules.length !== deliveries.size || rules.size)
+    throw new Failure("规则数量与编译顺序不符");
+  return {
+    schema_version: 1,
+    domain: { id: `rules-${digest.slice(0, 24)}`, name: draft.goal, revision: 1, version: "0.0.1" },
+    roles: {},
+    bindings: {},
+    entities: Object.fromEntries(entities),
+    deliveries: Object.fromEntries(deliveries),
+  };
 }
 
 // The pilot emits only configuration sources. Executable implementations stay in

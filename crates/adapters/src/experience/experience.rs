@@ -758,16 +758,14 @@ impl devdesk_core::ports::AgentContextReader for Reader {
         }
         let files = FileArtifacts::new(path);
         if method == "project.artifact.read" {
-            let key = devdesk_core::concurrency::ResourceKey::new(
-                "artifact",
-                params["id"]
-                    .as_str()
-                    .ok_or_else(|| err("invalid_params", "需要产物 ID"))?,
-            );
-            let row = resource_commits::read(&pool, &[key])?.remove(0);
+            let selected = project_records::read(
+                &pool,
+                &catalog,
+                "project.record.read",
+                &json!({"kind":"artifacts","id":params["id"]}),
+            )?;
             let artifact: Artifact =
-                serde_json::from_value(row.value.ok_or_else(|| err("not_found", "产物不存在"))?)
-                    .map_err(storage)?;
+                serde_json::from_value(selected["record"].clone()).map_err(storage)?;
             return devdesk_core::render_project_artifact(
                 &artifact,
                 files.read(&artifact)?,

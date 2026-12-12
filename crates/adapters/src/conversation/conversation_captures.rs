@@ -67,7 +67,7 @@ pub(super) fn facts(
         ));
     }
     for kind in ["agent_session", "configured_session"] {
-        let id = conn.query_row("SELECT id FROM governance_records WHERE type=?1 AND definition_id=?2 ORDER BY rowid LIMIT 1", params![kind,session.id], |r| r.get::<_,String>(0)).optional().map_err(storage)?;
+        let id = conn.query_row("SELECT id FROM governance_records WHERE type=?1 AND definition_id=?2 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE type='agent_peer' AND definition_id=?2) ORDER BY rowid LIMIT 1", params![kind,session.id], |r| r.get::<_,String>(0)).optional().map_err(storage)?;
         if let Some(id) = id {
             keys.push(ResourceKey::new("governance", id));
         }
@@ -209,7 +209,7 @@ pub(super) fn input(
         ));
     }
     for kind in ["agent_session", "configured_session"] {
-        let id=conn.query_row("SELECT id FROM governance_records WHERE type=?1 AND definition_id=?2 ORDER BY rowid LIMIT 1",params![kind,session.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
+        let id=conn.query_row("SELECT id FROM governance_records WHERE type=?1 AND definition_id=?2 AND NOT EXISTS(SELECT 1 FROM governance_records WHERE type='agent_peer' AND definition_id=?2) ORDER BY rowid LIMIT 1",params![kind,session.id],|r|r.get::<_,String>(0)).optional().map_err(storage)?;
         if let Some(id) = id {
             keys.push(ResourceKey::new("governance", id));
         }

@@ -1,0 +1,425 @@
+//! Business rules come only from a completed analyst reply. A confirmation
+//! names the digest the operator saw, never a client-supplied document.
+use crate::{
+    concurrency::*, governance::record, platform_facts::one, workflow_resources::version, *,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Draft {
+    goal: String,
+    questions: Vec<String>,
+    rules: Vec<Rule>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Rule {
+    id: Id,
+    object: Id,
+    role: Id,
+    from: Id,
+    to: Id,
+    needs: Vec<Id>,
+    permission: String,
+    decision_by: Option<String>,
+    delivery: Id,
+    accept: String,
+    reject: String,
+    exception: String,
+    positive: String,
+    negative: String,
+    source: String,
+}
+
+fn label(value: &str) -> bool {
+    value.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && value.len() <= 48
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_-".contains(&c))
+}
+
+fn known(value: &str) -> bool {
+    !matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "" | "unknown"
+            | "tbd"
+            | "?"
+            | "？"
+            | "未知"
+            | "未定"
+            | "待定"
+            | "待确认"
+            | "待澄清"
+            | "无"
+            | "null"
+    )
+}
+
+fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> Result<Value> {
+    const MARK: &str = "```devdesk-rules";
+    let (_, body) = reply
+        .split_once(MARK)
+        .ok_or_else(|| err("incomplete", "请分析师补充业务规则草稿"))?;
+    let (body, tail) = body
+        .split_once("```")
+        .ok_or_else(|| err("incomplete", "规则代码块没有结束"))?;
+    require(
+        body.len() <= 65536 && !tail.contains(MARK),
+        "每轮只能提交一份不超过 64 KiB 的业务规则",
+    )?;
+    let draft: Draft = serde_json::from_str(body)
+        .map_err(|e| err("invalid_rules", format!("规则格式错误 {e}")))?;
+    let mut issues = draft.questions.clone();
+    let mut sources = BTreeMap::new();
+    let mut transitions = BTreeSet::new();
+    let mut graph = vec![];
+    require(
+        draft.rules.len() <= 64 && draft.questions.len() <= 32,
+        "规则或问题数量超限",
+    )?;
+    if draft.rules.is_empty() || !known(&draft.goal) || draft.goal.chars().count() > 16_000 {
+        issues.push("请说明目标并至少确定一条规则".into());
+    }
+    for r in &draft.rules {
+        let mut report = |reason: &str| issues.push(format!("{} · {reason}", r.id));
+        if ![&r.id, &r.object, &r.role, &r.from, &r.to, &r.delivery]
+            .into_iter()
+            .all(|s| label(s))
+        {
+            report("标识须以小写字母开头，限小写字母、数字、连字符及下划线，最长 48 位");
+        }
+        // Within this subset each source state has a single successful exit.
+        // Failure and exception outcomes are recorded separately.
+        if !transitions.insert((&r.object, &r.from)) || r.from == r.to {
+            report("状态转换重复或冲突");
+        }
+        if !matches!(r.permission.as_str(), "read" | "propose" | "write")
+            || r.decision_by.as_ref().is_some_and(|d| !known(d))
+            || (r.permission == "write" && r.decision_by.is_none())
+        {
+            report("请确认业务权限和人工决定人");
+        }
+        if r.accept.chars().count() > 16_000
+            || [&r.accept, &r.reject, &r.exception, &r.positive, &r.negative]
+                .into_iter()
+                .any(|s| !known(s))
+            || r.accept.trim() == r.reject.trim()
+            || r.positive.trim() == r.negative.trim()
+        {
+            report("请区分验收、拒绝、例外和正反例");
+        }
+        if r.needs.iter().collect::<BTreeSet<_>>().len() != r.needs.len() {
+            report("前置规则重复");
+        }
+        graph.push((r.id.clone(), r.needs.clone()));
+        let mut origins = turns.clone().filter(|t| {
+            !r.source.trim().is_empty()
+                && t["status"] == "completed"
+                && human_input(t)
+                && t["input"].as_str().is_some_and(|s| s.contains(&r.source))
+        });
+        if let Some(turn) = origins.next() {
+            if origins.next().is_some() {
+                report("多个轮次含相同引文，请补充能唯一定位的材料原文");
+            }
+            sources.insert(
+                &r.id,
+                json!({"turn_id":text(turn, "id")?,"input_digest":text(turn, "input_digest")?}),
+            );
+        } else {
+            report("材料引文不在本次讨论中，请提供原文");
+        }
+    }
+    let order = topological(&graph).unwrap_or_else(|_| {
+        issues.push("规则标识重复、缺少前置规则或存在循环依赖".into());
+        vec![]
+    });
+    Ok(json!({"version":1,"draft":draft,"sources":sources,"order":order,"issues":issues}))
+}
+
+// Display-only context. Group by ID without dropping duplicates in invalid drafts.
+fn changes(old: &Value, current: &Value, turn: &Value) -> Value {
+    fn grouped(draft: &Value) -> BTreeMap<&str, Vec<&Value>> {
+        let mut rules = BTreeMap::new();
+        for rule in draft["rules"].as_array().into_iter().flatten() {
+            if let Some(id) = rule["id"].as_str() {
+                rules.entry(id).or_insert_with(Vec::new).push(rule);
+            }
+        }
+        rules
+    }
+    let left = grouped(old);
+    let right = grouped(current);
+    let ids = left
+        .keys()
+        .chain(right.keys())
+        .filter(|id| left.get(*id) != right.get(*id))
+        .collect::<BTreeSet<_>>();
+    json!({"turn_id":turn,"rule_ids":ids,"goal":old["goal"]!=current["goal"],"questions":old["questions"]!=current["questions"]})
+}
+
+fn comparisons(history: &Value, basis: &Value, turns: &[Value]) -> (Option<Value>, Option<Value>) {
+    let current = &basis["rules"]["draft"];
+    let receipt = &history["confirmed"];
+    let prior = &receipt["basis"];
+    let signed = (prior["session_id"] == basis["session_id"]
+        && prior["project_id"] == basis["project_id"]
+        && receipt["digest"] == configuration_hash(prior))
+    .then(|| {
+        let mut delta = changes(&prior["rules"]["draft"], current, &prior["turn_id"]);
+        delta["digest"] = receipt["digest"].clone();
+        delta
+    });
+    let event = &history["draft"];
+    let draft = event["content"].as_str().and_then(|reply| {
+        let earlier = turns.iter().filter(|t| t["id"] != basis["turn_id"]);
+        let compiled = compile(reply, earlier).ok()?;
+        let old = &compiled["draft"];
+        // Incomplete but readable drafts can be compared. Never reveal withdrawn material.
+        old["rules"]
+            .as_array()?
+            .iter()
+            .all(|r| !compiled["sources"][r["id"].as_str().unwrap_or("")].is_null())
+            .then(|| changes(old, current, &event["turn_id"]))
+    });
+    (signed, draft)
+}
+
+fn analyst_role(state: &ProjectState, role: Option<&str>) -> bool {
+    role.and_then(|id| state.configuration(id).ok())
+        .is_some_and(|r| {
+            r.r#type == "role" && r.definition_id == "builtin-devdesk-role-domain-analyst"
+        })
+}
+
+pub(super) fn analyst(state: &ProjectState, agent: &str) -> bool {
+    let role = state
+        .configuration(agent)
+        .ok()
+        .and_then(|a| a.refs.get("role_ref"))
+        .and_then(Value::as_str);
+    analyst_role(state, role)
+}
+
+/// Opening a discussion, reporting its policy and sending the next input must
+/// agree. Following writable workspace defaults here would start a successor.
+pub fn discussion_permission_lock(
+    state: &ProjectState,
+    agent: &AgentComposition,
+) -> Result<VersionedPermissionLock> {
+    let mut selection = permission_selection(state)?;
+    if analyst_role(state, agent.role_ref.as_deref()) {
+        require(agent.tools.is_empty(), "分析师不允许绑定操作工具")?;
+        selection.harness = PermissionSelection::Profile {
+            permission_revision_id: "builtin-permission-harness-confined-read:1".into(),
+        };
+        selection.sandbox = PermissionSelection::Profile {
+            permission_revision_id: "builtin-permission-sandbox-read-only:1".into(),
+        };
+    }
+    resolve_permission_lock(state, &agent.harness_ref, &selection)
+}
+
+fn human_input(turn: &Value) -> bool {
+    turn["client_message_id"]
+        .as_str()
+        .is_some_and(|id| !id.is_empty() && !id.starts_with("agent-mail:"))
+}
+
+struct Preview {
+    view: Value,
+    guards: Vec<ResourceVersion>,
+    receipt: ResourceKey,
+}
+
+impl Engine {
+    fn business_rules(&self, sid: &str, preview: bool) -> Result<Preview> {
+        let store = self.store.as_ref();
+        let prior = one(store, "session_latest_turn", sid)?;
+        let turn = prior
+            .value
+            .as_ref()
+            .ok_or_else(|| err("not_found", "尚无讨论轮次"))?;
+        let tid = text(turn, "id")?;
+        let detail = store.conversation_query(
+            if preview {
+                "query.discussion_rules"
+            } else {
+                "query.session"
+            },
+            &json!({
+                "id":sid,"events_turn_id":tid,"compact_completed_events":true,"limit":100
+            }),
+        )?;
+        let session = &detail["session"];
+        let binding = &session["runtime_binding"];
+        let agent = &binding["agent_configuration"]["agent_revision_id"];
+        let catalog = store.configuration_snapshot()?;
+        let is_analyst = agent.as_str().is_some_and(|id| analyst(&catalog.state, id));
+        let project = store.project_id();
+        require(
+            is_analyst
+                && session["id"] == sid
+                && session["agent"] == *agent
+                && binding["work_type"] == "discussion"
+                && binding["tool_policy"] == "read_only"
+                && binding["agent_configuration"]["tool_revisions"] == json!([])
+                && detail["formal_execution"] == false
+                && detail["controller"].is_null()
+                && (session["scope"] == "global") == project.is_none()
+                && project
+                    .as_ref()
+                    .is_none_or(|pid| session["project_id"] == *pid),
+            "只能使用当前范围内领域业务分析师的独立讨论",
+        )?;
+        let turns = detail["turns"]
+            .as_array()
+            .ok_or_else(|| err("storage", "缺少讨论轮次"))?;
+        require(
+            turn["status"] == "completed"
+                && human_input(turn)
+                && detail["active_turn"].is_null()
+                && turns
+                    .iter()
+                    .any(|t| t["id"] == tid && t["session_id"] == sid),
+            "请等待分析师完成最新一轮讨论",
+        )?;
+        let events = detail["events"]
+            .as_array()
+            .ok_or_else(|| err("storage", "缺少讨论事件"))?;
+        require(events.len() < 100, "回复事件过多，请分析师单独回复完整规则")?;
+        let reply = events
+            .iter()
+            .rev()
+            .find(|e| e["kind"] == "assistant" && e["turn_id"] == tid)
+            .ok_or_else(|| err("not_found", "尚无分析师回复"))?;
+        let compiled = compile(&text(reply, "content")?, turns.iter())?;
+        let basis = json!({"project_id":project,"session_id":sid,"turn_id":tid,"event_id":reply["id"],
+            "agent_ref":agent,"binding_digest":binding["configuration_digest"],"rules":compiled});
+        let digest = configuration_hash(&basis);
+        let saved = one(store, "governance", &format!("discussion-rules:{tid}"))?;
+        let (changes, draft_changes) = comparisons(&detail["rule_history"], &basis, turns);
+        let mut guards = vec![version(&prior), version(&saved)];
+        for id in compiled["sources"]
+            .as_object()
+            .into_iter()
+            .flat_map(|s| s.values())
+            .map(|s| text(s, "turn_id"))
+            .chain([Ok(tid.clone())])
+            .collect::<Result<BTreeSet<_>>>()?
+        {
+            let deletion = one(
+                store,
+                "governance",
+                &format!("discussion-turn-deleted:{id}"),
+            )?;
+            require(deletion.value.is_none(), "讨论材料已撤回")?;
+            guards.push(version(&deletion));
+        }
+        let deletion = one(
+            store,
+            "governance",
+            &format!("discussion-session-deleted:{sid}"),
+        )?;
+        require(
+            deletion.value.is_none()
+                && prior.revision == one(store, "session_latest_turn", sid)?.revision,
+            "讨论已变化，请刷新",
+        )?;
+        guards.push(version(&deletion));
+        let confirmation = saved.value.as_ref().map(|row| &row["data"]);
+        require(
+            confirmation.is_none_or(|data| data["digest"] == digest && data["basis"] == basis),
+            "已确认版本与当前材料不符",
+        )?;
+        Ok(Preview {
+            view: json!({"basis":basis,"digest":digest,"revision":prior.revision,
+            "changes":changes,"draft_changes":draft_changes,"confirmation":confirmation.map(|data|&data["operator"])}),
+            guards,
+            receipt: saved.resource,
+        })
+    }
+
+    pub(crate) fn preview_rules(&self, params: &Value) -> Result<Value> {
+        self.business_rules(&text(params, "id")?, true)
+            .map(|preview| preview.view)
+    }
+
+    pub(crate) fn confirm_rules(
+        &self,
+        method: &str,
+        c: &Command,
+        ctx: &InvocationContext,
+    ) -> Result<Value> {
+        ctx.require_scope(self.store.project_id().as_deref())?;
+        require(
+            ctx.can_sign_human_decision() && !c.command_id.trim().is_empty(),
+            "确认业务规则需要已认证的人工操作员",
+        )?;
+        let fingerprint = configuration_hash(&(method, c, ctx, ctx.operator_identity()));
+        if let Some(receipt) = self.store.replay_commit(&c.command_id, &fingerprint)? {
+            return Ok(receipt.result);
+        }
+        let sid = c
+            .target
+            .as_deref()
+            .ok_or_else(|| err("invalid_params", "缺少分析师讨论"))?;
+        let Preview {
+            view,
+            mut guards,
+            receipt,
+        } = self.business_rules(sid, false)?;
+        require(
+            view["basis"]["rules"]["issues"] == json!([]),
+            "请先解决规则冲突和待决问题",
+        )?;
+        require(view["confirmation"].is_null(), "本轮已有确认")?;
+        if view["revision"].as_u64() != c.expected_revision
+            || c.payload != json!({"digest":view["digest"]})
+        {
+            return Err(err("revision_conflict", "业务规则已变化，请重新核对"));
+        }
+        let mut row = record(
+            "discussion_rules",
+            sid.into(),
+            self.store
+                .project_id()
+                .as_ref()
+                .map_or(Scope::global(), Scope::project),
+            "已确认业务规则".into(),
+            1,
+            None,
+            json!({"basis":view["basis"],"digest":view["digest"],
+            "operator":ctx.operator_identity(),"command_id":c.command_id}),
+            true,
+        );
+        row.id = receipt.id.clone();
+        let result =
+            json!({"id":row.id,"turn_id":view["basis"]["turn_id"],"digest":view["digest"]});
+        let audit = ctx.prepare_record(method, c);
+        guards.push(ResourceVersion {
+            resource: audit.resource.clone(),
+            revision: 0,
+        });
+        Ok(self
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id: c.command_id.clone(),
+                fingerprint,
+                read_set: ReadSet::new(guards)?,
+                changes: vec![
+                    ResourceChange {
+                        resource: receipt,
+                        value: row.to_storage(),
+                    },
+                    audit,
+                ],
+                result,
+                time: now() as i64,
+            })?
+            .result)
+    }
+}

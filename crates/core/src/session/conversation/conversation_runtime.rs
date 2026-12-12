@@ -86,13 +86,20 @@ impl Engine {
                 }
                 continue;
             }
-            if facts.turn.cancel_requested {
+            let mut cancellation = facts.turn.cancel_requested.then_some("user_cancelled");
+            if let Err(e) = self.peer_delivery_guard(&facts.turn) {
+                if e.code != "agent_delivery_stopped" {
+                    return Err(e);
+                }
+                cancellation = Some("agent_delivery_stopped");
+            }
+            if let Some(reason) = cancellation {
                 self.finish_conversation(
                     &facts.session,
                     tid,
                     facts.turn.revision,
                     TurnStatus::Cancelled,
-                    "user_cancelled",
+                    reason,
                     true,
                 )?;
                 continue;

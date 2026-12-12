@@ -713,6 +713,7 @@ async fn capabilities(
 }
 async fn artifact(
     State(app): State<Arc<App>>,
+    Extension(lease): Extension<sessions::Lease>,
     Path(id): Path<String>,
     Query(p): Query<HashMap<String, String>>,
 ) -> Response {
@@ -728,6 +729,10 @@ async fn artifact(
                 "query.artifact",
                 &params,
             );
+            if !lease.principal.operator {
+                e.store
+                    .project_records("project.record.read", &json!({"kind":"artifacts","id":id}))?;
+            }
             let v = e.query("query.artifact", &params, 4)?;
             let a: devdesk_domain::Artifact =
                 serde_json::from_value(v).map_err(|e| err("internal", e.to_string()))?;
