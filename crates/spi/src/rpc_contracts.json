@@ -2911,7 +2911,6 @@
     "workflow.driver.recovery_handoff",
     "workflow.driver.retire_controller",
     "workflow.driver.selected",
-    "workflow.improvement.run",
     "workflow.runtime",
     "workflow.updated"
   ],

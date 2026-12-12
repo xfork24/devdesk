@@ -92,9 +92,12 @@ mod inline { mod nested; }
         source = '''
             #[path /* module */ = "skill.rs"] mod skill;
             #[path = r"workflow.hidden"] mod workflow;
+            let fingerprint = configuration_hash(&("workflow.improvement.run", command, &context));
+            if method == "workflow.improvement.run" { execute(); }
             fn route() { method("skill.rs"); method("workflow.undocumented"); }
         '''
-        self.assertEqual(list(rpc_literals(source)), ["skill.rs", "workflow.undocumented"])
+        self.assertEqual(list(rpc_literals(source)),
+                         ["workflow.improvement.run", "skill.rs", "workflow.undocumented"])
 
     def test_rpc_inventory_rejects_duplicates_and_missing_dynamic_methods(self):
         with self.assertRaisesRegex(AssertionError, "duplicate kernel"):

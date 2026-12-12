@@ -22,8 +22,11 @@ def rpc_literals(source):
     for token, _, _ in tokens(source):
         name = string_value(token)
         if name and RPC_NAME.fullmatch(name) and name.split(".")[0] in PREFIXES:
-            # Ignore only the attribute value. A dispatcher could legitimately use "skill.rs".
-            if tuple(previous) != ("#", "[", "path", "="):
+            # Never exempt the same string if it later becomes an RPC dispatcher key.
+            context = tuple(previous)
+            fingerprint = (name == "workflow.improvement.run"
+                           and context == ("configuration_hash", "(", "&", "("))
+            if context != ("#", "[", "path", "=") and not fingerprint:
                 yield name
         previous.append(token)
 
