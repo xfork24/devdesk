@@ -60,6 +60,35 @@ fn t05_split_and_rebind_preserve_human_gate_and_impact() {
     assert_eq!(next.steps[1].node_id, doc.steps[1].node_id);
 }
 #[test]
+fn split_steps_preserve_the_template_prerequisites_even_through_an_intermediate() {
+    let (mut doc, grant, mut proposal) = scenario();
+    let mut review = doc.steps[0].clone();
+    review.key = "review".into();
+    review.node_id.clear();
+    review.confirmation = ConfirmationPolicy::Human;
+    let mut intake = doc.steps[0].clone();
+    intake.key = "intake".into();
+    intake.node_id.clear();
+    intake.dependencies = vec![review.key.clone()];
+    doc.steps[1].dependencies.push(review.key.clone());
+    doc.steps.extend([review, intake]);
+    doc.assign_node_ids("audit:1");
+    let ops = &mut proposal["change"]["operations"];
+    ops[1]["step"]["dependencies"] = json!(["verify", "review"]);
+    let revision = |v: &Value| {
+        let change = serde_json::from_value(v["change"].clone()).unwrap();
+        StructuralGrant::runtime_revision(&doc, "audit:1", &change, 1)
+    };
+    // The final delivery still waits for review. Its split must wait too.
+    assert!(revision(&proposal).is_err());
+    assert!(preview(&doc, &grant, proposal.clone()).is_err());
+    proposal["change"]["operations"][0]["step"]["dependencies"] = json!(["source", "intake"]);
+    assert_eq!(revision(&proposal).unwrap()["added"], json!(["verify"]));
+    let (next, _) = preview(&doc, &grant, proposal).unwrap();
+    let split = next.steps.iter().find(|s| s.key == "verify").unwrap();
+    assert!(next.ancestors(split).contains("review"));
+}
+#[test]
 fn t06_structure_cannot_change_review_role_evidence_or_permissions() {
     let (doc, grant, mut p) = scenario();
     let ops = &mut p["change"]["operations"];

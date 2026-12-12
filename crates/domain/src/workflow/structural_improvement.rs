@@ -197,7 +197,17 @@ impl StructuralGrant {
                 continue;
             }
             changed.insert(step.key.clone());
+            let preserved = after.ancestors(step);
             let check = |template: &StepDefinition| -> Result<()> {
+                // A split inherits the prerequisites of the same template that
+                // authorizes its inputs and execution, including indirect reviews.
+                require(
+                    before
+                        .ancestors(template)
+                        .iter()
+                        .all(|dep| removed.contains(dep) || preserved.contains(dep)),
+                    "结构操作丢失必需依赖",
+                )?;
                 let mut allowed = template.clone();
                 if prior.is_none() {
                     allowed.key.clone_from(&step.key);
@@ -259,14 +269,6 @@ impl StructuralGrant {
                 require(
                     self.editable_steps.contains(key) && step.node_id == source.node_id,
                     "结构操作改变了未授权节点或节点身份",
-                )?;
-                let preserved = after.ancestors(step);
-                require(
-                    before
-                        .ancestors(source)
-                        .iter()
-                        .all(|dep| removed.contains(dep) || preserved.contains(dep)),
-                    "结构操作丢失必需依赖",
                 )?;
                 check(source)?;
             } else {
