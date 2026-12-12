@@ -673,7 +673,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
     let defaults = e.configuration_defaults(Some(&project)).unwrap();
     let base = defaults["standard_ref"].as_str().unwrap();
     let feature = defaults["workflow_ref"].as_str().unwrap();
-    let task = "software-development.workflow-task-development:14";
+    let task = defaults["task_workflow_ref"].as_str().unwrap();
     let initial=cmd(&e,"project.configuration.update",Some(&project),json!({
         "standard_ref":base,"role_agent_bindings":defaults["role_agent_bindings"],
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
