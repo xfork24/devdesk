@@ -33,7 +33,7 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
           ('policy','workflow_improvement_policy','project','{}','default',1,NULL,'hash','[]','{}',0,1,0),
           ('run','workflow_instance','project','{}','run',1,NULL,'hash','[]',
             json_object('project_id','project','root_instance_id','run','owner_id','project','steps',json_array(),'status','completed'),0,1,0);").unwrap();
-    let mut data = json!({"delivery_work":{"feature_id":work},"policy_ref":"policy","policy_revision":1,
+    let mut data = json!({"delivery_work":{"id":work,"kind":"entity","project":"project"},"policy_ref":"policy","policy_revision":1,
                          "reason":"平台交付流程中止"});
     for run in [
         ImprovementRun::Delivery,
@@ -81,6 +81,7 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
             .unwrap();
             assert_eq!(wake(&conn), ready, "{phase:?} {status}");
         }
+        db.execute("UPDATE governance_records SET data=json_set(data,'$.status','waiting_confirmation') WHERE id='run'",[]).unwrap();
         db.execute(
             "UPDATE governance_records SET revision=2 WHERE id='policy'",
             [],

@@ -110,6 +110,25 @@ pub(super) fn transition(
             && request.data["last_command_id"] != command,
         "改进请求版本、策略标识或命令不匹配",
     )?;
+    let observing = current
+        .status
+        .lifecycle(&request.data)
+        .observed_execution_id;
+    require(
+        match event {
+            Event::Launch(slot) => {
+                observing.is_none()
+                    && request.data[slot.field()].is_null()
+                    && data[slot.field()]
+                        .as_str()
+                        .is_some_and(|run| !run.is_empty())
+            }
+            Event::Adopted => observing.is_none(),
+            Event::Stop(_) => true,
+            _ => observing.is_some(),
+        },
+        "改进回执缺少对应执行或已有执行仍在进行",
+    )?;
     let limit = request.data["policy"]["max_attempts"]
         .as_u64()
         .ok_or_else(|| err("storage", "改进请求缺少预算"))?;
@@ -716,23 +735,30 @@ impl Iteration<'_> {
                 }])?,
             );
         }
-        let expected = self.policy.verification_cases.len();
+        let expected = &self.policy.verification_cases;
         let candidate = text(&self.request.data, "candidate_ref")?;
         let skill = self.policy.skill.as_ref();
         let verified = self.request.data["verification"]
             .as_array()
             .is_some_and(|rows| {
-                rows.len() == expected
-                    && rows.iter().all(|r| {
-                        r[if skill.is_some() {
-                            "skill_ref"
-                        } else {
-                            "workflow_ref"
-                        }] == candidate
+                let mut runs = BTreeSet::new();
+                !expected.is_empty()
+                    && rows.len() == expected.len()
+                    && rows.iter().zip(expected).all(|(r, case)| {
+                        r["case"] == case.key
+                            && r["run_id"].as_str().is_some_and(|id| runs.insert(id))
+                            && r[if skill.is_some() {
+                                "skill_ref"
+                            } else {
+                                "workflow_ref"
+                            }] == candidate
                             && r["passed"] == true
                     })
             });
-        require(verified, "采用需要全部独立验收回执")?;
+        require(
+            verified && self.request.data["verification_digest"] == configuration_hash(expected),
+            "采用需要冻结用例和全部独立验收回执",
+        )?;
         let source = reference(
             &before.state,
             &candidate,
@@ -1030,57 +1056,5 @@ fn run_guards(run: &WorkflowHeaderFacts) -> [ResourceVersion; 2] {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn candidate_changes_only_explicit_values_on_the_frozen_base() {
-        let path = "/steps/0/executor/arguments/workspace/source/port";
-        let base = record(
-            "workflow",
-            "base".into(),
-            Scope::project("trial"),
-            "Trial".into(),
-            1,
-            None,
-            json!({"steps":[{"key":"validate","executor":{"type":"tool","arguments":{"workspace":{"source":{"port":"old"}}}},"confirmation":"human"}]}),
-            true,
-        );
-        let policy = ImprovementPolicy {
-            enabled: true,
-            baseline_ref: base.id.clone(),
-            skill: None,
-            platform: None,
-            selection_ref: None,
-            proposer_ref: "agent:1".into(),
-            proposal_workflow_ref: "propose:1".into(),
-            required_skill_refs: vec![],
-            failure_step: "validate".into(),
-            failure_code: "domain_handler_rejected".into(),
-            editable_fields: BTreeMap::from([(path.into(), vec![json!("candidate")])]),
-            feedback_workflow_ref: "ack:1".into(),
-            verification_cases: vec![],
-            max_attempts: 2,
-        };
-        let mut candidate = Candidate {
-            baseline_ref: base.id.clone(),
-            diagnosis: "stale source".into(),
-            expected_behavior: "test exact candidate".into(),
-            replacements: vec![Replacement {
-                path: path.into(),
-                value: json!("candidate"),
-            }],
-        };
-        let updated = candidate.apply(&policy, &base).unwrap();
-        assert_eq!(updated.pointer(path), Some(&json!("candidate")));
-        assert_eq!(updated["steps"][0]["confirmation"], "human");
-        candidate.replacements[0].value = json!("unapproved");
-        assert!(candidate.apply(&policy, &base).is_err());
-        candidate.replacements[0].path = "/steps/0/confirmation".into();
-        candidate.replacements[0].value = json!("candidate");
-        assert!(candidate.apply(&policy, &base).is_err());
-        candidate.replacements[0].path = path.into();
-        candidate.baseline_ref = "different:1".into();
-        assert!(candidate.apply(&policy, &base).is_err());
-    }
-}
+#[path = "tests.rs"]
+mod tests;

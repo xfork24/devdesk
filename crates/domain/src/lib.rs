@@ -12,13 +12,13 @@ pub use integrations::*;
 #[path = "configuration/configuration.rs"]
 mod configuration;
 pub use configuration::*;
+#[path = "workflow/improvement.rs"]
+mod improvement;
 #[path = "workflow/orchestration.rs"]
 mod orchestration;
 #[path = "configuration/template_catalog.rs"]
 mod template_catalog;
 mod workflow;
-#[path = "workflow/improvement.rs"]
-mod improvement;
 pub use improvement::*;
 #[path = "workflow/workflow_time.rs"]
 mod workflow_time;

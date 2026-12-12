@@ -199,10 +199,6 @@ pub(crate) struct ImprovementLaunch {
 impl ImprovementLaunch {
     pub(crate) fn admitted(self, root: &str, command: &str) -> Result<ConfigurationRecord> {
         let mut data = self.request.data.clone();
-        require(
-            !root.is_empty() && data[self.run.field()].is_null(),
-            "改进执行已经派发或缺少执行标识",
-        )?;
         data[self.run.field()] = json!(root);
         driving::transition(
             &self.request,
