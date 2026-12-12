@@ -413,6 +413,41 @@ fn relations(value: Option<&Value>) -> Result<Relations> {
     )
 }
 
+// The authenticated package supplies this annotation. Enforce against the previous
+// committed object inside the same revision guard for all mutation paths.
+fn transition(rule: &Value, old: Option<&Value>, new: &Value) -> Result<()> {
+    if rule.is_null() {
+        return Ok(());
+    }
+    let field = text(rule, "field")?;
+    let state = text(new, &field)?;
+    let ok = match old {
+        None => rule["initial"] == state,
+        Some(old) => {
+            let previous = text(old, &field)?;
+            previous == state
+                || rule["transitions"][&previous]
+                    .as_array()
+                    .is_some_and(|next| next.iter().any(|v| v == &state))
+        }
+    };
+    require(ok, format!("领域对象 {field} 不允许直接转入 {state}"))
+}
+
+#[test]
+fn state_machine_blocks_new_and_edited_objects_from_skipping_review() {
+    let rule = json!({"field":"status","initial":"open","transitions":{"open":["review"],"review":["done"]}});
+    let open = json!({"status":"open"});
+    let review = json!({"status":"review"});
+    let done = json!({"status":"done"});
+    transition(&rule, None, &open).unwrap();
+    transition(&rule, Some(&open), &review).unwrap();
+    transition(&rule, Some(&review), &done).unwrap();
+    assert!(transition(&rule, None, &done).is_err());
+    assert!(transition(&rule, Some(&open), &done).is_err());
+    assert!(transition(&rule, Some(&done), &review).is_err());
+}
+
 fn relation_versions(
     store: &dyn ProjectStore,
     project: &str,
@@ -586,6 +621,11 @@ impl Engine {
                 .as_ref()
                 .is_none_or(|entity| entity.get("origin").is_none()),
             "工作流提交的领域产物不可覆盖",
+        )?;
+        transition(
+            &command.payload["lifecycle"],
+            previous.as_ref().map(|entity| &entity["data"]),
+            &command.payload["data"],
         )?;
         let links = relations(command.payload.get("relations"))?;
         let mut versions = vec![version(&row), version(&live), version(&active)];
@@ -857,6 +897,7 @@ impl Engine {
                 .entity_type(&project, &type_ref)?
                 .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
             validator.validate_arguments(&spec.schema, data)?;
+            transition(&spec.schema["x-devdesk-lifecycle"], None, data)?;
             reads = reads.merge(check_artifact_fields(
                 self.store.as_ref(),
                 &spec.artifact_fields,
@@ -1031,6 +1072,11 @@ impl Engine {
                 "领域对象数据超出预算",
             )?;
             validator.validate_arguments(&spec.schema, &data)?;
+            transition(
+                &spec.schema["x-devdesk-lifecycle"],
+                Some(&entity["data"]),
+                &data,
+            )?;
             reads = reads.merge([version(&row)])?;
             reads = reads.merge(check_artifact_fields(
                 self.store.as_ref(),
@@ -1507,6 +1553,7 @@ impl WorkflowCommit<'_> {
                 .as_ref()
                 .ok_or_else(|| err("configuration_required", "缺少领域交付 Schema 校验器"))?
                 .validate_arguments(&target.schema, value)?;
+            transition(&target.schema["x-devdesk-lifecycle"], None, value)?;
             let execution = root
                 .steps
                 .iter()

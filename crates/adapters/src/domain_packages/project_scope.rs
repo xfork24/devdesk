@@ -463,7 +463,13 @@ impl DomainPackages {
         project: &str,
         epoch: u64,
         (reference, data): (&str, &Value),
-        write: impl FnOnce(&str, &BTreeMap<String, DomainRelation>, Value, &[String]) -> Result<Value>,
+        write: impl FnOnce(
+            &str,
+            &BTreeMap<String, DomainRelation>,
+            Value,
+            &[String],
+            &Value,
+        ) -> Result<Value>,
     ) -> Result<Value> {
         let domain = self.require_project_domain(project)?;
         let slot = self
@@ -488,6 +494,7 @@ impl DomainPackages {
             &entity.relations,
             index,
             &entity.artifact_fields,
+            &entity.schema,
         )
     }
 

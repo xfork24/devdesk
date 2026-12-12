@@ -789,13 +789,16 @@ pub(super) fn dispatch(
                 project,
                 epoch()?,
                 (reference, data),
-                |digest, relations, index, artifact_fields| {
+                |digest, relations, index, artifact_fields, schema| {
                     let mut payload = json!({
                         "type_ref":reference, "data":data,
                         "relations":params.get("relations").cloned().unwrap_or_else(|| json!({})),
                         "index": index,
                         "artifact_fields": artifact_fields,
                     });
+                    if let Some(lifecycle) = schema.get("x-devdesk-lifecycle") {
+                        payload["lifecycle"] = lifecycle.clone();
+                    }
                     for field in [
                         "require_unstarted",
                         "workflow_inputs",
