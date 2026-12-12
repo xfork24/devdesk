@@ -235,15 +235,34 @@ impl GitHubPullRequests {
             row["head"]["ref"] == r.head_branch
                 && row["base"]["ref"] == r.base_branch
                 && row["head"]["sha"] == r.candidate
-                && row["body"]
-                    .as_str()
-                    .is_some_and(|v| v.contains(&r.marker())),
+                && row["body"].as_str().is_some_and(|v| r.owns_body(v)),
             "PR 头、目标或归属 marker 不符",
         )?;
         let number = row["number"]
             .as_u64()
             .ok_or_else(|| err("adapter_contract", "PR number 缺失"))?;
-        require(r.number.is_none_or(|v| v == number), "PR number 不符")?;
+        require(
+            number > 0 && r.number.is_none_or(|v| v == number),
+            "PR number 不符",
+        )?;
+        // The PR detail is authoritative. A missing `merged` is not an open
+        // PR. An open PR may carry a provisional test-merge SHA.
+        let merged = row["merged"]
+            .as_bool()
+            .ok_or_else(|| err("adapter_contract", "PR 详情缺少明确合入状态"))?;
+        let merge_commit = row["merge_commit_sha"].as_str();
+        require(
+            row["draft"] == false
+                && if merged {
+                    row["state"] == "closed"
+                        && merge_commit.is_some_and(|sha| {
+                            sha.len() == 40 && sha.bytes().all(|b| b.is_ascii_hexdigit())
+                        })
+                } else {
+                    row["state"] == "open" && row["merged_at"].is_null()
+                },
+            "草稿、已关闭未合入或合入状态不完整的 PR 不能用于交付",
+        )?;
         Ok(ChangeRequestReceipt {
             repository: r.repository.clone(),
             number,
@@ -258,8 +277,8 @@ impl GitHubPullRequests {
                 .as_str()
                 .ok_or_else(|| err("adapter_contract", "PR base 缺失"))?
                 .into(),
-            merged: row["merged"].as_bool().unwrap_or(false),
-            merge_commit: row["merge_commit_sha"].as_str().map(str::to_string),
+            merged,
+            merge_commit: merge_commit.map(str::to_string),
             marker: r.marker(),
             author: actor(&row["user"]),
             merged_by: actor(&row["merged_by"]),

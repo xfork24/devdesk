@@ -640,6 +640,11 @@ impl ChangeRequestParams {
                 && b.permits(&self.base_branch)
         })
     }
+    pub fn owns_body(&self, body: &str) -> bool {
+        let marker = self.marker();
+        body.matches("<!-- devdesk:project=").count() == 1
+            && body.lines().any(|line| line == marker)
+    }
     pub fn marker(&self) -> String {
         format!(
             "<!-- devdesk:project={}:merge={} -->",
@@ -664,13 +669,7 @@ impl ChangeRequestCreation {
                 && !self.title.trim().is_empty()
                 && self.title.len() <= 256
                 && self.body.len() <= 16 * 1024
-                && self.body.matches("<!-- devdesk:project=").count() == 1
-                && self
-                    .body
-                    .lines()
-                    .filter(|line| *line == request.marker())
-                    .count()
-                    == 1,
+                && request.owns_body(&self.body),
             "PR 创建策略必须绑定原分支和唯一操作标记",
         )
     }
