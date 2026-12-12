@@ -14,3 +14,16 @@ test("Capability discovery preserves the existing handler and RPC contract", () 
   assert.ok(schema.$defs.layer.enum.includes("L0"));
   assert.ok(schema.$defs.layer.enum.includes("L1"));
 });
+
+test("The embedded agent improvement descriptor declares supported targets", () => {
+  const descriptor = projectJson("crates/spi/src/protocol/agent_improvement.json");
+  assert.equal(descriptor.schema_version, 1);
+  assert.ok(Array.isArray(descriptor.targets));
+  assert.ok(descriptor.targets.every((target) => typeof target === "string"));
+
+  const targets = new Set(descriptor.targets);
+  assert.equal(targets.size, descriptor.targets.length);
+  for (const target of ["workflow", "skill", "platform"]) {
+    assert.ok(targets.has(target), `targets must include ${target}`);
+  }
+});
