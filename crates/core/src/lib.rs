@@ -607,6 +607,7 @@ impl Engine {
                 | "workflow.step.approve"
                 | "workflow.step.human_review"
                 | "workflow.improvement.configure"
+                | "workflow.improvement.rollback"
                 | "orchestration.input"
         ) && let Some(operator) = context.operator_identity()
         {
@@ -614,6 +615,9 @@ impl Engine {
         } else {
             fingerprint
         };
+        if method == "workflow.improvement.rollback" {
+            return self.rollback_improvement(&c, &fingerprint, context);
+        }
         if method == "workflow.improvement.configure" {
             return self.configure_workflow_improvement(&c, &fingerprint, context);
         }

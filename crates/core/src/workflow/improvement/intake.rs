@@ -10,6 +10,8 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
+#[path = "adoption.rs"]
+mod adoption;
 #[path = "driving.rs"]
 mod driving;
 #[path = "platform.rs"]
@@ -280,19 +282,14 @@ impl Engine {
         let snapshot = self.store.configuration_snapshot()?;
         let scope = Scope::project(&project);
         if policy.enabled {
-            policy.validate(&snapshot.state, &scope)?;
+            let current = adoption::current(&snapshot.state, &project)?;
+            let effective = adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
+            policy.validate(&effective, &scope)?;
             policy.require_improvement_capability(&snapshot.state)?;
             if let Some(target) = &mut policy.platform {
                 target.package_digest = None;
                 target.package_digest = Some(target.binding(self, &project)?.digest);
             }
-            let current = crate::standards::project_configuration(&snapshot.state, &project)
-                .ok_or_else(|| err("work_configuration_required", "请先保存工作流选择"))?;
-            require(
-                current.data["workflow_ref"] == policy.baseline_ref
-                    && current.data["standard_ref"].is_null(),
-                "当前试点要求项目直接选择确切 Workflow；Standard 绑定需要独立的采用策略",
-            )?;
             policy.selection_ref = Some(current.id.clone());
             policy.require_skill_binding(&snapshot.state, current, &policy.proposer_ref)?;
         }
@@ -348,6 +345,13 @@ impl Engine {
             .store
             .project_id()
             .ok_or_else(|| err("project_required", "需要项目"))?;
+        if let Some(view) = params.get("view") {
+            let id = text(params, "id")?;
+            if view == "rollback_preview" {
+                return self.rollback_preview(&project, &id);
+            }
+            require(view == "adoption_preview", "未知采用视图")?;
+        }
         let (kind, key) = if let Some(id) = params["id"].as_str() {
             (REQUEST, id.to_owned())
         } else {
@@ -362,7 +366,24 @@ impl Engine {
             source.r#type == kind && source.scope == Scope::project(&project),
             "改进记录不属于当前项目",
         )?;
+        if params["view"] == "adoption_preview" {
+            require(
+                source.data["adoption_preview"].is_object(),
+                "当前请求尚无完成验证的采用预演",
+            )?;
+            return Ok(source.data["adoption_preview"].clone());
+        }
         let mut result = json!({"id": source.id, "revision": row.revision, "data": source.data});
+        if kind == REQUEST && source.data["adoption"].is_object() {
+            let rollback = one(
+                self.store.as_ref(),
+                "governance",
+                &adoption::fact_id("rollback", &key),
+            )?;
+            if rollback.value.is_some() {
+                result["rollback"] = restored(self, &rollback)?.data;
+            }
+        }
         if kind == POLICY {
             result["policy_id"] = json!(source.definition_id);
         }
@@ -560,8 +581,11 @@ impl Engine {
             return Ok(());
         }
         let snapshot = self.store.configuration_snapshot()?;
-        policy.validate(&snapshot.state, &Scope::project(&project))?;
-        let base = snapshot.state.configuration(&policy.baseline_ref)?;
+        let selected_project = adoption::current(&snapshot.state, &project)?;
+        let effective =
+            adoption::effective(&snapshot.state, selected_project, &policy.baseline_ref)?;
+        policy.validate(&effective, &Scope::project(&project))?;
+        let base = effective.configuration(&policy.baseline_ref)?;
         let fields = policy
             .editable_fields
             .iter()

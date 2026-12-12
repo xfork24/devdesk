@@ -118,6 +118,7 @@
 | [src/workflow/execution/workflow_runtime.rs](../../../crates/core/src/workflow/execution/workflow_runtime.rs) | Workflow intent observation retains the original dispatch baseline. |
 | [src/workflow/execution/workflow_segments.rs](../../../crates/core/src/workflow/execution/workflow_segments.rs) | Finite delegation consumes its own operation budget in the step commit. |
 | [src/workflow/execution/workflow_start.rs](../../../crates/core/src/workflow/execution/workflow_start.rs) | Work start compiles only the complete configuration catalog. Native owner and active-root predicates protect creation, plan publication and source heads. |
+| [src/workflow/improvement/adoption.rs](../../../crates/core/src/workflow/improvement/adoption.rs) | Derive a single reversible change against the current saved selection. Project Standard overrides remain expressed against the original graph. |
 | [src/workflow/improvement/driving.rs](../../../crates/core/src/workflow/improvement/driving.rs) | Execute proposal, verification, adoption, use and feedback from a sealed request. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
 | [src/workflow/improvement/platform.rs](../../../crates/core/src/workflow/improvement/platform.rs) | Platform changes enter a pre-authorized delivery workflow and retain its sealed receipt. |

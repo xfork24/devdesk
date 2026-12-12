@@ -28,6 +28,7 @@ impl ProjectGrant {
             }
             "workflow.decision.request"
             | "workflow.improvement.configure"
+            | "workflow.improvement.rollback"
             | "workflow.pause"
             | "workflow.resume"
             | "workflow.step.dispatch" => self.role == ProjectRole::Operator,
@@ -337,6 +338,7 @@ impl InvocationContext {
                 | "workflow.workspace.reconcile"
                 | "workflow.publish"
                 | "workflow.improvement.configure"
+                | "workflow.improvement.rollback"
                 | "workflow.segment.dispatch"
         )
     }

@@ -108,6 +108,29 @@ impl Engine {
     ) -> Vec<ConfigurationDiagnostic> {
         let mut errors = Vec::new();
         for r in records {
+            // Derived roots are part of this immutable selection only. Verify
+            // them against the same graph used at launch, never another row's.
+            let selected;
+            let s = if matches!(
+                r.r#type.as_str(),
+                "project_configuration" | "work_configuration"
+            ) && r.data["standard_provenance"]["overrides"]
+                .as_array()
+                .is_some_and(|v| !v.is_empty())
+            {
+                match crate::standards::work_selection_state(s, &r.data, &r.scope) {
+                    Ok(value) => {
+                        selected = value;
+                        &selected
+                    }
+                    Err(e) => {
+                        errors.push(diagnostic(r, "/data/standard_provenance", None, e));
+                        continue;
+                    }
+                }
+            } else {
+                s
+            };
             match configuration_edges(r) {
                 Err(e) => errors.push(diagnostic(r, "/", None, e)),
                 Ok(edges) => {

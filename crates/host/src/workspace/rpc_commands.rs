@@ -462,6 +462,7 @@ impl Workspace {
                 method,
                 "project.configuration.update"
                     | "workflow.improvement.configure"
+                    | "workflow.improvement.rollback"
                     | "workflow.start"
                     | "session.open"
                     | "conversation.send"
