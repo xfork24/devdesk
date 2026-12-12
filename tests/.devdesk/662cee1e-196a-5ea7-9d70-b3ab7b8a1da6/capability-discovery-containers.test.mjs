@@ -50,10 +50,18 @@ function scenario(name, verify) {
 }
 
 function rejectsDiscovery(catalog, diagnostic) {
-  assert.throws(() => discoverCapabilities(emptySdk, catalog), {
-    constructor: Failure,
-    message: diagnostic,
-  });
+  let threw = false;
+  let error;
+  try {
+    discoverCapabilities(emptySdk, catalog);
+  } catch (caught) {
+    threw = true;
+    error = caught;
+  }
+
+  assert.equal(threw, true, `Expected discoverCapabilities to throw with diagnostic ${diagnostic}`);
+  assert.equal(error?.constructor === Failure, true, "Expected the SDK Failure type");
+  assert.match(error.message, diagnostic);
 }
 
 const invalidValues = [
