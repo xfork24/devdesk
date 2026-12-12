@@ -68,7 +68,7 @@ flowchart TD
 
 ## 编译期嵌入与运行时脚本资产
 
-1. **出厂配置**。两个构建脚本分别使用 `schemas/` 中的 JSON Schema 校验与嵌入各自的目录。
+1. **出厂配置**。两个构建入口共用[目录校验与嵌入实现](../../scripts/rust/catalog_build.rs)，按 `schemas/` 中的 JSON Schema 校验各自的目录。每个入口只读取自己的配置，生成文件与链接边界相互独立。
    - `kernel/core/` 由 `adapters` 生成 `OUT_DIR/template_files.rs`（`TEMPLATE_FILES`），内核出厂目录由 `factory_bundle::initialize()` 装载。 [通用构建脚本](../../crates/adapters/build.rs) · [配置装载](../../crates/adapters/src/configuration/factory_bundle.rs)
    - `kernel/engineering/` 由 `engineering` 生成 `OUT_DIR/engineering_files.rs`（`ENGINEERING_FILES`），随工程扩展注册。领域包声明相应扩展组后才装配该组工具。 [工程构建脚本](../../crates/engineering/build.rs) · [工程注册](../../crates/engineering/src/lib.rs#L1170)
 2. **适配器运行时脚本（[crates/adapters/runtime](../../crates/adapters/runtime)）**：共 4 份受管 Node/ESM 运行资产，与业务配置目录隔离：
