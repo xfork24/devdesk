@@ -12,6 +12,7 @@ import sqlite3
 import subprocess
 import time
 from uuid import uuid4
+from zipfile import ZipFile
 
 from p5a_improvement import capture_run, literal, src, tool_step
 from p5a_repository_delivery import Client, ROOT, digest, save, source
@@ -79,10 +80,17 @@ def read_state(database, request, feature):
     with sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True) as conn:
         live = conn.execute("SELECT revision,json_extract(data,'$.status') FROM governance_records WHERE id=?",
                             [request]).fetchone()
-        membership = conn.execute("SELECT feature_id FROM feature_pack_members WHERE kind='governance' AND identity=?",
-                                  [request]).fetchone()
         cut = conn.execute("SELECT feature_id,digest FROM feature_cuts WHERE feature_id=?", [feature]).fetchone()
-    return {"live_revision_status": live, "pack_membership": membership, "feature_cut": cut}
+    packed = None
+    pack_path = database.parent / "workflows" / f"{feature}.pack"
+    if cut:
+        assert digest(pack_path) == cut[1]
+        with ZipFile(pack_path) as archive, sqlite3.connect(":memory:") as pack_db:
+            pack_db.deserialize(archive.read("feature.sqlite3"))
+            packed = pack_db.execute(
+                "SELECT revision,json_extract(data,'$.status') FROM governance_records WHERE id=?", [request],
+            ).fetchone()
+    return {"live_revision_status": live, "packed_revision_status": packed, "feature_cut": cut}
 
 
 def setup(client, output, archive):
@@ -151,7 +159,7 @@ def run(client, output, archive):
             feature = data["delivery_work"]["id"]
             active = read_state(database, request, feature)
             if active["live_revision_status"] and active["live_revision_status"][1] == "notifying":
-                assert active["pack_membership"] is None and active["feature_cut"] is None
+                assert active["packed_revision_status"] is None and active["feature_cut"] is None
                 save(output / "notifying-live-storage.json", active)
                 save(output / "notifying-request.json", row)
                 observed_notifying = True
@@ -173,9 +181,8 @@ def run(client, output, archive):
     assert receipt["harness_ref"] == "builtin-harness-codex-managed:2"
     save(output / "feedback-session.json", client.rpc("query.session", {"id": receipt["session_id"]}))
     feature = data["delivery_work"]["id"]
-    after = client.wait(lambda: read_state(database, request, feature),
-                        lambda state: state["feature_cut"] and state["pack_membership"], 180)
-    assert after["live_revision_status"] is None and after["pack_membership"] == (feature,)
+    after = client.wait(lambda: read_state(database, request, feature), lambda state: state["feature_cut"], 180)
+    assert after["live_revision_status"] is None and after["packed_revision_status"] == (final["revision"], "finished")
     save(output / "finished-archive-storage.json", after)
     reread = client.rpc("query.workflow_improvement", {"id": request})
     assert reread == final
