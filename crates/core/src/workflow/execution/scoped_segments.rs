@@ -145,6 +145,80 @@ pub(crate) fn compatible(root: &WorkflowHeaderFacts, data: &Value) -> bool {
         })
 }
 
+// An outstanding planning turn can still incur work even if its business
+// nodes are idle. Keep the old lease until its inbox and writer are quiet.
+fn quiescent(commit: &mut WorkflowCommit<'_>, scope: &Value) -> Result<()> {
+    let store = commit.engine.store.as_ref();
+    let inbox = one(store, "governance", &text(scope, "channel_id")?)?;
+    let row = restored(commit.engine, &inbox)?;
+    let ledger: PeerChannel = serde_json::from_value(row.data["channel"].clone())
+        .map_err(|e| err("storage", e.to_string()))?;
+    for offer in ledger.messages.iter().filter(|m| {
+        m.message.kind == PeerAction::Delegate
+            && scope["session_id"] == m.sender
+            && serde_json::from_str::<Value>(&m.message.text)
+                .is_ok_and(|v| v == scope["invitation"])
+    }) {
+        require(
+            !ledger.messages.iter().any(|m| {
+                (m.id == offer.id || m.message.reply_to.as_ref() == Some(&offer.id))
+                    && m.queued_for.is_some()
+            }),
+            "请先取消待投递的调度邀请",
+        )?;
+    }
+    let recipient = text(&scope["recipient"], "session_id")?;
+    let session = one(store, "session", &recipient)?;
+    let workers = one(store, "session_live_workers", &recipient)?;
+    let state = one(store, "session_input_state", &recipient)?;
+    require(
+        workers
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty)
+            && state.value.as_ref().is_some_and(|s| s["active"] == false)
+            && session
+                .value
+                .as_ref()
+                .is_some_and(|s| s["lifecycle"] != "needs_reconciliation"),
+        "原调度者未停止或待核对",
+    )?;
+    commit.witness([
+        version(&inbox),
+        version(&session),
+        version(&workers),
+        version(&state),
+    ])
+}
+
+pub(super) fn guard_assignment(
+    commit: &mut WorkflowCommit<'_>,
+    step: &WorkflowResources,
+) -> Result<()> {
+    let p = &commit.command.payload;
+    let planned = p.get("planner").is_some();
+    if planned || p.get("handoff").is_some() {
+        let e = &step.execution;
+        require(
+            matches!(
+                e.status,
+                StepExecutionStatus::Queued
+                    | StepExecutionStatus::Completed
+                    | StepExecutionStatus::Skipped
+                    | StepExecutionStatus::AwaitingAcceptance
+            ) || (!planned
+                && e.status == StepExecutionStatus::Failed
+                && e.failure
+                    .as_ref()
+                    .is_some_and(|f| f.effect != ExecutionFailureEffect::Unknown)),
+            "接管或分配前必须先停止写者并核对原执行",
+        )?;
+        require(!commit.execution_active(step)?, "原写者还未停止")?;
+    }
+    Ok(())
+}
+
 pub(super) fn assign(
     commit: &mut WorkflowCommit<'_>,
     root: &WorkflowHeaderFacts,
@@ -158,6 +232,17 @@ pub(super) fn assign(
         }
         return Ok(None);
     }
+    crate::read_models::fields(
+        p,
+        &[
+            "steps",
+            "reason",
+            "plan_revision_id",
+            "control_version",
+            "planner",
+            "handoff",
+        ],
+    )?;
     let issuer = commit
         .context
         .operator_identity()
@@ -196,6 +281,7 @@ pub(super) fn assign(
                 && prior["node_ids"] == json!(nodes),
             "接管必须基于原子图完整节点、版本与代次",
         )?;
+        quiescent(commit, &prior["scope"])?;
         epoch = prior["scope"]["epoch"].as_u64().unwrap_or_default() + 1;
         data["operations"] = prior["operations"].clone();
         data["max_operations"] = prior["max_operations"].clone();
@@ -205,24 +291,6 @@ pub(super) fn assign(
     }
     let bindings = frozen(root, nodes);
     for node in nodes {
-        let step = root.step(commit.engine, node)?;
-        let e = &step.execution;
-        require(
-            matches!(
-                e.status,
-                StepExecutionStatus::Queued
-                    | StepExecutionStatus::Completed
-                    | StepExecutionStatus::Skipped
-                    | StepExecutionStatus::AwaitingAcceptance
-            ) || (!planned
-                && e.status == StepExecutionStatus::Failed
-                && e.failure
-                    .as_ref()
-                    .is_some_and(|f| f.effect != ExecutionFailureEffect::Unknown)),
-            "接管或分配前必须先停止写者并核对原执行",
-        )?;
-        require(!commit.execution_active(&step)?, "原写者还未停止")?;
-        commit.witness(step.reads.versions().iter().cloned())?;
         require(
             holder(commit, root, node)?.as_deref() == previous["id"].as_str(),
             "此节点已有其他租约",
@@ -274,7 +342,7 @@ pub(super) fn assign(
     data["max_operations"] = json!(grant.max_operations);
     data["scope"] = json!({"epoch":epoch,"channel_id":row.id,"session_id":grant.session_id,"recipient":peer,
         "expires_at":grant.expires_at,"issuer":issuer,"predecessor":previous["id"],"invitation":invitation,
-        "bindings":bindings,"cursor":channel.messages.len(),"versions":[]});
+        "bindings":bindings,"cursor":channel.messages.len(),"versions":[],"actions":[]});
     Ok(None)
 }
 
@@ -391,8 +459,12 @@ fn observe(
         turns.push(&message.turn_id);
     }
     guards.extend(engine.peer_sources(&ledger, Some(result))?);
-    let plan: Schedule = serde_json::from_str(&result.message.text)
-        .map_err(|e| err("invalid_output", e.to_string()))?;
+    let plan: Schedule = serde_json::from_str(&result.message.text).map_err(|_| {
+        err(
+            "invalid_output",
+            "子计划只允许 revision、order、reason，不得附加等待、签署或其他权限",
+        )
+    })?;
     let bindings = scope["bindings"]
         .as_object()
         .ok_or_else(|| err("storage", "缺少子图绑定"))?;
@@ -473,15 +545,33 @@ pub(crate) fn authorize_scope(
     commit: &mut WorkflowCommit<'_>,
     root: &WorkflowHeaderFacts,
     segment: &ConfigurationRecord,
+    data: &mut Value,
 ) -> Result<()> {
     if segment.data["scope"].is_null() {
         return Ok(());
     }
+    let p = &commit.command.payload;
+    let step = text(p, "step")?;
+    require(
+        p["execution_id"].is_string()
+            && segment.data["scope"]["bindings"][&step]["execution_id"] == p["execution_id"],
+        "派发或接纳必须绑定原委托步骤和执行",
+    )?;
     let mut guards = vec![];
     require(
         commit.command.payload["scope_cursor"] == segment.data["scope"]["cursor"]
             && observe(commit.engine, root, segment, &mut guards)? == segment.data,
         "子计划已变化，请重新读取调度结果",
     )?;
+    let scope = &segment.data["scope"];
+    let version = scope["versions"]
+        .as_array()
+        .and_then(|v| v.last())
+        .ok_or_else(|| err("blocked", "缺少受托人规划回执"))?;
+    let actions = data["scope"]["actions"]
+        .as_array_mut()
+        .ok_or_else(|| err("storage", "缺少操作记录"))?;
+    actions.push(json!({"command_id":commit.command.command_id,"execution_id":commit.command.payload["execution_id"],
+        "method":commit.method,"result_id":version["result_id"],"revision":version["revision"],"plan_revision_id":root.instance.active_plan_revision_id}));
     commit.witness(guards)
 }

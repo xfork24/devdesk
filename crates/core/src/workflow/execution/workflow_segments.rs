@@ -344,6 +344,7 @@ impl Engine {
                     && nodes.insert(step.node_id.clone()),
                 "委托节点重复或未显式允许人审节点执行",
             )?;
+            scoped_segments::guard_assignment(&mut commit, &e)?;
             commit.witness(e.reads.versions().iter().cloned())?;
             if !matches!(
                 e.execution.status,

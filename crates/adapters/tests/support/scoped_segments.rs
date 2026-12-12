@@ -1,5 +1,7 @@
 //! Real bilateral Agent turns, durable grants, original commands and SQLite.
 use super::*;
+#[path = "../../../../tests/support/workflow_intents.rs"]
+mod workflow_intents;
 const DISPATCH: &str = "workflow.segment.dispatch";
 
 fn now_ms() -> u64 {
@@ -10,6 +12,9 @@ fn now_ms() -> u64 {
 }
 
 fn start(e: &Engine) -> Id {
+    start_mode(e, None)
+}
+fn start_mode(e: &Engine, planning: Option<&Peers>) -> Id {
     let project = e
         .execute(
             "project.create",
@@ -39,6 +44,17 @@ fn start(e: &Engine) -> Id {
     steps.push(json!({"key":"join","stage":"check","name":"Combine","executor":{"type":"control"},"dependencies":["one","two","three","four"]}));
     doc["steps"] = json!(steps);
     doc.as_object_mut().unwrap().remove("orchestrator_role_ref");
+    let mut payload = json!({"role_agent_bindings":{},"orchestration":{"mode":"manual"}});
+    if let Some(agent) = planning {
+        let role = "software-development.role-team-manager:2";
+        doc["orchestrator_role_ref"] = json!(role);
+        payload = json!({"orchestration":{"mode":"agent_auto"},"user_request":"Obtain all four reviewed receipts",
+           "orchestrator_role_ref":role,"role_agent_bindings":{role:"software-development.agent-gpt-6-2-sol-team-manager:11"}});
+        let nodes=doc["steps"].as_array().unwrap().iter().map(|step|json!({"key":step["key"],"dependencies":step.get("dependencies").cloned().unwrap_or(json!([]))})).collect::<Vec<_>>();
+        *agent.root_plan.lock().unwrap() = Some(
+            json!({"nodes":nodes,"reason":"Collect independent receipts and join on all four"}),
+        );
+    }
     let draft = e
         .execute(
             "workflow.create",
@@ -56,12 +72,59 @@ fn start(e: &Engine) -> Id {
         )
         .unwrap();
     let rev = e.store.project_metadata().unwrap().revision;
-    e.execute("workflow.start",Command{target:Some(project.into()),expected_revision:Some(rev),..cmd(json!({"workflow_ref":workflow["id"],"role_agent_bindings":{},"orchestration":{"mode":"manual"}}))}).unwrap()["id"].as_str().unwrap().to_owned()
+    payload["workflow_ref"] = workflow["id"].clone();
+    let result = e
+        .execute(
+            "workflow.start",
+            Command {
+                target: Some(project.into()),
+                expected_revision: Some(rev),
+                ..cmd(payload)
+            },
+        )
+        .unwrap();
+    let root = result["id"].as_str().unwrap().to_owned();
+    if let Some(agent) = planning {
+        assert_eq!(result["data"]["status"], "planning");
+        for _ in 0..24 {
+            e.drive_controllers().unwrap();
+            for intent in e.pending_workflow_intents().unwrap() {
+                let method = intent.data["method"].as_str().unwrap();
+                let c = serde_json::from_value(intent.data["command"].clone()).unwrap();
+                let fingerprint = command_fingerprint(method, &c);
+                let outcome = workflow_intents::execute(e, method, c, &fingerprint);
+                e.observe_workflow_intent(&intent, &outcome).unwrap();
+                outcome.unwrap();
+            }
+            e.drive_platform_tools().unwrap();
+            e.tick(2).unwrap();
+            if !agent.replies.lock().unwrap().is_empty() {
+                break;
+            }
+        }
+        let replies = agent.replies.lock().unwrap();
+        assert!(replies.first().is_some_and(|r| r.success), "{replies:?}");
+        let s = e.store.snapshot().unwrap();
+        assert_eq!(
+            s.configuration(&format!("workflow-driver:{root}"))
+                .unwrap()
+                .data["mode"],
+            "agent_auto"
+        );
+        assert!(
+            s.configuration(&format!("workflow-plan-admission:{root}"))
+                .is_ok()
+        );
+    }
+    root
 }
 
 fn pair(e: &Engine) -> (Id, Id) {
+    named_pair(e, "architect")
+}
+fn named_pair(e: &Engine, recipient: &str) -> (Id, Id) {
     let project = e.store.project_id().unwrap();
-    let (a, b) = paired(e, &project);
+    let (a, b) = role_pair(e, &project, recipient);
     settle(e);
     open(e, &project, &a, &b);
     (a, b)
@@ -131,9 +194,9 @@ fn t17_two_planners_order_and_deliver_independent_original_steps() {
     let dir = tempfile::tempdir().unwrap();
     let peers = Arc::new(Peers::default());
     let e = create(dir.path(), &peers);
-    let root = start(&e);
+    let root = start_mode(&e, Some(&peers));
     let a = pair(&e);
-    let b = pair(&e);
+    let b = named_pair(&e, "developer");
     let left = reserve(&e, &root, &a, &["one", "two"]);
     let right = reserve(&e, &root, &b, &["three", "four"]);
     let ga = e.execute(DISPATCH, left.clone()).unwrap();
@@ -203,7 +266,7 @@ fn t17_two_planners_order_and_deliver_independent_original_steps() {
         )
         .is_err()
     );
-    let audit = pair(&e);
+    let audit = named_pair(&e, "reviewer");
     say(
         &e,
         &audit.0,
@@ -290,7 +353,7 @@ fn t17_two_planners_order_and_deliver_independent_original_steps() {
     );
     eprintln!(
         "parallel-proof {}",
-        json!({"root":root,"turns":turns,"first":running,"results":output,"join":join["id"],"reply_turn":reply["data"]["channel"]["messages"][1]["turn_id"]})
+        json!({"root":root,"mode":state.configuration(&format!("workflow-driver:{root}")).unwrap().data["mode"],"admission":state.configuration(&format!("workflow-plan-admission:{root}")).unwrap().id,"turns":turns,"first":running,"results":output,"join":join["id"],"reply_turn":reply["data"]["channel"]["messages"][1]["turn_id"]})
     );
 }
 
@@ -301,7 +364,7 @@ fn t17_concurrent_planners_contend_for_one_step_once() {
     let e = create(dir.path(), &peers);
     let root = start(&e);
     let a = pair(&e);
-    let b = pair(&e);
+    let b = named_pair(&e, "developer");
     let barrier = std::sync::Barrier::new(2);
     let contend = |t: &(Id, Id)| {
         let request = reserve(&e, &root, t, &["one"]);
@@ -362,9 +425,9 @@ fn t18_one_timeout_only_stops_its_scope_and_old_epoch_cannot_dispatch() {
     let e = create(dir.path(), &peers);
     let root = start(&e);
     let a = pair(&e);
-    let b = pair(&e);
+    let b = named_pair(&e, "developer");
     let mut expiring = reserve(&e, &root, &a, &["one"]);
-    expiring.payload["planner"]["expires_at"] = json!(now_ms() + 600);
+    expiring.payload["planner"]["expires_at"] = json!(now_ms() + 2000);
     let ga = e.execute(DISPATCH, expiring).unwrap();
     let gb = e
         .execute(DISPATCH, reserve(&e, &root, &b, &["three"]))
@@ -430,7 +493,7 @@ fn t18_unauthorized_cross_graph_waits_and_duplicate_requests_cannot_gain_scope()
     let e = create(dir.path(), &peers);
     let root = start(&e);
     let a = pair(&e);
-    let b = pair(&e);
+    let b = named_pair(&e, "developer");
     let mut expanded = reserve(&e, &root, &a, &["one"]);
     expanded.payload["include_human"] = json!(true);
     assert!(e.execute(DISPATCH, expanded).is_err());
@@ -451,7 +514,7 @@ fn t18_unauthorized_cross_graph_waits_and_duplicate_requests_cannot_gain_scope()
     for g in [&ga, &gb] {
         let row = read(&e, &g["id"]);
         assert_eq!(row["data"]["status"], "stopped");
-        assert!(row["data"]["reason"].as_str().unwrap().contains("wait_for"));
+        assert!(row["data"]["reason"].as_str().unwrap().contains("等待"));
         assert_eq!(row["data"]["operations"], 0);
     }
     assert!(e.pending_workflow_intents().unwrap().is_empty());
@@ -504,7 +567,7 @@ fn t18_cross_scope_change_replans_only_after_affected_owner_releases() {
     let e = create(dir.path(), &peers);
     let root = start(&e);
     let a = pair(&e);
-    let b = pair(&e);
+    let b = named_pair(&e, "developer");
     let ga = e
         .execute(DISPATCH, reserve(&e, &root, &a, &["one"]))
         .unwrap();
@@ -537,6 +600,55 @@ fn t18_cross_scope_change_replans_only_after_affected_owner_releases() {
     let first = read(&e, &gb["id"]);
     assert_eq!(first["data"]["scope"]["versions"][0]["revision"], 1);
     assert_eq!(first["data"]["operations"], 0);
+    // A replacement manager must not redispatch nodes still held across a plan change.
+    let coverage = ResourceKey::new(
+        "workflow_delegated_nodes",
+        json!([
+            root,
+            "new-driver",
+            changed["data"]["new_plan_revision_id"],
+            "new-controller",
+            2,
+            2
+        ])
+        .to_string(),
+    );
+    let covered = e
+        .store
+        .read_resources(&[coverage])
+        .unwrap()
+        .remove(0)
+        .value
+        .unwrap();
+    let held = first["data"]["node_ids"].as_array().unwrap();
+    assert_eq!(covered.as_array().unwrap().len(), held.len());
+    assert!(held.iter().all(|n| covered.as_array().unwrap().contains(n)));
+    let current = e.store.snapshot().unwrap();
+    let foreign = current.configuration(&root).unwrap().data["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["step"] == "four")
+        .unwrap();
+    let actor = InvocationContext::workflow(
+        WorkflowActor::Segment {
+            authorization_id: gb["id"].as_str().unwrap().into(),
+        },
+        e.store.project_id(),
+    );
+    let mismatch = action(
+        &e,
+        &root,
+        json!({"step":"two", "execution_id":foreign["id"],
+        "scope_cursor":first["data"]["scope"]["cursor"]}),
+    );
+    assert!(
+        e.execute_in_context("workflow.step.dispatch", mismatch, &actor)
+            .unwrap_err()
+            .message
+            .contains("原委托步骤和执行")
+    );
+    assert!(e.pending_workflow_intents().unwrap().is_empty());
     invite(&peers, &e, &b, &gb, 2, &["three", "two"]);
     settle(&e);
     e.drive_workflow_segments().unwrap();
@@ -560,5 +672,83 @@ fn t18_cross_scope_change_replans_only_after_affected_owner_releases() {
     eprintln!(
         "change-proof {}",
         json!({"from":gb["invitation"]["plan_revision_id"],"to":changed["data"]["new_plan_revision_id"],"versions":next["data"]["scope"]["versions"],"operations":done["data"]["operations"]})
+    );
+}
+
+#[test]
+fn t18_revoked_sender_stops_and_transferred_budget_accounts_for_the_original_dispatch() {
+    let dir = tempfile::tempdir().unwrap();
+    let peers = Arc::new(Peers::default());
+    let e = create(dir.path(), &peers);
+    let root = start(&e);
+    let a = pair(&e);
+    let b = named_pair(&e, "developer");
+    let g = e
+        .execute(DISPATCH, reserve(&e, &root, &a, &["one"]))
+        .unwrap();
+    peers.planning_barrier.lock().unwrap().insert("hold".into());
+    invite(&peers, &e, &a, &g, 1, &["one"]);
+    let drafting = || {
+        peers.pending.lock().unwrap().get(&a.1).is_some_and(|batch|batch.iter().any(|event|matches!(event,ConversationObservation::ToolCall{arguments,..} if arguments["message"]["kind"]=="result")))
+    };
+    for _ in 0..25 {
+        step(&e);
+        if drafting() {
+            break;
+        }
+    }
+    assert!(drafting());
+    let premature = e
+        .execute(DISPATCH, transfer(&e, &root, &g, Some(&b)))
+        .unwrap_err();
+    assert!(premature.message.contains("调度者未停止"), "{premature}");
+    peers.planning_barrier.lock().unwrap().clear();
+    settle(&e);
+    e.drive_workflow_segments().unwrap();
+    advance(&e);
+    let before = read(&e, &g["id"]);
+    assert_eq!(before["data"]["operations"], 1);
+    let project = e.store.project_id().unwrap();
+    let operator =
+        InvocationContext::operator(Some(project.clone()), "local-engine".into(), "local_engine");
+    let channel = e
+        .query_agent_messages(&json!({"project_id":project,"session_id":a.0}), &operator)
+        .unwrap();
+    e.execute(
+        "agent.channel.configure",
+        Command {
+            target: Some(a.0.clone()),
+            expected_revision: channel["revision"].as_u64(),
+            ..cmd(json!({"revoke":true}))
+        },
+    )
+    .unwrap();
+    for _ in 0..3 {
+        advance(&e);
+    }
+    let stopped = read(&e, &g["id"]);
+    assert_eq!(stopped["data"]["status"], "stopped");
+    assert_eq!(stopped["data"]["operations"], 1);
+    let replacement = e
+        .execute(DISPATCH, transfer(&e, &root, &g, Some(&b)))
+        .unwrap();
+    assert_eq!(replacement["invitation"]["remaining"], 1);
+    invite(&peers, &e, &b, &replacement, 1, &["one"]);
+    settle(&e);
+    for _ in 0..6 {
+        advance(&e);
+    }
+    let after = read(&e, &replacement["id"]);
+    assert_eq!(after["data"]["status"], "completed");
+    assert_eq!(after["data"]["operations"], 2);
+    let first = &before["data"]["scope"]["actions"][0];
+    let last = &after["data"]["scope"]["actions"][0];
+    assert_eq!(first["method"], "workflow.step.dispatch");
+    assert_eq!(last["method"], "workflow.step.accept");
+    assert_eq!(first["execution_id"], last["execution_id"]);
+    assert_ne!(first["result_id"], last["result_id"]);
+    eprintln!(
+        "budget-proof {}",
+        json!({"first":first,"last":last,"remaining":replacement["invitation"]["remaining"],"total":after["data"]["operations"]})
     );
 }

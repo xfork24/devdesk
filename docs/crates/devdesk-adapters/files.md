@@ -193,6 +193,7 @@
 | [tests/support/decision_principals.rs](../../../crates/adapters/tests/support/decision_principals.rs) | D13 exercises real workflow writes and durable SQLite receipts. |
 | [tests/support/improvement_matching.rs](../../../crates/adapters/tests/support/improvement_matching.rs) | T01/T02. Real project grants, publication, admission, replay and scoped SQLite reads. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
+| [tests/support/scoped_segments.rs](../../../crates/adapters/tests/support/scoped_segments.rs) | Real bilateral Agent turns, durable grants, original commands and SQLite. |
 | [tests/support/segment_actions.rs](../../../crates/adapters/tests/support/segment_actions.rs) | 分段委托完成与人工门禁保留的共享测试断言 |
 | [tests/tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
 | [tests/v65_entity_recovery.rs](../../../crates/adapters/tests/v65_entity_recovery.rs) | Integration test for v65 project DB: domain_entity-owned workflows, entities.create, host restart recovery, cancel, rework, and concurrent entity commits. |

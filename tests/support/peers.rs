@@ -11,6 +11,7 @@ use std::sync::Mutex;
 pub struct Peers {
     pub pending: Mutex<HashMap<Id, Vec<ConversationObservation>>>,
     pub planning_barrier: Mutex<std::collections::HashSet<Id>>,
+    pub root_plan: Mutex<Option<Value>>,
     pub schedules: Mutex<HashMap<Id, Value>>,
     pub replies: Mutex<Vec<ToolReceipt>>,
 }
@@ -61,7 +62,14 @@ impl devdesk_core::ports::Harness for Peers {
             return Ok(());
         }
         let body: Value = serde_json::from_str(&r.turn.input).unwrap();
-        let arguments = if body["source"] == "agent" {
+        let mut tool = "devdesk_agent_message";
+        let arguments = if let Some(request) = body["planning"].as_object() {
+            assert_eq!(body["renderer_version"], "orchestration-task/v2");
+            tool = "devdesk_workflow_start";
+            let proposal = self.root_plan.lock().unwrap().take().unwrap();
+            json!({"expected_revision":request["expected_revision"],"workflow_ref":request["workflow_ref"],
+                "role_agent_bindings":request["role_agent_bindings"],"inputs":{"plan":proposal}})
+        } else if body["source"] == "agent" {
             if body["message"]["kind"] == "accept" && body["delegation"]["text"] == "hold" {
                 return Ok(());
             }
@@ -98,7 +106,7 @@ impl devdesk_core::ports::Harness for Peers {
             thread: format!("fixture-native-{sid}"),
             external_turn: turn.clone(),
             call: turn.clone(),
-            tool: "devdesk_agent_message".into(),
+            tool: tool.into(),
             arguments,
             workspace_dir: "fixture".into(),
         });

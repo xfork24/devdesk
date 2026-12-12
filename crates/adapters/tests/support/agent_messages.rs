@@ -5,6 +5,9 @@ use super::*;
 mod peers;
 use peers::*;
 fn paired(e: &Engine, project: &str) -> (String, String) {
+    role_pair(e, project, "architect")
+}
+fn role_pair(e: &Engine, project: &str, recipient: &str) -> (String, String) {
     let capability=e.execute("capability.create",cmd(json!({"name":"Peer","model_ref":"builtin-model-gpt-6-2-sol-high:1","harness_ref":"builtin-harness-codex-managed:2","tools":["builtin-tool-agent-message:1"],"skills":[],"spec_refs":[],"data":{}}))).unwrap();
     let open = |role: &str| {
         let agent=e.execute("agent.create",cmd(json!({"name":role,"role_ref":format!("software-development.role-{role}:2"),"capability_ref":capability["id"],"data":{}}))).unwrap();
@@ -17,7 +20,7 @@ fn paired(e: &Engine, project: &str) -> (String, String) {
             e.store.as_ref(),
         )
     };
-    (open("analyst"), open("architect"))
+    (open("analyst"), open(recipient))
 }
 fn principal(project: &str, name: &str, role: ProjectRole) -> InvocationContext {
     InvocationContext::project_principal(

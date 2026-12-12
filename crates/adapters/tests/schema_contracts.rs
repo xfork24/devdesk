@@ -917,3 +917,33 @@ fn t01_policy_selectors_and_preview_never_grant_mutation() {
         assert!(!rule.is_valid(&bad));
     }
 }
+
+#[test]
+fn t18_scoped_scheduling_requires_a_versioned_bounded_handoff() {
+    let validator = SCHEMAS.validator("rpc.schema.json");
+    let mut input = json!({"jsonrpc":"2.0","method":"workflow.segment.dispatch","id":1,"params":{"command_id":"allocate","target":"root","project_id":"p","expected_revision":2,
+        "payload":{"steps":["a"],"control_version":1,"plan_revision_id":"base","reason":"Delegate",
+            "planner":{"session_id":"sender","expires_at":300,"max_operations":4}}}});
+    assert!(validator.is_valid(&input));
+    for (field, value) in [
+        ("max_operations", json!(65)),
+        ("expires_at", json!(0)),
+        ("approve", json!(true)),
+    ] {
+        let mut invalid = input.clone();
+        invalid["params"]["payload"]["planner"][field] = value;
+        assert!(!validator.is_valid(&invalid));
+    }
+    input["params"]["payload"]["handoff"] = json!({"id":"prior","revision":3,"epoch":1});
+    assert!(validator.is_valid(&input));
+    input["params"]["payload"]
+        .as_object_mut()
+        .unwrap()
+        .remove("planner");
+    assert!(validator.is_valid(&input));
+    input["params"]["payload"]["handoff"]
+        .as_object_mut()
+        .unwrap()
+        .remove("epoch");
+    assert!(!validator.is_valid(&input));
+}

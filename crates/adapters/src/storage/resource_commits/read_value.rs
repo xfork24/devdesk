@@ -192,7 +192,9 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let mut query = conn.prepare_cached(
                 "SELECT DISTINCT n.value FROM governance_records g, json_each(g.data,'$.node_ids') n
                  WHERE g.type='workflow_segment' AND g.definition_id=?1
-                   AND json_extract(g.data,'$.status')='active'
+                   AND ((json_type(g.data,'$.scope')='object'
+                         AND json_extract(g.data,'$.status') IN ('active','stopped'))
+                   OR (json_extract(g.data,'$.status')='active'
                    AND json_extract(g.data,'$.driver_id')=?2
                    AND json_extract(g.data,'$.plan_revision_id')=?3
                    AND json_extract(g.data,'$.driver_epoch')=?6
@@ -201,7 +203,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                    AND (json_extract(g.data,'$.actor.kind')='human'
                         OR (json_extract(g.data,'$.actor.kind')='controller'
                           AND json_extract(g.data,'$.actor.controller_id')=?4
-                          AND json_extract(g.data,'$.actor.epoch')=?5))",
+                          AND json_extract(g.data,'$.actor.epoch')=?5))))",
             ).map_err(storage)?;
             let nodes = query.query_map(rusqlite::params![instance, driver, plan, controller, epoch, driver_epoch], |r| r.get::<_, String>(0))
                 .map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;

@@ -110,6 +110,7 @@
 | [src/workflow/evidence/workflow_resources.rs](../../../crates/core/src/workflow/evidence/workflow_resources.rs) | Actual workflow resources, with independent native step/header epochs. |
 | [src/workflow/execution/configured_runtime.rs](../../../crates/core/src/workflow/execution/configured_runtime.rs) | Durable execution of configuration-owned steps using the existing native ports. |
 | [src/workflow/execution/configured_workflows.rs](../../../crates/core/src/workflow/execution/configured_workflows.rs) | Generic work definitions. Business identifiers never select an executor. |
+| [src/workflow/execution/scoped_segments.rs](../../../crates/core/src/workflow/execution/scoped_segments.rs) | Operator leases reserve exact executions. Only the named peer can propose their priority. A message never carries a command or a Human signature. |
 | [src/workflow/execution/workflow_budget.rs](../../../crates/core/src/workflow/execution/workflow_budget.rs) | Budget time is the union of real pause/wait intervals. Overlapping parent, child and human waits are counted once; an open interval causes no tick writes. |
 | [src/workflow/execution/workflow_children.rs](../../../crates/core/src/workflow/execution/workflow_children.rs) | Foreach expands the declared collection into actual child roots in one native grant. Work bindings validate each selected owner and frozen catalog. |
 | [src/workflow/execution/workflow_controls.rs](../../../crates/core/src/workflow/execution/workflow_controls.rs) | Public workflow controls retain their original draft and native versions. |
