@@ -2,6 +2,7 @@
 """Select and run governance checks and retain evidence for an exact source tree."""
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 import os
@@ -10,6 +11,7 @@ import platform
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 from impact import PLAN, ROOT, closure, git, lookup, module_inventory, selection
@@ -43,17 +45,18 @@ def source_identity(baseline, profile="full"):
 def require_identity(output, baseline, profile="full"):
     identity = source_identity(baseline, profile)
     path = output / 'identity.json'
-    if path.exists():
-        if read_json(path)['source'] != identity:
-            raise ValueError('Evidence directory belongs to different source inputs. Use a new --output.')
-    else:
-        try:
-            with path.open('x') as stream:
-                json.dump({'source': identity, 'environment': platform.platform(),
-                           'python': platform.python_version()}, stream, indent=2)
-        except FileExistsError:
-            if read_json(path)['source'] != identity:
-                raise ValueError('Evidence directory belongs to a different candidate') from None
+    if not path.exists():
+        # Publish a complete file without replacing a concurrent lane's identity.
+        with tempfile.TemporaryDirectory(dir=output) as tmp:
+            staged = Path(tmp) / path.name
+            write_json(staged, {'source': identity, 'environment': platform.platform(),
+                                'python': platform.python_version()})
+            try:
+                path.hardlink_to(staged)
+            except FileExistsError:
+                pass
+    if read_json(path)['source'] != identity:
+        raise ValueError('Evidence directory belongs to different source inputs. Use a new --output.')
     return identity
 
 
@@ -113,6 +116,75 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def handoff_proof(root):
+    """Check the local Git and Docker scene without exporting its working data."""
+    workflow = read_json(root / 'workflow.json')
+    ticks = read_json(root / 'ticks.json')
+    steps = {s['id']: s for s in workflow['data']['steps']}
+    decisions = [r['data'] for r in read_json(root / 'decisions.json')]
+    calls = [r['data'] for r in read_json(root / 'calls.json')]
+    if (not ticks or any(t['result'] is not None for t in ticks) or len(workflow['data']['steps']) != len(steps)
+            or workflow['data']['status'] != 'completed' or len(steps) != 8
+            or any(s['status'] != 'completed' or s['turn_id'] is not None for s in steps.values())
+            or Counter(d['operation'] for d in decisions) != dict(dispatch=8, accept=8, complete=1)
+            or any(d['actor']['kind'] != 'driver' or d['instance_id'] != workflow['id'] for d in decisions)
+            or any({d['execution_id'] for d in decisions if d['operation'] == op} != steps.keys()
+                   for op in ('dispatch', 'accept'))
+            or Counter(c['handler'] for c in calls) != {'workspace.current': 1, 'workspace.checkpoint': 1, 'tests.run': 6}
+            or {c['request']['execution_id'] for c in calls} != steps.keys()):
+        return {}
+    revision, = [c['receipt']['revision'] for c in calls if c['handler'] == 'workspace.checkpoint']
+    containers = set()
+    for call in calls:
+        req, auth, receipt = call['request'], call['workflow_authority'], call['receipt']
+        source = json.dumps(receipt, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+        if (req['instance_id'] != workflow['id'] or req['execution_id'] != auth['execution_id']
+                or any(auth[k] != steps[req['execution_id']][k] for k in ('input_digest', 'contract_digest'))
+                or call['status'] != 'succeeded' or hashlib.sha256(source.encode()).hexdigest() != call['receipt_digest']):
+            return {}
+        if call['handler'] != 'tests.run':
+            continue
+        counts = receipt['counts']
+        isolation = receipt['permissions']['isolation']
+        if (not re.fullmatch('[0-9a-f]{40}', revision) or receipt['candidate'] != revision
+                or receipt['status'] != 'succeeded' or receipt['origin'] != 'external'
+                or not receipt['container_id'] or receipt['exit_code'] != 0 or receipt['execution']['exit_code'] != 0
+                or receipt['execution']['termination'] != dict(cancelled=False, timed_out=False, writer_revoked=True)
+                or receipt['writer_revoked'] is not True or isolation['read_only_root'] is not True
+                or isolation['credential_boundary'] != 'credential-free'
+                or any(p['network']['mode'] != 'disabled' or p['filesystem']['mode'] != 'read_only'
+                       for p in (receipt['permissions'][k]['policy'] for k in ('harness', 'sandbox')))
+                or counts['passed'] != 1 or counts['tests'] != 1
+                or any(counts[k] != 0 for k in ('failed', 'skipped', 'cancelled', 'todo'))
+                or hashlib.sha256(receipt['report'].encode()).hexdigest() != receipt['report_sha256']):
+            return {}
+        containers.add(receipt['container_id'])
+    if len(containers) != 6:
+        return {}
+    return dict(calls=len(calls), containers=len(containers), decisions=len(decisions), ticks=len(ticks))
+
+
+def execution_evidence(output, name, attempt, text):
+    step = PLAN['steps'][name]
+    browser = f'logs/{name}.{attempt}.playwright.json'
+    counts = evidence_counts(step, text, output / browser)
+    paths = list(step.get('files', []))
+    if step.get('evidence') == 'browser':
+        paths.append(browser)
+    if name == 'docker-handoffs':
+        folder = f'workflow-handoffs-{attempt}'
+        paths.extend(f'{folder}/{file}.json' for file in ('workflow', 'decisions', 'calls', 'ticks'))
+        try:
+            proof = handoff_proof(output / folder)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            proof = {}
+        if proof:
+            counts['handoffs'] = proof
+        else:
+            counts.setdefault('missing_tests', []).append('Git/Docker handoff receipts')
+    return counts, {file: digest(output / file) for file in paths}
+
+
 def verified(output, name, identity):
     path = output / 'steps' / f'{name}.json'
     if not path.is_file():
@@ -144,14 +216,10 @@ def verified(output, name, identity):
     if prior != row:
         return invalid('step summary differs from attempt')
     if row['status'] == 'passed':
-        files = step.get('files', [])
-        if step.get('evidence') == 'browser':
-            files = [*files, f'logs/{name}.{attempt}.playwright.json']
-        if any(not row.get('files', {}).get(file) or digest(output / file) != row['files'][file]
-               for file in files):
-            return invalid('missing or changed evidence file')
         text = (output / log).read_text(errors='replace')
-        counts = evidence_counts(step, text, output / f'logs/{name}.{attempt}.playwright.json')
+        counts, files = execution_evidence(output, name, attempt, text)
+        if not all(files.values()) or files != row.get('files'):
+            return invalid('missing or changed evidence file')
         if (not text.strip() or row.get('exit_code') != 0 or row.get('missing_evidence') != []
                 or counts != row.get('counts') or counts.get('failed') or counts.get('flaky')
                 or counts.get('missing_tests') or counts.get('passed', 0) < step.get('minimum', 0)):
@@ -198,8 +266,15 @@ def run_step(output, name, identity, retry=False):
     timed_out = False
     print(f'Running {name}', flush=True)
     try:
-        with log.open('x') as stream:
-            if step.get('docker'):
+        stream = log.open('x')
+    except FileExistsError:
+        return {'id': name, 'status': 'not_run', 'reason': 'attempt log already exists'}
+    try:
+        with stream:
+            if name == 'docker-handoffs':
+                # Host prepares its own managed runtime and records actual image digests.
+                env['DEVDESK_WORKFLOW_LIVE_OUTPUT'] = str(output / f'workflow-handoffs-{attempt}')
+            elif step.get('docker'):
                 image = subprocess.check_output(
                     ['docker', 'image', 'inspect', PROJECT_IMAGE, '--format', '{{.Id}}'], cwd=ROOT,
                     text=True, stderr=stream).strip()
@@ -222,10 +297,7 @@ def run_step(output, name, identity, retry=False):
             stream.write(f'\n{error}\n')
 
     text = log.read_text(errors='replace')
-    details = evidence_counts(step, text, browser)
-    files = {file: digest(output / file) for file in step.get('files', [])}
-    if step.get('evidence') == 'browser':
-        files[browser.relative_to(output).as_posix()] = digest(browser)
+    details, files = execution_evidence(output, name, attempt, text)
     absent = [file for file, sha in files.items() if not sha]
     absent.extend(details.get('missing_tests', []))
     if not text.strip():

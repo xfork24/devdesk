@@ -61,6 +61,41 @@ class QualityEvidence(unittest.TestCase):
         self.assertEqual(self.invoke(), 1)
         self.report(1)
 
+    def test_concurrent_first_writer_only_publishes_complete_identity(self):
+        path = self.out / 'identity.json'
+
+        def concurrent_writer():
+            self.assertFalse(path.exists())
+            path.write_text(json.dumps({'source': self.source, 'environment': 'first'}))
+            return 'second'
+
+        with patch.object(run.platform, 'platform', concurrent_writer):
+            self.assertEqual(run.require_identity(self.out, 'HEAD'), self.source)
+        self.assertEqual(run.read_json(path)['environment'], 'first')
+        self.assertEqual(list(self.out.iterdir()), [path])
+
+    def test_duplicate_lane_cannot_append_or_commit_over_an_active_attempt(self):
+        log = self.out / 'logs/probe.1.log'
+        log.parent.mkdir()
+        log.write_text('active')
+        self.assertEqual(run.run_step(self.out, 'probe', self.source)['status'], 'not_run')
+        self.assertEqual(log.read_text(), 'active')
+        self.assertFalse((self.out / 'steps/probe.json').exists())
+
+    def test_success_line_cannot_replace_handoff_receipts(self):
+        name = 'docker-handoffs'
+        with patch.dict(run.PLAN['steps'], {name: self.step}):
+            for attempt in (1, 2):
+                if attempt == 2:
+                    directory = self.out / 'workflow-handoffs-2'
+                    directory.mkdir()
+                    for file in ('calls', 'workflow', 'ticks', 'decisions'):
+                        (directory / f'{file}.json').write_text('{}')
+                row = run.run_step(self.out, name, self.source, retry=True)
+                self.assertEqual(row['status'], 'insufficient')
+                self.assertEqual(row['attempt'], attempt)
+                self.assertEqual(run.verified(self.out, name, self.source)['status'], 'insufficient')
+
     def test_cross_candidate_splice(self):
         self.assertEqual(self.invoke(), 0)
         for field, value in [('head', 'other'), ('source_sha256', 'changed'), ('profile', 'pr')]:

@@ -13,6 +13,12 @@ def rust_test_sources(command):
     """Locate inline library tests and the selected integration binaries and their direct modules."""
     package = command[command.index('-p') + 1].removeprefix('devdesk-')
     crate = ROOT / 'crates' / package
+    if '--bin' in command:
+        # Host test modules live outside their declaring files. These filters
+        # use test names only, independent of the parent module path.
+        for source in (crate / 'src').rglob('*.rs'):
+            for path in re.findall(r'#\[path = "([^"]+\.rs)"\]\s*mod \w+;', source.read_text()):
+                yield '', (source.parent / path).read_text()
     if '--lib' in command:
         src = crate / 'src'
         for path in src.rglob('*.rs'):
@@ -37,7 +43,8 @@ def selected_rust_tests(command):
     args = command[command.index('--') + 1:] if '--' in command else []
     filters = [arg for arg in args if not arg.startswith('-')]
     for prefix, text in rust_test_sources(command):
-        for ignored, test in re.findall(r'#\[test\]\s*(#\[ignore[^\n]*\])?\s*fn (\w+)\(', text):
+        pattern = r'#\[(?:tokio::)?test\]\s*(#\[ignore[^\n]*\])?\s*(?:async )?fn (\w+)\('
+        for ignored, test in re.findall(pattern, text):
             if ignored and not {'--ignored', '--include-ignored'}.intersection(args):
                 continue
             if not ignored and '--ignored' in args:
@@ -88,9 +95,18 @@ class Ownership(unittest.TestCase):
                         self.assertIn(test, source)
 
     def test_delivery_changes_select_real_runner_and_decision_cases(self):
+        for module, check in (('L0-HOST', 'rust-principals'), ('L0-HOST', 'docker-handoffs'),
+                              ('L1-GIT', 'docker-handoffs'), ('L0-CONFIG', 'browser-configuration'),
+                              ('L2-SOFTWARE-UI', 'browser-configuration')):
+            with self.subTest(module=module, check=check):
+                self.assertIn(check, MODULES[module]['checks'])
+        self.assertEqual(len(STEPS['browser-configuration'].get('required_names', [])), 7)
         # --module runs the module's own checks without scenario expansion.
         self.assertIn('rust-export', MODULES['L1-GIT']['checks'])
         for path, expected in (
+                ('crates/host/src/transport/sessions/principals.rs', {'rust-principals'}),
+                ('crates/host/src/workspace/runtime/workflow_live.rs', {'docker-handoffs'}),
+                ('web/src/kit/ConfigurationList.tsx', {'browser-configuration'}),
                 ('crates/core/src/workflow/evidence/operation_evidence.rs', {'rust-orchestration'}),
                 ('crates/engineering/src/platform/delivery/mod.rs', {'rust-engineering-candidate'}),
                 ('crates/engineering-adapters/src/execution/command_tests.rs',
@@ -102,7 +118,7 @@ class Ownership(unittest.TestCase):
                 result = selection([path])
                 self.assertFalse(result['full_suite_reasons'])
                 self.assertTrue(expected <= result['checks'].keys())
-        for name, flag in (('docker-command-tests', '--ignored'),
+        for name, flag in (('docker-command-tests', '--ignored'), ('docker-handoffs', '--ignored'),
                            ('rust-engineering-candidate', '--include-ignored')):
             command = list(STEPS[name]['command'])
             command.remove(flag)

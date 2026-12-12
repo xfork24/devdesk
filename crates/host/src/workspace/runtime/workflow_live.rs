@@ -163,6 +163,8 @@ fn actual_git_docker_workflow_handoffs() {
         Some(&project),
         json!({"workflow_ref":published["id"],"role_agent_bindings":defaults["role_agent_bindings"],"harness_permission_ref":defaults["harness_permission_ref"]}),
     );
+    // A fresh CI machine may need to build the managed image. Only time the workflow.
+    w.ensure_runtime(HarnessProvider::Codex, None).unwrap();
     let run = command(
         "workflow.start",
         Some(&project),
