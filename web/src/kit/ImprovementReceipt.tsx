@@ -306,8 +306,8 @@ export function ImprovementReceipt({
               <li>
                 <strong>已采用</strong>
                 <p>
-                  {adopted.previous_workflow_ref || adopted.previous_skill_ref}{" "}
-                  → {adopted.workflow_ref || adopted.skill_ref}
+                  {adopted.previous_skill_ref || adopted.previous_workflow_ref}{" "}
+                  → {adopted.skill_ref || adopted.workflow_ref}
                 </p>
                 <p>
                   授权人 {adopted.delegation?.delegator?.subject_id || "未记录"}{" "}

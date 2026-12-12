@@ -92,7 +92,7 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
       route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
     const receipt = {
       request_id: id,
-      preview_digest: "revision-locked",
+      preview_digest: "a".repeat(64),
       selection_id: "selection:3",
       actor: { kind: "operator" },
     };
@@ -111,7 +111,7 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
         data: {
           status: "finished",
           attempt: 2,
-          asset: "workflow",
+          asset: "skill",
           origin: {
             kind: "discussion",
             input: "保留失败回执",
@@ -139,8 +139,9 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
             },
           ],
           adoption: {
-            previous_workflow_ref: "revision:1",
-            workflow_ref: "revision:2",
+            previous_skill_ref: "revision:1",
+            skill_ref: "revision:2",
+            workflow_ref: "baseline-workflow:17",
           },
           use_receipt: { passed: true },
           feedback_output: { status: "completed" },
@@ -153,7 +154,7 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
     expect(params).toMatchObject({
       target: id,
       expected_revision: 4,
-      payload: { preview_digest: "revision-locked" },
+      payload: { preview_digest: "a".repeat(64) },
     });
     expect(Object.keys(params.payload)).toEqual(["preview_digest"]);
     if (!command) {
@@ -174,6 +175,7 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
   await expect(panel).toContainText("agent:4");
   await expect(panel).toContainText("frozen-snapshot");
   await expect(panel).toContainText("holdout · 未通过");
+  await expect(panel).toContainText("revision:1 → revision:2");
   await panel.getByRole("button", { name: "预演回退" }).click();
   await expect(panel).toContainText("revision:2 → revision:1");
   expect(command).toBe("");
