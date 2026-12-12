@@ -532,7 +532,15 @@ mod tests {
         let defaults = w
             .dispatch("query.configuration_defaults", json!({"project_id":a}))
             .unwrap();
-        let role_count = defaults["role_agent_bindings"].as_object().unwrap().len();
+        let bindings = defaults["role_agent_bindings"].as_object().unwrap();
+        let roles = bindings
+            .keys()
+            .map(String::as_str)
+            .filter(|id| id.starts_with("software-development."))
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(roles.len(), 7);
+        assert_eq!(bindings.len(), roles.len() + 1);
+        assert!(bindings.contains_key("builtin-devdesk-role-administrator:1"));
         let engine = w.project_engine(Some(&a)).unwrap();
         let project = engine.store.snapshot().unwrap().projects[0].clone();
         let saved=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":a,"target":a,"expected_revision":project.revision,"payload":{"workflow_ref":defaults["workflow_ref"],"standard_ref":null,"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":crate::test_runtime::fixture_test_configuration()}})).unwrap();
@@ -665,7 +673,10 @@ mod tests {
                 json!({"local":true,"project_id":b,"kind":"role","limit":100}),
             )
             .unwrap();
-        assert_eq!(second["total"], role_count);
+        assert_eq!(second["total"], roles.len());
+        for row in second["records"].as_array().unwrap() {
+            assert!(roles.contains(row["id"].as_str().unwrap()), "{row}");
+        }
         assert_eq!(
             w.dispatch("configuration.templates.reset", reset_command(&w))
                 .unwrap()["changed"],
@@ -677,7 +688,7 @@ mod tests {
         read_project(&w, &a);
         assert_eq!(
             w.dispatch("query.roles", json!({"limit":100})).unwrap()["total"],
-            role_count
+            roles.len()
         );
         assert_eq!(
             w.dispatch("query.project_configuration", json!({"project_id":a}))
@@ -832,7 +843,7 @@ mod tests {
         assert_eq!(view.record(&binding_id), Some(old_binding));
         assert!(view.record(role_id).is_some());
         assert!(
-            compose_configuration_directory(&global, &[], &[stale], |_| true, |_| false)
+            compose_configuration_directory(&global, &[], None, &[stale], |_| true, |_| false)
                 .unwrap()
                 .record(role_id)
                 .is_none()

@@ -125,6 +125,7 @@ impl Workspace {
                 domain_sources
                     .as_ref()
                     .map_or(&[], |catalog| catalog.records.as_ref()),
+                domain_sources.as_ref().map(|catalog| &catalog.defaults),
                 &projects,
                 |project| {
                     visibility
@@ -136,8 +137,7 @@ impl Workspace {
             if let Some(sources) = domain_sources {
                 view = view
                     .with_domain_namespace(sources.namespace)
-                    .with_automation_sources(sources.automation)
-                    .with_domain_defaults(&sources.defaults);
+                    .with_automation_sources(sources.automation);
             }
             Arc::new(view)
         };
