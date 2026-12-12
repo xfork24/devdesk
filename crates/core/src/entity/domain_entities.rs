@@ -84,10 +84,24 @@ pub struct EntitySelection {
     pub types: Vec<Id>,
     #[serde(default = "default_entity_limit")]
     pub max_items: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<EntityScope>,
 }
 
-/// One page of a project's entities of certain types. `after` is the id of the last
-/// entity of the page before. The order is stable but says nothing about time.
+/// A scope without a continuation input requires a complete answer before running the handler.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EntityScope {
+    pub key: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub relation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page_after: Option<String>,
+}
+
+/// Continue with the opaque `next_after` returned by the previous snapshot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EntityQuery {
     pub types: Vec<Id>,
@@ -95,10 +109,13 @@ pub struct EntityQuery {
     pub limit: usize,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct EntityFilter {
     pub search: Option<EntitySearch>,
+    #[serde(default)]
+    pub ids: Vec<Id>,
+    pub relation: Option<String>,
     #[serde(default)]
     pub related_to: Vec<Id>,
     pub window: Option<EntityWindow>,
@@ -107,7 +124,7 @@ pub struct EntityFilter {
 }
 
 /// Exact, prefix or numeric range match on one declared index field.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct EntityIndexFilter {
     pub field: String,
@@ -239,14 +256,15 @@ fn check_artifact_fields(
     Ok(versions)
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct EntityWindow {
     pub offset: u32,
     pub activity: Option<String>,
+    pub snapshot: Option<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct EntitySearch {
     pub text: String,
@@ -266,14 +284,15 @@ impl EntityFilter {
         {
             return Err(err("invalid_params", "未知对象活动筛选条件"));
         }
-        if self.related_to.len() > MAX_ENTITY_PAGE
-            || self.related_to.iter().any(|id| {
+        if (self.relation.is_some() && self.related_to.is_empty())
+            || self.ids.len() + self.related_to.len() > MAX_ENTITY_PAGE
+            || self.ids.iter().chain(&self.related_to).any(|id| {
                 uuid::Uuid::parse_str(id).map_or(true, |parsed| parsed.to_string() != *id)
             })
         {
             return Err(err(
                 "invalid_params",
-                "related_to 最多接受 100 个规范对象 ID",
+                "ids 与 related_to 合计最多 100 个规范对象 ID，relation 需要 related_to",
             ));
         }
         if let Some(search) = &self.search
@@ -317,6 +336,23 @@ fn distinct_types(types: &[Id]) -> bool {
 impl EntitySelection {
     /// Checked when the package that declares the handler is installed.
     pub fn validate(&self) -> Result<()> {
+        if let Some(scope) = &self.scope
+            && ((scope.index.is_some() && scope.relation.is_some())
+                || [&scope.key]
+                    .into_iter()
+                    .chain(&scope.page_after)
+                    .any(|path| !path.starts_with('/') || path.len() > 256)
+                || scope
+                    .index
+                    .iter()
+                    .chain(&scope.relation)
+                    .any(|field| field.is_empty() || field.len() > 64))
+        {
+            return Err(err(
+                "invalid_domain_package",
+                "领域对象范围需要合法的输入路径与唯一查询方式",
+            ));
+        }
         if !distinct_types(&self.types) {
             return Err(err(
                 "invalid_domain_package",
@@ -341,12 +377,16 @@ impl EntityQuery {
                 "领域对象查询需要 1 到 32 个不重复的对象类型",
             ));
         }
-        if self.after.as_deref().is_some_and(|id| {
-            uuid::Uuid::parse_str(id).map_or(true, |parsed| parsed.to_string() != id)
+        if self.after.as_deref().is_some_and(|cursor| {
+            cursor.len() > 192
+                || cursor.split_once('.').is_none_or(|(id, tag)| {
+                    tag.is_empty()
+                        || uuid::Uuid::parse_str(id).map_or(true, |parsed| parsed.to_string() != id)
+                })
         }) {
             return Err(err(
                 "invalid_params",
-                "领域对象查询的游标需要是上一页最后的对象 ID",
+                "领域对象查询需要上一页返回的 next_after",
             ));
         }
         if !(1..=MAX_ENTITY_PAGE).contains(&self.limit) {
@@ -445,8 +485,24 @@ impl Engine {
         query: EntityQuery,
         filter: EntityFilter,
     ) -> Result<Value> {
+        self.domain_entities_at(query, filter, "", 0)
+    }
+
+    pub fn domain_entities_at(
+        &self,
+        query: EntityQuery,
+        filter: EntityFilter,
+        digest: &str,
+        epoch: u64,
+    ) -> Result<Value> {
         let project = self.domain_entity_project()?;
-        filtered_entity_page(self.store.as_ref(), &project, query, filter)
+        filtered_entity_page(
+            self.store.as_ref(),
+            &project,
+            query,
+            filter,
+            (digest, epoch),
+        )
     }
 
     pub fn read_domain_entity(&self, id: &str) -> Result<Value> {
@@ -528,6 +584,7 @@ impl Engine {
         )?;
         let links = relations(command.payload.get("relations"))?;
         let mut versions = vec![version(&row), version(&live), version(&active)];
+        versions.extend(entity_read_version(command, &project)?);
         let require_unstarted = command
             .payload
             .get("require_unstarted")
@@ -674,19 +731,18 @@ impl Engine {
         update_record(&mut deleted, json!({"digest":digest,"deleted":true}));
         deleted.immutable = true;
         let revision = deleted.revision;
+        let mut versions = vec![
+            version(&row),
+            version(&live),
+            version(&workflows),
+            version(&references),
+        ];
+        versions.extend(entity_read_version(command, &project)?);
         self.store
             .commit_changes(&PreparedChangeSet {
                 command_id: receipt_id,
                 fingerprint,
-                read_set: ReadSet::new(
-                    [
-                        version(&row),
-                        version(&live),
-                        version(&workflows),
-                        version(&references),
-                    ]
-                    .into(),
-                )?,
+                read_set: ReadSet::new(versions)?,
                 changes: vec![ResourceChange {
                     resource: row.resource,
                     value: deleted.to_storage(),
@@ -1040,18 +1096,38 @@ fn deterministic_entity_id(
     Ok(uuid::Uuid::from_bytes(bytes).to_string())
 }
 
-/// A page of the project's entities of certain types. Each record is the entity as
-/// `read_domain_entity` returns it, with a `workflow` summary: whether a root workflow of
-/// its owner is in flight, and the latest root workflow started for it.
-pub fn entity_page(store: &dyn ProjectStore, project: &str, query: EntityQuery) -> Result<Value> {
-    filtered_entity_page(store, project, query, EntityFilter::default())
+/// Guard absence as well as revisions. The project journal also advances for a newly
+/// matching entity that was not in the original list of object versions.
+fn entity_read_version(command: &Command, project: &str) -> Result<Option<ResourceVersion>> {
+    command
+        .payload
+        .get("expected_event_cursor")
+        .map(|value| {
+            Ok(ResourceVersion {
+                resource: ResourceKey::new("domain_entity_snapshot", project),
+                revision: value
+                    .as_u64()
+                    .ok_or_else(|| err("invalid_params", "对象快照版本必须为非负整数"))?,
+            })
+        })
+        .transpose()
+}
+
+fn page_token(id: &str, position: u64, scope: &str) -> String {
+    let tag = configuration_hash(&(scope, id, position));
+    format!("{id}.{tag}")
+}
+
+fn query_scope(project: &str, package: (&str, u64), types: &[Id], filter: &EntityFilter) -> String {
+    configuration_hash(&("entities/id/v1", project, package, types, filter))
 }
 
 fn filtered_entity_page(
     store: &dyn ProjectStore,
     project: &str,
     query: EntityQuery,
-    filter: EntityFilter,
+    mut filter: EntityFilter,
+    package: (&str, u64),
 ) -> Result<Value> {
     query.validate()?;
     filter.validate()?;
@@ -1059,16 +1135,37 @@ fn filtered_entity_page(
         filter.window.is_none() || query.after.is_none(),
         "对象窗口不能同时指定 after",
     )?;
-    let offset = filter.window.as_ref().map(|window| window.offset);
+    let mut expected = None;
+    let offset = filter.window.as_mut().map(|window| {
+        expected = window.snapshot.take();
+        std::mem::take(&mut window.offset)
+    });
+    let scope = query_scope(project, package, &query.types, &filter);
+    if let Some(window) = &mut filter.window {
+        window.offset = offset.unwrap_or_default();
+    }
+    let boundary = query
+        .after
+        .as_deref()
+        .and_then(|token| token.split_once('.'));
     let page = store.domain_entity_page(&crate::read_models::DomainEntityQuery {
-        types: query.types.clone(),
-        after: query
-            .after
-            .as_deref()
-            .map(|id| domain_entity_key(project, id)),
+        types: query.types,
+        after: boundary.map(|(id, _)| domain_entity_key(project, id)),
         limit: query.limit,
         filter,
     })?;
+    let snapshot =
+        offset.map(|_| configuration_hash(&("entities/creation/v1", &scope, page.cursor)));
+    if expected.is_some() && expected != snapshot
+        || boundary.is_some_and(|(id, _)| {
+            query.after.as_deref() != Some(&page_token(id, page.cursor, &scope))
+        })
+    {
+        return Err(err(
+            "entity_cursor_stale",
+            "对象或查询范围已变化，请从第一页重新读取",
+        ));
+    }
     let records = page
         .records
         .into_iter()
@@ -1087,10 +1184,11 @@ fn filtered_entity_page(
     let next_after = (page.more && offset.is_none())
         .then(|| records.last().and_then(|record| record["id"].as_str()))
         .flatten()
-        .map(str::to_owned);
+        .map(|id| page_token(id, page.cursor, &scope));
     let mut result =
         json!({"records": records, "next_after": next_after, "event_cursor": page.cursor});
     if let Some(summary) = page.summary {
+        result["window_snapshot"] = json!(snapshot);
         result["summary"] = summary;
         result["next_offset"] = json!(
             offset
@@ -1101,44 +1199,131 @@ fn filtered_entity_page(
     Ok(result)
 }
 
-/// The kernel input `domain.entities`: the entities of the selection's types in the
-/// project, at most `max_items` of them and about `MAX_ENTITY_INPUT` bytes in all.
-/// `truncated` says that matching entities were left out.
+/// Non-scoped packages retain the original bounded list contract.
 pub fn handler_entities(
     store: &dyn ProjectStore,
     project: &str,
     selection: &EntitySelection,
 ) -> Result<Value> {
+    handler_entities_for(store, project, selection, &Value::Null, ("", 0))
+}
+
+impl EntityScope {
+    fn resolve(&self, input: &Value) -> Result<(EntityFilter, Option<String>)> {
+        let invalid = || err("invalid_params", "对象查询键或分页游标不符合声明");
+        let key = input.pointer(&self.key).ok_or_else(invalid)?;
+        let after = match self
+            .page_after
+            .as_ref()
+            .and_then(|path| input.pointer(path))
+        {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(value.as_str().ok_or_else(invalid)?.to_owned()),
+        };
+        let mut filter = EntityFilter::default();
+        if let Some(field) = &self.index {
+            filter.index = Some(EntityIndexFilter {
+                field: field.clone(),
+                equals: Some(key.clone()),
+                prefix: None,
+                min: None,
+                max: None,
+            });
+        } else {
+            let values = key
+                .as_array()
+                .map(Vec::as_slice)
+                .unwrap_or(std::slice::from_ref(key));
+            if values.is_empty() || values.len() > MAX_ENTITY_PAGE {
+                return Err(invalid());
+            }
+            let ids = values
+                .iter()
+                .map(|v| v.as_str().map(str::to_owned).ok_or_else(invalid))
+                .collect::<Result<Vec<_>>>()?;
+            if let Some(field) = &self.relation {
+                filter.relation = Some(field.clone());
+                filter.related_to = ids;
+            } else {
+                filter.ids = ids;
+            }
+        }
+        Ok((filter, after))
+    }
+}
+
+/// A decision requires every matching record in one snapshot. A list may continue at
+/// the last record actually returned, even when the byte limit splits a SQL page.
+pub fn handler_entities_for(
+    store: &dyn ProjectStore,
+    project: &str,
+    selection: &EntitySelection,
+    input: &Value,
+    package: (&str, u64),
+) -> Result<Value> {
     selection.validate()?;
+    let (filter, mut after) = selection
+        .scope
+        .as_ref()
+        .map(|s| s.resolve(input))
+        .transpose()?
+        .unwrap_or_default();
+    let complete = selection
+        .scope
+        .as_ref()
+        .is_some_and(|s| s.page_after.is_none());
+    let scope = query_scope(project, package, &selection.types, &filter);
     let mut entities = Vec::new();
-    let mut bytes = 0usize;
-    let mut truncated = false;
-    let mut after = None;
-    'pages: loop {
-        let page = entity_page(
+    let mut bytes = 2; // opening and closing array brackets
+    let (cursor, more) = 'pages: loop {
+        let mut page = filtered_entity_page(
             store,
             project,
             EntityQuery {
                 types: selection.types.clone(),
                 after,
-                limit: selection.max_items.min(ENTITY_READ),
+                limit: (selection.max_items - entities.len()).min(ENTITY_READ),
             },
+            filter.clone(),
+            package,
         )?;
-        let more = page["next_after"].is_string();
-        for record in page["records"].as_array().into_iter().flatten() {
-            if entities.len() == selection.max_items || bytes > MAX_ENTITY_INPUT {
-                truncated = true;
-                break 'pages;
+        let cursor = page["event_cursor"]
+            .as_u64()
+            .ok_or_else(|| err("storage", "对象快照缺失"))?;
+        let Value::Array(rows) = page["records"].take() else {
+            return Err(err("storage", "对象快照格式错误"));
+        };
+        for record in rows {
+            let next = bytes + usize::from(!entities.is_empty()) + record.to_string().len();
+            if next > MAX_ENTITY_INPUT {
+                if entities.is_empty() {
+                    return Err(err("entity_too_large", "单个对象超过领域输入上限"));
+                }
+                break 'pages (cursor, true);
             }
-            bytes += record.to_string().len();
-            entities.push(record.clone());
-        }
-        if !more {
-            break;
+            bytes = next;
+            entities.push(record);
         }
         after = page["next_after"].as_str().map(str::to_owned);
+        if after.is_none() || entities.len() == selection.max_items {
+            break (cursor, after.is_some());
+        }
+    };
+    if complete && more {
+        return Err(err(
+            "evidence_incomplete",
+            "限定范围内的对象超出交付上限，无法作出完整判断",
+        ));
     }
-    Ok(json!({"entities": entities, "truncated": truncated}))
+    let next = if more {
+        let last = entities
+            .last()
+            .ok_or_else(|| err("storage", "对象分页未推进"))?;
+        Some(page_token(&text(last, "id")?, cursor, &scope))
+    } else {
+        None
+    };
+    Ok(json!({"entities":entities,"truncated":more,"next_after":next,"event_cursor":cursor}))
 }
 
 fn storage_record(

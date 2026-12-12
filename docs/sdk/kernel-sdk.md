@@ -86,11 +86,19 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 
 | 内核输入名 | 提供者 | 必填选择声明 | 返回数据与预算限制 |
 |---|---|---|---|
-| `domain.entities` | 通用内核（L1） | `entities: { types: [...], max_items?: 1..200 }`（`types` 1–32 个不重复且由本包声明的类型引用，默认 `max_items: 100`） | 当前项目内指定类型的对象列表及与 `query.domain.entities` 同形的 `workflow` 摘要；硬性上限 **200 项**、总序列化体积 **512 KiB**，超出时截断并返回 `truncated: true` |
+| `domain.entities` | L0 查询与 L1 输入装配 | `entities: { types: [...], max_items?: 1..200, scope?: {...} }`。`types` 为本包声明的 1–32 个不重复类型，默认 `max_items: 100` | 当前项目的对象与 `workflow` 摘要。实体数组上限 **512 KiB**，列表显式标记截断，要求完整的查询超限则拒绝 |
 | `engineering.git.head` | `engineering.git/1`（L2） | 无（禁止附带 `git_snapshot` 或 `entities`） | `{"head": "<oid>"}` |
 | `engineering.git.snapshot` | `engineering.git/1`（L2） | `git_snapshot: { files: [...], searches?: { ... } }`（`files` 最多 16 项，`searches` 最多 8 组、每组 `needles` 1–8 项） | 仓库提交标识、指定文件读取结果与代码检索命中 |
 
 未声明 `core` 的处理器为纯函数处理器，禁止附带 `entities` 或 `git_snapshot` 字段。
+
+### 领域对象范围与续读
+
+处理器可在 `entities` 里声明 `"scope": {"key":"/owner","relation":"owner"}`。`key` 是取自调用输入的 JSON Pointer。省略 `index` 与 `relation` 时按对象 ID 读取。`relation` 指定已声明的关系，按目标 ID 读取。两种方式都接受一个 ID 或 1–100 个规范 UUID。按 `index` 查询则提供单个精确值。每个所选类型都必须声明相应索引或关系。
+
+有 `scope` 且未指定 `page_after` 时，内核只提交完整结果。数量或字节不够会返回 `evidence_incomplete`。列表声明 `"page_after":"/after"` 后，首轮省略输入中的 `after`，后续原样传回 `next_after`，直到 `truncated` 为假。单条无法容纳会返回 `entity_too_large`。未声明范围的旧处理器仍接收有界列表，不能从截断列表推断对象不存在。
+
+`query.domain.entities` 的 ID 分页同样使用不透明的 `next_after`。切换项目、包摘要、激活代次、类型、筛选条件或项目事件版本会收到 `entity_cursor_stale`，应从头读取。按创建顺序展示独立窗口时，首次请求传 `filter.window.offset` 和可选的 `activity`。连续阅读时，后续窗口须在 `filter.window.snapshot` 中附上首次响应的 `window_snapshot`，仅改变偏移。不带快照的随机定位会重新取数，各次结果不可拼接为完整证据。索引和指定关系均须在查询的每个类型中声明。依据结果做 `domain.entity.put` 或 `domain.entity.delete` 时，将 `event_cursor` 原样传入 `expected_event_cursor`，同时保留对象 `expected_revision`。两者在同一写事务中核对。项目日志变化会保守拒绝写入，调用方需重新读取并作决定。
 
 ## 5. 领域工具（`implementation: "domain"`）
 

@@ -266,6 +266,22 @@ impl Package {
                         {
                             return Err(invalid("领域处理器读取的对象类型没有在本包声明"));
                         }
+                        if let Some(scope) = &selection.scope {
+                            for reference in &selection.types {
+                                let kind = &entity_types[reference];
+                                if scope
+                                    .index
+                                    .as_ref()
+                                    .is_some_and(|field| !kind.indexes.contains(field))
+                                    || scope
+                                        .relation
+                                        .as_ref()
+                                        .is_some_and(|field| !kind.relations.contains_key(field))
+                                {
+                                    return Err(invalid("领域处理器使用了未声明的索引或关系"));
+                                }
+                            }
+                        }
                     }
                     (Some(input), Some(selection), None)
                         if input != "domain.entities"

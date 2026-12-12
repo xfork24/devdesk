@@ -760,7 +760,11 @@ pub(super) fn dispatch(
                         "index": index,
                         "artifact_fields": artifact_fields,
                     });
-                    for field in ["require_unstarted", "workflow_inputs"] {
+                    for field in [
+                        "require_unstarted",
+                        "workflow_inputs",
+                        "expected_event_cursor",
+                    ] {
                         if let Some(value) = params.get(field) {
                             payload[field] = value.clone();
                         }
@@ -788,6 +792,9 @@ pub(super) fn dispatch(
                 .as_u64()
                 .ok_or_else(|| err("invalid_params", "缺少领域对象原修订"))?;
             if name == "domain.entity.purge" {
+                if params.get("expected_event_cursor").is_some() {
+                    return Err(err("invalid_params", "工作清理不支持对象列表快照"));
+                }
                 command_identity(&params)?;
                 let parent = text("type_ref")?;
                 let child = text("child_type_ref")?;
@@ -803,7 +810,10 @@ pub(super) fn dispatch(
                 command_id: command_identity(&params)?.into(),
                 target: Some(id.into()),
                 expected_revision: Some(expected),
-                payload: Value::Null,
+                payload: params
+                    .get("expected_event_cursor")
+                    .map(|cursor| json!({"expected_event_cursor":cursor}))
+                    .unwrap_or(Value::Null),
             };
             packages.with_project(project, epoch()?, |digest| {
                 workspace
@@ -861,7 +871,7 @@ pub(super) fn dispatch(
             let after = match params.get("after") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(after)) => Some(after.as_str()),
-                _ => return Err(err("invalid_params", "after 需要是上一页最后的对象 ID")),
+                _ => return Err(err("invalid_params", "after 需要是上一页返回的 next_after")),
             };
             let limit = params["limit"].as_u64().unwrap_or(50);
             let filter: Option<devdesk_core::EntityFilter> =
@@ -871,22 +881,25 @@ pub(super) fn dispatch(
                 project,
                 epoch()?,
                 &types,
-                after,
-                usize::try_from(limit).unwrap_or(usize::MAX),
-                |types, after, limit| {
+                filter,
+                |digest, active_epoch, filter| {
                     let engine = workspace.project_engine(Some(project))?;
                     let query = devdesk_core::EntityQuery {
-                        types: types.to_vec(),
+                        types: types.clone(),
                         after: after.map(str::to_owned),
-                        limit,
+                        limit: usize::try_from(limit).unwrap_or(usize::MAX),
                     };
-                    if let Some(filter) = filter {
-                        let mut result = engine.domain_entities_filtered(query, filter)?;
+                    let filtered = filter.is_some();
+                    let mut result = engine.domain_entities_at(
+                        query,
+                        filter.unwrap_or_default(),
+                        digest,
+                        active_epoch,
+                    )?;
+                    if filtered {
                         result["filter_applied"] = json!(true);
-                        Ok(result)
-                    } else {
-                        engine.domain_entities(query)
                     }
+                    Ok(result)
                 },
             )
         }

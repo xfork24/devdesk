@@ -48,7 +48,7 @@ impl DomainPackages {
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "当前没有活动领域"))?;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
-        Self::run_handler(&entry.package, name, input, store)
+        Self::run_handler(&entry.package, name, input, store, entry.epoch)
     }
 
     pub(super) fn run_handler(
@@ -56,6 +56,7 @@ impl DomainPackages {
         name: &str,
         input: Value,
         store: Option<EntitySource<'_>>,
+        epoch: u64,
     ) -> Result<Value> {
         let runtime = package
             .runtime()
@@ -64,7 +65,7 @@ impl DomainPackages {
             .handlers
             .get(name)
             .ok_or_else(|| err("method_not_found", "领域操作未注册"))?;
-        Self::run(package, name, handler, input, store)
+        Self::run(package, name, handler, input, store, epoch)
     }
 
     /// Inputs of extension groups are resolved from the handler's input; `domain.entities`
@@ -75,6 +76,7 @@ impl DomainPackages {
         handler: &Handler,
         input: Value,
         store: Option<EntitySource<'_>>,
+        epoch: u64,
     ) -> Result<Value> {
         validate_exchange(handler.input_schema.as_ref(), &input)?;
         let core = match handler.core.as_deref() {
@@ -91,7 +93,13 @@ impl DomainPackages {
                         "这个处理器读取项目中的领域对象，需要指定项目",
                     ));
                 };
-                json!(devdesk_core::handler_entities(store, &project, selection)?)
+                devdesk_core::handler_entities_for(
+                    store,
+                    &project,
+                    selection,
+                    &input,
+                    (&package.digest, epoch),
+                )?
             }
             Some(input_name) => {
                 let selection = if devdesk_core::core_input_requires_selection(input_name) {
@@ -131,7 +139,7 @@ impl DomainPackages {
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
-        Self::run_handler(&entry.package, name, input, Some(store))
+        Self::run_handler(&entry.package, name, input, Some(store), entry.epoch)
     }
 
     /// A page of the entities of `types` in `project`, which has to belong to an enabled
@@ -141,9 +149,8 @@ impl DomainPackages {
         project: &str,
         epoch: u64,
         types: &[String],
-        after: Option<&str>,
-        limit: usize,
-        list: impl FnOnce(&[String], Option<&str>, usize) -> Result<Value>,
+        filter: Option<devdesk_core::EntityFilter>,
+        list: impl FnOnce(&str, u64, Option<devdesk_core::EntityFilter>) -> Result<Value>,
     ) -> Result<Value> {
         let domain = self.require_project_domain(project)?;
         let slot = self
@@ -166,12 +173,31 @@ impl DomainPackages {
                 format!("活动包未声明领域对象类型 {}", undeclared.join("、")),
             ));
         }
-        list(types, after, limit)
+        if let Some(filter) = &filter {
+            for reference in types {
+                let kind = &entry.package.entity_types[reference];
+                if filter
+                    .index
+                    .as_ref()
+                    .is_some_and(|index| !kind.indexes.contains(&index.field))
+                    || filter
+                        .relation
+                        .as_ref()
+                        .is_some_and(|key| !kind.relations.contains_key(key))
+                {
+                    return Err(err(
+                        "invalid_params",
+                        format!("{reference} 未声明查询使用的索引或关系"),
+                    ));
+                }
+            }
+        }
+        list(&entry.package.digest, entry.epoch, filter)
     }
 
     /// Whether the package of `project` binds a handler to `hook` of the extension `group`.
     pub fn has_hook(&self, project: &str, group: &str, hook: &str) -> Result<bool> {
-        let Some(package) = self.bound_package(project)? else {
+        let Some((package, _)) = self.bound_package(project)? else {
             return Ok(false);
         };
         Ok(package.hook(group, hook).is_some())
@@ -202,7 +228,7 @@ impl DomainPackages {
 
     /// Whether the package of `project` declared that it requires the extension `group`.
     pub fn extension_enabled(&self, project: &str, group: &str) -> Result<bool> {
-        Ok(self.bound_package(project)?.is_some_and(|package| {
+        Ok(self.bound_package(project)?.is_some_and(|(package, _)| {
             package
                 .manifest
                 .requires
@@ -221,13 +247,21 @@ impl DomainPackages {
         input: Value,
         store: EntitySource<'_>,
     ) -> Result<Option<Value>> {
-        let Some(package) = self.bound_package(project)? else {
+        let Some((package, epoch)) = self.bound_package(project)? else {
             return Ok(None);
         };
         let Some((name, handler)) = package.hook(group, hook) else {
             return Ok(None);
         };
-        Some(Self::run(&package, name, handler, input, Some(store))).transpose()
+        Some(Self::run(
+            &package,
+            name,
+            handler,
+            input,
+            Some(store),
+            epoch,
+        ))
+        .transpose()
     }
 
     /// A UTF-8 file of `collection` in that group with its digest; `None` when none is published.
@@ -238,7 +272,7 @@ impl DomainPackages {
         collection: &str,
         key: &str,
     ) -> Result<Option<(String, String)>> {
-        let Some(package) = self.bound_package(project)? else {
+        let Some((package, _)) = self.bound_package(project)? else {
             return Ok(None);
         };
         let Some(path) = package.resource(group, collection, key) else {
@@ -253,7 +287,7 @@ impl DomainPackages {
 
     /// The enabled package bound to `project`. Only reads that domain's slot so a switch on
     /// another domain never causes contention.
-    pub(super) fn bound_package(&self, project: &str) -> Result<Option<Arc<Package>>> {
+    pub(super) fn bound_package(&self, project: &str) -> Result<Option<(Arc<Package>, u64)>> {
         let Some(domain) = self.project_domain(project)? else {
             return Ok(None);
         };
@@ -270,7 +304,7 @@ impl DomainPackages {
         let entry = guard
             .as_ref()
             .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
-        Ok(Some(entry.package.clone()))
+        Ok(Some((entry.package.clone(), entry.epoch)))
     }
 
     pub fn with_workflow<T>(
@@ -358,7 +392,7 @@ impl DomainPackages {
                     .runtime()
                     .and_then(|runtime| runtime.project_connection.as_deref())
                     .ok_or_else(|| err("unsupported", "活动领域没有声明项目连接处理器"))?;
-                Self::run_handler(package, handler, input.clone(), None)
+                Self::run_handler(package, handler, input.clone(), None, 0)
             })
             .transpose()?;
         let sources = package.execution_sources()?;

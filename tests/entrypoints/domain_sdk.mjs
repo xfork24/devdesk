@@ -83,6 +83,34 @@ test("discovery matches the exact advertised names and schema version", () => {
   ]) assert.throws(() => discoverCapabilities(sdk, broken), /能力详情/);
 });
 
+test("scoped reads must use a declared entity and index or relation", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "devdesk-scope-test-"));
+  try {
+    const pack = path.join(root, "example");
+    await cli(["init", "sample", pack]);
+    const file = path.join(pack, "domain.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8"));
+    manifest.entity_types = "configurations/entity-types/items.json";
+    mkdirSync(path.dirname(path.join(pack, manifest.entity_types)), { recursive: true });
+    writeFileSync(path.join(pack, manifest.entity_types), JSON.stringify({
+      "sample.item:1": { name: "Item", schema: { type: "object" }, indexes: ["sku"] },
+    }));
+    const check = (scope) => {
+      manifest.runtime.handlers["sample.ping"] = {
+        core: "domain.entities", entities: { types: ["sample.item:1"], scope },
+      };
+      writeFileSync(file, JSON.stringify(manifest));
+      return cli(["check", pack]);
+    };
+    await check({ key: "/sku", index: "sku" });
+    await assert.rejects(check({ key: "/id", relation: "undeclared" }), /对象范围/);
+    await assert.rejects(check({ key: "/id", index: "missing" }), /对象范围/);
+    await assert.rejects(check({ key: "invalid" }), /scope/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("the SDK's usage index reproduces what every kernel catalog stores", async () => {
   for (const catalog of ["kernel/core", "kernel/engineering"]) {
     const { stdout } = await usageIndex(["--check", path.join(repo, catalog)]);

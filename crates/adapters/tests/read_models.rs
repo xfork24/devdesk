@@ -614,6 +614,136 @@ fn a_real_feature_root_and_its_driver_are_read_without_restoring_the_plan() {
 }
 
 #[test]
+fn scoped_entities_find_the_last_of_201_and_resume_before_the_byte_limit() {
+    let root = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(root.path(), PROJECT, "scoped");
+    let mut rows: Vec<_> = (0..201)
+        .map(|i| {
+            let id = format!("10000000-0000-4000-8000-{i:012}");
+            (devdesk_domain::domain_entity_key(PROJECT, &id), id)
+        })
+        .collect();
+    rows.sort();
+    for (n, (key, id)) in rows.iter().enumerate() {
+        let payload = json!({"id":id, "project_id":PROJECT, "type_ref":"sample.item:1",
+            "revision":1, "data":{"body":"界".repeat(1400)},
+            "relations":{"batch":[OTHER],"owner":[if n == 200 { OTHER } else { PROJECT }]}});
+        record(
+            &conn,
+            PROJECT,
+            key,
+            "domain_entity",
+            key,
+            json!({"digest":"sample","payload":payload.to_string()}),
+        );
+    }
+    let lookup = |scope: Value, input: Value| {
+        let selection = serde_json::from_value(json!({
+            "types":["sample.item:1"],"max_items":200,"scope":scope
+        }))
+        .unwrap();
+        devdesk_core::handler_entities_for(
+            store.as_ref(),
+            PROJECT,
+            &selection,
+            &input,
+            ("sample", 7),
+        )
+    };
+    let last = &rows[200].1;
+    conn.execute("INSERT INTO domain_entity_index(entity_key, project_id, type_ref, field, text_value) VALUES(?1,?2,'sample.item:1','label','chosen')",params![rows[200].0,PROJECT]).unwrap();
+    for phase in ["first", "repeat"] {
+        let start = std::time::Instant::now();
+        let indexed = lookup(
+            json!({"key":"/value","index":"label"}),
+            json!({"value":"chosen"}),
+        )
+        .unwrap();
+        let elapsed = start.elapsed();
+        assert_eq!(indexed["entities"].as_array().unwrap().len(), 1);
+        assert_eq!(indexed["entities"][0]["id"], *last);
+        eprintln!(
+            "D12 {phase} indexed 1/201 in {}us, {} returned bytes",
+            elapsed.as_micros(),
+            indexed["entities"].to_string().len()
+        );
+    }
+    let by_owner = |phase: &str| {
+        let start = std::time::Instant::now();
+        let found = lookup(json!({"key":"/id","relation":"owner"}), json!({"id":OTHER})).unwrap();
+        eprintln!(
+            "D12 {phase} related 1/201 in {}us, {} returned bytes",
+            start.elapsed().as_micros(),
+            found["entities"].to_string().len()
+        );
+        found
+    };
+    let owner = by_owner("first");
+    assert_eq!(by_owner("repeat"), owner);
+    assert_eq!(owner["entities"].as_array().unwrap().len(), 1);
+    assert_eq!(owner["entities"][0]["id"], *last);
+    let direct = lookup(json!({"key":"/id"}), json!({"id":last})).unwrap();
+    assert_eq!(direct["entities"], owner["entities"]);
+    let all = json!({"key":"/id","relation":"batch","page_after":"/after"});
+    let first = lookup(all.clone(), json!({"id":OTHER})).unwrap();
+    let another = tempfile::tempdir().unwrap();
+    let (other, _, _) = fixture(another.path(), OTHER, "other");
+    let selection = serde_json::from_value(json!({
+        "types":["sample.item:1"], "max_items":200,"scope":all
+    }))
+    .unwrap();
+    let resume = json!({"id":OTHER,"after":first["next_after"]});
+    for (db, project, binding) in [
+        (&other, OTHER, ("sample", 7)),
+        (&store, PROJECT, ("another", 7)),
+        (&store, PROJECT, ("sample", 8)),
+    ] {
+        assert_eq!(
+            devdesk_core::handler_entities_for(db.as_ref(), project, &selection, &resume, binding)
+                .unwrap_err()
+                .code,
+            "entity_cursor_stale"
+        );
+    }
+    let page = first["entities"].as_array().unwrap();
+    assert!(page.len() < 200 && page.len() > 64);
+    assert!(first["entities"].to_string().len() <= 512 * 1024);
+    let second = lookup(all, json!({"id":OTHER,"after":first["next_after"]})).unwrap();
+    assert!(
+        first["entities"].to_string().len() + second["entities"][0].to_string().len() + 1
+            > 512 * 1024
+    );
+    assert_eq!(second["truncated"], false);
+    let ids = page
+        .iter()
+        .chain(second["entities"].as_array().unwrap())
+        .map(|entity| entity["id"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ids,
+        rows.iter().map(|row| row.1.as_str()).collect::<Vec<_>>()
+    );
+
+    // A one-record response fits exactly. One more byte must fail without an empty cursor loop.
+    let key = &rows[200].0;
+    let padding = 512 * 1024 - direct["entities"].to_string().len();
+    for extra in [0, 1] {
+        conn.execute(
+            "UPDATE governance_records SET data=json_set(data,'$.payload',
+            json_set(json_extract(data,'$.payload'),'$.data.body',?2) || '') WHERE id=?1",
+            params![key, "x".repeat(4200 + padding + extra)],
+        )
+        .unwrap();
+        let result = lookup(json!({"key":"/id"}), json!({"id":last}));
+        if extra == 0 {
+            assert_eq!(result.unwrap()["entities"].to_string().len(), 512 * 1024);
+        } else {
+            assert_eq!(result.unwrap_err().code, "entity_too_large");
+        }
+    }
+}
+
+#[test]
 fn execution_workspace_pages_native_facts_and_excludes_unrelated_history() {
     let root = tempfile::tempdir().unwrap();
     let (store, conn, _) = fixture(root.path(), PROJECT, "excerpt");
