@@ -24,6 +24,8 @@ mod extension_state;
 mod named_artifacts;
 #[path = "workflow/operational_reads.rs"]
 mod operational_reads;
+#[path = "integrations/peer_link.rs"]
+pub mod peer_link;
 #[path = "performance/mod.rs"]
 pub mod performance;
 #[path = "workflow/read_models.rs"]

@@ -80,6 +80,7 @@
 | [src/integrations/integration_oauth.rs](../../../crates/adapters/src/integrations/integration_oauth.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（PKCE S256 授权与刷新） |
 | [src/integrations/integrations.rs](../../../crates/adapters/src/integrations/integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（`NativeTools` 实现 `ToolExecutor`） |
 | [src/integrations/model_providers.rs](../../../crates/adapters/src/integrations/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
+| [src/integrations/peer_link.rs](../../../crates/adapters/src/integrations/peer_link.rs) | Optional two-Host loopback transport. Authenticate the listener before sending any payload. Both signatures cover the protocol and fresh handshake. No user login, shared datastore or remote project handle is used. |
 | [src/lib.rs](../../../crates/adapters/src/lib.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（`SqliteStore`、`PROJECT_SCHEMA_VERSION = 64`、`FileArtifacts`） |
 | [src/lifecycle/domain_work_purge.rs](../../../crates/adapters/src/lifecycle/domain_work_purge.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（项目本地人工领域对象工作清除） |
 | [src/lifecycle/feature_cache.rs](../../../crates/adapters/src/lifecycle/feature_cache.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（已归档工作项的可丢弃只读索引快照缓存） |
@@ -193,6 +194,7 @@
 | [tests/support/decision_principals.rs](../../../crates/adapters/tests/support/decision_principals.rs) | D13 exercises real workflow writes and durable SQLite receipts. |
 | [tests/support/improvement_matching.rs](../../../crates/adapters/tests/support/improvement_matching.rs) | T01/T02. Real project grants, publication, admission, replay and scoped SQLite reads. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
+| [tests/support/remote_messages.rs](../../../crates/adapters/tests/support/remote_messages.rs) | Two independent databases, keys, listeners and native harnesses. The fault shim drops only a successful reply after the remote transaction is durable. |
 | [tests/support/scoped_segments.rs](../../../crates/adapters/tests/support/scoped_segments.rs) | Real bilateral Agent turns, durable grants, original commands and SQLite. |
 | [tests/support/segment_actions.rs](../../../crates/adapters/tests/support/segment_actions.rs) | 分段委托完成与人工门禁保留的共享测试断言 |
 | [tests/tool_integrations.rs](../../../crates/adapters/tests/tool_integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |

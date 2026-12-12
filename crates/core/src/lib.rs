@@ -75,7 +75,7 @@ pub use conversation_start::{ConversationAuthority, ConversationStartSource};
 pub use native_context_calls::ContextCallFacts;
 #[path = "entity/read_models.rs"]
 pub mod read_models;
-pub use devdesk_spi::rpc_contracts;
+pub use devdesk_spi::{peer_transport, rpc_contracts};
 #[path = "configuration/runtime/runtime_registry.rs"]
 pub mod runtime_registry;
 #[path = "configuration/runtime/settings.rs"]

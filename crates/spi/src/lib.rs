@@ -14,6 +14,8 @@ pub mod driver_capabilities;
 pub mod extensions;
 #[path = "extensions/handler_registry.rs"]
 pub mod handler_registry;
+#[path = "extensions/peer_transport.rs"]
+pub mod peer_transport;
 #[path = "protocol/rpc_contracts.rs"]
 pub mod rpc_contracts;
 

@@ -26,6 +26,16 @@
 
 授权最长 24 小时，最多 32 条消息，全部消息 JSON 总共最多 65536 字节，按最大自动轮次控制调度。额度用尽可另发一条不带材料、正文最多 256 字节的取消。可选 `spend` 覆盖双方会话累计的已核算模型估价，按币种及百万分之一货币单位在准入前检查，缺价或币种不符时停止投递。计量存在延迟，单次在途调用可能超过预估额度。撤权、取消或过期后停止新增执行，保留原投递与已发生的效果。
 
+### 两个本机 Host 之间的讨论
+
+两个独立数据目录的 Host 可通过 [通信扩展](../../../crates/spi/src/extensions/peer_transport.rs) 沿用上面的工具。默认关闭。在每端设置环境变量 `DEVDESK_PEER_LINK` 指向各自的私有 JSON 文件（Unix 权限 `0600`，放在 Agent 无权读取的目录）。`listen_port` 与 `peer_port` 是互相对应的两个不同端口。`signing_seed` 是本端独立随机生成的 32 字节 Ed25519 私钥种子，`peer_public_key` 是经双方核实的对端 32 字节公钥，均用标准 Base64 编码。只交换公钥。内置实现只监听 `127.0.0.1`，同时校验身份、协议 `devdesk-peer/1` 和每次请求的签名。传输内容未加密，仅用于受信任的本机环境。
+
+双方原授权人各自在自己的项目调用 `agent.channel.configure`，指定各自的受限讨论和不同项目的 `remote.peer`。其中 `host` 填对端公钥，另填对端项目、会话、Agent 实例和修订 ID。`peer_session_id` 必须和对端会话一致。核对双方 `query.agent_messages` 的 `binding` 相同，确保地址、有效期、消息额度、委托权限和 `allow_excerpts` 一致。两端各自记账，缺价保留未知，跨端不支持合并的 `spend` 上限。
+
+默认不传材料。跨 Host 授权不接受本地确认的 `rules` 引用或共享的 `budget.spend`。双方同意 `allow_excerpts` 后，每端可在 `remote.exports` 中预先批准至多三项本会话已完成输入的文字摘录，逐项指定 `source` 和 `excerpt`。仅发送当前消息实际引用的摘录。正文、摘录各限 2048 字节，禁止发送文件路径和凭据。接收方落库后确认收件，答复或委托执行前重新核对原件与授权。
+
+`outbox` 的 `pending` 表示投递未确认。重连先按原 ID 和摘要查 `inbox`，无需重新发起业务。撤销后即停止新增授权，`withdraw` 标明对端是否已确认。原授权人按本地条件核验结果后，可在最新修订上调用同一配置命令，提交 `result_review` 中的结果回执 `message_id`、`digest`、`accepted` 和 `reason`。每份结果只能核验一次，记录保留在本端，不授予对方工作流审批权。
+
 ### 项目读取与内容检查（6 个）
 
 > 副作用：纯只读或校验，不改变工作流终态。授权重点：`project.read`；`spec.lint` 属于 `configuration.preview`。
