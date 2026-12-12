@@ -106,7 +106,11 @@
 
 ### 项目采用与回退
 
-`workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。Skill 候选只替换对应角色的 Agent，校验有效模型、Harness、工具和规范。原有项目权限保持不变。
+`workflow.improvement.configure` 的基线可以是独立 Workflow，也可以是当前项目 Standard 的任一有效根。已保存的覆盖、默认入口、角色与显式运行时绑定共同决定基线。Workflow 候选必须保留稳定节点身份和未获授权的字段。替换一个根会同步改写可达的子调用，保留无关覆盖和其他根。原有项目权限保持不变。
+
+若提案 Agent 与基线主管同属一个 Role，Host 在委托中记录项目日常主管。实际工作触发改进时，优先沿用原工作的冻结主管与运行时覆盖。项目经验讨论可向受托提案人或该项目日常岗位发起。请求保留原工作、执行、输入与失败证据，单独展示提案人与反馈签收人。
+
+Skill 策略可用 `skill.agent_ref` 指定与提案者同角色的项目日常 Agent。候选从该岗位派生，只改指定 Skill 的正文，保持模型、Harness、工具、规范和权限。流程明确要求该 Skill 时，同次采用或回退一并更新岗位引用和 Standard 的调用关系。含外部交付或子流程时，用 `skill.evaluation_workflow_ref` 选择独立配对验收流程，保留同一岗位的任务、输入、产物与权限，排除交付操作。无工作区写入的岗位可省略整组 `failure_evidence_step` 和 `failure_evidence_port`，每例须核对该岗位的确切产物。独立流程完成配对并采用后，请求等待下一项正常工作接纳，再按冻结版本和实际接纳决定记录使用回执。
 
 - 已认证的项目操作员和审计员可以用 `query.workflow_improvement` 传入 `project_id`、请求 `id` 与 `view`。选择 `adoption_preview` 查验收完成后的冻结预演，选择 `rollback_preview` 按当前配置重新计算回退影响。预演返回 `selection_id`、`policy_revision`、`preview_digest`、`from_ref`、`to_ref`、`entry_before`、`entry_after`、`roots_before`、`roots_after`、闭包差异、运行绑定与权限差异。
 - 自动采用先写入 `data.adoption_preview`。`evaluation_digest` 绑定候选执行数组，`approval_digest` 绑定独立评审回执及其来源。评审中的 `evidence_digest` 同时覆盖基线、候选、任务与配对报告。配置、授权和预演复核一致后，在同一事务中提交新选择、策略基线、项目采用凭证和 `data.adoption`。提交前中断可以从预演继续。新启动工作读取最近保存的选择，工作级显式覆盖和在途计划分别保持原有优先级与冻结版本。

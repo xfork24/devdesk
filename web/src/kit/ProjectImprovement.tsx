@@ -28,6 +28,8 @@ function PolicyEditor({
 }) {
   const saved = current.data;
   const rule = saved?.evaluation;
+  const dailyAgent =
+    saved?.skill?.agent_ref || saved?.delegation?.manager?.agent_ref;
   const [paired, setPaired] = useState(Boolean(rule));
   const [target, setTarget] = useState(
     saved?.platform ? "platform" : saved?.skill ? "skill" : "workflow",
@@ -84,6 +86,14 @@ function PolicyEditor({
             提案由 {saved.proposer_ref} 负责，最多 {saved.max_attempts} 次。
             {saved.verification_cases?.length || 0} 个验收用例。
           </p>
+          {dailyAgent && (
+            <p>
+              日常执行由 {dailyAgent} 负责。
+              {saved.skill?.evaluation_workflow_ref && (
+                <>独立验收流程 {saved.skill.evaluation_workflow_ref}</>
+              )}
+            </p>
+          )}
           <p>
             授权人 {saved.delegation?.delegator?.subject_id || "未记录"} ·
             委托版本 {saved.delegation?.configured_revision ?? "未记录"}
@@ -224,6 +234,13 @@ function PolicyEditor({
                 )}
               />
             </label>
+            {target === "skill" && (
+              <p>
+                单独委托提案时，请在目标配置中用 agent_ref 指定日常岗位，用
+                evaluation_workflow_ref
+                指定独立验收流程，开启配对评价。采用后等待下一项正常工作签收。
+              </p>
+            )}
             <label>
               验收用例（JSON）
               <textarea
