@@ -462,3 +462,47 @@ fn standard_comparison_ignores_missing_and_different_default_entries() {
         }
     }
 }
+
+#[test]
+fn direct_project_launch_freezes_only_that_run_and_resolves_new_defaults_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let id =
+        cmd(&e, "project.create", None, json!({"title":"Direct owner"})).unwrap()["id"].clone();
+    let pid = id.as_str().unwrap();
+    let save = |timeout| {
+        cmd(&e,"project.configuration.update",Some(pid),json!({
+        "workflow_ref":"builtin-devdesk-workflow-smoke:1","manager_turn_timeout_minutes":timeout,
+        "harness_permission_ref":"builtin-permission-harness-full-access:2",
+        "sandbox_permission_ref":"builtin-permission-sandbox-full-access:2",
+        "orchestration":{"mode":"rust"},"role_agent_bindings":{},
+        "test_configuration":runtime::fixture_test_configuration()
+    })).unwrap()
+    };
+    let initial = save(37);
+    let run = cmd(&e, "workflow.start", Some(pid), json!({})).unwrap();
+    let successor = save(42);
+    let for_start = e
+        .query(
+            "query.work_configuration",
+            &json!({"view":"start","project_id":pid,"owner_id":pid}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(for_start["configuration"]["id"], successor["id"]);
+    let selection = run["data"]["plan"]["work_configuration_ref"]
+        .as_str()
+        .unwrap();
+    assert_eq!(
+        selection,
+        format!(
+            "work-configuration.{pid}.execution.{}:1",
+            run["id"].as_str().unwrap()
+        )
+    );
+    let state = e.store.snapshot().unwrap();
+    let frozen = &state.configuration(selection).unwrap().data;
+    assert_eq!(frozen["execution_only"], true);
+    assert_eq!(frozen["manager_turn_timeout_minutes"], 37);
+    assert_eq!(frozen["source_configuration_ref"], initial["id"]);
+}

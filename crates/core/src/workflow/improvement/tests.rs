@@ -1,6 +1,5 @@
 use super::*;
-#[test]
-fn candidate_changes_only_explicit_values_on_the_frozen_base() {
+fn fixture() -> (ConfigurationRecord, ImprovementPolicy, &'static str) {
     let path = "/steps/0/executor/arguments/workspace/source/port";
     let base = record(
         "workflow",
@@ -14,6 +13,8 @@ fn candidate_changes_only_explicit_values_on_the_frozen_base() {
     );
     let policy = ImprovementPolicy {
         enabled: true,
+        policy_id: matching::default_id(),
+        matching: Default::default(),
         delegation: None,
         baseline_ref: base.id.clone(),
         skill: None,
@@ -29,7 +30,62 @@ fn candidate_changes_only_explicit_values_on_the_frozen_base() {
         verification_cases: vec![],
         evaluation: None,
         max_attempts: 2,
+        budget: None,
     };
+    (base, policy, path)
+}
+
+#[test]
+fn t01_same_event_can_target_distinct_frozen_assets_without_cross_asset_ties() {
+    let (_, workflow, _) = fixture();
+    let mut skill = workflow.clone();
+    skill.policy_id = "skill".into();
+    skill.skill = Some(
+        serde_json::from_value(json!({
+            "skill_ref":"method:3","evaluation_step":"test","evaluation_port":"report",
+            "failure_evidence_step":"test","failure_evidence_port":"report"
+        }))
+        .unwrap(),
+    );
+    skill.editable_fields.clear();
+    skill.matching =
+        serde_json::from_value(json!({"sources":["workflow_failure"],"failure_kind":"business"}))
+            .unwrap();
+    let policies = [workflow, skill].map(|p| {
+        (
+            ResourceSnapshot {
+                resource: ResourceKey::new("governance", policy_key("p", &p.policy_id)),
+                revision: 2,
+                value: None,
+            },
+            p,
+        )
+    });
+    let trigger = |kind| Trigger::WorkflowFailure {
+        workflow_ref: policies[0].1.baseline_ref.clone(),
+        step: "validate".into(),
+        code: "domain_handler_rejected".into(),
+        kind,
+        role_ref: None,
+    };
+    let both = groups(&policies, &trigger(ExecutionFailureKind::Business));
+    assert_eq!(both.len(), 2);
+    assert_ne!(both[0].detail["asset_key"], both[1].detail["asset_key"]);
+    assert!(both.iter().all(|g| g.selected.is_some()));
+    assert_eq!(
+        groups(&policies, &trigger(ExecutionFailureKind::Technical)).len(),
+        1
+    );
+    let discussion = Trigger::Discussion {
+        proposer_ref: "agent:1".into(),
+        role_ref: "role:1".into(),
+    };
+    assert_eq!(groups(&policies, &discussion).len(), 1);
+}
+
+#[test]
+fn candidate_changes_only_explicit_values_on_the_frozen_base() {
+    let (base, policy, path) = fixture();
     let mut candidate = Candidate {
         baseline_ref: base.id.clone(),
         diagnosis: "stale source".into(),

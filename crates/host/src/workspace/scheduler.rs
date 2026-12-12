@@ -317,10 +317,7 @@ impl Workspace {
                     Ok(())
                 })?;
         }
-        if !engines.is_empty() {
-            let start = self.scheduler_next.fetch_add(1, Ordering::Relaxed) % engines.len();
-            engines.rotate_left(start);
-        }
+        let start = self.scheduler_next.fetch_add(1, Ordering::Relaxed);
         let stages = devdesk_core::SchedulingStage::ALL;
         let stage_start =
             self.background.stage_next.fetch_add(1, Ordering::Relaxed) % (stages.len() + 2);
@@ -335,15 +332,34 @@ impl Workspace {
             }
         };
         let mut reserved = self.background.reserve_count(&running)?;
+        let share = global_limit.div_ceil(
+            engines
+                .iter()
+                .filter(|(_, _, ready)| {
+                    ready.contains(&devdesk_core::SchedulingStage::Conversations)
+                })
+                .count()
+                .max(1),
+        );
         // Each pass offers one stage per project before offering another stage
         // to the same project. SQL OCC still arbitrates every business change.
         for slot in 0..stages.len() + 2 {
-            for (project, engine, ready) in &engines {
+            let phase = (stage_start + slot) % (stages.len() + 2);
+            let conversations =
+                stages.get(phase) == Some(&devdesk_core::SchedulingStage::Conversations);
+            // Polling an occupied slot must not consume a project's next opportunity.
+            let first = if conversations {
+                self.background.conversation_next.load(Ordering::Relaxed)
+            } else {
+                start
+            };
+            for index in 0..engines.len() {
+                let at = first.wrapping_add(index) % engines.len();
+                let (project, engine, ready) = &engines[at];
                 if should_stop() {
                     self.background.stopped.store(true, Ordering::Release);
                     break;
                 }
-                let phase = (stage_start + slot) % (stages.len() + 2);
                 // Catalog synchronization has its own all-project rotation.
                 // Offering it again here could consume every worker before
                 // projects with real runtime work get their first stage.
@@ -371,9 +387,7 @@ impl Workspace {
                 let stopping = self.background.stopped.clone();
                 let mut reservation = None;
                 let mut allowance = 0;
-                if phase < stages.len()
-                    && stages[phase] == devdesk_core::SchedulingStage::Conversations
-                {
+                if conversations {
                     let actual = *running.get(project).unwrap_or(&0);
                     let project_limit = engine
                         .store
@@ -381,8 +395,14 @@ impl Workspace {
                         .map(|p| p.concurrency as usize)
                         .unwrap_or(global_limit);
                     let free = global_limit.saturating_sub(total.saturating_add(reserved));
-                    let new = free.min(project_limit.saturating_sub(actual));
-                    allowance = actual + new;
+                    let new = share.min(free).min(project_limit.saturating_sub(actual));
+                    // A poll can free an occupied slot. Do not immediately refill
+                    // that slot from the same queue ahead of a waiting project.
+                    allowance = if new == 0 && engines.len() > 1 {
+                        0
+                    } else {
+                        actual + new
+                    };
                     reservation = Some(allowance);
                 }
                 let stage_key = key.clone();
@@ -426,7 +446,13 @@ impl Workspace {
                             result
                         })?;
                 if started && let Some(allowance) = reservation {
-                    reserved += allowance.saturating_sub(*running.get(project).unwrap_or(&0));
+                    let granted = allowance.saturating_sub(*running.get(project).unwrap_or(&0));
+                    if granted > 0 {
+                        self.background
+                            .conversation_next
+                            .store(at + 1, Ordering::Relaxed);
+                    }
+                    reserved += granted;
                 }
             }
         }

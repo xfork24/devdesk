@@ -337,6 +337,20 @@ fn approval_cases() -> Vec<Value> {
 
 #[test]
 fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive() {
+    adoption_history(None, None);
+}
+
+#[test]
+fn t01_named_adoption_returns_to_its_exact_grant_after_archive() {
+    adoption_history(Some("review"), Some(34));
+}
+
+#[test]
+fn t08_exhausted_non_billable_trial_stops_after_its_first_real_turn() {
+    adoption_history(None, Some(1));
+}
+
+fn adoption_history(named: Option<&str>, runs: Option<usize>) {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     let key = format!("workflow_improvement_request:{}", id());
@@ -461,6 +475,19 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         "proposal_workflow_ref":proposal,"evaluation":rule,"required_skill_refs":["builtin-skill-agent-improvement:1"],
         "feedback_workflow_ref":feedback,"failure_code":"invalid_output","failure_step":"capture",
         "verification_cases":cases,"editable_fields":{path:["devdesk-smoke"]},"max_attempts":1});
+    if let Some(count) = runs {
+        settings["budget"] = json!({"kind":"non_billable_trial","max_runs":count,"max_turns":3});
+    }
+    let deadline = 4_200_000_000_000_u64;
+    let mut selector = json!({"project_id":project});
+    let mut other = settings.clone();
+    other["enabled"] = json!(false);
+    if let Some(name) = named {
+        settings["policy_id"] = json!(name);
+        settings["matching"] = json!({"expires_at":deadline});
+        selector["policy_id"] = json!(name);
+        configure(&e, other.clone(), 0).unwrap();
+    }
     let mut forged = settings.clone();
     forged["delegation"] = json!({"delegator":"self"});
     assert!(
@@ -495,13 +522,7 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     let denied = configure(&e, unsafe_policy, 0).unwrap_err();
     assert!(denied.message.contains("只读运行权限"), "{denied:?}");
     let grant = configure(&e, settings.clone(), 0).unwrap();
-    let policy = e
-        .query(
-            "query.workflow_improvement",
-            &json!({"project_id":project}),
-            0,
-        )
-        .unwrap();
+    let policy = e.query("query.workflow_improvement", &selector, 0).unwrap();
     let mut request = extension_runtime::record(
         "workflow_improvement_request",
         project.clone(),
@@ -529,6 +550,37 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
             devdesk_adapters::feature_read_scope(dir.path(), "query.workflow_improvement", &args);
         e.query("query.workflow_improvement", &args, 0).unwrap()
     };
+    let reopen = || {
+        Engine::new(
+            Arc::new(SqliteStore::open_fixture(dir.path()).unwrap()),
+            Arc::new(FileArtifacts::new(dir.path().into())),
+            ports::ExecutionAdapters::new(Arc::new(Acknowledgement(
+                key.clone(),
+                Default::default(),
+            ))),
+        )
+        .with_tool_executor(Arc::new(NativeTools::new(dir.path()).unwrap()))
+    };
+    let interrupt = named == Some("restart");
+    if interrupt {
+        drop(e);
+        for phase in ["review", "adopt", "use"] {
+            adoption_restart::stop(dir.path(), &key, phase);
+            let current = read(&reopen());
+            let row = &current["data"];
+            assert_eq!(row["reserved_turns"], if phase == "review" { 1 } else { 2 });
+            assert_eq!(
+                row["allocations"].as_array().unwrap().len(),
+                if phase == "use" { 33 } else { 32 }
+            );
+            assert_eq!(
+                row["adoption"]["selection_id"].is_string(),
+                phase != "review"
+            );
+            assert_eq!(row["use_execution_id"].is_string(), phase == "use");
+        }
+        e = reopen();
+    }
     for _ in 0..260 {
         let row = read(&e);
         if row["data"]["use_receipt"].is_object()
@@ -543,13 +595,39 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     }
     let current = read(&e);
     let facts = &current["data"];
+    if runs == Some(1) {
+        assert_eq!(
+            facts["reason_code"], "budget_exhausted",
+            "{}",
+            facts["reason"]
+        );
+        assert_eq!(facts["reserved_turns"], 1, "{}", facts["allocations"]);
+        let entries = facts["allocations"].as_array().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["state"], "settled", "{}", facts["allocations"]);
+        assert_eq!(entries[0]["usage"]["unknown_cost_turns"], 1);
+        assert!(entries[0]["cost_micros_by_currency"].is_null());
+        drop(e);
+        let e = Engine::new(
+            Arc::new(SqliteStore::open_fixture(dir.path()).unwrap()),
+            Arc::new(FileArtifacts::new(dir.path().into())),
+            runtime::adapters(),
+        );
+        e.evaluate_workflows().unwrap();
+        assert_eq!(read(&e), current);
+        return;
+    }
     assert!(
         facts["adoption"]["selection_id"].is_string(),
-        "status={} reason={} outcome={} last={}",
+        "status={} reason={} outcome={} last={} proof={}",
         facts["status"],
         facts["reason"],
         facts["outcome"],
-        facts["last_feedback"]
+        facts["last_feedback"],
+        facts["allocations"]
+            .as_array()
+            .and_then(|v| v.last())
+            .unwrap_or(&Value::Null)
     );
     let candidate = facts["candidate_ref"].as_str().unwrap().to_owned();
     let candidate_digest = configuration_hash(
@@ -645,35 +723,75 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     e.store.maintain_terminal_history().unwrap();
     assert!(!pack.exists());
     drop(e);
-    let reopen = || {
-        Engine::new(
-            Arc::new(SqliteStore::open_fixture(dir.path()).unwrap()),
-            Arc::new(FileArtifacts::new(dir.path().into())),
-            ports::ExecutionAdapters::new(Arc::new(Acknowledgement(
-                key.clone(),
-                Default::default(),
-            ))),
-        )
-        .with_tool_executor(Arc::new(NativeTools::new(dir.path()).unwrap()))
-    };
     let e = reopen();
     assert_eq!(read(&e), current);
-    for _ in 0..20 {
-        drive_manager(&e);
-        let status = read(&e)["data"]["status"].clone();
-        if status == "finished" || status == "blocked" {
-            break;
+    if interrupt {
+        drop(e);
+        adoption_restart::stop(dir.path(), &key, "ack");
+    } else {
+        for _ in 0..20 {
+            drive_manager(&e);
+            let status = read(&e)["data"]["status"].clone();
+            if status == "finished" || status == "blocked" {
+                break;
+            }
         }
+        drop(e);
     }
+    let e = reopen();
     let terminal = read(&e);
     assert_eq!(terminal["data"]["status"], "finished", "{terminal}");
+    let entries = terminal["data"]["allocations"].as_array().unwrap();
+    assert_eq!(entries.len(), 34);
+    assert_eq!(terminal["data"]["reserved_turns"], 3);
+    assert_eq!(terminal["data"]["allocation_scope"]["request_id"], key);
+    assert_eq!(terminal["data"]["allocation_scope"]["project_id"], project);
+    assert_eq!(entries[0]["peak_turns"], 1);
+    assert_eq!(entries[0]["usage"]["unknown_cost_turns"], 1);
+    assert!(entries[0]["cost_micros_by_currency"].is_null());
+    let state = e.store.snapshot().unwrap();
+    let mut roots = BTreeSet::new();
+    for entry in entries {
+        for turn in entry["turns"].as_array().unwrap() {
+            let opening = state
+                .governance
+                .iter()
+                .find(|row| row.r#type == "conversation_open_intent" && *turn == row.definition_id)
+                .unwrap();
+            assert_eq!(opening.data["admission"]["improvement"], true);
+        }
+        let root = entry["root_instance_id"].as_str().unwrap();
+        assert!(roots.insert(root));
+        assert_eq!(entry["state"], "settled", "{entry}");
+        let ledger = e
+            .query(
+                "query.sessions",
+                &json!({"view":"usage","project_id":project,"root_instance_id":root,"limit":100}),
+                1,
+            )
+            .unwrap();
+        assert_eq!(entry["usage"], ledger["scope_totals"]);
+        assert_eq!(
+            entry["cost_micros_by_currency"],
+            ledger["cost_micros_by_currency"]
+        );
+        assert_eq!(
+            entry["turns"].as_array().unwrap().len(),
+            ledger["turns"].as_array().unwrap().len()
+        );
+    }
     assert_eq!(
         terminal["data"]["feedback_output"]["agent_revision_id"],
         proposer["id"]
     );
-    e.store.maintain_terminal_history().unwrap();
+    if interrupt {
+        drop(e);
+        adoption_restart::stop(dir.path(), &key, "pack");
+    } else {
+        e.store.maintain_terminal_history().unwrap();
+        drop(e);
+    }
     assert!(pack.exists());
-    drop(e);
     let db = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
     assert!(
         db.query_row(
@@ -732,7 +850,23 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         payload: json!({"preview_digest":plan["preview_digest"]}),
     };
     let method = "workflow.improvement.rollback";
+    if named.is_some() {
+        // The default grant changes after archival. It cannot replace this request's authority.
+        configure(&e, other, 1).unwrap();
+        with_application_environment(Arc::new(improvement_matching::Clock(deadline)), || {
+            assert!(preview(&e, "rollback_preview").is_err());
+        });
+    }
+    let regression = interrupt.then(|| adoption_restart::legacy_contract(&e, &project, &candidate));
+    if let Some((_, token)) = &regression {
+        assert_eq!(token, "devdesk-smoke");
+        assert_ne!(token, "broken");
+    }
     let stale = preview(&e, "rollback_preview").unwrap();
+    let expected_policy = named.unwrap_or(DEFAULT_IMPROVEMENT_POLICY);
+    assert_eq!(facts["adoption"]["policy_id"], expected_policy);
+    assert_eq!(facts["adoption_preview"]["policy_id"], expected_policy);
+    assert_eq!(stale["policy_id"], expected_policy);
     assert_eq!(stale["from_ref"], candidate);
     assert_eq!(stale["to_ref"], baseline);
     let auditor = InvocationContext::project_principal(
@@ -771,6 +905,18 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         .execute_in_context(method, command.clone(), &operator)
         .unwrap();
     assert_eq!(receipt["actor"]["subject_id"], "operator-a");
+    assert_eq!(receipt["policy_id"], expected_policy);
+    if named.is_some() {
+        let default = e
+            .query(
+                "query.workflow_improvement",
+                &json!({"project_id":project}),
+                0,
+            )
+            .unwrap();
+        assert_eq!(default["revision"], 2);
+        assert_eq!(default["data"]["enabled"], false);
+    }
     assert!(
         e.execute_in_context(method, rollback(&valid), &operator)
             .is_err()
@@ -792,15 +938,23 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     assert_eq!(restored.data["workflow_ref"], baseline);
     assert_eq!(restored.data["manager_turn_timeout_minutes"], 51);
     assert_eq!(restored.data["role_agent_bindings"][other], *agent);
-    let policy = e
-        .query(
-            "query.workflow_improvement",
-            &json!({"project_id":project}),
-            0,
-        )
-        .unwrap();
+    let policy = e.query("query.workflow_improvement", &selector, 0).unwrap();
     assert_eq!(policy["data"]["selection_ref"], restored.id);
     assert_eq!(policy["data"]["baseline_ref"], baseline);
+    if let Some((output, token)) = regression {
+        let (new_output, repaired) = adoption_restart::legacy_contract(&e, &project, &baseline);
+        assert_ne!(new_output, output);
+        assert_eq!(repaired, "broken");
+        assert_eq!(
+            e.store
+                .snapshot()
+                .unwrap()
+                .configuration(&output)
+                .unwrap()
+                .data["value"]["inputs"]["probe"],
+            token
+        );
+    }
     let execution = cmd(
         &e,
         "workflow.start",
@@ -1037,12 +1191,11 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             selection["data"]["workflow_ref"].clone()
         };
         let read = |id: Option<&str>| {
-            e.query(
-                "query.workflow_improvement",
-                &json!({"project_id":project,"id":id}),
-                0,
-            )
-            .unwrap()
+            let mut params = json!({"project_id":project});
+            if let Some(id) = id {
+                params["id"] = json!(id);
+            }
+            e.query("query.workflow_improvement", &params, 0).unwrap()
         };
         let cases = approval_cases();
         e.store
@@ -1132,6 +1285,26 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             }
         }
         let (key, mut competitor) = stage(false);
+        // T07. An editor changes a role outside the closure after preview. The
+        // next tick may refresh the preview, but cannot adopt the stale one.
+        if root == task {
+            let old_preview = read(Some(&key))["data"]["adoption_preview"].clone();
+            let mut edit = selection["data"].clone();
+            edit["role_agent_bindings"][role] = proposer["id"].clone();
+            selection = cmd(&e, "project.configuration.update", Some(&project), edit).unwrap();
+            assert_ne!(selection["id"], old_preview["selection_id"]);
+            e.evaluate_workflows().unwrap();
+            let fresh = read(Some(&key));
+            assert!(fresh["data"]["adoption"].is_null());
+            assert_ne!(
+                old_preview["preview_digest"],
+                fresh["data"]["adoption_preview"]["preview_digest"]
+            );
+            assert_eq!(
+                read(None)["data"]["selection_ref"],
+                old_preview["selection_id"]
+            );
+        }
         let staged = read(Some(&key));
         assert!(
             staged["data"]["adoption_preview"].is_object(),
@@ -1192,7 +1365,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             crash.evaluate_workflows().unwrap();
             assert!(store.hit.load(std::sync::atomic::Ordering::SeqCst));
             assert_eq!(read(Some(&key)), staged);
-            assert_eq!(read(None)["data"]["selection_ref"], selection["id"]);
+            assert_ne!(read(None)["data"]["selection_ref"], selection["id"]);
             assert_eq!(
                 e.store
                     .snapshot()
@@ -1257,10 +1430,15 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             updated["data"]["reason"]
         );
         let state = e.store.snapshot().unwrap();
+        let before_commit = selection;
         selection = json!(
             state
                 .configuration(adopted["selection_id"].as_str().unwrap())
                 .unwrap()
+        );
+        assert_eq!(
+            selection["data"]["role_agent_bindings"][role],
+            proposer["id"]
         );
         assert_eq!(selection["data"]["workflow_ref"], plan["entry_after"]);
         for field in [
@@ -1272,7 +1450,10 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             "orchestration",
             "standard_ref",
         ] {
-            assert_eq!(selection["data"][field], initial["data"][field], "{field}");
+            assert_eq!(
+                selection["data"][field], before_commit["data"][field],
+                "{field}"
+            );
         }
         let rewrites = &selection["data"]["standard_provenance"]["source_rewrites"];
         if root == task {
@@ -1346,3 +1527,6 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         task_revision
     );
 }
+
+#[path = "adoption_restart.rs"]
+mod adoption_restart;

@@ -544,12 +544,18 @@ impl Engine {
         let c = commit.command;
         let context = commit.context;
         commit.witness(owner.read_set.versions().iter().cloned())?;
-        let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
-        require(
-            active.value.as_ref().is_some_and(|v| v["active"] == false),
-            "同一工作已有未结束根流程",
-        )?;
-        commit.witness([version(&active)])?;
+        // A trial owns its request, never the business root. Launch and the request's
+        // transition to a single observed execution share the same OCC commit.
+        if improvement.is_none_or(|launch| {
+            matches!(launch.run, ImprovementRun::Use | ImprovementRun::Delivery)
+        }) {
+            let active = one(self.store.as_ref(), "workflow_active_owner", &owner.id)?;
+            require(
+                active.value.as_ref().is_some_and(|v| v["active"] == false),
+                "同一工作已有未结束根流程",
+            )?;
+            commit.witness([version(&active)])?;
+        }
         if let Some(launch) = improvement {
             require(
                 (if domain.is_some() {
@@ -704,13 +710,19 @@ impl Engine {
             Some(id) => id.to_owned(),
             None => stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?,
         };
+        let inherited_project = owner.id == owner.project
+            && inherited
+                .as_ref()
+                .is_some_and(|r| r.r#type == "project_configuration");
         let configuration = crate::standards::select_work_configuration_for_run(
             catalog,
             &work,
             &owner.scope,
             selection_payload,
             inherited.as_ref(),
-            reserved.or_else(|| improvement.map(|_| instance_id.as_str())),
+            reserved.or_else(|| {
+                (improvement.is_some() || inherited_project).then_some(instance_id.as_str())
+            }),
         )?;
         Ok((instance_id, configuration))
     }

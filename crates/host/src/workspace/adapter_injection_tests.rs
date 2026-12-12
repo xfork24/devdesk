@@ -576,3 +576,147 @@ fn v20_host_routes_native_tools_and_reopens_the_same_channel() {
     let reopened = Workspace::open_with_adapters(dir.path(), runtime::adapters()).unwrap();
     assert_eq!(reopened.dispatch("query.agent_messages", q).unwrap(), view);
 }
+
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn t08_one_available_slot_rotates_across_two_projects_despite_a_persistent_head_failure() {
+    use ports::ConversationObservation as O;
+    #[derive(Default)]
+    struct Immediate(std::sync::Mutex<Vec<(Id, Id)>>);
+    impl ports::Harness for Immediate {
+        fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
+            ports::Harness::open_session(&crate::test_runtime::IdleHarness, r)
+        }
+        fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
+            self.0
+                .lock()
+                .unwrap()
+                .push((r.turn.project_id.clone(), r.turn.id.clone()));
+            Ok(())
+        }
+        fn poll_session(&self, s: &Session) -> Result<Vec<O>> {
+            let turn = self.0.lock().unwrap().last().unwrap().1.clone();
+            Ok(vec![
+                O::Admitted {
+                    turn: turn.clone(),
+                    message: None,
+                    external_turn: Some(s.id.clone()),
+                },
+                O::Consumed {
+                    turn: turn.clone(),
+                    message: None,
+                },
+                O::Terminal {
+                    turn,
+                    outcome: ports::ProviderTerminal::Completed,
+                    reason: "ok".into(),
+                    quiescent: true,
+                },
+            ])
+        }
+        fn stop_session(
+            &self,
+            _: &Session,
+            execution: &RuntimeExecution,
+        ) -> Result<ports::WorkerStop> {
+            Ok(ports::WorkerStop {
+                operation_id: execution.operation_id.clone(),
+                writer_revoked: true,
+                mode: "fixture".into(),
+                requires_successor: false,
+            })
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut providers = crate::test_runtime::adapters();
+    let harness = Arc::new(Immediate::default());
+    providers.harness = harness.clone();
+    let w = Workspace::open_with_adapters(dir.path(), providers).unwrap();
+    w.global.set_concurrency(1).unwrap();
+    let mut engines = Vec::new();
+    let mut blocked = String::new();
+    for title in ["A", "B"] {
+        let pid = create(&w, title);
+        let e = w.project_engine(Some(&pid)).unwrap();
+        for i in 0..10 {
+            let agent = if i % 2 == 0 {
+                "software-development.agent-gpt-6-2-sol-analyst:8"
+            } else {
+                "software-development.agent-gpt-6-2-sol-developer:7"
+            };
+            let bad = title == "A" && i == 0;
+            let (_, turn) =
+                crate::test_runtime::queue_conversation_for_agent(&e, &pid, agent, |_, binding| {
+                    if bad {
+                        binding.installation.artifact = RuntimeArtifact::OciImage {
+                            reference: "unavailable".into(),
+                        };
+                    }
+                    Ok(())
+                });
+            if bad {
+                blocked = turn;
+            }
+        }
+        engines.push(e);
+    }
+    let mut offered = 0;
+    let mut waits = 0;
+    let mut offers = Vec::new();
+    for _ in 0..80 {
+        if engines
+            .iter()
+            .all(|e| e.conversation_running().unwrap() == 0)
+        {
+            offered += 1;
+        }
+        if let Err(err) = w.tick_fixture(|| false) {
+            assert!(format!("{err:?}").contains("讨论需要固定镜像"), "{err:?}");
+            waits += 1;
+            offers.push(engines[0].store.project_id().unwrap());
+        }
+        let starts = harness.0.lock().unwrap();
+        if offers.len() < waits + starts.len() {
+            offers.push(starts.last().unwrap().0.clone());
+        }
+        drop(starts);
+        assert!(
+            engines
+                .iter()
+                .map(|e| e.conversation_running().unwrap())
+                .sum::<usize>()
+                <= 1
+        );
+        if harness.0.lock().unwrap().len() == 19 {
+            break;
+        }
+    }
+    let starts = harness.0.lock().unwrap();
+    eprintln!("T08 available={offered} unavailable={waits} starts={starts:?}");
+    assert!(offered <= 40 && waits >= 1);
+    assert_eq!(starts.len(), 19);
+    assert_eq!(
+        starts
+            .iter()
+            .map(|(_, id)| id)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len(),
+        19
+    );
+    assert!(!starts.iter().any(|(_, id)| id == &blocked));
+    // Include the project that used its offer on the blocked turn.
+    assert_eq!(offers.len(), 20);
+    assert!(offers.windows(2).all(|w| w[0] != w[1]), "{offers:?}");
+    for e in engines {
+        let state = e.store.snapshot().unwrap();
+        for turn in state.turns.iter().filter(|t| t.id != blocked) {
+            let proof = state
+                .governance
+                .iter()
+                .find(|g| g.r#type == "conversation_open_intent" && g.definition_id == turn.id)
+                .unwrap();
+            assert_eq!(proof.data["started_at"], json!(turn.started));
+            assert!(proof.data["admission"]["window_pending"].as_u64().unwrap() > 0);
+        }
+    }
+}

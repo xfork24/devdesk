@@ -26,6 +26,32 @@
     }
   },
   "$defs": {
+    "ImprovementPolicyId":{"type":"string","pattern":"^[A-Za-z0-9._-]{1,64}$"},
+    "ImprovementFailureKind":{"enum":["technical","business","cancelled","unknown"]},
+    "ImprovementMatching":{
+      "type":"object","additionalProperties":false,
+      "properties":{
+        "scope":{"enum":["team","role","asset"]},
+        "role_ref":{"type":"string","minLength":1},
+        "sources":{"type":"array","minItems":1,"maxItems":2,"uniqueItems":true,"items":{"enum":["workflow_failure","discussion"]}},
+        "failure_kind":{"$ref":"#/$defs/ImprovementFailureKind"},
+        "priority":{"type":"integer","minimum":0,"maximum":65535},
+        "threshold":{"type":"integer","minimum":1,"maximum":1000},
+        "cooldown_ms":{"type":"integer","minimum":0,"maximum":31536000000},
+        "expires_at":{"type":"integer","minimum":1,"description":"Absolute UNIX milliseconds"}
+      },
+      "if":{"required":["scope"],"properties":{"scope":{"const":"role"}}},
+      "then":{"required":["role_ref"]},"else":{"not":{"required":["role_ref"]}}
+    },
+    "ImprovementTrigger":{
+      "oneOf":[
+        {"type":"object","additionalProperties":false,"required":["source","workflow_ref","step","code","kind"],
+          "properties":{"source":{"const":"workflow_failure"},"workflow_ref":{"type":"string"},"step":{"type":"string"},
+            "code":{"type":"string"},"kind":{"$ref":"#/$defs/ImprovementFailureKind"},"role_ref":{"type":"string"}}},
+        {"type":"object","additionalProperties":false,"required":["source","proposer_ref","role_ref"],
+          "properties":{"source":{"const":"discussion"},"proposer_ref":{"type":"string"},"role_ref":{"type":"string"}}}
+      ]
+    },
     "WorkflowImprovementPolicy": {
       "type": "object",
       "additionalProperties": false,
@@ -44,6 +70,14 @@
             "else": {"required": ["editable_fields"], "properties": {"editable_fields": {"minProperties": 1}}}}}
       ],
       "properties": {
+        "policy_id":{"$ref":"#/$defs/ImprovementPolicyId"},
+        "matching":{"$ref":"#/$defs/ImprovementMatching"},
+        "budget":{"oneOf":[
+          {"type":"object","additionalProperties":false,"required":["kind","max_runs","max_turns"],
+            "properties":{"kind":{"const":"non_billable_trial"},"max_runs":{"type":"integer","minimum":1,"maximum":1024},"max_turns":{"type":"integer","minimum":1,"maximum":4096}}},
+          {"type":"object","additionalProperties":false,"required":["kind","currency","max_micros"],
+            "properties":{"kind":{"const":"hard_cost"},"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"max_micros":{"type":"integer","minimum":1}}}
+        ]},
         "enabled": {"type": "boolean"},
         "baseline_ref": {"type": "string"},
         "selection_ref": {"type": ["string", "null"], "description": "The Host records the project selection at policy admission."},
@@ -7927,11 +7961,21 @@
     {
       "if": {"properties": {"method": {"const": "query.workflow_improvement"}}},
       "then": {
-        "required": ["params"],
-        "properties": {"params": {"type": "object", "required": ["project_id"],
-          "dependentRequired":{"view":["id"]},
-          "properties": {"project_id": {"type": "string"}, "id": {"type": "string"},
-            "view":{"enum":["adoption_preview","rollback_preview"]}}}}
+        "required":["params"],
+        "properties":{"params":{
+          "type":"object","required":["project_id"],
+          "properties":{
+            "project_id":{"type":"string"},"id":{"type":"string","minLength":1},"policy_id":{"$ref":"#/$defs/ImprovementPolicyId"},
+            "view":{"enum":["policies","match","source","sources","decisions","adoption_preview","rollback_preview"]},
+            "trigger":{"$ref":"#/$defs/ImprovementTrigger"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}
+          },
+          "allOf":[
+            {"not":{"required":["policy_id","id"]}},
+            {"if":{"required":["view"],"properties":{"view":{"const":"match"}}},"then":{"required":["trigger"]}},
+            {"if":{"required":["view"],"properties":{"view":{"enum":["source","sources","adoption_preview","rollback_preview"]}}},"then":{"required":["id"]}},
+            {"if":{"required":["view"],"properties":{"view":{"const":"sources"}}},"then":{"properties":{"limit":{"maximum":16}}}}
+          ]
+        }}
       }
     },
     {

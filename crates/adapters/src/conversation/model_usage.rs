@@ -123,6 +123,11 @@ pub(super) fn page(
                     SELECT id FROM governance_records WHERE type='workflow_improvement_request'
                         AND owner_project=?1 AND id='workflow_improvement_request:'||runs.id
                     UNION
+                    SELECT item.value FROM governance_records feedback, json_each(feedback.data,'$.requests') item
+                        WHERE feedback.id='workflow_improvement_feedback:'||runs.id
+                          AND feedback.type='workflow_improvement_feedback' AND feedback.immutable=1
+                          AND feedback.owner_project=?1 AND item.type='text'
+                    UNION
                     SELECT id FROM request_runs WHERE root=runs.root
                 )
             ) AS improvements FROM runs
@@ -514,6 +519,7 @@ fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
       SELECT CASE WHEN a IS NULL OR b IS NULL OR b<a OR EXISTS(
         SELECT 1 FROM spans WHERE x IS NULL OR y IS NULL OR y<x OR x<a OR y>b)
         THEN 'null' ELSE json_object('provider_observed_ms',b-a,'model_inference_ms',NULL,
+        'observed_tool_calls',(SELECT count(*) FROM spans WHERE kind='tool'),
         'tool_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='tool'),
         'wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='wait'),
         'provider_excluding_tools_and_wait_ms',(SELECT coalesce(sum(duration),0) FROM categories WHERE category='residual')) END

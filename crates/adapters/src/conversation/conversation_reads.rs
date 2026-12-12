@@ -37,6 +37,30 @@ pub(super) fn page(
         ids,
     })
 }
+pub(super) fn queued(
+    pool: &ConnectionPool,
+    ids: &[Id],
+) -> Result<Vec<devdesk_core::ports::QueuedConversation>> {
+    let conn = pool.read()?;
+    let mut stmt=conn.prepare_cached("SELECT t.id,coalesce(json_extract(a.refs,'$.role_ref'),s.agent),
+         json_extract(root.refs,'$.improvement_request') IS NOT NULL
+        FROM turns t JOIN sessions s ON s.id=t.session_id
+        LEFT JOIN source_definitions a ON a.reference=s.agent
+        LEFT JOIN governance_records src ON src.id='formal-session-source:'||s.id AND src.immutable=1
+        LEFT JOIN governance_records w ON w.id=coalesce(json_extract(src.data,'$.instance_id'),json_extract(src.data,'$.controller_id'))
+        LEFT JOIN governance_records root ON root.id=coalesce(json_extract(w.data,'$.root_instance_id'),w.id)
+        WHERE t.id IN (SELECT value FROM json_each(?1)) AND t.status='queued' ORDER BY t.rowid").map_err(storage)?;
+    stmt.query_map([json!(ids).to_string()], |r| {
+        Ok(devdesk_core::ports::QueuedConversation {
+            id: r.get(0)?,
+            role: r.get(1)?,
+            improvement: r.get(2)?,
+        })
+    })
+    .map_err(storage)?
+    .collect::<rusqlite::Result<Vec<_>>>()
+    .map_err(storage)
+}
 pub(super) fn answers(pool: &ConnectionPool, turn: &str) -> Result<Vec<PendingInteraction>> {
     let conn = pool.read()?;
     load_table_filtered_params(

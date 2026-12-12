@@ -31,6 +31,10 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
         INSERT INTO governance_records VALUES
           ('improvement','workflow_improvement_request','project','{}','request',1,NULL,'hash','[]','{}',0,1,0),
           ('policy','workflow_improvement_policy','project','{}','default',1,NULL,'hash','[]','{}',0,1,0),
+          ('source','workflow_improvement_source','project','{}','project',1,NULL,'hash','[]',
+            json_object('request_id','improvement','cause_id','cause'),1,1,0),
+          ('cause','workflow_improvement_cause','project','{}','project',1,NULL,'hash','[]',
+            json_object('request_id','improvement','latest','source'),0,1,0),
           ('run','workflow_instance','project','{}','run',1,NULL,'hash','[]',
             json_object('project_id','project','root_instance_id','run','owner_id','project','steps',json_array(),'status','completed'),0,1,0);").unwrap();
     let mut data = json!({"delivery_work":{"id":work,"kind":"entity","project":"project"},"policy_ref":"policy","policy_revision":1,
@@ -88,8 +92,22 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
         )
         .unwrap();
         assert_eq!(wake(&conn), active);
+        let mut clock = crate::runtime_queries::utc_clock();
         db.execute(
-            "UPDATE governance_records SET revision=1 WHERE id='policy'",
+            "UPDATE governance_records SET revision=1, data=json_set(data,'$.matching.expires_at',?1) WHERE id='policy'",
+            [clock.wall_ms+1],
+        ).unwrap();
+        assert_eq!(
+            crate::runtime_queries::workflow_observations(&conn, &clock).unwrap(),
+            matches!(phase, Pending | AwaitingDeliveryRecovery)
+        );
+        clock.wall_ms += 1;
+        assert_eq!(
+            crate::runtime_queries::workflow_observations(&conn, &clock).unwrap(),
+            active
+        );
+        db.execute(
+            "UPDATE governance_records SET data='{}' WHERE id='policy'",
             [],
         )
         .unwrap();
@@ -101,6 +119,9 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
     package(&mut db, root, "project", &work, &[], false).unwrap();
     feature_projection::cut(&mut db, root, &work).unwrap();
     assert!(strings(&db, sql).unwrap().is_empty());
+    // The project cursor must remain available for later events from a different work item.
+    let retained = "SELECT id FROM governance_records WHERE id IN ('cause','source') ORDER BY id";
+    assert_eq!(strings(&db, retained).unwrap(), ["cause", "source"]);
     let _scope = feature_read_scope(
         root,
         "query.workflow_improvement",
@@ -111,6 +132,7 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
         .unwrap()
         .unwrap();
     assert_eq!(strings(&cold, sql).unwrap(), hot);
+    assert_eq!(strings(&cold, retained).unwrap(), ["cause", "source"]);
 }
 
 #[test]
