@@ -7956,7 +7956,10 @@
       "then": {
         "required": ["params"],
         "properties": {"params": {"type": "object", "required": ["project_id", "session_id"],
-          "properties": {"project_id": {"type": "string"}, "session_id": {"type": "string"}}}}
+          "properties": {"project_id": {"type": "string"}, "session_id": {"type": "string"},
+                          "view":{"const":"audit"},
+                          "compare":{"type":"object","required":["binding","id","digest"],"additionalProperties":false,
+                              "properties":{"binding":{"type":"string"},"id":{"type":"string"},"digest":{"type":"string"}}}}}}
       }
     },
     {

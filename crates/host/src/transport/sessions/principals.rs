@@ -279,6 +279,7 @@ impl Sessions {
         }
         if let Some(grant) = &lease.principal.grant {
             if bridge
+                || (method == "query.project_workflow_summary" && params["view"] != "operations")
                 || !grant.effective(lease.principal.membership.as_ref(), method, now())
                 || params["project_id"] != grant.project_id
                 || params["payload"]

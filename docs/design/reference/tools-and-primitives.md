@@ -36,6 +36,8 @@
 {"goal":"核对会议时段","version":1,"acceptance":"时间与确认单一致","deliverables":["时段确认单"],"allowed_effects":[],"deadline":1800000000000}
 ```
 
+使用 `query.agent_messages` 的 `view=audit` 时，仅返回授权绑定、期限和按消息关联的摘要、收发、接单及签收标记，隐藏正文、附件和授权资料。带任职的项目审计员自动使用这个范围。用另一端的 `compare:{binding,id,digest}` 核对原件，绑定错误、缺失和摘要不同会分别失败。摘要匹配不表示已签收。
+
 `query.agent_messages` 的 `delegations` 按原始委托返回目标、版本、截止、接单、阶段进度、交付摘要和状态。收到结果后由原发起方在原授权记录上提交 `result_review` 的精确消息和摘要，区分待收、已交付、已退回与已签收。退回后需新委托。使用 `rule_handoff.peer` 启动全自动子图时，接单证明、委托、绑定和条款随规划冻结。每个项目每条委托只允许一次新规划登记，重复命令按照原始回执核对。
 
 ### 不同 Host 之间的讨论

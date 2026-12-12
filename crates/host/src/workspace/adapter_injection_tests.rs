@@ -812,4 +812,12 @@ fn x08_two_local_projects_require_matching_agreements_and_review() {
     review["payload"]["result_review"]["digest"] = item["result_digest"].clone();
     w.dispatch("agent.channel.configure", review).unwrap();
     assert_eq!(read()["delegations"][0]["status"], "signed");
+    let mut audit = q.clone();
+    audit["view"] = json!("audit");
+    audit["compare"] = json!({"binding":state["data"]["binding"],"id":item["result_id"],"digest":item["result_digest"]});
+    let page = w.dispatch("query.agent_messages", audit.clone()).unwrap();
+    assert_eq!(page["audit"]["comparison"]["receipt_recorded"], true);
+    assert!(page.get("data").is_none() && !page.to_string().contains("Draft summary"));
+    audit["compare"]["digest"] = json!("wrong");
+    assert!(w.dispatch("query.agent_messages", audit).is_err());
 }
