@@ -189,3 +189,134 @@ test("窄屏固定合同保留改进来源与失败证据，回退核对确切�
     ),
   ).toBe(true);
 });
+
+test("真实 Host 核验改进授权和选择版本，项目操作员可启停策略", async ({
+  page,
+  kernel,
+}) => {
+  const project = await create(kernel, "正式授权");
+  const call = async (method: string, params: object) => {
+    const { result, error } = await kernel.rpc(method, {
+      project_id: project,
+      ...params,
+    });
+    expect(error, method + " " + JSON.stringify(error)).toBeUndefined();
+    return result!;
+  };
+  const command = (method: string, payload: object, extra: object = {}) =>
+    call(method, { command_id: crypto.randomUUID(), payload, ...extra });
+  const role = "builtin-devdesk-role-administrator:1";
+  const proposer = await command("agent.create", {
+    name: "提案人",
+    role_ref: role,
+    capability_ref: "builtin-capability-agent-improvement:1",
+    data: {},
+  });
+  const delivery = await command("delivery_type.create", {
+    name: "反馈回执",
+    spec_refs: ["builtin-devdesk-spec-workflow-smoke:1"],
+    data: { format: "json", content_schema: { type: "object" } },
+  });
+  const draft = await command("workflow.create", {
+    name: "复核",
+    document: {
+      schema_version: 6,
+      stages: [{ key: "work", name: "复核" }],
+      inputs: { feedback: { delivery_ref: delivery.id } },
+      steps: [
+        {
+          key: "acknowledge",
+          stage: "work",
+          name: "复核",
+          task_instructions: "复核证据",
+          outputs: { receipt: { delivery_ref: delivery.id } },
+          executor: { type: "agent", role_ref: role },
+        },
+      ],
+    },
+  });
+  const review = await command(
+    "workflow.publish",
+    {},
+    { target: draft.id, expected_revision: draft.revision },
+  );
+  const baseline = "builtin-devdesk-workflow-smoke:1";
+  const owner = (await call("query.workspace", {})).active_project as {
+    revision: number;
+  };
+  await command(
+    "project.configuration.update",
+    {
+      workflow_ref: baseline,
+      role_agent_bindings: { [role]: proposer.id },
+      harness_permission_ref: "builtin-permission-harness-full-access:2",
+      sandbox_permission_ref: "builtin-permission-sandbox-full-access:2",
+      orchestration: { mode: "rust" },
+    },
+    { target: project, expected_revision: owner.revision },
+  );
+  const policy = {
+    enabled: false,
+    baseline_ref: baseline,
+    proposer_ref: proposer.id,
+    proposal_workflow_ref: review.id,
+    required_skill_refs: ["builtin-skill-agent-improvement:1"],
+    feedback_workflow_ref: review.id,
+    failure_code: "invalid_output",
+    failure_step: "capture",
+    verification_cases: ["original", "holdout"].map((key) => ({
+      key,
+      inputs: {},
+      checks: [
+        {
+          step: "capture",
+          port: "receipt",
+          pointer: "/inputs/probe",
+          equals: "devdesk-smoke",
+        },
+      ],
+    })),
+    editable_fields: {
+      "/steps/0/executor/arguments/probe/value": ["devdesk-smoke"],
+    },
+    max_attempts: 1,
+  };
+  await command("workflow.improvement.configure", policy, {
+    target: project,
+    expected_revision: 0,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = await settings(page, project);
+  await expect(panel).toContainText("已停用 · 策略版本 1");
+  for (const [enabled, revision] of [
+    [true, 2],
+    [false, 3],
+  ] as const) {
+    await panel
+      .getByRole("button", { name: enabled ? "启用策略" : "停用策略" })
+      .click();
+    await panel.getByRole("button", { name: "确认保存策略" }).click();
+    await expect(panel).toContainText(
+      (enabled ? "已启用" : "已停用") + " · 策略版本 " + revision,
+    );
+    expect(
+      await panel.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth + 1,
+      ),
+    ).toBe(true);
+    const readback = await call("query.workflow_improvement", {});
+    expect(readback).toMatchObject({
+      revision,
+      data: {
+        ...policy,
+        enabled,
+        selection_ref: expect.any(String),
+        delegation: {
+          project_id: project,
+          configured_revision: revision,
+          delegator: { subject_id: expect.any(String) },
+        },
+      },
+    });
+  }
+});

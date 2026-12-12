@@ -115,6 +115,14 @@ SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 - **导航视图**：角色讨论（默认 `builtin-devdesk-agent-administrator`）、流程与规范（含基础测试）、角色与代理（`AgentCatalog`）、基础组件（`ConfigurationPage`）、历史记录（`CallHistory`）、设置（`WorkbenchSettings`）。
 - **内建冒烟测试（`CoreSmokeWorkflow`）**：在「流程与规范」页提供「运行基础测试」按钮，自动创建独立测试项目（`project.create`）并启动内置工作流 **`builtin-devdesk-workflow-smoke:1`**（标准 `builtin-devdesk-standard-maintenance:1`，`orchestration.mode: "rust"`），通过 `/events?project_id=...&tail=true` 实时驱动 `<WorkflowInstanceView />` 展示回执并交由人工确认，用于快速核验内核、事件流与存储链路。
 
+### 项目改进
+
+在「设置」中选择项目范围，或从领域包的项目设置进入「项目改进」。先指定基线、失败条件、提案 Agent 和反馈流程，核对允许修改的内容、验收用例和尝试上限。预览只展示待提交内容。新策略首次保存为停用状态，启用时 Host 核对项目选择和操作员身份，并冻结授权版本。
+
+在同一项目的「角色讨论」中引用一到五条经验，可以移除选错的引用。使用策略指定的 Agent 发送改进反馈，展开请求详情核对原作者、经验摘要、各轮候选和验收结果。浏览器只记住当前标签页内按项目和会话区分的请求 ID。刷新后重新读取 Host 回执，也可以到项目改进中输入请求 ID 查阅。
+
+采用由 Host 按已授予的策略执行。回退前请核对预演的修订、入口和权限变化。确认时提交预演摘要及策略版本，授权或选择已变化时应先重新读取当前状态。领域包须声明对应能力，Host 仍会验证操作员权限。
+
 ### 领域管理界面（`view=packages`）
 
 - 侧栏在已激活领域超过 4 个时提供可搜索的紧凑切换器。其余布局保留领域管理入口，并允许从已安装列表直接打开激活项。
