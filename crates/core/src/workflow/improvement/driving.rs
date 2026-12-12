@@ -674,7 +674,9 @@ impl Iteration<'_> {
                     passed &= matched;
                     observations.push(json!({"output":output,"step":check.step,"port":check.port,"matched":matched}));
                 }
-                Err(error) if error.code == "output_missing" => {
+                Err(error)
+                    if error.code == "output_missing" && self.policy.evaluation.is_none() =>
+                {
                     passed = false;
                     observations.push(json!({"step":check.step,"port":check.port,"matched":false,"reason":error.message}));
                 }

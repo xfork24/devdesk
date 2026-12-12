@@ -85,7 +85,13 @@ impl Iteration<'_> {
             "view":"usage","project_id":self.project()?,"root_instance_id":run.instance.root_instance_id,"limit":1}))?;
         let totals = &usage["scope_totals"];
         let steps = &run.instance.steps;
-        let agent_turns = steps.iter().filter(|s| s.turn_id.is_some()).count() as u64;
+        let agent_turns = steps
+            .iter()
+            .filter(|s| {
+                s.turn_id.is_some()
+                    || (s.agent_revision_id.is_some() && s.status == StepExecutionStatus::Completed)
+            })
+            .count() as u64;
         let tokens = if totals["unknown_usage_turns"] == 0
             && totals["turn_count"]
                 .as_u64()
@@ -107,7 +113,25 @@ impl Iteration<'_> {
         });
         let plan = &run.instance.plan;
         let execution = &receipt["agent_output"];
+        // A Skill replacement creates a new Agent revision. Normalize only that
+        // revision, keeping every other role and its actual tool lock pinned.
+        let actors = run
+            .instance
+            .role_agent_bindings
+            .iter()
+            .map(|(role, agent)| {
+                let canonical = if self.policy.skill.is_some()
+                    && self.request.data["candidate_agent_ref"] == *agent
+                {
+                    &self.policy.proposer_ref
+                } else {
+                    agent
+                };
+                (role, canonical, plan.integration_locks.get(agent))
+            })
+            .collect::<Vec<_>>();
         let environment = json!({"permissions":plan.permission_locks.values().collect::<Vec<_>>(),
+            "actors":actors,"bindings":plan.tool_bindings,
             "selection":plan.execution_selection,"roles":plan.role_runtime_bindings,
             "model":execution["model_ref"],"harness":execution["harness_ref"],"tools":execution["tool_refs"],
             "runtime":execution["environment_digest"],"verifier":receipt["test_evidence"]["output"]["verifier"],

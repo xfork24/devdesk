@@ -44,10 +44,17 @@ impl Engine {
         let group =
             crate::handler_registry::registered_group_of_handler(name).map(|g| g.reference());
         let domain = self.domain_reader.as_deref();
+        let package_error = |error| {
+            Gap::Package.explain(
+                error,
+                json!({"project_id":project,"operation":name,"extension":group}),
+            )
+        };
         let package = if group.is_some() || req.definition.implementation == "domain" {
             domain
                 .map(|d| d.project_package_revision(project))
-                .transpose()?
+                .transpose()
+                .map_err(package_error)?
                 .flatten()
         } else {
             None
@@ -61,7 +68,8 @@ impl Engine {
             gaps.push(Gap::Extension);
         }
         if let (Some(d), Some(g)) = (domain, group.as_deref())
-            && !d.extension_enabled(project, g)?
+            && (package.as_ref().is_none_or(|(digest, _)| digest.is_empty())
+                || !d.extension_enabled(project, g).map_err(package_error)?)
         {
             gaps.push(Gap::Package);
         }
@@ -111,6 +119,7 @@ impl Engine {
         if req.execution_id.is_empty() {
             gaps.push(Gap::Reconciliation);
         }
+        let runtime = req.runtime.as_ref().map(configuration_hash);
         if let Some(previous) = expected
             && previous["binding"] != binding
         {
@@ -120,10 +129,15 @@ impl Engine {
                 Gap::Configuration
             });
         }
+        if let Some(digest) = expected.and_then(|v| v["runtime_digest"].as_str())
+            && Some(digest) != runtime.as_deref()
+        {
+            gaps.push(Gap::Image);
+        }
         gaps.dedup();
         let time = now();
         let report = json!({"stage":"configuration","binding":binding,"gaps":gaps,"checked_at":time,"valid_until":time.saturating_add(30_000),
-            "runtime_digest":req.runtime.as_ref().map(configuration_hash),
+            "runtime_digest":runtime,
             "reconciliation_ref":format!("platform-effect:{}",req.execution_id),"grants_authority":false});
         if let Some(gap) = gaps.first() {
             let code = match gap {
