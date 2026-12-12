@@ -63,12 +63,14 @@ class QualityEvidence(unittest.TestCase):
 
     def test_cross_candidate_splice(self):
         self.assertEqual(self.invoke(), 0)
-        for path in (self.out / 'steps/probe.json', self.out / 'logs/probe.1.json'):
-            row = json.loads(path.read_text())
-            row['source']['head'] = 'other'
-            path.write_text(json.dumps(row))
-        self.assertEqual(self.report(1)['reason'], 'candidate mismatch')
-        self.assertEqual(self.invoke('--retry'), 1)
+        for field, value in [('head', 'other'), ('source_sha256', 'changed'), ('profile', 'pr')]:
+            with self.subTest(field=field):
+                for path in (self.out / 'steps/probe.json', self.out / 'logs/probe.1.json'):
+                    row = json.loads(path.read_text())
+                    row['source'] = {**self.source, field: value}
+                    path.write_text(json.dumps(row))
+                self.assertEqual(self.report(1)['reason'], 'candidate mismatch')
+                self.assertEqual(self.invoke('--retry'), 1)
 
     def test_timeout_separate_from_retry_and_first_failure_recoverable(self):
         self.step.update(timeout_sec=0.2, command=['{python}', '-c',
@@ -113,4 +115,3 @@ class QualityEvidence(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
-
