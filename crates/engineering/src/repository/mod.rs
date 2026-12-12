@@ -5,6 +5,36 @@ use devdesk_domain::{
 };
 use serde::{Deserialize, Serialize};
 
+/// Resource estimate for the exact Git tree the project will dispatch.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExportReport {
+    pub project_id: Id,
+    pub revision: String,
+    pub scope: Vec<String>,
+    pub budget_digest: String,
+    pub manifest_digest: String,
+    pub files: usize,
+    pub total_bytes: u64,
+    pub largest_file_bytes: u64,
+    pub available_bytes: u64,
+    pub estimated_ms: u64,
+}
+
+impl ExportReport {
+    pub fn matches_tree(&self, project: &str, revision: &str) -> bool {
+        self.project_id == project
+            && self.revision == revision
+            && self.scope.is_empty()
+            && [&self.budget_digest, &self.manifest_digest]
+                .into_iter()
+                .all(|d| d.len() == 64 && d.bytes().all(|b| b.is_ascii_hexdigit()))
+            && self.largest_file_bytes <= self.total_bytes
+            && self.total_bytes <= self.available_bytes
+            && (self.files > 0 || self.total_bytes == 0)
+    }
+}
+
 pub const REPOSITORY_DELIVERY_EVIDENCE: &str = "git.delivery";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -269,6 +299,7 @@ pub enum RepositoryReceipt {
         revision: String,
     },
     Connected {
+        export: ExportReport,
         policy: GitHubRepositoryPolicy,
         workspace: Workspace,
         head: String,

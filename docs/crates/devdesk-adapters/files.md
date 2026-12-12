@@ -9,7 +9,7 @@
 | 文件 | 阅读入口或源码职责 |
 |---|---|
 | [Cargo.toml](../../../crates/adapters/Cargo.toml) | Crate 清单（依赖 `domain`/`core`、SQLite/Axum/Tokio/Docker/Keychain 等，含 `test-fixtures` feature） |
-| [build.rs](../../../crates/adapters/build.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（校验并嵌入 `kernel/core/` 与 `kernel/engineering/`） |
+| [build.rs](../../../crates/adapters/build.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（通过[共用构建代码](../../../scripts/rust/catalog_build.rs)校验并嵌入 `kernel/core/`） |
 | [examples/export_runtime_recipes.rs](../../../crates/adapters/examples/export_runtime_recipes.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（导出当前出厂运行配方供原生验收使用） |
 | [runtime/domain-worker.mjs](../../../crates/adapters/runtime/domain-worker.mjs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（领域处理器容器内引导脚本） |
 | [runtime/dsh-model-catalog.mjs](../../../crates/adapters/runtime/dsh-model-catalog.mjs) | [运行环境准备与验证](runtime-preparation.md)（DSH 模型目录查询插件） |
@@ -31,6 +31,7 @@
 | [src/conversation/conversation_queries.rs](../../../crates/adapters/src/conversation/conversation_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/conversation/conversation_reads.rs](../../../crates/adapters/src/conversation/conversation_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单轮对话元数据与原 worker 授权读取） |
 | [src/conversation/conversation_sources.rs](../../../crates/adapters/src/conversation/conversation_sources.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（对话首轮/恢复派发的冻结事实读取） |
+| [src/conversation/model_usage.rs](../../../crates/adapters/src/conversation/model_usage.rs) | Read only immutable counts, rates and attribution. Do not expose conversation text, credentials or the full runtime binding in the accounting projection. |
 | [src/conversation/session_resources.rs](../../../crates/adapters/src/conversation/session_resources.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/conversation/tool_calls.rs](../../../crates/adapters/src/conversation/tool_calls.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有限原生工具行与冻结视图恢复） |
 | [src/domain_packages/invocation.rs](../../../crates/adapters/src/domain_packages/invocation.rs) | `contribution_projection`、`invoke`、`run_handler` |

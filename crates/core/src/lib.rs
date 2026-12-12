@@ -250,7 +250,8 @@ pub use devdesk_spi::driver_capabilities::{
 };
 pub use domain_entities::{
     DomainOutputBinding, DomainRelation, DomainWorkflowBinding, EntityFilter, EntityIndexFilter,
-    EntityQuery, EntitySearch, EntitySelection, handler_entities, index_entries,
+    EntityQuery, EntityScope, EntitySearch, EntitySelection, handler_entities,
+    handler_entities_for, index_entries,
 };
 #[path = "application/environment.rs"]
 mod environment;

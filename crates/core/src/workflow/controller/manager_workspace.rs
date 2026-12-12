@@ -392,7 +392,10 @@ impl Engine {
                 )?,
                 ConfigurationOperation::PermissionBindings { bindings } => {
                     let local = self.store.configuration_snapshot()?;
-                    let agent = local.state.resolve_agent(&controller.agent_revision_id)?;
+                    let agent = local.state.resolve_agent_with_runtime(
+                        &controller.agent_revision_id,
+                        controller.role_runtime_binding.as_ref(),
+                    )?;
                     let sandbox = permission_selection(&local.state)?.sandbox_ref;
                     let own_sandbox = Some(sandbox.as_str());
                     require(

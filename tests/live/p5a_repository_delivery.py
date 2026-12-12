@@ -29,7 +29,13 @@ DOMAIN = ROOT / "plugins/software-development"
 REPOSITORY = "xfork24/devdesk-project-2"
 WORKFLOW = "software-development.p5a-repository-delivery"
 STANDARD = "software-development.p5a-repository-standard"
-TASK_WORKFLOW = "software-development.workflow-task-development:14"
+FACTORY = json.loads((DOMAIN / "catalog/defaults.json").read_text())
+TASK_WORKFLOW = FACTORY["task_workflow_ref"]
+FEATURE_WORKFLOW = FACTORY["workflow_ref"]
+FEATURE_FILE = next(DOMAIN / "catalog" / path
+                    for path in json.loads((DOMAIN / "catalog/manifest.json").read_text())["types"]["workflow"]
+                    if (source := json.loads((DOMAIN / "catalog" / path).read_text()))
+                    and f"{source['identity']}:{source['revision']}" == FEATURE_WORKFLOW)
 
 
 def read(path):
@@ -53,7 +59,7 @@ def source(kind, identity, version, name, data, **fields):
 
 def build(output):
     # Both revisions exercise the production Feature graph and all its gates.
-    feature = read(DOMAIN / "catalog/workflows/builtin-workflow-feature-development-v17.json")["data"]
+    feature = read(FEATURE_FILE)["data"]
     records = []
     for version in (1, 2):
         document = deepcopy(feature)
@@ -99,7 +105,7 @@ def build(output):
         entities_path = package / "entity-types/engineering.json"
         entities = read(entities_path)
         launches = entities["software-development.feature:1"]["workflows"]
-        binding = launches["software-development.workflow-feature-development:17"]
+        binding = launches[FEATURE_WORKFLOW]
         launches.update({f"{WORKFLOW}:{version}": binding for version in (1, 2)})
         save(entities_path, entities)
         subprocess.run(["node", str(cli), "check", str(package), "--write"], env=env, check=True)

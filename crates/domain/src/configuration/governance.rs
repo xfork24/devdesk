@@ -200,6 +200,8 @@ impl ConfigurationRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ModelDefinition {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pricing: Option<crate::ModelPricing>,
     /// Service family, or an exact legacy connector ID for historical sources.
     pub provider: String,
     pub model: String,

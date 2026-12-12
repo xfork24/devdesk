@@ -1,14 +1,14 @@
 {
   "type": "standard",
   "identity": "software-development.standard-engineering-delivery",
-  "revision": 17,
+  "revision": 18,
   "name": "Engineering Standard",
   "scope": "global",
   "root_workflow_refs": [
-    "software-development.workflow-feature-development:17",
-    "software-development.workflow-task-development:14"
+    "software-development.workflow-feature-development:18",
+    "software-development.workflow-task-development:15"
   ],
-  "default_workflow_ref": "software-development.workflow-feature-development:17",
+  "default_workflow_ref": "software-development.workflow-feature-development:18",
   "data": {
     "schema_version": 4
   }

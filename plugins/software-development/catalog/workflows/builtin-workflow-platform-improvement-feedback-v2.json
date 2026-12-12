@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "software-development.workflow-platform-improvement-feedback",
-  "revision": 1,
+  "revision": 2,
   "name": "Platform Improvement Feedback",
   "scope": "global",
   "data": {
@@ -9,7 +9,8 @@
     "stages": [
       {
         "key": "improvement",
-        "name": "Platform Improvement"
+        "name": "Platform Improvement",
+        "description": "核对平台改进的交付回执和验证结果，回应发起人的反馈。"
       }
     ],
     "inputs": {
@@ -20,7 +21,7 @@
     "steps": [
       {
         "stage": "improvement",
-        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "budget": {
           "max_turns": 5,

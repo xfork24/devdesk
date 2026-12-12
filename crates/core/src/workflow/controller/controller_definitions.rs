@@ -135,7 +135,15 @@ pub(crate) fn controller_definition(
         })
         .ok_or_else(|| err("configuration_required", "编排 Role 尚未绑定 Agent"))?;
     let agent = catalog.configuration(agent)?;
-    let composition = catalog.resolve_agent(&agent.id)?;
+    let runtime = match root {
+        Some((_, instance)) => instance.plan.role_runtime_bindings.get(&role.id).cloned(),
+        None => pending_work
+            .or(config)
+            .map(|row| crate::standards::role_runtime_bindings(&row.data["role_runtime_bindings"]))
+            .transpose()?
+            .and_then(|mut map| map.remove(&role.id)),
+    };
+    let composition = catalog.resolve_agent_with_runtime(&agent.id, runtime.as_ref())?;
     require(
         composition.role == role.definition_id
             && !configuration_retired(catalog, agent)
@@ -152,18 +160,14 @@ pub(crate) fn controller_definition(
         "此 Harness 尚不支持编排原生工具桥",
     )?;
     crate::governance::validate_composition(catalog, &composition, &Scope::project(project))?;
-    let profile = p["harness_permission_ref"]
-        .as_str()
-        .map(str::to_owned)
-        .or_else(|| {
-            permission_selection(catalog)
-                .and_then(|selection| {
-                    resolve_permission_lock(catalog, &composition.harness_ref, &selection)
-                })
-                .ok()
-                .map(|l| l.harness.profile.id)
-        })
-        .ok_or_else(|| err("permission_unconfigured", "请选择经理授权 Profile"))?;
+    let selection = match p["harness_permission_ref"].as_str() {
+        Some(profile) => permission_selection_with_profile(catalog, profile)?,
+        None => permission_selection(catalog)?,
+    };
+    let profile = resolve_scoped_permission_lock(catalog, &composition.harness_ref, &selection)?
+        .harness
+        .profile
+        .id;
     crate::governance::reference(
         catalog,
         &profile,
@@ -187,6 +191,7 @@ pub(crate) fn controller_definition(
         owner_id: owner.into(),
         root_instance_id: root.map(|(id, _)| id.into()),
         agent_revision_id: agent.id.clone(),
+        role_runtime_binding: runtime,
         role_ref: role.id.clone(),
         harness_permission_ref: profile,
         policy_digest: configuration_hash(&policy),

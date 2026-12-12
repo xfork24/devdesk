@@ -2893,6 +2893,90 @@ fn cancelling_a_legacy_session_preflight_failure_allows_a_fresh_run() {
 }
 
 #[test]
+fn role_override_preview_matches_formal_session_and_survives_project_edits() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    e.harness = recorder.clone();
+    recorder.responses.lock().unwrap().push(
+        json!({"status":"completed","summary":"完成调查","outputs":{"finding":{"scope":"role override"}}}));
+    let (role, agent) = research_agent(&e);
+    let workflow = publish(
+        &e,
+        json!({
+        "schema_version":6,"stages":[{"key":"work","name":"调查"}],
+        "steps":[{"key":"study","name":"调查","stage":"work","executor":{"type":"agent","role_ref":role["id"]},
+            "task_instructions":"只调查本次任务。","harness_permission_ref":"builtin-permission-harness-confined-read:1",
+            "sandbox_permission_ref":"builtin-permission-sandbox-read-only:1",
+            "outputs":{"finding":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+    );
+    let project = command(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Frozen runtime"}),
+    )
+    .unwrap();
+    let project = project["id"].as_str();
+    let role = role["id"].as_str().unwrap();
+    let dsh = "builtin-harness-dsh-multi-provider:3";
+    let model = "builtin-model-glm-5-3:1";
+    let mut config = json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role:agent["id"]},
+        "harness_permission_ref":"builtin-permission-harness-workspace:1",
+        "sandbox_permission_ref":"builtin-permission-sandbox-workspace:1",
+        "role_runtime_bindings":{role:{"harness_ref":dsh,"model_ref":model}}});
+    let mut invalid = config.clone();
+    invalid["role_runtime_bindings"][role]["model_ref"] = json!(DEFAULT_MODEL_ID);
+    assert!(command(&e, "project.configuration.update", project, invalid).is_err());
+    command(&e, "project.configuration.update", project, config.clone()).unwrap();
+    let preview = e
+        .query(
+            "query.workflow_requirements",
+            &json!({"id":workflow["id"], "project_id":project,
+        "role_agent_bindings":config["role_agent_bindings"]}),
+            8,
+        )
+        .unwrap();
+    for source in [dsh, model, DEFAULT_DSH_NATIVE_TOOL_ID] {
+        assert!(preview["definition_hashes"][source].is_string(), "{source}");
+    }
+    let run = command(
+        &e,
+        "workflow.start",
+        project,
+        json!({"workflow_ref":workflow["id"]}),
+    )
+    .unwrap();
+    config["role_runtime_bindings"] = json!({});
+    command(&e, "project.configuration.update", project, config).unwrap();
+    drive(&e, 12);
+    let after = instance(&e, &run["id"]);
+    assert_eq!(
+        after["plan"]["role_runtime_bindings"][role]["harness_ref"],
+        dsh
+    );
+    assert_eq!(after["steps"][0]["status"], "completed");
+    let starts = recorder.starts.lock().unwrap();
+    assert_eq!(starts.len(), 1);
+    let runtime = starts[0].session.runtime_binding.as_ref().unwrap();
+    let actual = runtime.agent_configuration.as_ref().unwrap();
+    assert_eq!(actual.harness_revision_id, dsh);
+    assert_eq!(actual.model_revision_id, model);
+    assert_eq!(actual.tool_revisions, [DEFAULT_DSH_NATIVE_TOOL_ID]);
+    assert_eq!(runtime.installation.key.provider, HarnessProvider::Dsh);
+    assert_eq!(runtime.tool_policy, ToolPolicy::ReadOnly);
+    assert_eq!(
+        runtime
+            .permissions
+            .as_ref()
+            .unwrap()
+            .isolation
+            .credential_boundary,
+        "confined-tools"
+    );
+}
+
+#[test]
 fn title_only_project_runs_an_agent_step_without_a_repository_or_workspace() {
     // A domain without an engineering extension has no repository or worktree to lease.
     let dir = tempfile::tempdir().unwrap();
@@ -3061,6 +3145,39 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
         after = next["next_after"].as_str().map(str::to_owned);
     }
     assert_eq!(seen, items);
+    let cursor = page(&["sample.item:1"], None, 1)["next_after"].clone();
+    let resume = |types: &str, epoch, digest: &str, filter| {
+        engine.domain_entities_at(
+            EntityQuery {
+                types: vec![types.to_owned()],
+                after: cursor.as_str().map(str::to_owned),
+                limit: 1,
+            },
+            filter,
+            digest,
+            epoch,
+        )
+    };
+    for (kind, epoch, digest) in [
+        ("sample.note:1", 0, ""),
+        ("sample.item:1", 1, ""),
+        ("sample.item:1", 0, "different"),
+    ] {
+        assert_eq!(
+            resume(kind, epoch, digest, Default::default())
+                .unwrap_err()
+                .code,
+            "entity_cursor_stale"
+        );
+    }
+    let changed = devdesk_core::EntityFilter {
+        related_to: vec![first.clone()],
+        ..Default::default()
+    };
+    assert_eq!(
+        resume("sample.item:1", 0, "", changed).unwrap_err().code,
+        "entity_cursor_stale"
+    );
     // A handler's kernel input is the same read with a bound.
     let input = |max_items| {
         devdesk_core::handler_entities(
@@ -3069,6 +3186,7 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
             &EntitySelection {
                 types: vec!["sample.item:1".into()],
                 max_items,
+                scope: None,
             },
         )
         .unwrap()
@@ -3080,6 +3198,88 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
     assert_eq!(whole["entities"].as_array().unwrap().len(), 2);
     assert_eq!(whole["truncated"], false);
     assert_eq!(whole["entities"][0]["id"], bounded["entities"][0]["id"]);
+    let scoped = |scope: Value, params: Value| {
+        let selection = serde_json::from_value(json!({
+            "types":["sample.item:1"], "max_items":1, "scope":scope
+        }))
+        .unwrap();
+        devdesk_core::handler_entities_for(
+            engine.store.as_ref(),
+            &project,
+            &selection,
+            &params,
+            ("package-digest", 1),
+        )
+    };
+    let scope = json!({"key":"/ids"});
+    let both = json!({"ids":[first, second]});
+    assert_eq!(
+        scoped(scope.clone(), both.clone()).unwrap_err().code,
+        "evidence_incomplete"
+    );
+    assert_eq!(
+        scoped(scope.clone(), json!({"ids":[]})).unwrap_err().code,
+        "invalid_params"
+    );
+    let targeted = scoped(scope.clone(), json!({"ids":second})).unwrap();
+    assert_eq!(targeted["entities"][0]["id"], second);
+    assert_eq!(targeted["truncated"], false);
+    let paged = json!({"key":"/ids","page_after":"/after"});
+    let one = scoped(paged.clone(), both.clone()).unwrap();
+    let mut rest = both.clone();
+    rest["after"] = one["next_after"].clone();
+    let two = scoped(paged, rest).unwrap();
+    assert_ne!(one["entities"][0]["id"], two["entities"][0]["id"]);
+    assert_eq!(two["next_after"], Value::Null);
+    let window = |offset: u64, snapshot: Value| {
+        engine.domain_entities_at(
+            EntityQuery {
+                types: vec!["sample.item:1".into()],
+                after: None,
+                limit: 1,
+            },
+            serde_json::from_value(json!({"window":{"offset":offset,"snapshot":snapshot}}))
+                .unwrap(),
+            "package-digest",
+            7,
+        )
+    };
+    let page = window(0, Value::Null).unwrap();
+    let snapshot = &page["window_snapshot"];
+    assert!(snapshot.is_string());
+    let next = window(1, snapshot.clone()).unwrap();
+    assert_ne!(page["records"][0]["id"], next["records"][0]["id"]);
+    put("sample.item:1", json!({"title":"insert between pages"}));
+    assert_eq!(
+        window(1, snapshot.clone()).unwrap_err().code,
+        "entity_cursor_stale"
+    );
+    let guarded = Command {
+        command_id: id(),
+        target: Some(id()),
+        expected_revision: Some(0),
+        payload: json!({"type_ref":"sample.item:1","data":{"title":"conditional"},
+            "expected_event_cursor":targeted["event_cursor"]}),
+    };
+    let write = |cmd: &Command| {
+        engine.write_domain_entity(
+            "package-digest",
+            &Default::default(),
+            cmd,
+            &InvocationContext::human(Some(project.clone())),
+        )
+    };
+    assert_eq!(write(&guarded).unwrap_err().code, "revision_conflict");
+    let mut current = guarded;
+    current.payload["expected_event_cursor"] = input(1)["event_cursor"].clone();
+    let saved = write(&current).unwrap();
+    assert_eq!(write(&current).unwrap(), saved);
+    assert_eq!(
+        resume("sample.item:1", 0, "", Default::default())
+            .unwrap_err()
+            .code,
+        "entity_cursor_stale"
+    );
     for query in [
         EntityQuery {
             types: vec![],
@@ -3116,6 +3316,7 @@ fn entities_are_listed_by_type_with_the_workflow_of_their_owner() {
             &EntitySelection {
                 types: vec!["sample.item:1".into()],
                 max_items: 201,
+                scope: None,
             },
         )
         .is_err()
@@ -9380,15 +9581,15 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:17"
+        "software-development.workflow-feature-development:18"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:14"
+        "software-development.workflow-task-development:15"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:17"
+        "software-development.standard-engineering-delivery:18"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -9481,6 +9682,28 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             assert!(!plan.document.steps.iter().any(|s| s.key == removed));
         }
         for step in &plan.document.steps {
+            if matches!(&step.executor, StepExecutor::Agent { .. }) {
+                let lock = &plan.permission_locks
+                    [&format!("{}:{}", reference.as_str().unwrap(), step.key)];
+                let actual = devdesk_adapters::permission_profiles::compile_permission_profiles(
+                    &state, lock, None,
+                )
+                .unwrap();
+                assert_eq!(actual.isolation.credential_boundary, "confined-tools");
+                assert!(actual.isolation.read_only_root && actual.isolation.nested_sandbox);
+                assert_eq!(actual.harness.policy.network, NetworkPermission::Disabled);
+                let writes = reference == &defaults["task_workflow_ref"]
+                    && matches!(step.key.as_str(), "implementation" | "tests");
+                if writes {
+                    assert_eq!(actual.scope.writable_paths, ["."]);
+                } else {
+                    assert!(actual.scope.writable_paths.is_empty(), "{}", step.key);
+                    assert_eq!(
+                        actual.harness.policy.filesystem,
+                        FilesystemPermission::ReadOnly
+                    );
+                }
+            }
             assert!(
                 plan.document.responsible_role(step).is_some(),
                 "{}",
@@ -9570,7 +9793,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:14" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:15" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),

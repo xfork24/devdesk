@@ -295,6 +295,17 @@ function checkPackage(directory, sdk, { writeUsage = false } = {}) {
     );
   for (const problem of schemaChecks(sdk, asked))
     if (problem) problems.push(problem);
+  const types = asked.find((item) => item.label === "entity_types")?.instance;
+  for (const [name, handler] of Object.entries(assembled.manifest.runtime?.handlers ?? {})) {
+    const { scope, types: refs } = handler?.entities ?? {};
+    if (!scope || !Array.isArray(refs)) continue;
+    for (const ref of refs) {
+      const type = types?.[ref];
+      if (!type || (scope.index && !type.indexes?.includes(scope.index)) ||
+          (scope.relation && !Object.hasOwn(type.relations ?? {}, scope.relation)))
+        problems.push(`${name} 的对象范围引用了 ${ref} 未声明的类型、索引或关系`);
+    }
+  }
   problems.push(
     ...negotiate(sdk.catalog, assembled.manifest.requires),
     ...toolProblems(assembled, sdk),

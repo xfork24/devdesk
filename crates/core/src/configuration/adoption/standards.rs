@@ -115,6 +115,12 @@ pub(crate) fn select_work_configuration_for(
     select_work_configuration_for_run(state, work, scope, payload, inherited, None)
 }
 
+pub(crate) fn role_runtime_bindings(value: &Value) -> Result<BTreeMap<Id, AgentRuntimeBinding>> {
+    serde_json::from_value::<Option<_>>(value.clone())
+        .map(Option::unwrap_or_default)
+        .map_err(|e| err("invalid_params", format!("role_runtime_bindings 无效：{e}")))
+}
+
 pub(crate) fn select_work_configuration_for_run(
     state: &mut ProjectState,
     work: &WorkReference,
@@ -176,15 +182,11 @@ pub(crate) fn select_work_configuration_for_run(
     } else {
         bindings
     };
-    let runtime_bindings: BTreeMap<Id, AgentRuntimeBinding> = match payload
-        .get("role_runtime_bindings")
-        .or_else(|| data.get("role_runtime_bindings"))
-        .filter(|v| !v.is_null())
-    {
-        Some(value) => serde_json::from_value(value.clone())
-            .map_err(|e| err("invalid_params", format!("role_runtime_bindings 无效：{e}")))?,
-        None => BTreeMap::new(),
-    };
+    let runtime_bindings = role_runtime_bindings(
+        payload
+            .get("role_runtime_bindings")
+            .unwrap_or(&data["role_runtime_bindings"]),
+    )?;
     for (role_ref, binding) in &runtime_bindings {
         crate::configuration::role_record(state, role_ref)?;
         if let Some(harness_ref) = &binding.harness_ref {
@@ -348,6 +350,23 @@ pub(crate) fn work_selection_state(
     scope: &Scope,
 ) -> Result<ProjectState> {
     let mut selected = selection_state(state, selection);
+    if selection["work"].is_object() {
+        let work = permission_selection(&selected)?;
+        if permission_selection(state)? != work {
+            for (role, agent) in selection["role_agent_bindings"]
+                .as_object()
+                .into_iter()
+                .flatten()
+            {
+                let runtime: Option<AgentRuntimeBinding> =
+                    serde_json::from_value(selection["role_runtime_bindings"][role].clone())
+                        .map_err(|e| err("invalid_params", e.to_string()))?;
+                let composition = state
+                    .resolve_agent_with_runtime(agent.as_str().unwrap_or(""), runtime.as_ref())?;
+                resolve_scoped_permission_lock(state, &composition.harness_ref, &work)?;
+            }
+        }
+    }
     let provenance = &selection["standard_provenance"];
     if let Some(base) = provenance["base_standard_ref"].as_str()
         && provenance["overrides"]

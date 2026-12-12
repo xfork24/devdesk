@@ -230,6 +230,27 @@ impl PermissionPolicy {
             allow.retain(|n| !deny.contains(n));
         }
     }
+    pub(crate) fn within(&self, ceiling: &Self) -> bool {
+        // Longest-prefix access is constant between rule paths. Check both
+        // sets so a broader parent path cannot shadow a nested denial.
+        let allows = |path: &str| {
+            access_rank(self.file_access(path)) <= access_rank(ceiling.file_access(path))
+        };
+        allows("/") && [&self.filesystem, &ceiling.filesystem].iter().all(|fs| {
+            !matches!(fs, FilesystemPermission::Scoped { rules } if rules.iter().any(|r| !allows(&r.path)))
+        }) && match (&self.network, &ceiling.network) {
+            (NetworkPermission::Disabled, _) | (_, NetworkPermission::Enabled) => true,
+            (NetworkPermission::Allowlist { destinations }, NetworkPermission::Allowlist { destinations: limit }) =>
+                destinations.iter().all(|d| limit.contains(d)),
+            _ => false,
+        } && match (&self.tools, &ceiling.tools) {
+            (_, ToolPermission::AllAvailable) => true,
+            (ToolPermission::Restricted { allow, deny }, ToolPermission::Restricted { allow: permitted, deny: required }) =>
+                (permitted.is_empty() || (!allow.is_empty() && allow.iter().all(|v| permitted.contains(v))))
+                    && required.iter().all(|v| deny.contains(v)),
+            _ => false,
+        }
+    }
     pub fn file_access(&self, path: &str) -> FileAccess {
         match &self.filesystem {
             FilesystemPermission::FullAccess => FileAccess::ReadWrite,

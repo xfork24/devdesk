@@ -222,6 +222,7 @@ fn an_entity_input_names_types_the_package_declares() {
     for selection in [
         json!({"types": ["sample.item:1"]}),
         json!({"types": ["sample.item:1"], "max_items": 200}),
+        json!({"types": ["sample.item:1"], "scope": {"key": "/ids", "page_after": "/after"}}),
     ] {
         let package = Package::read(&listing(entity_handler(Some(selection.clone()))), None);
         assert!(package.is_ok(), "{selection}: {:?}", package.err());
@@ -233,6 +234,9 @@ fn an_entity_input_names_types_the_package_declares() {
         json!({"types": ["sample.item:1", "sample.item:1"]}),
         json!({"types": ["sample.item:1"], "max_items": 0}),
         json!({"types": ["sample.item:1"], "max_items": 201}),
+        json!({"types": ["sample.item:1"], "scope": {"key": "ids"}}),
+        json!({"types": ["sample.item:1"], "scope": {"key": "/sku", "index": "missing"}}),
+        json!({"types": ["sample.item:1"], "scope": {"key": "/owner", "relation": "missing"}}),
         json!({"types": ["sample.item:1"], "related": []}),
     ] {
         let error = Package::read(&listing(entity_handler(Some(selection.clone()))), None)

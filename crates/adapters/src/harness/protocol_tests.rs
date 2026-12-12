@@ -124,7 +124,7 @@ fn foreign_tool_requests_are_denied_without_revoking_the_parent_turn() {
 }
 
 #[test]
-fn codex_flushes_late_experience_tool_evidence_before_terminal() {
+fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
     let mut command = std::process::Command::new("/bin/cat");
     command.arg("-u");
     let mut worker = Worker {
@@ -195,18 +195,55 @@ fn codex_flushes_late_experience_tool_evidence_before_terminal() {
         reply["result"],
         json!({"success":true,"contentItems":[{"type":"inputText","text":result.to_string()}]})
     );
+    let live: Value = serde_json::from_str(include_str!(
+        "../../../../tests/fixtures/protocols/codex-usage.json"
+    ))
+    .unwrap();
+    let mut usage = json!({"method":"thread/tokenUsage/updated","params":live["usage"][0]});
+    usage["params"]["threadId"] = json!("thread");
+    usage["params"]["tokenUsage"]["unknown"] = json!("discard");
+    let pricing: ModelPricing = serde_json::from_value(json!({
+        "revision":"replay-only","currency":"USD","rule":"micros_per_million_half_up_v1",
+        "tiers":[{"input":1_000_000,"cached_input":250_000,"output":2_000_000}]
+    }))
+    .unwrap();
+    let mut foreign = usage.clone();
+    foreign["params"]["turnId"] = json!("foreign");
     let observations = worker.project(&mut activity, vec![
+        usage.clone(), foreign,
         json!({"method":"turn/completed","params":{"threadId":"thread","turn":{"id":"native-turn","status":"completed"}}}),
         json!({"method":"item/completed","params":{"threadId":"thread","turnId":"native-turn","item":{"type":"dynamicToolCall","id":"experience-call","tool":"devdesk_agent_experience_read","status":"completed"}}}),
         json!({"method":"item/completed","params":{"threadId":"thread","turnId":"different-turn","item":{"type":"agentMessage","id":"foreign"}}}),
+        usage,
         json!({"id":3,"method":"item/tool/call","params":{"threadId":"thread","turnId":"native-turn","callId":"late-request","tool":"devdesk_agent_experience_read","arguments":{}}}),
     ]).unwrap();
-    assert_eq!(observations.len(), 2);
+    assert_eq!(observations.len(), 4);
+    let mut keys = vec![];
+    for n in [0, 2] {
+        let Obs::Message {
+            key,
+            kind: ConversationEventKind::Usage,
+            content,
+            ..
+        } = &observations[n]
+        else {
+            panic!("missing usage")
+        };
+        keys.push(key);
+        let sample: ModelUsage = serde_json::from_str(content).unwrap();
+        assert!(sample.last.valid());
+        assert_eq!(sample.total.as_ref(), Some(&sample.last));
+        assert_eq!(json!(sample), live["usage"][0]["tokenUsage"]);
+        // 2,213 uncached + 8,064 / 4 cache hits + 7 * 2 output.
+        assert_eq!(pricing.cost_micros(&sample.last), Some(4_243));
+        assert!(!content.contains("discard"));
+    }
+    assert_eq!(keys[0], keys[1]);
     assert!(
-        matches!(&observations[0], Obs::Message { kind: ConversationEventKind::Tool, item, .. } if item == "experience-call")
+        matches!(&observations[1], Obs::Message { kind: ConversationEventKind::Tool, item, .. } if item == "experience-call")
     );
     assert!(matches!(
-        &observations[1],
+        &observations[3],
         Obs::Terminal {
             outcome: ProviderTerminal::Completed,
             quiescent: true,

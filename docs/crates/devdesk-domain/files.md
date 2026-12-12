@@ -30,6 +30,7 @@
 | [src/execution/runtime.rs](../../../crates/domain/src/execution/runtime.rs) | Shared runtime identities. Registering an artifact does not certify authentication or execution. |
 | [src/lib.rs](../../../crates/domain/src/lib.rs) | [工作归属、产物与工程契约](work-and-materials.md)（`MaterialOwner`、`ProjectState`、`Error`、`valid_dag`） |
 | [src/model_provider.rs](../../../crates/domain/src/model_provider.rs) | Model routing is independent of the Harness identity. No credentials or I/O live here. Provider rosters, endpoints and capacities are configuration instances resolved from state; this module only defines the concepts and the pure rules over supplied facts. |
+| [src/model_usage.rs](../../../crates/domain/src/model_usage.rs) | Provider counters. Cached reads/writes are subsets of input, reasoning is part of output. |
 | [src/permission_profile.rs](../../../crates/domain/src/permission_profile.rs) | Versioned permission profiles and exact runtime bindings. |
 | [src/permissions/permission.rs](../../../crates/domain/src/permissions/permission.rs) | Versioned access policies. Container isolation and approval are separate concerns. |
 | [src/records/mod.rs](../../../crates/domain/src/records/mod.rs) | Project state and the records shared across configuration and runtime. |

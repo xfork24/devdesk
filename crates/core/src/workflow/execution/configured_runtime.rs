@@ -76,8 +76,10 @@ pub struct ConfiguredToolRequest {
     pub permissions: VersionedPermissionLock,
     pub arguments: Value,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConfiguredAgentRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role_runtime_binding: Option<AgentRuntimeBinding>,
     pub integration_lock: IntegrationLock,
     pub access: StepAccess,
     pub permissions: VersionedPermissionLock,

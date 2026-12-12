@@ -147,7 +147,7 @@ flowchart TB
 
 ### 扩展组与 `core_inputs`
 
-- **通用内核输入（`core_inputs`）**：面向所有领域包开放。当前提供 **`domain.entities`**，处理器在声明 `core` 依赖后可指定读取本包声明的实体 `types` 与上限（`max_items` 默认 100，最大 200）；内核在调用前从项目库组装实体及 `workflow` 摘要注入请求的 `core` 字段，并在达到条数上限或 512 KiB 体积上限时以 `truncated: true` 标记截断。
+- **通用内核输入（`core_inputs`）** 面向所有领域包开放。`domain.entities` 按包声明的类型和范围从项目库读取，处理器只能收到只读结果。`max_items` 默认 100，最大 200，实体 JSON 数组上限 512 KiB。列表按最后一条已返回对象续读，完整性查询超过限额则在调用 Worker 前拒绝。见 [SDK 范围查询](../sdk/kernel-sdk.md#领域对象范围与续读)。
 - **通用工作区扩展 `core.workspace/1`** 提供通用文件工作区的准备、快照和租约。领域包在使用该扩展时声明依赖，Host 按作用域核对租约。
 - **工程扩展组**：
   - `engineering.git/1`：提供 Git 处理器工具、内核输入 `engineering.git.head` 与 `engineering.git.snapshot`，以及 `worktree_branch`、`pull_request_creation` 钩子。
