@@ -63,6 +63,7 @@
   "host_version": "0.6.0",
   "package_format": 2,
   "platform_handlers": [
+    "agent.message",
     "spec.lint",
     "project.overview",
     "project.records.list",
@@ -123,12 +124,14 @@
     "tests.project"
   ],
   "rpc": [
+    "agent.channel.configure",
     "agent.create",
     "agent.experience.list",
     "agent.experience.read",
     "agent.instance.create",
     "agent.instance.rebind",
     "agent.instance.remove",
+    "agent.message",
     "agent.revise",
     "capability.create",
     "capability.revise",
@@ -260,6 +263,7 @@
     "proposal.revise",
     "query.agent_experience",
     "query.agent_instances",
+    "query.agent_messages",
     "query.agent_revision",
     "query.archived_work_cache",
     "query.artifact",

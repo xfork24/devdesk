@@ -279,6 +279,8 @@ pub use integrations::{
 };
 #[path = "session/agent_context.rs"]
 mod agent_context;
+#[path = "session/agent_messages.rs"]
+mod agent_messages;
 pub use orchestration::read_workflow_outputs;
 #[path = "entity/governance.rs"]
 mod governance;
@@ -423,6 +425,7 @@ pub struct Engine {
     pub(crate) provider_poll_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub(crate) conversation_capture_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     session_schedule: conversation_runtime::SessionSchedule,
+    pub(crate) peer_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub(crate) context_call_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub(crate) tool_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub context_reader: Option<Arc<dyn ports::AgentContextReader>>,
@@ -485,6 +488,7 @@ impl Engine {
             provider_poll_cursor: Default::default(),
             conversation_capture_cursor: Default::default(),
             session_schedule: Default::default(),
+            peer_cursor: Default::default(),
             context_call_cursor: Default::default(),
             tool_cursor: Default::default(),
             context_reader: None,
@@ -607,6 +611,7 @@ impl Engine {
                 | "workflow.step.confirm"
                 | "workflow.step.approve"
                 | "workflow.step.human_review"
+                | "agent.channel.configure"
                 | "workflow.improvement.configure"
                 | "orchestration.input"
         ) && let Some(operator) = context.operator_identity()
@@ -615,6 +620,9 @@ impl Engine {
         } else {
             fingerprint
         };
+        if method == "agent.channel.configure" {
+            return self.configure_agent_channel(&c, &fingerprint, context);
+        }
         if method == "workflow.improvement.configure" {
             return self.configure_workflow_improvement(&c, &fingerprint, context);
         }

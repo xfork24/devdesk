@@ -171,6 +171,28 @@ pub(super) fn read(
                 .pop()
                 .ok_or_else(|| err("not_found", "原项目记录不存在"))?,
             };
+            // A project-reader tool is not a participant. Check the complete
+            // record *before* applying a JSON pointer, including raw journals
+            // and archived files that carry the same private discussion.
+            let snapshot = kind == "artifacts"
+                && raw["relative_path"]
+                    .as_str()
+                    .is_some_and(|v| v.contains("/snapshots/"));
+            let sealed = raw["type"] == "sealed_command_intent";
+            let private=conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM governance_records p WHERE p.type='agent_peer'
+                 AND (instr(?1,p.definition_id)>0 OR
+                      (?2 AND EXISTS(SELECT 1 FROM executions x WHERE x.session_id=p.definition_id AND x.protocol_artifact=?3))
+                      OR ((?2 OR ?5) AND EXISTS(
+                        SELECT 1 FROM conversation_events e WHERE e.session_id=p.definition_id AND
+                        (e.artifact_id=?3 OR (?4 AND EXISTS(
+                            SELECT 1 FROM governance_records g WHERE g.type='sealed_command_intent'
+                            AND json_extract(g.data,'$.seals[0].artifact.id')=e.artifact_id
+                            AND json_extract(g.data,'$.seals[1].artifact.id')=?3)))
+                      ))))",params![if sealed{String::new()}else{raw.to_string()},kind=="artifacts",if sealed{raw["data"]["seals"][0]["artifact"]["id"].as_str().unwrap_or("")}else{id},snapshot,sealed],|r|r.get::<_,bool>(0)).map_err(storage)?;
+            if private {
+                return Err(err("permission_denied", "项目读取工具无权查看会话通信记录"));
+            }
             // Formal task bodies use the authenticated original user ledger.
             let task = if matches!(
                 raw["type"].as_str(),

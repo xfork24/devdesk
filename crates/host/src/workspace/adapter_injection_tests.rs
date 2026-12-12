@@ -396,3 +396,102 @@ fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
         frozen
     );
 }
+
+#[cfg(feature = "builtin-engineering")]
+use crate::test_runtime as runtime;
+#[cfg(feature = "builtin-engineering")]
+#[path = "../../../../tests/support/peers.rs"]
+mod peers;
+
+#[cfg(feature = "builtin-engineering")]
+#[test]
+fn v20_host_routes_native_tools_and_reopens_the_same_channel() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut providers = runtime::adapters();
+    providers.harness = Arc::new(peers::Peers::default());
+    let w = Workspace::open_with_adapters(dir.path(), providers).unwrap();
+    w.install_software_domain();
+    let project = create(&w, "Peer collaboration");
+    let e = w.project_engine(Some(&project)).unwrap();
+    let add = |method: &str, payload: Value| {
+        w.dispatch(
+            method,
+            json!({"project_id":project,"command_id":id(),"payload":payload}),
+        )
+        .unwrap_or_else(|e| panic!("{method} {e:?}"))["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let capability = add(
+        "capability.create",
+        json!({"name":"Bilateral","model_ref":DEFAULT_MODEL_ID,"harness_ref":"builtin-harness-codex-managed:2","tools":["builtin-tool-agent-message:1"],"skills":[],"spec_refs":[],"data":{}}),
+    );
+    let peer = |role: &str| {
+        let agent = add(
+            "agent.create",
+            json!({"name":role,"role_ref":default_role_id(role),"capability_ref":capability,"data":{}}),
+        );
+        let instance = add(
+            "agent.instance.create",
+            json!({"name":role,"agent_revision_id":agent,"scope":format!("project:{project}"),"project_id":project}),
+        );
+        w.sync_configuration(&e).unwrap();
+        peers::queue_peer(&e, &project, &agent, &instance, w.global.as_ref())
+    };
+    let (a, b) = (peer("analyst"), peer("architect"));
+    peers::settle(&e);
+    let payload = json!({"peer_session_id":b,"expires_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as u64+3600000,"budget":{"max_messages":8,"max_bytes":4096,"allow_delegation":true,"max_turns":4}});
+    let grant = json!({"project_id":project,"command_id":id(),"target":a,"expected_revision":0,"payload":payload});
+    w.dispatch("agent.channel.configure", grant).unwrap();
+    peers::say(
+        &e,
+        &a,
+        json!({"message":{"message_id":"direct","text":"Help","kind":"question"}}),
+    );
+    for _ in 0..16 {
+        w.tick_fixture(|| false).unwrap();
+        let state = e.store.snapshot().unwrap();
+        if state.turns.len() == 4
+            && state
+                .turns
+                .iter()
+                .all(|t| t.status == TurnStatus::Completed)
+        {
+            break;
+        }
+    }
+    let q = json!({"project_id":project,"session_id":a});
+    let view = w.dispatch("query.agent_messages", q.clone()).unwrap();
+    assert_eq!(
+        view["data"]["channel"]["messages"][1]["message"]["kind"],
+        "answer",
+        "{view}: {:?}",
+        e.store
+            .snapshot()
+            .unwrap()
+            .turns
+            .iter()
+            .map(|t| t.status)
+            .collect::<Vec<_>>()
+    );
+    let detail = json!({"project_id":project,"id":b});
+    assert!(w.dispatch("query.session", detail.clone()).is_ok());
+    assert!(
+        w.dispatch_method("query.session", detail.clone(), None, RequestOrigin::Client)
+            .is_err()
+    );
+    assert!(
+        w.dispatch_method(
+            "query.session",
+            detail,
+            None,
+            RequestOrigin::DomainFrame("unrelated")
+        )
+        .is_err()
+    );
+    drop(e);
+    drop(w);
+    let reopened = Workspace::open_with_adapters(dir.path(), runtime::adapters()).unwrap();
+    assert_eq!(reopened.dispatch("query.agent_messages", q).unwrap(), view);
+}

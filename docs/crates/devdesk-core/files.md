@@ -66,6 +66,7 @@
 | [src/runtime/in_flight.rs](../../../crates/core/src/runtime/in_flight.rs) | In-process technical attempt registry; persistent intents retain authority. |
 | [src/runtime/runtime_callbacks.rs](../../../crates/core/src/runtime/runtime_callbacks.rs) | Bounded recovery of already granted operations. A persisted observation can be admitted again; absence of an observation never grants external I/O. |
 | [src/session/agent_context.rs](../../../crates/core/src/session/agent_context.rs) | Durable context calls share Agent identity without requiring a Workflow caller. |
+| [src/session/agent_messages.rs](../../../crates/core/src/session/agent_messages.rs) | Authorizes bilateral project discussions, authenticates worker mail and admits bounded peer turns. |
 | [src/session/agent_output.rs](../../../crates/core/src/session/agent_output.rs) | Decode one result from the completed Turn. Delivery admission is separate. |
 | [src/session/conversation/conversation_admission.rs](../../../crates/core/src/session/conversation/conversation_admission.rs) | One finite input admission shared by native discussion and formal callers. |
 | [src/session/conversation/conversation_captures.rs](../../../crates/core/src/session/conversation/conversation_captures.rs) | Completed conversation snapshots are derived from explicit, bounded facts. Durable capture attempts keep artifact I/O out of business transactions. |

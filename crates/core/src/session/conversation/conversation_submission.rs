@@ -29,6 +29,10 @@ impl Engine {
             .as_deref()
             .ok_or_else(|| err("invalid_params", "缺少会话目标"))?;
         let client = text(&c.payload, "client_message_id")?;
+        require(
+            !client.starts_with(crate::agent_messages::CLIENT_PREFIX),
+            "保留的 Agent 通信标识",
+        )?;
         let input = text(&c.payload, "input")?;
         let improvement = c.payload["workflow_improvement"] == true;
         let keys = [

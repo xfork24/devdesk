@@ -23,11 +23,11 @@ struct DiscussionSource {
     turn_revision: Option<u64>,
 }
 
-fn deleted_session(id: &str) -> ResourceKey {
+pub(crate) fn deleted_session(id: &str) -> ResourceKey {
     ResourceKey::new("governance", format!("discussion-session-deleted:{id}"))
 }
 
-fn deleted_turn(id: &str) -> ResourceKey {
+pub(crate) fn deleted_turn(id: &str) -> ResourceKey {
     ResourceKey::new("governance", format!("discussion-turn-deleted:{id}"))
 }
 

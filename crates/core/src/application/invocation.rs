@@ -23,10 +23,11 @@ impl ProjectGrant {
             "query.workflow_instance" | "query.workflow_record" | "query.workflow_executions" => {
                 true
             }
-            "query.workflow_improvement" => {
+            "query.agent_messages" | "query.workflow_improvement" => {
                 matches!(self.role, ProjectRole::Operator | ProjectRole::Auditor)
             }
             "workflow.decision.request"
+            | "agent.channel.configure"
             | "workflow.improvement.configure"
             | "workflow.pause"
             | "workflow.resume"
@@ -336,6 +337,7 @@ impl InvocationContext {
                 | "workflow.change.reconcile"
                 | "workflow.workspace.reconcile"
                 | "workflow.publish"
+                | "agent.channel.configure"
                 | "workflow.improvement.configure"
                 | "workflow.segment.dispatch"
         )

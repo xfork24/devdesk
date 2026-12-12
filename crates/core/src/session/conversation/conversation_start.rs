@@ -395,6 +395,21 @@ impl Engine {
         let Some(mut guards) = authority.live(self.store.as_ref(), session)? else {
             return Ok(None);
         };
+        match self.peer_delivery_guard(&turn.into()) {
+            Ok(guard) => guards.extend(guard),
+            Err(e) if e.code == "agent_delivery_stopped" => {
+                self.finish_conversation(
+                    session,
+                    &turn.id,
+                    turn.revision,
+                    TurnStatus::Cancelled,
+                    &e.message,
+                    true,
+                )?;
+                return Ok(None);
+            }
+            Err(e) => return Err(e),
+        }
         let digest = configuration_hash(&(
             "conversation-start/v1",
             self.store.namespace(),
@@ -928,6 +943,7 @@ impl Engine {
         );
         intent.id = key.id.clone();
         let mut guards = authority;
+        guards.extend(self.peer_delivery_guard(&(&dispatch.turn).into())?);
         guards.extend([
             input.open_intent.clone(),
             ResourceVersion {

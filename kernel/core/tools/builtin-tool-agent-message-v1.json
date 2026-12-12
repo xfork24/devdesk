@@ -1,0 +1,97 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-agent-message",
+  "revision": 1,
+  "name": "Agent Message",
+  "scope": "global",
+  "data": {
+    "qualified_name": "agent.message",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "description": "Read your authorized peer channel with {}. Send one message to the other Agent using message. Supply a unique message_id and reuse it only to retry the same message. For answer/accept/reject/progress/result/cancel, use reply_to equal to the original receipt id. A question cannot delegate work. An accepted delegation is admitted as one separate discussion turn.",
+      "properties": {
+        "message": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "message_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "kind": {
+              "enum": [
+                "question",
+                "answer",
+                "suggestion",
+                "delegate",
+                "accept",
+                "reject",
+                "progress",
+                "result",
+                "cancel"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "reply_to": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "materials": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "project_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "turn_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  "input_digest": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  }
+                },
+                "required": [
+                  "project_id",
+                  "session_id",
+                  "turn_id",
+                  "input_digest"
+                ]
+              },
+              "maxItems": 3
+            }
+          },
+          "required": [
+            "message_id",
+            "kind",
+            "text"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

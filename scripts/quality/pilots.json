@@ -574,6 +574,9 @@
       ],
       "entry": [
         "agent.instance.create",
+        "agent.channel.configure",
+        "agent.message",
+        "query.agent_messages",
         "agent.instance.rebind",
         "agent.instance.remove",
         "agent.experience.list",

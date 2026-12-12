@@ -273,6 +273,11 @@ impl ContextCall {
         let rows = engine.store.read_resources(std::slice::from_ref(&key))?;
         require(rows.len() == 1, "上下文观察读取不完整")?;
         let Some(value) = rows[0].value.as_ref() else {
+            if let Some(saved) = engine.recover_agent_post(&self.row, &self.session)? {
+                let result = Ok(saved);
+                let observed = self.observe(engine, "read", &json!(result))?;
+                return self.receive(engine, &observed, &result);
+            }
             return Ok(());
         };
         let observed = ResourceVersion {
