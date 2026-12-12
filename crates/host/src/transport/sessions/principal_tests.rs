@@ -131,9 +131,10 @@ async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
     let bob = subject("bob", &keys[1], &project, "approver");
     let audit = subject("audit", &keys[2], &project, "auditor");
     let service = subject("service", &keys[3], &project, "service");
+    let foreign = subject("other-person", &random_key(), "other-project", "operator");
     write(
         &path,
-        &json!({"revision":1,"subjects":[alice,bob,audit,service]}),
+        &json!({"revision":1,"subjects":[alice,bob,audit,service,foreign]}),
     );
     let app = Arc::new(App {
         lifecycle: lifecycle::Lifecycle::new(true),
@@ -239,6 +240,27 @@ async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
     let page = after.audit_page(&audit, 0).unwrap();
     let records = page["items"].as_array().unwrap();
     assert!(records.iter().all(|r| r["grant"]["project_id"] == project));
+    let policies: Vec<_> = records
+        .iter()
+        .filter(|r| r["action"] == "identity.policy")
+        .collect();
+    assert_eq!(policies.len(), 2);
+    assert_eq!(policies[0]["grants"]["bob"]["role"], "approver");
+    assert_eq!(policies[1]["previous_grants"], policies[0]["grants"]);
+    assert!(policies[1]["grants"].get("bob").is_none());
+    assert!(
+        policies
+            .iter()
+            .all(|r| r.get("digest").is_none() && r.get("revision").is_none())
+    );
+    assert!(!page.to_string().contains("other-person"));
+    assert!(!page.to_string().contains("other-project"));
+    // Pagination rebuilds the prior local grants even when the first snapshot is skipped.
+    let index = records.iter().position(|r| r == policies[1]).unwrap();
+    assert_eq!(
+        after.audit_page(&audit, index).unwrap()["items"][0],
+        *policies[1]
+    );
     for result in ["accepted", "permission_denied"] {
         assert!(records.iter().any(|r| r["action"] == method
             && r["subject_id"] == "bob"

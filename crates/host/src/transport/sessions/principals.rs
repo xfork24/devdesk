@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs::File,
     io::{BufRead, BufReader, Seek},
     sync::{RwLock, RwLockReadGuard},
@@ -352,11 +352,36 @@ impl Sessions {
         file.rewind().map_err(storage)?;
         let mut rows = Vec::new();
         let mut visible = 0;
+        let mut grants = BTreeMap::new();
         for line in BufReader::new(&mut *file).lines() {
-            let row: Value =
+            let mut row: Value =
                 serde_json::from_str(&line.map_err(storage)?).map_err(|_| invalid())?;
-            if project.is_some_and(|id| row["grant"]["project_id"] != *id) {
-                continue;
+            if let Some(id) = project {
+                // A project sees only its own changes. Even unrelated file revisions,
+                // credential fingerprints and the global roster must remain private.
+                if row["action"] == "identity.policy" {
+                    let next = row["grants"]
+                        .as_array()
+                        .ok_or_else(invalid)?
+                        .iter()
+                        .filter(|entry| entry["grant"]["project_id"] == *id)
+                        .map(|entry| {
+                            Ok((
+                                entry["subject_id"].as_str().ok_or_else(invalid)?.to_owned(),
+                                entry["grant"].clone(),
+                            ))
+                        })
+                        .collect::<Result<BTreeMap<_, _>>>()?;
+                    if next == grants {
+                        continue;
+                    }
+                    row = json!({"action":"identity.policy", "result":"accepted",
+                        "event_id":row["event_id"],"time":row["time"],"grant":{"project_id":id},
+                        "previous_grants":grants,"grants":next});
+                    grants = next;
+                } else if row["grant"]["project_id"] != *id {
+                    continue;
+                }
             }
             visible += 1;
             if visible > offset {

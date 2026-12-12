@@ -157,14 +157,14 @@ export DEVDESK_OPERATOR_ID="operations"
 |---|---|
 | `operator` | 派发步骤、暂停和恢复流程，通过 `workflow.decision.request` 提交确切请求，读写本项目的工作流改进策略 |
 | `approver` | 通过 `workflow.decision.resolve` 对指定请求和修订批准或拒绝 |
-| `auditor` | 通过 `GET /session/audit?offset=0` 追溯本项目个人主体的登录、写请求与拒绝记录，通过 `query.workflow_improvement` 查改进委托 |
+| `auditor` | 通过 `GET /session/audit?offset=0` 追溯本项目的角色授权变更、个人主体登录、写请求与拒绝记录，通过 `query.workflow_improvement` 查改进委托 |
 | `service` | 只读工作流，不能代签 |
 
 启用后，全 Host 的工作流人工确认都需经过独立审批。原部署密钥保留管理能力，不能直接确认、处理审批请求或通过经理消息代签。新请求绑定提交者、计划修订和交付内容。同一主体即使更换会话或角色也不能自签。未启用时，保留本机单人操作模式，决定回执标明是否同人处理。启用个人授权时已提交的个人请求不能通过关闭此设置改用部署密钥签署。
 
 修改时递增文件 `revision`，轮换密钥或改变授权时也递增对应 `grant.version`。撤权时删除该主体，保留其他条目，原子替换文件。下一次登录、RPC 或审计读取重新校验。已获准的请求完成后，变更生效并注销受影响的全部会话。格式错误、权限过宽或版本倒退会阻止新授权。
 
-Host 在同一目录的 `<文件名>.audit.jsonl` 追加脱敏事件。管理员可以用同一审计接口检查匿名失败和授权变更。每页最多 100 行，按返回的 `next_offset` 继续读取。`command_hash` 是命令 ID 的 JSON 字符串编码的 SHA-256，可与项目库的 `command-context:<摘要>` 关联。工作流命令归属和决定与业务变更同事务保存，Host 审计文件单独追加，部署时应连同授权文件保护和备份。
+Host 在同一目录的 `<文件名>.audit.jsonl` 追加脱敏事件。项目审计员读取的 `identity.policy` 事件仅列出本项目变更前后的授权，分别见 `previous_grants` 和 `grants`，撤权后仍可追溯。其他项目独有的变更、全局策略摘要与版本对项目审计员不可见。管理员可用同一接口查看完整授权变更、匿名登录失败和全局操作，包括安装与信任变更。每页最多 100 行，按返回的 `next_offset` 继续读取。`command_hash` 是命令 ID 的 JSON 字符串编码的 SHA-256，可与项目库的 `command-context:<摘要>` 关联。工作流命令归属和决定与业务变更同事务保存，Host 审计文件单独追加，部署时应连同授权文件保护和备份。
 
 ## 按症状排查
 
