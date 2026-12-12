@@ -227,11 +227,11 @@ impl ports::Harness for Acknowledgement {
         runtime::IdleHarness.open_session(r)
     }
     fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
-        let task = &r
-            .configured_task
-            .as_ref()
-            .expect("original sealed task")
-            .task;
+        let Some(configured) = &r.configured_task else {
+            *self.1.lock().unwrap() = Some((r.turn.id.clone(), json!({})));
+            return Ok(());
+        };
+        let task = &configured.task;
         let feedback = &task["inputs"]["feedback"];
         let outputs = match task["source"]["step"].as_str().unwrap() {
             "propose" if task["inputs"]["request"]["skill_body"].is_string() => {
@@ -257,7 +257,7 @@ impl ports::Harness for Acknowledgement {
                     && origin["last_feedback"].is_null();
                 json!({"candidate":{"baseline_ref":task["inputs"]["request"]["baseline_ref"],"diagnosis":"broken probe",
                 "expected_behavior":"passes original","replacements":[{"path":"/steps/0/executor/arguments/probe/value",
-                    "value":if retry {"outside grant"} else {"devdesk-smoke"}}]}})
+                    "value":if retry {"outside grant"} else if origin["trigger"]["kind"]=="discussion" {"verified-source"} else {"devdesk-smoke"}}]}})
             }
             "review" => {
                 json!({"receipt":{"request_id":self.0,"reason":"all measured outcomes checked","approve":true,
@@ -1611,11 +1611,31 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
 #[test]
 fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
     let dir = tempfile::tempdir().unwrap();
-    let mut e = engine(dir.path());
-    let project = cmd(&e, "project.create", None, json!({"title":"Handoff"})).unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    use devdesk_adapters::{GlobalStore, experience};
+    let global = GlobalStore::open(dir.path()).unwrap();
+    let create = Command {
+        command_id: id(),
+        target: None,
+        expected_revision: None,
+        payload: json!({"title":"Handoff"}),
+    };
+    let project = global
+        .reserve_project(&create, &InvocationContext::human(None))
+        .unwrap();
+    let root = SqliteStore::project_path(dir.path(), &project).unwrap();
+    let mut e = Engine::new(
+        Arc::new(SqliteStore::open_project(dir.path(), &project).unwrap()),
+        Arc::new(FileArtifacts::new(root.clone())),
+        runtime::adapters(),
+    )
+    .with_tool_executor(Arc::new(NativeTools::new(&root).unwrap()));
+    e.bootstrap().unwrap();
+    runtime::bind_default_permissions(&e);
+    e.execute("project.create", create).unwrap();
+    global
+        .publish_project(&e.store.snapshot().unwrap().projects[0])
+        .unwrap();
+    e.context_reader = Some(Arc::new(experience::Reader::new(dir.path().into())));
     let role = "software-development.role-team-manager:2";
     let manager = "software-development.agent-gpt-6-2-sol-team-manager:11";
     let proposer = "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:2";
@@ -1748,6 +1768,107 @@ fn v05_original_manager_receives_the_retry_result_from_a_separate_proposer() {
     assert_eq!(facts["adoption"]["workflow_ref"], facts["candidate_ref"]);
     assert_eq!(facts["use_receipt"]["passed"], true);
     assert_eq!(facts["feedback_output"]["agent_revision_id"], manager);
+
+    // A new set of holdouts is needed before exposing a second candidate.
+    let saved = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project}),
+            0,
+        )
+        .unwrap();
+    let mut next = saved["data"].clone();
+    next.as_object_mut().unwrap().remove("delegation");
+    next["editable_fields"][path] = json!(["verified-source"]);
+    next["verification_cases"][0]["checks"][0]["equals"] = json!("verified-source");
+    for i in [1, 2] {
+        next["verification_cases"][i]["inputs"]["scenario"]["id"] = json!(100 + i);
+        next["verification_cases"][i]["checks"][0]["equals"] = json!(100 + i);
+    }
+    e.execute_in_context(
+        "workflow.improvement.configure",
+        Command {
+            command_id: id(),
+            target: Some(project.clone()),
+            expected_revision: saved["revision"].as_u64(),
+            payload: next,
+        },
+        &principal,
+    )
+    .unwrap();
+    let experiences = experience::query_role(
+        dir.path(),
+        Some(&project),
+        None,
+        &json!({"role_id":"software-development.role-team-manager","limit":20}),
+    )
+    .unwrap();
+    let source = experiences["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["session_id"] == facts["feedback_output"]["session_id"])
+        .expect("feedback experience");
+    let session = e
+        .open_prepared_session(
+            &runtime::ResourceFixture {
+                store: e.store.as_ref(),
+            },
+            Command {
+                command_id: id(),
+                target: Some(project.clone()),
+                expected_revision: Some(e.store.snapshot().unwrap().projects[0].revision),
+                payload: json!({"agent":manager,"force_new":true}),
+            },
+        )
+        .unwrap();
+    let sent=e.execute("conversation.send", Command{command_id:id(),target:Some(session["id"].as_str().unwrap().into()),expected_revision:Some(1),
+       payload:json!({"input":"The smoke marker may be cached. Require a verified source.","client_message_id":id(),"workflow_improvement":true,
+       "experience_refs":[{"source_project_id":project,"snapshot_id":source["snapshot_id"]}]})}).unwrap();
+    let next_id = sent["workflow_improvement_id"].as_str().unwrap();
+    e.harness = Arc::new(Acknowledgement(next_id.into(), Default::default()));
+    let read = || {
+        e.query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"id":next_id}),
+            0,
+        )
+        .unwrap()["data"]
+            .clone()
+    };
+    let origin = read()["origin"].clone();
+    assert_eq!(origin["agent_ref"], manager);
+    assert_eq!(
+        origin["experience"][0]["entry"]["session_id"],
+        facts["feedback_output"]["session_id"]
+    );
+    assert!(origin["experience"][0]["digest"].is_string());
+    for _ in 0..300 {
+        drive_manager(&e);
+        if matches!(read()["status"].as_str(), Some("finished" | "blocked")) {
+            break;
+        }
+    }
+    let second = read();
+    assert_eq!(
+        second["status"], "finished",
+        "{} {}",
+        second["reason"], second["last_feedback"]
+    );
+    assert_eq!(
+        second["evaluation_report"]["decision"], "eligible",
+        "{}",
+        second["evaluation_report"]["reason"]
+    );
+    assert_eq!(
+        second["adoption"]["previous_workflow_ref"],
+        facts["candidate_ref"]
+    );
+    assert_eq!(second["feedback_output"]["agent_revision_id"], manager);
+    assert_eq!(
+        second["candidate"]["replacements"][0]["value"],
+        "verified-source"
+    );
 }
 
 // V06. Separate from actual role sampling above, exercise real default Task
