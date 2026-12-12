@@ -564,6 +564,14 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     );
     let mut edited = selected.data.clone();
     edited["manager_turn_timeout_minutes"] = json!(51);
+    let defaults = e.configuration_defaults(Some(&project)).unwrap();
+    let (other, agent) = defaults["role_agent_bindings"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(key, _)| key.as_str() != role)
+        .unwrap();
+    edited["role_agent_bindings"][other] = agent.clone();
     let saved = cmd(&e, "project.configuration.update", Some(&project), edited).unwrap();
     assert!(
         e.execute_in_context(method, rollback(&stale), &operator)
@@ -597,6 +605,7 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
         .unwrap();
     assert_eq!(restored.data["workflow_ref"], baseline);
     assert_eq!(restored.data["manager_turn_timeout_minutes"], 51);
+    assert_eq!(restored.data["role_agent_bindings"][other], *agent);
     let policy = e
         .query(
             "query.workflow_improvement",
@@ -607,8 +616,33 @@ fn d13_actual_adoption_preserves_the_deciding_grant_through_restart_and_archive(
     assert_eq!(policy["data"]["selection_ref"], restored.id);
     assert_eq!(policy["data"]["baseline_ref"], baseline);
     let execution = cmd(&e, "workflow.start", Some(&project), json!({"inputs":{}})).unwrap();
-    let actual = runtime(&e, execution["id"].as_str().unwrap());
-    assert_eq!(actual["runtime"]["workflow_ref"], baseline, "{actual}");
+    // The old revision deliberately sent "broken". Require its original
+    // structural rejection instead of accepting a mere configuration change.
+    let run = execution["id"].as_str().unwrap();
+    for _ in 0..8 {
+        drive_manager(&e);
+        if runtime(&e, run)["runtime"]["status"] == "failed" {
+            break;
+        }
+    }
+    let actual = runtime(&e, run);
+    let failed = &actual["runtime"];
+    assert_eq!(failed["workflow_ref"], baseline);
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(
+        failed["plan"]["document"]["steps"][0]["executor"]["arguments"]["probe"]["value"],
+        "broken"
+    );
+    let step = &failed["steps"][0];
+    assert_eq!(step["step"], "capture");
+    assert_eq!(step["failure"]["kind"], "business");
+    assert_eq!(step["failure"]["effect"], "applied");
+    assert!(
+        step["failure"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("/inputs/probe")
+    );
 }
 
 // V02 isolates adoption from the evaluator. The two candidate source revisions
@@ -668,7 +702,14 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             )
             .unwrap();
         assert_eq!(start["configuration"]["id"], selection["id"]);
-        e.start_domain_workflow(&Command{command_id:id(),target:Some(work.into()),expected_revision:Some(1),
+        let version = e
+            .store
+            .snapshot()
+            .unwrap()
+            .configuration(&domain_entity_key(&project, work))
+            .unwrap()
+            .revision;
+        e.start_domain_workflow(&Command{command_id:id(),target:Some(work.into()),expected_revision:Some(version),
             payload:json!({"work_configuration_ref":selection["id"],"workflow_ref":selection["data"]["workflow_ref"],
                 "orchestration":selection["data"]["orchestration"]})},&binding).unwrap();
         e.store
@@ -681,6 +722,11 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
     };
     let frozen = launch(&new_work(), &initial);
     let pending = new_work();
+    let overridden = new_work();
+    let fixed=e.execute("work.configuration.update",Command{
+        command_id:id(),target:Some(overridden.clone()),expected_revision:Some(1),
+        payload:json!({"standard_ref":base,"workflow_ref":feature,"role_agent_bindings":defaults["role_agent_bindings"]})
+    }).unwrap();
     let role = "builtin-devdesk-role-administrator:1";
     let proposer = cmd(
         &e,
@@ -704,6 +750,8 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
     let original = e.store.snapshot().unwrap();
     let mut selection = initial.clone();
     let mut task_revision = String::new();
+    let mut feature_request = String::new();
+    let mut after_task = Value::Null;
     for (root, index) in [(task, 2), (feature, 10)] {
         let mut workflow: WorkflowDefinition =
             original.configuration(root).unwrap().decode().unwrap();
@@ -743,41 +791,88 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             json!({"key":key,"inputs":{},
             "checks":[{"step":"fixture","port":"fixture","pointer":"","equals":true}]})
         });
-        let policy=e.execute_in_context("workflow.improvement.configure",Command{
+        e.store
+            .seed_fixture_state(None, &mut |s| {
+                s.governance.push(revision.clone());
+                Ok(Value::Null)
+            })
+            .unwrap();
+        let stage = || {
+            let policy=e.execute_in_context("workflow.improvement.configure",Command{
             command_id:id(),target:Some(project.clone()),expected_revision:read(None)["revision"].as_u64(),
             payload:json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
                 "proposal_workflow_ref":review["id"],"feedback_workflow_ref":review["id"],
                 "required_skill_refs":["builtin-skill-agent-improvement:1"],"failure_code":"fixture","failure_step":revision.data["steps"][index]["key"],
-                "verification_cases":cases,"editable_fields":{field:[false]},"max_attempts":1}),
+                "verification_cases":cases,"editable_fields":{(field.as_str()):[false]},"max_attempts":1}),
         },&principal).unwrap();
-        let key = format!("workflow_improvement_request:{}", id());
-        let receipts = cases
+            let key = format!("workflow_improvement_request:{}", id());
+            let receipts = cases
             .iter()
             .map(
                 |c| json!({"case":c["key"],"workflow_ref":revision.id,"run_id":id(),"passed":true}),
             )
             .collect::<Vec<_>>();
-        let mut request = extension_runtime::record(
-            "workflow_improvement_request",
-            project.clone(),
-            Scope::project(&project),
-            "test".into(),
-            1,
-            None,
-            json!({"policy_id":policy["policy_id"],"policy_ref":read(None)["id"],"policy_revision":policy["revision"],
+            let mut request = extension_runtime::record(
+                "workflow_improvement_request",
+                project.clone(),
+                Scope::project(&project),
+                "test".into(),
+                1,
+                None,
+                json!({"policy_id":policy["policy_id"],"policy_ref":read(None)["id"],"policy_revision":policy["revision"],
             "policy":policy["policy"],"asset":"workflow","status":"verifying","attempt":1,"rounds":[],
             "candidate_ref":revision.id,"candidate_digest":configuration_hash(&revision.data),
             "verification_digest":configuration_hash(&cases),"verification":receipts}),
-            false,
-        );
-        request.id = key.clone();
-        e.store
-            .seed_fixture_state(None, &mut |s| {
-                s.governance.extend([revision.clone(), request.clone()]);
-                Ok(Value::Null)
-            })
-            .unwrap();
-        e.evaluate_workflows().unwrap();
+                false,
+            );
+            request.id = key.clone();
+            e.store
+                .seed_fixture_state(None, &mut |s| {
+                    s.governance.push(request.clone());
+                    Ok(Value::Null)
+                })
+                .unwrap();
+            e.evaluate_workflows().unwrap();
+            (key, request)
+        };
+        if root == task {
+            for cause in ["selection_changed", "policy_changed"] {
+                let (key, _) = stage();
+                assert!(read(Some(&key))["data"]["adoption_preview"].is_object());
+                if cause == "selection_changed" {
+                    let mut edit = selection["data"].clone();
+                    edit["manager_turn_timeout_minutes"] = json!(37);
+                    selection =
+                        cmd(&e, "project.configuration.update", Some(&project), edit).unwrap();
+                } else {
+                    let latest = read(None);
+                    let mut stop = latest["data"].clone();
+                    stop.as_object_mut().unwrap().remove("delegation");
+                    stop["enabled"] = json!(false);
+                    e.execute_in_context(
+                        "workflow.improvement.configure",
+                        Command {
+                            command_id: id(),
+                            target: Some(project.clone()),
+                            expected_revision: latest["revision"].as_u64(),
+                            payload: stop,
+                        },
+                        &principal,
+                    )
+                    .unwrap();
+                }
+                e.evaluate_workflows().unwrap();
+                let rejected = read(Some(&key));
+                assert_eq!(
+                    rejected["data"]["reason_code"], cause,
+                    "{}",
+                    rejected["data"]["reason"]
+                );
+                assert!(rejected["data"]["adoption"].is_null());
+                assert_eq!(read(None)["data"]["baseline_ref"], task);
+            }
+        }
+        let (key, mut competitor) = stage();
         let staged = read(Some(&key));
         assert!(
             staged["data"]["adoption_preview"].is_object(),
@@ -795,8 +890,106 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
                 .unwrap()
                 .contains(&json!(revision.id))
         );
-        e.evaluate_workflows().unwrap();
-        let updated = read(Some(&key));
+        if root == task {
+            // Interrupt the transaction at the storage boundary. Retry by
+            // reopening the prepared work through a separate Engine.
+            struct Interrupted {
+                inner: Arc<dyn ProjectStore>,
+                hit: std::sync::atomic::AtomicBool,
+            }
+            delegate_aux_store_ports!(Interrupted);
+            impl ResourceCommitStore for Interrupted {
+                fn root(&self) -> String {
+                    self.inner.root()
+                }
+                fn snapshot(&self) -> Result<ProjectState> {
+                    self.inner.snapshot()
+                }
+                delegated_resource_commit_store!();
+                fn submit_changes(
+                    &self,
+                    p: &concurrency::PreparedChangeSet,
+                ) -> Result<concurrency::CommitOutcome> {
+                    if p.changes
+                        .iter()
+                        .any(|c| c.resource.id.starts_with("project_improvement_adoption:"))
+                    {
+                        self.hit.store(true, std::sync::atomic::Ordering::SeqCst);
+                        return Err(err("storage_busy", "injected adoption interruption"));
+                    }
+                    self.inner.submit_changes(p)
+                }
+            }
+            let store = Arc::new(Interrupted {
+                inner: e.store.clone(),
+                hit: false.into(),
+            });
+            let crash = Engine::new(
+                store.clone(),
+                Arc::new(FileArtifacts::new(dir.path().into())),
+                runtime::adapters(),
+            )
+            .with_tool_executor(Arc::new(NativeTools::new(dir.path()).unwrap()));
+            crash.evaluate_workflows().unwrap();
+            assert!(store.hit.load(std::sync::atomic::Ordering::SeqCst));
+            assert_eq!(read(Some(&key)), staged);
+            assert_eq!(read(None)["data"]["selection_ref"], selection["id"]);
+            assert_eq!(
+                e.store
+                    .snapshot()
+                    .unwrap()
+                    .governance
+                    .iter()
+                    .filter(|r| r.r#type == "project_configuration")
+                    .max_by_key(|r| r.version)
+                    .unwrap()
+                    .id,
+                selection["id"].as_str().unwrap()
+            );
+            competitor.id = format!("workflow_improvement_request:z{}", id());
+            e.store
+                .seed_fixture_state(None, &mut |s| {
+                    s.governance.push(competitor.clone());
+                    Ok(Value::Null)
+                })
+                .unwrap();
+        }
+        let updated = if root == task {
+            for _ in 0..4 {
+                e.evaluate_workflows().unwrap();
+            }
+            let both = [read(Some(&key)), read(Some(&competitor.id))];
+            let summary = both
+                .iter()
+                .map(|q| {
+                    json!([
+                        q["data"]["status"],
+                        q["data"]["reason"],
+                        q["data"]["reason_code"]
+                    ])
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(
+                both.iter()
+                    .filter(|r| r["data"]["adoption"]["selection_id"].is_string())
+                    .count(),
+                1,
+                "{summary:?}"
+            );
+            assert_eq!(
+                both.iter()
+                    .filter(|r| r["data"]["reason_code"] == "policy_changed")
+                    .count(),
+                1,
+                "{summary:?}"
+            );
+            both.into_iter()
+                .find(|r| r["data"]["adoption"]["selection_id"].is_string())
+                .unwrap()
+        } else {
+            e.evaluate_workflows().unwrap();
+            read(Some(&key))
+        };
         let adopted = &updated["data"]["adoption"];
         assert_eq!(
             adopted["workflow_ref"], revision.id,
@@ -824,8 +1017,10 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         let rewrites = &selection["data"]["standard_provenance"]["source_rewrites"];
         if root == task {
             task_revision = revision.id.clone();
+            after_task = selection.clone();
             assert_ne!(rewrites[feature], feature);
         } else {
+            feature_request = key;
             assert_eq!(rewrites[feature], revision.id);
         }
         assert_eq!(rewrites[task], task_revision);
@@ -847,9 +1042,47 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             frozen.data["plan"]["document"]["steps"][8]["node_id"]
         );
     }
+    let kept = launch(&overridden, &fixed);
+    assert_eq!(kept.data["workflow_ref"], feature);
     let latest = launch(&pending, &selection);
     assert_eq!(
         latest.data["workflow_ref"],
         selection["data"]["workflow_ref"]
+    );
+    let plan = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"id":feature_request,"view":"rollback_preview"}),
+            0,
+        )
+        .unwrap();
+    let reverted = e
+        .execute_in_context(
+            "workflow.improvement.rollback",
+            Command {
+                command_id: id(),
+                target: Some(feature_request),
+                expected_revision: plan["policy_revision"].as_u64(),
+                payload: json!({"preview_digest":plan["preview_digest"]}),
+            },
+            &principal,
+        )
+        .unwrap();
+    let actual = json!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(reverted["selection_id"].as_str().unwrap())
+            .unwrap()
+    );
+    assert_eq!(actual["data"], after_task["data"]);
+    let restored = launch(&new_work(), &actual);
+    assert_eq!(
+        restored.data["workflow_ref"],
+        after_task["data"]["workflow_ref"]
+    );
+    assert_eq!(
+        restored.data["plan"]["document"]["steps"][8]["executor"]["workflow_ref"],
+        task_revision
     );
 }
