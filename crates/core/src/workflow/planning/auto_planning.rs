@@ -309,6 +309,24 @@ impl Engine {
         let c = commit.command;
         let rules = self.rule_handoff(&mut commit, &owner.project, &c.payload, true)?;
         let instance = stable_object_id(self.store.as_ref(), &c.command_id, "workflow-instance")?;
+        let peer = &rules["peer"];
+        if peer["kind"] == "delegate" {
+            let mut claim = record(
+                "workflow_peer_admission",
+                instance.clone(),
+                Scope::project(&owner.project),
+                "受托计划登记".into(),
+                1,
+                None,
+                json!({"peer":peer,"owner_id":owner.id,"instance_id":instance}),
+                true,
+            );
+            claim.id = format!(
+                "workflow-peer-admission:{}",
+                configuration_hash(&(&peer["binding"], &peer["delegation_id"]))
+            );
+            commit.insert_record(&claim)?;
+        }
         let goal = c
             .payload
             .get("user_request")

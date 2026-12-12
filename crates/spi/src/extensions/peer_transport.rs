@@ -62,3 +62,8 @@ pub struct PeerLink(pub Arc<dyn PeerTransport>);
 /// Multiple independently configured bilateral routes, indexed by verified remote identity.
 #[derive(Default)]
 pub struct PeerRoutes(pub std::collections::BTreeMap<Id, Arc<PeerLink>>);
+
+/// Routing within this Host goes through the exact same protocol and never
+/// returns a handle to the other project's store or execution engine.
+type ProjectRoute = dyn Fn(&str, &str) -> Arc<PeerLink> + Send + Sync;
+pub struct ProjectRoutes(pub Arc<ProjectRoute>);

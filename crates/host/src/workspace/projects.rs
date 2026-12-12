@@ -1,5 +1,36 @@
 use super::*;
 
+struct InProcess {
+    local: Arc<std::sync::OnceLock<std::sync::Weak<Workspace>>>,
+    here: Id,
+    there: Id,
+}
+impl peer_transport::PeerTransport for InProcess {
+    fn hosts(&self) -> [Id; 2] {
+        [
+            format!("project/{}", self.here),
+            format!("project/{}", self.there),
+        ]
+    }
+    fn exchange(
+        &self,
+        request: &peer_transport::Packet,
+    ) -> Result<peer_transport::Acknowledgement> {
+        require(
+            request.project_id == self.there && self.here != self.there,
+            "通信项目绑定不一致",
+        )?;
+        let workspace = self
+            .local
+            .get()
+            .and_then(std::sync::Weak::upgrade)
+            .ok_or_else(|| err("peer_disabled", "项目通信未就绪"))?;
+        let copy = serde_json::from_value(json!(request))
+            .map_err(|_| err("invalid_params", "通信载荷无效"))?;
+        workspace.receive_project_packet(&self.hosts()[0], copy)
+    }
+}
+
 impl Workspace {
     pub(crate) fn domain_packages(&self) -> Result<&Arc<domain_packages::DomainPackages>> {
         self.domains
@@ -117,6 +148,17 @@ impl Workspace {
         } else {
             adapters.with_service(Arc::new(routes))
         };
+        let local = Arc::new(std::sync::OnceLock::new());
+        let peers = local.clone();
+        let adapters = adapters.with_service(Arc::new(peer_transport::ProjectRoutes(Arc::new(
+            move |here, there| {
+                Arc::new(peer_transport::PeerLink(Arc::new(InProcess {
+                    local: peers.clone(),
+                    here: here.to_owned(),
+                    there: there.to_owned(),
+                })))
+            },
+        ))));
         let global = Arc::new(GlobalStore::open(root)?);
         let configuration = engine(global.clone(), &adapters, Path::new(&global.root()));
         configuration.bootstrap()?;
@@ -237,29 +279,39 @@ impl Workspace {
                 json!({"type":"template_reset_recovery","generation":job.generation,"error_code":error.code,"message":error.message,"context":error.context})
             );
         }
+        local
+            .set(Arc::downgrade(&workspace))
+            .map_err(|_| err("storage", "项目通信已经绑定"))?;
         for transport in transports {
             let local = Arc::downgrade(&workspace);
             transport.listen(move |source, request| {
                 let w = local
                     .upgrade()
                     .ok_or_else(|| err("peer_disabled", "Host 已停止"))?;
-                let project = &request.project_id;
-                w.require_listed_project(project)?;
-                let engine = w.project_engine(Some(project))?;
-                if let Some(packages) = w.domains.get() {
-                    require(
-                        packages
-                            .as_ref()
-                            .map_err(Clone::clone)?
-                            .permits_project(project)?,
-                        "通信项目已停用",
-                    )?;
-                }
-                w.sync_configuration(&engine)?;
-                engine.receive_peer_packet(source, request)
+                w.receive_project_packet(source, request)
             })?;
         }
         Ok(workspace)
+    }
+    fn receive_project_packet(
+        &self,
+        source: &str,
+        request: peer_transport::Packet,
+    ) -> Result<peer_transport::Acknowledgement> {
+        let project = &request.project_id;
+        self.require_listed_project(project)?;
+        let engine = self.project_engine(Some(project))?;
+        if let Some(packages) = self.domains.get() {
+            require(
+                packages
+                    .as_ref()
+                    .map_err(Clone::clone)?
+                    .permits_project(project)?,
+                "通信项目已停用",
+            )?;
+        }
+        self.sync_configuration(&engine)?;
+        engine.receive_peer_packet(source, request)
     }
     pub fn project_engine(&self, project_id: Option<&str>) -> Result<Arc<Engine>> {
         let project_id =
