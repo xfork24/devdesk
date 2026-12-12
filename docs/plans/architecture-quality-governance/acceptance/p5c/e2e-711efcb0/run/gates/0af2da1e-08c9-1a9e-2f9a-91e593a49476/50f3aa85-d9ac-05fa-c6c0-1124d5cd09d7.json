@@ -1,0 +1,83 @@
+{
+  "content_hash": "8b86c28512b2870a556c713023a0369307629fd82a2d2f455833cf4e61c2471c",
+  "created_at": 1797047241053,
+  "data": {
+    "artifact_id": "706c6783-a5ec-cd87-7e9d-eadfd219ab65",
+    "delivery_ref": "software-development.delivery-product-acceptance-opinion:1",
+    "execution_id": "ee334c31-e2ac-12ea-25cf-75bc836379dd",
+    "input_digest": "581380d861d4ed46c90ce5ea66b4cb20c5df29e99feb60ae66b99c6d9ce4d955",
+    "input_manifest_ref": "workflow-inputs:ee334c31-e2ac-12ea-25cf-75bc836379dd",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "d8f509cc-e800-5e85-a8e7-53936b43559a",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "77355a46-464d-475d-a1d6-e0c7c7c78f97",
+          "protocol_artifact": "87822056-b1e1-47f3-8005-c70153b471f1",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "84dc535f-5a66-1bbc-07b5-8b7419e7422f",
+          "turn_id": "4809554a-7de7-5f48-39c4-f0e0b0725bf9",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-product-acceptance-opinion:1"
+      ],
+      "turn_id": "4809554a-7de7-5f48-39c4-f0e0b0725bf9",
+      "value_digest": "b0c9930ab829752c13e4c5ccce60a2f6643a2602149ce3008d0e03d7c45c0cf9"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": false,
+          "key": "acceptance-evidence",
+          "kind": "semantic",
+          "name": "验收结论与证据追溯",
+          "passed": null,
+          "spec_ref": "software-development.spec-product-acceptance-opinion:1",
+          "status": "requires_judgment"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-product-acceptance-opinion:1",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-product-acceptance-opinion:1"
+      ],
+      "structure_valid": true,
+      "value_digest": "b0c9930ab829752c13e4c5ccce60a2f6643a2602149ce3008d0e03d7c45c0cf9"
+    },
+    "value": {
+      "evidence": [
+        "冻结 PRD adf3c318-af26-7c82-25b2-3f80ee13e6fa 定义 AC-1 至 AC-6。旧检查点 3ffad1ef-0b1b-dcb2-60da-84b58e873edb 和原驳回报告 3d2bbf21-82fa-a2e7-d2d1-8e6997f842d0 显示，原审唯一阻断项是三份 Task 测试回执未随汇合材料交接。冻结独立复评 2e1851b1-07ca-e79f-d858-bc3d392b7abd 已核对三份回执，三项检查均通过，并确认 Task PR #4 已合入 Feature 分支并同步。",
+        "AC-1 部分验证。Task Red 回执 1edd4282-a432-8294-39ee-87930e4aab33（归档 b274bce9-e899-0c29-ff3e-6e70be27cf65）在测试检查点 d4f91d36217b0d86261294bc5b0d1b03cd1a02bc 上运行 agent-improvement-descriptor.test.mjs。SPI 源目录检查通过，随后嵌入文件 agent_improvement.json 缺失触发预期 ERR_ASSERTION。计数为 1 项预期失败、0 跳过，退出码 1。该断言覆盖源码文件存在性。",
+        "AC-2 部分验证。Task Green 回执 2ef27848-294f-99f7-8775-ec44d201e0c5（归档 96f47a97-f399-5559-615a-060b2f487e6a）在 2ce520117af2ca38a0c041149bafd8d29fde864d 上严格断言嵌入描述符的 schema_version 等于整数 1，并逐项确认 workflow、skill、platform 存在。1 项通过，0 失败、跳过或取消，退出码 0。Red 和 Green 的 value_digest 均与证据索引相符，命令、冻结配方及测试文件摘要相同。独立复评确认详细 HTTP 与 CLI 共用目录装配并保留 discovery。",
+        "候选证据索引 candidate-test-receipt:ee334c31-e2ac-12ea-25cf-75bc836379dd:index 确认 Green 受测 SHA 等于 Task 发布源提交。Task 合入回执 462872a9-f41e-5659-721d-81679fdd8d74 的合入 SHA f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6 已包含在 Feature 源中，并与 Feature 源发布回执 87fe413a-edd7-f5b8-60e6-f61bd3ca6f71 的版本一致。目标基线为 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9。索引确认最终候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 保留 Task 合入变更，比较排除了 tests/.devdesk 和 evidence/.devdesk。",
+        "AC-2、AC-3 的项目回归证据。补交的 Task 原件 459109f4-9398-2ca4-3893-91b77222d564 的 value_digest 与冻结引用一致。该原件记录操作 37f1c92a-9fdf-af0a-068e-e13b120d9211，受测版本为 Task 发布源 2ce520117af2ca38a0c041149bafd8d29fde864d。Feature 源回归操作 7dc74440-16fa-dfbb-bef0-3b6256a75b72（冻结输出 fdfd5c6f-a599-d877-5f8b-66bf9740ff15）受测版本为 f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6。合入候选回执 4c65275e-8537-1ca3-2e4c-925d51a51568（冻结输出 2f2873b7-0070-39bb-74f8-afe25e1e268b）受测版本为 bada43654f7ed1ea051f11693dea4d7df0e0cc5c。三次均以相同冻结配方运行 tests/fixtures/p5c/capability-discovery-compatibility.test.mjs，各 2 项通过，0 失败、跳过或取消，退出码 0。断言覆盖发现 schema 的必需字段与层枚举，以及嵌入描述符的版本和目标。",
+        "AC-5 部分验证。冻结独立复评的 check-content-and-interfaces 确认详细目录通过现有目录装配路径读取编译嵌入的描述符，新增代码路径没有网络调用。该结论来自代码差异。",
+        "AC-6 部分追溯。本意见关联原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd、原证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a，以及本轮已核验的受测 SHA 和平台结果。"
+      ],
+      "open_issues": [
+        "AC-1 缺冻结基线使用原验证入口取得的经认证详细 HTTP 响应及缺失描述符的独立断言回执。AC-2 缺最终候选在同一 Host 上的经认证详细 HTTP 与 CLI 响应、两端严格版本与目标断言，以及完整描述符的语义对照。SDK 从最终 Host 制品发现目标的行为仍待核验。",
+        "AC-3 缺在同等身份和配置下对基线和候选各运行一轮的独立保留任务回执。默认 HTTP 和 CLI 轻量目录、既有发现字段及改进 RPC 定位、既有入口规定的全部认证场景均缺实际对照，客户端兼容性仍待核验。",
+        "AC-4 缺相同环境和负载下默认 HTTP、详细 HTTP、默认 CLI、详细 CLI 四组延迟与响应大小的基线和候选实测，也缺采样口径、实测差值及按项目既有标准作出的判定。AC-5 缺四个入口在两个版本上的单次发现请求网络调用观测，实际调用次数差异仍待核验。",
+        "AC-6 原 verify 场景与本轮真实 Host 验收运行之间的证据链仍待补齐。已确认 Task 合入和 Feature 源分支发布，Feature 最终交付、正式发布、采用和回退各自待实际回执证实。授权人员须在核对上述证据后，对确切源、目标和候选版本作最终审批。"
+      ],
+      "recommendation": "hold",
+      "summary": "建议暂缓发布候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c。Feature 独立复评通过，Task 证据交接已补齐，Feature 源提交和最终候选的冻结项目回归均通过。冻结 PRD 要求的真实 Host 功能、独立兼容性、性能和请求网络调用仍待实测。最终合并审批和发布签核由授权人员完成。"
+    }
+  },
+  "definition_id": "ee334c31-e2ac-12ea-25cf-75bc836379dd",
+  "id": "50f3aa85-d9ac-05fa-c6c0-1124d5cd09d7",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"50f3aa85-d9ac-05fa-c6c0-1124d5cd09d7\",\"pointer\":\"\",\"value_digest\":\"b0c9930ab829752c13e4c5ccce60a2f6643a2602149ce3008d0e03d7c45c0cf9\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

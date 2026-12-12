@@ -1,0 +1,8 @@
+{
+  "number": 4,
+  "merged": true,
+  "merge_commit_sha": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+  "base_branch": "devdesk/features/db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+  "head_sha": "2ce520117af2ca38a0c041149bafd8d29fde864d",
+  "html_url": "https://github.com/xfork24/devdesk/pull/4"
+}

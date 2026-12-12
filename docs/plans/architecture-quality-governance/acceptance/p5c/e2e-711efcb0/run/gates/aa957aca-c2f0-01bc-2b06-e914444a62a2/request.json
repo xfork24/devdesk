@@ -1,0 +1,240 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "7a3a5ccd6ebdf6c0c2273590afa88ed4b0e57ec2b18168df9358de288634c172",
+  "created_at": 1797053392776,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+      "epoch": 6,
+      "kind": "controller",
+      "session_id": "74851c7d-3613-74fe-2134-53f75b20a8bb",
+      "turn_id": "8b91f719-8dc4-ea2d-269c-c3c9d99a568b"
+    },
+    "plan_revision_id": "fc967e80-6b04-bf73-ac01-51421ba079c4",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "step": {
+                "access": {
+                  "delivery_input_references": true,
+                  "tool_refs": [
+                    "builtin-tool-workflow-outputs-read:3",
+                    "builtin-tool-spec-lint:2"
+                  ],
+                  "working_directory": null,
+                  "workspace_input": null,
+                  "writable_paths": [
+                    "."
+                  ]
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 30,
+                  "retry_limit": 5,
+                  "timeout_seconds": 1800
+                },
+                "completion": {
+                  "op": "all",
+                  "rules": [
+                    {
+                      "op": "equals",
+                      "source": {
+                        "pointer": "/approve",
+                        "port": "result",
+                        "step": "p5c_recovery_plan_review"
+                      },
+                      "value": true
+                    },
+                    {
+                      "author": "p5c_recovery_plan",
+                      "op": "independent",
+                      "reviewer": "p5c_recovery_plan_review"
+                    }
+                  ]
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "human",
+                "dependencies": [
+                  "p5c_recovery_plan",
+                  "requirements_review",
+                  "design_review"
+                ],
+                "executor": {
+                  "role_ref": "software-development.role-reviewer:2",
+                  "type": "agent"
+                },
+                "inputs": {
+                  "design": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design"
+                    },
+                    "type": "source"
+                  },
+                  "design_review": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design_review"
+                    },
+                    "type": "source"
+                  },
+                  "plan": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "p5c_recovery_plan"
+                    },
+                    "type": "source"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements"
+                    },
+                    "type": "source"
+                  },
+                  "requirements_review": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements_review"
+                    },
+                    "type": "source"
+                  },
+                  "test_configuration": {
+                    "source": {
+                      "pointer": "",
+                      "port": "test_configuration",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "workspace": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "source_workspace"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "p5c_recovery_plan_review",
+                "name": "独立审查并人工确认 P5c 恢复任务计划",
+                "node_id": "",
+                "outputs": {
+                  "result": {
+                    "content_checks": true,
+                    "delivery_ref": "software-development.delivery-review:5",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [
+                  "software-development.skill-code-review:2"
+                ],
+                "spec_refs": [
+                  "software-development.spec-task-plan:4"
+                ],
+                "stage": "planning",
+                "tags": [],
+                "task_instructions": "独立审阅任务计划、冻结 PRD、设计文档、代码工作区基线与测试配置（test_configuration），对照 Task Plan Spec 完成评审。\n- 验证环境核查：对照代码基线与测试配置，核实必需测试入口所需的依赖模块、环境变量或外部路径在目标容器与网络限制下均已落实可执行准备路径；缺失可运行路径时判 approve=false。\n- 重点核对三件事：① 需求功能与设计范围是否均有任务承接；② 任务字段格式与依赖图（DAG）是否完备无环；③ 任务边界、依赖理由与验收责任是否清晰可行。\n- 坚持「无阻断即放行」：规划阶段无需逐行审查现有代码或测试脚本实现细节；仅在存在核心功能/AC 遗漏、依赖冲突、DAG 无效或测试环境不可运行时判 approve=false，非阻断建议记入报告并放行。\n- 遵守只读与权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n审查对象仅为已封存恢复规划 e79a1773-8968-d20c-a4b4-5624bb39ea90，使用所绑定的原 PRD、设计及其已签审查作为依据。核对三项修复、各任务验收责任与真实环境准备路径，保留原 Task 和 PR #5 历史。区分任务 DAG 与后续执行图：已有 workspace 是恢复规划的上游，修复汇合后另设新检查点供后续评审与回归读取。"
+              },
+              "type": "upsert_step"
+            }
+          ],
+          "plan_revision_id": "fc967e80-6b04-bf73-ac01-51421ba079c4",
+          "reason": "复用原任务计划审查角色、Spec 和人工门禁，对封存的 P5c 恢复规划安排独立审查。"
+        },
+        "control_version": 6,
+        "expected_revision": 285,
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "plan_revision_id": "fc967e80-6b04-bf73-ac01-51421ba079c4",
+        "preview_hash": "c4d8517f97d7184db600268ea6638a04cc00ccbafe9aceedc857e70c24503223"
+      },
+      "control_version": 6,
+      "expected_revision": 285,
+      "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "interaction": {
+        "background": "恢复规划已封存。拟沿用原任务计划审查的独立评审角色、Task Plan Spec v4 和人工确认规则。",
+        "completed_work": "已核对封存规划的生产执行及原 PRD、设计的人工签核。平台预演显示仅新增一个审查节点，现有执行无需停止。",
+        "evidence": [
+          {
+            "execution_id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "已签 PRD 评审",
+            "output_id": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "已确认原需求版本",
+            "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd",
+            "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d"
+          },
+          {
+            "execution_id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "已签设计评审",
+            "output_id": "4d90d31e-7aab-0340-833a-1c13a5fa102a",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "已确认原设计版本",
+            "session_id": "411cbb11-4593-f831-7f43-d4e65bad836d",
+            "turn_id": "1d96223d-fda4-b703-89c0-476ef7daeb14"
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "93509eb4-37fb-3035-01c0-526f2ddc8b4e",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "封存恢复任务计划",
+            "output_id": "e79a1773-8968-d20c-a4b4-5624bb39ea90",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "本次独立审查对象",
+            "session_id": "58789424-1269-7c6f-9d0b-6e1c206da9e7",
+            "turn_id": "97443df2-7446-b7af-129c-d483beafdbb5"
+          },
+          {
+            "execution_id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "原 PRD",
+            "output_id": "adf3c318-af26-7c82-25b2-3f80ee13e6fa",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "冻结需求及验收标准",
+            "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+            "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89"
+          },
+          {
+            "execution_id": "04dc3a5e-058d-4150-dab7-ad75a932be8a",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "原设计",
+            "output_id": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "冻结设计及验证环境",
+            "session_id": "1669e21c-f9ee-003a-93b7-2313c6480a9e",
+            "turn_id": "8a8dc2c0-8eeb-94b5-5122-7bdb7e017de5"
+          }
+        ],
+        "requested_action": "请批准应用此次工作流变更，以派发独立审查。恢复规划本身在独立报告完成后另行签核。",
+        "review_summary": "审查节点绑定封存恢复规划、原 PRD 和设计及两份已签评审、原代码基线和冻结测试配置。独立报告通过后，平台再提交该报告供人工签核。",
+        "title": "批准新增 P5c 恢复任务计划审查节点"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "fc967e80-6b04-bf73-ac01-51421ba079c4",
+      "reason": "复用原任务计划审查角色、Spec 和人工门禁，对封存的 P5c 恢复规划安排独立审查。"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "aa957aca-c2f0-01bc-2b06-e914444a62a2",
+  "immutable": false,
+  "name": "复用原任务计划审查角色、Spec 和人工门禁，对封存的 P5c 恢复规划安排独立审查。",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

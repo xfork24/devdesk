@@ -1,0 +1,34 @@
+{
+  "method": "Darwin socket-library interposition; bracket one authenticated request after startup",
+  "observations": {
+    "baseline": {
+      "lightweight": {
+        "host_http_socket_operations": [
+          "writev 127.0.0.1 61467"
+        ],
+        "cli_socket_operations": []
+      },
+      "detailed": {
+        "host_http_socket_operations": [
+          "writev 127.0.0.1 61468"
+        ],
+        "cli_socket_operations": []
+      }
+    },
+    "candidate": {
+      "lightweight": {
+        "host_http_socket_operations": [
+          "writev 127.0.0.1 61471"
+        ],
+        "cli_socket_operations": []
+      },
+      "detailed": {
+        "host_http_socket_operations": [
+          "writev 127.0.0.1 61472"
+        ],
+        "cli_socket_operations": []
+      }
+    }
+  },
+  "outgoing_connections_or_external_sends_observed": false
+}

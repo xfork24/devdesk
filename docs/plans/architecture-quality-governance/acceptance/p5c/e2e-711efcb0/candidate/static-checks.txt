@@ -1,0 +1,2 @@
+docs: OK — 117 current documents, crate inventories and local links
+architecture: OK — layer dependencies, pure domain, resource boundary, application authority, kernel/domain boundary, engineering vocabulary (0 hits), lock recovery guard, deep engineering debt ratchet (0 files / 0 hits)

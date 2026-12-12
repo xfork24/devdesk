@@ -1,0 +1,210 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "6056b3986c6d758d47fe8c637aa7ad1b34b375e55bcf51de53764841f861f7c8",
+      "created_at": 1797058611699,
+      "data": {
+        "artifact_id": "e86280db-b3b0-55a4-1d3f-f5e36ece539e",
+        "delivery_ref": "software-development.delivery-task-creation-report:3",
+        "execution_id": "bd2454df-dd93-881e-ea57-973f708bb0d1",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:bd2454df-dd93-881e-ea57-973f708bb0d1",
+        "port": "result",
+        "provenance": {
+          "call_id": "bd2454df-dd93-881e-ea57-973f708bb0d1",
+          "kind": "platform",
+          "pointer": "",
+          "spec_refs": [
+            "software-development.spec-delivery-task-creation-report:3"
+          ],
+          "tool": "entities.create",
+          "value_digest": "6df6d169622e00c2935f1fd47debcbb61f4e19ce92491a32004db680d3ac44b8"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-task-creation-report-completeness",
+              "kind": "semantic",
+              "name": "任务清单完整性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-task-creation-report:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-task-creation-receipt-provenance",
+              "kind": "semantic",
+              "name": "平台回执来源",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-task-creation-report:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-task-creation-report-consistency",
+              "kind": "semantic",
+              "name": "计划与依赖一致性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-task-creation-report:3",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-task-creation-report:3",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-delivery-task-creation-report:3"
+          ],
+          "structure_valid": true,
+          "value_digest": "6df6d169622e00c2935f1fd47debcbb61f4e19ce92491a32004db680d3ac44b8"
+        },
+        "value": {
+          "created": [
+            {
+              "data": {
+                "acceptance": [
+                  {
+                    "condition": "冻结需求基线 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 的认证详情请求至少一次返回 HTTP 200 和可解析的目录，顶层缺少 agent_improvement。",
+                    "id": "AC-1",
+                    "independent_test": "独立验收方复用 tests/live/p5c_verify_candidate.py 的 start、Client、capture 重放原场景，留一份含认证场景、状态、原始目录、版本与实际断言的基线回执。",
+                    "regression": "专项审查确认变更仅为闭包排版。项目 Node 回归验证 discovery schema 及嵌入数据。"
+                  },
+                  {
+                    "condition": "同一新候选签名 Host 的认证详情 HTTP 和 CLI --describe 各至少采集一次，完整 agent_improvement 语义一致。两端均须通过整数 1 和三个指定目标的逐项断言。",
+                    "id": "AC-2",
+                    "independent_test": "保留一份候选回执和两端原始输出，严格验证版本类型及 workflow、skill、platform，按完整成员集合比较无重复的字符串目标。另沿用原 Task 的冻结独立 Node 入口。平台在原验证目录叠加测试并核验其相对路径解析到 /work/crates/spi/src/protocol/agent_improvement.json，基线缺失应触发业务断言，候选应通过。",
+                    "regression": "平台在实际 runtime.sandbox.image 上以只读 /work、断网、无 Host gateway 和 60 秒时限执行 node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs。入口只用 Node 内置模块和工作区嵌入 JSON、schema，无需 npm、认证变量或缓存。平台校验激活领域包注入的报告器摘要 4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb，预检实际镜像、精确提交导出和非空结构化事件。需要准备时，在断网前运行 tests/entrypoints/prepare_project_test_runtime.py，来源为 tests/fixtures/project-runtime/Dockerfile 固定的 Node 24.13.0-bookworm-slim 基础镜像 sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f，绑定实际镜像 ID。Rust 依 .github/workflows/rust.yml 在 Ubuntu 与 macOS 跑格式及完整矩阵，复用 Cargo.lock。"
+                  },
+                  {
+                    "condition": "默认 HTTP、详情 HTTP、CLI --print 和 --describe 各完成一组基线与新候选配对测量。",
+                    "id": "AC-4",
+                    "independent_test": "固定机器、负载、数据、配置、身份并轮换版本顺序。每入口每版本预热 10 次、计量 200 次，记录原始延迟与字节数、P50、最近秩 P95、字节中位数及差异。HTTP 从发起到读取并校验 JSON，CLI 从启动到收齐并校验 stdout。",
+                    "regression": "按已复审设计 9f3c2d6c-ba24-c4dc-7449-de9c828355f3 的 AC-4，复用 p5c_verify_candidate.py::benchmark，两个 HTTP 入口分别执行候选 P95 ≤ 基线 P95 × 1.20 + 1 ms。CLI 两项报告实测及差异，适用项目标准待核实，取得对应标准后按其判定。汇总一份报告，字节数按目录契约解释。"
+                  },
+                  {
+                    "condition": "四类目录入口各至少一组基线与候选单次调用对照。详情复用共享目录路径，四组均无新增网络调用。",
+                    "id": "AC-5",
+                    "independent_test": "验收方先验证所用签名制品环境的进程和套接字跟踪能力并记录工具版本。可复用原验收获准的跟踪设施，先以已知回环连接和失败连接确认可见性。观测 Host、CLI 及子进程的连接和发送，覆盖失败尝试及已建连接流量。认证及监听就绪在窗口外，按进程、目的地和请求窗口比较，单列预期 HTTP 回环流量及四组结果。",
+                    "regression": "专项对照 Host 的 detailed_capabilities 与 SPI 的 current_with_discovery、嵌入描述符及默认 current 路径。观测工具或环境故障按实际状态记录，恢复后补跑。"
+                  },
+                  {
+                    "condition": "新候选的签名 Host 验收、独立测试、项目回归和全部适用 CI 的真实结果均绑定确切版本，满足既有门禁后方可进入人工审批。",
+                    "id": "AC-6",
+                    "independent_test": "验收方接收与提交绑定的同 OS、同架构基线和候选 Host、software-development-p5c.zip、配套 policy.json 及 tests/fixtures/domain-packages/software-development-pre-v7.zip，按摘要交接至只读制品目录。构建方使用 Rust 1.99.1、Cargo.lock 和正式打包入口。签名方在获准 macOS 环境按 scripts/platform/macos/sign-macos.sh 使用获准身份，独立执行 codesign --verify --strict，核对实测二进制与签名制品 SHA-256。执行方预检 Python 标准库、本仓库 tests/live 导入、回环、私有会话引导及可写系统临时目录，并为 HTTP、CLI 和清理设置时限。",
+                    "regression": "平台汇总 AC-1 至 AC-5 和三个补丁的专项回归，登记确切基线和候选提交、签名及制品摘要、配方、操作 ID、新证据摘要与真实终态，关联原 verify 623e9da4-8a73-e11f-ceec-fab3f506a8fd 和原证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a。候选变更后重走适用门禁。跳过、取消和旧提交结果照实登记。交付、发布、采用与回退分别按实际回执确认。"
+                  }
+                ],
+                "dependencies": [],
+                "dependency_reasons": [],
+                "instructions": "以冻结 candidate_rustfmt 的闭包诊断为准，让 json! 直接作为闭包体，逐项比对 JSON 表达式、求值和详细与轻量分支。保留共享详情组装、认证、错误与生命周期语义。实现方用 rust-toolchain.toml 锁定的 Rust 1.99.1 和 rustfmt 单独运行 cargo fmt --all -- --check，避免 inventory 先失败时掩盖格式结果。三个补丁均在同一 Feature、原 Task、PR #5 下单独评审，沿用已授权 P5c 临时分支和 PR 目标 codex/p5c-e2e-711efcb0，保留原提交与评审历史，main 在授权范围之外。三个任务共享候选现有接口，可并行验收各自改动，集成后由平台协调器对同一个新候选完成门禁并提交审批。",
+                "key": "host-build-catalog-format",
+                "scope": "仅修改 crates/host/src/main.rs 中 HTTP capabilities 的 build_catalog 闭包排版。",
+                "title": "修正 Host build_catalog 排版"
+              },
+              "id": "816e2a6e-a929-597b-b0d5-7df59e2b48f5",
+              "key": "host-build-catalog-format",
+              "relations": {
+                "feature": [
+                  "db56aab1-5b3b-5eca-9cc5-dadc19530f9d"
+                ]
+              },
+              "revision": 1,
+              "type_ref": "software-development.task:1",
+              "work_ref": {
+                "id": "816e2a6e-a929-597b-b0d5-7df59e2b48f5",
+                "kind": "entity",
+                "project": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9"
+              }
+            },
+            {
+              "data": {
+                "acceptance": [
+                  {
+                    "condition": "两个非入口语境均通过，真正的未分类生产入口使检查非零退出并报告方法，两个同名字面量在真实分派入口仍须分类，已登记入口通过。 另行执行一次独立保留任务。冻结基线和新候选在同等配置与身份下各至少一轮，逐项通过默认目录、既有发现与 RPC、既有认证用例。",
+                    "id": "AC-3",
+                    "independent_test": "独立 node_test 用例在系统临时目录的源码夹具中分别验证两个非入口语境、未登记入口、同名字面量进入真实分派的反例和已登记入口，调用实际 Python 扫描器的生产过滤、字面量提取和分类函数，核对输出和退出状态。由测试平台沿用 engineering-tool-tests-run:3 / tests.run，使用 node_test、60 秒时限及平台分配的 RPC 独立测试文件；冻结 RPC 的 runtime.sandbox.image 为 sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b，recipe.image 使用同一完整 ID。冻结 formal_image_evidence（execution-input:4fde95af-30dd-6d73-e6ab-a3345c0aa13d:formal_image_evidence，摘要 ff8867dd3c0f403bed4706f1f920d653642bd8ebeee01e4101b8e84e7ffa3fa0）中 /actual_test 对应原描述符 Green 输出 96f47a97-f399-5559-615a-060b2f487e6a，其正式配方使用该镜像。/binding_source 对应 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 的 platform_plan.rs 514–551 行，规定显式 recipe.image 必须等于冻结 runtime.sandbox.image，随后从冻结绑定写入配方。执行器再校验实际运行实例绑定并使用 recipe.image 创建容器。平台在断网前从原正式运行环境按完整 ID 核验并准备该镜像，缺少时由平台从保存该镜像的正式环境按 ID 转交后核验；镜像缺失或不匹配按环境阻塞处理。/runtime_preflight/1 与冻结 python_runtime_evidence 的 /observations/1 在旧候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 上以该镜像断网只读运行，实测 Node v24.13.0、/usr/bin/python3 为 Python 3.11.2，扫描器进入分类并报告两处已知误判。正式 Red 和 Green 前，在各自实际绑定的新鲜容器内按冻结配方保持断网、无 Host gateway、只读 /work 和报告器注入，核对 Node v24.13.0。通过 Node 子进程调用 /usr/bin/python3 --version，确认 Python 3.11.2，再以 /work 为工作目录，经 Node 子进程用 /usr/bin/python3 -B 启动 tests/entrypoints/rpc_contract_inventory.py，核验标准库和仓库模块可导入、清单及生产源码可读、扫描器进入分类阶段。用 os.tmpdir() 在容器可写临时目录（/tmp）创建唯一子目录，验证写读和清理，夹具仅写入该子目录。无需 pip、npm、宿主路径或缓存。版本、启动、导入或文件访问失败均按环境故障记录。确认注入的报告器产生非空结构化事件。旧候选观察用于核验环境可行性，原描述符 Green 用于定位正式镜像绑定。 由平台留存冻结基线和新候选各自的正式回执，记录确切提交、配方、镜像、版本、命令和实际 Red/Green 终态。 逐版本采集默认 HTTP 和 --print 并分别比较。对照详情既有字段，从顶层 rpc 和 discovery.rpc 分别定位 query.workflow_improvement 与 workflow.improvement.configure。复用无项目拒绝、项目配置及读取、陈旧版本冲突和不存在记录用例。逐版本运行有会话和无会话的默认及详情 HTTP、既有 /setup 和生命周期用例，保留原 instance_id 并验证 UUID v4 及同进程跨入口稳定。生成一份列明两版本及逐项实际结果的独立回执。",
+                    "regression": "CI 在 Ubuntu 与 macOS 用 rust.yml 固定的 Python 3.13.11 运行 python3 -B tests/entrypoints/rpc_contract_inventory.py 与 python3 -B tests/entrypoints/test_architecture_checker.py。预检标准库、/work/scripts/check/rust_production.py、SPI 和 engineering 两个清单及生产源码，专项检查无需 pip 或外网。原动态契约、kernel 与 engineering 分区、HTTP 路由、访问分类和前置条件均须通过。 在 AC-6 的制品环境复用 tests/live/p5c_verify_candidate.py 的原有断言和隔离数据，复核原始输出和结果。Rust 矩阵和冻结 Node 回归照常执行。"
+                  }
+                ],
+                "dependencies": [],
+                "dependency_reasons": [],
+                "instructions": "冻结 ci_comparison 的 Ubuntu 150478368522、macOS 150478368312 均在 RPC inventory 失败。只读命令复现了 skill.rs 和 workflow.improvement.run 误报。利用现有 Rust 词元和生产源码视图，只在模块 #[path] 属性和 workflow_start.rs 的 configuration_hash 内部指纹语境识别对应字面量。保持生产源码扫描范围和原有分类门槛，禁止全局豁免、扩大忽略清单或跳过门禁。保留 RPC 清单、分派、权限和指纹计算。",
+                "key": "rpc-inventory-classification",
+                "scope": "仅修改 tests/entrypoints/rpc_contract_inventory.py 及 tests/entrypoints/test_architecture_checker.py 的相应回归用例。",
+                "title": "修复 RPC 静态清单误判"
+              },
+              "id": "e7aedb20-2b0b-5e47-aeeb-041d241b1e7d",
+              "key": "rpc-inventory-classification",
+              "relations": {
+                "feature": [
+                  "db56aab1-5b3b-5eca-9cc5-dadc19530f9d"
+                ]
+              },
+              "revision": 1,
+              "type_ref": "software-development.task:1",
+              "work_ref": {
+                "id": "e7aedb20-2b0b-5e47-aeeb-041d241b1e7d",
+                "kind": "entity",
+                "project": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9"
+              }
+            },
+            {
+              "data": {
+                "acceptance": [
+                  {
+                    "condition": "SDK 归档 catalog.json 与同批次归档 Host 的 --describe 完整 JSON 结构和值深等，包括详细 discovery 和符合版本及目标约束的顶层 agent_improvement。",
+                    "id": "AC-2",
+                    "independent_test": "独立验收方读取经校验的真实 SDK 归档并运行同批次 Host，对全量 JSON 做严格深等，独立断言整数版本、目标成员和 discovery。用测试夹具分别改变、缺失或额外增加详情字段，确认差异会使发行断言失败。",
+                    "regression": "复跑 package.sh sdk 与 node tests/entrypoints/domain_release.mjs dist。保留可复现构建、全部归档校验和、SDK-only 构建及版本安装、升级和回退检查。归档、运行和 CI 结果绑定同一候选。"
+                  },
+                  {
+                    "condition": "同一 Host 的 --print 独立通过轻量断言，保留既有 host_version、package_format、domain_protocol 等基础契约，并省略 discovery 与 agent_improvement。",
+                    "id": "AC-3",
+                    "independent_test": "单独运行 --print 并捕获原始 stdout。核对基础字段以及两项详细字段均缺失。轻量输出的完整跨版本比较由 AC-3 原独立保留任务执行。",
+                    "regression": "发行验收独立检查 --print 的 Host 版本与既有基础协议字段、详细字段缺失，继续运行 domain-sdk、两项 independent-build 和 workbench 的发布验收步骤。"
+                  }
+                ],
+                "dependencies": [],
+                "dependency_reasons": [],
+                "instructions": "冻结 ci_comparison 记录 domain-sdk 作业 150480610696 通过、workbench 作业 150481046137 第 16 步失败。scripts/release/package.sh sdk 使用 capabilities --describe 写入 catalog.json，发行验收应从同批次 Host 归档解出的二进制分别运行 --describe 和 --print。两次运行均使用干净临时目录及显式超时。CI 依 .github/workflows/domain-release.yml 在 Ubuntu 24.04 准备同一新候选的 Host、SDK、Web 和两个领域归档及校验和。使用该工作流固定的 Node 24.22.0、Python 3.13.11、scripts/check/requirements.txt 的版本与哈希及仓库 npm 锁文件。由 CI 在验收前准备 checkout/web/node_modules 中锁定的 Playwright 1.65.0，安装并预检其 Chromium、系统库与字体。运行 tests/entrypoints/prepare_domain_worker_runtime.py，预检 Docker 和 worker 镜像 node@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f。完整发行验收使用 CI 的 dist、回环和系统临时目录。",
+                "key": "sdk-archive-catalog-acceptance",
+                "scope": "仅修改 tests/entrypoints/domain_release.mjs 中的归档目录与轻量目录断言。保留 package.sh、SDK discover、发行配方与其余发行门禁。",
+                "title": "修正 SDK 打包目录验收"
+              },
+              "id": "5b5297a4-3016-5b8c-9a25-e68c2cd436a8",
+              "key": "sdk-archive-catalog-acceptance",
+              "relations": {
+                "feature": [
+                  "db56aab1-5b3b-5eca-9cc5-dadc19530f9d"
+                ]
+              },
+              "revision": 1,
+              "type_ref": "software-development.task:1",
+              "work_ref": {
+                "id": "5b5297a4-3016-5b8c-9a25-e68c2cd436a8",
+                "kind": "entity",
+                "project": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9"
+              }
+            }
+          ]
+        }
+      },
+      "definition_id": "bd2454df-dd93-881e-ea57-973f708bb0d1",
+      "id": "83d48f27-d906-093f-4e28-1efdd86116c1",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"83d48f27-d906-093f-4e28-1efdd86116c1\",\"pointer\":\"\",\"value_digest\":\"6df6d169622e00c2935f1fd47debcbb61f4e19ce92491a32004db680d3ac44b8\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

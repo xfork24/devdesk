@@ -1,0 +1,26 @@
+{
+  "lightweight": {
+    "baseline": {
+      "instance_id": "b041ae45-28da-4f68-b942-8925e37086a0",
+      "revision": 1,
+      "status": "ready"
+    },
+    "candidate": {
+      "instance_id": "aeed1888-2bd9-4762-9f63-334d26e21272",
+      "revision": 1,
+      "status": "ready"
+    }
+  },
+  "detail": {
+    "baseline": {
+      "instance_id": "b041ae45-28da-4f68-b942-8925e37086a0",
+      "revision": 1,
+      "status": "ready"
+    },
+    "candidate": {
+      "instance_id": "aeed1888-2bd9-4762-9f63-334d26e21272",
+      "revision": 1,
+      "status": "ready"
+    }
+  }
+}

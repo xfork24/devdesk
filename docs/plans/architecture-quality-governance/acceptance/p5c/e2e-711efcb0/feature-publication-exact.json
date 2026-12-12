@@ -1,0 +1,44 @@
+{
+  "operation_id": "d8019dfb-3bbf-05ee-ec4f-d05e62dddcce",
+  "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+  "projection": {
+    "source_revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+    "target_revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+    "validation_paths": [
+      "tests/.devdesk",
+      "evidence/.devdesk"
+    ]
+  },
+  "pull_request": {
+    "author": {
+      "id": 494524,
+      "login": "xfork24"
+    },
+    "base": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+    "base_branch": "codex/p5c-e2e-711efcb0",
+    "head": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+    "head_branch": "devdesk/candidates/1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "marker": "<!-- devdesk:project=a29b91eb-88ea-4ae9-b5d9-b1699957b1a9:merge=1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597 -->",
+    "merge_commit": null,
+    "merged": false,
+    "number": 5,
+    "publication": {
+      "applied_rulesets": [],
+      "authenticated_actor": {
+        "id": 494524,
+        "login": "xfork24"
+      },
+      "credential_revision": "0",
+      "credential_source": "environment",
+      "mode": "local_unprotected"
+    },
+    "repository": "xfork24/devdesk",
+    "url": "https://github.com/xfork24/devdesk/pull/5"
+  },
+  "revision": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+  "source_branch": "devdesk/features/db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+  "source_revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+  "target_revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+  "tree": "4f88278aa971a46d01bd2ede4c43b4ba386646cd",
+  "workspace_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d"
+}

@@ -1,0 +1,33 @@
+{
+  "context": {
+    "project": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "domain_epoch": 1,
+    "url": "http://127.0.0.1:57547",
+    "pid": 71930,
+    "repository": "xfork24/devdesk",
+    "branch": "codex/p5c-e2e-711efcb0",
+    "host_sha256": "dad7fa48443165c50c7d89c443cb6faca5c24d91b8c8f545d9e035fff9602a1e",
+    "package_sha256": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda",
+    "failure_execution_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+    "request_id": "workflow_improvement_request:623e9da4-8a73-e11f-ceec-fab3f506a8fd"
+  },
+  "controller": {
+    "data": {
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "epoch": 5,
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+      "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "reason": "",
+      "reason_truncated": false,
+      "role_ref": "software-development.role-team-manager:2",
+      "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+      "status": "paused"
+    },
+    "id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+    "name": "流程经理",
+    "revision": 223
+  },
+  "request_id": "workflow_improvement_request:623e9da4-8a73-e11f-ceec-fab3f506a8fd"
+}

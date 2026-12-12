@@ -1,0 +1,102 @@
+{
+  "step": {
+    "agent_revision_id": null,
+    "budget_wait_started": null,
+    "budget_waited_ms": 0,
+    "contract_digest": "bacbd75ea98ed6f0e974b99b062ad421cf5ec951b7866021b0a5133d9d9cf562",
+    "failure": {
+      "code": "github_publication_blocked",
+      "effect": "not_applied",
+      "kind": "technical",
+      "message": "请在 Host 的 core 目录配置 github-publication-policy.json 并登记仓库、目标分支和发布账号 ID",
+      "source_ref": "5bf9b563-83c4-00e2-9f11-7e4c4e0d8ad1"
+    },
+    "finished": 1797045618032,
+    "id": "5bf9b563-83c4-00e2-9f11-7e4c4e0d8ad1",
+    "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "inputs": {},
+    "node_id": "node-55a5e7745fc99f9a5182f7e3a9d76de9",
+    "outputs": {},
+    "path": "/implementation/0/publication",
+    "plan_revision_id": "e25b5eba-06e1-4a42-8a69-dcad8611e1ad",
+    "reason": "请在 Host 的 core 目录配置 github-publication-policy.json 并登记仓库、目标分支和发布账号 ID",
+    "round": 1,
+    "sequence": 1,
+    "session_id": null,
+    "started": 1797045609716,
+    "status": "failed",
+    "step": "publication",
+    "tool_call_id": "5bf9b563-83c4-00e2-9f11-7e4c4e0d8ad1",
+    "turn_id": null,
+    "workflow_instance_id": "7479e462-774b-3769-1a46-6e4beec0aca9",
+    "workflow_revision_id": "software-development.workflow-task-development:14"
+  },
+  "target": {
+    "material_transfer": {
+      "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+      "tool": "workflow.step.input"
+    },
+    "outputs": [
+      {
+        "content_hash": "628e522d96b835bfbe2f0322069bf7dce5bbaa96b9d84d86cc65d622c2648d49",
+        "created_at": 1797045609475,
+        "data": {
+          "artifact_id": "1c447443-08d8-cfdc-267a-1dc87e8e41f2",
+          "delivery_ref": "software-development.delivery-target-branch-baseline:2",
+          "execution_id": "bf1022a0-4bd6-5d19-4750-477df158b936",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "input_manifest_ref": "workflow-inputs:bf1022a0-4bd6-5d19-4750-477df158b936",
+          "port": "result",
+          "provenance": {
+            "call_id": "bf1022a0-4bd6-5d19-4750-477df158b936",
+            "kind": "platform",
+            "pointer": "",
+            "spec_refs": [
+              "software-development.spec-platform-evidence:2"
+            ],
+            "tool": "workspace.target",
+            "value_digest": "04c18d2ea3da05185d36e344f15d87584c91a9f00aa0011038585bb46d613f18"
+          },
+          "spec_validation": {
+            "checker": "spec-primitives/v1",
+            "checks": [
+              {
+                "evidence_required": true,
+                "key": "check-version-and-operation-provenance",
+                "kind": "semantic",
+                "name": "版本、回执与终态真实性",
+                "passed": null,
+                "spec_ref": "software-development.spec-platform-evidence:2",
+                "status": "requires_judgment"
+              }
+            ],
+            "delivery_ref": "software-development.delivery-target-branch-baseline:2",
+            "format_schema_error": null,
+            "semantic_quality": "requires_judgment",
+            "spec_refs": [
+              "software-development.spec-platform-evidence:2"
+            ],
+            "structure_valid": true,
+            "value_digest": "04c18d2ea3da05185d36e344f15d87584c91a9f00aa0011038585bb46d613f18"
+          },
+          "value": {
+            "operation_id": "f8842514-eef7-39a2-cbb5-b5a201781d25",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+            "workspace_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d"
+          }
+        },
+        "definition_id": "bf1022a0-4bd6-5d19-4750-477df158b936",
+        "id": "d282e94a-88e1-f031-c328-442f10072445",
+        "immutable": true,
+        "input_ref": "devdesk-material-input:{\"source_id\":\"d282e94a-88e1-f031-c328-442f10072445\",\"pointer\":\"\",\"value_digest\":\"04c18d2ea3da05185d36e344f15d87584c91a9f00aa0011038585bb46d613f18\"}",
+        "name": "result",
+        "revision": 1,
+        "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+        "supersedes": null,
+        "type": "workflow_output",
+        "version": 1
+      }
+    ]
+  }
+}

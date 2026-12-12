@@ -1,0 +1,96 @@
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
+#include <unistd.h>
+
+#define INTERPOSE(replacement, original) \
+    __attribute__((used, section("__DATA,__interpose"))) \
+    static const struct { const void *next; const void *previous; } \
+    interposition_##original = {(const void *)replacement, (const void *)original}
+
+static int trace_fd = -1;
+
+__attribute__((constructor))
+static void start_trace(void) {
+    const char *path = getenv("P5C_SOCKET_OBSERVATION");
+    if (path != NULL) trace_fd = open(path, O_CREAT | O_APPEND | O_WRONLY | O_CLOEXEC, 0600);
+    if (trace_fd >= 0) {
+        const char ready[] = "observer_loaded\n";
+        (void)write(trace_fd, ready, sizeof(ready) - 1);
+    }
+}
+
+static void observe(int fd, const char *operation, const struct sockaddr *supplied) {
+    if (trace_fd < 0 || trace_fd == fd) return;
+    int saved = errno;
+    struct sockaddr_storage socket_peer;
+    socklen_t peer_length = sizeof(socket_peer);
+    const struct sockaddr *address = supplied;
+    if (address == NULL && getpeername(fd, (struct sockaddr *)&socket_peer, &peer_length) == 0)
+        address = (const struct sockaddr *)&socket_peer;
+
+    if (address != NULL && (address->sa_family == AF_INET || address->sa_family == AF_INET6)) {
+        char ip[INET6_ADDRSTRLEN];
+        const void *bytes;
+        unsigned port;
+        if (address->sa_family == AF_INET) {
+            const struct sockaddr_in *in = (const struct sockaddr_in *)address;
+            bytes = &in->sin_addr;
+            port = ntohs(in->sin_port);
+        } else {
+            const struct sockaddr_in6 *in = (const struct sockaddr_in6 *)address;
+            bytes = &in->sin6_addr;
+            port = ntohs(in->sin6_port);
+        }
+        if (inet_ntop(address->sa_family, bytes, ip, sizeof(ip)) != NULL) {
+            char row[180];
+            int size = snprintf(row, sizeof(row), "%s %s %u\n", operation, ip, port);
+            if (size > 0 && (size_t)size < sizeof(row)) (void)write(trace_fd, row, (size_t)size);
+        }
+    }
+    errno = saved;
+}
+
+static int tracked_connect(int fd, const struct sockaddr *address, socklen_t length) {
+    observe(fd, "connect", address);
+    return connect(fd, address, length);
+}
+static int tracked_connectx(int fd, const sa_endpoints_t *peer, sae_associd_t association,
+                            unsigned flags, const struct iovec *iov, unsigned iov_count,
+                            size_t *length, sae_connid_t *connection) {
+    observe(fd, "connectx", peer == NULL ? NULL : peer->sae_dstaddr);
+    return connectx(fd, peer, association, flags, iov, iov_count, length, connection);
+}
+static ssize_t tracked_send(int fd, const void *buffer, size_t length, int flags) {
+    observe(fd, "send", NULL);
+    return send(fd, buffer, length, flags);
+}
+static ssize_t tracked_sendto(int fd, const void *buffer, size_t length, int flags,
+                              const struct sockaddr *address, socklen_t address_length) {
+    observe(fd, "sendto", address);
+    return sendto(fd, buffer, length, flags, address, address_length);
+}
+static ssize_t tracked_sendmsg(int fd, const struct msghdr *message, int flags) {
+    observe(fd, "sendmsg", message == NULL ? NULL : (const struct sockaddr *)message->msg_name);
+    return sendmsg(fd, message, flags);
+}
+static ssize_t tracked_write(int fd, const void *buffer, size_t length) {
+    observe(fd, "write", NULL);
+    return write(fd, buffer, length);
+}
+static ssize_t tracked_writev(int fd, const struct iovec *iov, int iov_count) {
+    observe(fd, "writev", NULL);
+    return writev(fd, iov, iov_count);
+}
+
+INTERPOSE(tracked_connect, connect);
+INTERPOSE(tracked_connectx, connectx);
+INTERPOSE(tracked_send, send);
+INTERPOSE(tracked_sendto, sendto);
+INTERPOSE(tracked_sendmsg, sendmsg);
+INTERPOSE(tracked_write, write);
+INTERPOSE(tracked_writev, writev);

@@ -1,0 +1,3405 @@
+{
+  "actors": {
+    "02dfd4c8-d998-fd29-fc41-127a999df678": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Capture Input Artifacts",
+      "role_ref": null
+    },
+    "04dc3a5e-058d-4150-dab7-ad75a932be8a": {
+      "agent_instance_id": "agent-instance.workflow:64fcd699d5b15f1174f08dc66bf9ba0433de20fe49c655074eed38a2f73a3da0:agent-instance:1",
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+      "kind": "agent",
+      "name": "Software Architect · Codex · GPT-6.2 Sol High",
+      "role_ref": "software-development.role-architect:2",
+      "session_id": "1669e21c-f9ee-003a-93b7-2313c6480a9e"
+    },
+    "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6": {
+      "agent_instance_id": "agent-instance.workflow:64fcd699d5b15f1174f08dc66bf9ba0433de20fe49c655074eed38a2f73a3da0:agent-instance:1",
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+      "kind": "agent",
+      "name": "Software Architect · Codex · GPT-6.2 Sol High",
+      "role_ref": "software-development.role-architect:2",
+      "session_id": "6798dd01-59e5-85e7-1383-860a3997234c"
+    },
+    "0b6b734d-d69b-a155-8707-a98701693249": {
+      "agent_instance_id": "agent-instance.workflow:773e53b7557af641e4c38ac84f186a6164efc63fcfee1f80b3b03b92c8f5822a:agent-instance:1",
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+      "kind": "agent",
+      "name": "Independent Reviewer · Codex · GPT-6.2 Sol High",
+      "role_ref": "software-development.role-reviewer:2",
+      "session_id": "ace90211-07e1-76b6-4d5d-4b9e3ac81262"
+    },
+    "26c3fe80-9600-46be-0d97-81b53a565417": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Inspect Current Workspace",
+      "role_ref": null
+    },
+    "46753026-19e4-37e9-3587-bdba3642ed71": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Run Project Regression Tests",
+      "role_ref": null
+    },
+    "47d615dd-8d71-da06-b946-b1cb2e4c925a": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Create Workspace Checkpoint",
+      "role_ref": null
+    },
+    "5bf6e88e-7550-30ce-2062-30d715c5b2b0": {
+      "agent_instance_id": "agent-instance.workflow:94bf842213710980e5147a5cda511d3fe377612f172ecab91c627d16e79fdffa:agent-instance:1",
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-analyst:8",
+      "kind": "agent",
+      "name": "Requirements Analyst · Codex · GPT-6.2 Sol High",
+      "role_ref": "software-development.role-analyst:2",
+      "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132"
+    },
+    "60587b68-df3b-05f4-f7bc-733ce1c84132": {
+      "agent_instance_id": "agent-instance.workflow:773e53b7557af641e4c38ac84f186a6164efc63fcfee1f80b3b03b92c8f5822a:agent-instance:1",
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+      "kind": "agent",
+      "name": "Independent Reviewer · Codex · GPT-6.2 Sol High",
+      "role_ref": "software-development.role-reviewer:2",
+      "session_id": "411cbb11-4593-f831-7f43-d4e65bad836d"
+    },
+    "6c9e0c65-7877-85d6-a216-1b7a0c9ce357": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Create Entities",
+      "role_ref": null
+    },
+    "8065cd7a-4771-764d-3a9e-3815092825d8": {
+      "assigned_agent_ref": null,
+      "kind": "agent",
+      "name": "Agent 尚未启动",
+      "role_ref": "builtin-devdesk-role-administrator:1"
+    },
+    "a854e5b9-9651-b0df-cd1d-c17d2597c47e": {
+      "agent_instance_id": "agent-instance.workflow:773e53b7557af641e4c38ac84f186a6164efc63fcfee1f80b3b03b92c8f5822a:agent-instance:1",
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+      "kind": "agent",
+      "name": "Independent Reviewer · Codex · GPT-6.2 Sol High",
+      "role_ref": "software-development.role-reviewer:2",
+      "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd"
+    },
+    "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Inspect Current Workspace",
+      "role_ref": null
+    },
+    "b7645ca7-c681-d169-e26f-06ef0dc6ecae": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Inspect and Sync Target Branch",
+      "role_ref": null
+    },
+    "b7ea7d9a-61ab-9530-bc5a-528d22af16da": {
+      "assigned_agent_ref": null,
+      "kind": "agent",
+      "name": "Agent 尚未启动",
+      "role_ref": "software-development.role-product-project-manager:1"
+    },
+    "c28cea97-9e08-0034-5a0b-87a44d4a7ed3": {
+      "assigned_agent_ref": null,
+      "kind": "workflow",
+      "name": "子流程",
+      "role_ref": null
+    },
+    "cc1e6d33-5651-4f11-7043-a7be263e4691": {
+      "agent_instance_id": "agent-instance.workflow:773e53b7557af641e4c38ac84f186a6164efc63fcfee1f80b3b03b92c8f5822a:agent-instance:1",
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+      "kind": "agent",
+      "name": "Independent Reviewer · Codex · GPT-6.2 Sol High",
+      "role_ref": "software-development.role-reviewer:2",
+      "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221"
+    },
+    "d0a38156-997f-d2a4-6683-acf76860851b": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Merge Pull Request and Sync Workspace",
+      "role_ref": null
+    },
+    "dd62e87b-4bb5-6c80-395d-5e8a221dfece": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Run Project Regression Tests",
+      "role_ref": null
+    },
+    "e6125c24-9436-7904-5363-a0697dc08197": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Publish Source Branch",
+      "role_ref": null
+    }
+  },
+  "child_offset": 0,
+  "children": [
+    {
+      "data": {
+        "owner_id": "9699a77c-e4c8-5a1a-84a1-2899e27bf899",
+        "parent_execution_id": "c28cea97-9e08-0034-5a0b-87a44d4a7ed3",
+        "status": "completed"
+      },
+      "id": "7479e462-774b-3769-1a46-6e4beec0aca9",
+      "metadata_only": true,
+      "name": "Execute Task Dependency Graph · 1",
+      "revision": 85
+    }
+  ],
+  "children_more": false,
+  "completion_status": {
+    "02dfd4c8-d998-fd29-fc41-127a999df678": {
+      "confirmation": null,
+      "human_satisfied": false,
+      "pending": true,
+      "satisfied": null
+    },
+    "04dc3a5e-058d-4150-dab7-ad75a932be8a": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "0b6b734d-d69b-a155-8707-a98701693249": {
+      "confirmation": {
+        "actor": {
+          "kind": "human"
+        },
+        "approval_basis": null,
+        "exception_scope": null,
+        "execution_id": "0b6b734d-d69b-a155-8707-a98701693249",
+        "input_digest": "670d37109a88618fe29db1d5b2c79c570dc92837c5b67e89d4e1b6624c306993",
+        "manual_approval": false,
+        "operator": null,
+        "outputs": {
+          "result": "49260dd4-ff32-2100-90f3-6a22b61eb586"
+        },
+        "override_completion": false,
+        "reason": "受本轮专用分支授权代签。核对确切冻结计划、需求设计和独立复评五项均通过。仅一项可合入代码 Task，限定描述符、受影响文档、冻结回归和独立 Red/Green；签名候选与保留场景、性能和实际采用回执交同一 Feature 交付环节核实。AC-1 至 AC-6 均保留。",
+        "request_id": "segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c"
+      },
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "26c3fe80-9600-46be-0d97-81b53a565417": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "46753026-19e4-37e9-3587-bdba3642ed71": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": true,
+      "satisfied": null
+    },
+    "47d615dd-8d71-da06-b946-b1cb2e4c925a": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "5bf6e88e-7550-30ce-2062-30d715c5b2b0": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "60587b68-df3b-05f4-f7bc-733ce1c84132": {
+      "confirmation": {
+        "actor": {
+          "kind": "human"
+        },
+        "approval_basis": null,
+        "exception_scope": null,
+        "execution_id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+        "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+        "manual_approval": false,
+        "operator": null,
+        "outputs": {
+          "result": "4d90d31e-7aab-0340-833a-1c13a5fa102a"
+        },
+        "override_completion": false,
+        "reason": "受本轮专用分支授权代签。冻结需求与设计保持同一原场景和恢复基线，独立复审五项均通过。设计仅在详细目录追加描述符，保留轻量、认证及 RPC 契约。四种入口均实测，两种 HTTP 沿用既有门槛，两种 CLI 保留实测并标记已有判定依据待核实。",
+        "request_id": "segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d"
+      },
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "6c9e0c65-7877-85d6-a216-1b7a0c9ce357": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "8065cd7a-4771-764d-3a9e-3815092825d8": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": true,
+      "satisfied": null
+    },
+    "a854e5b9-9651-b0df-cd1d-c17d2597c47e": {
+      "confirmation": {
+        "actor": {
+          "kind": "human"
+        },
+        "approval_basis": null,
+        "exception_scope": null,
+        "execution_id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+        "input_digest": "34196847fd9b8ee76f5692bb6d6f7c70e08fc44647c867d33f5dc8b7a4f093db",
+        "manual_approval": false,
+        "operator": null,
+        "outputs": {
+          "result": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd"
+        },
+        "override_completion": false,
+        "reason": "受本轮专用分支授权代签。已逐项核对冻结 PRD、原始失效及对应摘要，独立评审五项均通过。基线实际无描述符。验收保留详细 HTTP 与 CLI 契约、现有轻量和认证行为，按签名制品测量四种模式，保留实际来源和采用回执。",
+        "request_id": null
+      },
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "b7645ca7-c681-d169-e26f-06ef0dc6ecae": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": true,
+      "satisfied": null
+    },
+    "b7ea7d9a-61ab-9530-bc5a-528d22af16da": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": true,
+      "satisfied": null
+    },
+    "c28cea97-9e08-0034-5a0b-87a44d4a7ed3": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    },
+    "cc1e6d33-5651-4f11-7043-a7be263e4691": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": false
+    },
+    "d0a38156-997f-d2a4-6683-acf76860851b": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": true,
+      "satisfied": null
+    },
+    "dd62e87b-4bb5-6c80-395d-5e8a221dfece": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": true,
+      "satisfied": null
+    },
+    "e6125c24-9436-7904-5363-a0697dc08197": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": true,
+      "satisfied": null
+    }
+  },
+  "cursor": 11533,
+  "focus": {},
+  "history": [],
+  "history_more": false,
+  "next_child_offset": null,
+  "next_history_before": null,
+  "next_step_offset": 20,
+  "output_names": {
+    "0b418f58-c9a9-bcc2-e977-e7eae0c1e893": "Task Plan",
+    "19dae0e4-e6fa-e129-2fcf-a509f047f59d": "Code Checkpoint",
+    "3e913ab5-d05d-f732-2a6d-e31b7333ced5": "Diff",
+    "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd": "Review Report",
+    "49260dd4-ff32-2100-90f3-6a22b61eb586": "Review Report",
+    "4d90d31e-7aab-0340-833a-1c13a5fa102a": "Review Report",
+    "77c9ffae-d4ea-1c71-65f1-c435b35f2eb4": "Workspace Snapshot",
+    "9f3c2d6c-ba24-c4dc-7449-de9c828355f3": "Design Document",
+    "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf": "Workspace Snapshot",
+    "adf3c318-af26-7c82-25b2-3f80ee13e6fa": "PRD",
+    "ae8cdf8a-5a6d-52c5-6b6c-b27023ae70ba": "Task Creation Report",
+    "c5ab779d-8b8a-db44-0db5-dc2542b62851": "Diff",
+    "e9637947-05cc-2d74-3001-f1415eb34e22": "Task Merge Receipts",
+    "ee98d5d0-9958-36b0-25c6-958814ba21de": "Review Report"
+  },
+  "outputs": {},
+  "plan": {
+    "stages": [
+      {
+        "description": "澄清用户原始诉求，产出清晰可判定的产品需求文档（PRD），并完成独立评审与人工确认以锁定需求基线。",
+        "key": "requirements",
+        "name": "需求"
+      },
+      {
+        "description": "采集当前代码基线，完成面向落地的系统架构、模块接口与测试环境可行性设计，并经独立评审与人工确认。",
+        "key": "design",
+        "name": "设计"
+      },
+      {
+        "description": "将已批准的需求与设计拆解为无环任务依赖图（DAG），明确各任务范围与验收责任，审批通过后注册正式 Task 实体。",
+        "key": "planning",
+        "name": "任务规划"
+      },
+      {
+        "description": "按任务依赖图并行调度并执行各 Task 子工作流，完成独立测试、代码实现、代码评审与逐项合入 Feature 分支。",
+        "key": "implementation",
+        "name": "实施"
+      },
+      {
+        "description": "汇合全部 Task 变更，完成 Feature 级整体评审、源分支与合入候选回归、产品验收评估、人工审批及主干合入同步。",
+        "key": "delivery",
+        "name": "Feature 交付"
+      },
+      {
+        "description": "",
+        "key": "adoption",
+        "name": "独立候选验证与采用"
+      }
+    ],
+    "steps": [
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": "software-development.role-analyst:2",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {},
+        "key": "requirements",
+        "name": "Draft Product Requirements",
+        "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+        "stage": "requirements"
+      },
+      {
+        "confirmation": "human",
+        "executor": {
+          "role_ref": "software-development.role-reviewer:2",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {
+          "work": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "requirements"
+            }
+          }
+        },
+        "key": "requirements_review",
+        "name": "Review and Approve PRD",
+        "node_id": "node-ec681d016ee366041c823659a35ffd97",
+        "stage": "requirements"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "engineering-tool-workspace-current:2",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "source_workspace",
+        "name": "Capture Source Baseline",
+        "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+        "stage": "design"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": "software-development.role-architect:2",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {
+          "requirements": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "requirements"
+            }
+          },
+          "test_configuration": {
+            "source": {
+              "pointer": "",
+              "port": "test_configuration",
+              "step": "$input"
+            }
+          },
+          "workspace": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "source_workspace"
+            }
+          }
+        },
+        "key": "design",
+        "name": "Design Architecture and Interfaces",
+        "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+        "stage": "design"
+      },
+      {
+        "confirmation": "human",
+        "executor": {
+          "role_ref": "software-development.role-reviewer:2",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {
+          "design": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "design"
+            }
+          },
+          "requirements": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "requirements"
+            }
+          },
+          "test_configuration": {
+            "source": {
+              "pointer": "",
+              "port": "test_configuration",
+              "step": "$input"
+            }
+          },
+          "workspace": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "source_workspace"
+            }
+          }
+        },
+        "key": "design_review",
+        "name": "Review and Approve Design",
+        "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+        "stage": "design"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": "software-development.role-architect:2",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {
+          "design": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "design"
+            }
+          },
+          "requirements": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "requirements"
+            }
+          },
+          "test_configuration": {
+            "source": {
+              "pointer": "",
+              "port": "test_configuration",
+              "step": "$input"
+            }
+          },
+          "workspace": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "source_workspace"
+            }
+          }
+        },
+        "key": "planning",
+        "name": "Plan Tasks and Dependencies",
+        "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+        "stage": "planning"
+      },
+      {
+        "confirmation": "human",
+        "executor": {
+          "role_ref": "software-development.role-reviewer:2",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {
+          "design": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "design"
+            }
+          },
+          "plan": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "planning"
+            }
+          },
+          "requirements": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "requirements"
+            }
+          },
+          "test_configuration": {
+            "source": {
+              "pointer": "",
+              "port": "test_configuration",
+              "step": "$input"
+            }
+          },
+          "workspace": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "source_workspace"
+            }
+          }
+        },
+        "key": "plan_review",
+        "name": "Review and Approve Task Plan",
+        "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+        "stage": "planning"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "builtin-tool-entities-create:1",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "tasks",
+        "name": "Register Approved Task Graph",
+        "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+        "stage": "planning"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": null,
+          "type": "workflow"
+        },
+        "inputs": {
+          "design": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "design"
+            }
+          },
+          "requirements": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "requirements"
+            }
+          },
+          "test_configuration": {
+            "source": {
+              "pointer": "",
+              "port": "test_configuration",
+              "step": "$input"
+            }
+          }
+        },
+        "key": "implementation",
+        "name": "Execute Task Dependency Graph",
+        "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+        "stage": "implementation"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "engineering-tool-workspace-current:2",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "workspace_current",
+        "name": "Read Integrated Feature Workspace",
+        "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "engineering-tool-checkpoint:2",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "workspace",
+        "name": "Capture Feature Checkpoint and Diff",
+        "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": "software-development.role-reviewer:2",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {
+          "baseline": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "source_workspace"
+            }
+          },
+          "design": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "design"
+            }
+          },
+          "diff": {
+            "source": {
+              "pointer": "",
+              "port": "scope_diff",
+              "step": "workspace"
+            }
+          },
+          "plan": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "planning"
+            }
+          },
+          "requirements": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "requirements"
+            }
+          },
+          "tasks": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "implementation"
+            }
+          },
+          "workspace": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "workspace"
+            }
+          }
+        },
+        "key": "review",
+        "name": "Review Feature Changes",
+        "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "engineering-tool-project-tests:3",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "regression",
+        "name": "Run Feature Source Regression Tests",
+        "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "engineering-tool-source-publish:2",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "source_publish",
+        "name": "Commit and Push Feature Branch",
+        "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "engineering-tool-target:2",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "target",
+        "name": "Resolve Main Branch Baseline",
+        "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "engineering-tool-project-tests:3",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "merge_regression",
+        "name": "Run Merge Candidate Regression Tests",
+        "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": "software-development.role-product-project-manager:1",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {
+          "merge_regression": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "merge_regression"
+            }
+          },
+          "requirements": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "requirements"
+            }
+          },
+          "review": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "review"
+            }
+          },
+          "source_regression": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "regression"
+            }
+          }
+        },
+        "key": "product_acceptance",
+        "name": "Prepare Product Acceptance and Release Opinion",
+        "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "human",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "builtin-tool-materials-capture:2",
+          "type": "tool"
+        },
+        "inputs": {
+          "merge_regression": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "merge_regression"
+            }
+          },
+          "product_acceptance": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "product_acceptance"
+            }
+          },
+          "publication": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "publication"
+            }
+          },
+          "review": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "review"
+            }
+          },
+          "source_regression": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "regression"
+            }
+          }
+        },
+        "key": "approval",
+        "name": "Approve Main Branch Merge",
+        "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": null,
+          "tool_ref": "engineering-tool-delivery-merge:2",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "merge",
+        "name": "Merge into Main and Sync Workspace",
+        "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+        "stage": "delivery"
+      },
+      {
+        "confirmation": "automatic",
+        "executor": {
+          "role_ref": "builtin-devdesk-role-administrator:1",
+          "tool_ref": null,
+          "type": "agent"
+        },
+        "inputs": {
+          "candidate_regression": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "merge_regression"
+            }
+          },
+          "merge": {
+            "source": {
+              "pointer": "",
+              "port": "result",
+              "step": "merge"
+            }
+          }
+        },
+        "key": "verified_host_adoption",
+        "name": "核对签名 Host 的验证与采用回执",
+        "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+        "stage": "adoption"
+      }
+    ]
+  },
+  "record": {
+    "data": {
+      "active_plan_revision_id": "fc967e80-6b04-bf73-ac01-51421ba079c4",
+      "cancel_requested": false,
+      "control_version": 6,
+      "human_governance": true,
+      "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+      "parent_execution_id": null,
+      "paused": false,
+      "plan": {
+        "document": {
+          "stages": [
+            {
+              "description": "澄清用户原始诉求，产出清晰可判定的产品需求文档（PRD），并完成独立评审与人工确认以锁定需求基线。",
+              "key": "requirements",
+              "name": "需求"
+            },
+            {
+              "description": "采集当前代码基线，完成面向落地的系统架构、模块接口与测试环境可行性设计，并经独立评审与人工确认。",
+              "key": "design",
+              "name": "设计"
+            },
+            {
+              "description": "将已批准的需求与设计拆解为无环任务依赖图（DAG），明确各任务范围与验收责任，审批通过后注册正式 Task 实体。",
+              "key": "planning",
+              "name": "任务规划"
+            },
+            {
+              "description": "按任务依赖图并行调度并执行各 Task 子工作流，完成独立测试、代码实现、代码评审与逐项合入 Feature 分支。",
+              "key": "implementation",
+              "name": "实施"
+            },
+            {
+              "description": "汇合全部 Task 变更，完成 Feature 级整体评审、源分支与合入候选回归、产品验收评估、人工审批及主干合入同步。",
+              "key": "delivery",
+              "name": "Feature 交付"
+            },
+            {
+              "description": "",
+              "key": "adoption",
+              "name": "独立候选验证与采用"
+            }
+          ],
+          "steps": [
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": "software-development.role-analyst:2",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {},
+              "key": "requirements",
+              "name": "Draft Product Requirements",
+              "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+              "stage": "requirements"
+            },
+            {
+              "confirmation": "human",
+              "executor": {
+                "role_ref": "software-development.role-reviewer:2",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {
+                "work": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "requirements"
+                  }
+                }
+              },
+              "key": "requirements_review",
+              "name": "Review and Approve PRD",
+              "node_id": "node-ec681d016ee366041c823659a35ffd97",
+              "stage": "requirements"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "engineering-tool-workspace-current:2",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "source_workspace",
+              "name": "Capture Source Baseline",
+              "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+              "stage": "design"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": "software-development.role-architect:2",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {
+                "requirements": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "requirements"
+                  }
+                },
+                "test_configuration": {
+                  "source": {
+                    "pointer": "",
+                    "port": "test_configuration",
+                    "step": "$input"
+                  }
+                },
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "source_workspace"
+                  }
+                }
+              },
+              "key": "design",
+              "name": "Design Architecture and Interfaces",
+              "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+              "stage": "design"
+            },
+            {
+              "confirmation": "human",
+              "executor": {
+                "role_ref": "software-development.role-reviewer:2",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {
+                "design": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "design"
+                  }
+                },
+                "requirements": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "requirements"
+                  }
+                },
+                "test_configuration": {
+                  "source": {
+                    "pointer": "",
+                    "port": "test_configuration",
+                    "step": "$input"
+                  }
+                },
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "source_workspace"
+                  }
+                }
+              },
+              "key": "design_review",
+              "name": "Review and Approve Design",
+              "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+              "stage": "design"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": "software-development.role-architect:2",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {
+                "design": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "design"
+                  }
+                },
+                "requirements": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "requirements"
+                  }
+                },
+                "test_configuration": {
+                  "source": {
+                    "pointer": "",
+                    "port": "test_configuration",
+                    "step": "$input"
+                  }
+                },
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "source_workspace"
+                  }
+                }
+              },
+              "key": "planning",
+              "name": "Plan Tasks and Dependencies",
+              "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+              "stage": "planning"
+            },
+            {
+              "confirmation": "human",
+              "executor": {
+                "role_ref": "software-development.role-reviewer:2",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {
+                "design": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "design"
+                  }
+                },
+                "plan": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "planning"
+                  }
+                },
+                "requirements": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "requirements"
+                  }
+                },
+                "test_configuration": {
+                  "source": {
+                    "pointer": "",
+                    "port": "test_configuration",
+                    "step": "$input"
+                  }
+                },
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "source_workspace"
+                  }
+                }
+              },
+              "key": "plan_review",
+              "name": "Review and Approve Task Plan",
+              "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+              "stage": "planning"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "builtin-tool-entities-create:1",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "tasks",
+              "name": "Register Approved Task Graph",
+              "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+              "stage": "planning"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": null,
+                "type": "workflow"
+              },
+              "inputs": {
+                "design": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "design"
+                  }
+                },
+                "requirements": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "requirements"
+                  }
+                },
+                "test_configuration": {
+                  "source": {
+                    "pointer": "",
+                    "port": "test_configuration",
+                    "step": "$input"
+                  }
+                }
+              },
+              "key": "implementation",
+              "name": "Execute Task Dependency Graph",
+              "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+              "stage": "implementation"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "engineering-tool-workspace-current:2",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "workspace_current",
+              "name": "Read Integrated Feature Workspace",
+              "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "engineering-tool-checkpoint:2",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "workspace",
+              "name": "Capture Feature Checkpoint and Diff",
+              "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": "software-development.role-reviewer:2",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {
+                "baseline": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "source_workspace"
+                  }
+                },
+                "design": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "design"
+                  }
+                },
+                "diff": {
+                  "source": {
+                    "pointer": "",
+                    "port": "scope_diff",
+                    "step": "workspace"
+                  }
+                },
+                "plan": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "planning"
+                  }
+                },
+                "requirements": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "requirements"
+                  }
+                },
+                "tasks": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "implementation"
+                  }
+                },
+                "workspace": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "workspace"
+                  }
+                }
+              },
+              "key": "review",
+              "name": "Review Feature Changes",
+              "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "engineering-tool-project-tests:3",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "regression",
+              "name": "Run Feature Source Regression Tests",
+              "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "engineering-tool-source-publish:2",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "source_publish",
+              "name": "Commit and Push Feature Branch",
+              "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "engineering-tool-target:2",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "target",
+              "name": "Resolve Main Branch Baseline",
+              "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "engineering-tool-project-tests:3",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "merge_regression",
+              "name": "Run Merge Candidate Regression Tests",
+              "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": "software-development.role-product-project-manager:1",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {
+                "merge_regression": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "merge_regression"
+                  }
+                },
+                "requirements": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "requirements"
+                  }
+                },
+                "review": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "review"
+                  }
+                },
+                "source_regression": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "regression"
+                  }
+                }
+              },
+              "key": "product_acceptance",
+              "name": "Prepare Product Acceptance and Release Opinion",
+              "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "human",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "builtin-tool-materials-capture:2",
+                "type": "tool"
+              },
+              "inputs": {
+                "merge_regression": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "merge_regression"
+                  }
+                },
+                "product_acceptance": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "product_acceptance"
+                  }
+                },
+                "publication": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "publication"
+                  }
+                },
+                "review": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "review"
+                  }
+                },
+                "source_regression": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "regression"
+                  }
+                }
+              },
+              "key": "approval",
+              "name": "Approve Main Branch Merge",
+              "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": null,
+                "tool_ref": "engineering-tool-delivery-merge:2",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "merge",
+              "name": "Merge into Main and Sync Workspace",
+              "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+              "stage": "delivery"
+            },
+            {
+              "confirmation": "automatic",
+              "executor": {
+                "role_ref": "builtin-devdesk-role-administrator:1",
+                "tool_ref": null,
+                "type": "agent"
+              },
+              "inputs": {
+                "candidate_regression": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "merge_regression"
+                  }
+                },
+                "merge": {
+                  "source": {
+                    "pointer": "",
+                    "port": "result",
+                    "step": "merge"
+                  }
+                }
+              },
+              "key": "verified_host_adoption",
+              "name": "核对签名 Host 的验证与采用回执",
+              "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+              "stage": "adoption"
+            }
+          ]
+        }
+      },
+      "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "role_agent_bindings": {
+        "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2",
+        "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:8",
+        "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10",
+        "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
+        "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+        "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:9",
+        "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:11",
+        "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8"
+      },
+      "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "schema_version": 6,
+      "status": "running",
+      "steps": [
+        {
+          "agent_revision_id": null,
+          "finished": null,
+          "id": "02dfd4c8-d998-fd29-fc41-127a999df678",
+          "input_digest": "",
+          "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+          "outcome": null,
+          "outputs": {},
+          "path": "/approval",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-team-manager",
+            "name": "Team Manager",
+            "reference": "software-development.role-team-manager:2"
+          },
+          "round": 3,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "approval",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+          "finished": 1797043025787,
+          "id": "04dc3a5e-058d-4150-dab7-ad75a932be8a",
+          "input_digest": "880a466890238d579d187edcc87240ffb023dd76513991bbac67a5950be88565",
+          "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+          "outcome": {
+            "approve": null,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3"
+          },
+          "path": "/design",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "已按独立评审修订 AC-4。四组配对实测均列为必做，认证 HTTP 沿用项目既有 P95 门槛。冻结基线未查到适用于两类 CLI 的性能标准，两组 CLI 均保留实测并将判定记为待核实。",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-architect",
+            "name": "Software Architect",
+            "reference": "software-development.role-architect:2"
+          },
+          "round": 2,
+          "session_id": "1669e21c-f9ee-003a-93b7-2313c6480a9e",
+          "started": 1797042826852,
+          "status": "completed",
+          "step": "design",
+          "time_budget": null,
+          "turn_id": "8a8dc2c0-8eeb-94b5-5122-7bdb7e017de5"
+        },
+        {
+          "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+          "finished": 1797044156557,
+          "id": "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6",
+          "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+          "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+          "outcome": {
+            "approve": null,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "0b418f58-c9a9-bcc2-e977-e7eae0c1e893"
+          },
+          "path": "/planning",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "依据人工退回意见 1d6a7b7d-9227-849a-47f0-6056c2d44a95 和完整独立评审 278fd2c9-7cfb-2bf6-a174-a707038c834a，修订为一个可独立合入的代码 Task，保留 AC-1 至 AC-6 及全部人工门禁。制品验收和实际回执由同一改进请求的 Feature 后续门禁承接。计划通过结构与 DAG 校验。当前工作区 Node 回归观测为 1 项通过，正式隔离测试与制品回执待对应门禁执行。两项 CLI 性能门槛待核实。",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-architect",
+            "name": "Software Architect",
+            "reference": "software-development.role-architect:2"
+          },
+          "round": 2,
+          "session_id": "6798dd01-59e5-85e7-1383-860a3997234c",
+          "started": 1797043737308,
+          "status": "completed",
+          "step": "planning",
+          "time_budget": null,
+          "turn_id": "bbfb004c-550e-2b43-7790-267f10b9653f"
+        },
+        {
+          "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+          "finished": 1797044283648,
+          "id": "0b6b734d-d69b-a155-8707-a98701693249",
+          "input_digest": "670d37109a88618fe29db1d5b2c79c570dc92837c5b67e89d4e1b6624c306993",
+          "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+          "outcome": {
+            "approve": true,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "49260dd4-ff32-2100-90f3-6a22b61eb586"
+          },
+          "path": "/plan_review",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "冻结任务计划通过独立复审，五项检查全部通过。",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-reviewer",
+            "name": "Independent Reviewer",
+            "reference": "software-development.role-reviewer:2"
+          },
+          "round": 2,
+          "session_id": "ace90211-07e1-76b6-4d5d-4b9e3ac81262",
+          "started": 1797044157091,
+          "status": "completed",
+          "step": "plan_review",
+          "time_budget": null,
+          "turn_id": "14cac64e-d146-c208-bd65-8d4113283fc6"
+        },
+        {
+          "agent_revision_id": null,
+          "finished": 1797045945700,
+          "id": "26c3fe80-9600-46be-0d97-81b53a565417",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+          "outcome": {
+            "approve": null,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "77c9ffae-d4ea-1c71-65f1-c435b35f2eb4"
+          },
+          "path": "/workspace_current",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "实际工具执行已完成",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-developer",
+            "name": "Software Developer",
+            "reference": "software-development.role-developer:2"
+          },
+          "round": 1,
+          "session_id": null,
+          "started": 1797045945414,
+          "status": "completed",
+          "step": "workspace_current",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": null,
+          "finished": null,
+          "id": "46753026-19e4-37e9-3587-bdba3642ed71",
+          "input_digest": "",
+          "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+          "outcome": null,
+          "outputs": {},
+          "path": "/regression",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-tester",
+            "name": "Test Engineer",
+            "reference": "software-development.role-tester:2"
+          },
+          "round": 2,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "regression",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": null,
+          "finished": 1797046229323,
+          "id": "47d615dd-8d71-da06-b946-b1cb2e4c925a",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+          "outcome": {
+            "approve": null,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "diff": "3e913ab5-d05d-f732-2a6d-e31b7333ced5",
+            "result": "19dae0e4-e6fa-e129-2fcf-a509f047f59d",
+            "scope_diff": "c5ab779d-8b8a-db44-0db5-dc2542b62851"
+          },
+          "path": "/workspace",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "实际工具执行已完成",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-developer",
+            "name": "Software Developer",
+            "reference": "software-development.role-developer:2"
+          },
+          "round": 2,
+          "session_id": null,
+          "started": 1797046228729,
+          "status": "completed",
+          "step": "workspace",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": "software-development.agent-gpt-6-2-sol-analyst:8",
+          "finished": 1797041640751,
+          "id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+          "outcome": {
+            "approve": null,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "adf3c318-af26-7c82-25b2-3f80ee13e6fa"
+          },
+          "path": "/requirements",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "已形成 PRD，明确详细 HTTP 与 CLI 的描述符契约、基线复现、候选验证、独立兼容性任务、性能对照及回执追溯要求。需求基线待独立评审和人工确认。",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-analyst",
+            "name": "Requirements Analyst",
+            "reference": "software-development.role-analyst:2"
+          },
+          "round": 1,
+          "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+          "started": 1797041575029,
+          "status": "completed",
+          "step": "requirements",
+          "time_budget": null,
+          "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89"
+        },
+        {
+          "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+          "finished": 1797043203016,
+          "id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+          "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+          "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+          "outcome": {
+            "approve": true,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "4d90d31e-7aab-0340-833a-1c13a5fa102a"
+          },
+          "path": "/design_review",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "独立设计复审通过。AC-4 保留四组配对实测，两个 HTTP 入口沿用既有门槛，两个 CLI 入口的性能判定按冻结 PRD 标为待核实。",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-reviewer",
+            "name": "Independent Reviewer",
+            "reference": "software-development.role-reviewer:2"
+          },
+          "round": 2,
+          "session_id": "411cbb11-4593-f831-7f43-d4e65bad836d",
+          "started": 1797043026224,
+          "status": "completed",
+          "step": "design_review",
+          "time_budget": null,
+          "turn_id": "1d96223d-fda4-b703-89c0-476ef7daeb14"
+        },
+        {
+          "agent_revision_id": null,
+          "finished": 1797044354079,
+          "id": "6c9e0c65-7877-85d6-a216-1b7a0c9ce357",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+          "outcome": {
+            "approve": null,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "ae8cdf8a-5a6d-52c5-6b6c-b27023ae70ba"
+          },
+          "path": "/tasks",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "实际工具执行已完成",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-team-manager",
+            "name": "Team Manager",
+            "reference": "software-development.role-team-manager:2"
+          },
+          "round": 1,
+          "session_id": null,
+          "started": 1797044353844,
+          "status": "completed",
+          "step": "tasks",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": null,
+          "finished": null,
+          "id": "8065cd7a-4771-764d-3a9e-3815092825d8",
+          "input_digest": "",
+          "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+          "outcome": null,
+          "outputs": {},
+          "path": "/verified_host_adoption",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "builtin-devdesk-role-administrator",
+            "name": "DevDesk Manager",
+            "reference": "builtin-devdesk-role-administrator:1"
+          },
+          "round": 1,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "verified_host_adoption",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+          "finished": 1797041737832,
+          "id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+          "input_digest": "34196847fd9b8ee76f5692bb6d6f7c70e08fc44647c867d33f5dc8b7a4f093db",
+          "node_id": "node-ec681d016ee366041c823659a35ffd97",
+          "outcome": {
+            "approve": true,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd"
+          },
+          "path": "/requirements_review",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "冻结 PRD 通过独立评审，五项检查全部通过。",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-reviewer",
+            "name": "Independent Reviewer",
+            "reference": "software-development.role-reviewer:2"
+          },
+          "round": 1,
+          "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd",
+          "started": 1797041642094,
+          "status": "completed",
+          "step": "requirements_review",
+          "time_budget": null,
+          "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d"
+        },
+        {
+          "agent_revision_id": null,
+          "finished": 1797041756870,
+          "id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+          "outcome": {
+            "approve": null,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf"
+          },
+          "path": "/source_workspace",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "实际工具执行已完成",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-architect",
+            "name": "Software Architect",
+            "reference": "software-development.role-architect:2"
+          },
+          "round": 1,
+          "session_id": null,
+          "started": 1797041756723,
+          "status": "completed",
+          "step": "source_workspace",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": null,
+          "finished": null,
+          "id": "b7645ca7-c681-d169-e26f-06ef0dc6ecae",
+          "input_digest": "",
+          "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+          "outcome": null,
+          "outputs": {},
+          "path": "/target",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-developer",
+            "name": "Software Developer",
+            "reference": "software-development.role-developer:2"
+          },
+          "round": 2,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "target",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": null,
+          "finished": null,
+          "id": "b7ea7d9a-61ab-9530-bc5a-528d22af16da",
+          "input_digest": "",
+          "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+          "outcome": null,
+          "outputs": {},
+          "path": "/product_acceptance",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-product-project-manager",
+            "name": "Project Manager",
+            "reference": "software-development.role-product-project-manager:1"
+          },
+          "round": 3,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "product_acceptance",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": null,
+          "finished": 1797045900675,
+          "id": "c28cea97-9e08-0034-5a0b-87a44d4a7ed3",
+          "input_digest": "341683235fa366c6d90ec47ecbec957c7216a388d81c183bd0642282b3b417b3",
+          "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+          "outcome": {
+            "approve": null,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "e9637947-05cc-2d74-3001-f1415eb34e22"
+          },
+          "path": "/implementation",
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "本次实际子流程已经完成",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-team-manager",
+            "name": "Team Manager",
+            "reference": "software-development.role-team-manager:2"
+          },
+          "round": 1,
+          "session_id": null,
+          "started": 1797044354554,
+          "status": "completed",
+          "step": "implementation",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+          "finished": 1797049247638,
+          "id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+          "input_digest": "a6e7f22f17f6793cc4c7c4be18984498bf0dd1bea71b651ba3a7b36d2e3308fe",
+          "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+          "outcome": {
+            "approve": false,
+            "counts": null,
+            "expected_failure": null,
+            "reason": null,
+            "revision": null,
+            "skipped": null,
+            "status": null
+          },
+          "outputs": {
+            "result": "ee98d5d0-9958-36b0-25c6-958814ba21de"
+          },
+          "path": "/review",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "独立评审完成。PR #5 因候选新增的 Host 闭包未通过 rustfmt 检查而不放行。",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-reviewer",
+            "name": "Independent Reviewer",
+            "reference": "software-development.role-reviewer:2"
+          },
+          "round": 3,
+          "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221",
+          "started": 1797049056556,
+          "status": "awaiting_acceptance",
+          "step": "review",
+          "time_budget": null,
+          "turn_id": "edb64349-116a-2785-5bcc-976f2ad6ee13"
+        },
+        {
+          "agent_revision_id": null,
+          "finished": null,
+          "id": "d0a38156-997f-d2a4-6683-acf76860851b",
+          "input_digest": "",
+          "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+          "outcome": null,
+          "outputs": {},
+          "path": "/merge",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-developer",
+            "name": "Software Developer",
+            "reference": "software-development.role-developer:2"
+          },
+          "round": 1,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "merge",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": null,
+          "finished": null,
+          "id": "dd62e87b-4bb5-6c80-395d-5e8a221dfece",
+          "input_digest": "",
+          "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+          "outcome": null,
+          "outputs": {},
+          "path": "/merge_regression",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-tester",
+            "name": "Test Engineer",
+            "reference": "software-development.role-tester:2"
+          },
+          "round": 2,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "merge_regression",
+          "time_budget": null,
+          "turn_id": null
+        },
+        {
+          "agent_revision_id": null,
+          "finished": null,
+          "id": "e6125c24-9436-7904-5363-a0697dc08197",
+          "input_digest": "",
+          "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+          "outcome": null,
+          "outputs": {},
+          "path": "/source_publish",
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "",
+          "reason_truncated": false,
+          "responsible_role": {
+            "id": "software-development.role-developer",
+            "name": "Software Developer",
+            "reference": "software-development.role-developer:2"
+          },
+          "round": 2,
+          "session_id": null,
+          "started": null,
+          "status": "queued",
+          "step": "source_publish",
+          "time_budget": null,
+          "turn_id": null
+        }
+      ],
+      "user_request": {
+        "initial_requirement": "通过项目固定的仓库和正式工程流程，在 Host 详细能力目录中新增 agent_improvement 描述符，公开 schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform。经认证的 GET /capabilities?detail=1 与 CLI 的详细能力目录应对同一 Host 公开语义一致的描述符。保留现有能力发现字段及其语义、默认轻量目录的输出契约、现有 RPC 发现和认证行为。新增描述符应复用现有目录读取路径，单次发现请求无需额外网络调用。\n\n独立验收应在冻结基线上使用现有验证入口复现原场景，确认经认证的详细 HTTP 目录缺少描述符。对候选版本复跑原场景，断言描述符存在、schema_version 严格等于整数 1、targets 包含三个指定目标，并对照详细 CLI 输出验证一致性。另行运行独立保留任务，在同等身份和配置下比较候选与基线的默认 HTTP 及 CLI 轻量目录契约，验证现有改进 RPC 仍可按原有发现字段定位，并保留既有认证检查。用相同环境和负载记录基线与候选的轻量及详细目录响应延迟和响应大小，按项目已有性能标准判定，并报告实测差异及请求路径是否新增网络调用。\n\n验收记录应关联原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd、证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a、本次受测版本及实际运行结果。交付、发布、采用与回退分别以各自的实际回执为准。",
+        "summary": "补齐 SDK 所需的目标发现信息，使详细 HTTP 和 CLI 目录一致，并通过独立保留任务验证轻量目录与现有发现行为的兼容性。",
+        "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+      },
+      "workflow_ref": "software-development.p5c-trial.release-delivery:1"
+    },
+    "id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "name": "P5c Feature engineering delivery and Host adoption",
+    "revision": 274
+  },
+  "representation": "workflow_status",
+  "runtime": {
+    "active_plan_revision_id": "fc967e80-6b04-bf73-ac01-51421ba079c4",
+    "cancel_requested": false,
+    "control_version": 6,
+    "human_governance": true,
+    "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+    "parent_execution_id": null,
+    "paused": false,
+    "plan": {
+      "document": {
+        "stages": [
+          {
+            "description": "澄清用户原始诉求，产出清晰可判定的产品需求文档（PRD），并完成独立评审与人工确认以锁定需求基线。",
+            "key": "requirements",
+            "name": "需求"
+          },
+          {
+            "description": "采集当前代码基线，完成面向落地的系统架构、模块接口与测试环境可行性设计，并经独立评审与人工确认。",
+            "key": "design",
+            "name": "设计"
+          },
+          {
+            "description": "将已批准的需求与设计拆解为无环任务依赖图（DAG），明确各任务范围与验收责任，审批通过后注册正式 Task 实体。",
+            "key": "planning",
+            "name": "任务规划"
+          },
+          {
+            "description": "按任务依赖图并行调度并执行各 Task 子工作流，完成独立测试、代码实现、代码评审与逐项合入 Feature 分支。",
+            "key": "implementation",
+            "name": "实施"
+          },
+          {
+            "description": "汇合全部 Task 变更，完成 Feature 级整体评审、源分支与合入候选回归、产品验收评估、人工审批及主干合入同步。",
+            "key": "delivery",
+            "name": "Feature 交付"
+          },
+          {
+            "description": "",
+            "key": "adoption",
+            "name": "独立候选验证与采用"
+          }
+        ],
+        "steps": [
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": "software-development.role-analyst:2",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {},
+            "key": "requirements",
+            "name": "Draft Product Requirements",
+            "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+            "stage": "requirements"
+          },
+          {
+            "confirmation": "human",
+            "executor": {
+              "role_ref": "software-development.role-reviewer:2",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {
+              "work": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                }
+              }
+            },
+            "key": "requirements_review",
+            "name": "Review and Approve PRD",
+            "node_id": "node-ec681d016ee366041c823659a35ffd97",
+            "stage": "requirements"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "engineering-tool-workspace-current:2",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "source_workspace",
+            "name": "Capture Source Baseline",
+            "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+            "stage": "design"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": "software-development.role-architect:2",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {
+              "requirements": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                }
+              },
+              "test_configuration": {
+                "source": {
+                  "pointer": "",
+                  "port": "test_configuration",
+                  "step": "$input"
+                }
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "source_workspace"
+                }
+              }
+            },
+            "key": "design",
+            "name": "Design Architecture and Interfaces",
+            "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+            "stage": "design"
+          },
+          {
+            "confirmation": "human",
+            "executor": {
+              "role_ref": "software-development.role-reviewer:2",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {
+              "design": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "design"
+                }
+              },
+              "requirements": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                }
+              },
+              "test_configuration": {
+                "source": {
+                  "pointer": "",
+                  "port": "test_configuration",
+                  "step": "$input"
+                }
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "source_workspace"
+                }
+              }
+            },
+            "key": "design_review",
+            "name": "Review and Approve Design",
+            "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+            "stage": "design"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": "software-development.role-architect:2",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {
+              "design": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "design"
+                }
+              },
+              "requirements": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                }
+              },
+              "test_configuration": {
+                "source": {
+                  "pointer": "",
+                  "port": "test_configuration",
+                  "step": "$input"
+                }
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "source_workspace"
+                }
+              }
+            },
+            "key": "planning",
+            "name": "Plan Tasks and Dependencies",
+            "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+            "stage": "planning"
+          },
+          {
+            "confirmation": "human",
+            "executor": {
+              "role_ref": "software-development.role-reviewer:2",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {
+              "design": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "design"
+                }
+              },
+              "plan": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "planning"
+                }
+              },
+              "requirements": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                }
+              },
+              "test_configuration": {
+                "source": {
+                  "pointer": "",
+                  "port": "test_configuration",
+                  "step": "$input"
+                }
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "source_workspace"
+                }
+              }
+            },
+            "key": "plan_review",
+            "name": "Review and Approve Task Plan",
+            "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+            "stage": "planning"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "builtin-tool-entities-create:1",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "tasks",
+            "name": "Register Approved Task Graph",
+            "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+            "stage": "planning"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": null,
+              "type": "workflow"
+            },
+            "inputs": {
+              "design": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "design"
+                }
+              },
+              "requirements": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                }
+              },
+              "test_configuration": {
+                "source": {
+                  "pointer": "",
+                  "port": "test_configuration",
+                  "step": "$input"
+                }
+              }
+            },
+            "key": "implementation",
+            "name": "Execute Task Dependency Graph",
+            "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+            "stage": "implementation"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "engineering-tool-workspace-current:2",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "workspace_current",
+            "name": "Read Integrated Feature Workspace",
+            "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "engineering-tool-checkpoint:2",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "workspace",
+            "name": "Capture Feature Checkpoint and Diff",
+            "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": "software-development.role-reviewer:2",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {
+              "baseline": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "source_workspace"
+                }
+              },
+              "design": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "design"
+                }
+              },
+              "diff": {
+                "source": {
+                  "pointer": "",
+                  "port": "scope_diff",
+                  "step": "workspace"
+                }
+              },
+              "plan": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "planning"
+                }
+              },
+              "requirements": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                }
+              },
+              "tasks": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "implementation"
+                }
+              },
+              "workspace": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "workspace"
+                }
+              }
+            },
+            "key": "review",
+            "name": "Review Feature Changes",
+            "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "engineering-tool-project-tests:3",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "regression",
+            "name": "Run Feature Source Regression Tests",
+            "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "engineering-tool-source-publish:2",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "source_publish",
+            "name": "Commit and Push Feature Branch",
+            "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "engineering-tool-target:2",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "target",
+            "name": "Resolve Main Branch Baseline",
+            "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "engineering-tool-project-tests:3",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "merge_regression",
+            "name": "Run Merge Candidate Regression Tests",
+            "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": "software-development.role-product-project-manager:1",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {
+              "merge_regression": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "merge_regression"
+                }
+              },
+              "requirements": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "requirements"
+                }
+              },
+              "review": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "review"
+                }
+              },
+              "source_regression": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "regression"
+                }
+              }
+            },
+            "key": "product_acceptance",
+            "name": "Prepare Product Acceptance and Release Opinion",
+            "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "human",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "builtin-tool-materials-capture:2",
+              "type": "tool"
+            },
+            "inputs": {
+              "merge_regression": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "merge_regression"
+                }
+              },
+              "product_acceptance": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "product_acceptance"
+                }
+              },
+              "publication": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "publication"
+                }
+              },
+              "review": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "review"
+                }
+              },
+              "source_regression": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "regression"
+                }
+              }
+            },
+            "key": "approval",
+            "name": "Approve Main Branch Merge",
+            "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": null,
+              "tool_ref": "engineering-tool-delivery-merge:2",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "merge",
+            "name": "Merge into Main and Sync Workspace",
+            "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+            "stage": "delivery"
+          },
+          {
+            "confirmation": "automatic",
+            "executor": {
+              "role_ref": "builtin-devdesk-role-administrator:1",
+              "tool_ref": null,
+              "type": "agent"
+            },
+            "inputs": {
+              "candidate_regression": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "merge_regression"
+                }
+              },
+              "merge": {
+                "source": {
+                  "pointer": "",
+                  "port": "result",
+                  "step": "merge"
+                }
+              }
+            },
+            "key": "verified_host_adoption",
+            "name": "核对签名 Host 的验证与采用回执",
+            "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+            "stage": "adoption"
+          }
+        ]
+      }
+    },
+    "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "role_agent_bindings": {
+      "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2",
+      "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:8",
+      "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10",
+      "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
+      "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+      "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:9",
+      "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8"
+    },
+    "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "schema_version": 6,
+    "status": "running",
+    "steps": [
+      {
+        "agent_revision_id": null,
+        "finished": null,
+        "id": "02dfd4c8-d998-fd29-fc41-127a999df678",
+        "input_digest": "",
+        "node_id": "node-2152fe1c49735c769ef8302da29586a1",
+        "outcome": null,
+        "outputs": {},
+        "path": "/approval",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-team-manager",
+          "name": "Team Manager",
+          "reference": "software-development.role-team-manager:2"
+        },
+        "round": 3,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "approval",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+        "finished": 1797043025787,
+        "id": "04dc3a5e-058d-4150-dab7-ad75a932be8a",
+        "input_digest": "880a466890238d579d187edcc87240ffb023dd76513991bbac67a5950be88565",
+        "node_id": "node-d74b740e59ddf44a2c0d6aa67526e20e",
+        "outcome": {
+          "approve": null,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3"
+        },
+        "path": "/design",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "已按独立评审修订 AC-4。四组配对实测均列为必做，认证 HTTP 沿用项目既有 P95 门槛。冻结基线未查到适用于两类 CLI 的性能标准，两组 CLI 均保留实测并将判定记为待核实。",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-architect",
+          "name": "Software Architect",
+          "reference": "software-development.role-architect:2"
+        },
+        "round": 2,
+        "session_id": "1669e21c-f9ee-003a-93b7-2313c6480a9e",
+        "started": 1797042826852,
+        "status": "completed",
+        "step": "design",
+        "time_budget": null,
+        "turn_id": "8a8dc2c0-8eeb-94b5-5122-7bdb7e017de5"
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-architect:10",
+        "finished": 1797044156557,
+        "id": "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6",
+        "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+        "node_id": "node-7baaf9e79a804c11b9ff5800f16cf743",
+        "outcome": {
+          "approve": null,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "0b418f58-c9a9-bcc2-e977-e7eae0c1e893"
+        },
+        "path": "/planning",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "依据人工退回意见 1d6a7b7d-9227-849a-47f0-6056c2d44a95 和完整独立评审 278fd2c9-7cfb-2bf6-a174-a707038c834a，修订为一个可独立合入的代码 Task，保留 AC-1 至 AC-6 及全部人工门禁。制品验收和实际回执由同一改进请求的 Feature 后续门禁承接。计划通过结构与 DAG 校验。当前工作区 Node 回归观测为 1 项通过，正式隔离测试与制品回执待对应门禁执行。两项 CLI 性能门槛待核实。",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-architect",
+          "name": "Software Architect",
+          "reference": "software-development.role-architect:2"
+        },
+        "round": 2,
+        "session_id": "6798dd01-59e5-85e7-1383-860a3997234c",
+        "started": 1797043737308,
+        "status": "completed",
+        "step": "planning",
+        "time_budget": null,
+        "turn_id": "bbfb004c-550e-2b43-7790-267f10b9653f"
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+        "finished": 1797044283648,
+        "id": "0b6b734d-d69b-a155-8707-a98701693249",
+        "input_digest": "670d37109a88618fe29db1d5b2c79c570dc92837c5b67e89d4e1b6624c306993",
+        "node_id": "node-5dea1c597d94167feb3cc40a444537f5",
+        "outcome": {
+          "approve": true,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "49260dd4-ff32-2100-90f3-6a22b61eb586"
+        },
+        "path": "/plan_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "冻结任务计划通过独立复审，五项检查全部通过。",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-reviewer",
+          "name": "Independent Reviewer",
+          "reference": "software-development.role-reviewer:2"
+        },
+        "round": 2,
+        "session_id": "ace90211-07e1-76b6-4d5d-4b9e3ac81262",
+        "started": 1797044157091,
+        "status": "completed",
+        "step": "plan_review",
+        "time_budget": null,
+        "turn_id": "14cac64e-d146-c208-bd65-8d4113283fc6"
+      },
+      {
+        "agent_revision_id": null,
+        "finished": 1797045945700,
+        "id": "26c3fe80-9600-46be-0d97-81b53a565417",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-3113f4ec13e50b94ccb3c83c3800ee59",
+        "outcome": {
+          "approve": null,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "77c9ffae-d4ea-1c71-65f1-c435b35f2eb4"
+        },
+        "path": "/workspace_current",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "实际工具执行已完成",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-developer",
+          "name": "Software Developer",
+          "reference": "software-development.role-developer:2"
+        },
+        "round": 1,
+        "session_id": null,
+        "started": 1797045945414,
+        "status": "completed",
+        "step": "workspace_current",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": null,
+        "finished": null,
+        "id": "46753026-19e4-37e9-3587-bdba3642ed71",
+        "input_digest": "",
+        "node_id": "node-8835015ccb43d53723ae9af9c81313be",
+        "outcome": null,
+        "outputs": {},
+        "path": "/regression",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-tester",
+          "name": "Test Engineer",
+          "reference": "software-development.role-tester:2"
+        },
+        "round": 2,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "regression",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": null,
+        "finished": 1797046229323,
+        "id": "47d615dd-8d71-da06-b946-b1cb2e4c925a",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-608898a20ff6c2052c731aa6450b23ce",
+        "outcome": {
+          "approve": null,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "diff": "3e913ab5-d05d-f732-2a6d-e31b7333ced5",
+          "result": "19dae0e4-e6fa-e129-2fcf-a509f047f59d",
+          "scope_diff": "c5ab779d-8b8a-db44-0db5-dc2542b62851"
+        },
+        "path": "/workspace",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "实际工具执行已完成",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-developer",
+          "name": "Software Developer",
+          "reference": "software-development.role-developer:2"
+        },
+        "round": 2,
+        "session_id": null,
+        "started": 1797046228729,
+        "status": "completed",
+        "step": "workspace",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-analyst:8",
+        "finished": 1797041640751,
+        "id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-5611ad91f2e0e25addd41f217582ee4c",
+        "outcome": {
+          "approve": null,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "adf3c318-af26-7c82-25b2-3f80ee13e6fa"
+        },
+        "path": "/requirements",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "已形成 PRD，明确详细 HTTP 与 CLI 的描述符契约、基线复现、候选验证、独立兼容性任务、性能对照及回执追溯要求。需求基线待独立评审和人工确认。",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-analyst",
+          "name": "Requirements Analyst",
+          "reference": "software-development.role-analyst:2"
+        },
+        "round": 1,
+        "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+        "started": 1797041575029,
+        "status": "completed",
+        "step": "requirements",
+        "time_budget": null,
+        "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89"
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+        "finished": 1797043203016,
+        "id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+        "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+        "node_id": "node-3a6caabff0b5bd01fb70003c98825c3e",
+        "outcome": {
+          "approve": true,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "4d90d31e-7aab-0340-833a-1c13a5fa102a"
+        },
+        "path": "/design_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "独立设计复审通过。AC-4 保留四组配对实测，两个 HTTP 入口沿用既有门槛，两个 CLI 入口的性能判定按冻结 PRD 标为待核实。",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-reviewer",
+          "name": "Independent Reviewer",
+          "reference": "software-development.role-reviewer:2"
+        },
+        "round": 2,
+        "session_id": "411cbb11-4593-f831-7f43-d4e65bad836d",
+        "started": 1797043026224,
+        "status": "completed",
+        "step": "design_review",
+        "time_budget": null,
+        "turn_id": "1d96223d-fda4-b703-89c0-476ef7daeb14"
+      },
+      {
+        "agent_revision_id": null,
+        "finished": 1797044354079,
+        "id": "6c9e0c65-7877-85d6-a216-1b7a0c9ce357",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-59728f68654f9aa68729e3af1cc1d16a",
+        "outcome": {
+          "approve": null,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "ae8cdf8a-5a6d-52c5-6b6c-b27023ae70ba"
+        },
+        "path": "/tasks",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "实际工具执行已完成",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-team-manager",
+          "name": "Team Manager",
+          "reference": "software-development.role-team-manager:2"
+        },
+        "round": 1,
+        "session_id": null,
+        "started": 1797044353844,
+        "status": "completed",
+        "step": "tasks",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": null,
+        "finished": null,
+        "id": "8065cd7a-4771-764d-3a9e-3815092825d8",
+        "input_digest": "",
+        "node_id": "node-0dfd94236dd1cbea66bbac6302c3498b",
+        "outcome": null,
+        "outputs": {},
+        "path": "/verified_host_adoption",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "builtin-devdesk-role-administrator",
+          "name": "DevDesk Manager",
+          "reference": "builtin-devdesk-role-administrator:1"
+        },
+        "round": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "verified_host_adoption",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+        "finished": 1797041737832,
+        "id": "a854e5b9-9651-b0df-cd1d-c17d2597c47e",
+        "input_digest": "34196847fd9b8ee76f5692bb6d6f7c70e08fc44647c867d33f5dc8b7a4f093db",
+        "node_id": "node-ec681d016ee366041c823659a35ffd97",
+        "outcome": {
+          "approve": true,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "47d8effc-6dbf-bcbc-93e1-9b617ff6cefd"
+        },
+        "path": "/requirements_review",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "冻结 PRD 通过独立评审，五项检查全部通过。",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-reviewer",
+          "name": "Independent Reviewer",
+          "reference": "software-development.role-reviewer:2"
+        },
+        "round": 1,
+        "session_id": "a16b5441-9676-a9ee-51e1-047ecac7edcd",
+        "started": 1797041642094,
+        "status": "completed",
+        "step": "requirements_review",
+        "time_budget": null,
+        "turn_id": "359f636b-a33c-3ee9-1b9b-bac58834667d"
+      },
+      {
+        "agent_revision_id": null,
+        "finished": 1797041756870,
+        "id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "node_id": "node-89fa0af03ac53012d3efe264fa4223a9",
+        "outcome": {
+          "approve": null,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf"
+        },
+        "path": "/source_workspace",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "实际工具执行已完成",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-architect",
+          "name": "Software Architect",
+          "reference": "software-development.role-architect:2"
+        },
+        "round": 1,
+        "session_id": null,
+        "started": 1797041756723,
+        "status": "completed",
+        "step": "source_workspace",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": null,
+        "finished": null,
+        "id": "b7645ca7-c681-d169-e26f-06ef0dc6ecae",
+        "input_digest": "",
+        "node_id": "node-f879633d18f9ea8992c1de418390aa64",
+        "outcome": null,
+        "outputs": {},
+        "path": "/target",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-developer",
+          "name": "Software Developer",
+          "reference": "software-development.role-developer:2"
+        },
+        "round": 2,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "target",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": null,
+        "finished": null,
+        "id": "b7ea7d9a-61ab-9530-bc5a-528d22af16da",
+        "input_digest": "",
+        "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+        "outcome": null,
+        "outputs": {},
+        "path": "/product_acceptance",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-product-project-manager",
+          "name": "Project Manager",
+          "reference": "software-development.role-product-project-manager:1"
+        },
+        "round": 3,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "product_acceptance",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": null,
+        "finished": 1797045900675,
+        "id": "c28cea97-9e08-0034-5a0b-87a44d4a7ed3",
+        "input_digest": "341683235fa366c6d90ec47ecbec957c7216a388d81c183bd0642282b3b417b3",
+        "node_id": "node-57e64f23c94003b5a0ff0e6b076b1ad6",
+        "outcome": {
+          "approve": null,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "e9637947-05cc-2d74-3001-f1415eb34e22"
+        },
+        "path": "/implementation",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "reason": "本次实际子流程已经完成",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-team-manager",
+          "name": "Team Manager",
+          "reference": "software-development.role-team-manager:2"
+        },
+        "round": 1,
+        "session_id": null,
+        "started": 1797044354554,
+        "status": "completed",
+        "step": "implementation",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": "software-development.agent-gpt-6-2-sol-reviewer:9",
+        "finished": 1797049247638,
+        "id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+        "input_digest": "a6e7f22f17f6793cc4c7c4be18984498bf0dd1bea71b651ba3a7b36d2e3308fe",
+        "node_id": "node-7de2fb5d8a06b90c920a6ca3b4ee6f44",
+        "outcome": {
+          "approve": false,
+          "counts": null,
+          "expected_failure": null,
+          "reason": null,
+          "revision": null,
+          "skipped": null,
+          "status": null
+        },
+        "outputs": {
+          "result": "ee98d5d0-9958-36b0-25c6-958814ba21de"
+        },
+        "path": "/review",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "独立评审完成。PR #5 因候选新增的 Host 闭包未通过 rustfmt 检查而不放行。",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-reviewer",
+          "name": "Independent Reviewer",
+          "reference": "software-development.role-reviewer:2"
+        },
+        "round": 3,
+        "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221",
+        "started": 1797049056556,
+        "status": "awaiting_acceptance",
+        "step": "review",
+        "time_budget": null,
+        "turn_id": "edb64349-116a-2785-5bcc-976f2ad6ee13"
+      },
+      {
+        "agent_revision_id": null,
+        "finished": null,
+        "id": "d0a38156-997f-d2a4-6683-acf76860851b",
+        "input_digest": "",
+        "node_id": "node-90ca9d2d94fa29776a032ca0c45b4657",
+        "outcome": null,
+        "outputs": {},
+        "path": "/merge",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-developer",
+          "name": "Software Developer",
+          "reference": "software-development.role-developer:2"
+        },
+        "round": 1,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "merge",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": null,
+        "finished": null,
+        "id": "dd62e87b-4bb5-6c80-395d-5e8a221dfece",
+        "input_digest": "",
+        "node_id": "node-a7d6d1893a9fdc63d5f1f6f02caf75af",
+        "outcome": null,
+        "outputs": {},
+        "path": "/merge_regression",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-tester",
+          "name": "Test Engineer",
+          "reference": "software-development.role-tester:2"
+        },
+        "round": 2,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "merge_regression",
+        "time_budget": null,
+        "turn_id": null
+      },
+      {
+        "agent_revision_id": null,
+        "finished": null,
+        "id": "e6125c24-9436-7904-5363-a0697dc08197",
+        "input_digest": "",
+        "node_id": "node-86f60c0d365c207cd7b1174356ffb590",
+        "outcome": null,
+        "outputs": {},
+        "path": "/source_publish",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "reason": "",
+        "reason_truncated": false,
+        "responsible_role": {
+          "id": "software-development.role-developer",
+          "name": "Software Developer",
+          "reference": "software-development.role-developer:2"
+        },
+        "round": 2,
+        "session_id": null,
+        "started": null,
+        "status": "queued",
+        "step": "source_publish",
+        "time_budget": null,
+        "turn_id": null
+      }
+    ],
+    "user_request": {
+      "initial_requirement": "通过项目固定的仓库和正式工程流程，在 Host 详细能力目录中新增 agent_improvement 描述符，公开 schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform。经认证的 GET /capabilities?detail=1 与 CLI 的详细能力目录应对同一 Host 公开语义一致的描述符。保留现有能力发现字段及其语义、默认轻量目录的输出契约、现有 RPC 发现和认证行为。新增描述符应复用现有目录读取路径，单次发现请求无需额外网络调用。\n\n独立验收应在冻结基线上使用现有验证入口复现原场景，确认经认证的详细 HTTP 目录缺少描述符。对候选版本复跑原场景，断言描述符存在、schema_version 严格等于整数 1、targets 包含三个指定目标，并对照详细 CLI 输出验证一致性。另行运行独立保留任务，在同等身份和配置下比较候选与基线的默认 HTTP 及 CLI 轻量目录契约，验证现有改进 RPC 仍可按原有发现字段定位，并保留既有认证检查。用相同环境和负载记录基线与候选的轻量及详细目录响应延迟和响应大小，按项目已有性能标准判定，并报告实测差异及请求路径是否新增网络调用。\n\n验收记录应关联原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd、证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a、本次受测版本及实际运行结果。交付、发布、采用与回退分别以各自的实际回执为准。",
+      "summary": "补齐 SDK 所需的目标发现信息，使详细 HTTP 和 CLI 目录一致，并通过独立保留任务验证轻量目录与现有发现行为的兼容性。",
+      "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+    },
+    "workflow_ref": "software-development.p5c-trial.release-delivery:1"
+  },
+  "source_publication_rework": {},
+  "step_offset": 0,
+  "step_reconciliations": {},
+  "step_revisions": {
+    "02dfd4c8-d998-fd29-fc41-127a999df678": 1,
+    "04dc3a5e-058d-4150-dab7-ad75a932be8a": 6,
+    "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6": 6,
+    "0b6b734d-d69b-a155-8707-a98701693249": 6,
+    "26c3fe80-9600-46be-0d97-81b53a565417": 5,
+    "46753026-19e4-37e9-3587-bdba3642ed71": 1,
+    "47d615dd-8d71-da06-b946-b1cb2e4c925a": 5,
+    "5bf6e88e-7550-30ce-2062-30d715c5b2b0": 6,
+    "60587b68-df3b-05f4-f7bc-733ce1c84132": 6,
+    "6c9e0c65-7877-85d6-a216-1b7a0c9ce357": 4,
+    "8065cd7a-4771-764d-3a9e-3815092825d8": 1,
+    "a854e5b9-9651-b0df-cd1d-c17d2597c47e": 6,
+    "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f": 5,
+    "b7645ca7-c681-d169-e26f-06ef0dc6ecae": 1,
+    "b7ea7d9a-61ab-9530-bc5a-528d22af16da": 1,
+    "c28cea97-9e08-0034-5a0b-87a44d4a7ed3": 46,
+    "cc1e6d33-5651-4f11-7043-a7be263e4691": 5,
+    "d0a38156-997f-d2a4-6683-acf76860851b": 1,
+    "dd62e87b-4bb5-6c80-395d-5e8a221dfece": 1,
+    "e6125c24-9436-7904-5363-a0697dc08197": 1
+  },
+  "step_total": 22
+}

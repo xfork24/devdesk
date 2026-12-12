@@ -1,0 +1,70 @@
+{
+  "red": {
+    "id": "b274bce9-e899-0c29-ff3e-6e70be27cf65",
+    "input_ref": "devdesk-material-input:{\"source_id\":\"b274bce9-e899-0c29-ff3e-6e70be27cf65\",\"pointer\":\"\",\"value_digest\":\"4ca667b05d6de8abd08f967bbdd9fb13ccd9148459216a19045f594a3f4e7620\"}",
+    "candidate": "d4f91d36217b0d86261294bc5b0d1b03cd1a02bc",
+    "counts": {
+      "cancelled": 0,
+      "failed": 1,
+      "passed": 0,
+      "skipped": 0,
+      "suites": 0,
+      "tests": 1,
+      "todo": 0,
+      "topLevel": 1
+    },
+    "report_sha256": "76a680a9326b6074cc88eea02f7faca479a6b90d4ad6d8ae0d4e6d41433bff23",
+    "status": "succeeded"
+  },
+  "green": {
+    "id": "96f47a97-f399-5559-615a-060b2f487e6a",
+    "input_ref": "devdesk-material-input:{\"source_id\":\"96f47a97-f399-5559-615a-060b2f487e6a\",\"pointer\":\"\",\"value_digest\":\"b97cb5fd4ff1a571fbb6f7d160b098bcc4621b94e453cb3f1f77b858d8fee1ff\"}",
+    "candidate": "2ce520117af2ca38a0c041149bafd8d29fde864d",
+    "counts": {
+      "cancelled": 0,
+      "failed": 0,
+      "passed": 1,
+      "skipped": 0,
+      "suites": 0,
+      "tests": 1,
+      "todo": 0,
+      "topLevel": 1
+    },
+    "report_sha256": "2431d2522685b9525fd8f64a90dfe85199edb71b7afa3572ae0ee2ff59dcd0f6",
+    "status": "succeeded"
+  },
+  "regression": {
+    "id": "459109f4-9398-2ca4-3893-91b77222d564",
+    "input_ref": "devdesk-material-input:{\"source_id\":\"459109f4-9398-2ca4-3893-91b77222d564\",\"pointer\":\"\",\"value_digest\":\"9892bf658d375523256eeef17f3a0853816d28bbd8746e0dd4187d8f2075bff5\"}",
+    "candidate": "2ce520117af2ca38a0c041149bafd8d29fde864d",
+    "counts": {
+      "cancelled": 0,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "suites": 0,
+      "tests": 2,
+      "todo": 0,
+      "topLevel": 2
+    },
+    "report_sha256": "b2f216a39faa10dda4891464b78f2ff0d21f31069e8b771aac4c96cb8e87229e",
+    "status": "succeeded"
+  },
+  "merge_regression": {
+    "id": "ef47bc6a-38dc-6012-d7c2-192c747a8935",
+    "input_ref": "devdesk-material-input:{\"source_id\":\"ef47bc6a-38dc-6012-d7c2-192c747a8935\",\"pointer\":\"\",\"value_digest\":\"4acda445500d50f0f13127a43612a0b7f4efdcebaa08a0f8aca3757565e07435\"}",
+    "candidate": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+    "counts": {
+      "cancelled": 0,
+      "failed": 0,
+      "passed": 2,
+      "skipped": 0,
+      "suites": 0,
+      "tests": 2,
+      "todo": 0,
+      "topLevel": 2
+    },
+    "report_sha256": "812736db336a8b86020e22d9f86857c7f519d0cf8752e8e10ba809f3f983d935",
+    "status": "succeeded"
+  }
+}

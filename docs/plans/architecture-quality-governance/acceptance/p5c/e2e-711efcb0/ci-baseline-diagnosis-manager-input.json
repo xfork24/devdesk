@@ -1,0 +1,4 @@
+{
+  "epoch": 4,
+  "input": "CI 原件比较材料 af3a5ece-9d2f-7584-bd6f-333863ea4f5b。现已确定两个原基线失败的根因。静态清单将 crates/core/src/workflow/improvement/intake.rs::#[path = \"skill.rs\"] 的文件名和 crates/core/src/workflow/execution/workflow_start.rs 内的 \"workflow.improvement.run\" 仅本地指纹键当成入口；两者均不是公开 RPC，需保持 ingress 约束并独立验证。Workbench 两边同在 domain_release.mjs:201 失败：scripts/release/package.sh:121 的 SDK catalog 由 --describe 生成，断言拿 --print 比较；候选新增的描述符也自然写入详细目录。现有对照不降低，可保持发布契约并比较实际 --describe，额外继续验证 --print 仍省略详情。请先根据确切失败提议最窄、独立可审的恢复范围和原生路径，同时进行候选闭包 rustfmt 清理。如发现必须改冻结需求/计划、已经合入的 Task 或另开远端 PR，请明确请求，不擅自扩大范围。"
+}

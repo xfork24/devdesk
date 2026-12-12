@@ -1,0 +1,180 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "7249c0c0e7769110390acf3e6069e9b08c48301ffaf7f49b2d5edda7fe1e17d1",
+  "created_at": 1797049437868,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+      "epoch": 4,
+      "kind": "controller",
+      "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+      "turn_id": "634d90bf-d095-9f69-d0d4-2210db0633b5"
+    },
+    "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "step": {
+                "access": {
+                  "delivery_input_references": true,
+                  "read_only_paths": [
+                    "."
+                  ],
+                  "tool_refs": [
+                    "builtin-tool-workflow-outputs-read:3",
+                    "builtin-tool-spec-lint:2"
+                  ],
+                  "working_directory": null,
+                  "workspace_input": "workspace",
+                  "workspace_input_internal": true
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 30,
+                  "retry_limit": 5,
+                  "timeout_seconds": 1800
+                },
+                "completion": {
+                  "op": "always"
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "automatic",
+                "dependencies": [
+                  "design_review",
+                  "workspace"
+                ],
+                "executor": {
+                  "role_ref": "software-development.role-architect:2",
+                  "type": "agent"
+                },
+                "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                "inputs": {
+                  "candidate_rustfmt": {
+                    "material_ref": "aedf510a-8989-a185-4e0a-f5445be6dd06",
+                    "type": "material"
+                  },
+                  "ci_comparison": {
+                    "material_ref": "af3a5ece-9d2f-7584-bd6f-333863ea4f5b",
+                    "type": "material"
+                  },
+                  "design": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design"
+                    },
+                    "type": "source"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements"
+                    },
+                    "type": "source"
+                  },
+                  "test_configuration": {
+                    "source": {
+                      "pointer": "",
+                      "port": "test_configuration",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "workspace": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "workspace"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "p5c_recovery_plan",
+                "name": "Plan P5c CI recovery",
+                "node_id": "",
+                "outputs": {
+                  "result": {
+                    "content_checks": false,
+                    "delivery_ref": "software-development.delivery-task-plan:4",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [
+                  "software-development.skill-task-planning:1"
+                ],
+                "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                "spec_refs": [
+                  "software-development.spec-task-plan:4"
+                ],
+                "stage": "planning",
+                "tags": [],
+                "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n仅规划三个可独立评审的增量补丁：Host build_catalog 排版、RPC 静态清单误判、SDK 打包验收。分别声明独立断言和回归，RPC 要拦截真正未分类入口，SDK 要精确核对 --describe 并保留 --print 轻量断言。保持同一 Feature、原 Task 和 PR 历史，仅在已授权 P5c 临时分支范围。不得写代码、执行 Git、修改 main 或降低门禁。修复后新候选必须有绑定确切提交的签名 Host 验收、回归、CI 回执，方可进入审批。"
+              },
+              "type": "upsert_step"
+            }
+          ],
+          "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+          "reason": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执"
+        },
+        "control_version": 5,
+        "expected_revision": 269,
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+        "preview_hash": "928a35531034f733414b02b748130024c01291d20d87ed0418ad070c4b76854f",
+        "reason": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执"
+      },
+      "control_version": 5,
+      "expected_revision": 269,
+      "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "interaction": {
+        "background": "替换未通过精确预演核对的请求 d99b9e7c-1917-b83e-811d-8cc7d8da0df4。",
+        "completed_work": "已重新预演，并将平台返回的完整规范 changeset 与 hash 原样纳入本请求。",
+        "evidence": [
+          {
+            "execution_id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "原评审执行",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "保留原评审与返工依据",
+            "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221",
+            "turn_id": "edb64349-116a-2785-5bcc-976f2ad6ee13"
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "cc1e6d33-5651-4f11-7043-a7be263e4691",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "独立复评报告",
+            "output_id": "ee98d5d0-9958-36b0-25c6-958814ba21de",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "待规划的候选格式问题与 CI 证据",
+            "session_id": "85829dd9-65bd-c5e5-b473-5aa68a6be221",
+            "turn_id": "edb64349-116a-2785-5bcc-976f2ad6ee13"
+          }
+        ],
+        "requested_action": "签署仅新增只读规划节点的计划变更。",
+        "review_summary": "仅追加 p5c_recovery_plan。既有 Feature、Task、分支、PR、门禁及历史均保留。",
+        "title": "签署只读 P5c 恢复规划"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "e7e68059-c6c6-5d05-aa10-301c8bd39ffb",
+      "reason": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "61fda12c-53f8-e6bf-e307-d59e7b815ca0",
+  "immutable": false,
+  "name": "新增只读三项 P5c 增量修复规划，保留已完成 Task 与原生返工阻断回执",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

@@ -1,0 +1,241 @@
+{
+  "worker": {
+    "container_id": "931a7d9d2809b06817b41d598f7707199aec8de8500607c3bfe8528b803f5a21",
+    "finished": null,
+    "id": "fc1c790a-bcfe-273a-a546-e5e74a1e5a17",
+    "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+    "kind": "harness",
+    "operation_id": "43a8596b-0df0-b6a8-2fd7-2abab8af43a6",
+    "permissions": {
+      "approval": "never",
+      "binding_lock": {
+        "harness": {
+          "binding": {
+            "enforcement_contract": "direct-profile:b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+            "permission_revision_id": "builtin-permission-harness-full-access:2",
+            "target": {
+              "content_hash": "b302766e9675c78b446d0ef3c34a660cd4b304e92aaf353e24165e6896391e72",
+              "kind": "harness",
+              "revision_id": "builtin-harness-codex-managed:2"
+            }
+          },
+          "binding_hash": "fe7175f33dda437e1fbcd0c4a8d781b767676a0f6be7b6871fa52e96559d21fb",
+          "binding_revision_id": "builtin-permission-harness-full-access:2",
+          "profile": {
+            "data": {
+              "policy": {
+                "approval": "never",
+                "filesystem": {
+                  "mode": "full_access"
+                },
+                "network": {
+                  "mode": "enabled"
+                },
+                "platform": {
+                  "allow_task_revision": true,
+                  "allowed_operations": [
+                    "accept",
+                    "apply",
+                    "cancel",
+                    "complete",
+                    "configuration.apply",
+                    "configuration.preview",
+                    "configuration.read",
+                    "dispatch",
+                    "import",
+                    "input",
+                    "inspect",
+                    "pause",
+                    "preview",
+                    "project.read",
+                    "reconcile",
+                    "request_decision",
+                    "resume",
+                    "retry",
+                    "rework",
+                    "segment",
+                    "start",
+                    "stop"
+                  ],
+                  "human_operations": [
+                    "apply"
+                  ],
+                  "waivable_requirements": []
+                },
+                "tools": {
+                  "mode": "all_available"
+                }
+              },
+              "schema_version": 2,
+              "target_kind": "harness"
+            },
+            "identity": "builtin-permission-harness-full-access",
+            "name": "Harness Full Access",
+            "revision": 2,
+            "scope": "global",
+            "type": "permission_profile"
+          },
+          "profile_hash": "c87955bbb99b65490fa9afc30ad2e6585a29ae46daaa25e93a473f812a4a49bd"
+        },
+        "sandbox": {
+          "binding": {
+            "enforcement_contract": "docker-worker/v2:d7ec74c681d3ee11622e68a59e14b6ac19ccf084f48c2c02a3262615fb64cada",
+            "permission_revision_id": "builtin-permission-sandbox-full-access:2",
+            "target": {
+              "content_hash": "04863ff19ec47e2b052ac1014ef3e7e56a4cd47721e61a824a8f98faf86ed5b1",
+              "kind": "sandbox",
+              "revision_id": "builtin-sandbox-docker:2"
+            }
+          },
+          "binding_hash": "27c190f220e05854f1418638aae06d20aac7609b38a1e66d42877ba712499c29",
+          "binding_revision_id": "permission-binding:builtin-sandbox-docker:2:1",
+          "profile": {
+            "data": {
+              "policy": {
+                "filesystem": {
+                  "mode": "full_access"
+                },
+                "network": {
+                  "mode": "enabled"
+                }
+              },
+              "schema_version": 2,
+              "target_kind": "sandbox"
+            },
+            "identity": "builtin-permission-sandbox-full-access",
+            "name": "Sandbox Full Access",
+            "revision": 2,
+            "scope": "global",
+            "type": "permission_profile"
+          },
+          "profile_hash": "dc7754f4ac6d4ed8405bfc91355fadd4758e0f413537ed63e094ac0f584c668b"
+        }
+      },
+      "enforcement": {
+        "asset_digests": {
+          "acp/tool-policy.mjs": "72b6a48d85845a6efa924c91170d9d15b08e4c328fed72c9a0d01039581139e3",
+          "docker/apparmor/devdesk-harness-v1.apparmor": "3af35216df62da5ff6bfbe54b47506b219f26ccc99c944d84b826d66870cdb2c",
+          "docker/seccomp/nested-v1.json": "59f1355dfae05a77e70c47612c5ff348e73eace00985ade538d87969290f3120",
+          "dsh/bwrap-runner.sh": "d12f974941c68bf607cd4488f0bfe48c05b7f438611a6d43313c67514c8c2c12",
+          "dsh/tool-policy.mjs": "e3e4e2d15a7d12597fb83dc81f4a307430424fdbdd0a109dd91a2d9dd8833e1e",
+          "opencode/plugin.mjs": "9c37c879d92a3d148256afbaf4f16a1a06e08739ee21fdb21eeb652ff8484fc4",
+          "pi/tool-policy.js": "38f7293aa8ff22a7489bfea96dc4023c07e86fcba0ebba3d9e5147c1bf1bdedc",
+          "zcode/bridge.mjs": "daf71cf46c14f846db9d99d921b041cfd15333ca638fff6b2d89846e2e7aa203",
+          "zcode/tool-policy.mjs": "cc1014d0a7bb7c229e1dc18f32ac7574604a44f8e363d4c198741bb064e81e91"
+        },
+        "compiler_version": "permission-compiler/v2",
+        "harness_backend": "codex-native-v1",
+        "native_options": {
+          "approval_policy": "never",
+          "profile": "devdesk",
+          "provider": "codex",
+          "sandbox_mode": "externalSandbox",
+          "version": "0.167.0"
+        },
+        "rules": {
+          "execution_scope": "coordinator-and-docker-mounts",
+          "harness.filesystem": "provider-native",
+          "harness.network": "provider-native-or-confined-runner",
+          "sandbox.filesystem": "docker-mounts-and-user",
+          "sandbox.network": "docker-network"
+        },
+        "sandbox_backend": "docker-default-v1"
+      },
+      "harness": {
+        "policy": {
+          "filesystem": {
+            "mode": "full_access"
+          },
+          "network": {
+            "mode": "enabled"
+          },
+          "tools": {
+            "mode": "all_available"
+          }
+        },
+        "reference": {
+          "revision_id": "builtin-permission-harness-full-access:2"
+        },
+        "sources": [
+          "binding:builtin-permission-harness-full-access:2"
+        ]
+      },
+      "isolation": {
+        "backend": "docker-default-v1",
+        "credential_boundary": "container-trust",
+        "executable_tmp": true,
+        "nested_sandbox": false,
+        "protected_metadata": [
+          ".git",
+          ".codex",
+          ".agents"
+        ],
+        "read_only_root": false
+      },
+      "limits": {
+        "cpus": 2,
+        "memory_mb": 1024,
+        "pids": 256,
+        "tmp_mb": 128
+      },
+      "sandbox": {
+        "policy": {
+          "filesystem": {
+            "mode": "full_access"
+          },
+          "network": {
+            "mode": "enabled"
+          },
+          "tools": {
+            "mode": "all_available"
+          }
+        },
+        "reference": {
+          "revision_id": "builtin-permission-sandbox-full-access:2"
+        },
+        "sources": [
+          "binding:permission-binding:builtin-sandbox-docker:2:1"
+        ]
+      },
+      "scope": {
+        "read_only_paths": [],
+        "work_type": "orchestration",
+        "writable_paths": [
+          "."
+        ]
+      }
+    },
+    "protocol_artifact": null,
+    "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+    "started": 1797052684525,
+    "status": "running",
+    "writer_revoked": false
+  },
+  "controller": {
+    "data": {
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "epoch": 5,
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+      "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "reason": "",
+      "reason_truncated": false,
+      "role_ref": "software-development.role-team-manager:2",
+      "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+      "status": "paused"
+    },
+    "id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+    "name": "流程经理",
+    "revision": 223
+  },
+  "container_id": "931a7d9d2809b06817b41d598f7707199aec8de8500607c3bfe8528b803f5a21",
+  "labels": {
+    "devdesk.operation": "43a8596b-0df0-b6a8-2fd7-2abab8af43a6",
+    "devdesk.project": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "devdesk.recipe": "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
+    "devdesk.root": "/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/run/data/software-development/projects/a29b91eb-88ea-4ae9-b5d9-b1699957b1a9/execution",
+    "devdesk.session": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+    "devdesk.spec": "2b57c2ceac84e9599d2785ee885c976d0e93134461d4fda60b24ced54a18677f"
+  }
+}

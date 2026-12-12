@@ -1,0 +1,308 @@
+{
+  "content_hash": "f5e7c30d0f9bc7002179b9e42786e0c7a6a455e562c6a947a4a35843d3c9390c",
+  "created_at": 1797043203086,
+  "data": {
+    "artifact_id": "ff3b269b-fc4a-509e-a3ba-af95b7d2c3c2",
+    "delivery_ref": "software-development.delivery-review:5",
+    "execution_id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+    "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+    "input_manifest_ref": "workflow-inputs:60587b68-df3b-05f4-f7bc-733ce1c84132",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "78262906-ef56-e905-f892-2911aee9b70e",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "7d563f12-6507-365b-fcc9-9f225243dd6f",
+          "protocol_artifact": "5decbdae-430d-4fff-8584-7f122d9d264e",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "411cbb11-4593-f831-7f43-d4e65bad836d",
+          "turn_id": "1d96223d-fda4-b703-89c0-476ef7daeb14",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "turn_id": "1d96223d-fda4-b703-89c0-476ef7daeb14",
+      "value_digest": "dde24b8cbb465e2d34bfcda6ba65ec4f08f3ccfa8ca910262e9e1a814167ad5d"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": false,
+          "key": "check-review-findings-and-evidence",
+          "kind": "semantic",
+          "name": "评审结论与定位证据",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-author-and-provenance",
+          "kind": "semantic",
+          "name": "独立评审与来源归属",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-target-consistency",
+          "kind": "semantic",
+          "name": "评审对象与版本一致性",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-review:5",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "structure_valid": true,
+      "value_digest": "dde24b8cbb465e2d34bfcda6ba65ec4f08f3ccfa8ca910262e9e1a814167ad5d"
+    },
+    "value": {
+      "approve": true,
+      "checks": [
+        {
+          "evidence": "设计第 3 行的提交 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 与冻结工作区一致，PRD 输出标识及摘要与本轮输入一致。第 5–10 行将功能变更限定在 SPI 和 Host 的详情组装，沿用默认目录、RPC 和认证路径，符合 PRD 第 9–15 行。与上一版设计逐行比较，仅第 37 行 AC-4 有改动。",
+          "key": "check-scope-and-version",
+          "locations": [
+            {
+              "locator": {
+                "end": 4,
+                "start": 1,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 10,
+                "start": 5,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 15,
+                "start": 9,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            },
+            {
+              "locator": {
+                "pointer": "/revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:workspace",
+              "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "设计第 13、17、34–39 行覆盖双端顶层整数版本与三个目标、原场景复现、单独的兼容与认证任务、四类单次调用的网络观测及验收追溯。基线 tests/live/p5c_verify_candidate.py 第 153–179、235–236 行对默认和详细认证 HTTP 分别应用候选 P95 ≤ 基线 P95 × 1.20 + 1 ms。核对该验证器、原试点 PRD、SDK 契约及仓库性能入口，未找到适用于含进程启动的两种 CLI 命令的门槛。修订后的设计第 37 行保留两组 CLI 各自的原始延迟、字节数及跨版本差异，并依冻结 PRD 第 67–69 行将判定标为待核实，符合上一轮复审条件。",
+          "key": "check-content-and-interfaces",
+          "locations": [
+            {
+              "locator": {
+                "end": 14,
+                "start": 11,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 18,
+                "start": 15,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 41,
+                "start": 28,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 49,
+                "start": 45,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            },
+            {
+              "locator": {
+                "end": 69,
+                "start": 67,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "设计第 21–27 行与冻结配置的 node_test 和 60 秒时限一致。基线测试仅使用 Node 内置模块和工作区内 schema，报告器摘要与设计一致，无额外包或环境变量。执行器以只读 /work、断网、关闭 Host gateway 和固定路径挂载报告器。设计给出固定 Node 基础镜像、镜像准备入口及正式镜像的离线预检步骤。评审容器中以 Node v24.13.0 和仓库报告器观察到 1 项通过，制品验收入口 --help 装载成功。正式隔离测试结果由平台回执确认。",
+          "key": "check-regression-environment-readiness",
+          "locations": [
+            {
+              "locator": {
+                "end": 27,
+                "start": 21,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 30,
+                "start": 28,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "pointer": "/regression",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:test_configuration",
+              "value_digest": "423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291"
+            },
+            {
+              "locator": {
+                "pointer": "/independent_runner",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:test_configuration",
+              "value_digest": "423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "本轮冻结设计输出 9f3c2d6c-ba24-c4dc-7449-de9c828355f3、PRD 输出 adf3c318-af26-7c82-25b2-3f80ee13e6fa 及工作区版本均按平台引用读回。设计第 25–27 行区分外层运行观察、历史环境记录与待核验的正式测试。第 39 行的原 verify 执行与证据 SHA-256 同 PRD 第 60 行一致，交付、发布、采用与回退各自引用实际回执。",
+          "key": "check-evidence-provenance",
+          "locations": [
+            {
+              "locator": {
+                "end": 4,
+                "start": 1,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 27,
+                "start": 21,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 39,
+                "start": 39,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 61,
+                "start": 57,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            },
+            {
+              "locator": {
+                "pointer": "/revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:workspace",
+              "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "冻结设计第 5、11、19 行包含正文标题「架构边界」「接口与数据」「验证与演进」。",
+          "key": "check-required-sections",
+          "locations": [
+            {
+              "locator": {
+                "end": 10,
+                "start": 5,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 14,
+                "start": 11,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 20,
+                "start": 19,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:60587b68-df3b-05f4-f7bc-733ce1c84132:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            }
+          ],
+          "passed": true
+        }
+      ],
+      "summary": "设计复审通过。上一轮阻断已关闭。AC-4 保留默认及详细 HTTP、默认及详细 CLI 四组基线与候选的配对实测。两组 HTTP 沿用既有 P95 门槛，两组 CLI 按冻结 PRD 记录实测及差异，适用标准待核实。非阻断建议是在制品验收执行时为复用的 HTTP 请求及 CLI 子进程显式配置超时，落实设计第 30 行的时限要求。"
+    }
+  },
+  "definition_id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+  "id": "4d90d31e-7aab-0340-833a-1c13a5fa102a",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"4d90d31e-7aab-0340-833a-1c13a5fa102a\",\"pointer\":\"\",\"value_digest\":\"dde24b8cbb465e2d34bfcda6ba65ec4f08f3ccfa8ca910262e9e1a814167ad5d\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

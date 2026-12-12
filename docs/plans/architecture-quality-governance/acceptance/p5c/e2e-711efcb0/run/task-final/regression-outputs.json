@@ -1,0 +1,196 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "2515aca5b3e58a15bfc7040d2957680143083738d7358cab913eaa054e3d4558",
+      "created_at": 1797045603039,
+      "data": {
+        "artifact_id": "2f7cc0cc-2e3a-77ef-373f-251d54a6054b",
+        "delivery_ref": "software-development.delivery-regression-test-receipt:2",
+        "execution_id": "37f1c92a-9fdf-af0a-068e-e13b120d9211",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:37f1c92a-9fdf-af0a-068e-e13b120d9211",
+        "port": "result",
+        "provenance": {
+          "call_id": "37f1c92a-9fdf-af0a-068e-e13b120d9211",
+          "kind": "platform",
+          "pointer": "",
+          "spec_refs": [
+            "software-development.spec-platform-evidence:2"
+          ],
+          "tool": "tests.project",
+          "value_digest": "9892bf658d375523256eeef17f3a0853816d28bbd8746e0dd4187d8f2075bff5"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": true,
+              "key": "check-version-and-operation-provenance",
+              "kind": "semantic",
+              "name": "版本、回执与终态真实性",
+              "passed": null,
+              "spec_ref": "software-development.spec-platform-evidence:2",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-regression-test-receipt:2",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-platform-evidence:2"
+          ],
+          "structure_valid": true,
+          "value_digest": "9892bf658d375523256eeef17f3a0853816d28bbd8746e0dd4187d8f2075bff5"
+        },
+        "value": {
+          "assertion_failed": false,
+          "candidate": "2ce520117af2ca38a0c041149bafd8d29fde864d",
+          "container_id": "feeeb15fc985042ff236b5a37867624f59d7e8f673c28fc67f54afcac0acd1ba",
+          "counts": {
+            "cancelled": 0,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0,
+            "suites": 0,
+            "tests": 2,
+            "todo": 0,
+            "topLevel": 2
+          },
+          "environment": "37f1c92a-9fdf-af0a-068e-e13b120d9211",
+          "execution": {
+            "command": "[\"node\",\"--test\",\"--test-reporter=/run/devdesk/test-reporter.mjs\",\"/work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs\"]",
+            "cwd": "/work",
+            "exit_code": 0,
+            "files": [
+              {
+                "content": "import assert from \"node:assert/strict\";\nimport { readFileSync } from \"node:fs\";\nimport test from \"node:test\";\n\nfunction projectJson(path) {\n  return JSON.parse(readFileSync(new URL(`../../../${path}`, import.meta.url)));\n}\n\ntest(\"Capability discovery preserves the existing handler and RPC contract\", () => {\n  const schema = projectJson(\"schemas/domain-capability-discovery.schema.json\");\n  assert.equal(schema.properties.schema_version.const, 1);\n  assert.ok(schema.required.includes(\"handlers\"));\n  assert.ok(schema.required.includes(\"rpc\"));\n  assert.ok(schema.$defs.layer.enum.includes(\"L0\"));\n  assert.ok(schema.$defs.layer.enum.includes(\"L1\"));\n});\n\ntest(\"The embedded agent improvement descriptor declares supported targets\", () => {\n  const descriptor = projectJson(\"crates/spi/src/protocol/agent_improvement.json\");\n  assert.equal(descriptor.schema_version, 1);\n  assert.ok(Array.isArray(descriptor.targets));\n  assert.ok(descriptor.targets.every((target) => typeof target === \"string\"));\n\n  const targets = new Set(descriptor.targets);\n  assert.equal(targets.size, descriptor.targets.length);\n  for (const target of [\"workflow\", \"skill\", \"platform\"]) {\n    assert.ok(targets.has(target), `targets must include ${target}`);\n  }\n});\n",
+                "path": "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs",
+                "sha256": "ca4e54a34fd03eb257361e9204d4f78b00c21f096357758696538551193a3593"
+              }
+            ],
+            "finished_at": "unix_ms:1797045602521",
+            "recipe_digest": "ac3dcb31fe6d6c7d4ad1fe83a7a1ce62399304d32880f4369077960f9071f6e7",
+            "started_at": "unix_ms:1797045602262",
+            "stderr": "",
+            "stdout": "{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":2,\"failed\":0,\"passed\":2,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":2,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 2\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 2\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 120.798792\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":2,\"failed\":0,\"passed\":2,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":2,\"suites\":0}}\n",
+            "termination": {
+              "cancelled": false,
+              "timed_out": false,
+              "writer_revoked": true
+            }
+          },
+          "exit_code": 0,
+          "expected_failure": false,
+          "failure_type": null,
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "37f1c92a-9fdf-af0a-068e-e13b120d9211",
+          "origin": "external",
+          "permissions": {
+            "approval": "never",
+            "enforcement": {
+              "asset_digests": {},
+              "compiler_version": "isolated-tests/v2",
+              "harness_backend": "node-test",
+              "native_options": null,
+              "rules": {
+                "filesystem": "docker-read-only-export",
+                "network": "docker-none"
+              },
+              "sandbox_backend": "docker-default-v1"
+            },
+            "harness": {
+              "policy": {
+                "filesystem": {
+                  "mode": "read_only"
+                },
+                "network": {
+                  "mode": "disabled"
+                },
+                "tools": {
+                  "mode": "all_available"
+                }
+              },
+              "reference": {
+                "revision_id": "system-isolated-tests-v2"
+              },
+              "sources": [
+                "isolated-tests:v2",
+                "execution_scope:fixed-read-only-export"
+              ]
+            },
+            "isolation": {
+              "backend": "docker-default-v1",
+              "credential_boundary": "credential-free",
+              "executable_tmp": false,
+              "nested_sandbox": false,
+              "protected_metadata": [
+                ".codex",
+                ".agents"
+              ],
+              "read_only_root": true
+            },
+            "limits": {
+              "cpus": 2,
+              "memory_mb": 1024,
+              "pids": 256,
+              "tmp_mb": 128
+            },
+            "sandbox": {
+              "policy": {
+                "filesystem": {
+                  "mode": "read_only"
+                },
+                "network": {
+                  "mode": "disabled"
+                },
+                "tools": {
+                  "mode": "all_available"
+                }
+              },
+              "reference": {
+                "revision_id": "system-isolated-tests-v2"
+              },
+              "sources": [
+                "isolated-tests:v2",
+                "execution_scope:fixed-read-only-export"
+              ]
+            },
+            "scope": {
+              "read_only_paths": [
+                "."
+              ],
+              "work_type": "workflow",
+              "writable_paths": []
+            }
+          },
+          "recipe": {
+            "files": [
+              "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+            ],
+            "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+            "runner": "node_test",
+            "timeout_seconds": 60
+          },
+          "report": "{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":2,\"failed\":0,\"passed\":2,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":2,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 2\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 2\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 120.798792\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":2,\"failed\":0,\"passed\":2,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":2,\"suites\":0}}\n",
+          "report_sha256": "b2f216a39faa10dda4891464b78f2ff0d21f31069e8b771aac4c96cb8e87229e",
+          "status": "succeeded",
+          "writer_revoked": true
+        }
+      },
+      "definition_id": "37f1c92a-9fdf-af0a-068e-e13b120d9211",
+      "id": "459109f4-9398-2ca4-3893-91b77222d564",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"459109f4-9398-2ca4-3893-91b77222d564\",\"pointer\":\"\",\"value_digest\":\"9892bf658d375523256eeef17f3a0853816d28bbd8746e0dd4187d8f2075bff5\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

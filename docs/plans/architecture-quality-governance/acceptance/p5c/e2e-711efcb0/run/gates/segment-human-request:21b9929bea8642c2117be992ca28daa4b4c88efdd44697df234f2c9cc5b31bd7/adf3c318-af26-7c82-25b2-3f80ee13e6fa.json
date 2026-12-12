@@ -1,0 +1,101 @@
+{
+  "content_hash": "cb4595a264d294e8d8ce9ff917c4d52c214347d2aeaa4a705ca766bc97d9c6e2",
+  "created_at": 1797041640793,
+  "data": {
+    "artifact_id": "b35714b1-5e77-fa31-d433-a9ee46f1d4e5",
+    "delivery_ref": "software-development.delivery-prd:7",
+    "execution_id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+    "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "input_manifest_ref": "workflow-inputs:5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "bcaba5ce-0a9d-4826-920f-8540cd8bbb7d",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "167482e1-a99e-c11d-a631-a865bf0b4bcc",
+          "protocol_artifact": "d30d0972-ce9d-40a8-89d8-3c3839603e94",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+          "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-stage-prd:6"
+      ],
+      "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89",
+      "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": true,
+          "key": "check-scope-and-traceability",
+          "kind": "semantic",
+          "name": "范围与原始约束追溯",
+          "passed": null,
+          "spec_ref": "software-development.spec-stage-prd:6",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": true,
+          "key": "check-requirements-completeness",
+          "kind": "semantic",
+          "name": "功能覆盖与 AC 可判定性",
+          "passed": null,
+          "spec_ref": "software-development.spec-stage-prd:6",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": true,
+          "key": "check-verification-coverage",
+          "kind": "semantic",
+          "name": "用户验证要求完整覆盖",
+          "passed": null,
+          "spec_ref": "software-development.spec-stage-prd:6",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-supporting-evidence",
+          "kind": "semantic",
+          "name": "需求依据合理性",
+          "passed": null,
+          "spec_ref": "software-development.spec-stage-prd:6",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-required-sections",
+          "kind": "machine",
+          "name": "必需章节完备性",
+          "passed": true,
+          "spec_ref": "software-development.spec-stage-prd:6",
+          "status": "passed"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-prd:7",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-stage-prd:6"
+      ],
+      "structure_valid": true,
+      "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+    },
+    "value": "# 在 Host 详细能力目录中公开 Agent Improvement 支持目标\n\n## 问题与目标\n\nSDK 需要从 Host 的详细能力目录发现 Agent Improvement 支持的目标。原始请求指出，既有场景中的经认证详细 HTTP 目录缺少 `agent_improvement` 描述符。本次交付应让同一 Host 的详细 HTTP 和 CLI 目录均公开该描述符并表达相同语义，同时保持既有能力发现、默认轻量目录、RPC 发现及认证行为的兼容性。\n\n需求依据为本步骤冻结的 `user_request.initial_requirement` 和 `user_request.summary`。基线缺失情况由 AC-1 独立复现，实际结果以执行记录为准。\n\n## 范围与非目标\n\n- 通过项目固定的仓库和正式工程流程交付。功能范围为经认证的 `GET /capabilities?detail=1` 和现有 CLI 详细能力目录。两者应为同一 Host 公开 `agent_improvement`，其 `schema_version` 为整数 `1`，`targets` 至少包含 `workflow`、`skill` 和 `platform`。\n- 描述符复用现有目录读取路径。验证单次发现请求的网络调用情况，要求相对于基线无新增网络调用。\n- 保留现有能力发现字段及其语义、默认 HTTP 和 CLI 轻量目录的输出契约，以及现有改进 RPC 的发现和既有认证行为。现有 RPC 协议、认证规则和默认目录契约的重新设计均属非目标。\n- 独立验收使用冻结基线、现有验证入口及候选版本。性能判定沿用项目已有标准。仓库、基线、候选、入口和性能标准的具体版本或标识由正式工程流程在执行时记录。\n\n## 用户与流程\n\nSDK 或其他获授权的调用方通过 `GET /capabilities?detail=1` 获取详细目录，CLI 使用者通过现有详细模式查询同一 Host。两种入口均可读到描述符的版本与支持目标。调用方沿用默认发现入口获取轻量目录，并继续通过原有发现字段定位改进 RPC。\n\n## 验收条目\n\n以下次数为最低核验次数。一次运行可以覆盖同一任务中的多个断言或测试文件，回执须逐项标明覆盖对象和结果。基线和候选各自的运行结果必须可追溯，性能采样次数遵循项目已有标准。\n\n### AC-1 冻结基线复现\n\n- 前置与触发：使用项目冻结基线、原验证场景和现有验证入口，按原场景认证后调用 `GET /capabilities?detail=1`，独立执行至少一次。\n- 预期：成功取得可检查的详细目录，目录缺少 `agent_improvement`。认证失败、启动失败或入口故障须记录其实际原因，不能作为目录缺少描述符的判据。\n- 证据：保留一份基线复现回执，包含受测版本、验证入口、认证场景、目录响应及实际断言结果，并按 AC-6 关联原验证证据。\n\n### AC-2 候选功能与详细目录一致性\n\n- 前置与触发：同一候选版本和同一 Host 下，通过现有验证入口至少一次复跑 AC-1 的经认证 HTTP 场景，并至少一次读取现有 CLI 详细目录，完成至少一次两端对照。\n- 预期：两端均公开 `agent_improvement`。按各入口的输出契约读取后，`schema_version` 严格等于整数 `1`，字符串 `\"1\"` 不通过。两端的 `targets` 均包含 `workflow`、`skill` 和 `platform`，允许声明其他目标。对照完整描述符的字段含义与值，按目标成员比较支持目标。\n- 证据：保留一份候选功能验证回执，记录两种详细输出、严格类型断言、三个目标的逐项断言及描述符语义对照结果。\n\n### AC-3 独立保留任务\n\n- 前置与触发：另行运行一次独立保留任务，在同等身份和配置下对冻结基线、候选各执行至少一轮。每轮对默认 HTTP、默认 CLI、原有 RPC 发现和既有认证检查各核验至少一次。认证检查覆盖现有验证入口规定的全部场景，每个场景在两个受测版本上各覆盖至少一次。\n- 默认 HTTP：分别读取基线和候选的默认轻量目录，完成一次对照，验证输出契约兼容。\n- 默认 CLI：分别读取基线和候选的默认轻量目录，完成一次对照，验证输出契约兼容。\n- 既有能力发现与 RPC：对照两个版本相应目录中的既有发现字段和语义，验证候选保留现有契约。使用原有发现字段在基线和候选上分别定位现有改进 RPC，验证定位行为与原有发现契约一致。\n- 认证：按既有入口逐项验证基线和候选的认证结果及访问行为，验证候选符合既有认证预期。\n- 证据：保留一份独立保留任务回执，分别列出上述四类检查在基线与候选上的实际结果，附默认目录对照、RPC 定位结果及逐项认证结果。\n\n### AC-4 目录性能对照\n\n- 前置与触发：对冻结基线和候选使用相同环境和负载采样，保持身份及配置可比。对默认 HTTP、详细 HTTP、默认 CLI、详细 CLI 各完成至少一组基线与候选的配对测量。每组分别记录两个版本的响应延迟和响应大小，采样次数、统计口径和通过条件沿用项目已有性能标准。\n- 预期：逐组报告两个版本的实测值、实测差异及按已有标准作出的判定。性能通过以项目已有标准为准。\n- 证据：保留一份性能对照记录，覆盖四组测量，注明受测版本、环境、负载、采样次数、计量口径、实测差异及所用标准。\n\n### AC-5 目录读取路径与网络调用\n\n- 前置与触发：使用可核查的代码路径和请求观测，对 AC-4 的四类目录入口各完成至少一次基线与候选的单次发现调用对照。\n- 预期：详细目录中的 `agent_improvement` 通过现有目录读取路径取得。四类目录入口的单次发现调用相对基线均无新增网络调用。\n- 证据：保留一份路径与网络调用核验记录，列明用于判定的目录读取路径、各入口在两个版本上的网络调用观测及有无新增调用的结论。可与 AC-4 共用同一份报告，须单列本条结果。\n\n### AC-6 验收追溯及实际回执\n\n- 前置与触发：汇总 AC-1 至 AC-5 的真实执行记录，并在正式工程流程中登记相关环节的结果。\n- 预期：验收记录关联原 `verify` 执行 `623e9da4-8a73-e11f-ceec-fab3f506a8fd`、原证据 SHA-256 `0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a`、本次基线和候选的实际受测版本，以及每项实际运行结果。交付、发布、采用与回退分别以各自的实际回执判定。\n- 证据：复核每项验收结果可追溯至真实运行，逐项核对交付、发布、采用、回退各自适用的回执及其结果。尚无实际回执的环节记为待证实。\n\n## 异常与恢复\n\n认证、依赖、入口或运行环境出现故障时，记录具体失败及受影响的验收项。恢复到可比条件后复跑受影响的组合，并保留实际执行结果。正式工程流程如执行回退，以该次实际回退回执确认结果。\n\n## 约束与未决问题\n\nPRD 将性能与网络调用核验按 HTTP 和 CLI 的默认、详细模式逐项展开。执行方须从项目现有材料确认性能标准、验证入口与受测版本。缺少其中任何判定依据时，对应验收项记录为待核实。本文档经独立评审和人工确认后生效。"
+  },
+  "definition_id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+  "id": "adf3c318-af26-7c82-25b2-3f80ee13e6fa",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"adf3c318-af26-7c82-25b2-3f80ee13e6fa\",\"pointer\":\"\",\"value_digest\":\"a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

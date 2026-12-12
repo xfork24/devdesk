@@ -1,0 +1,6 @@
+2026-12-12T03:50:50.2389537Z - core-host-ubuntu-24.04 (ID: 16596570056, Size: 12139751, Expected Digest: sha256:cb0a2ff90bc063fd2403bf8f3b5d76742099bbf5e4537d1a977c0b1236337f92)
+2026-12-12T03:50:51.6333235Z - domain-sdk (ID: 16595663693, Size: 110034, Expected Digest: sha256:41012b6d546a2129bf0524521582cc459d4ab05486b9c0886d1d48700b3b012f)
+2026-12-12T03:51:00.3235925Z - independent-domain-archive-ecommerce-outbound (ID: 16596680500, Size: 98082, Expected Digest: sha256:4355252e936db3f4b1ac5a88c9360e6fadb19507f891ec2e6c88ca11cc4553fc)
+2026-12-12T03:51:00.3237107Z - independent-domain-archive-software-development (ID: 16596109284, Size: 316204, Expected Digest: sha256:b48112ca0e87d3ee7d06b7d69e2be652f9535f72b67a64879d39853dc121da0e)
+2026-12-12T03:52:16.5729274Z AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+2026-12-12T03:52:16.6195776Z ##[error]Process completed with exit code 1.

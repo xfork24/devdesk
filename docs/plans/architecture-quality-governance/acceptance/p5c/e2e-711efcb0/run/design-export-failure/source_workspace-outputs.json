@@ -1,0 +1,85 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "d878b55d86d84be78160741a59edf01a1a5968618dd9b97642fad01c9b7d212a",
+      "created_at": 1797041756927,
+      "data": {
+        "artifact_id": "8b9edc14-d4d9-e0ce-ac38-70f18de5ca61",
+        "delivery_ref": "software-development.delivery-workspace-snapshot:3",
+        "execution_id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+        "port": "result",
+        "provenance": {
+          "call_id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+          "kind": "platform",
+          "pointer": "",
+          "spec_refs": [
+            "software-development.spec-delivery-workspace-snapshot:3"
+          ],
+          "tool": "workspace.current",
+          "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-workspace-snapshot-completeness",
+              "kind": "semantic",
+              "name": "工作区标识完整性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-workspace-snapshot:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-workspace-snapshot-provenance",
+              "kind": "semantic",
+              "name": "平台快照来源",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-workspace-snapshot:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-workspace-snapshot-consistency",
+              "kind": "semantic",
+              "name": "版本与边界一致性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-workspace-snapshot:3",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-workspace-snapshot:3",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-delivery-workspace-snapshot:3"
+          ],
+          "structure_valid": true,
+          "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+        },
+        "value": {
+          "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+          "revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+          "workspace_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d"
+        }
+      },
+      "definition_id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+      "id": "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"a30d0a86-496f-41bb-04b1-fc6eb6fc01bf\",\"pointer\":\"\",\"value_digest\":\"569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

@@ -5,7 +5,9 @@ import argparse
 import base64
 from contextlib import contextmanager
 import hashlib
+import ipaddress
 import json
+import os
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
@@ -24,19 +26,19 @@ COMPATIBILITY_FIELDS = ("protocol_version", "domain_protocol", "package_format",
 
 
 def cli(binary, option, output=None):
-    raw = subprocess.check_output([binary, "capabilities", option])
+    raw = subprocess.check_output([binary, "capabilities", option], timeout=15)
     if output is not None:
         output.write_bytes(raw)
     return json.loads(raw)
 
 
 @contextmanager
-def start(binary, output):
+def start(binary, output, prefix=(), env=None):
     output.mkdir(parents=True, exist_ok=False)
     log = output / "host.log"
     with log.open("w") as stream:
-        process = subprocess.Popen([binary, "--host", "127.0.0.1", "--port", "0", "--data", str(output / "data")],
-                                   stdout=stream, stderr=stream)
+        process = subprocess.Popen([*prefix, binary, "--host", "127.0.0.1", "--port", "0", "--data", str(output / "data")],
+                                   stdout=stream, stderr=stream, env=env)
     try:
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline and process.poll() is None:
@@ -56,12 +58,12 @@ def start(binary, output):
 
 
 def read_bytes(client, detail):
-    with client.http.open(client.url + ("/capabilities?detail=1" if detail else "/capabilities")) as response:
+    with client.http.open(client.url + ("/capabilities?detail=1" if detail else "/capabilities"), timeout=5) as response:
         return response.read()
 
 
 def capture(client, path, detail):
-    with client.http.open(client.url + ("/capabilities?detail=1" if detail else "/capabilities")) as response:
+    with client.http.open(client.url + ("/capabilities?detail=1" if detail else "/capabilities"), timeout=5) as response:
         assert response.status == 200
         payload = response.read()
     path.write_bytes(payload)
@@ -155,7 +157,7 @@ def percentile(values, p):
     return ordered[min(len(ordered) - 1, (len(ordered) * p + 99) // 100 - 1)]
 
 
-def benchmark(origin, candidate, detail):
+def benchmark(origin, candidate, detail, read_sample=read_bytes, *, gate=True):
     samples = {"baseline": [], "candidate": []}
     sizes = {"baseline": [], "candidate": []}
     for index in range(210):
@@ -164,7 +166,7 @@ def benchmark(origin, candidate, detail):
             ordered = tuple(reversed(ordered))
         for name, client in ordered:
             start_time = time.perf_counter_ns()
-            payload = read_bytes(client, detail)
+            payload = read_sample(client, detail)
             data = json.loads(payload)
             assert data["domain_protocol"] and bool(data.get("discovery")) == detail
             if index >= 10:
@@ -173,10 +175,66 @@ def benchmark(origin, candidate, detail):
     summary = {key: {"samples": len(ms), "p50_ms": statistics.median(ms), "p95_ms": percentile(ms, 95),
                      "median_response_bytes": statistics.median(sizes[key])}
                for key, ms in samples.items()}
-    budget = summary["baseline"]["p95_ms"] * 1.20 + 1.0
+    budget = summary["baseline"]["p95_ms"] * 1.20 + 1.0 if gate else None
     return {"summary": summary, "p95_budget_ms": budget,
             "measured_ms": samples, "response_bytes": sizes, "warmup_requests_per_host": 10,
-            "passed": summary["candidate"]["p95_ms"] <= budget}
+            "passed": summary["candidate"]["p95_ms"] <= budget if gate else None}
+
+
+def cli_bytes(binary, detail, prefix=(), env=None):
+    return subprocess.check_output([*prefix, binary, "capabilities", "--describe" if detail else "--print"], env=env, timeout=15)
+
+
+def without_external_network(baseline, candidate, output):
+    policy = "(version 1)(allow default)(deny network*)"
+    local = (policy + '(allow network-bind (local ip "localhost:*"))'
+             '(allow network-inbound (local ip "localhost:*"))'
+             '(allow network-outbound (remote ip "localhost:*"))')
+    for label, binary in (("baseline", baseline), ("candidate", candidate)):
+        with start(binary, output / label, ["sandbox-exec", "-p", local]) as client:
+            for name, detail in (("lightweight", False), ("detailed", True)):
+                http = capture(client, output / label / f"http-{name}.json", detail)
+                raw = cli_bytes(binary, detail, ["sandbox-exec", "-p", policy])
+                (output / label / f"cli-{name}.json").write_bytes(raw)
+                cli_response = json.loads(raw)
+                assert bool(http.get("discovery")) == bool(cli_response.get("discovery")) == detail
+                if label == "candidate" and detail:
+                    assert descriptor(http) == descriptor(cli_response)
+    result = {"cli_policy": policy, "http_policy": local, "all_four_modes_passed_for_both_binaries": True}
+    save(output / "RESULT.json", result)
+    return result
+
+
+def socket_observations(baseline, candidate, output, observer):
+    def environment(log):
+        return {**os.environ, "DYLD_INSERT_LIBRARIES": str(observer.resolve()), "P5C_SOCKET_OBSERVATION": str(log.resolve())}
+
+    def outgoing(events):
+        return [event for event in events
+                if event.split()[0] in {"connect", "connectx"} or not ipaddress.ip_address(event.split()[1]).is_loopback]
+
+    observed = {}
+    for label, binary in (("baseline", baseline), ("candidate", candidate)):
+        directory = output / label
+        host_log = directory / "socket-operations.txt"
+        observed[label] = {}
+        with start(binary, directory, env=environment(host_log)) as client:
+            assert host_log.read_text().splitlines()[0] == "observer_loaded"
+            for mode, detail in (("lightweight", False), ("detailed", True)):
+                end = host_log.stat().st_size
+                capture(client, directory / f"http-{mode}.json", detail)
+                http_events = host_log.read_bytes()[end:].decode().splitlines()
+                assert http_events and outgoing(http_events) == [], http_events
+                cli_log = directory / f"cli-{mode}-socket-operations.txt"
+                raw = cli_bytes(binary, detail, env=environment(cli_log))
+                assert bool(json.loads(raw).get("discovery")) == detail
+                before, *cli_events = cli_log.read_text().splitlines()
+                assert before == "observer_loaded" and cli_events == [], cli_events
+                observed[label][mode] = {"host_http_socket_operations": http_events, "cli_socket_operations": cli_events}
+    result = {"method": "Darwin socket-library interposition; bracket one authenticated request after startup",
+              "observations": observed, "outgoing_connections_or_external_sends_observed": False}
+    save(output / "RESULT.json", result)
+    return result
 
 
 def main():
@@ -185,8 +243,12 @@ def main():
     parser.add_argument("--candidate", type=Path, required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--legacy-package", type=Path, required=True)
+    parser.add_argument("--unsupported-package", type=Path, help="Older package that both binaries should reject identically")
     parser.add_argument("--trial", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--release-matrix", action="store_true",
+                        help="Also measure both CLI modes and verify all four modes with external network disabled on macOS")
+    parser.add_argument("--network-observer", type=Path, help="Locally audited Darwin socket interposition library")
     args = parser.parse_args()
     with start(args.baseline, args.output / "baseline") as origin, start(args.candidate, args.output / "candidate") as candidate:
         before = capture(origin, args.output / "original-scene-baseline.json", True)
@@ -232,8 +294,17 @@ def main():
         new_review = candidate.rpc("domain.review", {"archive": legacy})
         assert old_review["review_digest"] and new_review["review_digest"]
         save(args.output / "legacy-review.json", {"baseline": old_review, "candidate": new_review})
+        if args.unsupported_package:
+            denied = {"archive": base64.b64encode(args.unsupported_package.read_bytes()).decode()}
+            rejected = rpc_rejection(lambda: origin.rpc("domain.review", denied))
+            assert rejected == rpc_rejection(lambda: candidate.rpc("domain.review", denied))
+            assert rejected["code"] == "domain_protocol_unsupported", rejected
+            save(args.output / "unsupported-package-rejection.json", rejected)
         reports = {name: benchmark(origin, candidate, detail)
                    for name, detail in (("lightweight", False), ("detailed", True))}
+        if args.release_matrix:
+            reports.update({name: benchmark(args.baseline, args.candidate, detail, cli_bytes, gate=False)
+                            for name, detail in (("cli_lightweight", False), ("cli_detailed", True))})
         archive = base64.b64encode((args.trial / "software-development-p5c.zip").read_bytes()).decode()
         policy = read(args.trial / "policy.json")["policy"]
         origin_contract = project_compatibility(origin, archive, policy, args.output / "baseline-project-compatibility.json")
@@ -243,7 +314,13 @@ def main():
                   "candidate_sha256": hashlib.sha256(args.candidate.read_bytes()).hexdigest(),
                   "original_gap_reproduced": True, "candidate_descriptor": selected,
                   "holdout_lightweight_compatible": True, "legacy_package_accepted": True, "project_rpc_compatible": True,
-                  "performance": reports, "passed": all(report["passed"] for report in reports.values())}
+                  "performance": reports, "passed": all(report["passed"] is not False for report in reports.values())}
+        if args.release_matrix:
+            result["without_external_network"] = without_external_network(args.baseline, args.candidate,
+                                                                           args.output / "offline-matrix")
+        if args.network_observer:
+            result["network_observations"] = socket_observations(args.baseline, args.candidate,
+                                                                 args.output / "network-observations", args.network_observer)
         save(args.output / "RESULT.json", result)
         assert result["passed"], reports
 

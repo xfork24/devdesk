@@ -1,0 +1,163 @@
+{
+  "controller": {
+    "data": {
+      "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "epoch": 4,
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+      "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "reason": "原经理轮次结果未知，需先停止并核对",
+      "reason_truncated": false,
+      "role_ref": "software-development.role-team-manager:2",
+      "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+      "status": "needs_reconciliation"
+    },
+    "id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+    "name": "流程经理",
+    "revision": 222
+  },
+  "runtime_questions": [],
+  "turns": [
+    [
+      "needs_reconciliation",
+      "da6b8978-daa4-6a9a-430d-dcf917d5777c"
+    ],
+    [
+      "completed",
+      "1637b414-fd91-404e-1e2b-0a2e411d1859"
+    ],
+    [
+      "completed",
+      "76fda91a-6858-56fa-dd45-1e93838ea74d"
+    ],
+    [
+      "completed",
+      "ecc3c91d-4d0f-1af9-c154-6abd30ca22c9"
+    ],
+    [
+      "completed",
+      "58b5cf66-5c3f-a45d-9a33-a7d82d10af68"
+    ],
+    [
+      "completed",
+      "214bffb8-5ec8-24da-27e2-6c2d5107a95f"
+    ],
+    [
+      "completed",
+      "634d90bf-d095-9f69-d0d4-2210db0633b5"
+    ],
+    [
+      "completed",
+      "7b848714-476d-68b2-5d01-9f0b478a6365"
+    ],
+    [
+      "completed",
+      "954de2d9-aa4f-021c-92fa-912b201413bf"
+    ],
+    [
+      "completed",
+      "cca9086f-d9a3-82b3-5b85-40a5df47f1d3"
+    ],
+    [
+      "completed",
+      "ab82cac7-6083-3f0e-863a-90b4ae7fd322"
+    ],
+    [
+      "completed",
+      "7eae5e78-8d41-30b6-c0f3-e322e850c641"
+    ],
+    [
+      "completed",
+      "ce9421d8-afe0-e3a3-fd3e-d32bde8708d7"
+    ],
+    [
+      "completed",
+      "ca4d9578-838f-9ea4-db34-a2f8a2050658"
+    ],
+    [
+      "completed",
+      "cac2bc24-48f1-9c9a-8fbf-d80305197b49"
+    ],
+    [
+      "completed",
+      "f53da289-c209-f182-6485-9291097d93bc"
+    ],
+    [
+      "completed",
+      "a5f94d9a-a085-8387-8c23-ac4a74ebcfa1"
+    ],
+    [
+      "completed",
+      "a41ff9e2-238e-06d1-c3a7-4e55267439a3"
+    ],
+    [
+      "completed",
+      "ee07fef9-76c6-586d-faf8-d8f128f9f745"
+    ],
+    [
+      "completed",
+      "8549138b-9a0c-54d5-17f8-7a8b94637c97"
+    ],
+    [
+      "completed",
+      "a51c2257-611f-a4b1-420b-7ac849cc9ee7"
+    ],
+    [
+      "completed",
+      "b710fea2-bec0-b9eb-c948-d45cc53e3c9c"
+    ],
+    [
+      "completed",
+      "f9409154-b4c5-81ab-9740-638611728f88"
+    ],
+    [
+      "completed",
+      "46956b70-f935-a8a3-ca0a-f2d386e947bf"
+    ],
+    [
+      "completed",
+      "6a84a9e0-6b2c-93c5-afa2-5c9d9b46de6b"
+    ],
+    [
+      "completed",
+      "63d26827-9ca4-9f40-c90a-13eb5c7c46eb"
+    ],
+    [
+      "completed",
+      "5d8c9f05-672b-a0be-b1d6-d0c98580f18f"
+    ],
+    [
+      "completed",
+      "af20a6f3-2de2-b4f6-6d2b-4b6e8de1733a"
+    ],
+    [
+      "completed",
+      "079dda1c-bc41-1e06-4f58-3f08a121f541"
+    ],
+    [
+      "completed",
+      "648036a9-6628-9a19-3f52-bbf5147d8ea6"
+    ],
+    [
+      "completed",
+      "39d7e40b-b4c1-1c04-6c54-1a6f497e96ac"
+    ],
+    [
+      "completed",
+      "8f0b6664-6851-6ea8-5a8e-6e99a3020f95"
+    ],
+    [
+      "completed",
+      "dbefd617-0597-d471-2e1b-90eb69e12577"
+    ],
+    [
+      "completed",
+      "17b6ae22-c349-ed4d-b571-9d5ec9ac7c56"
+    ],
+    [
+      "completed",
+      "dea77122-85bf-0a63-19d2-9e5d1ec948aa"
+    ]
+  ]
+}

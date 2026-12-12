@@ -1,0 +1,109 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "b53e92a451541d667e71e1062bd3124a24e4c6c92e683f22b1fe6c5fb5923e51",
+      "created_at": 1797042345372,
+      "data": {
+        "artifact_id": "92b690ff-2332-df72-c6a1-f0c3e267d86e",
+        "delivery_ref": "software-development.delivery-design-document:4",
+        "execution_id": "67eff6c4-dbbc-e283-62d4-42550e476b1e",
+        "input_digest": "880a466890238d579d187edcc87240ffb023dd76513991bbac67a5950be88565",
+        "input_manifest_ref": "workflow-inputs:67eff6c4-dbbc-e283-62d4-42550e476b1e",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "2175044e-9bbe-07c1-d2ed-00aa469ffefb",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "13bcbefc-1aa9-c0ef-4189-9cdf0feedc14",
+              "protocol_artifact": "3ad9fd0e-73e5-491f-9c8f-2ff7de205eff",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "f810b438-553a-ae32-8325-6eb0eb0acb43",
+              "turn_id": "281bdb3e-36de-0850-35ca-002cd9c7a59c",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-design-document:4"
+          ],
+          "turn_id": "281bdb3e-36de-0850-35ca-002cd9c7a59c",
+          "value_digest": "e9e3743200ad348fdb0f001e5f7bb6c08bc7a422ce2e35aa7950f00da191c754"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-scope-and-version",
+              "kind": "semantic",
+              "name": "范围与版本对齐",
+              "passed": null,
+              "spec_ref": "software-development.spec-design-document:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-content-and-interfaces",
+              "kind": "semantic",
+              "name": "核心方案与接口可行性",
+              "passed": null,
+              "spec_ref": "software-development.spec-design-document:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-regression-environment-readiness",
+              "kind": "semantic",
+              "name": "回归入口与运行环境就绪",
+              "passed": null,
+              "spec_ref": "software-development.spec-design-document:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-evidence-provenance",
+              "kind": "semantic",
+              "name": "设计依据真实性",
+              "passed": null,
+              "spec_ref": "software-development.spec-design-document:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-required-sections",
+              "kind": "machine",
+              "name": "必需章节完备性",
+              "passed": true,
+              "spec_ref": "software-development.spec-design-document:4",
+              "status": "passed"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-design-document:4",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-design-document:4"
+          ],
+          "structure_valid": true,
+          "value_digest": "e9e3743200ad348fdb0f001e5f7bb6c08bc7a422ce2e35aa7950f00da191c754"
+        },
+        "value": "# Host 详细能力目录的 Agent Improvement 描述符\n\n设计基于平台标识的只读代码基线 `711efcb0a26fb36c5baab6c0a21945fb66b6a4d9`、冻结 PRD `execution-input:67eff6c4-dbbc-e283-62d4-42550e476b1e:requirements`（输出 `adf3c318-af26-7c82-25b2-3f80ee13e6fa`，摘要 `a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462`）和同一执行的 `test_configuration`（摘要 `423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291`）。恢复轮次已能读取挂载的基线与测试入口，本次核查使用了分批源码读取。\n\n## 架构边界\n\n- **SPI 目录与数据源。** `crates/spi/src/protocol/domain_protocol.rs` 已通过 `Capabilities::current_with_discovery()` 从本地注册表和 RPC 清单装配详情，Core 原样重导出该模块。新增同目录的 `agent_improvement.json` 作为 Host 级描述符的唯一数据源，由 SPI 编译嵌入，沿用领域层 `ImprovementCapability` 和 `ImprovementAsset` 的表示及序列化约定。保留 `Capabilities::current()`、`current_with_discovery()` 及现有目录类型的签名。`crates/core/src/workflow/improvement/intake.rs` 仍以项目策略和所绑定的 Agent Capability 校验实际改进权限。\n- **Host 输出。** 在 `crates/host/src/main.rs` 复用一个详情组装函数，把原 `discovery` 和新 `agent_improvement` 一次写入各自的 JSON 目录。HTTP 路径沿用现有 `guard`、workspace 状态检查和 `detail=1` 判定。CLI 路径沿用 `capabilities --describe` 及已有注册步骤。两条默认路径继续调用 `Capabilities::current()`，`capabilities --print` 保留其既有 `host_version` 和输出格式。RPC 清单、分派、作用域、认证及 Host 生命周期逻辑沿用现有实现。[HTTP 与 CLI 源码](crates/host/src/main.rs) · [SPI 目录源码](crates/spi/src/protocol/domain_protocol.rs)\n- **文件与协作边界。** 实现侧负责 SPI、Host、`docs/sdk/kernel-sdk.md` 的目录契约，以及在冻结回归入口中保留既有断言并补充嵌入数据检查。独立测试方在平台划定的独立测试目录编写断言，制品验收方复用 `tests/live/p5c_verify_candidate.py` 的采集和比较入口。双方通过公开 JSON 契约、编译输入路径和确切制品摘要协作。`schemas/domain-capability-discovery.schema.json` 约束嵌套 `discovery`，其闭合结构继续有效。SDK 发行脚本已经从 `--describe` 生成原始 `catalog.json`，新字段随正常发行快照提供。SDK `discover` 的派生输出沿用现有契约。[发行脚本](scripts/release/package.sh) · [SDK 目录契约](docs/sdk/kernel-sdk.md)\n\n## 接口与数据\n\n经认证的 `GET /capabilities?detail=1` 与同一 Host 制品的 `devdesk-host capabilities --describe` 均在顶层 `$.agent_improvement` 输出 `{ \"schema_version\": 1, \"targets\": [\"workflow\", \"skill\", \"platform\"] }`。顶层位置与现有 P5c 探针的 `snapshot.get(\"agent_improvement\")` 一致。`schema_version` 是描述符自身的 JSON 整数版本。`targets` 是无重复的字符串数组，本版声明三个已支持目标，验收按成员比较完整集合，允许未来声明更多目标。默认 HTTP 与默认 CLI 轻量目录省略该字段。两端分别保留既有目录封装和字段语义，包括顶层 `rpc`、`discovery.rpc` 和 `discovery.handlers`。SDK 可通过认证 HTTP 原始目录或发行快照读取描述符。旧 Host 允许省略该字段，调用授权仍由既有 RPC 和项目策略决定。[原探针](tests/live/p5c_platform_improvement.py) · [RPC 清单](crates/spi/src/rpc_contracts.json)\n\n## 状态与不变量\n\n描述符随制品固定。详情分支首次使用时从嵌入字节解析并校验版本及目标，后续调用复用进程内只读值。两条轻量路径均不触发初始化或序列化。新增逻辑无网络、文件读取和持久化查询，目录读取无写入或迁移。HTTP 认证拒绝和 workspace 不可用沿用现有响应。嵌入数据异常应由发布前回归拦截，若异常制品仍被运行，两端在详情路径明确失败，HTTP 返回内部错误，CLI 以非零状态退出，避免返回部分目录。修复后按新制品摘要复跑受影响验收。实际回退使用已记录的旧制品，并核对切回后的目录与原有 RPC。\n\n## 验证与演进\n\n### 冻结回归与隔离环境\n\n冻结配置指定 JavaScript、独立运行器 `node_test`，项目回归为 `tests/fixtures/p5c/capability-discovery-compatibility.test.mjs`，时限 60 秒。该入口只导入 `node:assert/strict`、`node:fs` 和 `node:test`，从测试文件所在目录经 `../../../` 读取 `/work/schemas/domain-capability-discovery.schema.json`。`tests/package.json` 无依赖声明，报告器无第三方导入。新增的嵌入数据断言和独立数据契约断言同样使用 Node 内置模块和工作区相对路径。它们无需 npm 安装、额外环境变量、缓存、认证材料或 Host 进程。独立 Node 测试须将基线缺失识别为有明确信息的业务断言失败，候选检查整数、目标和唯一性。另由下述制品验收证明真实 HTTP 与 CLI 的行为。\n\n- **本轮观察。** 设计执行 `67eff6c4-dbbc-e283-62d4-42550e476b1e` 的外层运行镜像为 `sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b`。在该环境观察到 Linux aarch64、Node `v24.13.0`。冻结入口用普通报告器和仓库内 `plugins/software-development/runtime/node-reporter.mjs` 分别运行，各通过 1 项（命令观察 `8a5a` 以外的实际标识为 `f95b26`，对应结构化报告器运行）。仓库历史 `node-container-preflight.json` 中的四个输入摘要与本轮文件一致，历史镜像和提交只作为旁证。设计容器无 Docker CLI，正式测试镜像和执行结果待平台核验。[历史环境记录](docs/plans/architecture-quality-governance/acceptance/p5c/node-container-preflight.json)\n- **正式运行前置。** 测试平台按 `crates/engineering-adapters/src/execution/command_tests.rs` 将确切提交挂载至只读 `/work`，关闭网络和 Host gateway，以 `node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs` 执行。报告器取自激活的软件开发领域包并校验摘要，当前源码摘要为 `4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb`。执行方在冻结的 `runtime.sandbox.image` 上按相同只读挂载、断网、报告器路径预检 Node 版本、源码导出与入口可读性，并确认产生非空结构化测试事件。需要准备镜像时，由平台在断网测试前使用 `python3 tests/entrypoints/prepare_project_test_runtime.py`，其仓库 Dockerfile 固定 Node `24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f`。记录实际镜像 ID 并绑定正式配方，离线运行阶段无需安装依赖。导出、镜像、报告器或启动故障按环境故障记录，修复后复跑。[执行器](crates/engineering-adapters/src/execution/command_tests.rs) · [镜像准备入口](tests/entrypoints/prepare_project_test_runtime.py)\n\n### 制品验收与证据\n\n由独立验收方在另行授权的制品验证环境运行实际 Host。使用适配同一 OS 和架构的基线与候选制品，核对各自提交和二进制 SHA-256。需要从源码构建时，在构建环境以 `rust-toolchain.toml` 的 `1.99.1` 和 `Cargo.lock` 通过正式 Host 打包入口或 `cargo build --release --locked -p devdesk-host` 准备，编译依赖在构建阶段取得。两套制品以只读方式提供给验收环境，试点 ZIP、匹配的 `policy.json` 及旧包夹具按摘要交接。可使用维护的 `tests/fixtures/domain-packages/software-development-pre-v7.zip` 核对旧包兼容性。`python3 -B tests/live/p5c_verify_candidate.py --help` 已在设计环境验证本地导入和入口装载。运行时复用该入口的 `--baseline`、`--candidate`、`--commit`、`--legacy-package`、`--trial`、`--output` 参数与辅助函数，按下表在独立执行中调用相应场景。该入口使用 Python 标准库及仓库内模块；Host 绑定 `127.0.0.1`，经现有 `Client` 读取隔离账号的端口引导令牌并换取会话 Cookie。分别提供同源的临时数据和私有引导目录，认证材料不进入回执。制品验收需要可用的回环网络、可执行的 Host 和可写临时目录，相关授权及网络仅用于测试环境。HTTP、CLI、启动和清理均有时限，退出时回收进程及临时资源。\n\n| 验收项 | 独立执行与证据 |\n| --- | --- |\n| AC-1 | 从冻结基线至少一次复用原 P5c 认证详情采集路径，使用候选验证入口共享的 `start`、`Client` 和 `capture` 重放原请求。HTTP 成功、目录可解析且顶层字段缺失方可复现。保留一份基线回执，含版本、入口、认证场景、状态、响应原文与本次摘要。 |\n| AC-2 | 在候选上至少一次复跑同一认证 HTTP 请求，至少一次用同制品运行 `--describe`，进行一次完整描述符语义对照。在两端分别断言整数版本，并逐一核验三个目标，按成员比较完整目标集合。保留一份候选功能回执，附原始 HTTP 与 CLI 输出。 |\n| AC-3 | 另起一次独立保留任务，基线和候选各至少一轮。每轮分别采集认证默认 HTTP、CLI `--print`，各完成一次跨版本契约比较。对照既有详情中的处理器、扩展、内核输入和 RPC 等字段，从各版本的顶层 `rpc` 及 `discovery.rpc` 定位 `query.workflow_improvement`、`workflow.improvement.configure`，再复用既有无项目拒绝、项目配置与读取、陈旧版本冲突及不存在记录用例。逐版本执行既有认证用例，覆盖会话下的默认和详情请求、无会话的默认和详情请求，以及现有辅助 `/setup` 检查。沿用 `http_compatibility_envelope` 的生命周期核对，保留原值，验证 `instance_id` 的 UUID v4 形式及同进程跨入口稳定性，其他既有字段按值比较。汇总为一份独立保留回执，逐版本列出默认 HTTP、默认 CLI、RPC 发现和每个认证场景的实际结果。 |\n| AC-4 | 对默认 HTTP、详情 HTTP、CLI `--print`、CLI `--describe` 分别完成一组基线与候选配对，固定机器、负载、数据状态和身份，轮换同一轮内的版本顺序。复用 `p5c_verify_candidate.py::benchmark` 已有的 10 次预热、每版本每入口 200 次计量、P50、最近秩 P95、原始字节数及其中位数。HTTP 从认证请求发起至读取和校验 JSON，CLI 从启动进程至收齐 stdout 并完成同等 JSON 校验。HTTP 沿用既有候选 P95 ≤ 基线 P95 × 1.20 + 1 ms 门槛。本设计对两种 CLI 同样应用该项目基线相对门槛，仓库所核实的 P5c 性能入口原本只测 HTTP。字节数保留实测且按目录兼容断言解释，既有脚本没有独立字节阈值。保留一份四组性能记录，含原始样本、实测差异、判定和规则来源。 |\n| AC-5 | 对同样四类入口各执行至少一次基线与候选的单次调用成对观测。验收方在隔离环境预先验证进程跟踪可用，例如在明确获准的 Linux 验收环境使用 `strace` 跟踪 Host、CLI 与子进程的套接字调用，并结合按请求时间窗和端点区分的连接观测；记录工具版本及执行环境。认证建立和 HTTP 监听就绪放在观察窗口之外，记录 HTTP 预期的客户端到 Host 回环请求，独立记录 Host/CLI 的连接与发送尝试，包含失败尝试及既有连接上的流量。按进程与目的地对比四组观测，并引用共享目录函数及轻量分支的代码路径。缺少有效跟踪时保留实际故障并在恢复观测条件后补跑。可与 AC-4 共用报告，须单列四组结果。 |\n| AC-6 | 汇总上述实际回执，关联原 `verify` 执行 `623e9da4-8a73-e11f-ceec-fab3f506a8fd` 与原证据 SHA-256 `0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a`，并记录本次实际受测提交、制品摘要和新观测摘要。原证据标识来自冻结 PRD，验收方从平台原记录核对来源。交付、发布、采用、回退分别引用各自真实回执，缺少实际回执的环节记为待证实。 |\n\n本轮必做验证包括冻结的独立 Node 测试、项目回归及 AC-1 至 AC-6 的实际制品验收。后续扩展描述符版本或目标时，同步调整 Host 契约与双端一致性断言。"
+      },
+      "definition_id": "67eff6c4-dbbc-e283-62d4-42550e476b1e",
+      "id": "276f000c-d858-36da-a9b2-a27551e82c66",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"276f000c-d858-36da-a9b2-a27551e82c66\",\"pointer\":\"\",\"value_digest\":\"e9e3743200ad348fdb0f001e5f7bb6c08bc7a422ce2e35aa7950f00da191c754\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

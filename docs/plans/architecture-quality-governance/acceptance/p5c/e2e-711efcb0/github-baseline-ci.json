@@ -1,0 +1,187 @@
+{
+  "commit": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+  "checks": [
+    {
+      "name": "e2e",
+      "id": 150478702579,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926661475/job/150478702579"
+    },
+    {
+      "name": "prerequisites",
+      "id": 150478702022,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926661475/job/150478702022"
+    },
+    {
+      "name": "e2e",
+      "id": 150478691896,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926642209/job/150478691896"
+    },
+    {
+      "name": "prerequisites",
+      "id": 150478638738,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48926642209/job/150478638738"
+    },
+    {
+      "name": "e2e",
+      "id": 150473078475,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48924939890/job/150473078475"
+    },
+    {
+      "name": "prerequisites",
+      "id": 150473034521,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48924939890/job/150473034521"
+    },
+    {
+      "name": "e2e",
+      "id": 150473032562,
+      "status": "completed",
+      "conclusion": "cancelled",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48924934386/job/150473032562"
+    },
+    {
+      "name": "prerequisites",
+      "id": 150473000555,
+      "status": "completed",
+      "conclusion": "cancelled",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48924934386/job/150473000555"
+    },
+    {
+      "name": "publish",
+      "id": 150449266496,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150449266496"
+    },
+    {
+      "name": "workbench",
+      "id": 150448644531,
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448644531"
+    },
+    {
+      "name": "independent-build (ecommerce-outbound)",
+      "id": 150448397826,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448397826"
+    },
+    {
+      "name": "independent-build (software-development)",
+      "id": 150448397761,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448397761"
+    },
+    {
+      "name": "domain-sdk",
+      "id": 150448106999,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448106999"
+    },
+    {
+      "name": "e2e",
+      "id": 150445805801,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916817140/job/150445805801"
+    },
+    {
+      "name": "prerequisites",
+      "id": 150445751100,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916817140/job/150445751100"
+    },
+    {
+      "name": "Required Rust matrix",
+      "id": 150445701006,
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713713/job/150445701006"
+    },
+    {
+      "name": "e2e",
+      "id": 150445685225,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916778867/job/150445685225"
+    },
+    {
+      "name": "prerequisites",
+      "id": 150445620451,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916778867/job/150445620451"
+    },
+    {
+      "name": "release-source",
+      "id": 150445401933,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150445401933"
+    },
+    {
+      "name": "release-audit",
+      "id": 150445401685,
+      "status": "completed",
+      "conclusion": "skipped",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150445401685"
+    },
+    {
+      "name": "Required Web",
+      "id": 150445401247,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713965/job/150445401247"
+    },
+    {
+      "name": "Rust (macos-latest)",
+      "id": 150445400633,
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713713/job/150445400633"
+    },
+    {
+      "name": "Rust (ubuntu-24.04)",
+      "id": 150445400517,
+      "status": "completed",
+      "conclusion": "failure",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713713/job/150445400517"
+    },
+    {
+      "name": "core-host (ubuntu-24.04)",
+      "id": 150445399834,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150445399834"
+    },
+    {
+      "name": "Required dependency audit",
+      "id": 150445399739,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713688/job/150445399739"
+    },
+    {
+      "name": "core-host (macos-latest)",
+      "id": 150445399569,
+      "status": "completed",
+      "conclusion": "success",
+      "details_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150445399569"
+    }
+  ]
+}

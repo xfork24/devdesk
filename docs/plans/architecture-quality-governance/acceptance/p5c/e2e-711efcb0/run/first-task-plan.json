@@ -1,0 +1,266 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "3d3a3f6324fc6ba8c0a239f8d3783133f306948b478b7baa492851e4b24c3af0",
+      "created_at": 1797043518721,
+      "data": {
+        "artifact_id": "627036dc-627e-da3a-5734-8e2327a593af",
+        "delivery_ref": "software-development.delivery-task-plan:4",
+        "execution_id": "213aa3aa-fea9-8d36-46dd-4799b4fd9ae2",
+        "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+        "input_manifest_ref": "workflow-inputs:213aa3aa-fea9-8d36-46dd-4799b4fd9ae2",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "28af778f-5d01-701a-492c-56e5d381c835",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "d0e6bb10-81fa-4e94-4c01-c70a09574d4d",
+              "protocol_artifact": "a1ef7b31-9b6f-4f63-89c5-d7781a025739",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "9fea9927-6f8c-0e30-aa18-6f915f4d4b01",
+              "turn_id": "1ec73d1b-95a5-f67c-ebb7-4a93754238b7",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-task-plan:4"
+          ],
+          "turn_id": "1ec73d1b-95a5-f67c-ebb7-4a93754238b7",
+          "value_digest": "ff840205f56b3ff2f30d2e2f014a92beedd4aa1ea52af6a536148d5f7318f73f"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-scope-and-version",
+              "kind": "semantic",
+              "name": "范围与上游对齐",
+              "passed": null,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-content-and-interfaces",
+              "kind": "semantic",
+              "name": "任务拆分与依赖合理性",
+              "passed": null,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-regression-environment-readiness",
+              "kind": "semantic",
+              "name": "回归入口与运行环境就绪",
+              "passed": null,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-evidence-provenance",
+              "kind": "semantic",
+              "name": "规划依据合理性",
+              "passed": null,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-task-dependency-graph",
+              "kind": "machine",
+              "name": "任务依赖图结构（DAG）",
+              "passed": true,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "passed"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-task-plan:4",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-task-plan:4"
+          ],
+          "structure_valid": true,
+          "value_digest": "ff840205f56b3ff2f30d2e2f014a92beedd4aa1ea52af6a536148d5f7318f73f"
+        },
+        "value": {
+          "tasks": [
+            {
+              "acceptance": [
+                {
+                  "condition": "冻结基线上至少一次经认证请求 GET /capabilities?detail=1 得到可解析的成功响应，顶层缺少 agent_improvement，保留一份基线复现回执。",
+                  "id": "AC-1",
+                  "independent_test": "复用原 P5c 场景与维护入口，保存受测提交和制品 SHA-256、认证场景、入口、状态、响应和断言结果。启动、会话和导入故障各按实际原因记录。独立 node_test 在正式只读容器记录嵌入数据缺失的 Red 断言。",
+                  "regression": "专项评审核对原 verify 来源、基线身份、HTTP 原始响应与独立 Red 的分类。冻结项目回归由实现任务承接。"
+                }
+              ],
+              "dependencies": [],
+              "dependency_reasons": [],
+              "instructions": "独立测试方按 PRD AC-1 和冻结设计「制品验收与证据」还原原场景，核对原 verify 和证据摘要。由制品准备方提供基线 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 的适配目标 OS/架构的 Host 与构建来源、二进制 SHA-256。需构建时使用冻结 rust-toolchain.toml 的 1.99.1、Cargo.lock 与正式打包入口，或 cargo build --release --locked -p devdesk-host，在构建环境备齐锁定依赖。把可执行文件只读挂载至验收容器的 /artifacts/baseline/devdesk-host，源码只读挂载至 /work。验收方预检 Python 3、p5c_verify_candidate.py --help、可写私有临时目录、回环 127.0.0.1、二进制可执行性及现有 Client 的本地会话引导。复用 start、Client、capture，统一请求超时和进程清理。独立 Node 断言以相对路径和内置模块检查嵌入数据，先确认路径与基线文件有意缺失，再给出明确的业务断言失败。由测试平台在 Red 前完成通用 Node 容器准备。测试平台按冻结配置在 runtime.sandbox.image 预检 Linux/架构、Node、确切基线提交、只读 /work、断网与禁用 Host gateway，并核对激活领域报告器摘要，仓库源码 SHA-256 为 4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb。以 node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs 对 60 秒配置的冻结入口核验非空结构化事件。独立 node_test 使用平台挂载的冻结断言入口。回归从测试文件相对路径读取 /work/schemas/domain-capability-discovery.schema.json，候选回归另读 /work/crates/spi/src/protocol/agent_improvement.json。入口及报告器只需 Node 内置能力，tests/package.json 无第三方依赖，执行无需额外环境变量或缓存。若需备镜像，由平台在可联网准备环境运行 python3 tests/entrypoints/prepare_project_test_runtime.py，仓库 Dockerfile 固定 node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f，将产出的确切镜像 ID 绑定正式配方后再离线运行。导出、报告器和启动失败按环境故障处理。将基线制品、请求配方、实际运行回执、冻结断言及镜像配方交接下游。",
+              "key": "reproduce-baseline",
+              "scope": "读取 tests/live/p5c_verify_candidate.py、tests/live/p5c_platform_improvement.py 及仓库内辅助模块。写入限平台指定的独立测试目录和本任务的临时验收输出目录。",
+              "title": "冻结基线复现与独立断言"
+            },
+            {
+              "acceptance": [
+                {
+                  "condition": "SPI 嵌入有效的版本 1 描述符，Host 详情共用装配路径，签名及嵌套 discovery 契约兼容。",
+                  "id": "AC-2",
+                  "independent_test": "在候选上复跑冻结 node_test 断言，严格检查整数版本、三个目标和唯一性，取得 Green。实际双端响应由候选制品任务验证。",
+                  "regression": "在冻结 node_test 配方保留 schema、handlers、rpc、层级断言，补充嵌入数据校验并取得正式回归回执。代码评审核对共享路径、默认轻量分支、出错行为、SDK 契约及正常发行快照。"
+                }
+              ],
+              "dependencies": [
+                "reproduce-baseline"
+              ],
+              "dependency_reasons": [
+                {
+                  "artifact": "冻结独立 Node 断言、基线 Red 回执及已核验的镜像配方",
+                  "dependency": "reproduce-baseline",
+                  "reason": "候选 Green 使用同一断言和运行配方，项目回归复用已准备的隔离环境。"
+                }
+              ],
+              "instructions": "SPI 复用领域 ImprovementCapability 与 ImprovementAsset，以同目录 JSON 为唯一编译输入。详情首次使用时校验版本和目标，缓存只读结果。Host 两个详情入口共享装配逻辑，沿用现有目录读取、认证、注册和封装。嵌入数据异常时 HTTP 报内部错误，CLI 非零退出。完善 SDK 目录契约，现有发行快照入口自然包含该字段。实现方维护冻结回归文件的原断言并增加嵌入数据校验。测试平台复用基线任务已准备的镜像与报告器，预检候选导出和两份 JSON 可读，复跑冻结独立断言和 60 秒项目回归，分别留存正式回执。由制品准备方按基线同一锁定构建配方构建确切候选，交付提交、二进制 SHA-256 和只读挂载入口 /artifacts/candidate/devdesk-host。",
+              "key": "publish-detail-descriptor",
+              "scope": "crates/spi/src/protocol/domain_protocol.rs、crates/spi/src/protocol/agent_improvement.json、crates/host/src/main.rs、docs/sdk/kernel-sdk.md、tests/fixtures/p5c/capability-discovery-compatibility.test.mjs。",
+              "title": "在 Host 共享详情路径公开描述符"
+            },
+            {
+              "acceptance": [
+                {
+                  "condition": "同一候选制品至少一次经认证详细 HTTP、一次 CLI --describe、一次完整描述符语义对照，两端均通过。",
+                  "id": "AC-2",
+                  "independent_test": "保存两端原始输出。逐端严格断言 schema_version 为整数 1 并逐一断言 workflow、skill、platform。比较完整描述符的字段和值，targets 按完整成员集合比较。",
+                  "regression": "专项评审检查基线场景复用、同一 Host 制品身份、原始输出和候选功能回执。"
+                },
+                {
+                  "condition": "默认 HTTP、详细 HTTP、CLI --print、CLI --describe 各至少一组基线与候选配对延迟及响应大小记录。",
+                  "id": "AC-4",
+                  "independent_test": "每版本每入口预热 10 次、计量 200 次，记录原始毫秒和字节、P50、最近秩 P95、字节中位数、候选与基线差异及环境、负载、样本数。两组认证 HTTP 从发起请求到读完及校验 JSON，分别按 tests/live/p5c_verify_candidate.py:153–179 的候选 P95 ≤ 基线 P95 × 1.20 + 1 ms 判定。两组 CLI 从启动进程到收齐原始 stdout 并校验 JSON，同口径作描述性测量。",
+                  "regression": "专项评审逐组复核规则来源与数据。冻结验证入口、原试点验收和 SDK 目录契约只查得适用于 HTTP 的门槛。两组 CLI 各保留实测与差异，按冻结 PRD 将判定标为待核实，取得明确适用于各命令和计时范围的项目标准后方可判定。响应大小按目录兼容断言解读。"
+                },
+                {
+                  "condition": "四类目录入口各至少一次基线与候选的单次调用配对观测，候选均无新增网络调用，描述符由现有读取路径提供。",
+                  "id": "AC-5",
+                  "independent_test": "认证与监听就绪置于 HTTP 观测窗外，单列预期的客户端到 Host 回环请求。跟踪 Host、CLI 和子进程，按请求窗口、进程、目的地记录连接及发送尝试，包括失败尝试与既有连接的流量。网络记录按四组列出实际观测及结论。",
+                  "regression": "专项评审将观测与共享详情装配、SPI 嵌入输入及轻量分支代码路径对应。跟踪失败按实际原因记录，恢复后复跑受影响组合。"
+                }
+              ],
+              "dependencies": [
+                "reproduce-baseline",
+                "publish-detail-descriptor"
+              ],
+              "dependency_reasons": [
+                {
+                  "artifact": "基线制品摘要、原认证场景配方和基线复现回执",
+                  "dependency": "reproduce-baseline",
+                  "reason": "候选复跑原场景，性能和网络使用同一冻结基线制品作配对。"
+                },
+                {
+                  "artifact": "确切候选提交、Host 制品及 SHA-256",
+                  "dependency": "publish-detail-descriptor",
+                  "reason": "用同一候选 Host 制品读取 HTTP 和 CLI，绑定后续测量结果。"
+                }
+              ],
+              "instructions": "复用冻结的 p5c_verify_candidate.py 采集、CLI、描述符和 benchmark 辅助函数，在单独的制品验收执行中运行。按基线任务的同一预检配方挂载两套受测制品和冻结源码。使用私有临时目录、同源初始数据和本地会话，同负载采样，轮换版本顺序，退出时回收子进程。为 AC-5 由验收环境维护方预置获准的进程跟踪工具和运行权限，例如使用固定镜像内的 /usr/bin/strace，登记镜像或工具制品摘要和工具版本。正式采集前用同一权限和工具验证可跟踪所启动的本地进程及其子进程，能区分连接、发送和既有套接字上的流量。网络观测与性能计时分开执行，隔离其他验收负载。保留一份候选功能回执和一份性能记录，路径与网络结果可同报告单列。",
+              "key": "verify-candidate-catalog",
+              "scope": "只读复用 tests/live/p5c_verify_candidate.py 和已交付 Host 制品。写入限本任务获准的临时验收与证据目录。",
+              "title": "候选功能、四组性能与网络观测"
+            },
+            {
+              "acceptance": [
+                {
+                  "condition": "另行执行至少一次独立保留任务，基线与候选各至少一轮。每轮覆盖默认 HTTP、默认 CLI、RPC 发现及既有认证检查，汇总一份逐项记录的保留回执。",
+                  "id": "AC-3",
+                  "independent_test": "各版本至少一次认证默认 HTTP 和 CLI --print，分别跨版本比较轻量目录契约。保留并对照两版原有详情发现字段，从顶层 rpc 和 discovery.rpc 分别定位 query.workflow_improvement、workflow.improvement.configure，复跑无项目拒绝、配置读回、陈旧版本冲突和不存在记录。两版分别至少一次运行有会话和无会话的默认及详细 HTTP 请求、既有 /setup 检查，记录状态、响应及认证结果。复核原 lifecycle 值与同一进程 UUID v4 稳定性。",
+                  "regression": "对照冻结项目回归的原有发现 schema 与专项回执，逐版本核对默认目录、RPC 定位和每一认证场景的原始结果及比较。"
+                }
+              ],
+              "dependencies": [
+                "reproduce-baseline",
+                "publish-detail-descriptor"
+              ],
+              "dependency_reasons": [
+                {
+                  "artifact": "基线 Host 制品及已核验的本地会话采集配方",
+                  "dependency": "reproduce-baseline",
+                  "reason": "在另一执行中复用同一基线身份与配置，然后采集本任务自己的保留样本。"
+                },
+                {
+                  "artifact": "具备详情描述符的候选 Host 制品、提交与二进制 SHA-256",
+                  "dependency": "publish-detail-descriptor",
+                  "reason": "与基线在同等身份和配置下进行实际跨版本比较。"
+                }
+              ],
+              "instructions": "以独立于 AC-1/AC-2 的制品验收执行，复用维护入口的 capture、cli、http_compatibility_envelope、unauthenticated、observed_host_lifecycle、project_compatibility。验收方继承相同的隔离前置，按摘要交接两套只读 Host、tests/fixtures/domain-packages/software-development-pre-v7.zip、试点包 software-development-p5c.zip 及匹配 policy.json，后两者放到容器内只读 /artifacts/trial 供 --trial 使用。从原试点已存制品取得匹配 ZIP 与策略，需重制时在准备环境用冻结 tests/live/p5c_platform_improvement.py::package、SDK CLI 和匹配的已归档 Web 资产生成，登记来源、构建环境与摘要。两版分别从同源初始数据启动，预检入口、可读夹具、私有引导和回环认证，在临时目录写入原始输出，进程与请求均设置时限，清理后交付一份独立保留回执。",
+              "key": "verify-held-out-compatibility",
+              "scope": "只读复用 tests/live/p5c_verify_candidate.py 及其仓库辅助模块、既有包夹具与两套受测 Host。写入限独立保留任务的验收临时目录与证据目录。",
+              "title": "独立保留任务核验兼容性"
+            },
+            {
+              "acceptance": [
+                {
+                  "condition": "AC-1 至 AC-5 的实际运行、原始证据、受测版本和四项交付活动状态均可追溯。",
+                  "id": "AC-6",
+                  "independent_test": "按 AC 逐项核对真实运行标识、版本、制品摘要、实际结果与原 verify 之间的关联。",
+                  "regression": "专项评审逐项查验独立执行、项目回归及交付、发布、采用、回退的回执来源与实际终态。"
+                }
+              ],
+              "dependencies": [
+                "reproduce-baseline",
+                "publish-detail-descriptor",
+                "verify-candidate-catalog",
+                "verify-held-out-compatibility"
+              ],
+              "dependency_reasons": [
+                {
+                  "artifact": "AC-1 基线复现回执和独立 Red",
+                  "dependency": "reproduce-baseline",
+                  "reason": "追溯原缺口、受测版本和实际基线响应。"
+                },
+                {
+                  "artifact": "候选正式 Green、项目回归回执及受测制品标识",
+                  "dependency": "publish-detail-descriptor",
+                  "reason": "核对正式验证和下游制品验收的版本对应关系。"
+                },
+                {
+                  "artifact": "AC-2 功能、AC-4 性能及 AC-5 读取路径和网络记录",
+                  "dependency": "verify-candidate-catalog",
+                  "reason": "核对候选行为、四组配对结果及待核实项。"
+                },
+                {
+                  "artifact": "AC-3 独立保留回执",
+                  "dependency": "verify-held-out-compatibility",
+                  "reason": "核对两版轻量目录、RPC 与认证的独立兼容证据。"
+                }
+              ],
+              "instructions": "由验收汇总方在正式工程流程中汇总实际证据。逐项核对原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd 与原证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a，绑定本轮受测提交、二进制摘要、各项运行及其新观测摘要。交付、发布、采用、回退分别记录实际回执状态与引用，缺少回执的环节记为待证实。",
+              "key": "record-acceptance-evidence",
+              "scope": "仅汇总平台验收记录与实际回执引用。",
+              "title": "绑定受测版本与验收、交付回执"
+            }
+          ]
+        }
+      },
+      "definition_id": "213aa3aa-fea9-8d36-46dd-4799b4fd9ae2",
+      "id": "0d916003-9e37-b7b3-1769-2c99d2af766d",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"0d916003-9e37-b7b3-1769-2c99d2af766d\",\"pointer\":\"\",\"value_digest\":\"ff840205f56b3ff2f30d2e2f014a92beedd4aa1ea52af6a536148d5f7318f73f\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

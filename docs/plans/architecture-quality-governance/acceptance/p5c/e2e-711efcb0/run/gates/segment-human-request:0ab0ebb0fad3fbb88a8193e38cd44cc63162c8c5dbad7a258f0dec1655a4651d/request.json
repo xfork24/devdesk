@@ -1,0 +1,103 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "abf3d4e3d6dd43c30b5bbfe673ed04343244b6dcd63628cb3f1be70be5e66b87",
+  "created_at": 1797043203355,
+  "current": true,
+  "data": {
+    "actor": {
+      "authorization_id": "922aae37-0165-8522-b6ce-a79d4563ee94",
+      "kind": "segment"
+    },
+    "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+    "request": {
+      "arguments": {
+        "accept_result": false,
+        "control_version": 1,
+        "execution_id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+        "expected_step_revision": 5,
+        "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "outputs": {
+          "result": "4d90d31e-7aab-0340-833a-1c13a5fa102a"
+        },
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "step": "design_review"
+      },
+      "control_version": 1,
+      "interaction": {
+        "background": "Review and Approve Design正在等待人工决定。",
+        "completed_work": "已执行当前步骤，材料与执行依据见下方。",
+        "evidence": [
+          {
+            "execution_id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Review and Approve Design",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "核对本轮执行与校验结果",
+            "session_id": "411cbb11-4593-f831-7f43-d4e65bad836d",
+            "turn_id": "1d96223d-fda4-b703-89c0-476ef7daeb14"
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "60587b68-df3b-05f4-f7bc-733ce1c84132",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Review Report",
+            "output_id": "4d90d31e-7aab-0340-833a-1c13a5fa102a",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Review and Approve Design」第 2 轮产出，用作本次审批的待确认产物。",
+            "session_id": "411cbb11-4593-f831-7f43-d4e65bad836d",
+            "turn_id": "1d96223d-fda4-b703-89c0-476ef7daeb14"
+          },
+          {
+            "execution_id": "04dc3a5e-058d-4150-dab7-ad75a932be8a",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Design Document",
+            "output_id": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Design Architecture and Interfaces」第 2 轮产出，用作本次审批的输入材料。",
+            "session_id": "1669e21c-f9ee-003a-93b7-2313c6480a9e",
+            "turn_id": "8a8dc2c0-8eeb-94b5-5122-7bdb7e017de5"
+          },
+          {
+            "execution_id": "acdacbc7-ba0a-a7b2-5d47-7cb2a0a36f7f",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "Workspace Snapshot",
+            "output_id": "a30d0a86-496f-41bb-04b1-fc6eb6fc01bf",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Capture Source Baseline」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": null,
+            "turn_id": null
+          },
+          {
+            "execution_id": "5bf6e88e-7550-30ce-2062-30d715c5b2b0",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "PRD",
+            "output_id": "adf3c318-af26-7c82-25b2-3f80ee13e6fa",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "由「Draft Product Requirements」第 1 轮产出，用作本次审批的输入材料。",
+            "session_id": "5e1e80dc-346e-4ac4-8f37-fcd79a4dd132",
+            "turn_id": "315693b3-7ef3-322c-e0de-d237247fbb89"
+          }
+        ],
+        "requested_action": "核对当前材料后确认，流程将接纳本轮结果并继续。",
+        "review_summary": "步骤完成条件已满足，等待人工确认。",
+        "source_label": "P5c Feature engineering delivery and Host adoption / P5c Feature engineering delivery and Host adoption / Review and Approve Design",
+        "title": "确认Review and Approve Design"
+      },
+      "operation": "workflow.step.confirm",
+      "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+      "reason": "原有界委托准备普通人工签核材料；不授予签署或豁免权"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d",
+  "immutable": false,
+  "name": "原有界委托准备普通人工签核材料；不授予签署或豁免权",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

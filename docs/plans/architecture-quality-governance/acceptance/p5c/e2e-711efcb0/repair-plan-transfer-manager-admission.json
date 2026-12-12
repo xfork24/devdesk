@@ -1,0 +1,71 @@
+{
+  "approval": null,
+  "controller": {
+    "acknowledged_cursor": 13441,
+    "agent_revision_id": "software-development.agent-gpt-6-2-sol-team-manager:11",
+    "bootstrap_epoch": 6,
+    "checkpoint": {
+      "summary": "已应用获批的证据绑定并委托规划修订、独立复审及签核准备。等待结果或原件授权事件，实施待正式签核。",
+      "turn_id": "389a03a3-2bf7-5db7-49d5-a2860f1ddabe",
+      "waiting_for": [
+        "dc316c2f-0f25-7411-6c34-b93c5a91f22a"
+      ]
+    },
+    "delivery_id": "controller:7738adbb-a67b-9105-660e-df2c5cf1db90:6:58",
+    "epoch": 6,
+    "event_cursor": 58,
+    "harness_permission_ref": "builtin-permission-harness-full-access:2",
+    "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+    "policy": {
+      "allow_task_revision": true,
+      "allowed_operations": [
+        "accept",
+        "apply",
+        "cancel",
+        "complete",
+        "configuration.apply",
+        "configuration.preview",
+        "configuration.read",
+        "dispatch",
+        "import",
+        "input",
+        "inspect",
+        "pause",
+        "preview",
+        "project.read",
+        "reconcile",
+        "request_decision",
+        "resume",
+        "retry",
+        "rework",
+        "segment",
+        "start",
+        "stop"
+      ],
+      "human_operations": [
+        "apply"
+      ],
+      "max_tool_calls_per_turn": 64,
+      "max_turns_per_wakeup": 8,
+      "timeout_seconds": 1800,
+      "waivable_requirements": []
+    },
+    "policy_digest": "67256109fcb40d82a4fe18eb280efd6c8fe20920836f114f7c154841bd433ddb",
+    "predecessor_session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+    "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "reason": "",
+    "role_ref": "software-development.role-team-manager:2",
+    "root_instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+    "run_state": "runnable",
+    "session_id": "74851c7d-3613-74fe-2134-53f75b20a8bb",
+    "snapshot_id": "3f3882c4-5d7a-cfe5-e87b-cf28b0d4171a",
+    "source_cursor": 13741,
+    "status": "active",
+    "timeout_restarts": 0,
+    "wait_deadline": null,
+    "wait_turn_id": "389a03a3-2bf7-5db7-49d5-a2860f1ddabe",
+    "wakeup_turns": 0,
+    "workspace_only": false
+  },
+  "id": "7738adbb-a67b-9105-660e-df2c5cf1db90"
+}

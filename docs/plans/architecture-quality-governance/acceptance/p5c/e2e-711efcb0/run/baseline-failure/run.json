@@ -1,0 +1,1006 @@
+{
+  "actors": {
+    "623e9da4-8a73-e11f-ceec-fab3f506a8fd": {
+      "assigned_agent_ref": null,
+      "kind": "tool",
+      "name": "Verify actual Host capabilities",
+      "role_ref": null
+    }
+  },
+  "child_offset": 0,
+  "children": [],
+  "children_more": false,
+  "completion_status": {
+    "623e9da4-8a73-e11f-ceec-fab3f506a8fd": {
+      "confirmation": null,
+      "human_satisfied": true,
+      "pending": false,
+      "satisfied": true
+    }
+  },
+  "cursor": 43,
+  "focus": null,
+  "history": [
+    {
+      "data": {
+        "parent_revision_id": null,
+        "reason": "initial"
+      },
+      "id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+      "name": "initial",
+      "type": "workflow_plan_revision"
+    }
+  ],
+  "history_more": false,
+  "next_child_offset": null,
+  "next_history_before": null,
+  "next_step_offset": null,
+  "output_names": {},
+  "outputs": {},
+  "plan": {
+    "action_requirements": {},
+    "completion": {
+      "op": "always"
+    },
+    "inputs": {
+      "probe": {
+        "content_checks": false,
+        "delivery_ref": "software-development.p5c-trial.observation:1",
+        "required": true
+      }
+    },
+    "outputs": {},
+    "scheduling": {
+      "agent": {
+        "max_tool_calls_per_turn": 64,
+        "max_turns_per_wakeup": 8,
+        "timeout_seconds": 600
+      },
+      "lease_seconds": 60,
+      "max_actions_per_tick": 16,
+      "max_concurrency": 4,
+      "max_retries": 0,
+      "retry_error_codes": []
+    },
+    "schema_version": 6,
+    "stages": [
+      {
+        "default_role_ref": null,
+        "description": "",
+        "key": "verify",
+        "name": "Verify",
+        "node_id": "node-ea9cd54f41e8669c4fedf6861b7f527e"
+      }
+    ],
+    "steps": [
+      {
+        "access": {
+          "working_directory": null,
+          "workspace_input": null
+        },
+        "allow_completion_override": false,
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 300
+        },
+        "completion": {
+          "op": "always"
+        },
+        "condition": {
+          "op": "always"
+        },
+        "confirmation": "automatic",
+        "dependencies": [],
+        "executor": {
+          "arguments": {
+            "http_sha256": {
+              "source": {
+                "pointer": "/http_sha256",
+                "port": "probe",
+                "step": "$input"
+              },
+              "type": "source"
+            },
+            "observed": {
+              "source": {
+                "pointer": "/observed",
+                "port": "probe",
+                "step": "$input"
+              },
+              "type": "source"
+            }
+          },
+          "output_mapping": {},
+          "tool_ref": "software-development.p5c-trial.verify:1",
+          "type": "tool"
+        },
+        "inputs": {},
+        "key": "verify",
+        "name": "Verify published improvement manifest",
+        "node_id": "node-774245ba5b4f7919ba7a7a94283ffce7",
+        "outputs": {
+          "result": {
+            "content_checks": false,
+            "delivery_ref": "software-development.p5c-trial.diagnostic:1",
+            "required": true
+          }
+        },
+        "required_skill_refs": [],
+        "spec_refs": [],
+        "stage": "verify",
+        "tags": [],
+        "task_instructions": null
+      }
+    ]
+  },
+  "record": {
+    "content_hash": "72f1ec78478555e0150023e033ddbce3b717ac0fa29194ed12e4537e5c3a52a0",
+    "created_at": 1797041514663,
+    "data": {
+      "active_plan_revision_id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+      "cancel_requested": false,
+      "control_version": 1,
+      "human_governance": false,
+      "inputs": {
+        "probe": {
+          "http_sha256": "0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+          "observed": null
+        }
+      },
+      "owner_id": "c4c54df3-33a1-4203-a70a-1cdee6e1d463",
+      "parent_execution_id": null,
+      "paused": false,
+      "plan": {
+        "base_workflow_ref": "software-development.p5c-trial.inspect:1",
+        "definitions": {
+          "software-development.p5c-trial.diagnostic:1": {
+            "content_hash": "a30dbdb6bf78b98a7992d03e97b2cc1019887e17518b64ed5e17aada18ce4d9d",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "supported": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "supported"
+                ],
+                "type": "object"
+              },
+              "format": "json",
+              "producer": {
+                "kind": "platform",
+                "tools": [
+                  "software-development.p5c-trial.verify"
+                ]
+              }
+            },
+            "definition_id": "software-development.p5c-trial.diagnostic",
+            "id": "software-development.p5c-trial.diagnostic:1",
+            "immutable": true,
+            "name": "Host Capability Diagnostic",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "software-development.spec-platform-improvement:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "software-development.p5c-trial.inspect:1": {
+            "content_hash": "43616b956fe84d8853b40107a850231e252df5ac1844f25e385cd782531c4404",
+            "created_at": 0,
+            "data": {
+              "inputs": {
+                "probe": {
+                  "delivery_ref": "software-development.p5c-trial.observation:1"
+                }
+              },
+              "schema_version": 6,
+              "stages": [
+                {
+                  "key": "verify",
+                  "name": "Verify"
+                }
+              ],
+              "steps": [
+                {
+                  "dependencies": [],
+                  "executor": {
+                    "arguments": {
+                      "http_sha256": {
+                        "source": {
+                          "pointer": "/http_sha256",
+                          "port": "probe",
+                          "step": "$input"
+                        },
+                        "type": "source"
+                      },
+                      "observed": {
+                        "source": {
+                          "pointer": "/observed",
+                          "port": "probe",
+                          "step": "$input"
+                        },
+                        "type": "source"
+                      }
+                    },
+                    "tool_ref": "software-development.p5c-trial.verify:1",
+                    "type": "tool"
+                  },
+                  "key": "verify",
+                  "name": "Verify published improvement manifest",
+                  "outputs": {
+                    "result": {
+                      "delivery_ref": "software-development.p5c-trial.diagnostic:1"
+                    }
+                  },
+                  "stage": "verify"
+                }
+              ]
+            },
+            "definition_id": "software-development.p5c-trial.inspect",
+            "id": "software-development.p5c-trial.inspect:1",
+            "immutable": true,
+            "name": "External capability discovery check",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "workflow",
+            "version": 1
+          },
+          "software-development.p5c-trial.observation:1": {
+            "content_hash": "dd002166fdb0e976d0432c21bd8ad5dfff209bd85d2ca9729709c133c06fce81",
+            "created_at": 0,
+            "data": {
+              "content_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "http_sha256": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "observed": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "http_sha256",
+                  "observed"
+                ],
+                "type": "object"
+              },
+              "format": "json"
+            },
+            "definition_id": "software-development.p5c-trial.observation",
+            "id": "software-development.p5c-trial.observation:1",
+            "immutable": true,
+            "name": "Host Capability Observation",
+            "revision": 1,
+            "scope": "global",
+            "spec_refs": [
+              "software-development.spec-platform-improvement:1"
+            ],
+            "supersedes": null,
+            "type": "delivery_type",
+            "version": 1
+          },
+          "software-development.p5c-trial.verify:1": {
+            "content_hash": "914f020fc6a3b26272107ef5b3e0a29dbc636858dfd7137f579fd377bc61e2ba",
+            "created_at": 0,
+            "data": {
+              "handler": "software-development.p5c-trial.verify",
+              "implementation": "domain",
+              "input_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "http_sha256": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "observed": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "http_sha256",
+                  "observed"
+                ],
+                "type": "object"
+              },
+              "output_schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "supported": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "supported"
+                ],
+                "type": "object"
+              },
+              "qualified_name": "software-development.p5c-trial.verify"
+            },
+            "definition_id": "software-development.p5c-trial.verify",
+            "id": "software-development.p5c-trial.verify:1",
+            "immutable": true,
+            "name": "Verify actual Host capabilities",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "tool",
+            "version": 1
+          },
+          "software-development.spec-platform-improvement:1": {
+            "content_hash": "5b73af82ab377c1f7338180d8c4e68359ed21927ac74e5163bf05788792a01d4",
+            "created_at": 0,
+            "data": {
+              "body": "结合确切运行失败或经验反馈，说明最小平台能力缺口、责任层、复现方式和预期结果。交付及制品采用以各自独立回执为准。",
+              "checks": [
+                {
+                  "evidence_required": false,
+                  "instructions": "核对来源和当前权限，保留原场景、独立保留任务、兼容与性能要求。",
+                  "key": "scope",
+                  "name": "故障、授权与回执"
+                }
+              ],
+              "schema_version": 3
+            },
+            "definition_id": "software-development.spec-platform-improvement",
+            "id": "software-development.spec-platform-improvement:1",
+            "immutable": true,
+            "name": "Platform Improvement Evidence",
+            "revision": 1,
+            "scope": "global",
+            "supersedes": null,
+            "type": "spec",
+            "version": 1
+          }
+        },
+        "document": {
+          "action_requirements": {},
+          "completion": {
+            "op": "always"
+          },
+          "inputs": {
+            "probe": {
+              "content_checks": false,
+              "delivery_ref": "software-development.p5c-trial.observation:1",
+              "required": true
+            }
+          },
+          "outputs": {},
+          "scheduling": {
+            "agent": {
+              "max_tool_calls_per_turn": 64,
+              "max_turns_per_wakeup": 8,
+              "timeout_seconds": 600
+            },
+            "lease_seconds": 60,
+            "max_actions_per_tick": 16,
+            "max_concurrency": 4,
+            "max_retries": 0,
+            "retry_error_codes": []
+          },
+          "schema_version": 6,
+          "stages": [
+            {
+              "default_role_ref": null,
+              "description": "",
+              "key": "verify",
+              "name": "Verify",
+              "node_id": "node-ea9cd54f41e8669c4fedf6861b7f527e"
+            }
+          ],
+          "steps": [
+            {
+              "access": {
+                "working_directory": null,
+                "workspace_input": null
+              },
+              "allow_completion_override": false,
+              "budget": {
+                "max_turns": 8,
+                "retry_limit": 5,
+                "timeout_seconds": 300
+              },
+              "completion": {
+                "op": "always"
+              },
+              "condition": {
+                "op": "always"
+              },
+              "confirmation": "automatic",
+              "dependencies": [],
+              "executor": {
+                "arguments": {
+                  "http_sha256": {
+                    "source": {
+                      "pointer": "/http_sha256",
+                      "port": "probe",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "observed": {
+                    "source": {
+                      "pointer": "/observed",
+                      "port": "probe",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  }
+                },
+                "output_mapping": {},
+                "tool_ref": "software-development.p5c-trial.verify:1",
+                "type": "tool"
+              },
+              "inputs": {},
+              "key": "verify",
+              "name": "Verify published improvement manifest",
+              "node_id": "node-774245ba5b4f7919ba7a7a94283ffce7",
+              "outputs": {
+                "result": {
+                  "content_checks": false,
+                  "delivery_ref": "software-development.p5c-trial.diagnostic:1",
+                  "required": true
+                }
+              },
+              "required_skill_refs": [],
+              "spec_refs": [],
+              "stage": "verify",
+              "tags": [],
+              "task_instructions": null
+            }
+          ]
+        },
+        "execution_selection": {
+          "harness": {
+            "mode": "follow_target"
+          },
+          "sandbox": {
+            "mode": "follow_target"
+          },
+          "sandbox_ref": "builtin-sandbox-docker:2"
+        },
+        "harness_permission_ref": "builtin-permission-harness-full-access:2",
+        "integration_locks": {},
+        "permission_locks": {},
+        "roles": {},
+        "specification_view": [
+          {
+            "completion": {
+              "op": "always"
+            },
+            "delivery_spec_refs": {
+              "result": [
+                "software-development.spec-platform-improvement:1"
+              ]
+            },
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "software-development.p5c-trial.diagnostic:1",
+                "required": true
+              }
+            },
+            "path": "/verify",
+            "role_ref": null,
+            "spec_refs": [],
+            "step": "verify",
+            "tags": []
+          }
+        ],
+        "standard_ref": null,
+        "tool_bindings": {},
+        "work_configuration_ref": "work-configuration.c4c54df3-33a1-4203-a70a-1cdee6e1d463:1",
+        "workflow_revision_id": "software-development.p5c-trial.inspect:1"
+      },
+      "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "role_agent_bindings": {
+        "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2",
+        "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:8",
+        "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10",
+        "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
+        "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+        "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:9",
+        "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:11",
+        "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8"
+      },
+      "root_instance_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+      "schema_version": 6,
+      "status": "failed",
+      "steps": [
+        {
+          "agent_revision_id": null,
+          "budget_wait_started": null,
+          "budget_waited_ms": 0,
+          "contract_digest": "8f6bc4f295fed0cc575b01a561c0b0e879781722da904170a853cc649cfca94b",
+          "failure": {
+            "code": "domain_handler_rejected",
+            "effect": "not_applied",
+            "kind": "business",
+            "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+            "source_ref": "623e9da4-8a73-e11f-ceec-fab3f506a8fd"
+          },
+          "finished": 1797041514889,
+          "id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+          "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "inputs": {},
+          "node_id": "node-774245ba5b4f7919ba7a7a94283ffce7",
+          "outputs": {},
+          "path": "/verify",
+          "plan_revision_id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+          "reason": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+          "round": 1,
+          "sequence": 1,
+          "session_id": null,
+          "started": 1797041514789,
+          "status": "failed",
+          "step": "verify",
+          "tool_call_id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+          "turn_id": null,
+          "workflow_instance_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+          "workflow_revision_id": "software-development.p5c-trial.inspect:1"
+        }
+      ],
+      "user_request": {
+        "http_sha256": "0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+        "observed": null
+      },
+      "workflow_ref": "software-development.p5c-trial.inspect:1"
+    },
+    "definition_id": "c4c54df3-33a1-4203-a70a-1cdee6e1d463",
+    "id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+    "immutable": false,
+    "name": "External capability discovery check",
+    "revision": 6,
+    "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "supersedes": null,
+    "type": "workflow_instance",
+    "version": 1
+  },
+  "representation": "workflow_detail",
+  "runtime": {
+    "active_plan_revision_id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+    "cancel_requested": false,
+    "control_version": 1,
+    "human_governance": false,
+    "inputs": {
+      "probe": {
+        "http_sha256": "0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+        "observed": null
+      }
+    },
+    "owner_id": "c4c54df3-33a1-4203-a70a-1cdee6e1d463",
+    "parent_execution_id": null,
+    "paused": false,
+    "plan": {
+      "base_workflow_ref": "software-development.p5c-trial.inspect:1",
+      "definitions": {
+        "software-development.p5c-trial.diagnostic:1": {
+          "content_hash": "a30dbdb6bf78b98a7992d03e97b2cc1019887e17518b64ed5e17aada18ce4d9d",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "supported": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "supported"
+              ],
+              "type": "object"
+            },
+            "format": "json",
+            "producer": {
+              "kind": "platform",
+              "tools": [
+                "software-development.p5c-trial.verify"
+              ]
+            }
+          },
+          "definition_id": "software-development.p5c-trial.diagnostic",
+          "id": "software-development.p5c-trial.diagnostic:1",
+          "immutable": true,
+          "name": "Host Capability Diagnostic",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "software-development.spec-platform-improvement:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "software-development.p5c-trial.inspect:1": {
+          "content_hash": "43616b956fe84d8853b40107a850231e252df5ac1844f25e385cd782531c4404",
+          "created_at": 0,
+          "data": {
+            "inputs": {
+              "probe": {
+                "delivery_ref": "software-development.p5c-trial.observation:1"
+              }
+            },
+            "schema_version": 6,
+            "stages": [
+              {
+                "key": "verify",
+                "name": "Verify"
+              }
+            ],
+            "steps": [
+              {
+                "dependencies": [],
+                "executor": {
+                  "arguments": {
+                    "http_sha256": {
+                      "source": {
+                        "pointer": "/http_sha256",
+                        "port": "probe",
+                        "step": "$input"
+                      },
+                      "type": "source"
+                    },
+                    "observed": {
+                      "source": {
+                        "pointer": "/observed",
+                        "port": "probe",
+                        "step": "$input"
+                      },
+                      "type": "source"
+                    }
+                  },
+                  "tool_ref": "software-development.p5c-trial.verify:1",
+                  "type": "tool"
+                },
+                "key": "verify",
+                "name": "Verify published improvement manifest",
+                "outputs": {
+                  "result": {
+                    "delivery_ref": "software-development.p5c-trial.diagnostic:1"
+                  }
+                },
+                "stage": "verify"
+              }
+            ]
+          },
+          "definition_id": "software-development.p5c-trial.inspect",
+          "id": "software-development.p5c-trial.inspect:1",
+          "immutable": true,
+          "name": "External capability discovery check",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "workflow",
+          "version": 1
+        },
+        "software-development.p5c-trial.observation:1": {
+          "content_hash": "dd002166fdb0e976d0432c21bd8ad5dfff209bd85d2ca9729709c133c06fce81",
+          "created_at": 0,
+          "data": {
+            "content_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "http_sha256": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "observed": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "http_sha256",
+                "observed"
+              ],
+              "type": "object"
+            },
+            "format": "json"
+          },
+          "definition_id": "software-development.p5c-trial.observation",
+          "id": "software-development.p5c-trial.observation:1",
+          "immutable": true,
+          "name": "Host Capability Observation",
+          "revision": 1,
+          "scope": "global",
+          "spec_refs": [
+            "software-development.spec-platform-improvement:1"
+          ],
+          "supersedes": null,
+          "type": "delivery_type",
+          "version": 1
+        },
+        "software-development.p5c-trial.verify:1": {
+          "content_hash": "914f020fc6a3b26272107ef5b3e0a29dbc636858dfd7137f579fd377bc61e2ba",
+          "created_at": 0,
+          "data": {
+            "handler": "software-development.p5c-trial.verify",
+            "implementation": "domain",
+            "input_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "http_sha256": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "observed": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "http_sha256",
+                "observed"
+              ],
+              "type": "object"
+            },
+            "output_schema": {
+              "additionalProperties": false,
+              "properties": {
+                "supported": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "supported"
+              ],
+              "type": "object"
+            },
+            "qualified_name": "software-development.p5c-trial.verify"
+          },
+          "definition_id": "software-development.p5c-trial.verify",
+          "id": "software-development.p5c-trial.verify:1",
+          "immutable": true,
+          "name": "Verify actual Host capabilities",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "tool",
+          "version": 1
+        },
+        "software-development.spec-platform-improvement:1": {
+          "content_hash": "5b73af82ab377c1f7338180d8c4e68359ed21927ac74e5163bf05788792a01d4",
+          "created_at": 0,
+          "data": {
+            "body": "结合确切运行失败或经验反馈，说明最小平台能力缺口、责任层、复现方式和预期结果。交付及制品采用以各自独立回执为准。",
+            "checks": [
+              {
+                "evidence_required": false,
+                "instructions": "核对来源和当前权限，保留原场景、独立保留任务、兼容与性能要求。",
+                "key": "scope",
+                "name": "故障、授权与回执"
+              }
+            ],
+            "schema_version": 3
+          },
+          "definition_id": "software-development.spec-platform-improvement",
+          "id": "software-development.spec-platform-improvement:1",
+          "immutable": true,
+          "name": "Platform Improvement Evidence",
+          "revision": 1,
+          "scope": "global",
+          "supersedes": null,
+          "type": "spec",
+          "version": 1
+        }
+      },
+      "document": {
+        "action_requirements": {},
+        "completion": {
+          "op": "always"
+        },
+        "inputs": {
+          "probe": {
+            "content_checks": false,
+            "delivery_ref": "software-development.p5c-trial.observation:1",
+            "required": true
+          }
+        },
+        "outputs": {},
+        "scheduling": {
+          "agent": {
+            "max_tool_calls_per_turn": 64,
+            "max_turns_per_wakeup": 8,
+            "timeout_seconds": 600
+          },
+          "lease_seconds": 60,
+          "max_actions_per_tick": 16,
+          "max_concurrency": 4,
+          "max_retries": 0,
+          "retry_error_codes": []
+        },
+        "schema_version": 6,
+        "stages": [
+          {
+            "default_role_ref": null,
+            "description": "",
+            "key": "verify",
+            "name": "Verify",
+            "node_id": "node-ea9cd54f41e8669c4fedf6861b7f527e"
+          }
+        ],
+        "steps": [
+          {
+            "access": {
+              "working_directory": null,
+              "workspace_input": null
+            },
+            "allow_completion_override": false,
+            "budget": {
+              "max_turns": 8,
+              "retry_limit": 5,
+              "timeout_seconds": 300
+            },
+            "completion": {
+              "op": "always"
+            },
+            "condition": {
+              "op": "always"
+            },
+            "confirmation": "automatic",
+            "dependencies": [],
+            "executor": {
+              "arguments": {
+                "http_sha256": {
+                  "source": {
+                    "pointer": "/http_sha256",
+                    "port": "probe",
+                    "step": "$input"
+                  },
+                  "type": "source"
+                },
+                "observed": {
+                  "source": {
+                    "pointer": "/observed",
+                    "port": "probe",
+                    "step": "$input"
+                  },
+                  "type": "source"
+                }
+              },
+              "output_mapping": {},
+              "tool_ref": "software-development.p5c-trial.verify:1",
+              "type": "tool"
+            },
+            "inputs": {},
+            "key": "verify",
+            "name": "Verify published improvement manifest",
+            "node_id": "node-774245ba5b4f7919ba7a7a94283ffce7",
+            "outputs": {
+              "result": {
+                "content_checks": false,
+                "delivery_ref": "software-development.p5c-trial.diagnostic:1",
+                "required": true
+              }
+            },
+            "required_skill_refs": [],
+            "spec_refs": [],
+            "stage": "verify",
+            "tags": [],
+            "task_instructions": null
+          }
+        ]
+      },
+      "execution_selection": {
+        "harness": {
+          "mode": "follow_target"
+        },
+        "sandbox": {
+          "mode": "follow_target"
+        },
+        "sandbox_ref": "builtin-sandbox-docker:2"
+      },
+      "harness_permission_ref": "builtin-permission-harness-full-access:2",
+      "integration_locks": {},
+      "permission_locks": {},
+      "roles": {},
+      "specification_view": [
+        {
+          "completion": {
+            "op": "always"
+          },
+          "delivery_spec_refs": {
+            "result": [
+              "software-development.spec-platform-improvement:1"
+            ]
+          },
+          "outputs": {
+            "result": {
+              "content_checks": false,
+              "delivery_ref": "software-development.p5c-trial.diagnostic:1",
+              "required": true
+            }
+          },
+          "path": "/verify",
+          "role_ref": null,
+          "spec_refs": [],
+          "step": "verify",
+          "tags": []
+        }
+      ],
+      "standard_ref": null,
+      "tool_bindings": {},
+      "work_configuration_ref": "work-configuration.c4c54df3-33a1-4203-a70a-1cdee6e1d463:1",
+      "workflow_revision_id": "software-development.p5c-trial.inspect:1"
+    },
+    "project_id": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+    "role_agent_bindings": {
+      "builtin-devdesk-role-administrator:1": "builtin-devdesk-agent-administrator:2",
+      "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:8",
+      "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10",
+      "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:7",
+      "software-development.role-product-project-manager:1": "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+      "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:9",
+      "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:11",
+      "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:8"
+    },
+    "root_instance_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+    "schema_version": 6,
+    "status": "failed",
+    "steps": [
+      {
+        "agent_revision_id": null,
+        "budget_wait_started": null,
+        "budget_waited_ms": 0,
+        "contract_digest": "8f6bc4f295fed0cc575b01a561c0b0e879781722da904170a853cc649cfca94b",
+        "failure": {
+          "code": "domain_handler_rejected",
+          "effect": "not_applied",
+          "kind": "business",
+          "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+          "source_ref": "623e9da4-8a73-e11f-ceec-fab3f506a8fd"
+        },
+        "finished": 1797041514889,
+        "id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "inputs": {},
+        "node_id": "node-774245ba5b4f7919ba7a7a94283ffce7",
+        "outputs": {},
+        "path": "/verify",
+        "plan_revision_id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+        "reason": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+        "round": 1,
+        "sequence": 1,
+        "session_id": null,
+        "started": 1797041514789,
+        "status": "failed",
+        "step": "verify",
+        "tool_call_id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+        "turn_id": null,
+        "workflow_instance_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+        "workflow_revision_id": "software-development.p5c-trial.inspect:1"
+      }
+    ],
+    "user_request": {
+      "http_sha256": "0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+      "observed": null
+    },
+    "workflow_ref": "software-development.p5c-trial.inspect:1"
+  },
+  "source_publication_rework": {},
+  "step_offset": 0,
+  "step_reconciliations": {},
+  "step_revisions": {
+    "623e9da4-8a73-e11f-ceec-fab3f506a8fd": 4
+  },
+  "step_total": 1
+}

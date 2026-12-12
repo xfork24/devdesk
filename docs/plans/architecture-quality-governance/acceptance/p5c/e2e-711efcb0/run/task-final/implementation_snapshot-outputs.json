@@ -1,0 +1,197 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "data": {
+        "artifact_id": "721cdd52-566d-54fb-c7ef-e4ed5afb7f6c",
+        "delivery_ref": "software-development.delivery-git-diff:2",
+        "execution_id": "c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+        "port": "diff",
+        "provenance": {
+          "base_revision": "d4f91d36217b0d86261294bc5b0d1b03cd1a02bc",
+          "call_id": "c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+          "comparison": "/changes/diff",
+          "kind": "platform",
+          "pointer": "/changes/diff",
+          "revision": "2ce520117af2ca38a0c041149bafd8d29fde864d",
+          "spec_refs": [
+            "software-development.spec-delivery-diff:3"
+          ],
+          "tool": "workspace.checkpoint",
+          "value_digest": "7c66049feea603ca91be4ed531a695ca9b4b8fd833397a1126dd12a694f03b11"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-diff-content-and-scope",
+              "kind": "semantic",
+              "name": "差异内容与修改范围",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-diff-artifact-provenance",
+              "kind": "semantic",
+              "name": "产物来源与可追溯性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-diff-version-consistency",
+              "kind": "semantic",
+              "name": "版本与范围一致性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-git-diff:2",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-delivery-diff:3"
+          ],
+          "structure_valid": true,
+          "value_digest": "7c66049feea603ca91be4ed531a695ca9b4b8fd833397a1126dd12a694f03b11"
+        }
+      },
+      "id": "e5a68ef1-7adf-819b-14d5-a4815e221b15",
+      "input_ref": "devdesk-material-input:{\"source_id\":\"e5a68ef1-7adf-819b-14d5-a4815e221b15\",\"pointer\":\"\",\"value_digest\":\"7c66049feea603ca91be4ed531a695ca9b4b8fd833397a1126dd12a694f03b11\"}",
+      "next_offset": 5461,
+      "offset": 0,
+      "total_bytes": 13125,
+      "value_chunk": "\"diff --git a/crates/host/src/main.rs b/crates/host/src/main.rs\\nindex 0284dd9d5df5a9c1fa1e0719136ff00ff0d2495b..513c9711763cfc568afce5fe9e8efae4a65e6f1f 100644\\n--- a/crates/host/src/main.rs\\n+++ b/crates/host/src/main.rs\\n@@ -29,6 +29,7 @@ use axum::{\\n     },\\n     routing::{get, post},\\n };\\n+use devdesk_core::domain_protocol::{Capabilities, agent_improvement_descriptor};\\n use devdesk_domain::{Error, HARNESS_PROVIDERS, err};\\n use futures_util::{StreamExt, stream};\\n use serde_json::{Value, json};\\n@@ -637,6 +638,17 @@ async fn integration_oauth_callback(\\n             .into_response(),\\n     }\\n }\\n+fn detailed_capabilities(\\n+    build_catalog: impl FnOnce(Capabilities) -> serde_json::Result<Value>,\\n+) -> Result<Value, Box<dyn std::error::Error>> {\\n+    let improvement = agent_improvement_descriptor()?;\\n+    let (capabilities, discovery) = Capabilities::current_with_discovery();\\n+    let mut catalog = build_catalog(capabilities)?;\\n+    catalog[\\\"discovery\\\"] = serde_json::to_value(discovery)?;\\n+    catalog[\\\"agent_improvement\\\"] = serde_json::to_value(improvement)?;\\n+    Ok(catalog)\\n+}\\n+\\n async fn capabilities(\\n     State(app): State<Arc<App>>,\\n     Query(query): Query<HashMap<String, String>>,\\n@@ -652,17 +664,24 @@ async fn capabilities(\\n         (current.clone(), app.lifecycle.snapshot())\\n     };\\n     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();\\n-    use devdesk_core::domain_protocol::Capabilities;\\n-    let (domain, discovery) = if query.get(\\\"detail\\\").is_some_and(|detail| detail == \\\"1\\\") {\\n-        let (catalog, discovery) = Capabilities::current_with_discovery();\\n-        (catalog, Some(discovery))\\n+    let build_catalog = |domain: Capabilities| {\\n+        json!({\\\"version\\\":env!(\\\"CARGO_PKG_VERSION\\\"),\\\"protocol_version\\\":1,\\\"setup_required\\\":workspace.is_none(),\\\"lifecycle\\\":lifecycle,\\\"domain_protocol\\\":domain.domain_protocol,\\\"package_format\\\":domain.package_format,\\\"platform_handlers\\\":domain.platform_handlers,\\\"core_inputs\\\":domain.core_inputs,\\\"extensions\\\":domain.extensions,\\\"rpc\\\":domain.rpc,\\\"worker\\\":devdesk_adapters::domain_packages::worker_limits(),\\\"project_selection\\\":\\\"frontend\\\",\\\"storage_layout\\\":\\\"global-and-project-databases\\\",\\\"execution_mode\\\":\\\"live\\\",\\\"live\\\":\\\"requires_registered_runtime_and_credentials\\\",\\\"conversations\\\":{\\\"providers\\\":providers,\\\"managed_linux_workers\\\":true,\\\"engineering_run_contract\\\":true},\\\"platform\\\":{\\\"linux\\\":\\\"runtime_verified_by_reports\\\",\\\"macos\\\":\\\"runtime_verified_by_reports\\\"},\\\"runtime\\\":{\\\"os\\\":std::env::consts::OS,\\\"arch\\\":std::env::consts::ARCH},\\\"harness\\\":{\\\"providers\\\":providers,\\\"capabilities\\\":[\\\"structured-output\\\",\\\"cancel\\\",\\\"poll\\\"]},\\\"sandbox\\\":{\\\"provider\\\":\\\"docker\\\",\\\"capabilities\\\":[\\\"managed-container\\\",\\\"resource-cleanup\\\"]}})\\n+    };\\n+    let body = if query.get(\\\"detail\\\").is_some_and(|detail| detail == \\\"1\\\") {\\n+        match detailed_capabilities(|domain| Ok(build_catalog(domain))) {\\n+            Ok(catalog) => catalog,\\n+            Err(error) => {\\n+                eprintln!(\\\"DevDesk: {error}\\\");\\n+                return (\\n+                    StatusCode::INTERNAL_SERVER_ERROR,\\n+                    Json(json!({\\\"error\\\": \\\"Capability discovery unavailable\\\", \\\"code\\\": \\\"internal\\\"})),\\n+                )\\n+                    .into_response();\\n+            }\\n+        }\\n     } else {\\n-        (Capabilities::current(), None)\\n+        build_catalog(Capabilities::current())\\n     };\\n-    let mut body = json!({\\\"version\\\":env!(\\\"CARGO_PKG_VERSION\\\"),\\\"protocol_version\\\":1,\\\"setup_required\\\":workspace.is_none(),\\\"lifecycle\\\":lifecycle,\\\"domain_protocol\\\":domain.domain_protocol,\\\"package_format\\\":domain.package_format,\\\"platform_handlers\\\":domain.platform_handlers,\\\"core_inputs\\\":domain.core_inputs,\\\"extensions\\\":domain.extensions,\\\"rpc\\\":domain.rpc,\\\"worker\\\":devdesk_adapters::domain_packages::worker_limits(),\\\"project_selection\\\":\\\"frontend\\\",\\\"storage_layout\\\":\\\"global-and-project-databases\\\",\\\"execution_mode\\\":\\\"live\\\",\\\"live\\\":\\\"requires_registered_runtime_and_credentials\\\",\\\"conversations\\\":{\\\"providers\\\":providers,\\\"managed_linux_workers\\\":true,\\\"engineering_run_contract\\\":true},\\\"platform\\\":{\\\"linux\\\":\\\"runtime_verified_by_reports\\\",\\\"macos\\\":\\\"runtime_verified_by_reports\\\"},\\\"runtime\\\":{\\\"os\\\":std::env::consts::OS,\\\"arch\\\":std::env::consts::ARCH},\\\"harness\\\":{\\\"providers\\\":providers,\\\"capabilities\\\":[\\\"structured-output\\\",\\\"cancel\\\",\\\"poll\\\"]},\\\"sandbox\\\":{\\\"provider\\\":\\\"docker\\\",\\\"capabilities\\\":[\\\"managed-container\\\",\\\"resource-cleanup\\\"]}});\\n-    if let Some(discovery) = discovery {\\n-        body[\\\"discovery\\\"] = json!(discovery);\\n-    }\\n     Json(body).into_response()\\n }\\n async fn artifact(\\n@@ -933,17 +952,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {\\n         match options {\\n             [action] if action == \\\"--print\\\" => {\\n                 devdesk_adapters::register_core_extensions();\\n-                let mut catalog =\\n-                    serde_json::to_value(devdesk_core::domain_protocol::Capabilities::current())?;\\n+                let mut catalog = serde_json::to_value(Capabilities::current())?;\\n                 catalog[\\\"host_version\\\"] = json!(env!(\\\"CARGO_PKG_VERSION\\\"));\\n                 println!(\\\"{}\\\", serde_json::to_string_pretty(&catalog)?);\\n             }\\n             [action] if action == \\\"--describe\\\" => {\\n                 devdesk_",
+      "value_digest": "7c66049feea603ca91be4ed531a695ca9b4b8fd833397a1126dd12a694f03b11"
+    },
+    {
+      "data": {
+        "artifact_id": "0d8094ff-de6d-9e28-f533-970902644ada",
+        "delivery_ref": "software-development.delivery-code-checkpoint:2",
+        "execution_id": "c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+        "port": "result",
+        "provenance": {
+          "call_id": "c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+          "kind": "platform",
+          "pointer": "",
+          "spec_refs": [
+            "software-development.spec-platform-evidence:2"
+          ],
+          "tool": "workspace.checkpoint",
+          "value_digest": "9ce7a7dd0af755a08cd97650ce78d3c6e6a4f83230664d0ed9f46be29904dd4e"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": true,
+              "key": "check-version-and-operation-provenance",
+              "kind": "semantic",
+              "name": "版本、回执与终态真实性",
+              "passed": null,
+              "spec_ref": "software-development.spec-platform-evidence:2",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-code-checkpoint:2",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-platform-evidence:2"
+          ],
+          "structure_valid": true,
+          "value_digest": "9ce7a7dd0af755a08cd97650ce78d3c6e6a4f83230664d0ed9f46be29904dd4e"
+        }
+      },
+      "id": "85706a9d-37d3-edea-8712-53e698febbb2",
+      "input_ref": "devdesk-material-input:{\"source_id\":\"85706a9d-37d3-edea-8712-53e698febbb2\",\"pointer\":\"\",\"value_digest\":\"9ce7a7dd0af755a08cd97650ce78d3c6e6a4f83230664d0ed9f46be29904dd4e\"}",
+      "next_offset": 5461,
+      "offset": 0,
+      "total_bytes": 28612,
+      "value_chunk": "{\"changes\":{\"base_revision\":\"d4f91d36217b0d86261294bc5b0d1b03cd1a02bc\",\"diff\":\"diff --git a/crates/host/src/main.rs b/crates/host/src/main.rs\\nindex 0284dd9d5df5a9c1fa1e0719136ff00ff0d2495b..513c9711763cfc568afce5fe9e8efae4a65e6f1f 100644\\n--- a/crates/host/src/main.rs\\n+++ b/crates/host/src/main.rs\\n@@ -29,6 +29,7 @@ use axum::{\\n     },\\n     routing::{get, post},\\n };\\n+use devdesk_core::domain_protocol::{Capabilities, agent_improvement_descriptor};\\n use devdesk_domain::{Error, HARNESS_PROVIDERS, err};\\n use futures_util::{StreamExt, stream};\\n use serde_json::{Value, json};\\n@@ -637,6 +638,17 @@ async fn integration_oauth_callback(\\n             .into_response(),\\n     }\\n }\\n+fn detailed_capabilities(\\n+    build_catalog: impl FnOnce(Capabilities) -> serde_json::Result<Value>,\\n+) -> Result<Value, Box<dyn std::error::Error>> {\\n+    let improvement = agent_improvement_descriptor()?;\\n+    let (capabilities, discovery) = Capabilities::current_with_discovery();\\n+    let mut catalog = build_catalog(capabilities)?;\\n+    catalog[\\\"discovery\\\"] = serde_json::to_value(discovery)?;\\n+    catalog[\\\"agent_improvement\\\"] = serde_json::to_value(improvement)?;\\n+    Ok(catalog)\\n+}\\n+\\n async fn capabilities(\\n     State(app): State<Arc<App>>,\\n     Query(query): Query<HashMap<String, String>>,\\n@@ -652,17 +664,24 @@ async fn capabilities(\\n         (current.clone(), app.lifecycle.snapshot())\\n     };\\n     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();\\n-    use devdesk_core::domain_protocol::Capabilities;\\n-    let (domain, discovery) = if query.get(\\\"detail\\\").is_some_and(|detail| detail == \\\"1\\\") {\\n-        let (catalog, discovery) = Capabilities::current_with_discovery();\\n-        (catalog, Some(discovery))\\n+    let build_catalog = |domain: Capabilities| {\\n+        json!({\\\"version\\\":env!(\\\"CARGO_PKG_VERSION\\\"),\\\"protocol_version\\\":1,\\\"setup_required\\\":workspace.is_none(),\\\"lifecycle\\\":lifecycle,\\\"domain_protocol\\\":domain.domain_protocol,\\\"package_format\\\":domain.package_format,\\\"platform_handlers\\\":domain.platform_handlers,\\\"core_inputs\\\":domain.core_inputs,\\\"extensions\\\":domain.extensions,\\\"rpc\\\":domain.rpc,\\\"worker\\\":devdesk_adapters::domain_packages::worker_limits(),\\\"project_selection\\\":\\\"frontend\\\",\\\"storage_layout\\\":\\\"global-and-project-databases\\\",\\\"execution_mode\\\":\\\"live\\\",\\\"live\\\":\\\"requires_registered_runtime_and_credentials\\\",\\\"conversations\\\":{\\\"providers\\\":providers,\\\"managed_linux_workers\\\":true,\\\"engineering_run_contract\\\":true},\\\"platform\\\":{\\\"linux\\\":\\\"runtime_verified_by_reports\\\",\\\"macos\\\":\\\"runtime_verified_by_reports\\\"},\\\"runtime\\\":{\\\"os\\\":std::env::consts::OS,\\\"arch\\\":std::env::consts::ARCH},\\\"harness\\\":{\\\"providers\\\":providers,\\\"capabilities\\\":[\\\"structured-output\\\",\\\"cancel\\\",\\\"poll\\\"]},\\\"sandbox\\\":{\\\"provider\\\":\\\"docker\\\",\\\"capabilities\\\":[\\\"managed-container\\\",\\\"resource-cleanup\\\"]}})\\n+    };\\n+    let body = if query.get(\\\"detail\\\").is_some_and(|detail| detail == \\\"1\\\") {\\n+        match detailed_capabilities(|domain| Ok(build_catalog(domain))) {\\n+            Ok(catalog) => catalog,\\n+            Err(error) => {\\n+                eprintln!(\\\"DevDesk: {error}\\\");\\n+                return (\\n+                    StatusCode::INTERNAL_SERVER_ERROR,\\n+                    Json(json!({\\\"error\\\": \\\"Capability discovery unavailable\\\", \\\"code\\\": \\\"internal\\\"})),\\n+                )\\n+                    .into_response();\\n+            }\\n+        }\\n     } else {\\n-        (Capabilities::current(), None)\\n+        build_catalog(Capabilities::current())\\n     };\\n-    let mut body = json!({\\\"version\\\":env!(\\\"CARGO_PKG_VERSION\\\"),\\\"protocol_version\\\":1,\\\"setup_required\\\":workspace.is_none(),\\\"lifecycle\\\":lifecycle,\\\"domain_protocol\\\":domain.domain_protocol,\\\"package_format\\\":domain.package_format,\\\"platform_handlers\\\":domain.platform_handlers,\\\"core_inputs\\\":domain.core_inputs,\\\"extensions\\\":domain.extensions,\\\"rpc\\\":domain.rpc,\\\"worker\\\":devdesk_adapters::domain_packages::worker_limits(),\\\"project_selection\\\":\\\"frontend\\\",\\\"storage_layout\\\":\\\"global-and-project-databases\\\",\\\"execution_mode\\\":\\\"live\\\",\\\"live\\\":\\\"requires_registered_runtime_and_credentials\\\",\\\"conversations\\\":{\\\"providers\\\":providers,\\\"managed_linux_workers\\\":true,\\\"engineering_run_contract\\\":true},\\\"platform\\\":{\\\"linux\\\":\\\"runtime_verified_by_reports\\\",\\\"macos\\\":\\\"runtime_verified_by_reports\\\"},\\\"runtime\\\":{\\\"os\\\":std::env::consts::OS,\\\"arch\\\":std::env::consts::ARCH},\\\"harness\\\":{\\\"providers\\\":providers,\\\"capabilities\\\":[\\\"structured-output\\\",\\\"cancel\\\",\\\"poll\\\"]},\\\"sandbox\\\":{\\\"provider\\\":\\\"docker\\\",\\\"capabilities\\\":[\\\"managed-container\\\",\\\"resource-cleanup\\\"]}});\\n-    if let Some(discovery) = discovery {\\n-        body[\\\"discovery\\\"] = json!(discovery);\\n-    }\\n     Json(body).into_response()\\n }\\n async fn artifact(\\n@@ -933,17 +952,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {\\n         match options {\\n             [action] if action == \\\"--print\\\" => {\\n                 devdesk_adapters::register_core_extensions();\\n-                let mut catalog =\\n-                    serde_json::to_value(devdesk_core::domain_protocol::Capabilities::current())?;\\n+                let mut catalog = serde_json::to_value(Capabilities::current())?;\\n                 catalog[\\\"host_version\\\"] = json!(env!(\\\"CARGO_PKG_VERSION\\\"));\\n                 println!(\\\"{}\\\", serde_json::to_string_pretty(&catalog)?);\\n             }\\n   ",
+      "value_digest": "9ce7a7dd0af755a08cd97650ce78d3c6e6a4f83230664d0ed9f46be29904dd4e"
+    },
+    {
+      "data": {
+        "artifact_id": "4325880b-18df-11b6-f02d-2ae5b026c2eb",
+        "delivery_ref": "software-development.delivery-git-diff:2",
+        "execution_id": "c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+        "port": "scope_diff",
+        "provenance": {
+          "base_revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+          "call_id": "c7142a15-cc9a-667c-6c5e-96ce941cbad9",
+          "comparison": "/scope_changes/diff",
+          "kind": "platform",
+          "pointer": "/scope_changes/diff",
+          "revision": "2ce520117af2ca38a0c041149bafd8d29fde864d",
+          "spec_refs": [
+            "software-development.spec-delivery-diff:3"
+          ],
+          "tool": "workspace.checkpoint",
+          "value_digest": "4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-diff-content-and-scope",
+              "kind": "semantic",
+              "name": "差异内容与修改范围",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-diff-artifact-provenance",
+              "kind": "semantic",
+              "name": "产物来源与可追溯性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-diff-version-consistency",
+              "kind": "semantic",
+              "name": "版本与范围一致性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-diff:3",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-git-diff:2",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-delivery-diff:3"
+          ],
+          "structure_valid": true,
+          "value_digest": "4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e"
+        }
+      },
+      "id": "3aee7829-0127-f0ac-07ec-13dd22a4d27c",
+      "input_ref": "devdesk-material-input:{\"source_id\":\"3aee7829-0127-f0ac-07ec-13dd22a4d27c\",\"pointer\":\"\",\"value_digest\":\"4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e\"}",
+      "next_offset": 5461,
+      "offset": 0,
+      "total_bytes": 15056,
+      "value_chunk": "\"diff --git a/crates/host/src/main.rs b/crates/host/src/main.rs\\nindex 0284dd9d5df5a9c1fa1e0719136ff00ff0d2495b..513c9711763cfc568afce5fe9e8efae4a65e6f1f 100644\\n--- a/crates/host/src/main.rs\\n+++ b/crates/host/src/main.rs\\n@@ -29,6 +29,7 @@ use axum::{\\n     },\\n     routing::{get, post},\\n };\\n+use devdesk_core::domain_protocol::{Capabilities, agent_improvement_descriptor};\\n use devdesk_domain::{Error, HARNESS_PROVIDERS, err};\\n use futures_util::{StreamExt, stream};\\n use serde_json::{Value, json};\\n@@ -637,6 +638,17 @@ async fn integration_oauth_callback(\\n             .into_response(),\\n     }\\n }\\n+fn detailed_capabilities(\\n+    build_catalog: impl FnOnce(Capabilities) -> serde_json::Result<Value>,\\n+) -> Result<Value, Box<dyn std::error::Error>> {\\n+    let improvement = agent_improvement_descriptor()?;\\n+    let (capabilities, discovery) = Capabilities::current_with_discovery();\\n+    let mut catalog = build_catalog(capabilities)?;\\n+    catalog[\\\"discovery\\\"] = serde_json::to_value(discovery)?;\\n+    catalog[\\\"agent_improvement\\\"] = serde_json::to_value(improvement)?;\\n+    Ok(catalog)\\n+}\\n+\\n async fn capabilities(\\n     State(app): State<Arc<App>>,\\n     Query(query): Query<HashMap<String, String>>,\\n@@ -652,17 +664,24 @@ async fn capabilities(\\n         (current.clone(), app.lifecycle.snapshot())\\n     };\\n     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();\\n-    use devdesk_core::domain_protocol::Capabilities;\\n-    let (domain, discovery) = if query.get(\\\"detail\\\").is_some_and(|detail| detail == \\\"1\\\") {\\n-        let (catalog, discovery) = Capabilities::current_with_discovery();\\n-        (catalog, Some(discovery))\\n+    let build_catalog = |domain: Capabilities| {\\n+        json!({\\\"version\\\":env!(\\\"CARGO_PKG_VERSION\\\"),\\\"protocol_version\\\":1,\\\"setup_required\\\":workspace.is_none(),\\\"lifecycle\\\":lifecycle,\\\"domain_protocol\\\":domain.domain_protocol,\\\"package_format\\\":domain.package_format,\\\"platform_handlers\\\":domain.platform_handlers,\\\"core_inputs\\\":domain.core_inputs,\\\"extensions\\\":domain.extensions,\\\"rpc\\\":domain.rpc,\\\"worker\\\":devdesk_adapters::domain_packages::worker_limits(),\\\"project_selection\\\":\\\"frontend\\\",\\\"storage_layout\\\":\\\"global-and-project-databases\\\",\\\"execution_mode\\\":\\\"live\\\",\\\"live\\\":\\\"requires_registered_runtime_and_credentials\\\",\\\"conversations\\\":{\\\"providers\\\":providers,\\\"managed_linux_workers\\\":true,\\\"engineering_run_contract\\\":true},\\\"platform\\\":{\\\"linux\\\":\\\"runtime_verified_by_reports\\\",\\\"macos\\\":\\\"runtime_verified_by_reports\\\"},\\\"runtime\\\":{\\\"os\\\":std::env::consts::OS,\\\"arch\\\":std::env::consts::ARCH},\\\"harness\\\":{\\\"providers\\\":providers,\\\"capabilities\\\":[\\\"structured-output\\\",\\\"cancel\\\",\\\"poll\\\"]},\\\"sandbox\\\":{\\\"provider\\\":\\\"docker\\\",\\\"capabilities\\\":[\\\"managed-container\\\",\\\"resource-cleanup\\\"]}})\\n+    };\\n+    let body = if query.get(\\\"detail\\\").is_some_and(|detail| detail == \\\"1\\\") {\\n+        match detailed_capabilities(|domain| Ok(build_catalog(domain))) {\\n+            Ok(catalog) => catalog,\\n+            Err(error) => {\\n+                eprintln!(\\\"DevDesk: {error}\\\");\\n+                return (\\n+                    StatusCode::INTERNAL_SERVER_ERROR,\\n+                    Json(json!({\\\"error\\\": \\\"Capability discovery unavailable\\\", \\\"code\\\": \\\"internal\\\"})),\\n+                )\\n+                    .into_response();\\n+            }\\n+        }\\n     } else {\\n-        (Capabilities::current(), None)\\n+        build_catalog(Capabilities::current())\\n     };\\n-    let mut body = json!({\\\"version\\\":env!(\\\"CARGO_PKG_VERSION\\\"),\\\"protocol_version\\\":1,\\\"setup_required\\\":workspace.is_none(),\\\"lifecycle\\\":lifecycle,\\\"domain_protocol\\\":domain.domain_protocol,\\\"package_format\\\":domain.package_format,\\\"platform_handlers\\\":domain.platform_handlers,\\\"core_inputs\\\":domain.core_inputs,\\\"extensions\\\":domain.extensions,\\\"rpc\\\":domain.rpc,\\\"worker\\\":devdesk_adapters::domain_packages::worker_limits(),\\\"project_selection\\\":\\\"frontend\\\",\\\"storage_layout\\\":\\\"global-and-project-databases\\\",\\\"execution_mode\\\":\\\"live\\\",\\\"live\\\":\\\"requires_registered_runtime_and_credentials\\\",\\\"conversations\\\":{\\\"providers\\\":providers,\\\"managed_linux_workers\\\":true,\\\"engineering_run_contract\\\":true},\\\"platform\\\":{\\\"linux\\\":\\\"runtime_verified_by_reports\\\",\\\"macos\\\":\\\"runtime_verified_by_reports\\\"},\\\"runtime\\\":{\\\"os\\\":std::env::consts::OS,\\\"arch\\\":std::env::consts::ARCH},\\\"harness\\\":{\\\"providers\\\":providers,\\\"capabilities\\\":[\\\"structured-output\\\",\\\"cancel\\\",\\\"poll\\\"]},\\\"sandbox\\\":{\\\"provider\\\":\\\"docker\\\",\\\"capabilities\\\":[\\\"managed-container\\\",\\\"resource-cleanup\\\"]}});\\n-    if let Some(discovery) = discovery {\\n-        body[\\\"discovery\\\"] = json!(discovery);\\n-    }\\n     Json(body).into_response()\\n }\\n async fn artifact(\\n@@ -933,17 +952,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {\\n         match options {\\n             [action] if action == \\\"--print\\\" => {\\n                 devdesk_adapters::register_core_extensions();\\n-                let mut catalog =\\n-                    serde_json::to_value(devdesk_core::domain_protocol::Capabilities::current())?;\\n+                let mut catalog = serde_json::to_value(Capabilities::current())?;\\n                 catalog[\\\"host_version\\\"] = json!(env!(\\\"CARGO_PKG_VERSION\\\"));\\n                 println!(\\\"{}\\\", serde_json::to_string_pretty(&catalog)?);\\n             }\\n             [action] if action == \\\"--describe\\\" => {\\n                 devdesk_",
+      "value_digest": "4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e"
+    }
+  ]
+}

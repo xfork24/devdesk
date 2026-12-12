@@ -1,0 +1,4 @@
+observer_loaded
+writev 127.0.0.1 64142
+writev 127.0.0.1 64143
+writev 127.0.0.1 64144

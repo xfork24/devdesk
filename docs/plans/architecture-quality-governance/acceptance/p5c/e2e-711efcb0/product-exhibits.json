@@ -1,0 +1,456 @@
+{
+  "commit": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+  "verification_sha256": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50",
+  "passed": true,
+  "raw_files": {
+    "legacy-review.json": "8c0341a8d0efc3094643177364f12f5f441aab2e6c6070b9fe8fc9ded089f146",
+    "held-out-candidate-http-lightweight.json": "e09a974dda40981a5c531826da66c437fa30c9e043bd58de3c1fce9433cc16d7",
+    "held-out-baseline-setup-response.json": "22244397410ed01d4151bb391f8962d70f1f85e94b1615d4c4e525831cc0e858",
+    "held-out-candidate-http-detail.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+    "held-out-baseline-http-detail.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+    "RESULT.json": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50",
+    "unsupported-package-rejection.json": "5144f32bf93aab696f33759da65fdfb0300b89c11bcdc116de409cfd2cbef9ca",
+    "held-out-baseline-cli-detail.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+    "original-scene-candidate.json": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3",
+    "unscoped-rpc.json": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d",
+    "held-out-http-lifecycle.json": "b1e5448f6cb94c661eb0ed44e7656469b8ec19133f7ea7b535bcb6738037b76b",
+    "original-scene-baseline.json": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9",
+    "held-out-candidate-cli-detail.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+    "baseline-project-compatibility.json": "d41c44cde0514967303e146bf945752b85f008f4700bf3138df03dfa4121ace8",
+    "held-out-candidate-setup-response.json": "f4e532cbe9f218911741805aaaeceb37b10f695b05be1078bae9d23006152428",
+    "held-out-unauthenticated.json": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c",
+    "held-out-baseline-http-lightweight.json": "f94cb240a63c97ba5add846a1960ff7ebccb5a3132825d59202f0100dab546ad",
+    "candidate-project-compatibility.json": "a9a74a480e6d80d08ec3ff2088aa13ed41575302b9054e7081bca3f8d75555ec",
+    "candidate/process.json": "208b5af1c91eba3be145f9dd0c4c3cbd54cea3cfaa241882d25d46451399f385",
+    "network-observations/RESULT.json": "a6d053d7cb2113b0eb2e3d0f2d37bdb0cc739a68c50f9d28fc17bbe24abe4668",
+    "offline-matrix/RESULT.json": "e81eb98599635d6749a336cb9e94b55a4b1a98d2b5c495acebf97698a6b4d35e",
+    "baseline/process.json": "6c4c6ec44c855f86fec2102b0178779cef76f2d4fa22ae11908d76b44312f4ed",
+    "network-observations/candidate/process.json": "195c77b7b2629a7cac3e284380b5034b9e4dfb6057b34f85b98ffac3d44dfc2a",
+    "network-observations/candidate/http-lightweight.json": "88babe630ea2fd7aaec1faeab3da84cf7601d7f42f7eec74cfb1d7d608fb578c",
+    "network-observations/candidate/http-detailed.json": "07bbfa407517e03586d416e0ce9438f3b72a94c37b51a9b89518c8b4dda14221",
+    "network-observations/baseline/process.json": "c13cc65e3ee93d3d9a47debe6c4d3ec0258dd740ef55ac71809bab7a918b6b20",
+    "network-observations/baseline/http-lightweight.json": "1c876a96dd36d1beacd4ec173ac0457cd6f0e501758498a2d6c3b4a2b5b4c71e",
+    "network-observations/baseline/http-detailed.json": "9527b77e1671edcd306f07dab6e32d0cf5adfdea83057953629580b92e7295ae",
+    "offline-matrix/candidate/cli-detailed.json": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657",
+    "offline-matrix/candidate/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+    "offline-matrix/candidate/process.json": "c65ec2d4cfad107669505a7bf5c65a3f8edd6c7648b4afb14c8641c992b1d898",
+    "offline-matrix/candidate/http-lightweight.json": "52191382bd711a4d281f04ff6013ea4729aba5e71b567eb5837a7bf03315c5df",
+    "offline-matrix/candidate/http-detailed.json": "fd2060047bc0f7711516d59758a2538fc2fa021cb1b8152948559e787418bdbf",
+    "offline-matrix/baseline/cli-detailed.json": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26",
+    "offline-matrix/baseline/cli-lightweight.json": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87",
+    "offline-matrix/baseline/process.json": "c2bd5fb3c10894da10ea657a5203497b6966a86e70f35fb0c30a9dcd846ec2e0",
+    "offline-matrix/baseline/http-lightweight.json": "0496a9a708ae672a32ed2aa932e7209e682a1cfa678b4944a6e7af059424eae7",
+    "offline-matrix/baseline/http-detailed.json": "ef22255d1087300216232de11fadf0285e43e03e8611e9ec11dae826cf3f0b14"
+  },
+  "original_failure": {
+    "origin": {
+      "execution_id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+      "failure": {
+        "code": "domain_handler_rejected",
+        "effect": "not_applied",
+        "kind": "business",
+        "message": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a",
+        "source_ref": "623e9da4-8a73-e11f-ceec-fab3f506a8fd"
+      },
+      "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "instance_id": "79a2cbaf-bdae-506e-8402-4c9154a7d5f7",
+      "kind": "workflow_failure",
+      "plan_revision_id": "4b875c6a-c2b3-4645-8c48-31ebca53cea5",
+      "step": "verify",
+      "workflow_ref": "software-development.p5c-trial.inspect:1"
+    },
+    "verify": {
+      "id": "623e9da4-8a73-e11f-ceec-fab3f506a8fd",
+      "status": "failed",
+      "reason": "Authenticated GET /capabilities?detail=1 has no agent_improvement descriptor. External SDKs can discover improvement RPCs but cannot determine the Host's supported targets. The detailed catalog should advertise agent_improvement with schema_version 1 and targets including workflow, skill, and platform. Detailed CLI and HTTP surfaces should agree. Preserve the lightweight catalog and existing discovery fields. Evidence SHA-256: 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a"
+    },
+    "original_archive_bytes_sha256": "0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a"
+  },
+  "approved_design": {
+    "output_id": "9f3c2d6c-ba24-c4dc-7449-de9c828355f3",
+    "independent_review_id": "4d90d31e-7aab-0340-833a-1c13a5fa102a",
+    "exact_ac_4": "| AC-4 | 对默认 HTTP、详情 HTTP、CLI `--print`、CLI `--describe` 分别完成一组基线与候选配对，固定机器、负载、数据状态、配置和身份，轮换同一轮内的版本顺序。认证 HTTP 两组直接复用 `p5c_verify_candidate.py::benchmark`，每版本每入口预热 10 次、计量 200 次，从请求发起计至读取并校验 JSON，分别按候选 P95 ≤ 基线 P95 × 1.20 + 1 ms 判定。CLI 两组复用相同的配对采样和统计口径作描述性测量，每次从启动进程计至收齐原始 stdout 并完成同等 JSON 校验。四组分别记录两版本的原始延迟与字节数、P50、最近秩 P95、字节中位数及候选相对基线的实测差异，并汇总成一份性能记录，注明版本、环境、负载、采样次数、计时范围、规则出处和逐组判定。冻结基线所查的 P5c 验证器、原试点验收及 SDK 契约未给出适用于 `--print` 或 `--describe` 的性能标准。两组 CLI 各自保留实测与差异，依冻结 PRD 第 67–69 行将性能判定记为「待核实」，只有取得明确适用于对应命令及计时范围的项目既有标准后才按其判定。字节数按目录兼容断言解释，现有 P5c 脚本未设独立字节阈值。 [HTTP 计时与门槛](tests/live/p5c_verify_candidate.py#L153-L179) · [HTTP 采样调用](tests/live/p5c_verify_candidate.py#L235-L236) · [CLI 兼容断言](tests/live/p5c_verify_candidate.py#L191-L201) · [原试点性能验收](docs/plans/architecture-quality-governance/acceptance/p5c/approved-prd.md#L45-L49) · [SDK 目录契约](docs/sdk/kernel-sdk.md#L52-L56) |",
+    "independent_review_summary": "设计复审通过。上一轮阻断已关闭。AC-4 保留默认及详细 HTTP、默认及详细 CLI 四组基线与候选的配对实测。两组 HTTP 沿用既有 P95 门槛，两组 CLI 按冻结 PRD 记录实测及差异，适用标准待核实。非阻断建议是在制品验收执行时为复用的 HTTP 请求及 CLI 子进程显式配置超时，落实设计第 30 行的时限要求。"
+  },
+  "two_binary_observations": {
+    "baseline": {
+      "git_commit": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+      "binary_sha256": "69acdbce1dfb6d4cbaa89c271b29754bbff36c623014b5abcb194f5941e4934c",
+      "codesign_verify_strict_exit_code": 0,
+      "http": {
+        "lightweight": {
+          "authenticated_status": 200,
+          "endpoint": "/capabilities",
+          "lifecycle": {
+            "instance_id": "98a395ce-d31d-437e-99a3-085f1ff58e07",
+            "revision": 1,
+            "status": "ready"
+          },
+          "descriptor": null,
+          "unauthenticated_response": [
+            401,
+            "text/plain",
+            "Host session required"
+          ]
+        },
+        "detail": {
+          "authenticated_status": 200,
+          "endpoint": "/capabilities?detail=1",
+          "lifecycle": {
+            "instance_id": "98a395ce-d31d-437e-99a3-085f1ff58e07",
+            "revision": 1,
+            "status": "ready"
+          },
+          "descriptor": null,
+          "unauthenticated_response": [
+            401,
+            "text/plain",
+            "Host session required"
+          ]
+        }
+      },
+      "cli_detail_descriptor_from_original_recheck": null,
+      "discovery_entries": {
+        "rpc": [
+          "query.workflow_improvement",
+          "workflow.improvement.configure"
+        ],
+        "discovery.rpc": {
+          "query.workflow_improvement": {
+            "access": "read",
+            "extension": null,
+            "layer": "L0",
+            "precondition": "none",
+            "scope": "explicit"
+          },
+          "workflow.improvement.configure": {
+            "access": "mutation",
+            "extension": null,
+            "layer": "L0",
+            "precondition": "resource_read_set",
+            "scope": "explicit"
+          }
+        }
+      },
+      "setup_response": {
+        "code": "invalid_params",
+        "error": "请输入有效的数据目录",
+        "lifecycle": {
+          "instance_id": "b041ae45-28da-4f68-b942-8925e37086a0",
+          "revision": 1,
+          "status": "ready"
+        }
+      },
+      "project_rpc": {
+        "installed_package": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda",
+        "project_id": "dc468a8c-fa09-4536-9580-9597ef3c54de",
+        "empty": {
+          "revision": 0
+        },
+        "configured": {
+          "policy": {
+            "baseline_ref": "software-development.p5c-trial.inspect:1",
+            "editable_fields": {},
+            "enabled": true,
+            "failure_code": "domain_handler_rejected",
+            "failure_step": "verify",
+            "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+            "max_attempts": 1,
+            "platform": {
+              "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+              "entity_type_ref": "software-development.feature:1",
+              "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+            },
+            "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+            "proposer_ref": "builtin-devdesk-agent-administrator:2",
+            "required_skill_refs": [
+              "builtin-skill-agent-improvement:1",
+              "builtin-devdesk-skill-platform-improvement:1"
+            ],
+            "selection_ref": "dc468a8c-fa09-4536-9580-9597ef3c54de:1",
+            "verification_cases": []
+          },
+          "revision": 1
+        },
+        "readback": {
+          "data": {
+            "baseline_ref": "software-development.p5c-trial.inspect:1",
+            "editable_fields": {},
+            "enabled": true,
+            "failure_code": "domain_handler_rejected",
+            "failure_step": "verify",
+            "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+            "max_attempts": 1,
+            "platform": {
+              "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+              "entity_type_ref": "software-development.feature:1",
+              "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+            },
+            "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+            "proposer_ref": "builtin-devdesk-agent-administrator:2",
+            "required_skill_refs": [
+              "builtin-skill-agent-improvement:1",
+              "builtin-devdesk-skill-platform-improvement:1"
+            ],
+            "selection_ref": "dc468a8c-fa09-4536-9580-9597ef3c54de:1",
+            "verification_cases": []
+          },
+          "id": "workflow_improvement_policy:dc468a8c-fa09-4536-9580-9597ef3c54de",
+          "revision": 1
+        },
+        "stale_update": {
+          "method": "workflow.improvement.configure",
+          "code": "revision_conflict",
+          "message": "项目改进策略已变化"
+        },
+        "missing_request": {
+          "revision": 0
+        }
+      }
+    },
+    "candidate": {
+      "git_commit": "bada43654f7ed1ea051f11693dea4d7df0e0cc5c",
+      "binary_sha256": "c444cd1646f91113bd9a01df851240f58f341955c910e215ddde4f4175ee7729",
+      "codesign_verify_strict_exit_code": 0,
+      "http": {
+        "lightweight": {
+          "authenticated_status": 200,
+          "endpoint": "/capabilities",
+          "lifecycle": {
+            "instance_id": "61b0b596-8033-47b6-a2d9-c0bd6266bab7",
+            "revision": 1,
+            "status": "ready"
+          },
+          "descriptor": null,
+          "unauthenticated_response": [
+            401,
+            "text/plain",
+            "Host session required"
+          ]
+        },
+        "detail": {
+          "authenticated_status": 200,
+          "endpoint": "/capabilities?detail=1",
+          "lifecycle": {
+            "instance_id": "61b0b596-8033-47b6-a2d9-c0bd6266bab7",
+            "revision": 1,
+            "status": "ready"
+          },
+          "descriptor": {
+            "schema_version": 1,
+            "targets": [
+              "workflow",
+              "skill",
+              "platform"
+            ]
+          },
+          "unauthenticated_response": [
+            401,
+            "text/plain",
+            "Host session required"
+          ]
+        }
+      },
+      "cli_detail_descriptor_from_original_recheck": {
+        "schema_version": 1,
+        "targets": [
+          "workflow",
+          "skill",
+          "platform"
+        ]
+      },
+      "discovery_entries": {
+        "rpc": [
+          "query.workflow_improvement",
+          "workflow.improvement.configure"
+        ],
+        "discovery.rpc": {
+          "query.workflow_improvement": {
+            "access": "read",
+            "extension": null,
+            "layer": "L0",
+            "precondition": "none",
+            "scope": "explicit"
+          },
+          "workflow.improvement.configure": {
+            "access": "mutation",
+            "extension": null,
+            "layer": "L0",
+            "precondition": "resource_read_set",
+            "scope": "explicit"
+          }
+        }
+      },
+      "setup_response": {
+        "code": "invalid_params",
+        "error": "请输入有效的数据目录",
+        "lifecycle": {
+          "instance_id": "aeed1888-2bd9-4762-9f63-334d26e21272",
+          "revision": 1,
+          "status": "ready"
+        }
+      },
+      "project_rpc": {
+        "installed_package": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda",
+        "project_id": "c1f15b73-a27d-4210-a762-78c9b3f968b6",
+        "empty": {
+          "revision": 0
+        },
+        "configured": {
+          "policy": {
+            "baseline_ref": "software-development.p5c-trial.inspect:1",
+            "editable_fields": {},
+            "enabled": true,
+            "failure_code": "domain_handler_rejected",
+            "failure_step": "verify",
+            "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+            "max_attempts": 1,
+            "platform": {
+              "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+              "entity_type_ref": "software-development.feature:1",
+              "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+            },
+            "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+            "proposer_ref": "builtin-devdesk-agent-administrator:2",
+            "required_skill_refs": [
+              "builtin-skill-agent-improvement:1",
+              "builtin-devdesk-skill-platform-improvement:1"
+            ],
+            "selection_ref": "c1f15b73-a27d-4210-a762-78c9b3f968b6:1",
+            "verification_cases": []
+          },
+          "revision": 1
+        },
+        "readback": {
+          "data": {
+            "baseline_ref": "software-development.p5c-trial.inspect:1",
+            "editable_fields": {},
+            "enabled": true,
+            "failure_code": "domain_handler_rejected",
+            "failure_step": "verify",
+            "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
+            "max_attempts": 1,
+            "platform": {
+              "delivery_workflow_ref": "software-development.p5c-trial.release-delivery:1",
+              "entity_type_ref": "software-development.feature:1",
+              "package_digest": "aa04e70d8bd62539fe61b437b77ae8b72e5c63a0a2db82a0c5f17714065addda"
+            },
+            "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
+            "proposer_ref": "builtin-devdesk-agent-administrator:2",
+            "required_skill_refs": [
+              "builtin-skill-agent-improvement:1",
+              "builtin-devdesk-skill-platform-improvement:1"
+            ],
+            "selection_ref": "c1f15b73-a27d-4210-a762-78c9b3f968b6:1",
+            "verification_cases": []
+          },
+          "id": "workflow_improvement_policy:c1f15b73-a27d-4210-a762-78c9b3f968b6",
+          "revision": 1
+        },
+        "stale_update": {
+          "method": "workflow.improvement.configure",
+          "code": "revision_conflict",
+          "message": "项目改进策略已变化"
+        },
+        "missing_request": {
+          "revision": 0
+        }
+      }
+    }
+  },
+  "performance": {
+    "lightweight": {
+      "summary": {
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 0.5482085,
+          "p95_ms": 1.870958,
+          "median_response_bytes": 10732.0
+        },
+        "candidate": {
+          "samples": 200,
+          "p50_ms": 0.5479375,
+          "p95_ms": 1.837792,
+          "median_response_bytes": 10732.0
+        }
+      },
+      "p95_budget_ms": 3.2451496,
+      "warmup_requests_per_host": 10,
+      "passed": true
+    },
+    "detailed": {
+      "summary": {
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 1.357896,
+          "p95_ms": 2.017083,
+          "median_response_bytes": 59481.0
+        },
+        "candidate": {
+          "samples": 200,
+          "p50_ms": 1.349937,
+          "p95_ms": 1.886416,
+          "median_response_bytes": 59564.0
+        }
+      },
+      "p95_budget_ms": 3.4204996,
+      "warmup_requests_per_host": 10,
+      "passed": true
+    },
+    "cli_lightweight": {
+      "summary": {
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 8.107208,
+          "p95_ms": 10.84725,
+          "median_response_bytes": 11874.0
+        },
+        "candidate": {
+          "samples": 200,
+          "p50_ms": 8.2084795,
+          "p95_ms": 11.822792,
+          "median_response_bytes": 11874.0
+        }
+      },
+      "p95_budget_ms": null,
+      "warmup_requests_per_host": 10,
+      "passed": null
+    },
+    "cli_detailed": {
+      "summary": {
+        "baseline": {
+          "samples": 200,
+          "p50_ms": 8.7229165,
+          "p95_ms": 10.817458,
+          "median_response_bytes": 85418.0
+        },
+        "candidate": {
+          "samples": 200,
+          "p50_ms": 8.868521000000001,
+          "p95_ms": 10.796334,
+          "median_response_bytes": 85546.0
+        }
+      },
+      "p95_budget_ms": null,
+      "warmup_requests_per_host": 10,
+      "passed": null
+    }
+  },
+  "rustfmt": {
+    "exit_code": 1,
+    "diagnostic": "Diff in /Users/hengliu/.codex/worktrees/p5c-e2e-candidate-711efcb0/devdesk/crates/host/src/main.rs:664:\n         (current.clone(), app.lifecycle.snapshot())\n     };\n     let providers: Vec<&str> = HARNESS_PROVIDERS.iter().map(|p| p.as_str()).collect();\n-    let build_catalog = |domain: Capabilities| {\n-        json!({\"version\":env!(\"CARGO_PKG_VERSION\"),\"protocol_version\":1,\"setup_required\":workspace.is_none(),\"lifecycle\":lifecycle,\"domain_protocol\":domain.domain_protocol,\"package_format\":domain.package_format,\"platform_handlers\":domain.platform_handlers,\"core_inputs\":domain.core_inputs,\"extensions\":domain.extensions,\"rpc\":domain.rpc,\"worker\":devdesk_adapters::domain_packages::worker_limits(),\"project_selection\":\"frontend\",\"storage_layout\":\"global-and-project-databases\",\"execution_mode\":\"live\",\"live\":\"requires_registered_runtime_and_credentials\",\"conversations\":{\"providers\":providers,\"managed_linux_workers\":true,\"engineering_run_contract\":true},\"platform\":{\"linux\":\"runtime_verified_by_reports\",\"macos\":\"runtime_verified_by_reports\"},\"runtime\":{\"os\":std::env::consts::OS,\"arch\":std::env::consts::ARCH},\"harness\":{\"providers\":providers,\"capabilities\":[\"structured-output\",\"cancel\",\"poll\"]},\"sandbox\":{\"provider\":\"docker\",\"capabilities\":[\"managed-container\",\"resource-cleanup\"]}})\n-    };\n+    let build_catalog = |domain: Capabilities| json!({\"version\":env!(\"CARGO_PKG_VERSION\"),\"protocol_version\":1,\"setup_required\":workspace.is_none(),\"lifecycle\":lifecycle,\"domain_protocol\":domain.domain_protocol,\"package_format\":domain.package_format,\"platform_handlers\":domain.platform_handlers,\"core_inputs\":domain.core_inputs,\"extensions\":domain.extensions,\"rpc\":domain.rpc,\"worker\":devdesk_adapters::domain_packages::worker_limits(),\"project_selection\":\"frontend\",\"storage_layout\":\"global-and-project-databases\",\"execution_mode\":\"live\",\"live\":\"requires_registered_runtime_and_credentials\",\"conversations\":{\"providers\":providers,\"managed_linux_workers\":true,\"engineering_run_contract\":true},\"platform\":{\"linux\":\"runtime_verified_by_reports\",\"macos\":\"runtime_verified_by_reports\"},\"runtime\":{\"os\":std::env::consts::OS,\"arch\":std::env::consts::ARCH},\"harness\":{\"providers\":providers,\"capabilities\":[\"structured-output\",\"cancel\",\"poll\"]},\"sandbox\":{\"provider\":\"docker\",\"capabilities\":[\"managed-container\",\"resource-cleanup\"]}});\n     let body = if query.get(\"detail\").is_some_and(|detail| detail == \"1\") {\n         match detailed_capabilities(|domain| Ok(build_catalog(domain))) {\n             Ok(catalog) => catalog,\n",
+    "scope": "one closure layout in modified Host code"
+  },
+  "unscoped_rejections": {
+    "query.workflow_improvement": {
+      "method": "query.workflow_improvement",
+      "code": "project_required",
+      "message": "请求需要明确的 project_id"
+    },
+    "workflow.improvement.configure": {
+      "method": "workflow.improvement.configure",
+      "code": "invalid_params",
+      "message": "missing field `command_id`"
+    }
+  }
+}

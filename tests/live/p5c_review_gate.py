@@ -19,7 +19,7 @@ def main():
     context, client = connection(args.output)
     improvement = client.rpc("query.workflow_improvement", {"id": context["request_id"]})
     root = improvement["data"]["delivery_execution_id"]
-    tree = read_workflow_tree(client, root)
+    tree = read_workflow_tree(client, root, representation="detail")
     manager = client.rpc("query.orchestration", {"root_instance_id": root})
     decisions = [row for row in manager["decisions"] if row["data"]["status"] == "pending"]
     for identity in tree:

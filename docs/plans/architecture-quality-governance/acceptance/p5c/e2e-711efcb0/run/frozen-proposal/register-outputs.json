@@ -1,0 +1,100 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "261542e793358f7facba114e8a72a66d5b7707dd396b7ea4c338f4d6c18b9e9b",
+      "created_at": 1797041573647,
+      "data": {
+        "artifact_id": "b3cc8ed9-7f48-2918-e0ad-fef886883d13",
+        "delivery_ref": "software-development.delivery-task-creation-report:3",
+        "execution_id": "161261b2-b00b-8af6-eab0-1ff1b45071de",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:161261b2-b00b-8af6-eab0-1ff1b45071de",
+        "port": "result",
+        "provenance": {
+          "call_id": "161261b2-b00b-8af6-eab0-1ff1b45071de",
+          "kind": "platform",
+          "pointer": "",
+          "spec_refs": [
+            "software-development.spec-delivery-task-creation-report:3"
+          ],
+          "tool": "entities.create",
+          "value_digest": "a2882f76ea67763b7ea7224a76ef8fd78dbc1ee0223afe57cb5073a14de55608"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-task-creation-report-completeness",
+              "kind": "semantic",
+              "name": "任务清单完整性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-task-creation-report:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-task-creation-receipt-provenance",
+              "kind": "semantic",
+              "name": "平台回执来源",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-task-creation-report:3",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-task-creation-report-consistency",
+              "kind": "semantic",
+              "name": "计划与依赖一致性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-task-creation-report:3",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-task-creation-report:3",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-delivery-task-creation-report:3"
+          ],
+          "structure_valid": true,
+          "value_digest": "a2882f76ea67763b7ea7224a76ef8fd78dbc1ee0223afe57cb5073a14de55608"
+        },
+        "value": {
+          "created": [
+            {
+              "data": {
+                "initial_requirement": "通过项目固定的仓库和正式工程流程，在 Host 详细能力目录中新增 agent_improvement 描述符，公开 schema_version 为整数 1，targets 至少包含 workflow、skill 和 platform。经认证的 GET /capabilities?detail=1 与 CLI 的详细能力目录应对同一 Host 公开语义一致的描述符。保留现有能力发现字段及其语义、默认轻量目录的输出契约、现有 RPC 发现和认证行为。新增描述符应复用现有目录读取路径，单次发现请求无需额外网络调用。\n\n独立验收应在冻结基线上使用现有验证入口复现原场景，确认经认证的详细 HTTP 目录缺少描述符。对候选版本复跑原场景，断言描述符存在、schema_version 严格等于整数 1、targets 包含三个指定目标，并对照详细 CLI 输出验证一致性。另行运行独立保留任务，在同等身份和配置下比较候选与基线的默认 HTTP 及 CLI 轻量目录契约，验证现有改进 RPC 仍可按原有发现字段定位，并保留既有认证检查。用相同环境和负载记录基线与候选的轻量及详细目录响应延迟和响应大小，按项目已有性能标准判定，并报告实测差异及请求路径是否新增网络调用。\n\n验收记录应关联原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd、证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a、本次受测版本及实际运行结果。交付、发布、采用与回退分别以各自的实际回执为准。",
+                "summary": "补齐 SDK 所需的目标发现信息，使详细 HTTP 和 CLI 目录一致，并通过独立保留任务验证轻量目录与现有发现行为的兼容性。",
+                "title": "在 Host 详细能力目录中公开 Agent Improvement 支持目标"
+              },
+              "id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+              "relations": {},
+              "revision": 1,
+              "type_ref": "software-development.feature:1",
+              "work_ref": {
+                "id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+                "kind": "entity",
+                "project": "a29b91eb-88ea-4ae9-b5d9-b1699957b1a9"
+              }
+            }
+          ]
+        }
+      },
+      "definition_id": "161261b2-b00b-8af6-eab0-1ff1b45071de",
+      "id": "28e4a059-21c9-f8d9-2ae6-4e3ca1f11a28",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"28e4a059-21c9-f8d9-2ae6-4e3ca1f11a28\",\"pointer\":\"\",\"value_digest\":\"a2882f76ea67763b7ea7224a76ef8fd78dbc1ee0223afe57cb5073a14de55608\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

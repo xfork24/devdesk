@@ -1,0 +1,98 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "c67b1a886a0614c009c6b76a35327298c7697eee57418c6b4c6da84efc4656ec",
+      "created_at": 1797045827213,
+      "data": {
+        "artifact_id": "b076cf8b-4cd6-78f1-4697-eaa2d428b06b",
+        "delivery_ref": "software-development.delivery-pull-request:2",
+        "execution_id": "08b6522b-f465-fdc3-de4e-501b173be19d",
+        "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "input_manifest_ref": "workflow-inputs:08b6522b-f465-fdc3-de4e-501b173be19d",
+        "port": "result",
+        "provenance": {
+          "call_id": "08b6522b-f465-fdc3-de4e-501b173be19d",
+          "kind": "platform",
+          "pointer": "",
+          "spec_refs": [
+            "software-development.spec-platform-evidence:2"
+          ],
+          "tool": "git.delivery.open",
+          "value_digest": "5cb1c8fb376879907865c5cd90e3276026603bea7a05544b462cb4ef0cbad73f"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": true,
+              "key": "check-version-and-operation-provenance",
+              "kind": "semantic",
+              "name": "版本、回执与终态真实性",
+              "passed": null,
+              "spec_ref": "software-development.spec-platform-evidence:2",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-pull-request:2",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-platform-evidence:2"
+          ],
+          "structure_valid": true,
+          "value_digest": "5cb1c8fb376879907865c5cd90e3276026603bea7a05544b462cb4ef0cbad73f"
+        },
+        "value": {
+          "operation_id": "e51e7309-3771-716c-3885-834ee45f87ee",
+          "owner_id": "9699a77c-e4c8-5a1a-84a1-2899e27bf899",
+          "pull_request": {
+            "author": {
+              "id": 494524,
+              "login": "xfork24"
+            },
+            "base": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+            "base_branch": "devdesk/features/db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "head": "2ce520117af2ca38a0c041149bafd8d29fde864d",
+            "head_branch": "devdesk/tasks/9699a77c-e4c8-5a1a-84a1-2899e27bf899",
+            "marker": "<!-- devdesk:project=a29b91eb-88ea-4ae9-b5d9-b1699957b1a9:merge=7479e462-774b-3769-1a46-6e4beec0aca9 -->",
+            "merge_commit": null,
+            "merged": false,
+            "number": 4,
+            "publication": {
+              "applied_rulesets": [],
+              "authenticated_actor": {
+                "id": 494524,
+                "login": "xfork24"
+              },
+              "credential_revision": "0",
+              "credential_source": "environment",
+              "mode": "local_unprotected"
+            },
+            "repository": "xfork24/devdesk",
+            "url": "https://github.com/xfork24/devdesk/pull/4"
+          },
+          "revision": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+          "source_branch": "devdesk/tasks/9699a77c-e4c8-5a1a-84a1-2899e27bf899",
+          "source_revision": "2ce520117af2ca38a0c041149bafd8d29fde864d",
+          "target_revision": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+          "tree": "91022ca6e8001f3ac5a97d657d043d9888c45cbb",
+          "workspace_id": "9699a77c-e4c8-5a1a-84a1-2899e27bf899"
+        }
+      },
+      "definition_id": "08b6522b-f465-fdc3-de4e-501b173be19d",
+      "id": "101a4a92-a355-689a-703a-a37911dc9108",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"101a4a92-a355-689a-703a-a37911dc9108\",\"pointer\":\"\",\"value_digest\":\"5cb1c8fb376879907865c5cd90e3276026603bea7a05544b462cb4ef0cbad73f\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

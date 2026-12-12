@@ -1,0 +1,193 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "19f79814da90663285d575aa8b1484e42a590b90f20661917d63b50dddde5855",
+  "created_at": 1797047472880,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+      "epoch": 4,
+      "kind": "controller",
+      "session_id": "5bab3e03-0897-3fc1-23ed-1847d1d849af",
+      "turn_id": "8549138b-9a0c-54d5-17f8-7a8b94637c97"
+    },
+    "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "step": {
+                "access": {
+                  "delivery_input_references": true,
+                  "read_only_paths": [
+                    "."
+                  ],
+                  "tool_refs": [
+                    "builtin-tool-workflow-outputs-read:3"
+                  ],
+                  "working_directory": null,
+                  "workspace_input": null
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 8,
+                  "retry_limit": 5,
+                  "timeout_seconds": 300
+                },
+                "completion": {
+                  "op": "always"
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "automatic",
+                "dependencies": [
+                  "merge_regression",
+                  "regression",
+                  "review",
+                  "requirements"
+                ],
+                "executor": {
+                  "role_ref": "software-development.role-product-project-manager:1",
+                  "type": "agent"
+                },
+                "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                "inputs": {
+                  "independent_candidate_host": {
+                    "material_ref": "c3253609-2d0a-7588-354b-3010c7d82251",
+                    "type": "material"
+                  },
+                  "merge_regression": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "merge_regression"
+                    },
+                    "type": "source"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements"
+                    },
+                    "type": "source"
+                  },
+                  "review": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "review"
+                    },
+                    "type": "source"
+                  },
+                  "source_regression": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "regression"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "product_acceptance",
+                "name": "Prepare Product Acceptance and Release Opinion",
+                "node_id": "node-5db9cd3c363036e5556432dd7d76eebf",
+                "outputs": {
+                  "result": {
+                    "content_checks": false,
+                    "delivery_ref": "software-development.delivery-product-acceptance-opinion:1",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [],
+                "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                "spec_refs": [],
+                "stage": "delivery",
+                "tags": [],
+                "task_instructions": "基于冻结 PRD、Feature 独立代码评审以及源分支与合入候选的回归测试回执，从产品交付视角提交产品验收与发布意见。\n- 逐项对照核心验收标准与可追溯证据，客观披露跳过、失败、缺失证据、剩余业务风险以及需要人类拍板的事项。\n- 你仅负责给出发布建议，最终合并审批与签核由授权人员完成。\n- 以 JSON 对象提交 result，必须包含 recommendation（ready、needs_attention 或 hold）、summary、evidence 和 open_issues，并按当前步骤的标准输出信封返回单个合法 JSON 对象。"
+              },
+              "type": "upsert_step"
+            }
+          ],
+          "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+          "reason": "为产品验收增加 PR #5 原候选的独立签名 Host 验收只读输入，仅重新出具产品意见并更新下游人工门禁"
+        },
+        "control_version": 1,
+        "expected_revision": 239,
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+        "preview_hash": "fdf74cad7a8af420dcce763ee2ae42be5ab53524bc4e3adfd03770bcb7f8a6b4",
+        "reason": "为产品验收增加 PR #5 原候选的独立签名 Host 验收只读输入，仅重新出具产品意见并更新下游人工门禁"
+      },
+      "control_version": 1,
+      "expected_revision": 239,
+      "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "interaction": {
+        "background": "PR #5 实际候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c 已完成签名 Host 隔离验收，材料 c3253609-2d0a-7588-354b-3010c7d82251 已由平台封存。",
+        "completed_work": "核对候选与报告 SHA-256，预演只给产品步骤增加一个只读材料输入。",
+        "evidence": [
+          {
+            "execution_id": "ee334c31-e2ac-12ea-25cf-75bc836379dd",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "原产品验收",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "绑定仅修改此节点的只读输入",
+            "session_id": "84dc535f-5a66-1bbc-07b5-8b7419e7422f",
+            "turn_id": "4809554a-7de7-5f48-39c4-f0e0b0725bf9"
+          }
+        ],
+        "issues": "CLI 有实测但门槛待核实，Rust 格式检查未通过，作为试点限制据实呈现。当前合入仍需独立人工签署，采用与回退待实际回执。",
+        "materials": [
+          {
+            "execution_id": "ee334c31-e2ac-12ea-25cf-75bc836379dd",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "原产品意见",
+            "output_id": "50f3aa85-d9ac-05fa-c6c0-1124d5cd09d7",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "保留原 hold 及证据缺口",
+            "session_id": "84dc535f-5a66-1bbc-07b5-8b7419e7422f",
+            "turn_id": "4809554a-7de7-5f48-39c4-f0e0b0725bf9"
+          },
+          {
+            "execution_id": "4c65275e-8537-1ca3-2e4c-925d51a51568",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "原候选回归",
+            "output_id": "2f2873b7-0070-39bb-74f8-afe25e1e268b",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "保留确切候选的正式测试回执",
+            "session_id": null,
+            "turn_id": null
+          },
+          {
+            "execution_id": "87fe413a-edd7-f5b8-60e6-f61bd3ca6f71",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "PR #5",
+            "output_id": "b6627197-8ab4-9566-dec6-6058b99eaf54",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "核对合入候选和目标",
+            "session_id": null,
+            "turn_id": null
+          }
+        ],
+        "requested_action": "签署该计划变更，使产品验收可正式读取 Host 验收原件。",
+        "review_summary": "变更范围仅为产品重新出具意见、生成新的人工审批包，以及其后合入和 Host 采用核验。保留原 Task、PR、候选、回归和上游历史。",
+        "title": "将独立 Host 验收原件绑定到产品验收"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "f303c3a3-af46-4800-a04b-6b25022f83c5",
+      "reason": "为产品验收增加 PR #5 原候选的独立签名 Host 验收只读输入，仅重新出具产品意见并更新下游人工门禁"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "a7cd95eb-1467-9bb7-00ac-3970386913ee",
+  "immutable": false,
+  "name": "为产品验收增加 PR #5 原候选的独立签名 Host 验收只读输入，仅重新出具产品意见并更新下游人工门禁",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

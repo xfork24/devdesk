@@ -1,0 +1,338 @@
+{
+  "ancestor_instance_ids": [],
+  "content_hash": "932c93001b55b73d317535b4849f7bdcff82c9189ae885a5f4377b5a131eb17b",
+  "created_at": 1797057799636,
+  "current": true,
+  "data": {
+    "actor": {
+      "controller_id": "7738adbb-a67b-9105-660e-df2c5cf1db90",
+      "epoch": 6,
+      "kind": "controller",
+      "session_id": "74851c7d-3613-74fe-2134-53f75b20a8bb",
+      "turn_id": "8db187ea-a4b6-b9b5-9177-b78f905e01b5"
+    },
+    "plan_revision_id": "3ed7e501-f6bd-cbbf-580d-37c297133bb8",
+    "request": {
+      "arguments": {
+        "changeset": {
+          "operations": [
+            {
+              "step": {
+                "access": {
+                  "delivery_input_references": true,
+                  "read_only_paths": [
+                    "."
+                  ],
+                  "tool_refs": [
+                    "builtin-tool-workflow-outputs-read:3",
+                    "builtin-tool-spec-lint:2"
+                  ],
+                  "working_directory": null,
+                  "workspace_input": "workspace",
+                  "workspace_input_internal": true
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 30,
+                  "retry_limit": 5,
+                  "timeout_seconds": 1800
+                },
+                "completion": {
+                  "op": "always"
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "automatic",
+                "dependencies": [
+                  "design_review",
+                  "workspace"
+                ],
+                "executor": {
+                  "role_ref": "software-development.role-architect:2",
+                  "type": "agent"
+                },
+                "harness_permission_ref": "builtin-permission-harness-read-only:2",
+                "inputs": {
+                  "candidate_rustfmt": {
+                    "material_ref": "aedf510a-8989-a185-4e0a-f5445be6dd06",
+                    "type": "material"
+                  },
+                  "ci_comparison": {
+                    "material_ref": "af3a5ece-9d2f-7584-bd6f-333863ea4f5b",
+                    "type": "material"
+                  },
+                  "design": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design"
+                    },
+                    "type": "source"
+                  },
+                  "formal_image_evidence": {
+                    "material_ref": "cf9bb877-8f8e-7411-a33e-7d69b7bffd18",
+                    "type": "material"
+                  },
+                  "python_runtime_evidence": {
+                    "material_ref": "a6b1e1e2-6467-f3f1-a4af-366e9988095a",
+                    "type": "material"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements"
+                    },
+                    "type": "source"
+                  },
+                  "test_configuration": {
+                    "source": {
+                      "pointer": "",
+                      "port": "test_configuration",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "workspace": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "workspace"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "p5c_recovery_plan",
+                "name": "Plan P5c CI recovery",
+                "node_id": "node-752221e63a5eebe68a288342f2ca7542",
+                "outputs": {
+                  "result": {
+                    "content_checks": false,
+                    "delivery_ref": "software-development.delivery-task-plan:4",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [
+                  "software-development.skill-task-planning:1"
+                ],
+                "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+                "spec_refs": [
+                  "software-development.spec-task-plan:4"
+                ],
+                "stage": "planning",
+                "tags": [],
+                "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n仅规划三个可独立评审的增量补丁：Host build_catalog 排版、RPC 静态清单误判、SDK 打包验收。分别声明独立断言和回归，RPC 要拦截真正未分类入口，SDK 要精确核对 --describe 并保留 --print 轻量断言。保持同一 Feature、原 Task 和 PR 历史，仅在已授权 P5c 临时分支范围。不得写代码、执行 Git、修改 main 或降低门禁。修复后新候选必须有绑定确切提交的签名 Host 验收、回归、CI 回执，方可进入审批。\n直接从只读 formal_image_evidence 的 previous_plan、rejected_review、actual_test、binding_source、runtime_preflight 字段读取原件，按原正式 engineering-tool-tests-run:3 / tests.run 路径核对 recipe.image 与冻结 runtime.sandbox.image。仅修订 RPC 独立测试镜像为 sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b。保留三项测试、断网预检、原审批与独立复审门禁。"
+              },
+              "type": "upsert_step"
+            },
+            {
+              "step": {
+                "access": {
+                  "delivery_input_references": true,
+                  "tool_refs": [
+                    "builtin-tool-workflow-outputs-read:3",
+                    "builtin-tool-spec-lint:2"
+                  ],
+                  "working_directory": null,
+                  "workspace_input": null,
+                  "writable_paths": [
+                    "."
+                  ]
+                },
+                "allow_completion_override": false,
+                "budget": {
+                  "max_turns": 30,
+                  "retry_limit": 5,
+                  "timeout_seconds": 1800
+                },
+                "completion": {
+                  "op": "all",
+                  "rules": [
+                    {
+                      "op": "equals",
+                      "source": {
+                        "pointer": "/approve",
+                        "port": "result",
+                        "step": "p5c_recovery_plan_review"
+                      },
+                      "value": true
+                    },
+                    {
+                      "author": "p5c_recovery_plan",
+                      "op": "independent",
+                      "reviewer": "p5c_recovery_plan_review"
+                    }
+                  ]
+                },
+                "condition": {
+                  "op": "always"
+                },
+                "confirmation": "human",
+                "dependencies": [
+                  "p5c_recovery_plan",
+                  "requirements_review",
+                  "design_review"
+                ],
+                "executor": {
+                  "role_ref": "software-development.role-reviewer:2",
+                  "type": "agent"
+                },
+                "inputs": {
+                  "design": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design"
+                    },
+                    "type": "source"
+                  },
+                  "design_review": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "design_review"
+                    },
+                    "type": "source"
+                  },
+                  "formal_image_evidence": {
+                    "material_ref": "cf9bb877-8f8e-7411-a33e-7d69b7bffd18",
+                    "type": "material"
+                  },
+                  "plan": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "p5c_recovery_plan"
+                    },
+                    "type": "source"
+                  },
+                  "python_runtime_evidence": {
+                    "material_ref": "a6b1e1e2-6467-f3f1-a4af-366e9988095a",
+                    "type": "material"
+                  },
+                  "requirements": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements"
+                    },
+                    "type": "source"
+                  },
+                  "requirements_review": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "requirements_review"
+                    },
+                    "type": "source"
+                  },
+                  "test_configuration": {
+                    "source": {
+                      "pointer": "",
+                      "port": "test_configuration",
+                      "step": "$input"
+                    },
+                    "type": "source"
+                  },
+                  "workspace": {
+                    "source": {
+                      "pointer": "",
+                      "port": "result",
+                      "step": "source_workspace"
+                    },
+                    "type": "source"
+                  }
+                },
+                "key": "p5c_recovery_plan_review",
+                "name": "独立审查并人工确认 P5c 恢复任务计划",
+                "node_id": "node-0715022fa5086e3f10edfabec633fbae",
+                "outputs": {
+                  "result": {
+                    "content_checks": true,
+                    "delivery_ref": "software-development.delivery-review:5",
+                    "required": true
+                  }
+                },
+                "required_skill_refs": [
+                  "software-development.skill-code-review:2"
+                ],
+                "spec_refs": [
+                  "software-development.spec-task-plan:4"
+                ],
+                "stage": "planning",
+                "tags": [],
+                "task_instructions": "独立审阅任务计划、冻结 PRD、设计文档、代码工作区基线与测试配置（test_configuration），对照 Task Plan Spec 完成评审。\n- 验证环境核查：对照代码基线与测试配置，核实必需测试入口所需的依赖模块、环境变量或外部路径在目标容器与网络限制下均已落实可执行准备路径；缺失可运行路径时判 approve=false。\n- 重点核对三件事：① 需求功能与设计范围是否均有任务承接；② 任务字段格式与依赖图（DAG）是否完备无环；③ 任务边界、依赖理由与验收责任是否清晰可行。\n- 坚持「无阻断即放行」：规划阶段无需逐行审查现有代码或测试脚本实现细节；仅在存在核心功能/AC 遗漏、依赖冲突、DAG 无效或测试环境不可运行时判 approve=false，非阻断建议记入报告并放行。\n- 遵守只读与权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n审查对象仅为 p5c_recovery_plan 本轮封存的增量修订，使用所绑定的原 PRD、设计及其已签审查作为依据。核对三项修复、各任务验收责任与真实环境准备路径，保留原 Task 和 PR #5 历史。区分任务 DAG 与后续执行图：已有 workspace 是恢复规划的上游，修复汇合后另设新检查点供后续评审与回归读取。\n结合只读 python_runtime_evidence 复核报告 4856c3a6-121c-1167-4635-e19b687335df 的环境阻断项。核对解释器路径、精确镜像及独立配方的绑定、容器内预检。旧候选运行观察只用于环境就绪核对。\n直接从只读 formal_image_evidence 的 previous_plan、rejected_review、actual_test、binding_source、runtime_preflight 字段读取原件，按原正式 engineering-tool-tests-run:3 / tests.run 路径核对 recipe.image 与冻结 runtime.sandbox.image。仅修订 RPC 独立测试镜像为 sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b。保留三项测试、断网预检、原审批与独立复审门禁。"
+              },
+              "type": "upsert_step"
+            }
+          ],
+          "plan_revision_id": "3ed7e501-f6bd-cbbf-580d-37c297133bb8",
+          "reason": "绑定正式镜像证据包并按独立复审修订 RPC 测试镜像"
+        },
+        "control_version": 8,
+        "expected_revision": 320,
+        "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+        "plan_revision_id": "3ed7e501-f6bd-cbbf-580d-37c297133bb8",
+        "preview_hash": "976eb3e4435c0a909cbe5e82d3e6a5793f3f1aa740a9e30192d841c7e4f199cd"
+      },
+      "control_version": 8,
+      "expected_revision": 320,
+      "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+      "interaction": {
+        "background": "审批项 dcdfa005-d07c-d88a-5375-d589ea1fa957 创建后新增了已封存的证据包，本审批项使用更新后的修订范围。",
+        "completed_work": "已核对证据包 cf9bb877-8f8e-7411-a33e-7d69b7bffd18 中的正式 Green 配方、断网预检及绑定守卫。预览确认仅重开规划和独立复审。",
+        "evidence": [
+          {
+            "execution_id": "5c7d0511-e2b9-fef8-8770-6ee9b1a859e9",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "第二次独立复审报告",
+            "output_id": "b752aa8d-4355-0597-e282-ae078ce6b8de",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "确认唯一阻断为正式测试镜像绑定",
+            "session_id": "f218e65a-49a0-b8ea-1e32-3d79610d77fd",
+            "turn_id": "f7f30801-e319-62fd-b1be-627c5408813a"
+          }
+        ],
+        "materials": [
+          {
+            "execution_id": "5c7d0511-e2b9-fef8-8770-6ee9b1a859e9",
+            "instance_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+            "label": "第二次独立复审报告",
+            "output_id": "b752aa8d-4355-0597-e282-ae078ce6b8de",
+            "owner_id": "db56aab1-5b3b-5eca-9cc5-dadc19530f9d",
+            "purpose": "确认唯一阻断为正式测试镜像绑定",
+            "session_id": "f218e65a-49a0-b8ea-1e32-3d79610d77fd",
+            "turn_id": "f7f30801-e319-62fd-b1be-627c5408813a"
+          },
+          {
+            "execution_id": "2ef27848-294f-99f7-8775-ec44d201e0c5",
+            "instance_id": "7479e462-774b-3769-1a46-6e4beec0aca9",
+            "label": "正式 Green 回执",
+            "output_id": "96f47a97-f399-5559-615a-060b2f487e6a",
+            "owner_id": "9699a77c-e4c8-5a1a-84a1-2899e27bf899",
+            "purpose": "核对实际配方镜像",
+            "session_id": null,
+            "turn_id": null
+          }
+        ],
+        "requested_action": "请审批本条带证据包的计划修订。修订后的规划仍需独立复审通过并正式人工签核。",
+        "review_summary": "两个步骤都显式绑定只读证据包。RPC 独立测试沿用正式 tests.run 和既有 3a329… 镜像绑定。保留三项测试和签核门禁。",
+        "title": "P5c 镜像修订审批（已绑定证据包）"
+      },
+      "operation": "workflow.change.apply",
+      "plan_revision_id": "3ed7e501-f6bd-cbbf-580d-37c297133bb8",
+      "reason": "绑定正式镜像证据包并按独立复审修订 RPC 测试镜像"
+    },
+    "status": "pending"
+  },
+  "definition_id": "1c6e83f1-2996-ac3f-3b21-8a2cbe8e2597",
+  "id": "52c66c1e-59fb-44cb-d7c4-9f3794bc230c",
+  "immutable": false,
+  "name": "绑定正式镜像证据包并按独立复审修订 RPC 测试镜像",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_pending_decision",
+  "version": 1
+}

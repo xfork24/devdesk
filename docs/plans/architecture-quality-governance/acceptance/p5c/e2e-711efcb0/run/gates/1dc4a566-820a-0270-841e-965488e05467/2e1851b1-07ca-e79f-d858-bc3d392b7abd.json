@@ -1,0 +1,210 @@
+{
+  "content_hash": "91b867cb7a5a50c67e1a66c3894a99ad762b78c1c09a16f28b3330cdd9fd8495",
+  "created_at": 1797046707012,
+  "data": {
+    "artifact_id": "90df4b70-d3da-8cd0-c2ed-a455845457e9",
+    "delivery_ref": "software-development.delivery-review:5",
+    "execution_id": "6b784af5-ce46-f60e-7592-97abe4803718",
+    "input_digest": "422ca20c2b91729f501078580a74e18ea19b5dd53ceb6e3ef00ab26ba7314ce5",
+    "input_manifest_ref": "workflow-inputs:6b784af5-ce46-f60e-7592-97abe4803718",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "cb866a23-2e83-308f-b05e-9a01b59db20f",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "9b848ac1-5068-0ee3-c14e-827dcd4ef895",
+          "protocol_artifact": "f5b21760-7fd0-4347-b4b4-147ac9f8cef3",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "6ddb4976-9731-8a7c-54ce-6242a027d6d2",
+          "turn_id": "cf2a0fe0-7fc1-1e5b-a4e0-f328cf489990",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "turn_id": "cf2a0fe0-7fc1-1e5b-a4e0-f328cf489990",
+      "value_digest": "9f0dc4b0c972f16f579264326e09116ccc13cf843d277a50db2c30130b7b1a03"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": false,
+          "key": "check-review-findings-and-evidence",
+          "kind": "semantic",
+          "name": "评审结论与定位证据",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-author-and-provenance",
+          "kind": "semantic",
+          "name": "独立评审与来源归属",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-target-consistency",
+          "kind": "semantic",
+          "name": "评审对象与版本一致性",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-review:5",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "structure_valid": true,
+      "value_digest": "9f0dc4b0c972f16f579264326e09116ccc13cf843d277a50db2c30130b7b1a03"
+    },
+    "value": {
+      "approve": true,
+      "checks": [
+        {
+          "evidence": "唯一计划任务 publish-detail-descriptor 已通过 PR #4 合入并同步。Feature 累计差异起于 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9，止于 f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6，与平台检查点和合入回执一致。变更限于计划列出的 Host、SPI、文档、项目回归以及独立测试目录。",
+          "key": "check-scope-and-version",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:baseline",
+              "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+            },
+            {
+              "locator": {
+                "pointer": "/scope_changes",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:workspace",
+              "value_digest": "a71564fac26a5a83d5fdd6c2c30b9164a7af852e21fde196f7e76a022c993b85"
+            },
+            {
+              "locator": {
+                "pointer": "/0/sync",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:tasks",
+              "value_digest": "ab01d0afc5793f80820bd856f2f93216a0e228ce47103454c1cbf5ecf9ad6a61"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/0/scope",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "认证 HTTP 详情与 CLI --describe 共用目录装配，保留 discovery，并从编译嵌入数据写入顶层 agent_improvement。版本为整数 1，包含 workflow、skill、platform。默认分支沿用原目录函数，认证及 RPC 路由未改动，新增描述符路径没有网络调用。Red 原件 b274bce9-e899-0c29-ff3e-6e70be27cf65 的 /execution/stdout 记录 d4f91d36217b0d86261294bc5b0d1b03cd1a02bc 上因描述符缺失触发 ERR_ASSERTION，退出码 1。Green 原件 96f47a97-f399-5559-615a-060b2f487e6a 的 /execution/files/0 与 Red 使用相同入口、内容和摘要，并与冻结差异一致。Green 在 2ce520117af2ca38a0c041149bafd8d29fde864d 上通过 1 项，退出码 0。项目回归原件 459109f4-9398-2ca4-3893-91b77222d564 的 /execution/command 与 /counts 证实同一源提交按冻结入口 tests/fixtures/p5c/capability-discovery-compatibility.test.mjs 执行，兼容性与描述符共 2 项均通过，退出码 0。",
+          "key": "check-content-and-interfaces",
+          "locations": [
+            {
+              "locator": {
+                "end": 62,
+                "start": 17,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:diff",
+              "value_digest": "4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e"
+            },
+            {
+              "locator": {
+                "end": 94,
+                "start": 65,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:diff",
+              "value_digest": "4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e"
+            },
+            {
+              "locator": {
+                "end": 144,
+                "start": 111,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:diff",
+              "value_digest": "4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e"
+            },
+            {
+              "locator": {
+                "end": 226,
+                "start": 174,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:diff",
+              "value_digest": "4c50771a794327305c19d594b951d04d2f77a8194f4e70c51f36b3120d2b551e"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/0/instructions",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "平台 workspace.scope_diff 与检查点累计差异逐字一致。Task PR #4 的合入和同步回执可定位，Green 与项目回归的受测提交等于该 PR 的源提交。三份补交原件的摘要均与冻结返工引用一致。Red、Green 来自 tests.run，操作 ID 分别为 1edd4282-a432-8294-39ee-87930e4aab33 和 2ef27848-294f-99f7-8775-ec44d201e0c5。Task 项目回归来自 tests.project，操作 ID 为 37f1c92a-9fdf-af0a-068e-e13b120d9211。Feature 源分支和合入候选回归、制品验收及人工审批由后续门禁处理。",
+          "key": "check-evidence-provenance",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/scope_changes/diff",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:workspace",
+              "value_digest": "a71564fac26a5a83d5fdd6c2c30b9164a7af852e21fde196f7e76a022c993b85"
+            },
+            {
+              "locator": {
+                "pointer": "/0/pull_request",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:tasks",
+              "value_digest": "ab01d0afc5793f80820bd856f2f93216a0e228ce47103454c1cbf5ecf9ad6a61"
+            },
+            {
+              "locator": {
+                "end": 41,
+                "start": 28,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:6b784af5-ce46-f60e-7592-97abe4803718:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            }
+          ],
+          "passed": true
+        }
+      ],
+      "summary": "Feature 代码复审通过。已核实上一轮缺失的三份 Task 原始回执，确认基线 Red 触发预期断言、源提交 Green 通过 1 项、项目回归通过 2 项。冻结差异中未发现阻断缺陷。真实 Host 制品验收与后续交付门禁按冻结计划执行。"
+    }
+  },
+  "definition_id": "6b784af5-ce46-f60e-7592-97abe4803718",
+  "id": "2e1851b1-07ca-e79f-d858-bc3d392b7abd",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"2e1851b1-07ca-e79f-d858-bc3d392b7abd\",\"pointer\":\"\",\"value_digest\":\"9f0dc4b0c972f16f579264326e09116ccc13cf843d277a50db2c30130b7b1a03\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

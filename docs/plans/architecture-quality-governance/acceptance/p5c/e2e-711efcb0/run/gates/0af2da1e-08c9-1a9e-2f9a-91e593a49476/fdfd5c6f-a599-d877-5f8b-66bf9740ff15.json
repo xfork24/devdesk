@@ -1,0 +1,188 @@
+{
+  "content_hash": "0cf2f43b247ce48d3f07b3ed611143def8163b0d16af24ead13ace9760c591a1",
+  "created_at": 1797046890787,
+  "data": {
+    "artifact_id": "3ac975a6-89c7-383d-06ad-389da6f15c63",
+    "delivery_ref": "software-development.delivery-regression-test-receipt:2",
+    "execution_id": "7dc74440-16fa-dfbb-bef0-3b6256a75b72",
+    "input_digest": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    "input_manifest_ref": "workflow-inputs:7dc74440-16fa-dfbb-bef0-3b6256a75b72",
+    "port": "result",
+    "provenance": {
+      "call_id": "7dc74440-16fa-dfbb-bef0-3b6256a75b72",
+      "kind": "platform",
+      "pointer": "",
+      "spec_refs": [
+        "software-development.spec-platform-evidence:2"
+      ],
+      "tool": "tests.project",
+      "value_digest": "0a6eeab00bf314d6d8e2bb48b8832de038b7ce066f4878902c524457821e5523"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": true,
+          "key": "check-version-and-operation-provenance",
+          "kind": "semantic",
+          "name": "版本、回执与终态真实性",
+          "passed": null,
+          "spec_ref": "software-development.spec-platform-evidence:2",
+          "status": "requires_judgment"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-regression-test-receipt:2",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-platform-evidence:2"
+      ],
+      "structure_valid": true,
+      "value_digest": "0a6eeab00bf314d6d8e2bb48b8832de038b7ce066f4878902c524457821e5523"
+    },
+    "value": {
+      "assertion_failed": false,
+      "candidate": "f1f2c6a34cc30a1774f7b00e8b282f35e803c7f6",
+      "container_id": "c3301d7e3915621cc9192fe7b560a67f4db6b125dab6a758122b6d904e91b341",
+      "counts": {
+        "cancelled": 0,
+        "failed": 0,
+        "passed": 2,
+        "skipped": 0,
+        "suites": 0,
+        "tests": 2,
+        "todo": 0,
+        "topLevel": 2
+      },
+      "environment": "7dc74440-16fa-dfbb-bef0-3b6256a75b72",
+      "execution": {
+        "command": "[\"node\",\"--test\",\"--test-reporter=/run/devdesk/test-reporter.mjs\",\"/work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs\"]",
+        "cwd": "/work",
+        "exit_code": 0,
+        "files": [
+          {
+            "content": "import assert from \"node:assert/strict\";\nimport { readFileSync } from \"node:fs\";\nimport test from \"node:test\";\n\nfunction projectJson(path) {\n  return JSON.parse(readFileSync(new URL(`../../../${path}`, import.meta.url)));\n}\n\ntest(\"Capability discovery preserves the existing handler and RPC contract\", () => {\n  const schema = projectJson(\"schemas/domain-capability-discovery.schema.json\");\n  assert.equal(schema.properties.schema_version.const, 1);\n  assert.ok(schema.required.includes(\"handlers\"));\n  assert.ok(schema.required.includes(\"rpc\"));\n  assert.ok(schema.$defs.layer.enum.includes(\"L0\"));\n  assert.ok(schema.$defs.layer.enum.includes(\"L1\"));\n});\n\ntest(\"The embedded agent improvement descriptor declares supported targets\", () => {\n  const descriptor = projectJson(\"crates/spi/src/protocol/agent_improvement.json\");\n  assert.equal(descriptor.schema_version, 1);\n  assert.ok(Array.isArray(descriptor.targets));\n  assert.ok(descriptor.targets.every((target) => typeof target === \"string\"));\n\n  const targets = new Set(descriptor.targets);\n  assert.equal(targets.size, descriptor.targets.length);\n  for (const target of [\"workflow\", \"skill\", \"platform\"]) {\n    assert.ok(targets.has(target), `targets must include ${target}`);\n  }\n});\n",
+            "path": "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs",
+            "sha256": "ca4e54a34fd03eb257361e9204d4f78b00c21f096357758696538551193a3593"
+          }
+        ],
+        "finished_at": "unix_ms:1797046890559",
+        "recipe_digest": "ac3dcb31fe6d6c7d4ad1fe83a7a1ce62399304d32880f4369077960f9071f6e7",
+        "started_at": "unix_ms:1797046890217",
+        "stderr": "",
+        "stdout": "{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":2,\"failed\":0,\"passed\":2,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":2,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 2\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 2\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 197.368417\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":2,\"failed\":0,\"passed\":2,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":2,\"suites\":0}}\n",
+        "termination": {
+          "cancelled": false,
+          "timed_out": false,
+          "writer_revoked": true
+        }
+      },
+      "exit_code": 0,
+      "expected_failure": false,
+      "failure_type": null,
+      "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+      "operation_id": "7dc74440-16fa-dfbb-bef0-3b6256a75b72",
+      "origin": "external",
+      "permissions": {
+        "approval": "never",
+        "enforcement": {
+          "asset_digests": {},
+          "compiler_version": "isolated-tests/v2",
+          "harness_backend": "node-test",
+          "native_options": null,
+          "rules": {
+            "filesystem": "docker-read-only-export",
+            "network": "docker-none"
+          },
+          "sandbox_backend": "docker-default-v1"
+        },
+        "harness": {
+          "policy": {
+            "filesystem": {
+              "mode": "read_only"
+            },
+            "network": {
+              "mode": "disabled"
+            },
+            "tools": {
+              "mode": "all_available"
+            }
+          },
+          "reference": {
+            "revision_id": "system-isolated-tests-v2"
+          },
+          "sources": [
+            "isolated-tests:v2",
+            "execution_scope:fixed-read-only-export"
+          ]
+        },
+        "isolation": {
+          "backend": "docker-default-v1",
+          "credential_boundary": "credential-free",
+          "executable_tmp": false,
+          "nested_sandbox": false,
+          "protected_metadata": [
+            ".codex",
+            ".agents"
+          ],
+          "read_only_root": true
+        },
+        "limits": {
+          "cpus": 2,
+          "memory_mb": 1024,
+          "pids": 256,
+          "tmp_mb": 128
+        },
+        "sandbox": {
+          "policy": {
+            "filesystem": {
+              "mode": "read_only"
+            },
+            "network": {
+              "mode": "disabled"
+            },
+            "tools": {
+              "mode": "all_available"
+            }
+          },
+          "reference": {
+            "revision_id": "system-isolated-tests-v2"
+          },
+          "sources": [
+            "isolated-tests:v2",
+            "execution_scope:fixed-read-only-export"
+          ]
+        },
+        "scope": {
+          "read_only_paths": [
+            "."
+          ],
+          "work_type": "workflow",
+          "writable_paths": []
+        }
+      },
+      "recipe": {
+        "files": [
+          "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+        ],
+        "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "runner": "node_test",
+        "timeout_seconds": 60
+      },
+      "report": "{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":2,\"failed\":0,\"passed\":2,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":2,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 2\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 2\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 197.368417\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":2,\"failed\":0,\"passed\":2,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":2,\"suites\":0}}\n",
+      "report_sha256": "86d27d2c0e844e0496722923e8547feace16f5598f5bbab334c31c312b6c5a97",
+      "status": "succeeded",
+      "writer_revoked": true
+    }
+  },
+  "definition_id": "7dc74440-16fa-dfbb-bef0-3b6256a75b72",
+  "id": "fdfd5c6f-a599-d877-5f8b-66bf9740ff15",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"fdfd5c6f-a599-d877-5f8b-66bf9740ff15\",\"pointer\":\"\",\"value_digest\":\"0a6eeab00bf314d6d8e2bb48b8832de038b7ce066f4878902c524457821e5523\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

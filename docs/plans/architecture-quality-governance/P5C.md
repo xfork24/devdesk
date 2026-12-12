@@ -60,4 +60,26 @@ DevDesk 通过真实失败创建改进请求。DevDesk Manager 提案，平台�
 
 隔离 Host 再次从真实平台缺口创建请求。交付步骤封存前述已核对的真实发布证据，DevDesk 自动将冻结证据送到 DevDesk Manager。Codex Harness 与 GPT‑6.2 Sol High 生成的签收明确关联请求、合入提交及采用后的原场景执行。Host 将请求从 `notifying` 转为 `finished`，封包后读回同一终态。第一次复验已到达终态，但测试额外要求 Agent 在正文逐字复述制品摘要。第二次复验在冻结材料中校验确切摘要，并核对签收引用，全部通过。 [第一轮输出](acceptance/p5c/release-followthrough/first-attempt-output.txt) · [冻结输入与执行](acceptance/p5c/release-followthrough/feedback/run.json) · [签收原件](acceptance/p5c/release-followthrough/feedback/acknowledge-outputs.json) · [状态流转](acceptance/p5c/release-followthrough/transitions.jsonl) · [归档后读回](acceptance/p5c/release-followthrough/finished-after-archive.json)
 
-复验沿用既有 GitHub 交付与实际采用回执，在新请求验证修复后的自动签收。原 Feature 仍为 `completed`，原请求仍为 `notifying`，原交付记录与冻结历史通过只读核对。单个新请求贯穿新建 PR、采用与自动签收的全程复跑仍未执行。 [原 Feature 与请求核对](acceptance/p5c/release-followthrough/original-intact.json) · [复验设计](acceptance/p5c/release-followthrough/prepare-release-evidence.py.txt)
+复验沿用既有 GitHub 交付与实际采用回执，在新请求验证修复后的自动签收。原 Feature 仍为 `completed`，原请求仍为 `notifying`，原交付记录与冻结历史通过只读核对。后续以 `711efcb0` 启动了单请求端到端试点。 [原 Feature 与请求核对](acceptance/p5c/release-followthrough/original-intact.json) · [复验设计](acceptance/p5c/release-followthrough/prepare-release-evidence.py.txt)
+
+## 711efcb0 单请求端到端试点
+
+从 `711efcb0a26fb36c5baab6c0a21945fb66b6a4d9` 构建签名 Host，在隔离项目使用 `codex/p5c-e2e-711efcb0` 验收。认证详细目录确实缺少改进描述符，探针失败创建了新请求 `workflow_improvement_request:623e9da4-8a73-e11f-ceec-fab3f506a8fd`。DevDesk Manager v2 以 Codex Harness 和 GPT‑6.2 Sol High 提案，平台登记真实软件开发 Feature。该轮沿用 Feature v17 的工程门禁，在合入后增加试点采用步骤。Manager 等到同一隔离项目的候选采用回执后完成交付，原生反馈才有确切采用依据可送回提案角色。 [授权原文](acceptance/p5c/e2e-711efcb0/authorization.txt) · [验收设计](acceptance/p5c/e2e-711efcb0/acceptance-plan.md) · [失败输入](acceptance/p5c/e2e-711efcb0/run/baseline-probe-input.json) · [提案与立项原件](acceptance/p5c/e2e-711efcb0/run/frozen-proposal/)
+
+独立需求评审通过后按授权签署。基线 Git 树的常规文件总量超过 Host 的 32 MiB 导出上限。隔离试点用单独的签名恢复 Host 将该上限临时提高为 48 MiB，经正常技术重试继续原请求。随后，团队主管恢复了一次中断的设计评审，并按退回意见安排设计返工。独立复审确认 HTTP 沿用已有性能门槛，CLI 保留配对实测及判定依据待核实的状态。 [实际导出失败](acceptance/p5c/e2e-711efcb0/run/design-export-failure/) · [签名恢复制品与复原回执](acceptance/p5c/e2e-711efcb0/recovery/) · [首次独立复审退回](acceptance/p5c/e2e-711efcb0/run/design-review-rejection.json)
+
+Task PR #4 通过工程门禁并合入本次 Feature 临时分支。独立 Red 在基线按预期失败 1 项，Green 通过 1 项。Task 源分支、Task 合入候选、Feature 源分支与 Feature 合入候选四次项目回归均通过 2/2，跳过 0 项。Feature PR #5 的发布候选是 `bada43654f7ed1ea051f11693dea4d7df0e0cc5c`。 [Task 合入记录](acceptance/p5c/e2e-711efcb0/task-github-merged.json) · [Task 原始回执](acceptance/p5c/e2e-711efcb0/run/task-final/) · [Feature 候选和回归原件](acceptance/p5c/e2e-711efcb0/run/feature-candidate/)
+
+独立制品验收在两套签名 Host 上验证了原缺口、HTTP 与 CLI 的详情一致性、轻量目录、认证、项目 RPC、旧领域包和外部网络限制。每种入口分别在基线和候选采样 200 次。默认 HTTP p95 由 1.871 ms 到 1.838 ms，详细 HTTP 由 2.017 ms 到 1.886 ms，均通过原门槛。默认 CLI p95 由 10.847 ms 到 11.823 ms，详细 CLI 由 10.817 ms 到 10.796 ms，两项 CLI 的适用门槛待核实。产品复评要求补查认证逐项证据和原失败关联，补充材料已入库。 [独立制品报告与原件](acceptance/p5c/e2e-711efcb0/candidate-verification-02/) · [产品复评](acceptance/p5c/e2e-711efcb0/run/product-reassessment-initial-report.json) · [补充原件](acceptance/p5c/e2e-711efcb0/product-exhibits-import-readback.json)
+
+候选的 Rust 格式检查有一处失败。基线与候选的 GitHub Rust 矩阵均在 RPC 清单检查失败，发布验收均在比较 SDK 详细目录与 Host 轻量目录时失败。用户授权在该试点分支同时修复两项基线检查。独立复评确认格式问题，原生返工预演会重开已合入 Task，流程经理经签署改为追加增量修复规划。第一次规划的预检工具调用超时，原输入和停止回执已归档。 [候选 CI 原件](acceptance/p5c/e2e-711efcb0/github-candidate-ci.json) · [基线 CI 原件](acceptance/p5c/e2e-711efcb0/github-baseline-ci.json) · [新增授权](acceptance/p5c/e2e-711efcb0/ci-repair-user-authorization.json) · [独立退回](acceptance/p5c/e2e-711efcb0/run/ci-review-rejection-original.json) · [规划超时](acceptance/p5c/e2e-711efcb0/repair-planner-timeout.json)
+
+规划重试封存了三项分别验收的修复。试点目录被移走后，用户还原了原数据，Host 读回同一请求、Feature 和计划产物。目录中断时遗留的经理 worker 已停止。用原运行适配器对其项目、会话、操作和容器逐项核对并取得撤销证明，Host 核验后恢复同一经理控制器。 [正式规划](acceptance/p5c/e2e-711efcb0/repair-planner-final-output.json) · [原请求读回](acceptance/p5c/e2e-711efcb0/restore-original-runtime-readback.json) · [执行适配器回执](acceptance/p5c/e2e-711efcb0/worker-stop-recovery/adapter-stop-domain-execution.json) · [控制器恢复](acceptance/p5c/e2e-711efcb0/restore-manager-resume-receipt.json)
+
+独立计划评审要求补齐 RPC 清单测试所用的 Python 运行依据。两份固定镜像均在断网、源码只读的条件下实测 Node 24.13.0 调用 `/usr/bin/python3` 3.11.2，实际扫描器如期复现旧候选的两处误判。运行回执已封存并用于规划修订和复审。 [首次计划评审](acceptance/p5c/e2e-711efcb0/repair-plan-first-independent-review.json) · [断网独立环境预检](acceptance/p5c/e2e-711efcb0/repair-python-independent-red-preflight.json) · [材料回读](acceptance/p5c/e2e-711efcb0/repair-python-runtime-import-receipt.json)
+
+### 阶段性收尾
+
+修订计划选用正式 `tests.run` 已绑定的镜像。独立复审五项通过并完成人工签署。流程经理在同一 Feature 登记三项修复 Task，按原 Task v14 派发测试设计。按用户决定暂停该 Feature 和三个新 Task 的后续派发，保留当前执行及已合入的原 Task。 [封存修复计划](acceptance/p5c/e2e-711efcb0/repair-plan-native-image-output.json) · [独立复审](acceptance/p5c/e2e-711efcb0/stage-close-approved-plan-review.json) · [Task 登记](acceptance/p5c/e2e-711efcb0/stage-close-task-registration.json) · [暂停回执](acceptance/p5c/e2e-711efcb0/stage-close-pause-receipts.json)
+
+本轮阶段性验证通过。能力缺口已复现，有真实立项、Task 合入、Feature PR、正式回归和签名候选制品验收。请求保留在 `delivering`，Feature PR #5 仍待完成合入门禁。完整验收从三个暂停 Task 继续，经修复后的候选回归、兼容与性能验证和正式审批，再核对同一请求的实际采用、自动签收至 `finished`、回退和回退后历史读取。此前的原生自动签收复验使用既有发布证据。 [收尾状态读回](acceptance/p5c/e2e-711efcb0/stage-close-readback.json) · [此前自动签收复验](#真实发布证据的自动反馈复验)

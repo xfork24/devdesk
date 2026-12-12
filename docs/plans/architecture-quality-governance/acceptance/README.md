@@ -86,3 +86,13 @@
 - [SDK 集成输入](p4/order/sdk-integration.json) · [独立 Worker](p4/order/sdk-worker.mjs) · [两次构建摘要](p4/order/determinism.json) · [包审查、安装及激活](p4/order/order-run-01/domain-admission.json)
 - [两例实际输入](p4/order/order-run-01/trial.json) · [缺地址拒绝回执](p4/order/order-run-01/missing-address-result.json) · [被拒原订单读回](p4/order/order-run-01/missing-address-order.json) · [审核会话](p4/order/order-run-01/review-session.json) · [冻结审核输出](p4/order/order-run-01/complete-review-output.json) · [确认前销售订单查询](p4/order/order-run-01/sales-before-confirmation.json)
 - [业务批准原文与精确输入](p4/order/order-decision-01/confirmed-input.json) · [错误输出拒绝](p4/order/order-decision-01/wrong-output-rejection.txt) · [批准回执](p4/order/order-decision-01/confirmation-receipt.json) · [重复确认回执](p4/order/order-decision-01/confirmation-replay.json) · [完成回执](p4/order/order-decision-01/complete-after-confirmation.json) · [销售订单及关联](p4/order/order-decision-01/sales-after-confirmation.json) · [最终业务验收](p4/order/business-signoff.json)
+
+## P5c 单请求端到端试点
+
+- [授权原文](p5c/e2e-711efcb0/authorization.txt) · [验收方案](p5c/e2e-711efcb0/acceptance-plan.md) · [冻结流程设计](p5c/e2e-711efcb0/acceptance-design.json) · [基线提交与制品](p5c/e2e-711efcb0/baseline/) · [专用分支核对](p5c/e2e-711efcb0/github-admission.json)
+- [基线输入](p5c/e2e-711efcb0/run/baseline-probe-input.json) · [实际失败](p5c/e2e-711efcb0/run/baseline-failure/) · [提案与立项](p5c/e2e-711efcb0/run/frozen-proposal/) · [Manager 提案会话](p5c/e2e-711efcb0/run/proposal-agent-session.json)
+- [源码导出失败](p5c/e2e-711efcb0/run/design-export-failure/) · [隔离恢复制品和原地重试](p5c/e2e-711efcb0/recovery/) · [设计评审中断原件](p5c/e2e-711efcb0/run/design-review-interrupted-session.json) · [首轮设计独立退回](p5c/e2e-711efcb0/run/design-review-rejection.json)
+- [初版任务计划](p5c/e2e-711efcb0/run/first-task-plan.json) · [向团队主管提交的执行约束](p5c/e2e-711efcb0/run/plan-scheduling-constraint-input.json) · [冻结 Node 回归容器预检](p5c/e2e-711efcb0/project-test-preflight.json) · [网络观测基线预检](p5c/e2e-711efcb0/network-trace/matrix-preflight/RESULT.json)
+- [Task 合入及测试原件](p5c/e2e-711efcb0/run/task-final/) · [Feature 候选和测试原件](p5c/e2e-711efcb0/run/feature-candidate/) · [签名候选验收报告及原件](p5c/e2e-711efcb0/candidate-verification-02/) · [产品复评补充材料](p5c/e2e-711efcb0/product-exhibits-import-readback.json)
+- [候选 CI](p5c/e2e-711efcb0/github-candidate-ci.json) · [基线 CI](p5c/e2e-711efcb0/github-baseline-ci.json) · [重新独立评审的预演与签署](p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/)
+- [阶段性收尾](../P5C.md#阶段性收尾) · [修复计划独立复审](p5c/e2e-711efcb0/stage-close-approved-plan-review.json) · [三项 Task 登记](p5c/e2e-711efcb0/stage-close-task-registration.json) · [Feature 与 Task 暂停回执](p5c/e2e-711efcb0/stage-close-pause-receipts.json) · [收尾读回](p5c/e2e-711efcb0/stage-close-readback.json)

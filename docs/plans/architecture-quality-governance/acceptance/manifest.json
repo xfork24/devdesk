@@ -2052,6 +2052,2393 @@
       "source": "review/architecture-quality-governance/p4-domain-intake/order-decision-01/confirmation-replay.json",
       "bytes": 71,
       "sha256": "ec22a01aa824e20cb1a840d24e49a732644dec7b7309a117598dd4b9f69b1de5"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/acceptance-plan.md",
+      "kind": "original_plan",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/acceptance-plan.md",
+      "bytes": 1307,
+      "sha256": "96cbbce38b85e46e47bd0259077cf37296400680faa403835d4322df6f058432"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/acceptance-design.json",
+      "kind": "original_plan",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/acceptance-design.json",
+      "bytes": 59319,
+      "sha256": "166243c03ea1e2a47afc3b64ceadcbd348a71e7be86ba65636eeba4a7ef36e3a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/authorization.txt",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/authorization.txt",
+      "bytes": 720,
+      "sha256": "cd9153bc32d3ad014c00b3bd5c5f6ae1249760023254a72aa9fd249fef312cee"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/baseline/source.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/baseline/source.txt",
+      "bytes": 102,
+      "sha256": "935ae9c52cb0b80eb5a9c276d9918f5c3eb142ab8d632cc3def8b87f087f4d91"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/baseline/sha256.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/baseline/sha256.txt",
+      "bytes": 177,
+      "sha256": "f633c9ef8f86e749825d301856441cdd96d81474782a10b1954c3deacaaa8bb8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-admission.json",
+      "bytes": 189,
+      "sha256": "1668c37fa0026eaaecfffe73a12e32220e7821a905a73067f904a0314b6d2305"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/baseline-probe-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/baseline-probe-input.json",
+      "bytes": 387,
+      "sha256": "967a9a40bf3de843c61e3e8bae7f902e1f5cd7e65183b9ff50e1464d22f648a3"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/baseline-http-capabilities.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/baseline-http-capabilities.json",
+      "bytes": 59481,
+      "sha256": "0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/baseline-cli-capabilities.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/baseline-cli-capabilities.json",
+      "bytes": 85418,
+      "sha256": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/baseline-failure/run.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/baseline-failure/run.json",
+      "bytes": 35807,
+      "sha256": "5144fa1cbd922b772d93edb9b9ae0899c18a99765522e2d5ed54c7301e5a20c8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-recovery-original-request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-recovery-original-request.json",
+      "bytes": 6865,
+      "sha256": "a4c89b1b15f0910beee32e68478788dbb71e0293b76c58380c56fe80bacdd62a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-export-failure/control.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-export-failure/control.json",
+      "bytes": 82181,
+      "sha256": "83a01e81b3d1f537d65b79d5bcca5b78f9726338a6e6937c8707ba09d6ac382a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-export-failure/execution.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-export-failure/execution.json",
+      "bytes": 13541,
+      "sha256": "630dec7cb67e781fcff7b449003da91cd111ad8e503e1685f1217c4c5df2a847"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-export-failure/requirements-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-export-failure/requirements-outputs.json",
+      "bytes": 12456,
+      "sha256": "9243de2926209e3d75ec2ccc455e1d4a6e52243e033f8274b6d07878f5561626"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-export-failure/requirements_review-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-export-failure/requirements_review-outputs.json",
+      "bytes": 14243,
+      "sha256": "6aabbf0e814d8c8b47a13e57ee4bb10853e4855c65e3b5a165d333181e867954"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-export-failure/run.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-export-failure/run.json",
+      "bytes": 1232189,
+      "sha256": "89f5c221d703f879bc2c1241ba1392e8464bfa771399b5756e1505f51548f3bd"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-export-failure/source_workspace-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-export-failure/source_workspace-outputs.json",
+      "bytes": 4108,
+      "sha256": "3a2565ecb6c400a4331dbb58eb989ea1cdf12b2b3a41af5218006b17e1da793f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/policy.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/policy.json",
+      "bytes": 983,
+      "sha256": "be1d00057a921cc1099d34521bc56b8a24114a1b71a9b1ac47bd824945f79cc7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/selection.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/selection.json",
+      "bytes": 2407,
+      "sha256": "d4bc01f9f8a933f0a10b6a55b9d2a7d4217232e71118e0e50e9af9b12d941509"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/frozen-proposal/propose-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/frozen-proposal/propose-outputs.json",
+      "bytes": 6727,
+      "sha256": "525d35845cb9681cea74a35bfcf68c6616b438bc5efa83962d2abb22f596e380"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/frozen-proposal/register-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/frozen-proposal/register-outputs.json",
+      "bytes": 6286,
+      "sha256": "ce3419e0866501e1fe7ce17173bc556b8822b7e61253e190fcfbc9b8b1ff27ac"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/frozen-proposal/run.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/frozen-proposal/run.json",
+      "bytes": 177576,
+      "sha256": "7b23e819af6fdaed15c18df7c3b328b01c31c2db1d5f12039691db40d810bf37"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/proposal-agent-session.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/proposal-agent-session.json",
+      "bytes": 106181,
+      "sha256": "bcb60b5eff2a51ac676ed8c8362cc04ec54fcd845eeb5af34f47595373dc39c4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r2.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r2.json",
+      "bytes": 2414,
+      "sha256": "fa9b495407881241ebb0e75ff923b0522a3106ec4733392c54496dcd5690767b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r4.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r4.json",
+      "bytes": 6845,
+      "sha256": "5eda1d0dfb05aa77ddfd38597f7c2559791ac5bba5d8c520a474ef1a19974e10"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r5.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r5.json",
+      "bytes": 6921,
+      "sha256": "6acb04ccc7d7853a79dbee9960bbc5180563ee73950f7b356559274dc6ba7ab2"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r6.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r6.json",
+      "bytes": 6865,
+      "sha256": "a4c89b1b15f0910beee32e68478788dbb71e0293b76c58380c56fe80bacdd62a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r7.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r7.json",
+      "bytes": 6921,
+      "sha256": "e7b62b1840cecfd76cb76fe9b3806fc32203e9bc5901377907b9de55912a754f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r8.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r8.json",
+      "bytes": 6865,
+      "sha256": "a566d8621e3985c44e0062c38bd25cdffeb2551633a798cd95f408272e658bd9"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a854e5b9-9651-b0df-cd1d-c17d2597c47e/47d8effc-6dbf-bcbc-93e1-9b617ff6cefd.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a854e5b9-9651-b0df-cd1d-c17d2597c47e/47d8effc-6dbf-bcbc-93e1-9b617ff6cefd.json",
+      "bytes": 12392,
+      "sha256": "8e321090260b2b3ca446b2b03321e483e26917d56b1c897954f1ac276e3f04c0"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a854e5b9-9651-b0df-cd1d-c17d2597c47e/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a854e5b9-9651-b0df-cd1d-c17d2597c47e/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "bytes": 11301,
+      "sha256": "d956ce3091f319df66f809345ccee69f940c214ceb126207eadd606da7b4819b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a854e5b9-9651-b0df-cd1d-c17d2597c47e/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a854e5b9-9651-b0df-cd1d-c17d2597c47e/decision.json",
+      "bytes": 71,
+      "sha256": "828193528aac5c3fed0e2f54d5e296b1985f11287cb2229c38885ae1b7b45efe"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a854e5b9-9651-b0df-cd1d-c17d2597c47e/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a854e5b9-9651-b0df-cd1d-c17d2597c47e/request.json",
+      "bytes": 3168,
+      "sha256": "ac54b1fbe099283e95a0cc54a5f42d5ee7732b5bee82a9384426adc52ee43a48"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/dispatch-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/dispatch-input.json",
+      "bytes": 198,
+      "sha256": "9a4e4e5fc5941f703b94d05912d0849acdb7ad820dc8102450fdfb7e4039090c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/dispatch-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/dispatch-receipt.json",
+      "bytes": 9078,
+      "sha256": "bb9b66a29f03062ccbcef8f4be608aabdb565445056ec1aa00816dba55b36566"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/partial-export-quarantine.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/partial-export-quarantine.json",
+      "bytes": 3,
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/reopened-control.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/reopened-control.json",
+      "bytes": 84614,
+      "sha256": "bed91b33dcc08bb03458e4e2cfe36672dfa51b82e1da6f757f24f74f3cc5b95e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/restart-proof.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/restart-proof.json",
+      "bytes": 327,
+      "sha256": "959b4badf353de5f12bc7bdd6247815221add03631e7427d33bfc4b4f5b34d66"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/retry-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/retry-input.json",
+      "bytes": 398,
+      "sha256": "9a642856db6d8f9dc0391914f31e0039085ab6207519eee8da1b2dec6d68f39c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/retry-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/retry-receipt.json",
+      "bytes": 9158,
+      "sha256": "c36224e6559d1b86d70de7ddd300f9005f3eb9ce293ccbdfac1f1e156b50675e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/stopped-request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/stopped-request.json",
+      "bytes": 6921,
+      "sha256": "e7b62b1840cecfd76cb76fe9b3806fc32203e9bc5901377907b9de55912a754f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/export-budget-observation.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/export-budget-observation.txt",
+      "bytes": 14,
+      "sha256": "cc7a50983aba2f775718cbbaf1de150cc1e27be6b04d68d6544493794c5f92af"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/sha256.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/sha256.txt",
+      "bytes": 177,
+      "sha256": "56c36c7fe477fe0e4fff6e6e8cf16335f1635e56bacefbcfc1f3723ac6e3169e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/export-budget.patch",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/export-budget.patch",
+      "bytes": 636,
+      "sha256": "a3554a7d067215fb9f73337ded5c565dffab8a1c07ef850a0077a00d5a48d68d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/handoff-before.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/handoff-before.json",
+      "bytes": 20935,
+      "sha256": "04775e60edf25cbe4b4ff8b8e07ea43e95147ba1bb8277734ad46d50e6d02535"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/handoff-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/handoff-input.json",
+      "bytes": 300,
+      "sha256": "e5dcb6ca827ab25efb4877611b36fba5eff084da7cee06213d05f10247579b48"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/recovery/handoff-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/recovery/handoff-receipt.json",
+      "bytes": 646,
+      "sha256": "c5b9c8bbb965f52c6e42cc312e890bb73c6e4f9d143dfe031e315fd38062e533"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-review-interrupted-session.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-review-interrupted-session.json",
+      "bytes": 232142,
+      "sha256": "169cb25d01f34c24f5f5a631c2b2af106d25f9f51c31fbf057fe5cdaed376a15"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-review-needs-reconciliation.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-review-needs-reconciliation.json",
+      "bytes": 26940,
+      "sha256": "4e95494461199b1293ecd57308fa9d340a75b1817d6938d079ed076b1d3d573d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-review-rejection.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-review-rejection.json",
+      "bytes": 44819,
+      "sha256": "c39b6ed44bc109baa382883dd8d74bb3d140c231dcc133fd0a4adfcd3ace7a76"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r9.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r9.json",
+      "bytes": 6921,
+      "sha256": "78801c3735249281b6f7209c53ed3edc4a59836a6e4be01e885ce0a9e5538d84"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r10.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r10.json",
+      "bytes": 6866,
+      "sha256": "e34a473820443dd8915bebbb63adf41c07633270d078dde3677405e7317da7c1"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/project-test-preflight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/project-test-preflight.json",
+      "bytes": 2920,
+      "sha256": "e6c381f3b0f8e684999a14e18f6b2e5f73961a2776ff939eda3d81c1fed75304"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/network-trace/baseline-cli-preflight.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/network-trace/baseline-cli-preflight.txt",
+      "bytes": 16,
+      "sha256": "c3ef9564ffbb9d30a1227b6498476eb633fac699cb231b966518d033eaf16fed"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/network-trace/positive-control.c.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/network-trace/positive-control.c.txt",
+      "bytes": 387,
+      "sha256": "d0c48d69748c1f9a78fb6646f75ff9ad5cdf6b65db6bf4afb9208ebe0a58b754"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/network-trace/positive-control.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/network-trace/positive-control.txt",
+      "bytes": 36,
+      "sha256": "c48c44d1d2ca91d646bf51cad08c8314c75c5507348765e894833f3acec7c942"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/network-trace/socket-observer.c.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/network-trace/socket-observer.c.txt",
+      "bytes": 3933,
+      "sha256": "abb76d25750ccb3958c44f1db01b4057e73f01f1d8ed7b7faa4113e178e1f132"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/network-trace/matrix-preflight/RESULT.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/network-trace/matrix-preflight/RESULT.json",
+      "bytes": 850,
+      "sha256": "32dd5a8435466cc210bc58dd717c12f70d2faa3e7a812dd1f8bc5a1cca647164"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/design-first-complete-output.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/design-first-complete-output.json",
+      "bytes": 17731,
+      "sha256": "fbe077dc6a1fd20e777a05f2e14c6373ab2b3de9e32ac8eaa6a8c73b5155bd1b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/requirements-sealed-output.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/requirements-sealed-output.json",
+      "bytes": 12456,
+      "sha256": "9243de2926209e3d75ec2ccc455e1d4a6e52243e033f8274b6d07878f5561626"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/4d90d31e-7aab-0340-833a-1c13a5fa102a.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/4d90d31e-7aab-0340-833a-1c13a5fa102a.json",
+      "bytes": 14047,
+      "sha256": "5cfa77a9b540bd2ecef0c97706be0f9683fae02ccb057901043de00d49deb0d7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "bytes": 17360,
+      "sha256": "178c03ad08079921a8af7dacaba7ee6c36325ce47e77cbd07de340fd5817e8b4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/a30d0a86-496f-41bb-04b1-fc6eb6fc01bf.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/a30d0a86-496f-41bb-04b1-fc6eb6fc01bf.json",
+      "bytes": 3049,
+      "sha256": "04ef3442b2aeab1915175fef1a654db305b7d0e9ebbe70d129eb060a497c75af"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "bytes": 11301,
+      "sha256": "d956ce3091f319df66f809345ccee69f940c214ceb126207eadd606da7b4819b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/decision.json",
+      "bytes": 183,
+      "sha256": "636a5e849b4dab8d9ffb13c3b2b352b1ce9e2c8039c1d8ed60b47adcdf26a22f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:0ab0ebb0fad3fbb88a8193e38cd44cc63162c8c5dbad7a258f0dec1655a4651d/request.json",
+      "bytes": 4939,
+      "sha256": "93230584d16ee3eaa602ac55c0ce1afadb0d3024999c9591e79defd64ab0f93c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/first-task-plan.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/first-task-plan.json",
+      "bytes": 21388,
+      "sha256": "eee57a93f7552eb43bd9fc98478ed238aae54d365933cba337c12a6e68af0d49"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/plan-scheduling-constraint-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/plan-scheduling-constraint-input.json",
+      "bytes": 918,
+      "sha256": "a5f8609bee65217ab1c2c59dc017aa9a8afc3329d25f1884781f8fa41ed04e95"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/plan-scheduling-constraint-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/plan-scheduling-constraint-receipt.json",
+      "bytes": 2307,
+      "sha256": "68d9a8081de2da94eb5f04a4be8b86ed632e08d750fa481c14861a1539bfbe76"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/0d916003-9e37-b7b3-1769-2c99d2af766d.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/0d916003-9e37-b7b3-1769-2c99d2af766d.json",
+      "bytes": 19605,
+      "sha256": "0f0508cf4d1ea105c6df1fe4fc77b7bc8ec63033818d67315a51152279214256"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/278fd2c9-7cfb-2bf6-a174-a707038c834a.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/278fd2c9-7cfb-2bf6-a174-a707038c834a.json",
+      "bytes": 14210,
+      "sha256": "4a25c0a72dfc32a417187a23be78a28ee5b5140e4b4f0b86c1ad1f9b89c36d3e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "bytes": 17360,
+      "sha256": "178c03ad08079921a8af7dacaba7ee6c36325ce47e77cbd07de340fd5817e8b4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/a30d0a86-496f-41bb-04b1-fc6eb6fc01bf.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/a30d0a86-496f-41bb-04b1-fc6eb6fc01bf.json",
+      "bytes": 3049,
+      "sha256": "04ef3442b2aeab1915175fef1a654db305b7d0e9ebbe70d129eb060a497c75af"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "bytes": 11301,
+      "sha256": "d956ce3091f319df66f809345ccee69f940c214ceb126207eadd606da7b4819b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/decision.json",
+      "bytes": 183,
+      "sha256": "03ee3d9568bc1ee570d53424d1936e4bbb0cf5fefb248747771f51503d36c85e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:21b9929bea8642c2117be992ca28daa4b4c88efdd44697df234f2c9cc5b31bd7/request.json",
+      "bytes": 5520,
+      "sha256": "fa7b3905a5e7aa9e3c9b3e9a61aba9f46fe450414d92ce9e5e08695787e1efc3"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/revised-task-plan.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/revised-task-plan.json",
+      "bytes": 14624,
+      "sha256": "4e65acbbce7f70ff2b71c22bef210c6ad4d42406763692314b9834049ac5bd54"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/0b418f58-c9a9-bcc2-e977-e7eae0c1e893.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/0b418f58-c9a9-bcc2-e977-e7eae0c1e893.json",
+      "bytes": 13273,
+      "sha256": "25bac0a332eaf8ebde9b4957fa3e5660c472db45cecd36f599bbc10421e7b821"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/49260dd4-ff32-2100-90f3-6a22b61eb586.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/49260dd4-ff32-2100-90f3-6a22b61eb586.json",
+      "bytes": 12022,
+      "sha256": "36d342be8d744a04d670d7763a1fab004c4b44e063772b1032d98db56ae220d0"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "bytes": 17360,
+      "sha256": "178c03ad08079921a8af7dacaba7ee6c36325ce47e77cbd07de340fd5817e8b4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/a30d0a86-496f-41bb-04b1-fc6eb6fc01bf.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/a30d0a86-496f-41bb-04b1-fc6eb6fc01bf.json",
+      "bytes": 3049,
+      "sha256": "04ef3442b2aeab1915175fef1a654db305b7d0e9ebbe70d129eb060a497c75af"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "bytes": 11301,
+      "sha256": "d956ce3091f319df66f809345ccee69f940c214ceb126207eadd606da7b4819b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/decision.json",
+      "bytes": 183,
+      "sha256": "d98d9b17b1a8f751ad0a77526c863540bb1e1a56f049eafeef9838dd7f965294"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:fd4e5277ddd43cf2180b23171f097a609483ec5b053806d816276c08d23d159c/request.json",
+      "bytes": 5520,
+      "sha256": "a9d0aeb1cc13de4ba2b18a85de02f637957a619f4ce688d5668be305cdd88c3c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-live/tests-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-live/tests-outputs.json",
+      "bytes": 5820,
+      "sha256": "845cab5cb44a316b3eb3cd4769e3f6fff81ead564ab7e8bc251f482c26cd6681"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-live/tests_snapshot-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-live/tests_snapshot-outputs.json",
+      "bytes": 10647,
+      "sha256": "39920ff9db1ff8be1acffd518e81e5da99d809dc236d6294d027de4a5b471c53"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-live/red-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-live/red-outputs.json",
+      "bytes": 16272,
+      "sha256": "c291278c5faeffcbd66b92625c9fe1cf0cff11a47148fbff63c06a04f31e6ddb"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/task-source-preflight/check.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/check.txt",
+      "bytes": 1263,
+      "sha256": "48dd319adb9fbe8b170fd96e3770488afeb0463825512eb6951b4f54a44297cc"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/task-source-preflight/format.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/format.txt",
+      "bytes": 2566,
+      "sha256": "faa11a07c91854705f56a5b95f15a0ab21be60bbeff7b1c7495066ad47dbc5bb"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/task-source-preflight/source.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/task-source-preflight/source.txt",
+      "bytes": 141,
+      "sha256": "cafcd5e1ad16f632a2b5052395d2e454f62428d2944cb66f4316ea77db2ada9d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-format-review-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-format-review-admission.json",
+      "bytes": 2330,
+      "sha256": "48c3ccb2fb34fcbc7bd970ebf81a6c677c7f75e22821aeae890bd551c67f21b0"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-format-review-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-format-review-input.json",
+      "bytes": 648,
+      "sha256": "7dffa9d0ab8cfd1a60178b3984acdd0fefa5ee3e054bcf6435fde77ea4d56152"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-live/green-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-live/green-outputs.json",
+      "bytes": 13298,
+      "sha256": "6ffbad780e0c439780ae32b29966985edbef0d2e2dfaaadcf4512bf4add91e36"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-live/implementation-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-live/implementation-outputs.json",
+      "bytes": 8080,
+      "sha256": "e9b059e6e8c4d2434d0d0d5fb3e0c7bd9e6a8901a95c5c1a425cbbf9f0045a1d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/green-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/green-outputs.json",
+      "bytes": 13298,
+      "sha256": "6ffbad780e0c439780ae32b29966985edbef0d2e2dfaaadcf4512bf4add91e36"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/implementation-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/implementation-outputs.json",
+      "bytes": 8080,
+      "sha256": "e9b059e6e8c4d2434d0d0d5fb3e0c7bd9e6a8901a95c5c1a425cbbf9f0045a1d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/implementation_snapshot-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/implementation_snapshot-outputs.json",
+      "bytes": 26835,
+      "sha256": "7b15a1f81ed83faf9857a249c16a8a6125c65f2023c088454e1a045115652337"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/merge-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/merge-outputs.json",
+      "bytes": 6550,
+      "sha256": "f23f44d4a12fc52bc4df953c1fd711036df6d29928fafd06642e0dd445a99d2f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/merge_regression-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/merge_regression-outputs.json",
+      "bytes": 12324,
+      "sha256": "562510e7722e44a0503c74b8180720b56ec9989acf433a485d8481ebcfbd2768"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/publication-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/publication-outputs.json",
+      "bytes": 4784,
+      "sha256": "901274546b445f47b683b501264a77f432ea65373952777d38df230c5fd700bd"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/red-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/red-outputs.json",
+      "bytes": 16272,
+      "sha256": "c291278c5faeffcbd66b92625c9fe1cf0cff11a47148fbff63c06a04f31e6ddb"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/regression-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/regression-outputs.json",
+      "bytes": 12326,
+      "sha256": "d480ccc64ff6dabab4bd0759c6a64cd8017dc68c1c9b012709c5be42990dee65"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/review-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/review-outputs.json",
+      "bytes": 13793,
+      "sha256": "a64a5ce9550ca211efcf89f12c4e1f4337c99cf351a9a2e8cd9fc0a2a0593c1f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/run.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/run.json",
+      "bytes": 1267124,
+      "sha256": "b8fa44207bb85ab9e26b9c15444c7fa65e7af626a1bb2b2deab85af85b368a1f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/source_publish-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/source_publish-outputs.json",
+      "bytes": 3340,
+      "sha256": "ebf7108cf22caf132f6fd96d687bb59acc1df1f73c585773367892ca6b496b90"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/target-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/target-outputs.json",
+      "bytes": 3417,
+      "sha256": "504334cbd1b8a78c8bc5d99af30a1508a3e288e43a7d5cdc69f05ce5a44d1af5"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/tests-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/tests-outputs.json",
+      "bytes": 5820,
+      "sha256": "845cab5cb44a316b3eb3cd4769e3f6fff81ead564ab7e8bc251f482c26cd6681"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/tests_snapshot-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/tests_snapshot-outputs.json",
+      "bytes": 10647,
+      "sha256": "39920ff9db1ff8be1acffd518e81e5da99d809dc236d6294d027de4a5b471c53"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-final/workspace-outputs.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-final/workspace-outputs.json",
+      "bytes": 4108,
+      "sha256": "973fd45a78539b401f50333560df6423501d46297dcfc1832af05ebf996f41af"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/publication-policy-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/publication-policy-input.json",
+      "bytes": 417,
+      "sha256": "edd437b67e10af4ac89a05643565ddca15fde107a8ca7a5a4ced2076486764fb"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/publication-technical-failure.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/publication-technical-failure.json",
+      "bytes": 4956,
+      "sha256": "daffefa3ec677f0396afd508aa3d2c7639353132300d633641f9e3206e5cef1a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/publication-manager-resume.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/publication-manager-resume.json",
+      "bytes": 2314,
+      "sha256": "063f1f9441ccde6305f17192195c5f4c695d4f5774b24d910dafa86fddd5083d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/publication-retry-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/publication-retry-admission.json",
+      "bytes": 2314,
+      "sha256": "063f1f9441ccde6305f17192195c5f4c695d4f5774b24d910dafa86fddd5083d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/publication-retry-guidance.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/publication-retry-guidance.json",
+      "bytes": 429,
+      "sha256": "022ce6f8174edb8ae07d484f23ff35e3779a9b914810d57576c3d1152c0d6aec"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-review-resume-controller-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-review-resume-controller-input.json",
+      "bytes": 317,
+      "sha256": "3c02225bbb51865565d09c607c95e1c049c87c15c7c87be89f8b67fac8ccaf66"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-review-resume-controller-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-review-resume-controller-receipt.json",
+      "bytes": 2355,
+      "sha256": "7817c874e20cc2205ab3b183a355e8c5b409c85d7a65d71537a6bc28631115e7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-review-resume-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-review-resume-input.json",
+      "bytes": 241,
+      "sha256": "6ed348d7d9d688809b4f0a423f8c07f36168fc5f109a003fba0124ce775f5ecf"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-review-resume-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-review-resume-receipt.json",
+      "bytes": 95,
+      "sha256": "c71bc8aac92f16e6cddd42d8ea137b2a193376d3c679b1f83e7c103ce7809e9f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/task-review-interrupted.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/task-review-interrupted.json",
+      "bytes": 527096,
+      "sha256": "b79cdc1e5c6be91f95937dee75605e558816e785d1612f49fe1394eced6a25dc"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/task-github-merged.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/task-github-merged.json",
+      "bytes": 293,
+      "sha256": "d719bf27b149323a4796e227dff8386a5eea6b0154bda1f442b689136932af14"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/feature-review-rejection-original.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/feature-review-rejection-original.json",
+      "bytes": 85917,
+      "sha256": "ed121efdee85cd5c2df8276cf210cb12d17957464778ba899108d9456457a684"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/feature-review-task-proof-index.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/feature-review-task-proof-index.json",
+      "bytes": 2513,
+      "sha256": "dc824221ad203450bdc563df9cbb611d89954c998c67b7d92706ace2e783fe99"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/feature-review-proof-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/feature-review-proof-admission.json",
+      "bytes": 2458,
+      "sha256": "ea94a9bb679a91436a97688620988090b7cb5006514930d2a057fa7e5827fc65"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/feature-review-proof-guidance.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/feature-review-proof-guidance.json",
+      "bytes": 3032,
+      "sha256": "bc7dd2ec35c3916c4f4745b4a7efc71560623b5ba8b19d6ec69d3e114b977440"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/feature-review-successor-inputs.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/feature-review-successor-inputs.json",
+      "bytes": 73275,
+      "sha256": "3d3bc6f09a4fb3944c1c3ff74bdc881aaedc65d22f4181285ab184a656cc64ed"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r11.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r11.json",
+      "bytes": 6922,
+      "sha256": "d663c1c05a8b2c4a224e5d16459584c62d8cbcb84f69d267dced69243042ad9d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/request-r12.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/request-r12.json",
+      "bytes": 6866,
+      "sha256": "89466014a2701d522a2f2f791d72ab1cf6ad5820126e3cf4fcefc5d6bee595f4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/feature-review-independent-pass.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/feature-review-independent-pass.json",
+      "bytes": 11803,
+      "sha256": "54be497eee54cfc82e48aab728f2aacc2bff5deadc5402608cd7adb66e26b1a7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/feature-publication-exact.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/feature-publication-exact.json",
+      "bytes": 1593,
+      "sha256": "618d8c4a43fd8b5b7834b4e639863857474e506da618d1e48b53360f822cea61"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/build.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/build.txt",
+      "bytes": 917,
+      "sha256": "0f1061dd57f9adb29f3bf34bb9ab66dc60c81ccd55abf6db27f0346ba988e0c0"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/change-scope.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/change-scope.txt",
+      "bytes": 452,
+      "sha256": "e6a30a5472690783b5266fddbd43169a5a6d2de6be0790bdc6ad6ba6eaf7727c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/format-status.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/format-status.txt",
+      "bytes": 2,
+      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/format.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/format.txt",
+      "bytes": 2518,
+      "sha256": "5e02c41a9ba062895770a3b9a32dd936dc2fb10fac873eef9c41d1b4371aa2d2"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/sha256.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/sha256.txt",
+      "bytes": 178,
+      "sha256": "30bff56b5e91b904babd15a6a60dd75263da500362e3dc9ba389b4d4f49af1af"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/signature-verification.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/signature-verification.txt",
+      "bytes": 277,
+      "sha256": "445fb8131dcea5a51e5985af7fa1a769563a57655aeb38f44828ca7fdbc00607"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/source.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/source.txt",
+      "bytes": 182,
+      "sha256": "406174a21ced36386817b33518f8d452b885b903299a379ee573af8e1e9f4ba5"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/static-checks.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/static-checks.txt",
+      "bytes": 293,
+      "sha256": "50d824cadbad46e4382add2079b0531d32a7e106e44226db5815781b8e35aab1"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate/source-discovery.patch",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate/source-discovery.patch",
+      "bytes": 8353,
+      "sha256": "e03ba7418d164a69a356fc6c38948cb0ae5016ee7d18579f2f8ce7d33e51f352"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-original-failure.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-original-failure.txt",
+      "bytes": 823,
+      "sha256": "d2d8d127faf8683a72e69ccdb8d8b8263affcd380d4deb7287dec6e952d9f6c1"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/RESULT.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/RESULT.json",
+      "bytes": 63388,
+      "sha256": "cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/baseline-project-compatibility.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/baseline-project-compatibility.json",
+      "bytes": 2553,
+      "sha256": "d41c44cde0514967303e146bf945752b85f008f4700bf3138df03dfa4121ace8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/candidate-project-compatibility.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/candidate-project-compatibility.json",
+      "bytes": 2553,
+      "sha256": "a9a74a480e6d80d08ec3ff2088aa13ed41575302b9054e7081bca3f8d75555ec"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-baseline-cli-detail.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-baseline-cli-detail.json",
+      "bytes": 85418,
+      "sha256": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-baseline-http-detail.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-baseline-http-detail.json",
+      "bytes": 59481,
+      "sha256": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-baseline-http-lightweight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-baseline-http-lightweight.json",
+      "bytes": 10732,
+      "sha256": "f94cb240a63c97ba5add846a1960ff7ebccb5a3132825d59202f0100dab546ad"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-baseline-setup-response.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-baseline-setup-response.json",
+      "bytes": 163,
+      "sha256": "22244397410ed01d4151bb391f8962d70f1f85e94b1615d4c4e525831cc0e858"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-candidate-cli-detail.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-candidate-cli-detail.json",
+      "bytes": 85546,
+      "sha256": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-candidate-http-detail.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-candidate-http-detail.json",
+      "bytes": 59564,
+      "sha256": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-candidate-http-lightweight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-candidate-http-lightweight.json",
+      "bytes": 10732,
+      "sha256": "e09a974dda40981a5c531826da66c437fa30c9e043bd58de3c1fce9433cc16d7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-candidate-setup-response.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-candidate-setup-response.json",
+      "bytes": 163,
+      "sha256": "f4e532cbe9f218911741805aaaeceb37b10f695b05be1078bae9d23006152428"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-http-lifecycle.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-http-lifecycle.json",
+      "bytes": 570,
+      "sha256": "b1e5448f6cb94c661eb0ed44e7656469b8ec19133f7ea7b535bcb6738037b76b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/held-out-unauthenticated.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/held-out-unauthenticated.json",
+      "bytes": 390,
+      "sha256": "18a8ff8977b0d668a07bed062e76b5987641440805df5c36ca390980ffff138c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/legacy-review.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/legacy-review.json",
+      "bytes": 12216,
+      "sha256": "8c0341a8d0efc3094643177364f12f5f441aab2e6c6070b9fe8fc9ded089f146"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/original-scene-baseline.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/original-scene-baseline.json",
+      "bytes": 59481,
+      "sha256": "53e8eb00d72baf1273ef81c2a22ee9e21cfb396bdfbb971bd85a845786a0dce9"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/original-scene-candidate.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/original-scene-candidate.json",
+      "bytes": 59564,
+      "sha256": "a3578fd9cd4d51ab496804af781f086536262ca811a70f867575900436d591d3"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/unscoped-rpc.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/unscoped-rpc.json",
+      "bytes": 333,
+      "sha256": "fb66b922b926e72810f9f92b8f98b6667f391d0717c553cfe1fa18fce0d5599d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/unsupported-package-rejection.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/unsupported-package-rejection.json",
+      "bytes": 164,
+      "sha256": "5144f32bf93aab696f33759da65fdfb0300b89c11bcdc116de409cfd2cbef9ca"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/RESULT.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/RESULT.json",
+      "bytes": 326,
+      "sha256": "e81eb98599635d6749a336cb9e94b55a4b1a98d2b5c495acebf97698a6b4d35e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/baseline/cli-detailed.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/baseline/cli-detailed.json",
+      "bytes": 85418,
+      "sha256": "c1defb4bf35a395196be60b50257875518b6d76eb52652a8dfc36f5f9b93ca26"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/baseline/cli-lightweight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/baseline/cli-lightweight.json",
+      "bytes": 11874,
+      "sha256": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/candidate/cli-detailed.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/candidate/cli-detailed.json",
+      "bytes": 85546,
+      "sha256": "66c9feab0a70a0683c6bd4361e11c9db6458cb4e1bd2a1909cfbd33115624657"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/candidate/cli-lightweight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/candidate/cli-lightweight.json",
+      "bytes": 11874,
+      "sha256": "d91d20fe38ee84c642a71bd8a50e9417b7a30a7100a54f269467c456a5ba7e87"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/baseline/http-detailed.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/baseline/http-detailed.json",
+      "bytes": 59481,
+      "sha256": "ef22255d1087300216232de11fadf0285e43e03e8611e9ec11dae826cf3f0b14"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/baseline/http-lightweight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/baseline/http-lightweight.json",
+      "bytes": 10732,
+      "sha256": "0496a9a708ae672a32ed2aa932e7209e682a1cfa678b4944a6e7af059424eae7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/candidate/http-detailed.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/candidate/http-detailed.json",
+      "bytes": 59564,
+      "sha256": "fd2060047bc0f7711516d59758a2538fc2fa021cb1b8152948559e787418bdbf"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/candidate/http-lightweight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/offline-matrix/candidate/http-lightweight.json",
+      "bytes": 10732,
+      "sha256": "52191382bd711a4d281f04ff6013ea4729aba5e71b567eb5837a7bf03315c5df"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/network-observations/RESULT.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/network-observations/RESULT.json",
+      "bytes": 850,
+      "sha256": "a6d053d7cb2113b0eb2e3d0f2d37bdb0cc739a68c50f9d28fc17bbe24abe4668"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/network-observations/baseline/cli-detailed-socket-operations.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/network-observations/baseline/cli-detailed-socket-operations.txt",
+      "bytes": 16,
+      "sha256": "c3ef9564ffbb9d30a1227b6498476eb633fac699cb231b966518d033eaf16fed"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/network-observations/baseline/cli-lightweight-socket-operations.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/network-observations/baseline/cli-lightweight-socket-operations.txt",
+      "bytes": 16,
+      "sha256": "c3ef9564ffbb9d30a1227b6498476eb633fac699cb231b966518d033eaf16fed"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/network-observations/baseline/socket-operations.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/network-observations/baseline/socket-operations.txt",
+      "bytes": 85,
+      "sha256": "9909880372e0d72456625c3b4a3a3ea0308f63951111e21bbe3155588af901a1"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/network-observations/candidate/cli-detailed-socket-operations.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/network-observations/candidate/cli-detailed-socket-operations.txt",
+      "bytes": 16,
+      "sha256": "c3ef9564ffbb9d30a1227b6498476eb633fac699cb231b966518d033eaf16fed"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/network-observations/candidate/cli-lightweight-socket-operations.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/network-observations/candidate/cli-lightweight-socket-operations.txt",
+      "bytes": 16,
+      "sha256": "c3ef9564ffbb9d30a1227b6498476eb633fac699cb231b966518d033eaf16fed"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-verification-02/network-observations/candidate/socket-operations.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-verification-02/network-observations/candidate/socket-operations.txt",
+      "bytes": 85,
+      "sha256": "fd12f3afecb08c1ced6537e0f307bbfb4435c47bc85d93abac806a240c675c72"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-independent-evidence.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-independent-evidence.json",
+      "bytes": 8279,
+      "sha256": "9bda7046bcad9e542b70b1cb40d447704c2635a8733be97828a28f12e88e9347"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-validation-type.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-validation-type.json",
+      "bytes": 1087,
+      "sha256": "18b2079fa6cb9b23e9369950f44dc96a1e50c7ec6e386f0fa530b8e2685fcaed"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-validation-material.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-validation-material.json",
+      "bytes": 22117,
+      "sha256": "4ef24c2e776c071dd44002d6595ce4cbcf3f85a997a5fa60b316f5c32d7427ce"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-proof-binding-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-proof-binding-admission.json",
+      "bytes": 2368,
+      "sha256": "6c1444752b839e807ff63e95a38e9165f9afc9aa1a89287e59b2b48983cf799a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/candidate-proof-binding-guidance.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/candidate-proof-binding-guidance.json",
+      "bytes": 1147,
+      "sha256": "cafef0171e8b669e51cc6c2de99c497c12dee5804bec186ab5e18c559ebad8a7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/f1f3ba2d-21d5-690a-fd4d-555336b8b1b9/2e1851b1-07ca-e79f-d858-bc3d392b7abd.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/f1f3ba2d-21d5-690a-fd4d-555336b8b1b9/2e1851b1-07ca-e79f-d858-bc3d392b7abd.json",
+      "bytes": 10212,
+      "sha256": "69b135e3e297bdc00bbefc6276dfca490bc39a7f380a11c9a558a9e3066db328"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/f1f3ba2d-21d5-690a-fd4d-555336b8b1b9/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/f1f3ba2d-21d5-690a-fd4d-555336b8b1b9/decision.json",
+      "bytes": 133,
+      "sha256": "a7c31dcf1d8f4e35ef241edee02d5571cb18b339b238bf8aac8b4856d2425315"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/f1f3ba2d-21d5-690a-fd4d-555336b8b1b9/ef47bc6a-38dc-6012-d7c2-192c747a8935.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/f1f3ba2d-21d5-690a-fd4d-555336b8b1b9/ef47bc6a-38dc-6012-d7c2-192c747a8935.json",
+      "bytes": 10821,
+      "sha256": "bc7ba085599792307316d938168430b4c1e6f5ba7856c507f28bc95b27d23b71"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/f1f3ba2d-21d5-690a-fd4d-555336b8b1b9/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/f1f3ba2d-21d5-690a-fd4d-555336b8b1b9/request.json",
+      "bytes": 10401,
+      "sha256": "c5284c8daacff379ebc186995f6cbfd0201edb69658f9034dcc5c321b505661e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/2f2873b7-0070-39bb-74f8-afe25e1e268b.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/2f2873b7-0070-39bb-74f8-afe25e1e268b.json",
+      "bytes": 10819,
+      "sha256": "5cfd4399f15563972d6a62d0f6a17063966d1b6dafcef0a484c8f15b42209ea8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/50f3aa85-d9ac-05fa-c6c0-1124d5cd09d7.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/50f3aa85-d9ac-05fa-c6c0-1124d5cd09d7.json",
+      "bytes": 7910,
+      "sha256": "c57e23951501152e57e5fcd00e57ee56e36accbe494d69d0ab2c55da103b3fcf"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/b6627197-8ab4-9566-dec6-6058b99eaf54.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/b6627197-8ab4-9566-dec6-6058b99eaf54.json",
+      "bytes": 3921,
+      "sha256": "01ad23cadc8b467c75f542166764a679ce30ca0cdee52af11cb4a4fc350a2d42"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/decision.json",
+      "bytes": 133,
+      "sha256": "f5c82eee7a973921f2487983b5e1a5010186d3e1aa1b7e8faa16ed8f7e99a837"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/a7cd95eb-1467-9bb7-00ac-3970386913ee/request.json",
+      "bytes": 8960,
+      "sha256": "2284e97bf22a7f2acb14a6c0a34a85cce12d221bd0f345738f60633675ce1695"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/2e1851b1-07ca-e79f-d858-bc3d392b7abd.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/2e1851b1-07ca-e79f-d858-bc3d392b7abd.json",
+      "bytes": 10212,
+      "sha256": "69b135e3e297bdc00bbefc6276dfca490bc39a7f380a11c9a558a9e3066db328"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/2f2873b7-0070-39bb-74f8-afe25e1e268b.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/2f2873b7-0070-39bb-74f8-afe25e1e268b.json",
+      "bytes": 10819,
+      "sha256": "5cfd4399f15563972d6a62d0f6a17063966d1b6dafcef0a484c8f15b42209ea8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/50f3aa85-d9ac-05fa-c6c0-1124d5cd09d7.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/50f3aa85-d9ac-05fa-c6c0-1124d5cd09d7.json",
+      "bytes": 7910,
+      "sha256": "c57e23951501152e57e5fcd00e57ee56e36accbe494d69d0ab2c55da103b3fcf"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/573e2e8b-46a3-679c-265e-f1e630dcb522.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/573e2e8b-46a3-679c-265e-f1e630dcb522.json",
+      "bytes": 35281,
+      "sha256": "dc34f7ab5eb3acefdd3f1a43f9ea18c1034b00cce3b5769079b836aec93a1ef8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/b6627197-8ab4-9566-dec6-6058b99eaf54.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/b6627197-8ab4-9566-dec6-6058b99eaf54.json",
+      "bytes": 3921,
+      "sha256": "01ad23cadc8b467c75f542166764a679ce30ca0cdee52af11cb4a4fc350a2d42"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/fdfd5c6f-a599-d877-5f8b-66bf9740ff15.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/fdfd5c6f-a599-d877-5f8b-66bf9740ff15.json",
+      "bytes": 10823,
+      "sha256": "2a618a053df4abacbb44051bc7ec4171ae6f25ed668195d76ffa4ccd69d9b708"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/0af2da1e-08c9-1a9e-2f9a-91e593a49476/request.json",
+      "bytes": 5240,
+      "sha256": "5ec4d2a69ce7033c1e797776b9c684acc43417051f6302777540dc4d9570b73e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/product-reassessment-initial-report.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/product-reassessment-initial-report.json",
+      "bytes": 10255,
+      "sha256": "e912237b261e54c8065d70c6c16b7005507f69e216242dd16a6df45059378a05"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibits-import-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibits-import-input.json",
+      "bytes": 25304,
+      "sha256": "ee71ce84ccef8722d77b4ea62309203e6c17fb400d03a35dd76c5e1eb433bc54"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibits-import-readback.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibits-import-readback.json",
+      "bytes": 29709,
+      "sha256": "df13db299c46883ff0f22b036e9affee8bf9e86f537571b538a36d67086d06c8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibits-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibits-manager-admission.json",
+      "bytes": 2514,
+      "sha256": "d7bc5d1edb425f837ea86574aef3eafe0071d27add0876806dd21fdd51b4a32b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibits-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibits-manager-input.json",
+      "bytes": 872,
+      "sha256": "de64045b7fdd2a7c2c0fa46b08dfc9c2e3f02d8d8560359ac1ef2b0dbec63e2a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibits.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibits.json",
+      "bytes": 24113,
+      "sha256": "498553e5699f3366cbc2ef302cbe1c110e1d6da049badf2c720572d386ad2579"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibit-recheck/baseline-http-detail.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibit-recheck/baseline-http-detail.json",
+      "bytes": 59481,
+      "sha256": "27545b8f0c2e1be66525b810ddfa082c884a018431f782ea871987fa019eb04a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibit-recheck/baseline-http-lightweight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibit-recheck/baseline-http-lightweight.json",
+      "bytes": 10732,
+      "sha256": "4a109937ce38ed959690b5e900d216f64fac6835441b1b09f790c9e0222fc22a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibit-recheck/candidate-http-detail.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibit-recheck/candidate-http-detail.json",
+      "bytes": 59564,
+      "sha256": "467643c84cbddd1aa3e3e35f5f207a910c660548172f57fd476f0a280d78d0ae"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibit-recheck/candidate-http-lightweight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibit-recheck/candidate-http-lightweight.json",
+      "bytes": 10732,
+      "sha256": "7ce4661af3be5374a19baa365399f6a6a5867ee3e01a70d1ef0123c63deb7c1c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibit-recheck/baseline/process.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibit-recheck/baseline/process.json",
+      "bytes": 111,
+      "sha256": "c7fe1e3ee480f4602962545160555a29750293735e3c23e3899346de6b498c11"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/product-exhibit-recheck/candidate/process.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/product-exhibit-recheck/candidate/process.json",
+      "bytes": 111,
+      "sha256": "e19a11a5c15a2a4fdd025d5721bf58b1acf8c4e1503765604fdfdccc35261509"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/prepare-product-exhibits.py.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/prepare-product-exhibits.py.txt",
+      "bytes": 6449,
+      "sha256": "eaf3e9314b4d2bf01b35b6c4ed37c6475e344197b4f7af598875bf3f8af3b839"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-baseline-ci.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-baseline-ci.json",
+      "bytes": 6093,
+      "sha256": "b242b1c0515a0106ce2bcf07ca714d7373ec8ca73291553e98ba363bd5dfdf0f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-candidate-ci.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-candidate-ci.json",
+      "bytes": 27113,
+      "sha256": "576f25c2b14ffcc31617e399d7011ffc46fb194f2c91baaa619e61abd1741be1"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-baseline-job-150445400517.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-baseline-job-150445400517.json",
+      "bytes": 7120,
+      "sha256": "4b3e9f9f4130e990fb0e5163f98c2fb86f25bff34a49e12e7cafe14af1b26012"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-baseline-job-150445400633.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-baseline-job-150445400633.json",
+      "bytes": 7120,
+      "sha256": "e357d3f71714eb0433a9d19d0430897c0e98864ad0fa8beaa2386d9466fbd0c8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-baseline-job-150448644531.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-baseline-job-150448644531.json",
+      "bytes": 5810,
+      "sha256": "398e514b9d466fbb24e19ca1a270dfeaa7bed733fc805574df176d32032f13cd"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-job-150478368522-diagnostic.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-job-150478368522-diagnostic.txt",
+      "bytes": 292,
+      "sha256": "f491a84f575811360923571f83f34ff8b68865676798078fee8809921f33bff4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-job-150481046137-diagnostic.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-job-150481046137-diagnostic.txt",
+      "bytes": 919,
+      "sha256": "75f65de06289eebcb39bb74836f19d9f438fe10084b4f8413bc66827e9edcf21"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-baseline-job-150448644531-workbench-assertion.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-baseline-job-150448644531-workbench-assertion.txt",
+      "bytes": 2251,
+      "sha256": "6f260083ab7388f28a7c33371c2141128ecc72e5d58c434c8c56677a7ec276f7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/github-candidate-job-150481046137-workbench-assertion.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/github-candidate-job-150481046137-workbench-assertion.txt",
+      "bytes": 2148,
+      "sha256": "d2050ea90f32c2e402bf62e80c40108b3b10a1b9e53fcf5e0b17fc9f3b997dca"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-blocker-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-blocker-manager-admission.json",
+      "bytes": 2386,
+      "sha256": "8aa8cf1a025a9b3d87751aa47327d09649549b2a1ba5417b51a18af3c63e72e4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-blocker-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-blocker-manager-input.json",
+      "bytes": 856,
+      "sha256": "789bf0ab5d1411d44887a80fad539e6ff2915378063bb82d60c5d749580a422d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-comparison-import-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-comparison-import-input.json",
+      "bytes": 41914,
+      "sha256": "17e71a531ec78b92a341c18c6fab3b260f09a8d932dba411c1068a7436f7b4df"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-comparison-material-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-comparison-material-receipt.json",
+      "bytes": 44191,
+      "sha256": "5f25b9224391f3f2ea0ce50f57cc6f1711bb73fd939527cea930deaa3cdac919"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-baseline-diagnosis-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-baseline-diagnosis-manager-admission.json",
+      "bytes": 2398,
+      "sha256": "d2aeaeb428f02a5983bbcb0a1eb6a7cc65b47192c6ff6d7b7094113f51ceb153"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-baseline-diagnosis-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-baseline-diagnosis-manager-input.json",
+      "bytes": 1009,
+      "sha256": "6c3d8909cf8ab3bff353f6bf56aaf18d87e6e72b00cc0972bd7e41fdba769bc5"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/2e1851b1-07ca-e79f-d858-bc3d392b7abd.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/2e1851b1-07ca-e79f-d858-bc3d392b7abd.json",
+      "bytes": 10212,
+      "sha256": "69b135e3e297bdc00bbefc6276dfca490bc39a7f380a11c9a558a9e3066db328"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/2f2873b7-0070-39bb-74f8-afe25e1e268b.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/2f2873b7-0070-39bb-74f8-afe25e1e268b.json",
+      "bytes": 10819,
+      "sha256": "5cfd4399f15563972d6a62d0f6a17063966d1b6dafcef0a484c8f15b42209ea8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/b6627197-8ab4-9566-dec6-6058b99eaf54.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/b6627197-8ab4-9566-dec6-6058b99eaf54.json",
+      "bytes": 3921,
+      "sha256": "01ad23cadc8b467c75f542166764a679ce30ca0cdee52af11cb4a4fc350a2d42"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/decision.json",
+      "bytes": 133,
+      "sha256": "e5644e6c134a64b16a4cd57a94b571ebb61fa9c41e5da56633dc87d412be3777"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/independent-preview.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/independent-preview.json",
+      "bytes": 70390,
+      "sha256": "0c136cacacbf99062fdd7ca3d293df1aba3c39786cd012c4647425a3c9bbcd6e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/1dc4a566-820a-0270-841e-965488e05467/request.json",
+      "bytes": 10479,
+      "sha256": "97eabdeba01d2a38db2b5e8ca8efd08e34b319bf3e53872d01c9c5a187a33700"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-re-review-dispatch-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-re-review-dispatch-admission.json",
+      "bytes": 2349,
+      "sha256": "e148e70eb70af74e487289b0169d5a3320cbc9815b0a586fb64d5ac040771a1d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-re-review-dispatch-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-re-review-dispatch-input.json",
+      "bytes": 378,
+      "sha256": "58100af36f289367d0fca3951eef6c88e2ea1e262a2babac289bc7f9a0bd9296"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/ci-triage-orchestration-readback.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/ci-triage-orchestration-readback.json",
+      "bytes": 70126,
+      "sha256": "c63697bf9a6ebabfff19b7f02388a4dc7133f98319978ea2598a7d2fe5cb1741"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-repair-user-authorization.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-repair-user-authorization.json",
+      "bytes": 357,
+      "sha256": "16e7f98e9a75d0cd241ebd593853d334405d4a6be63737eee0e9643af346aba8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-repair-scope-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-repair-scope-manager-admission.json",
+      "bytes": 2403,
+      "sha256": "86918153b3e6fccb857fb858f1b9b6433210bf5080ae033488130f58067bd146"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/ci-repair-scope-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/ci-repair-scope-manager-input.json",
+      "bytes": 1120,
+      "sha256": "61fe5b0a836aa062d54c3583d42108f9b4ae629d3ebddb1a0ab258c781b1bf09"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/ci-review-rejection-original.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/ci-review-rejection-original.json",
+      "bytes": 15281,
+      "sha256": "3427ead89b33fc7b8c4d9332d72c4ba12847976c97df04c1549a77e6a3c720d0"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-preview-refresh-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-preview-refresh-input.json",
+      "bytes": 474,
+      "sha256": "e100f33cef4ce61ea4c27813313e72e066caee1cf8d831df8ba13212687d5455"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-preview-refresh-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-preview-refresh-receipt.json",
+      "bytes": 2367,
+      "sha256": "77d9d4a672c8a168fdd28a02b95a7fb670d13537d3b56656e563404df5ea35e8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-preview-stale.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-preview-stale.json",
+      "bytes": 87314,
+      "sha256": "c751ddf8de9c7e5ae750b97b30182d8e76bfb3991ca5272f0619991f13bc27d5"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/61fda12c-53f8-e6bf-e307-d59e7b815ca0/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/61fda12c-53f8-e6bf-e307-d59e7b815ca0/decision.json",
+      "bytes": 133,
+      "sha256": "5ed7c90bedb676ac0e92a69c26d503b43ce90221421240fda5728fa32cceecf1"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/61fda12c-53f8-e6bf-e307-d59e7b815ca0/ee98d5d0-9958-36b0-25c6-958814ba21de.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/61fda12c-53f8-e6bf-e307-d59e7b815ca0/ee98d5d0-9958-36b0-25c6-958814ba21de.json",
+      "bytes": 13418,
+      "sha256": "f990c24a3219e447c2addc9fbc985613b7a0c7302151e7faeebca0126cb10f2b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/61fda12c-53f8-e6bf-e307-d59e7b815ca0/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/61fda12c-53f8-e6bf-e307-d59e7b815ca0/request.json",
+      "bytes": 8532,
+      "sha256": "12c1d1359c2a313e1ad54d4305da636abf7fa6d53cb8f62d57fe939a21ecb96f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-dispatch-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-dispatch-input.json",
+      "bytes": 271,
+      "sha256": "c0fadb24774aad9674ef0bb1f8de6574be4898f8970f211992c88ec5b0306561"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-dispatch-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-dispatch-receipt.json",
+      "bytes": 2367,
+      "sha256": "516a7d74104fe690fd602139003fa39b24ab21082b855383773ac8c3b06ed5c9"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-runtime-orchestration.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-runtime-orchestration.json",
+      "bytes": 102120,
+      "sha256": "0a8e59d0b23d474e8a6291d0084775e3f0d56ea9806cce1ad2a9989f98ab00e0"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-runtime-workflow_control.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-runtime-workflow_control.json",
+      "bytes": 121753,
+      "sha256": "006196655694c8fc1d98dcc5a9757783ead6ee144d0691f66f0ece0d7b782bfb"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-runtime-workflow_instance.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-runtime-workflow_instance.json",
+      "bytes": 121813,
+      "sha256": "58e6a6281d1bea6b5cafd27047b36279452ae8963c38623012b9ac4bcc00d45e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-planner-timeout-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-planner-timeout-manager-admission.json",
+      "bytes": 2326,
+      "sha256": "e648d5b1930fb25390430bcb623257c8f544078f03f98771a0fc25010a8e63bd"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-planner-timeout-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-planner-timeout-manager-input.json",
+      "bytes": 483,
+      "sha256": "b3293d2fb66e9f8ceda29e65b28f767c595fe36f06e5e0e0e10de8811e6d9c2d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-planner-timeout.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-planner-timeout.json",
+      "bytes": 606101,
+      "sha256": "a270835ae48baf8b12c0968ac46b800492ba8f0e0feda500725b78ad5ca32829"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-planner-unsealed-lint-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-planner-unsealed-lint-input.json",
+      "bytes": 12552,
+      "sha256": "77a537fc3fc70828aa9fb9eaa33c3b3c9eaaba324bbe2264815f8c71a7a6a2ca"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-planner-lint-recovery-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-planner-lint-recovery-admission.json",
+      "bytes": 2264,
+      "sha256": "8dc1f4c90035839d24b14bed403fc4c1e369067dcd049d4f252a076acdaa758b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-planner-lint-recovery-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-planner-lint-recovery-input.json",
+      "bytes": 436,
+      "sha256": "95703b47b752f3bc38485cb6af9ae913201b6cf9962fa9640724f78ac3ef746c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-planner-final-output.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-planner-final-output.json",
+      "bytes": 18065,
+      "sha256": "7042c2a56d637e64608d2862e28435f9ae0a530a4d1a91918cb1c3eae4b316ac"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-planner-settled-original-execution.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-planner-settled-original-execution.json",
+      "bytes": 112936,
+      "sha256": "245064790ce68599da3fe4bffd78bc22f76e2ed36e7ccc64f04ff256f5ed6e8a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-original-runtime-readback.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-original-runtime-readback.json",
+      "bytes": 9783,
+      "sha256": "07c1b7e58376ebb9cb4fba410dcf1f3fc12fa0561d6ccf64209fa92dbcefc87f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-independent-review-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-independent-review-input.json",
+      "bytes": 579,
+      "sha256": "8185b1b30988f1ad421c4f7daeb6d5bb377901b986f0a39f2f334b928018a07a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-host-restart-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-host-restart-input.json",
+      "bytes": 1354,
+      "sha256": "290ea712736900f1a3668b0f4864cae1da6d4f212576e069e88df84ea8e0b2c5"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-host-restart-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-host-restart-receipt.json",
+      "bytes": 1299,
+      "sha256": "2c1f4340a2f200b3faafff7774a174fe69af4c68268a12d194de89d1bed09f72"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-manager-interruption.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-manager-interruption.json",
+      "bytes": 3523,
+      "sha256": "4db14ffb15220cf0ce70b905f1e4bc98921e9a2806494ab1e015b46d6b430228"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-manager-takeover-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-manager-takeover-receipt.json",
+      "bytes": 2258,
+      "sha256": "642b8e787f8cc4c61dfaac783dc760ba81ffff65ba46e420225de8316f68787e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-manager-worker-stop-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-manager-worker-stop-input.json",
+      "bytes": 8999,
+      "sha256": "173e9e76d06f023d4b05804331576c38b34005d366196d8ef408ae89a58ef9ce"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-manager-worker-stop-observation.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-manager-worker-stop-observation.json",
+      "bytes": 451,
+      "sha256": "773a621414f56dae57a8d61a966660fbb94e3225d1b50c755757157ddb057a05"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-manager-resume-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-manager-resume-receipt.json",
+      "bytes": 2131,
+      "sha256": "0db864be4c2ddaf644f6e7b1b33223c85eb4584c82f13a55d28154409cdedc39"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/restore-manager-stopped-proof.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/restore-manager-stopped-proof.json",
+      "bytes": 440983,
+      "sha256": "7097c41a11cb58728c7ce6f52f91b2cd90b11cb29625a77726091ff7b767eddf"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-independent-review-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-independent-review-admission.json",
+      "bytes": 2131,
+      "sha256": "0db864be4c2ddaf644f6e7b1b33223c85eb4584c82f13a55d28154409cdedc39"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-independent-review-resumed-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-independent-review-resumed-input.json",
+      "bytes": 579,
+      "sha256": "6a34bb48dedbd6e5df5d080ed89c2e1ebd789352f894caac5350706e78d8826d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/worker-stop-recovery/adapter-stop-domain-execution.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/worker-stop-recovery/adapter-stop-domain-execution.json",
+      "bytes": 632,
+      "sha256": "2d03b3ac88f4cc2e90b043c3789acd8f51f2043d0c4092f73a5a05f3b998886b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/worker-stop-recovery/adapter-stop-execution.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/worker-stop-recovery/adapter-stop-execution.json",
+      "bytes": 615,
+      "sha256": "8e37245c16e9b2911916c1456722d105fcaa5eca60f9de4fe84640ff50176ce8"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/worker-stop-recovery/build.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/worker-stop-recovery/build.txt",
+      "bytes": 862,
+      "sha256": "7bbfddc3708036da81e06d0677cb8268974fa3b39a19f44c51cd567ad2fc23e2"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/worker-stop-recovery/recovery-entrypoint.rs.txt",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/worker-stop-recovery/recovery-entrypoint.rs.txt",
+      "bytes": 1341,
+      "sha256": "a6e256247433207bbb773efa9fac44577354c14840f8a24c748e53e10025ebed"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/worker-stop-recovery/misdirected-fence.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/worker-stop-recovery/misdirected-fence.json",
+      "bytes": 107,
+      "sha256": "5a2626871fda051fa24ae91365891cc873fd809f81c443655f1798154a46a064"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/47d8effc-6dbf-bcbc-93e1-9b617ff6cefd.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/47d8effc-6dbf-bcbc-93e1-9b617ff6cefd.json",
+      "bytes": 12392,
+      "sha256": "8e321090260b2b3ca446b2b03321e483e26917d56b1c897954f1ac276e3f04c0"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/4d90d31e-7aab-0340-833a-1c13a5fa102a.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/4d90d31e-7aab-0340-833a-1c13a5fa102a.json",
+      "bytes": 14047,
+      "sha256": "5cfa77a9b540bd2ecef0c97706be0f9683fae02ccb057901043de00d49deb0d7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "bytes": 17360,
+      "sha256": "178c03ad08079921a8af7dacaba7ee6c36325ce47e77cbd07de340fd5817e8b4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "bytes": 11301,
+      "sha256": "d956ce3091f319df66f809345ccee69f940c214ceb126207eadd606da7b4819b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/decision.json",
+      "bytes": 133,
+      "sha256": "7b7c2c8ab0625b5c102a6ecad87911a92370af1a8027413e8e2836d66a2fa8bf"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/e79a1773-8968-d20c-a4b4-5624bb39ea90.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/e79a1773-8968-d20c-a4b4-5624bb39ea90.json",
+      "bytes": 16586,
+      "sha256": "cfb54135e177254285e22b1f9af5150825d0aa58b61c62f0ddcead2e40b1dd61"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/independent-preview.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/independent-preview.json",
+      "bytes": 79600,
+      "sha256": "dd6a147c34b49dc34ddc7a04cb8a73a6c8b474933a35a7a864684f363fd8bab9"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/aa957aca-c2f0-01bc-2b06-e914444a62a2/request.json",
+      "bytes": 11378,
+      "sha256": "149adb7a8bb7ee3b6d6fdb3f7735085abd7d88257b4ee38bb298a5d693ac636c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-review-dispatch-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-review-dispatch-admission.json",
+      "bytes": 2221,
+      "sha256": "36abb0895407c3ad7112300dbcccda9df9253a0c7be6f302f706a0fb521792bb"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-review-dispatch-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-review-dispatch-input.json",
+      "bytes": 247,
+      "sha256": "7a7449495b3e3d0f094e7448a4ef95ffbf45f3c237ce429cdc06d6d8d7635e82"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-first-independent-review.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-first-independent-review.json",
+      "bytes": 15003,
+      "sha256": "cd109c2c396c86fd37683a6f20c17d8fcb54c648795e80ec21393afe86c7d992"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-runtime-probe.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-runtime-probe.json",
+      "bytes": 1424,
+      "sha256": "b6ce11dc15a5e98f686fc760406c0fc6157b08d54f08b346ac3b883de30d87d7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-python-independent-red-preflight.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-python-independent-red-preflight.json",
+      "bytes": 8482,
+      "sha256": "71b657c567571a375350cab8a068bbd5a8bda1a070c0c90cad91e2f831a5532c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-python-runtime-import-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-python-runtime-import-input.json",
+      "bytes": 8979,
+      "sha256": "f80f859ca52da747dbf2fb82f5513e88db2cf94d81d54303fbfdc5bbefc0cef1"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-python-runtime-import-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-python-runtime-import-receipt.json",
+      "bytes": 21191,
+      "sha256": "97061ba541cf33765d1cdbaa7d29e23f1bed06e819aa7dfcf40ec9b49bba79fc"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-python-runtime-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-python-runtime-manager-admission.json",
+      "bytes": 2302,
+      "sha256": "23206cecbf7c6b9d0829fac2af2393e4468f9bb995a911645af6e29ba4d96349"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-python-runtime-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-python-runtime-manager-input.json",
+      "bytes": 705,
+      "sha256": "d9278be1c1e4a703997e2e7f562e9722bc7953fefaf884205aa7f9a17151462f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/6d1a46b6-83b9-6862-2df3-3250c84db013/4856c3a6-121c-1167-4635-e19b687335df.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/6d1a46b6-83b9-6862-2df3-3250c84db013/4856c3a6-121c-1167-4635-e19b687335df.json",
+      "bytes": 13168,
+      "sha256": "3bed657842cfbd27b3de61ef628d60e38e4b8b019ac0cdf6ceb9bba00911fa03"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/6d1a46b6-83b9-6862-2df3-3250c84db013/e79a1773-8968-d20c-a4b4-5624bb39ea90.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/6d1a46b6-83b9-6862-2df3-3250c84db013/e79a1773-8968-d20c-a4b4-5624bb39ea90.json",
+      "bytes": 16586,
+      "sha256": "cfb54135e177254285e22b1f9af5150825d0aa58b61c62f0ddcead2e40b1dd61"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/6d1a46b6-83b9-6862-2df3-3250c84db013/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/6d1a46b6-83b9-6862-2df3-3250c84db013/request.json",
+      "bytes": 15836,
+      "sha256": "3fa502ecc40328c78b6b1382d9ad37f4e6b826770192859c8937174ee9447f1a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/4856c3a6-121c-1167-4635-e19b687335df.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/4856c3a6-121c-1167-4635-e19b687335df.json",
+      "bytes": 13168,
+      "sha256": "3bed657842cfbd27b3de61ef628d60e38e4b8b019ac0cdf6ceb9bba00911fa03"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/decision.json",
+      "bytes": 133,
+      "sha256": "c53e525af51d79d8dde5e3abaa4d02f541ec16b114c84551f359d050325d6da1"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/e79a1773-8968-d20c-a4b4-5624bb39ea90.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/e79a1773-8968-d20c-a4b4-5624bb39ea90.json",
+      "bytes": 16586,
+      "sha256": "cfb54135e177254285e22b1f9af5150825d0aa58b61c62f0ddcead2e40b1dd61"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/independent-preview.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/independent-preview.json",
+      "bytes": 86235,
+      "sha256": "9f3e455c9f5b6eb93db6d8f092564123f31b1e1ae5f645fa07fb0c8b48ecea10"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/86b5491f-ee62-1d49-e605-aa9a206c71e6/request.json",
+      "bytes": 16103,
+      "sha256": "cdf2a53f3aaba2cf33a28fd54358c322f254b77ad49da0e5e454ed17ef8cde2c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-revised-output.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-revised-output.json",
+      "bytes": 19929,
+      "sha256": "179f82cbb5b49f0220ac355d6fa808a19ace27bb1a8730a5821d3403fec98d7d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-transfer-4856c3a6-121c-1167-4635-e19b687335df.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-transfer-4856c3a6-121c-1167-4635-e19b687335df.json",
+      "bytes": 15003,
+      "sha256": "cd109c2c396c86fd37683a6f20c17d8fcb54c648795e80ec21393afe86c7d992"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-transfer-e79a1773-8968-d20c-a4b4-5624bb39ea90.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-transfer-e79a1773-8968-d20c-a4b4-5624bb39ea90.json",
+      "bytes": 18065,
+      "sha256": "7042c2a56d637e64608d2862e28435f9ae0a530a4d1a91918cb1c3eae4b316ac"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-transfer-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-transfer-manager-admission.json",
+      "bytes": 2270,
+      "sha256": "e71644826750d81f5962a3ad3f7ce42f9577891c6f34d78165c3fa833bcb0f57"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-transfer-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-transfer-manager-input.json",
+      "bytes": 803,
+      "sha256": "d003d7e02d995f16ea933aea723c16e8c4d1af0ae300c982bfbd58901d8889ab"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-independent-second-review-timeout.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-independent-second-review-timeout.json",
+      "bytes": 81215,
+      "sha256": "a9b321fa85886927a43f83db1216d4d342264798b541995b9743196b4adf0edf"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-runtime-actual-binding-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-runtime-actual-binding-admission.json",
+      "bytes": 2270,
+      "sha256": "2848d60d80bf265606768f0062613a087c277bb10a348d26d07d867448afbfcb"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-runtime-actual-binding-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-runtime-actual-binding-input.json",
+      "bytes": 837,
+      "sha256": "5adb6542a76eafa7910a8928a509247cc8ed7ec9282e21e0b00e124a8379f6c4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-second-independent-review.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-second-independent-review.json",
+      "bytes": 15140,
+      "sha256": "514dac9609811a2a8c9bc39076ee9bdf21ac57502454c596d0eb50384f235939"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-binding-revision-exhibits.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-binding-revision-exhibits.json",
+      "bytes": 37136,
+      "sha256": "08e5b8dbfc732a2fff9657e8275b572db7499eb116d6948c38ae92516aa6e59f"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-binding-revision-import-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-binding-revision-import-input.json",
+      "bytes": 38267,
+      "sha256": "57506e13283fbc6313a5d645dc2514cd0474b7c13cfc70f8e0b2c2d80058ed6c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-binding-revision-import-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-binding-revision-import-receipt.json",
+      "bytes": 83691,
+      "sha256": "690e32cb1c714db67a99550fb4a0d83c1a2904141e5b62a672206542bcdcaf31"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-binding-revision-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-binding-revision-manager-admission.json",
+      "bytes": 2320,
+      "sha256": "f17cfb79ffefcb935109f12b470e0e138ef69816e5c378b0b167c05ba14e932e"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-binding-revision-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-binding-revision-manager-input.json",
+      "bytes": 849,
+      "sha256": "de16074ab0e8be7b8661500bde9ea9479a2d988bce677365f8cd0760e60beb6c"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/96f47a97-f399-5559-615a-060b2f487e6a.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/96f47a97-f399-5559-615a-060b2f487e6a.json",
+      "bytes": 11723,
+      "sha256": "8e3d269b46aeb98c48223e4829ae9ac4adbb43ac35109e7542f4481e9292de68"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/b752aa8d-4355-0597-e282-ae078ce6b8de.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/b752aa8d-4355-0597-e282-ae078ce6b8de.json",
+      "bytes": 13305,
+      "sha256": "9c6f3dae9d1c1fc42c0957716b7f287a42ab862425d3215654c9f0710dd22583"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/decision.json",
+      "bytes": 133,
+      "sha256": "931b2103af10a2f3a2d912344152e77d126f58932233a1eade83783ad55176b7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/independent-preview.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/independent-preview.json",
+      "bytes": 87532,
+      "sha256": "d0d581f4a8263a77d278e81638e68ed2e5c6d5cd85463703cace987fb9169ec9"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/52c66c1e-59fb-44cb-d7c4-9f3794bc230c/request.json",
+      "bytes": 17136,
+      "sha256": "6d18ae80afad448f9d3dc8c8fa66114c0da8fccfdbd6c0439d222c6564179bbe"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-native-image-output.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-native-image-output.json",
+      "bytes": 20257,
+      "sha256": "af22992a09f802b8553905f2b0dafd571b5f41d6c99ffc4cb0f928900ef9aead"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/47d8effc-6dbf-bcbc-93e1-9b617ff6cefd.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/47d8effc-6dbf-bcbc-93e1-9b617ff6cefd.json",
+      "bytes": 12392,
+      "sha256": "8e321090260b2b3ca446b2b03321e483e26917d56b1c897954f1ac276e3f04c0"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/4d90d31e-7aab-0340-833a-1c13a5fa102a.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/4d90d31e-7aab-0340-833a-1c13a5fa102a.json",
+      "bytes": 14047,
+      "sha256": "5cfa77a9b540bd2ecef0c97706be0f9683fae02ccb057901043de00d49deb0d7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/8e12d4b2-98ca-3662-c527-42e19d35c37f.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/8e12d4b2-98ca-3662-c527-42e19d35c37f.json",
+      "bytes": 18778,
+      "sha256": "cb4977e25ff0e013a93d85fba2ad2b095811397a6f279ba81228c8b057b3cd66"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/9f3c2d6c-ba24-c4dc-7449-de9c828355f3.json",
+      "bytes": 17360,
+      "sha256": "178c03ad08079921a8af7dacaba7ee6c36325ce47e77cbd07de340fd5817e8b4"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/a30d0a86-496f-41bb-04b1-fc6eb6fc01bf.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/a30d0a86-496f-41bb-04b1-fc6eb6fc01bf.json",
+      "bytes": 3049,
+      "sha256": "04ef3442b2aeab1915175fef1a654db305b7d0e9ebbe70d129eb060a497c75af"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/adf3c318-af26-7c82-25b2-3f80ee13e6fa.json",
+      "bytes": 11301,
+      "sha256": "d956ce3091f319df66f809345ccee69f940c214ceb126207eadd606da7b4819b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de.json",
+      "bytes": 16473,
+      "sha256": "78de9d173717bba8a570b5be90edb922f89384ab9305f527738b93b2f6e0399b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/decision.json",
+      "bytes": 183,
+      "sha256": "9e49129e329b1409d7858b3f20971c2b710f18c7e47217122a4e34f33bd2a1c7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/segment-human-request:c84ae2772abf1d3488bdcb9d36aecd1db98767e7bd2028f68748733da31362c5/request.json",
+      "bytes": 6773,
+      "sha256": "ec9f571d22f0a0e738e6a6d9300dd3c7a869380ba82d9c5d4c7c931fd75b0037"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-implementation-manager-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-implementation-manager-admission.json",
+      "bytes": 2243,
+      "sha256": "7587fbfdd070bb38a6d2ecb91674cab1d5d5841833a595948934bf01adfa0718"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/repair-plan-implementation-manager-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/repair-plan-implementation-manager-input.json",
+      "bytes": 644,
+      "sha256": "8bddc5dbb85d3b1fe078e3749c0de01b5b5b62e044ce98cd44b47b75284c9999"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/7c0df295-5b64-1388-fe08-58cfaafa9c95/8e12d4b2-98ca-3662-c527-42e19d35c37f.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/7c0df295-5b64-1388-fe08-58cfaafa9c95/8e12d4b2-98ca-3662-c527-42e19d35c37f.json",
+      "bytes": 18778,
+      "sha256": "cb4977e25ff0e013a93d85fba2ad2b095811397a6f279ba81228c8b057b3cd66"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/7c0df295-5b64-1388-fe08-58cfaafa9c95/c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/7c0df295-5b64-1388-fe08-58cfaafa9c95/c15b20fa-39bb-9fb6-3546-2b5fe5bdb8de.json",
+      "bytes": 16473,
+      "sha256": "78de9d173717bba8a570b5be90edb922f89384ab9305f527738b93b2f6e0399b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/7c0df295-5b64-1388-fe08-58cfaafa9c95/decision.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/7c0df295-5b64-1388-fe08-58cfaafa9c95/decision.json",
+      "bytes": 133,
+      "sha256": "c5056aa585b7ce54967d394aa9c081687f6ef36bc1abf98f6e9fe0c4d8cc5346"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/run/gates/7c0df295-5b64-1388-fe08-58cfaafa9c95/request.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/run/gates/7c0df295-5b64-1388-fe08-58cfaafa9c95/request.json",
+      "bytes": 10168,
+      "sha256": "bc96a7dc69156bb69fafefaae816bb759906fd2674223b10eed59f01847a6182"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/implementation-first-preview-noncanonical.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/implementation-first-preview-noncanonical.json",
+      "bytes": 114113,
+      "sha256": "982662f52538a20292bbdc9e66d17ada34140942dccd5bd609b5811003e7be2d"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/implementation-preview-refresh-input.json",
+      "kind": "original_input",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/implementation-preview-refresh-input.json",
+      "bytes": 498,
+      "sha256": "0b6a7a5510f65ecd3d5fcd1888b07acbfa91ae86e7db8ca14f0197c81f9422dc"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/implementation-preview-refresh-receipt.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/implementation-preview-refresh-receipt.json",
+      "bytes": 2243,
+      "sha256": "0cd2a19857bc135ae834c7fd2eef429e0424ec094f5d0c06ea88e1964c91083a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/progress-after-repair-admission.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/progress-after-repair-admission.json",
+      "bytes": 23767,
+      "sha256": "d0291d1a849ae89963e96cc248c432443f21aaf35735a5820dd8215977cd9dfc"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/stage-close-approved-plan-review.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/stage-close-approved-plan-review.json",
+      "bytes": 18564,
+      "sha256": "0c750a26b8164a651fb1435c2da74767c08d32bee5f3fbf2aa63f1901b476bd5"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/stage-close-pause-receipts.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/stage-close-pause-receipts.json",
+      "bytes": 532003,
+      "sha256": "ae805a52deca2f967e1ad74281b9a5c5c15f78dd09025d41e1fc3c308b972e7a"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/stage-close-readback.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/stage-close-readback.json",
+      "bytes": 31772,
+      "sha256": "cffa87f73df5023ef56c06cb38c3592d425c27e5f8d5730ff7264d3b3e6dc056"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/stage-close-task-registration.json",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/stage-close-task-registration.json",
+      "bytes": 21002,
+      "sha256": "ef5ffe1300113bd318e7f20901db100eedb3aa62396291713b01a8850b9b27a7"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/stage-close-original-transitions.jsonl",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/stage-close-original-transitions.jsonl",
+      "bytes": 35362,
+      "sha256": "ebc9443d370b01ff73185d179466ef48b57223a2d226dea6ee2f3bbb931e596b"
+    },
+    {
+      "path": "p5c/e2e-711efcb0/stage-close-transitions.jsonl",
+      "kind": "raw_receipt",
+      "source": "review/architecture-quality-governance/p5c/e2e-711efcb0/stage-close-transitions.jsonl",
+      "bytes": 18132,
+      "sha256": "feed32fc299f8e422dbeb9245431a6ff5b3bac29c0fedfa283ec254ac28db2cd"
     }
   ]
 }

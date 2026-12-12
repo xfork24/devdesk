@@ -1,0 +1,4 @@
+{
+  "epoch": 4,
+  "input": "独立签名 Host 验收已实际完成。PR #5 的确切候选 bada43654f7ed1ea051f11693dea4d7df0e0cc5c，报告 SHA-256 cce8e65c00fcfd8e9e892c263430c2e099fa73ffada1ebea0bf74e7a6f4a6e50。原始材料 c3253609-2d0a-7588-354b-3010c7d82251 已通过 workflow.materials.import 封存。确切读取引用为 devdesk-material-input:{\"source_id\":\"c3253609-2d0a-7588-354b-3010c7d82251\",\"pointer\":\"\",\"value_digest\":\"2568fb8401d51082b62f7245926afdc17dbbf08e1d3bb1fbcaa66b4c203b8955\"}。请按正式预演和最小范围变更，为原 Feature 的 product_acceptance 添加绑定到此 typed_material 的只读输入 independent_candidate_host，复评产品意见并重做合入下游门禁。保持原 Task、PR、同一合并候选、源与候选回归、需求设计计划全部历史。候选原场景、双端、认证、独立保留和旧包符合性、HTTP 性能与网络对照已通过。CLI 保留实测且项目门槛待核实，Rust 格式差异保留为试点限制。采用与回退由合入后的原 verified_host_adoption 继续，当前不能宣称已发生。合入仍需精确人工审批。"
+}

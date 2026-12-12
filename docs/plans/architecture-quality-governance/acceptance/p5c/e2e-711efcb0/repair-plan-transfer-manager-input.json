@@ -1,0 +1,4 @@
+{
+  "epoch": 6,
+  "input": "当前修订步骤 b8f6db85-605c-b93f-5f19-13355e7d3052 正等待旧两份确切原件。已核对本根流程的原开版计划与独立拒绝报告。请用正常 workflow.step.input 逐条转交平台返回的确切 input_ref 原文。先转上一版规划，收到下一次 waiting_input 后再转旧评审报告，每次更新本步的执行、版本和控制序号。仅授权读取同根原件。\ndevdesk-material-input:{\"source_id\":\"e79a1773-8968-d20c-a4b4-5624bb39ea90\",\"pointer\":\"\",\"value_digest\":\"7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c\"}\ndevdesk-material-input:{\"source_id\":\"4856c3a6-121c-1167-4635-e19b687335df\",\"pointer\":\"\",\"value_digest\":\"a51d931add7e86a14c3b36e6b506a939b3a466a247e482e2e86ad4c63a0909ac\"}"
+}

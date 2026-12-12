@@ -1,0 +1,4 @@
+{
+  "epoch": 6,
+  "input": "注意在签规划之前核对配方可绑定性。复核源码，Task v14 的 red/green 使用 kernel/engineering/tools/engineering-tool-tests-run-v3.json，runtime 固定 builtin-harness-codex-managed:2 + builtin-sandbox-docker:2。crates/engineering/src/platform/platform_plan.rs 对 recipe.image 与冻结 runtime.sandbox.image 不同直接拒绝。原本同项目 Green 回执 recipe.image 是 sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b。新版规划首选 62489485… 的专用镜像，若原生已有确切绑定入口可按计划提供证据，否则应只更正这个选择，采用已由原合同实际冻结且同样通过断网预检的完整 3a329… 摘要。保留原复审，勿变更正式工具或为此新增环境配置。请核实后推荐最小实现。"
+}

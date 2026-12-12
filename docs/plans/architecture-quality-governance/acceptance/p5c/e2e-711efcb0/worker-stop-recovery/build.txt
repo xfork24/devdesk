@@ -1,0 +1,17 @@
+   Compiling tokio v1.54.1
+   Compiling slab v0.4.12
+   Compiling futures-task v0.3.34
+   Compiling devdesk-domain v0.6.0 (/Users/hengliu/workspace/devdesk/crates/domain)
+   Compiling errno v0.3.14
+   Compiling devdesk-adapters v0.6.0 (/Users/hengliu/workspace/devdesk/crates/adapters)
+   Compiling rustix v1.1.6
+   Compiling futures-util v0.3.34
+   Compiling tempfile v3.27.0
+   Compiling hyper v1.12.0
+   Compiling tower v0.5.3
+   Compiling hyper-util v0.1.21
+   Compiling axum v0.8.9
+   Compiling devdesk-spi v0.6.0 (/Users/hengliu/workspace/devdesk/crates/spi)
+   Compiling devdesk-core v0.6.0 (/Users/hengliu/workspace/devdesk/crates/core)
+   Compiling p5c-owned-worker-stop v0.0.0 (/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/worker-stop-recovery)
+    Finished `release` profile [optimized] target(s) in 2m 07s

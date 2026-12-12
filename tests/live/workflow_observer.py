@@ -193,18 +193,18 @@ def workflow_settled(tree, manager, root_id):
             (manager.get("record") or {}).get("data", {}).get("status") == "closed")
 
 
-def read_workflow_tree(client, root_id):
+def read_workflow_tree(client, root_id, *, representation="status"):
     pending = [root_id]
     views = {}
     while pending:
         identity = pending.pop(0)
         if identity in views:
             continue
-        view = client.rpc("query.workflow_instance", {"id": identity, "view": "status"})
+        view = client.rpc("query.workflow_instance", {"id": identity, "view": representation})
         step_page = view
         while step_page.get("next_step_offset") is not None:
             step_page = client.rpc("query.workflow_instance", {
-                "id": identity, "view": "status", "step_offset": step_page["next_step_offset"],
+                "id": identity, "view": representation, "step_offset": step_page["next_step_offset"],
             })
             view["runtime"]["steps"].extend(step_page["runtime"]["steps"])
             view["plan"]["steps"].extend(step_page["plan"]["steps"])
@@ -219,6 +219,6 @@ def read_workflow_tree(client, root_id):
             if offset is None:
                 break
             page = client.rpc("query.workflow_instance", {
-                "id": identity, "view": "status", "child_offset": offset,
+                "id": identity, "view": representation, "child_offset": offset,
             })
     return views

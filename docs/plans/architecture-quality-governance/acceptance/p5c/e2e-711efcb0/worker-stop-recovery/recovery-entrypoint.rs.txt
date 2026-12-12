@@ -1,0 +1,26 @@
+use std::{io, path::Path};
+
+use devdesk_adapters::RoutingHarness;
+use devdesk_core::ports::Harness;
+use devdesk_domain::{RuntimeExecution, Session};
+use serde_json::{Value, json};
+
+fn main() -> Result<(), String> {
+    let root = std::env::args().nth(1).ok_or("missing dataset root")?;
+    let input: Value = serde_json::from_reader(io::stdin()).map_err(|error| error.to_string())?;
+    let session: Session = serde_json::from_value(input["session"].clone())
+        .map_err(|error| error.to_string())?;
+    let execution: RuntimeExecution = serde_json::from_value(input["execution"].clone())
+        .map_err(|error| error.to_string())?;
+    if session.id != execution.session_id || execution.writer_revoked {
+        return Err("execution is outside the original stopped session".into());
+    }
+    let harness = RoutingHarness::new(Path::new(&root)).map_err(|error| format!("{error:?}"))?;
+    let stop = harness.stop_session(&session, &execution).map_err(|error| format!("{error:?}"))?;
+    if !stop.writer_revoked || stop.operation_id != execution.operation_id {
+        return Err("adapter did not confirm the original worker stopped".into());
+    }
+    println!("{}", json!({"operation_id":stop.operation_id,"writer_revoked":stop.writer_revoked,
+        "mode":stop.mode,"requires_successor":stop.requires_successor}));
+    Ok(())
+}

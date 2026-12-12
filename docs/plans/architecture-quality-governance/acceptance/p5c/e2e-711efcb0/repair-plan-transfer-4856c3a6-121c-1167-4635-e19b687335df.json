@@ -1,0 +1,279 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "f59669725370fc18141da7348ebc9e3e8dd543668b55dbcdc962c9767943196d",
+      "created_at": 1797053616918,
+      "data": {
+        "artifact_id": "80d487cb-dfa0-84b9-3d09-d2250238a395",
+        "delivery_ref": "software-development.delivery-review:5",
+        "execution_id": "5a95e386-c516-037b-9ba6-fa8c4aefa16c",
+        "input_digest": "80650a5fe15eebc96f2f40980cc74c28f8f5b983dd09dca8f970455491167860",
+        "input_manifest_ref": "workflow-inputs:5a95e386-c516-037b-9ba6-fa8c4aefa16c",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "46d84133-2b1f-ea2a-63b4-7fb2eb74bc7e",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "dd421e45-47df-5a3d-a545-c4844f19dc47",
+              "protocol_artifact": "62e41621-3db4-476c-8238-99fbd58a491c",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "046e4456-e080-82a8-3994-e90310783cd9",
+              "turn_id": "d937bf3e-5d80-a6f7-6aa3-c3c863fce26a",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-delivery-review:4"
+          ],
+          "turn_id": "d937bf3e-5d80-a6f7-6aa3-c3c863fce26a",
+          "value_digest": "a51d931add7e86a14c3b36e6b506a939b3a466a247e482e2e86ad4c63a0909ac"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-review-findings-and-evidence",
+              "kind": "semantic",
+              "name": "评审结论与定位证据",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-review:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-review-author-and-provenance",
+              "kind": "semantic",
+              "name": "独立评审与来源归属",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-review:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-review-target-consistency",
+              "kind": "semantic",
+              "name": "评审对象与版本一致性",
+              "passed": null,
+              "spec_ref": "software-development.spec-delivery-review:4",
+              "status": "requires_judgment"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-review:5",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-delivery-review:4"
+          ],
+          "structure_valid": true,
+          "value_digest": "a51d931add7e86a14c3b36e6b506a939b3a466a247e482e2e86ad4c63a0909ac"
+        },
+        "value": {
+          "approve": false,
+          "checks": [
+            {
+              "evidence": "设计第 3 行的需求基线与冻结 workspace 的 /revision 一致。三个补丁分别限于 Host 闭包排版、RPC 静态扫描器及其回归用例、SDK 归档目录验收断言。计划保留原 Task、PR #5 和既有分支历史，由平台协调器在汇合后以同一新候选完成后续门禁。已有 workspace 作为规划上游，汇合后的新检查点供后续评审与回归读取。",
+              "key": "check-scope-and-version",
+              "locations": [
+                {
+                  "locator": {
+                    "pointer": "/tasks/0/instructions",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                },
+                {
+                  "locator": {
+                    "pointer": "/tasks",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                },
+                {
+                  "locator": {
+                    "end": 4,
+                    "start": 1,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:design",
+                  "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+                },
+                {
+                  "locator": {
+                    "pointer": "/revision",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:workspace",
+                  "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+                }
+              ],
+              "passed": true
+            },
+            {
+              "evidence": "Host 任务承接 AC-1、AC-2、AC-4、AC-5、AC-6，包括认证详情复现、双端描述符比对、四组性能与单次网络调用对照及真实回执追溯。RPC 任务仅缩小静态误判语境并测试真实分派反例，另行对基线与候选逐项执行 AC-3 的默认 HTTP、默认 CLI、发现与 RPC、认证场景。SDK 任务从同批 Host 取得详情并与归档全量深等，另跑轻量断言。三处补丁可以共享现有接口并独立评审，汇合后使用同一候选完成跨任务验证。",
+              "key": "check-content-and-interfaces",
+              "locations": [
+                {
+                  "locator": {
+                    "pointer": "/tasks/0/acceptance",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                },
+                {
+                  "locator": {
+                    "pointer": "/tasks/1/acceptance",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                },
+                {
+                  "locator": {
+                    "pointer": "/tasks/2/acceptance",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                },
+                {
+                  "locator": {
+                    "end": 41,
+                    "start": 28,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:design",
+                  "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+                }
+              ],
+              "passed": true
+            },
+            {
+              "evidence": "原 Node 回归有 60 秒时限、只读 /work、断网、内置模块、报告器注入和固定 Node 镜像准备路径。RPC 计划另要求独立 node_test 在隔离镜像调用 Python 扫描器，但只要求预检 Python，缺失时笼统依项目 Dockerfile 准备 Node/Python 镜像。冻结设计第 23–26 行只落实了 Node 配方，计划列出的 Python 3.13.11 用于 Ubuntu/macOS CI。CI 配置无法证明断网的独立镜像具有 Python。请指定独立镜像中可见的 Python 解释器入口，引用该镜像已有环境证据，或给出固定 Python 来源、断网前的实际准备入口以及与独立执行配方的绑定方式。覆盖 Node 启动扫描器及读取只读源码的预检。",
+              "key": "check-regression-environment-readiness",
+              "locations": [
+                {
+                  "locator": {
+                    "pointer": "/tasks/1/acceptance/0",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                },
+                {
+                  "locator": {
+                    "pointer": "/tasks/0/acceptance/1/regression",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                },
+                {
+                  "locator": {
+                    "pointer": "/independent_runner",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:test_configuration",
+                  "value_digest": "423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291"
+                },
+                {
+                  "locator": {
+                    "pointer": "/regression",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:test_configuration",
+                  "value_digest": "423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291"
+                },
+                {
+                  "locator": {
+                    "end": 27,
+                    "start": 21,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:design",
+                  "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+                }
+              ],
+              "passed": false
+            },
+            {
+              "evidence": "评审对象为冻结输出 e79a1773-8968-d20c-a4b4-5624bb39ea90。绑定的需求和设计评审均放行，评审报告所引用的材料摘要与本轮一致。计划 AC-6 沿用 PRD 的原 verify 执行标识和证据摘要，要求按新候选收集真实回执，并分别登记交付、发布、采用与回退。计划中的既有 CI 作业号仅用于定位恢复原因，本轮未独立核验原始 CI 回执。",
+              "key": "check-evidence-provenance",
+              "locations": [
+                {
+                  "locator": {
+                    "pointer": "/approve",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:requirements_review",
+                  "value_digest": "0620a9967347325029cddc51d625ea603f7ad70bf5593312490297065c16ba59"
+                },
+                {
+                  "locator": {
+                    "pointer": "/approve",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:design_review",
+                  "value_digest": "dde24b8cbb465e2d34bfcda6ba65ec4f08f3ccfa8ca910262e9e1a814167ad5d"
+                },
+                {
+                  "locator": {
+                    "end": 62,
+                    "start": 57,
+                    "type": "lines"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:requirements",
+                  "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+                },
+                {
+                  "locator": {
+                    "pointer": "/tasks/0/acceptance/4/regression",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                }
+              ],
+              "passed": true
+            },
+            {
+              "evidence": "/tasks 有三个唯一任务 key，各自的 dependencies 和 dependency_reasons 都为空，因此没有未声明目标、自依赖、重复边或环。汇合后的新检查点属于后续执行图。",
+              "key": "check-task-dependency-graph",
+              "locations": [
+                {
+                  "locator": {
+                    "pointer": "/tasks",
+                    "type": "json_pointer"
+                  },
+                  "source_ref": "execution-input:5a95e386-c516-037b-9ba6-fa8c4aefa16c:plan",
+                  "value_digest": "7b174ac56097923779066605501a159290b36f2051baf94ab6791c292f89e59c"
+                }
+              ],
+              "passed": true
+            }
+          ],
+          "summary": "恢复规划暂不放行。三个补丁的范围和验收责任清楚，保留原 Task 和 PR #5。阻断项是 RPC 清单修复新增的独立 node_test 需要调用 Python，但计划尚未给出可绑定到断网独立运行的固定 Python 来源与准备入口，也未引用该镜像已具备 Python 的证据。补齐这一前置后可复审。"
+        }
+      },
+      "definition_id": "5a95e386-c516-037b-9ba6-fa8c4aefa16c",
+      "id": "4856c3a6-121c-1167-4635-e19b687335df",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"4856c3a6-121c-1167-4635-e19b687335df\",\"pointer\":\"\",\"value_digest\":\"a51d931add7e86a14c3b36e6b506a939b3a466a247e482e2e86ad4c63a0909ac\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

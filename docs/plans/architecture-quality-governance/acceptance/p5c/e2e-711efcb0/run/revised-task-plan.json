@@ -1,0 +1,158 @@
+{
+  "material_transfer": {
+    "input": "When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed.",
+    "tool": "workflow.step.input"
+  },
+  "outputs": [
+    {
+      "content_hash": "d48425c635f2069a00f80799a688b9b4b1d75d15e407e0a25fa0d54acb0f1a21",
+      "created_at": 1797044156640,
+      "data": {
+        "artifact_id": "a8664f22-f2f7-63c4-cf51-4bc9f0642d78",
+        "delivery_ref": "software-development.delivery-task-plan:4",
+        "execution_id": "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6",
+        "input_digest": "a76cf016e56ac618dbe9b4aee79eb8bc4145eda6033f238bff228fb8b60d4417",
+        "input_manifest_ref": "workflow-inputs:0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6",
+        "port": "result",
+        "provenance": {
+          "kind": "agent",
+          "runtime_executions": [
+            {
+              "execution_id": "073236bf-d48b-1fc0-f263-2b410b23ed1f",
+              "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+              "operation_id": "be70d738-3e99-5a70-cc48-e592743b8e62",
+              "protocol_artifact": "626d29b3-ae7a-4801-99ff-a41d8ba56665",
+              "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+              "session_id": "6798dd01-59e5-85e7-1383-860a3997234c",
+              "turn_id": "bbfb004c-550e-2b43-7790-267f10b9653f",
+              "writer_revoked": true
+            }
+          ],
+          "spec_refs": [
+            "software-development.spec-task-plan:4"
+          ],
+          "turn_id": "bbfb004c-550e-2b43-7790-267f10b9653f",
+          "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+        },
+        "spec_validation": {
+          "checker": "spec-primitives/v1",
+          "checks": [
+            {
+              "evidence_required": false,
+              "key": "check-scope-and-version",
+              "kind": "semantic",
+              "name": "范围与上游对齐",
+              "passed": null,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-content-and-interfaces",
+              "kind": "semantic",
+              "name": "任务拆分与依赖合理性",
+              "passed": null,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-regression-environment-readiness",
+              "kind": "semantic",
+              "name": "回归入口与运行环境就绪",
+              "passed": null,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": false,
+              "key": "check-evidence-provenance",
+              "kind": "semantic",
+              "name": "规划依据合理性",
+              "passed": null,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "requires_judgment"
+            },
+            {
+              "evidence_required": true,
+              "key": "check-task-dependency-graph",
+              "kind": "machine",
+              "name": "任务依赖图结构（DAG）",
+              "passed": true,
+              "spec_ref": "software-development.spec-task-plan:4",
+              "status": "passed"
+            }
+          ],
+          "delivery_ref": "software-development.delivery-task-plan:4",
+          "format_schema_error": null,
+          "semantic_quality": "requires_judgment",
+          "spec_refs": [
+            "software-development.spec-task-plan:4"
+          ],
+          "structure_valid": true,
+          "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+        },
+        "value": {
+          "tasks": [
+            {
+              "acceptance": [
+                {
+                  "condition": "冻结基线至少一次经认证 GET /capabilities?detail=1 成功并可解析，顶层缺少 agent_improvement。",
+                  "id": "AC-1",
+                  "independent_test": "Task 对嵌入数据缺失取得独立 Node Red。Feature 制品执行器另复用原场景的 start、Client、capture，留一份基线复现回执，含版本、入口、认证场景、状态、原始响应和断言结果。",
+                  "regression": "专项核对真实基线身份与回执。启动、认证及装载故障按实际分类。"
+                },
+                {
+                  "condition": "同一候选 Host 的认证详细 HTTP 与 CLI --describe 输出语义一致，均含顶层描述符、整数版本 1 和三个必需目标。",
+                  "id": "AC-2",
+                  "independent_test": "Task 使用同一冻结 Node 断言取得 Green，检查整数 1、workflow、skill、platform 与目标唯一性。Feature 制品执行器至少各运行一次 HTTP 与 CLI，逐端断言并至少对照一次完整字段和值，按完整目标成员集合比较，保留一份功能回执和双端原始输出。",
+                  "regression": "Task 按冻结 Node 配方保留 schema、handlers、rpc、L0/L1 断言并补充数据检查。代码评审核对共享路径、轻量分支、异常行为、SDK 契约、发行快照和 SPI 文件索引。"
+                },
+                {
+                  "condition": "Feature 另行执行至少一次独立保留验收，基线和候选各至少一轮，在同等身份和配置下覆盖默认 HTTP、默认 CLI、RPC 发现及全部既有认证场景。",
+                  "id": "AC-3",
+                  "independent_test": "各版本至少各一次认证默认 HTTP 和 CLI --print，分别作跨版本比较。比较既有详情发现字段，从顶层 rpc 和 discovery.rpc 定位 query.workflow_improvement 与 workflow.improvement.configure，复跑无项目拒绝、项目配置读回、陈旧版本冲突及不存在记录。两版分别至少一次覆盖有会话和无会话的默认及详细 HTTP、既有 /setup 检查及 lifecycle 值和同进程 UUID v4 稳定性。",
+                  "regression": "复用原兼容性与认证入口，专项核对一份分版本、分场景的独立保留回执及原始结果。"
+                },
+                {
+                  "condition": "Feature 对默认 HTTP、详细 HTTP、CLI --print、CLI --describe 各完成至少一组基线与候选的延迟与响应大小配对。",
+                  "id": "AC-4",
+                  "independent_test": "固定环境、负载、身份、配置及初始数据，轮换顺序。每版本每入口预热 10 次、计量 200 次。HTTP 从发出认证请求计至读完并校验 JSON。CLI 从启动计至收齐原始 stdout 并完成同等 JSON 校验。四组记录原始毫秒及字节、P50、最近秩 P95、字节中位数和实测差异。",
+                  "regression": "一份性能记录逐组给出实测、轮次、计时口径及判定。HTTP 两组分别按 p5c_verify_candidate.py::benchmark 的候选 P95 ≤ 基线 P95 × 1.20 + 1 ms 判定。两组 CLI 各记录实测与差异，适用项目门槛待核实，取得明确适用于相应命令和计时范围的项目标准再判定。响应大小按既有兼容契约解释。"
+                },
+                {
+                  "condition": "Feature 对四类目录入口各完成至少一次基线与候选的单次调用配对，验证复用目录读取路径及无新增网络调用。",
+                  "id": "AC-5",
+                  "independent_test": "将认证建立和监听就绪放在观测窗口外，区分预期客户端到 Host 的回环请求。用经预检且获准的进程追踪与连接观测覆盖 Host、CLI 和子进程，按请求窗口与目的地记录连接、发送、失败尝试及既有连接流量。观测与性能采样分开。",
+                  "regression": "对照共享详情函数、SPI 编译嵌入及轻量分支，专项复核两版四组实际观测。网络结果可与性能共用报告并逐组单列。"
+                },
+                {
+                  "condition": "同一改进请求可追溯原 verify 执行 623e9da4-8a73-e11f-ceec-fab3f506a8fd、原证据 SHA-256 0acee389ef46a105913edbafe90e8bed6be1f31323ec3cc164654234d088b78a、本次实际提交和制品摘要，以及 AC-1 至 AC-5 的真实运行结果。",
+                  "id": "AC-6",
+                  "independent_test": "Feature 后续门禁收取真实执行标识、原始观测和摘要，核对签名候选采用后的认证详情、原探针及历史与交付关联。如执行回退，核对切回的基线身份、原目录与 RPC 和历史记录，单独保留实际回退回执。",
+                  "regression": "由 verified_host_adoption 核验收执及同一改进请求的版本关联。交付、发布、采用、回退逐项引用各自真实回执和实际结果，缺失回执的环节记为待证实。保留冻结人工签核与确切版本绑定。"
+                }
+              ],
+              "dependencies": [],
+              "dependency_reasons": [],
+              "instructions": "SPI 复用 ImprovementCapability 与 ImprovementAsset，以同目录 JSON 为唯一编译输入，详情首次使用时校验并缓存只读值。Host 的认证 HTTP 与 CLI 详情共用装配，保留公开签名、现有 discovery 封装、轻量分支、RPC 与认证。嵌入数据异常时 HTTP 返回内部错误、CLI 非零退出。更新 SDK 契约及 SPI 文件索引，运行 python3 scripts/check/check-docs.py 核对文档。保持既有发行快照入口。\nTask v14 由独立测试作者冻结同一份 Node 断言，测试平台在基线 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9 跑 Red、在确切候选跑 Green，并执行冻结项目回归。实现侧保留原回归断言并补充嵌入数据验证。独立入口与回归仅使用 Node 内置模块，无 npm 依赖、额外环境变量、Host 或缓存前置。回归从入口相对路径读取 /work/schemas/domain-capability-discovery.schema.json，候选另读 /work/crates/spi/src/protocol/agent_improvement.json。独立断言按平台源码根定位该 JSON，Red 须显式断言文件应存在，区分预期业务缺失与导出或装载错误。\n测试平台在冻结 runtime.sandbox.image 上核对确切提交、Node 版本、只读 /work、禁网及关闭 Host gateway，校验激活领域报告器和 /run/devdesk/test-reporter.mjs。仓库报告器 SHA-256 为 4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb。执行 node --test --test-reporter=/run/devdesk/test-reporter.mjs /work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs，按冻结的 60 秒时限核对非空结构化结果。独立 node_test 使用平台挂载的冻结断言入口。需要备镜像时，平台在联网准备环境运行 python3 tests/entrypoints/prepare_project_test_runtime.py，Dockerfile 基于 node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f。绑定实际镜像 ID 后离线预检和运行。导出、报告器或启动异常按环境故障留痕并复跑。\nTask 按冻结流程完成代码与 Node 验证，交接确切代码版本、冻结断言、正式 Red/Green 和项目回归回执。保留全部冻结人工门禁。Task v14 完成后由 Feature 按冻结顺序推进合入、交付和发布。签名 macOS Host 及依赖正式合入的制品回执由同一改进请求的 Feature 后续门禁交给真实制品执行器。由 verified_host_adoption 核验收执，Task 完成条件以代码和 Task 门禁为准。\n制品执行器按冻结设计复用 tests/live/p5c_verify_candidate.py，使用同平台、同架构的确切基线及 Feature 后续门禁指定的候选。制品准备方通过冻结 rust-toolchain.toml 的 1.99.1、Cargo.lock 和 scripts/release/package.sh host 在获准 macOS 环境准备制品，在交接中记录提交、签名身份及验证结果、二进制 SHA-256，并由制品环境提供只读 /artifacts 输入，交接清单注明 /artifacts/baseline/devdesk-host、/artifacts/candidate/devdesk-host 与 /artifacts/trial 的制品映射。macOS 签名预检复用 scripts/check/doctor.py 的证书签名检查。采用应与候选验收绑定同一二进制摘要，摘要变化时复验受影响项。验收方预检 Python 3、入口装载、Host 可执行、回环、私有临时数据及会话引导、旧包夹具 tests/fixtures/domain-packages/software-development-pre-v7.zip 和原试点匹配的 software-development-p5c.zip 与 policy.json 的来源、摘要和可读性。请求与进程有界执行并清理。网络观测工具由制品环境预置并预检，记录版本、运行权限和环境标识。环境或观测故障按实际记录并复跑受影响组合。",
+              "key": "publish-detail-descriptor",
+              "scope": "实现侧仅修改 crates/spi/src/protocol/domain_protocol.rs、同目录新增 agent_improvement.json、crates/host/src/main.rs、docs/sdk/kernel-sdk.md、docs/crates/devdesk-spi/files.md 和 tests/fixtures/p5c/capability-discovery-compatibility.test.mjs。独立测试作者仅写平台指定的独立验证目录。",
+              "title": "在 Host 共享详情路径公开描述符"
+            }
+          ]
+        }
+      },
+      "definition_id": "0a5c5eb7-da73-4529-a7b6-50d5d0dfe8b6",
+      "id": "0b418f58-c9a9-bcc2-e977-e7eae0c1e893",
+      "immutable": true,
+      "input_ref": "devdesk-material-input:{\"source_id\":\"0b418f58-c9a9-bcc2-e977-e7eae0c1e893\",\"pointer\":\"\",\"value_digest\":\"f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36\"}",
+      "name": "result",
+      "revision": 1,
+      "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+      "supersedes": null,
+      "type": "workflow_output",
+      "version": 1
+    }
+  ]
+}

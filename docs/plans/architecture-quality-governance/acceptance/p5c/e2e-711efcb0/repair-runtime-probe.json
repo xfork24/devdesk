@@ -1,0 +1,50 @@
+{
+  "observations": [
+    {
+      "tag": "devdesk/project-tests:1",
+      "image": "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+      "argv": [
+        "docker",
+        "run",
+        "--pull",
+        "never",
+        "--rm",
+        "--network",
+        "none",
+        "--read-only",
+        "--entrypoint",
+        "python3",
+        "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+        "-B",
+        "-c",
+        "import pathlib, subprocess, sys, unittest; print(sys.version.split()[0]); print(subprocess.check_output([\"node\",\"--version\"],text=True).strip())"
+      ],
+      "exit_code": 0,
+      "stdout": "3.11.2\nv24.13.0\n",
+      "stderr": ""
+    },
+    {
+      "tag": "3a329fe911b2",
+      "image": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+      "argv": [
+        "docker",
+        "run",
+        "--pull",
+        "never",
+        "--rm",
+        "--network",
+        "none",
+        "--read-only",
+        "--entrypoint",
+        "python3",
+        "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+        "-B",
+        "-c",
+        "import pathlib, subprocess, sys, unittest; print(sys.version.split()[0]); print(subprocess.check_output([\"node\",\"--version\"],text=True).strip())"
+      ],
+      "exit_code": 0,
+      "stdout": "3.11.2\nv24.13.0\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "commit": "711efcb0a26fb36c5baab6c0a21945fb66b6a4d9",
+  "image": "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+  "argv": [
+    "docker",
+    "run",
+    "--rm",
+    "--pull=never",
+    "--network",
+    "none",
+    "--read-only",
+    "--mount",
+    "type=bind,source=/Users/hengliu/workspace/devdesk/review/architecture-quality-governance/p5c/e2e-711efcb0/test-runtime-fixture,target=/work,readonly",
+    "--workdir",
+    "/work",
+    "sha256:62489485fb88f5c59a7ff43d0b352a894abdc4b527591f80bb173cf90fc87839",
+    "node",
+    "--test",
+    "--test-reporter=/work/plugins/software-development/runtime/node-reporter.mjs",
+    "/work/tests/fixtures/p5c/capability-discovery-compatibility.test.mjs"
+  ],
+  "input_sha256": {
+    "tests/fixtures/p5c/capability-discovery-compatibility.test.mjs": "b1f23a0e91324c65b0190336a72ddbea2fe657cf03b9058bcc25f78eec13a4c4",
+    "tests/package.json": "609158e6c5fbc237939fa3ddf7faab80ab690bdc0c8d584414a885130103c4e8",
+    "schemas/domain-capability-discovery.schema.json": "4883470085972cdebdf4b81156a64f17a5c26515cf110b5e6691ccda927f911d",
+    "plugins/software-development/runtime/node-reporter.mjs": "4da4a17d61d5f3aa2baced84a43a7fbcc719babb8fc8e8ee02fd6c22d22fdafb"
+  },
+  "exit_code": 0,
+  "stdout": "{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"tests 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"suites 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"pass 1\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"fail 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"cancelled 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"skipped 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"todo 0\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"diagnostic\",\"source\":\"test:diagnostic\",\"diagnostic\":{\"nesting\":0,\"message\":\"duration_ms 70.199\",\"level\":\"info\"}}\n{\"devdesk_test_report\":1,\"event\":\"summary\",\"counts\":{\"tests\":1,\"failed\":0,\"passed\":1,\"cancelled\":0,\"skipped\":0,\"todo\":0,\"topLevel\":1,\"suites\":0}}\n",
+  "stderr": ""
+}

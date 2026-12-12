@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/Users/hengliu/workspace/devdesk/tests/live/p5c_verify_candidate.py", line 322, in <module>
+    main()
+  File "/Users/hengliu/workspace/devdesk/tests/live/p5c_verify_candidate.py", line 292, in main
+    old_review = origin.rpc("domain.review", {"archive": legacy})
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/hengliu/workspace/devdesk/tests/live/client.py", line 25, in rpc
+    if 'error' in value:raise RuntimeError(method+': '+value['error']['data']['code']+': '+value['error']['message'])
+                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: domain.review: domain_protocol_unsupported: 领域包使用格式 2、协议 2；本 Host 只接受格式 2、协议 3

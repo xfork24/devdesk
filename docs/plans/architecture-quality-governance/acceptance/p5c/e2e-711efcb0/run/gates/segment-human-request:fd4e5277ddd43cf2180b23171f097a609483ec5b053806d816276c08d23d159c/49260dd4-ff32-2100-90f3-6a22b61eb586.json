@@ -1,0 +1,249 @@
+{
+  "content_hash": "e4dda28699955217ba6f2956871a117f0f45f99ae25ebab5b4a20a44a51d086a",
+  "created_at": 1797044283775,
+  "data": {
+    "artifact_id": "7524738d-8291-c8d7-0f1e-5cbb5deb7cf6",
+    "delivery_ref": "software-development.delivery-review:5",
+    "execution_id": "0b6b734d-d69b-a155-8707-a98701693249",
+    "input_digest": "670d37109a88618fe29db1d5b2c79c570dc92837c5b67e89d4e1b6624c306993",
+    "input_manifest_ref": "workflow-inputs:0b6b734d-d69b-a155-8707-a98701693249",
+    "port": "result",
+    "provenance": {
+      "kind": "agent",
+      "runtime_executions": [
+        {
+          "execution_id": "f162f30e-8073-eeaf-082e-15951d428b3f",
+          "image_digest": "sha256:3a329fe911b275af2f74571fae36a3aa62a908658a99c8d9cae6997beb3aa44b",
+          "operation_id": "74e3dc2f-c74d-b6d8-fd20-eaed0f99f1d1",
+          "protocol_artifact": "7fd2a233-014f-489d-8a37-b6807f9dca1f",
+          "scope": "Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.",
+          "session_id": "ace90211-07e1-76b6-4d5d-4b9e3ac81262",
+          "turn_id": "14cac64e-d146-c208-bd65-8d4113283fc6",
+          "writer_revoked": true
+        }
+      ],
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "turn_id": "14cac64e-d146-c208-bd65-8d4113283fc6",
+      "value_digest": "83abf9f7a33cc35447db2e7d8fc53b700ae0bd3990a6d9f0147524ea72182271"
+    },
+    "spec_validation": {
+      "checker": "spec-primitives/v1",
+      "checks": [
+        {
+          "evidence_required": false,
+          "key": "check-review-findings-and-evidence",
+          "kind": "semantic",
+          "name": "评审结论与定位证据",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-author-and-provenance",
+          "kind": "semantic",
+          "name": "独立评审与来源归属",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        },
+        {
+          "evidence_required": false,
+          "key": "check-review-target-consistency",
+          "kind": "semantic",
+          "name": "评审对象与版本一致性",
+          "passed": null,
+          "spec_ref": "software-development.spec-delivery-review:4",
+          "status": "requires_judgment"
+        }
+      ],
+      "delivery_ref": "software-development.delivery-review:5",
+      "format_schema_error": null,
+      "semantic_quality": "requires_judgment",
+      "spec_refs": [
+        "software-development.spec-delivery-review:4"
+      ],
+      "structure_valid": true,
+      "value_digest": "83abf9f7a33cc35447db2e7d8fc53b700ae0bd3990a6d9f0147524ea72182271"
+    },
+    "value": {
+      "approve": true,
+      "checks": [
+        {
+          "evidence": "计划、设计与工作区均锚定提交 711efcb0a26fb36c5baab6c0a21945fb66b6a4d9。实现范围覆盖 SPI 嵌入数据、Host 共用详情装配、SDK 契约、SPI 文件索引与既有回归。默认轻量目录、能力发现、RPC 与认证的兼容性均有承接。",
+          "key": "check-scope-and-version",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/revision",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:workspace",
+              "value_digest": "569fbf7ca695ec3549a86908ae534a1ae9043b90254b5ab93b599422620d0ad9"
+            },
+            {
+              "locator": {
+                "end": 9,
+                "start": 3,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 14,
+                "start": 9,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/0/scope",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "publish-detail-descriptor 独立交付代码、同一冻结断言的 Node Red/Green 及项目回归。Feature 后续门禁再交接签名 macOS Host，制品执行器独立复现基线认证详情缺失并在同一候选上核对 HTTP 与 CLI 的整数版本、三个目标及完整描述符。独立保留验收逐版本覆盖默认 HTTP、默认 CLI、RPC 与既有认证。默认及详情 HTTP 和 CLI 各有基线与候选的延迟、字节数及网络观测配对。HTTP 使用既有 P95 门槛，CLI 按冻结 PRD 保留实测并将门槛记为待核实。Task 完成条件由代码与 Task 门禁决定，已解除对 Feature 合入后制品回执的依赖。",
+          "key": "check-content-and-interfaces",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/tasks/0/instructions",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/0/acceptance",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            },
+            {
+              "locator": {
+                "end": 39,
+                "start": 34,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "end": 69,
+                "start": 67,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "冻结设计对基线入口的核查确认测试和报告器只用 Node 内置模块，schema 从测试文件相对路径读取。计划由测试平台使用固定摘要的 Node 镜像和仓库准备脚本，绑定实际镜像 ID，预检断网、禁用 Host gateway、只读 /work、报告器及非空结构化事件，再按冻结 node_test 与 60 秒配方执行。制品验收另有锁定构建、签名校验、只读 /artifacts、Python 本地入口、夹具、私有临时目录与回环认证及网络观测预检。环境核对依据冻结设计记录，正式运行结果由平台回执确认。",
+          "key": "check-regression-environment-readiness",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/independent_runner",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:test_configuration",
+              "value_digest": "423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291"
+            },
+            {
+              "locator": {
+                "pointer": "/regression",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:test_configuration",
+              "value_digest": "423a2a7ef1522bfae463c1d46a66173650e95593111d979931fd7ef46fc65291"
+            },
+            {
+              "locator": {
+                "end": 30,
+                "start": 21,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:design",
+              "value_digest": "ddb1371965d483c885a29052c112791adbf60465fd53e14c832068705ed40cd1"
+            },
+            {
+              "locator": {
+                "pointer": "/tasks/0/instructions",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "评审对象为平台冻结的规划输出 0b418f58-c9a9-bcc2-e977-e7eae0c1e893。AC-6 延续冻结 PRD 的原 verify 执行标识与证据 SHA-256，由 verified_host_adoption 核验同一改进请求的实际受测提交、制品摘要和运行回执。交付、发布、采用、回退分别以实际回执确认，缺失项记为待证实，人工门禁保留确切版本绑定。",
+          "key": "check-evidence-provenance",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/tasks/0/acceptance/5",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            },
+            {
+              "locator": {
+                "end": 61,
+                "start": 57,
+                "type": "lines"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:requirements",
+              "value_digest": "a158037cc02951b6c3f5d19ee8d08141cbc2b8b6bbe47b24069f936dc4f1b462"
+            }
+          ],
+          "passed": true
+        },
+        {
+          "evidence": "/tasks 仅含 publish-detail-descriptor，任务字段齐备，dependencies 与 dependency_reasons 均为空，键唯一，无未声明依赖、自依赖、重复边或环。",
+          "key": "check-task-dependency-graph",
+          "locations": [
+            {
+              "locator": {
+                "pointer": "/tasks",
+                "type": "json_pointer"
+              },
+              "source_ref": "execution-input:0b6b734d-d69b-a155-8707-a98701693249:plan",
+              "value_digest": "f29ff40423980c62623aff1f417b38e14a167ffc1af3bb1448965201ca6b4d36"
+            }
+          ],
+          "passed": true
+        }
+      ],
+      "summary": "通过独立复审。已关闭人工退回指出的交付顺序冲突。唯一代码 Task 独立完成实现、Node 验证与文档，正式合入后的签名制品验收由 Feature 后续门禁承接。AC-1 至 AC-6 均有执行责任及证据要求。两组 CLI 性能保持配对实测，适用项目门槛待核实。非阻断建议：制品环境准备时登记适用于签名 macOS Host 的网络观测工具版本与权限。"
+    }
+  },
+  "definition_id": "0b6b734d-d69b-a155-8707-a98701693249",
+  "id": "49260dd4-ff32-2100-90f3-6a22b61eb586",
+  "immutable": true,
+  "input_ref": "devdesk-material-input:{\"source_id\":\"49260dd4-ff32-2100-90f3-6a22b61eb586\",\"pointer\":\"\",\"value_digest\":\"83abf9f7a33cc35447db2e7d8fc53b700ae0bd3990a6d9f0147524ea72182271\"}",
+  "name": "result",
+  "revision": 1,
+  "scope": "project:a29b91eb-88ea-4ae9-b5d9-b1699957b1a9",
+  "supersedes": null,
+  "type": "workflow_output",
+  "version": 1
+}

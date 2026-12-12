@@ -1,0 +1,4 @@
+{
+  "epoch": 4,
+  "input": "新增规划的人工审查未通过精确预演检查。d99b9e7c-1917-b83e-811d-8cc7d8da0df4 的 preview_hash 与重取一致，但其 changeset 中新 step 缺 node_id，预演返回的规范 changeset 增加了 node_id=\"\"。请用 workflow.change.preview 回执返回的规范 changeset 对象和它的 hash 逐字段照录，提交当前控制版本下的新工作流变更请求。仅追加只读 p5c_recovery_plan，原范围保持。"
+}

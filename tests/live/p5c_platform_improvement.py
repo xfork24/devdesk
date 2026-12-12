@@ -106,10 +106,14 @@ def connection(output):
     return context, client
 
 
-def start(args):
+def start(args, *, delivery_fixture=None, role_overrides=None):
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    archive = package(output, args.web_asset.resolve())
+    archive = package(output, args.web_asset.resolve(), delivery_fixture=delivery_fixture)
+    delivery = DELIVERY
+    if delivery_fixture:
+        workflow = delivery_fixture[0]
+        delivery = f"{workflow['identity']}:{workflow['revision']}"
     url, pid = boot(output, args.host.resolve(), args.auth)
     client = Client(url)
     snapshot_bytes = client.http.open(url + "/capabilities?detail=1").read()
@@ -136,7 +140,8 @@ def start(args):
     client.open(project)
     client.wait(lambda: client.rpc("query.workspace"), lambda state: state["repository_ready"], 420)
     defaults = read(DOMAIN / "catalog/defaults.json")["role_agent_bindings"]
-    bindings = {**defaults, ROLE: PROPOSER, "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10"}
+    bindings = {**defaults, ROLE: PROPOSER, "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10",
+                **(role_overrides or {})}
     owner = client.rpc("query.workspace")["active_project"]
     saved = client.command("project.configuration.update", project, owner["revision"], {
         "workflow_ref": WORKFLOW, "role_agent_bindings": bindings, "orchestration": {"mode": "rust"},
@@ -150,7 +155,7 @@ def start(args):
         "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:1",
         "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:1",
         "failure_step": "verify", "failure_code": "domain_handler_rejected",
-        "platform": {"entity_type_ref": "software-development.feature:1", "delivery_workflow_ref": DELIVERY},
+        "platform": {"entity_type_ref": "software-development.feature:1", "delivery_workflow_ref": delivery},
         "verification_cases": [], "max_attempts": 1,
     })
     save(output / "policy.json", policy)
@@ -163,9 +168,11 @@ def trigger(output, context, client):
     snapshot_bytes = (output / "baseline-http-capabilities.json").read_bytes()
     snapshot = json.loads(snapshot_bytes)
     scope = {"project_id": context["project"], "epoch": context["domain_epoch"]}
-    entity = client.rpc("domain.entity.put", {**scope, "entity_id": str(uuid4()), "type_ref": ENTITY,
+    probe = {**scope, "entity_id": str(uuid4()), "type_ref": ENTITY,
         "expected_revision": 0, "command_id": uuid4().hex,
-        "data": {"http_sha256": hashlib.sha256(snapshot_bytes).hexdigest(), "observed": snapshot.get("agent_improvement")}})
+        "data": {"http_sha256": hashlib.sha256(snapshot_bytes).hexdigest(), "observed": snapshot.get("agent_improvement")}}
+    save(output / "baseline-probe-input.json", probe)
+    entity = client.rpc("domain.entity.put", probe)
     start = client.rpc("domain.workflow.start", {**scope, "entity_id": entity["id"],
         "expected_revision": entity["revision"], "workflow_ref": WORKFLOW, "mode": "rust", "command_id": uuid4().hex})
     execution = start["execution_id"]
@@ -189,7 +196,7 @@ def status(output):
         root = result[key]
         if not root:
             continue
-        tree = read_workflow_tree(client, root)
+        tree = read_workflow_tree(client, root, representation="detail")
         save(output / (key + ".json"), tree)
         result[key + "_state"] = [
             {"id": instance, "step": step["step"], "status": step["status"], "reason": step.get("reason")}

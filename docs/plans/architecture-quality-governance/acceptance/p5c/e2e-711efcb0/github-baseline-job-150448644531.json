@@ -1,0 +1,185 @@
+{
+  "name": "workbench",
+  "run_id": 48916713517,
+  "id": 150448644531,
+  "conclusion": "failure",
+  "steps": [
+    {
+      "name": "Set up job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 1,
+      "started_at": "2026-12-12T02:11:57Z",
+      "completed_at": "2026-12-12T02:11:59Z"
+    },
+    {
+      "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 2,
+      "started_at": "2026-12-12T02:11:59Z",
+      "completed_at": "2026-12-12T02:12:01Z"
+    },
+    {
+      "name": "Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 3,
+      "started_at": "2026-12-12T02:12:01Z",
+      "completed_at": "2026-12-12T02:12:08Z"
+    },
+    {
+      "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 4,
+      "started_at": "2026-12-12T02:12:08Z",
+      "completed_at": "2026-12-12T02:12:09Z"
+    },
+    {
+      "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 5,
+      "started_at": "2026-12-12T02:12:09Z",
+      "completed_at": "2026-12-12T02:12:10Z"
+    },
+    {
+      "name": "Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 6,
+      "started_at": "2026-12-12T02:12:10Z",
+      "completed_at": "2026-12-12T02:12:19Z"
+    },
+    {
+      "name": "Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 7,
+      "started_at": "2026-12-12T02:12:19Z",
+      "completed_at": "2026-12-12T02:12:20Z"
+    },
+    {
+      "name": "Run pip install -r scripts/check/requirements.txt",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 8,
+      "started_at": "2026-12-12T02:12:20Z",
+      "completed_at": "2026-12-12T02:12:21Z"
+    },
+    {
+      "name": "Build Web Core twice from the same lock and tools",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 9,
+      "started_at": "2026-12-12T02:12:21Z",
+      "completed_at": "2026-12-12T02:12:55Z"
+    },
+    {
+      "name": "Build the software domain archive",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 10,
+      "started_at": "2026-12-12T02:12:55Z",
+      "completed_at": "2026-12-12T02:13:00Z"
+    },
+    {
+      "name": "Run ./scripts/release/package.sh ecommerce-outbound",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 11,
+      "started_at": "2026-12-12T02:13:00Z",
+      "completed_at": "2026-12-12T02:13:04Z"
+    },
+    {
+      "name": "Compare checkout and SDK-only builds",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 12,
+      "started_at": "2026-12-12T02:13:04Z",
+      "completed_at": "2026-12-12T02:13:04Z"
+    },
+    {
+      "name": "Run ./web/node_modules/.bin/playwright install --with-deps chromium",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 13,
+      "started_at": "2026-12-12T02:13:04Z",
+      "completed_at": "2026-12-12T02:13:26Z"
+    },
+    {
+      "name": "Run python3 tests/entrypoints/prepare_domain_worker_runtime.py",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 14,
+      "started_at": "2026-12-12T02:13:26Z",
+      "completed_at": "2026-12-12T02:13:37Z"
+    },
+    {
+      "name": "Run node --test tests/entrypoints/domain_delivery_evidence.mjs",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 15,
+      "started_at": "2026-12-12T02:13:37Z",
+      "completed_at": "2026-12-12T02:13:37Z"
+    },
+    {
+      "name": "Validate the published archives and version rollback",
+      "status": "completed",
+      "conclusion": "failure",
+      "number": 16,
+      "started_at": "2026-12-12T02:13:37Z",
+      "completed_at": "2026-12-12T02:13:38Z"
+    },
+    {
+      "name": "Validate hot loading from empty Core with both clients",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 17,
+      "started_at": "2026-12-12T02:13:38Z",
+      "completed_at": "2026-12-12T02:13:38Z"
+    },
+    {
+      "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 18,
+      "started_at": "2026-12-12T02:13:38Z",
+      "completed_at": "2026-12-12T02:13:38Z"
+    },
+    {
+      "name": "Post Run actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 34,
+      "started_at": "2026-12-12T02:13:38Z",
+      "completed_at": "2026-12-12T02:13:38Z"
+    },
+    {
+      "name": "Post Run actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444",
+      "status": "completed",
+      "conclusion": "skipped",
+      "number": 35,
+      "started_at": "2026-12-12T02:13:38Z",
+      "completed_at": "2026-12-12T02:13:38Z"
+    },
+    {
+      "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 36,
+      "started_at": "2026-12-12T02:13:38Z",
+      "completed_at": "2026-12-12T02:13:38Z"
+    },
+    {
+      "name": "Complete job",
+      "status": "completed",
+      "conclusion": "success",
+      "number": 37,
+      "started_at": "2026-12-12T02:13:38Z",
+      "completed_at": "2026-12-12T02:13:39Z"
+    }
+  ],
+  "html_url": "https://github.com/xfork24/devdesk/actions/runs/48916713517/job/150448644531"
+}

@@ -1,0 +1,40 @@
+2026-12-12T03:52:16.5728680Z     ^
+2026-12-12T03:52:16.5728927Z 
+2026-12-12T03:52:16.5729274Z AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+2026-12-12T03:52:16.5729771Z + actual - expected
+2026-12-12T03:52:16.5729942Z 
+2026-12-12T03:52:16.5730055Z   {
+2026-12-12T03:52:16.5730334Z +   agent_improvement: {
+2026-12-12T03:52:16.5730647Z +     schema_version: 1,
+2026-12-12T03:52:16.5730965Z +     targets: [
+2026-12-12T03:52:16.5731207Z +       'workflow',
+2026-12-12T03:52:16.5731469Z +       'skill',
+2026-12-12T03:52:16.5731729Z +       'platform'
+2026-12-12T03:52:16.5731912Z +     ]
+2026-12-12T03:52:16.5732084Z +   },
+2026-12-12T03:52:16.5732295Z     core_inputs: [
+2026-12-12T03:52:16.5732500Z       'domain.entities'
+2026-12-12T03:52:16.5732934Z     ],
+2026-12-12T03:52:16.5733154Z +   discovery: {
+2026-12-12T03:52:16.5733349Z +     handlers: {
+2026-12-12T03:52:16.5733625Z +       'configuration.catalog': {
+2026-12-12T03:52:16.5733874Z +         extension: null,
+2026-12-12T03:52:16.5734096Z +         layer: 'L0',
+2026-12-12T03:52:16.5734341Z +         read_only_agent_call: false,
+2026-12-12T03:52:16.5734611Z +         reconciliation: 'none',
+2026-12-12T03:52:16.5734871Z +         requires_network: false,
+2026-12-12T03:52:16.5735128Z +         requires_runtime_lease: false
+2026-12-12T03:52:16.5735347Z +       },
+2026-12-12T03:52:16.5735574Z +       'configuration.change.apply': {
+2026-12-12T03:52:16.5735823Z +         extension: null,
+2026-12-12T03:52:16.5736038Z +         layer: 'L0',
+2026-12-12T03:52:16.5736277Z +         read_only_agent_call: false,
+2026-12-12T03:52:16.5736536Z +         reconciliation: 'none',
+2026-12-12T03:52:16.5736792Z +         requires_network: false,
+2026-12-12T03:52:16.5737058Z +         requires_runtime_lease: false
+2026-12-12T03:52:16.5737276Z +       },
+2026-12-12T03:52:16.5737513Z +       'configuration.change.preview': {
+2026-12-12T03:52:16.5737777Z +         extension: null,
+2026-12-12T03:52:16.5738004Z +         layer: 'L0',
+2026-12-12T03:52:16.5738251Z +         read_only_agent_call: false,
+2026-12-12T03:52:16.5738520Z +         reconciliation: 'none',

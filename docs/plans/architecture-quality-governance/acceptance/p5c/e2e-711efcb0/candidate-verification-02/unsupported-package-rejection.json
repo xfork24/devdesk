@@ -1,0 +1,5 @@
+{
+  "method": "domain.review",
+  "code": "domain_protocol_unsupported",
+  "message": "领域包使用格式 2、协议 2；本 Host 只接受格式 2、协议 3"
+}
