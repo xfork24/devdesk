@@ -69,6 +69,63 @@ impl Grant {
     }
 }
 
+// Session assembly reports its scope directly. Tool preparation may attach
+// either a binding or a report containing it. Never borrow a sibling step's gap.
+fn preflight(
+    root: &WorkflowHeaderFacts,
+    step: &StepExecution,
+    data: &Value,
+    probe: &Value,
+) -> Option<Value> {
+    let gap: crate::platform_preflight::Gap = serde_json::from_value(probe["gap"].clone()).ok()?;
+    let (owner, action) = gap.remedy();
+    let scope = &probe["scope"];
+    let binding = scope.get("binding").unwrap_or(scope);
+    if probe["grants_authority"] != false
+        || probe["owner"] != owner
+        || probe["action"] != action
+        || binding["project_id"] != root.instance.project_id
+        || !data["observation_id"].is_string()
+        || !probe["checked_at"].is_u64()
+    {
+        return None;
+    }
+    let before_session = match data["method"].as_str()? {
+        "session.open"
+            if scope.get("binding").is_none()
+                && scope["operation"] == "session.open"
+                && scope["step_execution_id"] == step.id
+                && scope["agent_revision_id"] == *step.agent_revision_id.as_ref()?
+                && step.session_id.is_none()
+                && step.turn_id.is_none() =>
+        {
+            true
+        }
+        "workflow.tool.execute" => {
+            let plan = &root.instance.plan;
+            let def = plan.document.steps.iter().find(|s| s.key == step.step)?;
+            let StepExecutor::Tool { tool_ref, .. } = &def.executor else {
+                return None;
+            };
+            if binding["instance_id"] != root.record.id
+                || binding["execution_id"] != step.id
+                || binding["tool_ref"] != *tool_ref
+                || binding["operation"] != plan.definitions.get(tool_ref)?.data["qualified_name"]
+                || !binding["input_digest"].is_string()
+                || binding["input_digest"] != data["command"]["payload"]["arguments_digest"]
+            {
+                return None;
+            }
+            false
+        }
+        _ => return None,
+    };
+    Some(
+        json!({"gap":gap,"owner":owner,"action":action,"checked_at":probe["checked_at"],
+        "before_session":before_session,"digest":configuration_hash(probe)}),
+    )
+}
+
 // Keep only observations tied to this invocation. Credentials, tool arguments and raw model
 // transcript are not diagnosis inputs. Execution still runs its own live preflight.
 pub(in super::super) fn facts(
@@ -93,6 +150,7 @@ pub(in super::super) fn facts(
         let data = &intent.data;
         if intent.scope == root.record.scope
             && intent.definition_id == step.id
+            && data["execution_authority"]["execution_id"] == step.id
             && data["execution_authority"]["input_digest"] == step.input_digest
             && data["execution_authority"]["plan_revision_id"] == step.plan_revision_id
             && data["status"] == "failed"
@@ -104,32 +162,10 @@ pub(in super::super) fn facts(
                 .as_array()
                 .into_iter()
                 .flatten()
-                .find(|c| c["operation"] == "execution_preflight")
-                .map(|c| &c["details"])
-                && probe["grants_authority"] == false
-                && probe["gap"].is_string()
-                && probe["owner"].is_string()
-                && probe["action"].is_string()
-                && engine
-                    .store
-                    .project_id()
-                    .is_some_and(|id| probe["scope"]["project_id"] == id)
+                .filter(|c| c["operation"] == "execution_preflight")
+                .find_map(|c| preflight(root, step, data, &c["details"]))
             {
-                // Only the original session preparation, before any turn started, may
-                // identify the setup owner while the executor still requires reconciliation.
-                let scope = &probe["scope"];
-                let before_session = data["method"] == "session.open"
-                    && scope["operation"] == data["method"]
-                    && scope["step_execution_id"] == step.id
-                    && data["observation_id"].is_string()
-                    && step
-                        .agent_revision_id
-                        .as_ref()
-                        .is_some_and(|id| scope["agent_revision_id"] == *id)
-                    && step.session_id.is_none()
-                    && step.turn_id.is_none();
-                facts["preflight"] = json!({"gap":probe["gap"],"owner":probe["owner"],"action":probe["action"],
-                    "checked_at":probe["checked_at"],"before_session":before_session,"digest":configuration_hash(probe)});
+                facts["preflight"] = probe;
             }
         }
     }

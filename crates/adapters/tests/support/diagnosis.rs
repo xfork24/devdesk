@@ -157,10 +157,10 @@ fn fail(e: &Engine, message: &str, effect: &str) -> (Id, Id) {
     let mut failure: Error = serde_json::from_value(json!({"code":code, "message":message,
         "execution_failure":{"kind":"technical","effect":effect}}))
     .unwrap();
-    if effect == "unknown" {
+    if effect == "unknown" || message == "Unexpected reply" {
         // A setup note about a different step cannot resolve the original tool call.
         failure = failure.with_context("execution_preflight",json!({"gap":"credential","owner":"credential_owner",
-            "action":"configure_provider","grants_authority":false,"scope":{"operation":"session.open",
+            "action":"configure_provider","checked_at":1,"grants_authority":false,"scope":{"operation":"session.open",
                 "project_id":e.store.project_id(),"step_execution_id":id()}}));
     }
     e.observe_workflow_intent(&intent, &Err(failure)).unwrap();
@@ -180,6 +180,7 @@ fn fail(e: &Engine, message: &str, effect: &str) -> (Id, Id) {
             )
         });
     assert_eq!(request.data["origin"]["failure"]["source_ref"], intent.id);
+    assert!(request.data["origin"]["facts"]["preflight"].is_null());
     (root, request.id)
 }
 fn answer(e: &Engine, run: &str) {
@@ -518,4 +519,51 @@ fn t04_lost_response_with_a_committed_receipt_resolves_without_a_second_call() {
         json!({"instance":root,"intent":intent.id,
         "calls":calls.len(),"receipt":receipt["id"],"observed":value,"output":step["outputs"]["receipt"]})
     );
+}
+
+#[test]
+fn t03_tool_preflight_requires_the_original_binding_and_owner() {
+    for change in ["none", "direct", "execution_id", "input_digest", "owner"] {
+        let temp = tempfile::tempdir().unwrap();
+        let (e, policy) = setup(temp.path());
+        save(&e, &policy, 0).unwrap();
+        let root = dispatch(&e);
+        let intent = e.pending_workflow_intents().unwrap().pop().unwrap();
+        let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+        let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+        let current = prepared.request();
+        let mut previous = e.platform_preflight(current, None).unwrap();
+        previous["binding"]["permissions"] = json!("changed");
+        let mut failure = json!(e.platform_preflight(current, Some(&previous)).unwrap_err());
+        let details = &mut failure["context"][0]["details"];
+        assert_eq!(
+            details["scope"]["binding"]["execution_id"],
+            intent.definition_id
+        );
+        match change {
+            "none" => (),
+            "direct" => details["scope"] = details["scope"]["binding"].clone(),
+            "owner" => details["owner"] = json!("other"),
+            field => details["scope"]["binding"][field] = json!(id()),
+        }
+        failure["execution_failure"] = json!({"kind":"technical","effect":"not_applied"});
+        e.observe_workflow_intent(&intent, &Err(serde_json::from_value(failure).unwrap()))
+            .unwrap();
+        e.evaluate_workflows().unwrap();
+        let request = requests(&e).pop().unwrap();
+        let gap = &request.data["origin"]["facts"]["preflight"];
+        if matches!(change, "none" | "direct") {
+            assert_eq!(gap["owner"], "project_operator");
+            drive_manager(&e);
+            let done = load(&e, json!({"id":request.id}));
+            assert_eq!(done["data"]["diagnosis"]["route"], "preflight");
+            assert!(done["data"]["rounds"].as_array().unwrap().is_empty());
+        } else {
+            assert!(gap.is_null(), "{change}");
+        }
+        assert_eq!(
+            runtime(&e, &root)["runtime"]["steps"][0]["id"],
+            intent.definition_id
+        );
+    }
 }
