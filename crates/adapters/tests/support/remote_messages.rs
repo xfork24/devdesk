@@ -196,6 +196,8 @@ fn prepare_sites(dirs: &[tempfile::TempDir; 2]) -> [Site; 2] {
         + 600000;
     for (me, other) in [(&sites[0], &sites[1]), (&sites[1], &sites[0])] {
         let open = json!({"peer_session_id":other.addr.session_id,
+            "contract":{"goal":"Draft summary","version":1,"acceptance":"Compare final receipt","deliverables":["summary"],"allowed_effects":[],"deadline":expires_at},
+            "local_allocation":{"agent_steps":if me.addr==sites[0].addr{2}else{1},"tool_steps":0,"human_decisions":1},
             "expires_at":expires_at,"budget":{"max_messages":20,"max_bytes":12000,"max_turns":12,"allow_delegation":true},
             "remote":{"peer":other.addr,"allow_excerpts":true,"exports":[{"source":me.material,"excerpt":"Native scheduler"}]}});
         let mut local = open.clone();
@@ -372,6 +374,29 @@ fn t19_signed_delivery_after_lost_receipt_is_idempotent_through_both_restarts() 
         true
     );
     assert!(a.configure(review, revision + 1).is_err());
+    // Compare the bilateral evidence actually returned to the release CLI.
+    let audits = [&a, &b].map(|site| {
+        let project = &site.addr.project_id;
+        let state = site.view();
+        let item = &state["delegations"][0];
+        let compare = json!({"id":item["id"],"binding":state["data"]["binding"],"digest":item["digest"]});
+        let view = site.e.query_agent_messages(
+            &json!({"project_id":project,"session_id":site.addr.session_id,"view":"audit","compare":compare}),
+            &InvocationContext::operator(Some(project.clone()),"local-engine".into(),"local_engine")).unwrap();
+        assert_eq!(view["audit"]["comparison"]["receipt_recorded"],true);
+        assert!(!view.to_string().contains("local_allocation"));
+        view["audit"].clone()
+    });
+    assert_eq!(audits[0]["contract_digest"], audits[1]["contract_digest"]);
+    for index in 4..=6 {
+        let [outgoing, incoming] = audits.each_ref().map(|v| &v["records"][index]);
+        for key in ["id", "digest", "received_at"] {
+            assert!(!outgoing[key].is_null());
+            assert_eq!(outgoing[key], incoming[key], "{key}");
+        }
+        assert_ne!(outgoing["direction"], incoming["direction"]);
+    }
+    assert_eq!(audits[0]["records"][6]["accepted"], true);
     let counts = [a.usage(), b.usage()];
     assert_eq!(ack, replay(sent));
     for _ in 0..3 {

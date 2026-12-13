@@ -761,6 +761,7 @@ fn x08_two_local_projects_require_matching_agreements_and_review_x16_x17() {
         let (me, other) = (&addresses[n], &addresses[1 - n]);
         let mut open = json!({"project_id":me.project_id,"target":me.session_id,"command_id":id(),"expected_revision":0,
             "payload":{"peer_session_id":other.session_id,"expires_at":deadline,"remote":{"peer":other},
+            "local_allocation":{"agent_steps":1+n,"tool_steps":0,"human_decisions":1},
             "contract":{"goal":"Draft summary","version":1,"acceptance":"Verified summary","deliverables":["summary"],"allowed_effects":[],"deadline":deadline},
             "budget":{"max_messages":8,"max_turns":5,"max_bytes":8192,"allow_delegation":true}}});
         let bad = open.clone();
@@ -802,6 +803,7 @@ fn x08_two_local_projects_require_matching_agreements_and_review_x16_x17() {
     let state = read();
     let item = &state["delegations"][0];
     assert_eq!(item["status"], "delivered", "{state}");
+    assert_eq!(state["data"]["local_allocation"]["agent_steps"], 1);
     assert!(item["acceptance_id"].is_string());
     let mut review = json!({"project_id":me.project_id,"target":me.session_id,"command_id":id(),"expected_revision":state["revision"],
         "payload":{"result_review":{"message_id":item["result_id"],"digest":"wrong","accepted":true,"reason":"Reviewed"}}});

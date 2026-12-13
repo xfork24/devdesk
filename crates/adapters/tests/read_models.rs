@@ -1700,3 +1700,40 @@ fn operations_reads_persisted_driver_and_reconciliation_state() {
     assert_eq!(item["alerts"][0], "effect_unknown");
     assert_eq!(query()["actions"], item["actions"]);
 }
+
+#[test]
+fn operations_projects_only_local_immutable_joint_plan_references() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(dir.path(), PROJECT, "");
+    let query = || {
+        store
+            .operational_read(
+                "query.project_workflow_summary",
+                &json!({"project_id":PROJECT,"view":"operations","root_instance_id":"root"}),
+            )
+            .unwrap()["tasks"][0]
+            .clone()
+    };
+    let proof = json!({"binding":"channel","delegation_id":"requested","acceptance_id":"accepted","message_id":"requested","digest":"frozen","kind":"delegate"});
+    let mut peer = proof.clone();
+    peer["contract"] = json!({"goal":"private-goal"});
+    peer["session_id"] = json!("private-sid");
+    record(
+        &conn,
+        PROJECT,
+        "workflow-plan-admission:root",
+        "workflow_plan_admission",
+        "root",
+        json!({"proposal_digest":"immutable","request":{"peer":{"digest":"wrong"},"rules":{"peer":peer}}}),
+    );
+    assert!(query()["peer"].is_null());
+    conn.execute(
+        "UPDATE governance_records SET immutable=1 WHERE id='workflow-plan-admission:root'",
+        [],
+    )
+    .unwrap();
+    let task = query();
+    assert_eq!(task["peer"], proof);
+    assert_eq!(task["proposal_digest"], "immutable");
+    assert!(!task.to_string().contains("private-"));
+}

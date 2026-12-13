@@ -8022,6 +8022,8 @@
                "then": {"properties": {"rules": false, "budget": {"properties": {"spend": false}}}},
                "properties": {
                  "peer_session_id": {"type": "string"},
+                 "local_allocation":{"type":"object","additionalProperties":false,"required":["agent_steps","tool_steps","human_decisions"],
+                   "properties":{"agent_steps":{"type":"integer","minimum":0,"maximum":4096},"tool_steps":{"type":"integer","minimum":0,"maximum":4096},"human_decisions":{"type":"integer","minimum":0,"maximum":4096}}},
                  "local_spend":{"type":"object","additionalProperties":false,"required":["currency","max_micros"],
                     "properties":{"currency":{"type":"string","pattern":"^[A-Z]{3}$"},"max_micros":{"type":"integer","minimum":1}}},
                  "contract":{"type":"object","additionalProperties":false,
