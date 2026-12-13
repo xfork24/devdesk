@@ -2495,7 +2495,8 @@
       "scope": "explicit",
       "precondition": "native_revision_and_resource_read_set",
       "sites": [
-        "crates/core/src/integration/tool_calls.rs"
+        "crates/core/src/integration/tool_calls.rs",
+        "crates/core/src/platform/platform_reconciliation.rs"
       ]
     },
     {

@@ -436,6 +436,43 @@ fn checked_add(value: &mut u64, n: u64) -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn duplicate_codex_counters_with_different_call_ids_block_complete_metering() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE conversation_events(id TEXT,time INTEGER,provider_item TEXT,content TEXT,
+            session_id TEXT,turn_id TEXT,kind TEXT,sequence INTEGER);",
+    )
+    .unwrap();
+    let counts = json!({"inputTokens":15,"cachedInputTokens":3,"cacheWriteInputTokens":0,
+        "outputTokens":5,"reasoningOutputTokens":0,"totalTokens":20});
+    let raw = json!({"last":counts,"total":counts}).to_string();
+    for index in 0..2 {
+        conn.execute(
+            "INSERT INTO conversation_events VALUES(?1,10,?2,?3,'s','t','usage',?4)",
+            params![
+                format!("e{index}"),
+                format!("codex:usage:{index}"),
+                raw,
+                index
+            ],
+        )
+        .unwrap();
+    }
+    let mut row = json!({"turn_id":"t","session_id":"s","status":"completed"});
+    let mut totals = Totals::default();
+    let mut counters = Counters {
+        replays: Default::default(),
+        previous: None,
+    };
+    project_turn(&conn, &mut row, None, &mut totals, &mut counters).unwrap();
+    assert_eq!(totals.observed_calls, 1);
+    assert_eq!(totals.known_tokens, 20);
+    assert_eq!(totals.unknown_usage_turns, 1);
+    assert_eq!(row["unknown_reason"], "invalid_or_incomplete_usage");
+    assert_eq!(row["calls"][1]["valid"], false);
+}
+
 // Same Host clock and non-overlapping interval partition as workflow_costs.py.
 // The residual covers transport and polling too. Pure inference is unobservable.
 fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {

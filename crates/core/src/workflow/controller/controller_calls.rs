@@ -671,7 +671,13 @@ impl Engine {
                     .store
                     .replay_commit(&c.command_id, &command_fingerprint(&method, &c))?
                 {
-                    return Ok(receipt.result);
+                    // workflow.start persists a compact runtime record. Match
+                    // its normal replay path before encoding a manager result.
+                    return if method == "workflow.start" {
+                        self.store.restore_runtime_record(&receipt.result)
+                    } else {
+                        Ok(receipt.result)
+                    };
                 }
             }
             require(

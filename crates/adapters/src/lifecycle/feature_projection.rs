@@ -39,7 +39,7 @@ pub(super) fn initialize(conn: &Connection) -> Result<()> {
            digest TEXT NOT NULL
          ) WITHOUT ROWID;",
     )
-    .map_err(storage)
+    .map_err(resource_commits::sqlite_error)
 }
 
 pub(super) fn cuts(conn: &Connection) -> Result<Cuts> {

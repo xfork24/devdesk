@@ -30,6 +30,15 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
     } else {
         String::new()
     };
+    // Stopping a prepared worker is valid evidence even when startup never
+    // attached a container. Keep it separate from observed image execution.
+    let mut stops = conn.prepare_cached("SELECT json_object('execution_id',r.id,'session_id',r.session_id,'turn_id',e.turn_id,'operation_id',r.operation_id,'writer_revoked',json('true')) FROM conversation_events e JOIN executions r ON r.session_id=e.session_id AND r.kind='harness' AND r.writer_revoked=1 AND e.deduplication_key=r.id||':stop-proof' WHERE e.turn_id=?1 AND e.kind='status' AND CASE WHEN json_valid(e.content) THEN json_extract(e.content,'$.operation_id')=r.operation_id AND json_extract(e.content,'$.writer_revoked')=1 ELSE 0 END ORDER BY e.sequence LIMIT 65").map_err(storage)?;
+    let stop_proofs = stops
+        .query_map([id], |r| r.get::<_, String>(0))
+        .map_err(storage)?
+        .map(|r| serde_json::from_str::<Value>(&r.map_err(storage)?).map_err(storage))
+        .collect::<Result<Vec<_>>>()?;
+    require(stop_proofs.len() <= 64, "原轮次停止证明超过预算")?;
     let mut q=conn.prepare_cached("SELECT json_object('execution_id',r.id,'session_id',r.session_id,'turn_id',e.turn_id,'operation_id',r.operation_id,'image_digest',r.image_digest,'writer_revoked',json('true'),'protocol_artifact',r.protocol_artifact,'scope','Observed outer harness execution for this exact Turn; does not attest arbitrary nested or remote programs.') FROM conversation_events e JOIN executions r ON r.session_id=e.session_id AND r.kind='harness' AND r.writer_revoked=1 AND r.container_id IS NOT NULL AND e.deduplication_key=r.id||':stop-proof' WHERE e.turn_id=?1 AND e.kind='status' AND CASE WHEN json_valid(e.content) THEN json_extract(e.content,'$.operation_id')=r.operation_id AND json_extract(e.content,'$.writer_revoked')=1 ELSE 0 END ORDER BY e.sequence LIMIT 65").map_err(storage)?;
     let runtime = q
         .query_map([id], |r| r.get::<_, String>(0))
@@ -42,7 +51,7 @@ pub(super) fn turn(conn: &Connection, id: &str) -> Result<Option<Value>> {
         [id], |r|r.get::<_,String>(0)).optional().map_err(storage)?
         .map(|s|serde_json::from_str::<Value>(&s).map_err(storage)).transpose()?;
     Ok(Some(
-        json!({"turn":actual,"task_source":source,"assistant":assistant,"runtime":runtime,"failure":failure}),
+        json!({"turn":actual,"task_source":source,"assistant":assistant,"runtime":runtime,"stop_proofs":stop_proofs,"failure":failure}),
     ))
 }
 
@@ -59,4 +68,37 @@ pub(super) fn waits(conn: &Connection, root: &str, execution: &str, since: u64) 
         .collect::<Result<Vec<_>>>()?;
     require(rows.len() <= 1024, "实际执行树等待区间超过预算")?;
     Ok(json!(rows))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stopped_observation(revoked: bool, operation: &str, session: &str) -> Value {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../../../sql/project/schema.sql"))
+            .unwrap();
+        // This reader fixture supplies only the selected turn/worker/event rows.
+        conn.execute_batch("PRAGMA foreign_keys=OFF; INSERT INTO turns(id,project_id,session_id,client_message_id,input,input_digest,status,consumed,finished,revision,cancel_requested) VALUES('turn','project','session','message','','digest','cancelled',0,10,1,1);
+            INSERT INTO conversation_events(id,session_id,turn_id,sequence,deduplication_key,kind,content,time) VALUES('stop','session','turn',1,'worker:stop-proof','status','{\"operation_id\":\"operation\",\"writer_revoked\":true}',10);").unwrap();
+        conn.execute("INSERT INTO executions(id,session_id,operation_id,image_digest,status,writer_revoked,kind) VALUES('worker',?1,?2,'image','released',?3,'harness')", rusqlite::params![session, operation, revoked]).unwrap();
+        turn(&conn, "turn").unwrap().unwrap()
+    }
+
+    #[test]
+    fn stop_proof_before_container_attachment_is_not_an_image_execution() {
+        let observed = stopped_observation(true, "operation", "session");
+        assert_eq!(observed["stop_proofs"].as_array().map(Vec::len), Some(1));
+        assert_eq!(observed["stop_proofs"][0]["turn_id"], "turn");
+        assert_eq!(observed["stop_proofs"][0]["writer_revoked"], true);
+        assert!(observed["runtime"].as_array().unwrap().is_empty());
+        for (revoked, operation, session) in [
+            (false, "operation", "session"),
+            (true, "other", "session"),
+            (true, "operation", "other"),
+        ] {
+            let changed = stopped_observation(revoked, operation, session);
+            assert!(changed["stop_proofs"].as_array().unwrap().is_empty());
+        }
+    }
 }

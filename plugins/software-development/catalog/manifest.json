@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-19",
+  "bundle_version": "software-development-20",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -57,9 +57,11 @@
     ],
     "workflow": [
       "workflows/builtin-workflow-test-method-feedback-v2.json",
+      "workflows/builtin-workflow-test-method-feedback-v3.json",
       "workflows/builtin-workflow-test-method-proposal-v2.json",
       "workflows/builtin-workflow-improvement-proposal-v2.json",
       "workflows/builtin-workflow-improvement-feedback-v2.json",
+      "workflows/builtin-workflow-improvement-feedback-v3.json",
       "workflows/builtin-workflow-feature-development-v19.json",
       "workflows/builtin-workflow-task-development-v16.json",
       "workflows/software-development.project-test-preflight-v1.json",
@@ -74,6 +76,7 @@
       "deliveries/builtin-delivery-workflow-feedback-v1.json",
       "deliveries/builtin-delivery-workflow-feedback-ack-v1.json",
       "deliveries/builtin-delivery-workflow-improvement-result-v1.json",
+      "deliveries/builtin-delivery-workflow-improvement-result-v2.json",
       "deliveries/builtin-delivery-code-checkpoint-v2.json",
       "deliveries/builtin-delivery-design-document-v4.json",
       "deliveries/builtin-delivery-git-diff-v2.json",

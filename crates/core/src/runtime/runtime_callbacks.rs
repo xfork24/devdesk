@@ -20,8 +20,22 @@ impl<T: Default> RuntimeCursor<T> {
 
 impl Engine {
     pub fn scheduling_hints(&self) -> Result<crate::read_models::SchedulingHints> {
-        self.store
-            .scheduling_hints_at(&crate::environment::execution_clock())
+        let mut hints = self
+            .store
+            .scheduling_hints_at(&crate::environment::execution_clock())?;
+        if self.has_buffered_provider_polls()? {
+            hints.pending = true;
+            if !hints.stages.contains(&SchedulingStage::Conversations) {
+                hints.stages.push(SchedulingStage::Conversations);
+            }
+        }
+        if self.has_buffered_context_observations()? {
+            hints.pending = true;
+            if !hints.stages.contains(&SchedulingStage::Platform) {
+                hints.stages.push(SchedulingStage::Platform);
+            }
+        }
+        Ok(hints)
     }
     pub fn pending_runtime_records(
         &self,

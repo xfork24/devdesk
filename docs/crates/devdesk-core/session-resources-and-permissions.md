@@ -15,6 +15,10 @@
 | 工作区续跑 | [workspace_continuation.rs](../../../crates/engineering/src/workspace/workspace_continuation.rs) | 在同一执行的不同轮次之间保留静止且未提交的工作区现场，确保续跑仅复用经内核核验的同一冻结输入与权限边界 |
 | 讨论提案 | [proposal_commands.rs](../../../crates/core/src/entity/proposal_commands.rs) | `native_proposal_command`：基于真实完成讨论与精确目标版本创建、修订、拒绝或采用提案，绝不赋予工作流或平台执行证明 |
 
+原输入的成功派发观察已持久化后，本地接纳回调遇到 `storage_busy` 会延后到下一调度轮，继续同一持久状态机。恢复须核对确切会话、轮次、Worker、原开启意图及不可变 `dispatch` 成功观察，原派发资格不会授予第二次发送。缺少或不匹配回执时仍保留未知并要求核对，不能因本地存储繁忙推断外部输入未发送。
+
+原生上下文工具的读取结果和回复观察由 [context_observations.rs](../../../crates/core/src/session/context_observations.rs) 在进程内有界保留，最多 128 份、32 MiB 编码材料，按原存储命名空间、调用版本、阶段和提交指纹恢复同一观察。存储 I/O 不持有缓冲互斥锁，后台 Platform 阶段继续调度，配置视图共享原缓冲。读取与回复均不重新执行。Worker 已完成或停止时，仍先保存已实际返回的原回复观察；取消后迟到的读取结果只保留事实，不回复已停止模型。进程中断丢失尚未持久化的观察时，仍保留原核对要求。
+
 ## 2. 项目生命周期、归属与材料封存
 
 - **[project_reservation.rs](../../../crates/core/src/entity/project_reservation.rs)** 与 **[project_creation.rs](../../../crates/core/src/entity/project_creation.rs)**：两阶段项目创建——先在全局库耐久预留唯一项目身份（支持并发/重试返回同一预留库），再由 Host 完成目录与数据库初始化并提交原子项目元数据。

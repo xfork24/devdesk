@@ -545,9 +545,22 @@ impl PlatformCall {
                 } else {
                     true
                 };
-                engine
+                let performed = engine
                     .perform_platform_action(&effect, &plan.action, false, active)
-                    .result
+                    .result;
+                if matches!(
+                    &plan.action,
+                    PlatformAction::EngineExtension { staged: true, .. }
+                ) && let Err(error) = &performed
+                    && error.is(ErrorCode::StorageBusy)
+                {
+                    // Staged handlers recover their original sub-operation
+                    // grants. Local contention must not turn that same
+                    // effect into a failed business attempt or authorize a
+                    // new write in a replacement execution.
+                    return Err(error.clone());
+                }
+                performed
             }
             Err(error) => Err(error),
         };
@@ -590,7 +603,7 @@ impl Engine {
             true,
         );
         row.id = key.id.clone();
-        let receipt = self.store.commit_changes(&PreparedChangeSet {
+        let prepared = PreparedChangeSet {
             command_id: format!("platform-observe:{digest}"),
             fingerprint: digest,
             read_set: ReadSet::new(vec![ResourceVersion {
@@ -603,7 +616,19 @@ impl Engine {
             }],
             result: json!({"id":row.id}),
             time: now() as i64,
-        })?;
+        };
+        // The physical result has already been observed. Retry only this exact
+        // immutable journal, without re-reading or re-executing the operation.
+        let mut attempt = 0;
+        let receipt = loop {
+            match self.store.commit_changes(&prepared) {
+                Err(error) if error.code == "storage_busy" && attempt < 7 => {
+                    attempt += 1;
+                    std::thread::yield_now();
+                }
+                result => break result?,
+            }
+        };
         receipt
             .versions
             .into_iter()

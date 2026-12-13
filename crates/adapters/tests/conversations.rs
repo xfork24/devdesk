@@ -11,6 +11,9 @@ use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+#[path = "support/native_context_recovery.rs"]
+mod native_context_recovery;
+
 fn engine(path: &std::path::Path) -> Engine {
     let e = Engine::new(
         Arc::new(SqliteStore::open_fixture(path).unwrap()),
@@ -1918,6 +1921,90 @@ struct OnceHarness {
     sends: std::sync::atomic::AtomicUsize,
     batches: std::sync::atomic::AtomicUsize,
 }
+
+#[test]
+fn stopped_worker_keeps_its_pending_terminal_during_local_commit_contention() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct BusyTerminalStore {
+        inner: Arc<dyn ProjectStore>,
+        remaining: AtomicUsize,
+    }
+    delegate_aux_store_ports!(BusyTerminalStore);
+    impl ResourceCommitStore for BusyTerminalStore {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(
+            &self,
+            changes: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            if changes.command_id.starts_with("conversation-transition:")
+                && changes.result["status"] == "completed"
+                && self
+                    .remaining
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                return Err(err(
+                    "storage_busy",
+                    "terminal commit temporarily unavailable",
+                ));
+            }
+            self.inner.submit_changes(changes)
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Terminal handoff contention"}),
+            },
+        )
+        .unwrap();
+    let (session, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+    let harness = Arc::new(OnceHarness::default());
+    e.harness = harness.clone();
+    let storage = Arc::new(BusyTerminalStore {
+        inner: e.store.clone(),
+        remaining: AtomicUsize::new(3),
+    });
+    e.store = storage.clone();
+    for _ in 0..12 {
+        e.tick_conversations(4).unwrap();
+    }
+    let state = e.store.snapshot().unwrap();
+    let actual = state.turns.iter().find(|t| t.id == turn).unwrap();
+    assert_eq!(actual.status, TurnStatus::Completed);
+    assert_eq!(storage.remaining.load(Ordering::SeqCst), 0);
+    assert_eq!(harness.sends.load(Ordering::SeqCst), 1);
+    assert_eq!(harness.batches.load(Ordering::SeqCst), 1);
+    assert!(state.executions.iter().all(|w| w.writer_revoked));
+    assert!(state.conversation_events.iter().all(|event| {
+        event.turn_id != turn
+            || !event
+                .content
+                .contains("original_worker_stopped_or_stop_pending")
+    }));
+    let usage = e
+        .query(
+            "query.session",
+            &json!({"id":session,"project_id":project["id"],"view":"usage"}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(usage["scope_totals"]["observed_calls"], 1);
+    assert_eq!(usage["scope_totals"]["unknown_usage_turns"], 0);
+}
+
 impl ports::Harness for OnceHarness {
     fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
         Ok(ports::SessionReceipt {
@@ -2088,9 +2175,19 @@ fn model_usage_cross_batch_disconnect_preserves_late_calls_or_unknown_after_rest
 
 #[test]
 fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn() {
+    contended_original_provider_poll(false);
+}
+
+#[test]
+fn cancellation_preserves_and_rejects_a_late_buffered_provider_poll() {
+    contended_original_provider_poll(true);
+}
+
+fn contended_original_provider_poll(cancel: bool) {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     struct BusyStore {
         inner: Arc<dyn ProjectStore>,
+        replays: AtomicUsize,
         journals: AtomicUsize,
         projection: AtomicBool,
     }
@@ -2102,7 +2199,55 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
         fn snapshot(&self) -> Result<ProjectState> {
             self.inner.snapshot()
         }
-        delegated_resource_commit_store!();
+        fn namespace(&self) -> concurrency::StoreNamespace {
+            self.inner.namespace()
+        }
+        fn read_resources(
+            &self,
+            keys: &[concurrency::ResourceKey],
+        ) -> Result<Vec<concurrency::ResourceSnapshot>> {
+            self.inner.read_resources(keys)
+        }
+        fn replay_commit(
+            &self,
+            command: &str,
+            fingerprint: &str,
+        ) -> Result<Option<concurrency::CommitReceipt>> {
+            if command.starts_with("provider-poll-observe:")
+                && self
+                    .replays
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                return Err(err(
+                    "storage_busy",
+                    "injected observation replay contention",
+                ));
+            }
+            self.inner.replay_commit(command, fingerprint)
+        }
+        fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
+            self.inner.observe_query(stage)
+        }
+        fn event_cursor(&self) -> Result<u64> {
+            self.inner.event_cursor()
+        }
+        fn event_hints_after(
+            &self,
+            cursor: u64,
+            limit: usize,
+        ) -> Result<Vec<devdesk_core::read_models::TailEvent>> {
+            self.inner.event_hints_after(cursor, limit)
+        }
+        fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<Event>> {
+            self.inner.events_after(cursor, limit)
+        }
+        fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
+            self.inner.subscribe_changes(listener)
+        }
+        fn project_id(&self) -> Option<String> {
+            self.inner.project_id()
+        }
         fn submit_changes(
             &self,
             changes: &concurrency::PreparedChangeSet,
@@ -2144,20 +2289,56 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
     e.harness = harness.clone();
     let storage = Arc::new(BusyStore {
         inner: e.store.clone(),
-        journals: AtomicUsize::new(3),
+        replays: AtomicUsize::new(11),
+        journals: AtomicUsize::new(11),
         projection: AtomicBool::new(true),
     });
     e.store = storage.clone();
-    for _ in 0..30 {
+    for index in 0..30 {
         e.tick_conversations(4).unwrap();
+        if cancel && index == 2 {
+            let state = e.store.snapshot().unwrap();
+            let original = state.turns.iter().find(|t| t.id == turn).unwrap();
+            assert_eq!(original.status, TurnStatus::Running);
+            e.execute("conversation.cancel", Command {
+                command_id: "cancel-before-original-proof-is-durable".into(),
+                target: Some(turn.clone()), expected_revision: Some(original.revision),
+                payload: json!({"reason":"Revoke the exact original while its consumed batch awaits local persistence"}),
+            }).unwrap();
+        }
     }
     let state = e.store.snapshot().unwrap();
     let actual = state.turns.iter().find(|t| t.id == turn).unwrap();
+    if cancel {
+        assert_eq!(actual.status, TurnStatus::Cancelled);
+        assert!(actual.cancel_requested);
+        assert_eq!(harness.sends.load(Ordering::SeqCst), 1);
+        assert_eq!(harness.batches.load(Ordering::SeqCst), 1);
+        assert_eq!(storage.journals.load(Ordering::SeqCst), 0);
+        assert_eq!(storage.replays.load(Ordering::SeqCst), 0);
+        assert!(
+            !state.conversation_events.iter().any(
+                |event| event.turn_id == turn && event.kind == ConversationEventKind::Assistant
+            )
+        );
+        assert!(
+            state
+                .governance
+                .iter()
+                .any(|record| record.r#type == "provider_poll_observation")
+        );
+        assert_eq!(
+            e.scheduling_hints().unwrap().stages,
+            e.store.scheduling_hints().unwrap().stages
+        );
+        return;
+    }
     assert_eq!(actual.status, TurnStatus::Completed);
     assert!(!actual.cancel_requested);
     assert_eq!(harness.sends.load(Ordering::SeqCst), 1);
     assert_eq!(harness.batches.load(Ordering::SeqCst), 1);
     assert_eq!(storage.journals.load(Ordering::SeqCst), 0);
+    assert_eq!(storage.replays.load(Ordering::SeqCst), 0);
     assert!(!storage.projection.load(Ordering::SeqCst));
     assert_eq!(
         state
@@ -2541,4 +2722,428 @@ fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
         totals["known_tokens"].as_u64().unwrap()
     );
     assert_eq!(per_session, [0, 20, 20]);
+}
+
+#[test]
+fn material_observation_contention_does_not_abandon_the_remaining_original_files() {
+    original_material_observation_contention(3);
+}
+
+#[test]
+fn material_observation_contention_exceeding_one_retry_window_retains_the_whole_original_batch() {
+    original_material_observation_contention(11);
+}
+
+fn original_material_observation_contention(busy_observations: usize) {
+    struct OriginalFiles {
+        inner: Arc<dyn ports::ArtifactStore>,
+        writes: std::sync::Mutex<std::collections::BTreeMap<String, usize>>,
+    }
+    impl ports::ArtifactStore for OriginalFiles {
+        fn seal_prepared(&self, seal: &ArtifactSeal, body: &str) -> Result<Artifact> {
+            *self
+                .writes
+                .lock()
+                .unwrap()
+                .entry(seal.artifact.id.clone())
+                .or_default() += 1;
+            self.inner.seal_prepared(seal, body)
+        }
+        fn inspect_prepared(&self, seal: &ArtifactSeal) -> Result<Option<Artifact>> {
+            self.inner.inspect_prepared(seal)
+        }
+        fn seal_scoped(
+            &self,
+            owner: &MaterialOwner,
+            category: &str,
+            body: &str,
+        ) -> Result<Artifact> {
+            self.inner.seal_scoped(owner, category, body)
+        }
+        fn seal(
+            &self,
+            feature: &str,
+            task: Option<&str>,
+            category: &str,
+            body: &str,
+        ) -> Result<Artifact> {
+            self.inner.seal(feature, task, category, body)
+        }
+        fn read(&self, artifact: &Artifact) -> Result<Vec<u8>> {
+            self.inner.read(artifact)
+        }
+    }
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    struct BusyProof {
+        inner: Arc<dyn ProjectStore>,
+        remaining: AtomicUsize,
+        saw_partial_files: AtomicBool,
+    }
+    delegate_aux_store_ports!(BusyProof);
+    impl ResourceCommitStore for BusyProof {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(
+            &self,
+            prepared: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            if prepared.command_id.ends_with(":observation:0:journal")
+                && prepared
+                    .changes
+                    .iter()
+                    .any(|c| c.value["type"] == "sealed_command_observation")
+                && self
+                    .remaining
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                let state = self.inner.snapshot()?;
+                let intent = state
+                    .governance
+                    .iter()
+                    .find(|r| r.r#type == "sealed_command_intent" && r.data["status"] == "prepared")
+                    .unwrap();
+                let seals = intent.data["seals"].as_array().unwrap();
+                assert_eq!(seals.len(), 2);
+                let exists = |index: usize| {
+                    std::path::Path::new(&self.inner.root())
+                        .join(seals[index]["artifact"]["relative_path"].as_str().unwrap())
+                        .is_file()
+                };
+                assert!(exists(0) && !exists(1));
+                self.saw_partial_files.store(true, Ordering::SeqCst);
+                return Err(err(
+                    "storage_busy",
+                    "first file exists, its local proof is contended before the second file",
+                ));
+            }
+            self.inner.submit_changes(prepared)
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Exact two-file material proof"}),
+            },
+        )
+        .unwrap();
+    let session = e
+        .open_prepared_session(
+            &runtime::ResourceFixture {
+                store: e.store.as_ref(),
+            },
+            Command {
+                command_id: id(),
+                target: Some(project["id"].as_str().unwrap().into()),
+                expected_revision: Some(1),
+                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:8"}),
+            },
+        )
+        .unwrap();
+    let storage = Arc::new(BusyProof {
+        inner: e.store.clone(),
+        remaining: AtomicUsize::new(busy_observations),
+        saw_partial_files: AtomicBool::new(false),
+    });
+    e.store = storage.clone();
+    let files = Arc::new(OriginalFiles {
+        inner: e.artifacts.clone(),
+        writes: Default::default(),
+    });
+    e.artifacts = files.clone();
+    let text = "保留原材料与确切版本。".repeat(100);
+    let request = Command {
+        command_id: "exact-original-two-file-input".into(),
+        target: Some(session["id"].as_str().unwrap().into()),
+        expected_revision: Some(1),
+        payload: json!({"client_message_id":"original-two-file-input","input":text}),
+    };
+    let initial = e.execute("conversation.send", request.clone());
+    let original = if busy_observations > 8 {
+        assert_eq!(initial.unwrap_err().code, "storage_busy");
+        let mut altered = request.clone();
+        altered.payload["input"] =
+            json!("A different body cannot reuse the original material command");
+        assert!(e.execute("conversation.send", altered).is_err());
+        e.execute("conversation.send", request.clone()).unwrap()
+    } else {
+        initial.unwrap()
+    };
+    assert!(storage.saw_partial_files.load(Ordering::SeqCst));
+    assert_eq!(
+        storage.remaining.load(Ordering::SeqCst),
+        busy_observations.saturating_sub(8)
+    );
+    assert_eq!(
+        e.execute("conversation.send", request.clone()).unwrap(),
+        original
+    );
+    let state = e.store.snapshot().unwrap();
+    assert_eq!(state.turns.len(), 1);
+    assert_eq!(state.turns[0].input, text);
+    assert_eq!(state.turns[0].status, TurnStatus::Queued);
+    assert!(state.executions.is_empty());
+    assert_eq!(state.artifacts.len(), 2);
+    let intent = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "sealed_command_intent")
+        .unwrap();
+    assert_eq!(intent.data["status"], "completed");
+    let seals = intent.data["seals"].as_array().unwrap();
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "sealed_command_observation")
+            .count(),
+        2
+    );
+    for seal in seals {
+        let artifact = state
+            .artifacts
+            .iter()
+            .find(|a| json!(a) == seal["artifact"])
+            .unwrap();
+        assert_eq!(
+            e.artifacts.read(artifact).unwrap().len() as u64,
+            seal["bytes"].as_u64().unwrap()
+        );
+    }
+    let writes = files.writes.lock().unwrap();
+    assert_eq!(writes.len(), 2);
+    assert!(writes.values().all(|count| *count == 1));
+    drop(writes);
+    drop(e);
+    drop(storage);
+    let restarted = engine(directory.path());
+    assert_eq!(
+        restarted.execute("conversation.send", request).unwrap(),
+        original
+    );
+    assert_eq!(restarted.store.snapshot().unwrap().artifacts.len(), 2);
+}
+
+#[test]
+fn a_durable_original_input_receipt_survives_callback_read_contention_without_resending() {
+    contended_original_input_admission(false);
+}
+
+#[test]
+fn a_missing_original_input_receipt_still_requires_reconciliation_without_resending() {
+    contended_original_input_admission(true);
+}
+
+fn contended_original_input_admission(lose_ack: bool) {
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    };
+    #[derive(Default)]
+    struct DeferredAck(OnceHarness);
+    impl ports::Harness for DeferredAck {
+        fn begin_session(&self, _: &ports::SessionStart) -> Result<Option<ports::SessionReceipt>> {
+            Ok(None)
+        }
+        fn poll_session_start(
+            &self,
+            _: &Session,
+            execution: &RuntimeExecution,
+        ) -> Result<Option<ports::SessionReceipt>> {
+            Ok(Some(ports::SessionReceipt {
+                external_session: "original-session".into(),
+                container_id: "fixture".into(),
+                image_digest: execution.image_digest.clone(),
+                operation_id: execution.operation_id.clone(),
+            }))
+        }
+        fn dispatch_turn(&self, request: &ports::TurnDispatch) -> Result<()> {
+            self.0.dispatch_turn(request)
+        }
+        fn poll_session(&self, session: &Session) -> Result<Vec<ports::ConversationObservation>> {
+            self.0.poll_session(session)
+        }
+        fn stop_session(
+            &self,
+            session: &Session,
+            execution: &RuntimeExecution,
+        ) -> Result<ports::WorkerStop> {
+            self.0.stop_session(session, execution)
+        }
+        fn cleanup_worker(&self, session: &Session, execution: &RuntimeExecution) -> Result<()> {
+            self.0.cleanup_worker(session, execution)
+        }
+    }
+    struct BusyInputCallback {
+        inner: Arc<dyn ProjectStore>,
+        acknowledged: AtomicBool,
+        original_turn: Mutex<Option<Id>>,
+        reads_remaining: AtomicUsize,
+        lose_ack: bool,
+    }
+    delegate_aux_store_ports!(BusyInputCallback);
+    impl ResourceCommitStore for BusyInputCallback {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        fn namespace(&self) -> concurrency::StoreNamespace {
+            self.inner.namespace()
+        }
+        fn read_resources(
+            &self,
+            keys: &[concurrency::ResourceKey],
+        ) -> Result<Vec<concurrency::ResourceSnapshot>> {
+            if self.acknowledged.load(Ordering::SeqCst)
+                && keys.len() == 1
+                && keys[0].kind == "turn"
+                && self.original_turn.lock().unwrap().as_deref() == Some(keys[0].id.as_str())
+                && self
+                    .reads_remaining
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                        left.checked_sub(1)
+                    })
+                    .is_ok()
+            {
+                return Err(err("storage_busy", "Original input acknowledgement is durable; its local callback read is contended").technical_not_applied());
+            }
+            self.inner.read_resources(keys)
+        }
+        fn replay_commit(
+            &self,
+            command: &str,
+            fingerprint: &str,
+        ) -> Result<Option<concurrency::CommitReceipt>> {
+            self.inner.replay_commit(command, fingerprint)
+        }
+        fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
+            self.inner.observe_query(stage)
+        }
+        fn event_cursor(&self) -> Result<u64> {
+            self.inner.event_cursor()
+        }
+        fn event_hints_after(
+            &self,
+            cursor: u64,
+            limit: usize,
+        ) -> Result<Vec<devdesk_core::read_models::TailEvent>> {
+            self.inner.event_hints_after(cursor, limit)
+        }
+        fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<Event>> {
+            self.inner.events_after(cursor, limit)
+        }
+        fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
+            self.inner.subscribe_changes(listener);
+        }
+        fn project_id(&self) -> Option<String> {
+            self.inner.project_id()
+        }
+        fn submit_changes(
+            &self,
+            prepared: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            let acknowledgement = prepared.changes.iter().find(|change| {
+                change.value["type"] == "conversation_start_observation"
+                    && change.value["data"]["phase"] == "dispatch"
+                    && change.value["data"]["value"]["result"].get("Ok").is_some()
+            });
+            if self.lose_ack && acknowledgement.is_some() {
+                return Err(err(
+                    "storage_busy",
+                    "The physical input was sent, but its acknowledgement cannot be journalled",
+                )
+                .technical_not_applied());
+            }
+            let outcome = self.inner.submit_changes(prepared)?;
+            if outcome.applied
+                && let Some(ack) = acknowledgement
+            {
+                *self.original_turn.lock().unwrap() =
+                    Some(ack.value["data"]["turn_id"].as_str().unwrap().to_owned());
+                self.acknowledged.store(true, Ordering::SeqCst);
+            }
+            Ok(outcome)
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Original input callback contention"}),
+            },
+        )
+        .unwrap();
+    let (session, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+    let harness = Arc::new(DeferredAck::default());
+    e.harness = harness.clone();
+    let storage = Arc::new(BusyInputCallback {
+        inner: e.store.clone(),
+        acknowledged: AtomicBool::new(false),
+        original_turn: Mutex::new(None),
+        reads_remaining: AtomicUsize::new(2),
+        lose_ack,
+    });
+    e.store = storage.clone();
+    for _ in 0..24 {
+        if let Err(error) = e.tick_conversations(4) {
+            assert_eq!(error.code, "storage_busy", "{error:?}");
+        }
+    }
+    let state = e.store.snapshot().unwrap();
+    let actual = state.turns.iter().find(|row| row.id == turn).unwrap();
+    assert_eq!(
+        harness.0.sends.load(Ordering::SeqCst),
+        1,
+        "the original provider input must never be resent"
+    );
+    if lose_ack {
+        assert_eq!(actual.status, TurnStatus::NeedsReconciliation);
+        assert!(!storage.acknowledged.load(Ordering::SeqCst));
+        assert!(
+            !state.conversation_events.iter().any(
+                |event| event.turn_id == turn && event.kind == ConversationEventKind::Assistant
+            )
+        );
+    } else {
+        assert_eq!(storage.reads_remaining.load(Ordering::SeqCst), 0);
+        assert_eq!(actual.status, TurnStatus::Completed);
+        assert_eq!(harness.0.batches.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            state
+                .conversation_events
+                .iter()
+                .filter(
+                    |event| event.turn_id == turn && event.kind == ConversationEventKind::Assistant
+                )
+                .count(),
+            1
+        );
+        let usage = e
+            .query(
+                "query.session",
+                &json!({"id":session,"view":"usage","project_id":project["id"]}),
+                1,
+            )
+            .unwrap();
+        assert_eq!(usage["page_totals"]["observed_calls"], 1);
+        assert_eq!(usage["page_totals"]["known_tokens"], 10284);
+    }
 }

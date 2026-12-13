@@ -144,7 +144,7 @@ impl ContextCall {
             true,
         );
         row.id = key.id.clone();
-        let receipt = engine.store.commit_changes(&PreparedChangeSet {
+        let receipt = engine.journal_context_observation(PreparedChangeSet {
             command_id: format!("context-journal:{digest}"),
             fingerprint: digest,
             read_set: ReadSet::new(vec![ResourceVersion {
@@ -348,6 +348,11 @@ impl ContextCall {
                     vec![],
                     vec![observed],
                 )?;
+            } else if engine.context_observation_buffered(&self.version, "reply")? {
+                // The original reply already returned. Keep this exact call
+                // version until its observation is durable, even if the
+                // provider completed and stopped before the local callback.
+                return Ok(());
             } else if !self.active {
                 let mut data = self.row.data.clone();
                 data["reply_sent"] = json!(true);
@@ -494,6 +499,7 @@ impl Engine {
         if !matches!(self.store.namespace(), StoreNamespace::Engineering { .. }) {
             return Ok(());
         }
+        self.journal_buffered_context_observations()?;
         let after = self.context_call_cursor.lock().clone();
         let mut page = self.store.context_call_page(after.as_deref())?;
         if page.ids.is_empty() && after.is_some() {

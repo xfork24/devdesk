@@ -66,7 +66,7 @@ pub(super) fn initialize(conn: &Connection) -> Result<()> {
             feature_id TEXT PRIMARY KEY REFERENCES feature_archives(feature_id)
          ) WITHOUT ROWID;",
     )
-    .map_err(storage)
+    .map_err(resource_commits::sqlite_error)
 }
 
 /// Upgrade the directory name while opening the project under its exclusive lock.

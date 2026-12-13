@@ -12904,6 +12904,24 @@
         "port": "receipt"
       },
       {
+        "reference": "software-development.workflow-improvement-feedback:3",
+        "name": "Acknowledge Workflow Improvement Result",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/receipt/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "feedback",
+          "name": "Workflow Improvement Feedback"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Review actual improvement outcome"
+        },
+        "port": "receipt"
+      },
+      {
         "reference": "software-development.workflow-platform-improvement-feedback:2",
         "name": "Platform Improvement Feedback",
         "type": "workflow",
@@ -12926,6 +12944,24 @@
         "name": "Acknowledge Test Method Feedback",
         "type": "workflow",
         "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/receipt/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Acknowledge Test Method Feedback"
+        },
+        "port": "receipt"
+      },
+      {
+        "reference": "software-development.workflow-test-method-feedback:3",
+        "name": "Acknowledge Test Method Feedback",
+        "type": "workflow",
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/outputs/receipt/delivery_ref",
         "kind": "step_output",
@@ -13042,6 +13078,64 @@
         "name": "Acknowledge Test Method Feedback",
         "type": "workflow",
         "version": 2,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/feedback",
+        "kind": "step_input",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Acknowledge Test Method Feedback"
+        },
+        "port": "feedback"
+      }
+    ],
+    "software-development.delivery-workflow-improvement-result:2": [
+      {
+        "reference": "software-development.workflow-improvement-feedback:3",
+        "name": "Acknowledge Workflow Improvement Result",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/inputs/feedback/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feedback"
+      },
+      {
+        "reference": "software-development.workflow-improvement-feedback:3",
+        "name": "Acknowledge Workflow Improvement Result",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/feedback",
+        "kind": "step_input",
+        "stage": {
+          "key": "feedback",
+          "name": "Workflow Improvement Feedback"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Review actual improvement outcome"
+        },
+        "port": "feedback"
+      },
+      {
+        "reference": "software-development.workflow-test-method-feedback:3",
+        "name": "Acknowledge Test Method Feedback",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/inputs/feedback/delivery_ref",
+        "kind": "workflow_input",
+        "port": "feedback"
+      },
+      {
+        "reference": "software-development.workflow-test-method-feedback:3",
+        "name": "Acknowledge Test Method Feedback",
+        "type": "workflow",
+        "version": 3,
         "scope": "global",
         "path": "/data/steps/0/inputs/feedback",
         "kind": "step_input",
@@ -21803,6 +21897,23 @@
         }
       },
       {
+        "reference": "software-development.workflow-test-method-feedback:3",
+        "name": "Acknowledge Test Method Feedback",
+        "type": "workflow",
+        "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "improvement",
+          "name": "Test Method Improvement"
+        },
+        "step": {
+          "key": "acknowledge",
+          "name": "Acknowledge Test Method Feedback"
+        }
+      },
+      {
         "reference": "software-development.workflow-test-method-proposal:2",
         "name": "Propose Test Method Improvement",
         "type": "workflow",
@@ -21862,6 +21973,15 @@
         "name": "Workflow Improvement Result",
         "type": "delivery_type",
         "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-workflow-improvement-result:2",
+        "name": "Workflow Improvement Result",
+        "type": "delivery_type",
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

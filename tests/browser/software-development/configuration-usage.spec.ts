@@ -536,7 +536,18 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
     page.getByRole("tab", { name: "Internal Tools", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   const toolList = internal.locator(".configuration-list");
-  await expect(toolList.getByRole("button")).toHaveCount(50);
+  const catalog = await rpc(page, "query.configurations", {
+    kind: "tool",
+    include_history: false,
+    limit: 1000,
+  });
+  const internalTools = catalog.records.filter(
+    (row: Row) =>
+      row.data.implementation === "platform" ||
+      row.data.implementation === "domain",
+  );
+  expect(internalTools.length).toBeGreaterThan(0);
+  await expect(toolList.getByRole("button")).toHaveCount(internalTools.length);
   const detail = internal.getByRole("article", { name: "内部工具详情" });
   await expect(detail.locator("code").first()).toHaveText("spec.lint");
   const [listBox, detailBox] = await Promise.all([

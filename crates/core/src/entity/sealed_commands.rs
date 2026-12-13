@@ -28,12 +28,16 @@ fn version(row: &ResourceSnapshot) -> ResourceVersion {
 }
 
 impl Engine {
+    pub(crate) fn sealed_command_snapshot(&self, command: &str) -> Result<ResourceSnapshot> {
+        let key = key(self.store.as_ref(), command);
+        crate::platform_facts::one(self.store.as_ref(), &key.kind, &key.id)
+    }
+
     pub(crate) fn sealed_command_record(
         &self,
         command: &str,
     ) -> Result<Option<(ResourceSnapshot, ConfigurationRecord)>> {
-        let key = key(self.store.as_ref(), command);
-        let original = crate::platform_facts::one(self.store.as_ref(), &key.kind, &key.id)?;
+        let original = self.sealed_command_snapshot(command)?;
         if original.value.is_none() {
             return Ok(None);
         }
@@ -175,11 +179,25 @@ impl Engine {
             time: now() as i64,
         })?;
         if outcome.applied {
+            let mut journal_contention = None;
             for (index, (seal, body)) in files.iter().enumerate() {
                 let result = self.artifacts.seal_prepared(seal, body);
                 let observed =
                     ResourceKey::new("governance", format!("{}:observation:{index}", key.id));
-                self.journal_sealed_command(&intent, &observed, seal, &result, false)?;
+                match self.journal_sealed_command(&intent, &observed, seal, &result, false) {
+                    Ok(()) => {}
+                    Err(error) if error.is(ErrorCode::StorageBusy) => {
+                        // Complete the original finite file attempts while their
+                        // bodies and in-flight ownership still exist. Recovery
+                        // can authenticate these exact files after contention;
+                        // it cannot recreate an abandoned unwritten body.
+                        journal_contention.get_or_insert(error);
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            if let Some(error) = journal_contention {
+                return Err(error);
             }
         }
         let original = self
@@ -210,7 +228,7 @@ impl Engine {
             true,
         );
         proof.id = key.id.clone();
-        self.store.commit_changes(&PreparedChangeSet {
+        let prepared = PreparedChangeSet {
             command_id: format!("{}:journal", key.id),
             fingerprint: configuration_hash(&proof.data),
             read_set: ReadSet::new(vec![ResourceVersion {
@@ -223,8 +241,19 @@ impl Engine {
             }],
             result: json!({"id":proof.id}),
             time: now() as i64,
-        })?;
-        Ok(())
+        };
+        // Keep the exact observation while its local journal is contended. The
+        // file has already been written; abandoning this batch here would leave
+        // later original files unwritten and recovery unable to authenticate them.
+        for attempt in 0..8 {
+            match self.store.commit_changes(&prepared) {
+                Err(error) if error.code == "storage_busy" && attempt < 7 => {
+                    std::thread::yield_now();
+                }
+                result => return result.map(|_| ()),
+            }
+        }
+        unreachable!()
     }
 
     fn admit_sealed_command(&self, original: &ResourceSnapshot) -> Result<Value> {

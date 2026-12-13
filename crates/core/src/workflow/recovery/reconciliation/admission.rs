@@ -500,6 +500,28 @@ impl Engine {
                     effect: failure.effect,
                 });
             }
+            ReconciliationFact::AgentInputNotStarted { source } => {
+                let (actual, reads) = self
+                    .unstarted_workflow_input(resources)?
+                    .ok_or_else(|| err("revision_conflict", "原输入未启动的确切证明已变化"))?;
+                require(
+                    actual == source && !commit.execution_active(resources)?,
+                    "原输入意图、写者或副作用已变化",
+                )?;
+                commit.witness(reads.versions().iter().cloned())?;
+                next.status = if stopped {
+                    StepExecutionStatus::Cancelled
+                } else {
+                    StepExecutionStatus::Failed
+                };
+                next.failure = Some(WorkflowFailure {
+                    code: "input_not_started".into(),
+                    message: "原输入在封存和轮次接纳前已超时停止；未发送该次输入，保留此前执行历史及原预算，按正常政策重试".into(),
+                    source_ref: source.resource.id,
+                    kind: ExecutionFailureKind::Technical,
+                    effect: ExecutionFailureEffect::NotApplied,
+                });
+            }
             ReconciliationFact::AgentInputNotAdmitted { source, error } => {
                 let (actual, proof, reads) = self
                     .unadmitted_workflow_input(resources)?

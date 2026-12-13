@@ -2684,6 +2684,40 @@ fn native_provider_fixture(
     (engine, caller, executor, sid, tid)
 }
 #[test]
+fn reaffirmed_provider_admission_cannot_replace_an_already_bound_input() {
+    let root = tempfile::tempdir().unwrap();
+    let (engine, _, executor, _, tid) = native_provider_fixture(root.path(), json!({"id":"A-1"}));
+    // A persisted original identity conflicts with the later worker batch.
+    // Reaffirmation can fill a missing admission, never replace this one.
+    let database = rusqlite::Connection::open(root.path().join("project.sqlite3")).unwrap();
+    database
+        .execute(
+            "UPDATE turns SET external_turn='already-bound-original-input' WHERE id=?1",
+            [&tid],
+        )
+        .unwrap();
+    engine.tick_conversations(4).unwrap();
+    let state = engine.store.snapshot().unwrap();
+    assert_eq!(
+        state
+            .turns
+            .iter()
+            .find(|turn| turn.id == tid)
+            .unwrap()
+            .external_turn
+            .as_deref(),
+        Some("already-bound-original-input")
+    );
+    assert!(
+        !state
+            .governance
+            .iter()
+            .any(|record| matches!(record.r#type.as_str(), "tool_call" | "provider_tool_intent"))
+    );
+    assert_eq!(executor.starts.load(std::sync::atomic::Ordering::SeqCst), 0);
+}
+
+#[test]
 fn provider_tool_creation_preserves_actual_worker_origin_and_uses_one_native_admission() {
     let root = tempfile::tempdir().unwrap();
     let (engine, caller, executor, sid, tid) =

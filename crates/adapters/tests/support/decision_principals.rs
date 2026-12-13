@@ -313,7 +313,9 @@ impl ports::Harness for Acknowledgement {
         let Some((turn, outputs)) = self.1.lock().unwrap().take() else {
             return Ok(vec![]);
         };
-        let mut events = vec![
+        // A real Codex report is keyed by its counter payload. One call must
+        // not acquire a second identity merely because it assessed a Skill.
+        let events = vec![
             O::Admitted {
                 turn: turn.clone(),
                 message: None,
@@ -351,23 +353,6 @@ impl ports::Harness for Acknowledgement {
                 quiescent: true,
             },
         ];
-        if outputs["receipt"]["valid"].is_boolean() {
-            let usage: Value = serde_json::from_str(include_str!(
-                "../../../../tests/fixtures/protocols/codex-usage.json"
-            ))
-            .unwrap();
-            events.insert(
-                2,
-                O::Message {
-                    turn,
-                    key: "codex:usage:role".into(),
-                    content: usage["usage"][0]["tokenUsage"].to_string(),
-                    kind: ConversationEventKind::Usage,
-                    mode: MessageMode::Full,
-                    item: "codex:usage:role".into(),
-                },
-            );
-        }
         Ok(events)
     }
 }
@@ -1751,6 +1736,8 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
         let samples = row[side].as_array().unwrap();
         assert_eq!(samples.len(), 15);
         for sample in samples {
+            assert_eq!(sample["usage"]["observed_calls"], 1);
+            assert_eq!(sample["usage"]["unknown_usage_turns"], 0);
             assert_eq!(sample["workflow_ref"], probe);
             assert_eq!(
                 sample["agent_output"]["agent_revision_id"],

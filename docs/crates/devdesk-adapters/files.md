@@ -199,6 +199,7 @@
 | [tests/support/diagnosis.rs](../../../crates/adapters/tests/support/diagnosis.rs) | Real project configuration, authority, source commands and Agent receipts. The deterministic reader supplies only a proposed diagnosis, never a grant. |
 | [tests/support/improvement_matching.rs](../../../crates/adapters/tests/support/improvement_matching.rs) | T01/T02. Real project grants, publication, admission, replay and scoped SQLite reads. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
+| [tests/support/native_context_recovery.rs](../../../crates/adapters/tests/support/native_context_recovery.rs) | Real context admission and SQLite, with only reader/provider I/O substituted. |
 | [tests/support/peer_learning.rs](../../../crates/adapters/tests/support/peer_learning.rs) | Cross-project approval and paired-evaluation policy admission against two real stores. |
 | [tests/support/platform_release.rs](../../../crates/adapters/tests/support/platform_release.rs) | Local V08/V09/V16. The package and external observations are deterministic. Request, registration, delivery, review, feedback and cold read use the real engine. |
 | [tests/support/remote_messages.rs](../../../crates/adapters/tests/support/remote_messages.rs) | Two independent databases, keys, listeners and native harnesses. The fault shim drops only a successful reply after the remote transaction is durable. |

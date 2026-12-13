@@ -359,3 +359,30 @@ fn workflow_storage_growth_profile() {
         );
     }
 }
+
+#[test]
+fn contended_terminal_maintenance_remains_retryable_without_claiming_completion() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = Arc::new(SqliteStore::open_fixture(directory.path()).unwrap());
+    let e = Engine::new(
+        store.clone(),
+        Arc::new(FileArtifacts::new(directory.path().into())),
+        runtime::adapters(),
+    );
+    e.bootstrap().unwrap();
+    command(
+        &e,
+        "project.create",
+        None,
+        json!({"title":"Contended maintenance"}),
+    );
+    let writer = Connection::open(directory.path().join("project.sqlite3")).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE;").unwrap();
+    let before = store.event_cursor().unwrap();
+    let error = store.maintain_terminal_history().unwrap_err();
+    assert_eq!(error.code, "storage_busy", "{error:?}");
+    assert_eq!(store.event_cursor().unwrap(), before);
+    writer.execute_batch("ROLLBACK;").unwrap();
+    store.maintain_terminal_history().unwrap();
+    assert_eq!(store.event_cursor().unwrap(), before);
+}

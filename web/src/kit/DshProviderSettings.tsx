@@ -98,7 +98,15 @@ export function HarnessProviderSettings({
   const activeProvider = harnessProviders.some((item) => item.id === provider)
     ? provider
     : defaultProviderFor(activeHarness, harnessProviders);
-  const [status, setStatus] = useState<Status>();
+  const statusSelection = `${activeHarness}:${activeProvider}`;
+  const [credentialStatus, setCredentialStatus] = useState<{
+    selection: string;
+    value: Status;
+  }>();
+  const status =
+    credentialStatus?.selection === statusSelection
+      ? credentialStatus.value
+      : undefined;
   const [statusError, setStatusError] = useState(false);
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
@@ -132,7 +140,7 @@ export function HarnessProviderSettings({
     setEndpoint("");
     draft.current = undefined;
     setSecret("");
-    setStatus(undefined);
+    setCredentialStatus(undefined);
     setStatusError(false);
     setMessage("");
   }
@@ -169,14 +177,13 @@ export function HarnessProviderSettings({
   useEffect(() => {
     if (!activeProvider || activeProvider === localProvider) return;
     let active = true;
-    setStatus(undefined);
     setStatusError(false);
     request("credentials.status", {
       provider: activeHarness,
       model_provider: activeProvider,
     })
       .then((value) => {
-        if (active) setStatus(value);
+        if (active) setCredentialStatus({ selection: statusSelection, value });
       })
       .catch(() => {
         if (active) {
@@ -194,6 +201,7 @@ export function HarnessProviderSettings({
     localProvider,
     setMessage,
     modelEpoch,
+    statusSelection,
   ]);
   async function save(event: FormEvent) {
     captureFeedback();
@@ -205,8 +213,9 @@ export function HarnessProviderSettings({
     try {
       const baseline = activeDraft;
       if (!baseline) throw new Error("缺少凭据的原始版本，请重新读取状态");
-      setStatus(
-        await request("credentials.configure", {
+      setCredentialStatus({
+        selection: statusSelection,
+        value: await request("credentials.configure", {
           provider: activeHarness,
           model_provider: activeProvider,
           command_id: baseline.commandId,
@@ -214,7 +223,7 @@ export function HarnessProviderSettings({
           provider_ref: baseline.providerRef,
           api_key: secret,
         }),
-      );
+      });
       setStatusError(false);
       setSecret("");
       draft.current = undefined;

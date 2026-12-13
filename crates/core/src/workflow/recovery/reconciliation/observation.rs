@@ -21,6 +21,11 @@ impl Engine {
                 error,
             });
         }
+        if attempt.data["resolution"] == "inspect"
+            && let Some((source, _)) = self.unstarted_workflow_input(resources)?
+        {
+            return Ok(ReconciliationFact::AgentInputNotStarted { source });
+        }
         if let Some(sid) = attempt.data["session_id"].as_str() {
             let selected = one(self.store.as_ref(), "session", sid)?;
             let session: Session = serde_json::from_value(
