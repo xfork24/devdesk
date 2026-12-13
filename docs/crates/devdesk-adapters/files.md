@@ -125,6 +125,7 @@
 | [src/storage/resource_read_scope.rs](../../../crates/adapters/src/storage/resource_read_scope.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/schema_migration/assets.rs](../../../crates/adapters/src/storage/schema_migration/assets.rs) | `Asset`、`mkdir`、`sync_dir` |
 | [src/storage/schema_migration/mod.rs](../../../crates/adapters/src/storage/schema_migration/mod.rs) | Explicit offline dataset upgrades. The journal is the commit decision for the whole set; each database replacement is atomic on its own filesystem. |
+| [src/storage/schema_migration/online.rs](../../../crates/adapters/src/storage/schema_migration/online.rs) | A short cross-database writer barrier pins a read transaction in each store. Copying and hashing happen after the barrier. Incomplete copies never admit a Host. |
 | [src/storage/schema_migration/schema.rs](../../../crates/adapters/src/storage/schema_migration/schema.rs) | Compare the actual SQLite schema to the pinned source before changing it. |
 | [src/storage/schema_migration/tests.rs](../../../crates/adapters/src/storage/schema_migration/tests.rs) | `GLOBAL`、`PROJECT`、`fixture` |
 | [src/storage/sql_rows.rs](../../../crates/adapters/src/storage/sql_rows.rs) | `columns`、`load_table`、`load_table_filtered` |
@@ -137,6 +138,7 @@
 | [src/workflow/domain_entity_page.rs](../../../crates/adapters/src/workflow/domain_entity_page.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（SQL 层领域实体筛选排序分页与工作流状态） |
 | [src/workflow/execution_read.rs](../../../crates/adapters/src/workflow/execution_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单快照有界执行页读取） |
 | [src/workflow/operational_reads.rs](../../../crates/adapters/src/workflow/operational_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
+| [src/workflow/operations.rs](../../../crates/adapters/src/workflow/operations.rs) | Read-only project operations, keyed by accepted root rather than execution attempts. All local facts (including the usage page) share one read snapshot. |
 | [src/workflow/read_models.rs](../../../crates/adapters/src/workflow/read_models.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（索引化展示读模型） |
 | [src/workflow/scheduling_read.rs](../../../crates/adapters/src/workflow/scheduling_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/workflow/workflow_details.rs](../../../crates/adapters/src/workflow/workflow_details.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
@@ -172,6 +174,7 @@
 | [tests/materialization_receipts.rs](../../../crates/adapters/tests/materialization_receipts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [tests/model_providers.rs](../../../crates/adapters/tests/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [tests/orchestration.rs](../../../crates/adapters/tests/orchestration.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（编排控制权与停止核对集成测试） |
+| [tests/peer_network.rs](../../../crates/adapters/tests/peer_network.rs) | Exercise the production network adapter with short-lived local certificates. |
 | [tests/permission_profiles.rs](../../../crates/adapters/tests/permission_profiles.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [tests/permissions.rs](../../../crates/adapters/tests/permissions.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [tests/phase4_l2_capabilities.rs](../../../crates/adapters/tests/phase4_l2_capabilities.rs) | Phase 4 acceptance tests: 1. Domain Protocol v3 declarative `integration_template` + mock ERP/WMS HTTP server 2. Unified Intent-First timeout auto-reconcile (read-only GET, never retries POST) + `operation_evidence` witnessing 3. 5,000+ SKU `domain_entity_index` SQL index lookups (exact, prefix, numeric range) 4. OCC-protected atomic `entities.patch` stock deduction + `artifact_fields` validation 5. Built-in non-Git file workspace extension (`core.workspace/1`) |
@@ -189,12 +192,14 @@
 | [tests/standard_snapshots.rs](../../../crates/adapters/tests/standard_snapshots.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（规范快照与采用合同测试） |
 | [tests/support/adoption_restart.rs](../../../crates/adapters/tests/support/adoption_restart.rs) | Stop the real SQLite writer after each durable boundary, before the caller can observe success. Only the provider observations come from a fixture. |
 | [tests/support/agent_messages.rs](../../../crates/adapters/tests/support/agent_messages.rs) | Two native workers, a real SQLite project and real tool admission. The deterministic harness substitutes only the provider, never the mailbox. |
+| [tests/support/approval_fixture.rs](../../../crates/adapters/tests/support/approval_fixture.rs) | `approval_flows`、`approval_cases`、`broken_handoff` |
 | [tests/support/auto_plan.rs](../../../crates/adapters/tests/support/auto_plan.rs) | V10–12. Exercise the real start command, native control channel and durable leases. |
 | [tests/support/control_modes.rs](../../../crates/adapters/tests/support/control_modes.rs) | V17. Compare identical public control requests without ticking the selected driver. |
 | [tests/support/decision_principals.rs](../../../crates/adapters/tests/support/decision_principals.rs) | D13 exercises real workflow writes and durable SQLite receipts. |
 | [tests/support/diagnosis.rs](../../../crates/adapters/tests/support/diagnosis.rs) | Real project configuration, authority, source commands and Agent receipts. The deterministic reader supplies only a proposed diagnosis, never a grant. |
 | [tests/support/improvement_matching.rs](../../../crates/adapters/tests/support/improvement_matching.rs) | T01/T02. Real project grants, publication, admission, replay and scoped SQLite reads. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
+| [tests/support/peer_learning.rs](../../../crates/adapters/tests/support/peer_learning.rs) | Cross-project approval and paired-evaluation policy admission against two real stores. |
 | [tests/support/platform_release.rs](../../../crates/adapters/tests/support/platform_release.rs) | Local V08/V09/V16. The package and external observations are deterministic. Request, registration, delivery, review, feedback and cold read use the real engine. |
 | [tests/support/remote_messages.rs](../../../crates/adapters/tests/support/remote_messages.rs) | Two independent databases, keys, listeners and native harnesses. The fault shim drops only a successful reply after the remote transaction is durable. |
 | [tests/support/scoped_segments.rs](../../../crates/adapters/tests/support/scoped_segments.rs) | Real bilateral Agent turns, durable grants, original commands and SQLite. |
