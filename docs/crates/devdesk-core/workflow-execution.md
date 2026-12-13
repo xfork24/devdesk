@@ -24,6 +24,8 @@
 - **[workflow_runtime.rs](../../../crates/core/src/workflow/execution/workflow_runtime.rs)**：`pending_workflow_intents` 按分页游标拉取待处理意图，`workflow_intent_drivable` 在物理执行前二次核对执行资格，`observe_workflow_intent` 落盘观察结果。
 - [workflow_driving.rs](../../../crates/core/src/workflow/execution/workflow_driving.rs) 使用资源级公开命令和持久租约（`OrchestrationLease`）推进工作流。确定性 Rust 驱动与受托经理驱动共用这些执行契约。
 
+输入等材料命令的同批文件由 [sealed_commands.rs](../../../crates/core/src/entity/sealed_commands.rs) 预分配身份并保存有限接纳计划。单个文件观察在本地存储竞争超过重试窗口时，原调用先完成本批其余文件的原始写入尝试，再返回竞争错误；保留进行中所有权，避免恢复扫描提前接纳。重放只核对原身份文件及冻结版本，不重写文件或替换正文；缺失字节仍需核对，过期读集不能接纳。
+
 ## 4. 输出解析、封存与规则求值
 
 1. **解析回复（[agent_output.rs](../../../crates/core/src/session/agent_output.rs)）**：从已完成的 `ConversationTurn` 解码单份结构化 JSON；允许的可识别格式修复会记录原文偏移与审计事件，且仍须经过完整交付与审批校验。

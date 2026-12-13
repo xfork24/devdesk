@@ -179,11 +179,25 @@ impl Engine {
             time: now() as i64,
         })?;
         if outcome.applied {
+            let mut journal_contention = None;
             for (index, (seal, body)) in files.iter().enumerate() {
                 let result = self.artifacts.seal_prepared(seal, body);
                 let observed =
                     ResourceKey::new("governance", format!("{}:observation:{index}", key.id));
-                self.journal_sealed_command(&intent, &observed, seal, &result, false)?;
+                match self.journal_sealed_command(&intent, &observed, seal, &result, false) {
+                    Ok(()) => {}
+                    Err(error) if error.is(ErrorCode::StorageBusy) => {
+                        // Complete the original finite file attempts while their
+                        // bodies and in-flight ownership still exist. Recovery
+                        // can authenticate these exact files after contention;
+                        // it cannot recreate an abandoned unwritten body.
+                        journal_contention.get_or_insert(error);
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            if let Some(error) = journal_contention {
+                return Err(error);
             }
         }
         let original = self

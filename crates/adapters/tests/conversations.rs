@@ -2726,6 +2726,53 @@ fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
 
 #[test]
 fn material_observation_contention_does_not_abandon_the_remaining_original_files() {
+    original_material_observation_contention(3);
+}
+
+#[test]
+fn material_observation_contention_exceeding_one_retry_window_retains_the_whole_original_batch() {
+    original_material_observation_contention(11);
+}
+
+fn original_material_observation_contention(busy_observations: usize) {
+    struct OriginalFiles {
+        inner: Arc<dyn ports::ArtifactStore>,
+        writes: std::sync::Mutex<std::collections::BTreeMap<String, usize>>,
+    }
+    impl ports::ArtifactStore for OriginalFiles {
+        fn seal_prepared(&self, seal: &ArtifactSeal, body: &str) -> Result<Artifact> {
+            *self
+                .writes
+                .lock()
+                .unwrap()
+                .entry(seal.artifact.id.clone())
+                .or_default() += 1;
+            self.inner.seal_prepared(seal, body)
+        }
+        fn inspect_prepared(&self, seal: &ArtifactSeal) -> Result<Option<Artifact>> {
+            self.inner.inspect_prepared(seal)
+        }
+        fn seal_scoped(
+            &self,
+            owner: &MaterialOwner,
+            category: &str,
+            body: &str,
+        ) -> Result<Artifact> {
+            self.inner.seal_scoped(owner, category, body)
+        }
+        fn seal(
+            &self,
+            feature: &str,
+            task: Option<&str>,
+            category: &str,
+            body: &str,
+        ) -> Result<Artifact> {
+            self.inner.seal(feature, task, category, body)
+        }
+        fn read(&self, artifact: &Artifact) -> Result<Vec<u8>> {
+            self.inner.read(artifact)
+        }
+    }
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     struct BusyProof {
         inner: Arc<dyn ProjectStore>,
@@ -2806,10 +2853,15 @@ fn material_observation_contention_does_not_abandon_the_remaining_original_files
         .unwrap();
     let storage = Arc::new(BusyProof {
         inner: e.store.clone(),
-        remaining: AtomicUsize::new(3),
+        remaining: AtomicUsize::new(busy_observations),
         saw_partial_files: AtomicBool::new(false),
     });
     e.store = storage.clone();
+    let files = Arc::new(OriginalFiles {
+        inner: e.artifacts.clone(),
+        writes: Default::default(),
+    });
+    e.artifacts = files.clone();
     let text = "保留原材料与确切版本。".repeat(100);
     let request = Command {
         command_id: "exact-original-two-file-input".into(),
@@ -2817,9 +2869,22 @@ fn material_observation_contention_does_not_abandon_the_remaining_original_files
         expected_revision: Some(1),
         payload: json!({"client_message_id":"original-two-file-input","input":text}),
     };
-    let original = e.execute("conversation.send", request.clone()).unwrap();
+    let initial = e.execute("conversation.send", request.clone());
+    let original = if busy_observations > 8 {
+        assert_eq!(initial.unwrap_err().code, "storage_busy");
+        let mut altered = request.clone();
+        altered.payload["input"] =
+            json!("A different body cannot reuse the original material command");
+        assert!(e.execute("conversation.send", altered).is_err());
+        e.execute("conversation.send", request.clone()).unwrap()
+    } else {
+        initial.unwrap()
+    };
     assert!(storage.saw_partial_files.load(Ordering::SeqCst));
-    assert_eq!(storage.remaining.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        storage.remaining.load(Ordering::SeqCst),
+        busy_observations.saturating_sub(8)
+    );
     assert_eq!(
         e.execute("conversation.send", request.clone()).unwrap(),
         original
@@ -2856,6 +2921,10 @@ fn material_observation_contention_does_not_abandon_the_remaining_original_files
             seal["bytes"].as_u64().unwrap()
         );
     }
+    let writes = files.writes.lock().unwrap();
+    assert_eq!(writes.len(), 2);
+    assert!(writes.values().all(|count| *count == 1));
+    drop(writes);
     drop(e);
     drop(storage);
     let restarted = engine(directory.path());
