@@ -399,6 +399,12 @@ pub struct WorkerStop {
     pub requires_successor: bool,
 }
 
+/// Installed by the Host after it opens its identity directory. Background
+/// delivery has no request lease and must independently check a named grant.
+pub type PeerAssignmentCheck = dyn Fn(&Value) -> Result<()> + Send + Sync;
+#[derive(Default)]
+pub struct PeerAssignments(pub std::sync::OnceLock<Box<PeerAssignmentCheck>>);
+
 /// A replaceable set of execution providers shared by engines in one workspace.
 /// Cloning preserves provider instances, including their connection and recovery state.
 #[derive(Clone)]

@@ -626,3 +626,80 @@ fn say(e: &Engine, sid: &str, payload: Value) {
 mod remote_messages;
 #[path = "scoped_segments.rs"]
 mod scoped_segments;
+
+#[test]
+fn x01_named_sender_is_bound_to_owned_conversation_and_current_assignment() {
+    let dir = tempfile::tempdir().unwrap();
+    let peers = Arc::new(Peers::default());
+    let mut e = create(dir.path(), &peers);
+    let valid = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let verifier = Arc::new(ports::PeerAssignments::default());
+    let live = valid.clone();
+    assert!(
+        verifier
+            .0
+            .set(Box::new(move |actor| {
+                if actor["subject_id"] == "owner" && live.load(std::sync::atomic::Ordering::SeqCst)
+                {
+                    Ok(())
+                } else {
+                    Err(err("permission_denied", "assignment revoked"))
+                }
+            }))
+            .is_ok()
+    );
+    e.set_extension_service(verifier);
+    e.execute("project.create", cmd(json!({"title":"Named teams"})))
+        .unwrap();
+    let project = e.store.project_id().unwrap();
+    let (a, b) = paired(&e, &project);
+    settle(&e);
+    let time = devdesk_core::extension_runtime::now();
+    let membership = Membership {
+        id: "1".into(),
+        organization_id: "org".into(),
+        team_id: "team".into(),
+        position_id: "lead".into(),
+        source: "local".into(),
+        starts_at: 0,
+        expires_at: time + 240_000,
+        actions: Some(vec![
+            "conversation.send".into(),
+            "query.agent_messages".into(),
+            "agent.channel.configure".into(),
+        ]),
+    };
+    let operator = InvocationContext::project_member(
+        "owner".into(),
+        ProjectGrant {
+            project_id: project.clone(),
+            role: ProjectRole::Operator,
+            version: 1,
+        },
+        Some(membership),
+    )
+    .unwrap();
+    let send = || {
+        let state = e.store.snapshot().unwrap();
+        let revision = state.sessions.iter().find(|s| s.id == a).unwrap().revision;
+        e.execute_in_context("conversation.send",Command{target:Some(a.clone()),expected_revision:Some(revision),
+            ..cmd(json!({"input":json!({"message":{"message_id":id(),"kind":"question","text":"Please review"}}).to_string(),"client_message_id":id()}))},&operator)
+    };
+    assert!(send().is_err());
+    let open = |until: u64| {
+        e.execute_in_context("agent.channel.configure",Command{target:Some(a.clone()),expected_revision:Some(0),
+        ..cmd(json!({"peer_session_id":b,"expires_at":until,"budget":{"max_messages":6,"max_turns":4,"max_bytes":4096,"allow_delegation":true}}))},&operator)
+    };
+    assert!(open(time + 250_000).is_err());
+    open(time + 120_000).unwrap();
+    send().unwrap();
+    settle(&e);
+    let query = json!({"project_id":project,"session_id":a});
+    assert_eq!(
+        e.query_agent_messages(&query, &operator).unwrap()["data"]["channel"]["messages"][1]["message"]
+            ["kind"],
+        "answer"
+    );
+    valid.store(false, std::sync::atomic::Ordering::SeqCst);
+    assert!(send().is_err());
+}

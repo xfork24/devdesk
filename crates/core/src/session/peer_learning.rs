@@ -225,6 +225,7 @@ impl Engine {
         let (row, basis) = self.peer_record(project, &sid)?;
         let ch = channel(&row, project)?;
         ch.authorized(now())?;
+        self.current_peer_grant(&row)?;
         require(
             ch.peers[1].host != "local" && ch.peers[0].session_id == sid && !withdrawn(&ch, &id),
             "跨项目建议已撤回或不属于本项目",

@@ -168,6 +168,8 @@ export DEVDESK_OPERATOR_ID="operations"
 | `auditor` | 通过 `GET /session/audit?offset=0` 追溯本项目的角色授权变更、个人主体登录、写请求与拒绝记录，通过 `query.workflow_improvement` 查改进委托 |
 | `service` | 只读工作流，不能代签 |
 
+若岗位需要管理项目讨论通信，在 `operator` 的 `membership.actions` 明确列出 `agent.channel.configure`、`query.agent_messages` 和 `conversation.send`。该成员仅能向本人已绑定的限定会话发言，消息只接受正文和客户端消息 ID。通道期限不得超过任期。后台收发和受托工作也从目录复核原授权，移除或修改任职会使原授权失效。通信签收不授予工作流审批权。
+
 查询本项目的 `query.project_workflow_summary` 时使用 `view=operations`。操作员与审计员可核对工作及用量，审批人只收到本人相关的决定和标题。权限在每次 RPC 进入时以当前目录为准。
 
 启用后，全 Host 的工作流人工确认都需经过独立审批。原部署密钥保留管理能力，不能直接确认、处理审批请求或通过经理消息代签。新请求绑定提交者、计划修订和交付内容。同一主体即使更换会话或角色也不能自签。未启用时，保留本机单人操作模式，决定回执标明是否同人处理。启用个人授权时已提交的个人请求不能通过关闭此设置改用部署密钥签署。

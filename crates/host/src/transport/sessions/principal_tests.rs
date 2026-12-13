@@ -448,6 +448,11 @@ fn x01_assignment_terms_revocation_and_project_scope() {
     write(&path, &json!({"revision":2,"subjects":[primary,other]}));
     assert!(store.admit(&a, "workflow.pause", &one, false).is_err());
     primary["grant"]["version"] = json!(2);
+    primary["membership"]["actions"] = json!([
+        "conversation.send",
+        "agent.channel.configure",
+        "query.agent_messages"
+    ]);
     write(&path, &json!({"revision":2,"subjects":[primary,other]}));
     assert!(store.admit(&a, "workflow.pause", &one, false).is_err());
     assert!(!a.valid());
@@ -466,7 +471,15 @@ fn x01_assignment_terms_revocation_and_project_scope() {
         store.self_access(&fresh).unwrap()["membership"]["team_id"],
         "new_team"
     );
+    let sender = store.self_access(&fresh).unwrap();
+    assert!(
+        store
+            .admit(&fresh, "conversation.send", &one, false)
+            .is_ok()
+    );
+    assert!(store.check_peer_assignment(&sender).is_ok());
     write(&path, &json!({"revision":3,"subjects":[other]}));
+    assert!(store.check_peer_assignment(&sender).is_err());
     assert!(store.self_access(&fresh).is_err());
     assert!(!fresh.valid());
     assert!(b.valid());
