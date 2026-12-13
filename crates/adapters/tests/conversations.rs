@@ -11,6 +11,9 @@ use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
+#[path = "support/native_context_recovery.rs"]
+mod native_context_recovery;
+
 fn engine(path: &std::path::Path) -> Engine {
     let e = Engine::new(
         Arc::new(SqliteStore::open_fixture(path).unwrap()),

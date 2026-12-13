@@ -69,6 +69,7 @@
 | [src/session/agent_context.rs](../../../crates/core/src/session/agent_context.rs) | Durable context calls share Agent identity without requiring a Workflow caller. |
 | [src/session/agent_messages.rs](../../../crates/core/src/session/agent_messages.rs) | Authorizes bilateral project discussions, authenticates worker mail and admits bounded peer turns. |
 | [src/session/agent_output.rs](../../../crates/core/src/session/agent_output.rs) | Decode one result from the completed Turn. Delivery admission is separate. |
+| [src/session/context_observations.rs](../../../crates/core/src/session/context_observations.rs) | Retain an original context read/reply observation until its local journal commits. This queue grants no I/O; interruption still needs original-worker reconciliation. |
 | [src/session/conversation/conversation_admission.rs](../../../crates/core/src/session/conversation/conversation_admission.rs) | One finite input admission shared by native discussion and formal callers. |
 | [src/session/conversation/conversation_captures.rs](../../../crates/core/src/session/conversation/conversation_captures.rs) | Completed conversation snapshots are derived from explicit, bounded facts. Durable capture attempts keep artifact I/O out of business transactions. |
 | [src/session/conversation/conversation_controls.rs](../../../crates/core/src/session/conversation/conversation_controls.rs) | Human conversation control and provider admissions share native Turn CAS. |

@@ -48,6 +48,8 @@ mod conversation_workers;
 #[path = "session/conversation/rules.rs"]
 mod discussion_rules;
 pub use discussion_rules::discussion_permission_lock;
+#[path = "session/context_observations.rs"]
+mod context_observations;
 #[path = "runtime/in_flight.rs"]
 mod in_flight;
 #[path = "session/interaction_delivery.rs"]
@@ -431,6 +433,7 @@ pub struct Engine {
     pub(crate) provider_tool_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub(crate) provider_poll_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     pub(crate) unjournaled_provider_polls: provider_tools::BufferedProviderPollQueue,
+    pub(crate) unjournaled_context_observations: context_observations::BufferedContextObservations,
     pub(crate) conversation_capture_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
     session_schedule: conversation_runtime::SessionSchedule,
     pub(crate) peer_cursor: crate::runtime_callbacks::RuntimeCursor<Option<Id>>,
@@ -495,6 +498,7 @@ impl Engine {
             provider_tool_cursor: Default::default(),
             provider_poll_cursor: Default::default(),
             unjournaled_provider_polls: Default::default(),
+            unjournaled_context_observations: Default::default(),
             conversation_capture_cursor: Default::default(),
             session_schedule: Default::default(),
             peer_cursor: Default::default(),

@@ -29,6 +29,12 @@ impl Engine {
                 hints.stages.push(SchedulingStage::Conversations);
             }
         }
+        if self.has_buffered_context_observations()? {
+            hints.pending = true;
+            if !hints.stages.contains(&SchedulingStage::Platform) {
+                hints.stages.push(SchedulingStage::Platform);
+            }
+        }
         Ok(hints)
     }
     pub fn pending_runtime_records(
