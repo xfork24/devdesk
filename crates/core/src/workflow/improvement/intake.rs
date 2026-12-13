@@ -491,7 +491,11 @@ impl Engine {
         if let Some(receipt) = self.store.replay_commit(&command.command_id, fingerprint)? {
             return Ok(receipt.result);
         }
-        let mut policy: ImprovementPolicy = serde_json::from_value(command.payload.clone())
+        let mut payload = command.payload.clone();
+        let suggestion = payload
+            .as_object_mut()
+            .and_then(|v| v.remove("peer_suggestion"));
+        let mut policy: ImprovementPolicy = serde_json::from_value(payload)
             .map_err(|error| err("invalid_params", error.to_string()))?;
         matching::valid_id(&policy.policy_id)?;
         let key = policy_key(&project, &policy.policy_id);
@@ -505,6 +509,19 @@ impl Engine {
             "command_context": format!("command-context:{}",configuration_hash(&command.command_id)),
             "request_digest":command_fingerprint("workflow.improvement.configure",command),
         }));
+        let mut suggestion_reads = vec![];
+        if let Some(link) = suggestion {
+            require(
+                policy.enabled
+                    && policy.evaluation.is_some()
+                    && policy.platform.is_none()
+                    && policy.diagnosis.is_none(),
+                "跨项目建议必须经过接收方本地基线、未见任务和独立评审",
+            )?;
+            let (frozen, guards) = self.peer_suggestion(&project, &link)?;
+            suggestion_reads = guards;
+            policy.delegation.as_mut().expect("local delegation")["peer_suggestion"] = frozen;
+        }
         let snapshot = self.store.configuration_snapshot()?;
         let scope = Scope::project(&project);
         if policy.enabled {
@@ -614,7 +631,7 @@ impl Engine {
             .commit_changes(&PreparedChangeSet {
                 command_id: command.command_id.clone(),
                 fingerprint: fingerprint.into(),
-                read_set: ReadSet::new(reads)?,
+                read_set: ReadSet::new(reads)?.merge(suggestion_reads)?,
                 changes,
                 result,
                 time: now() as i64,
@@ -1006,6 +1023,15 @@ impl Engine {
         bindings.insert(role, json!(policy.proposer_ref));
         let mut input = json!({"request_id":request.id, "baseline_ref":policy.baseline_ref,
             "origin":{"trigger":request.data["origin"], "last_feedback":request.data["last_feedback"]}, "editable_fields":fields});
+        if let Some(frozen) = policy
+            .delegation
+            .as_ref()
+            .and_then(|grant| grant.get("peer_suggestion"))
+        {
+            let (current, _) = self.peer_suggestion(&project, &frozen["link"])?;
+            require(current == *frozen, "改进建议的来源或决定已变化")?;
+            input["origin"]["peer_observation"] = current["offer"].clone();
+        }
         if let Some(grant) = &policy.structure {
             let mut document: WorkflowDefinition = base.decode()?;
             document.assign_node_ids(&base.id);

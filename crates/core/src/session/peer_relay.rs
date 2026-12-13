@@ -468,6 +468,9 @@ impl Engine {
                     }),
                     "委托已取消",
                 )?;
+                if original.message.kind == PeerAction::Suggestion {
+                    require(!learning::withdrawn(&ch, &request.id), "原建议已撤回")?;
+                }
                 self.peer_sources(&ch, Some(original))?;
                 self.peer_spend(&row, &ch)?;
                 return Ok(Ack::Authorized);

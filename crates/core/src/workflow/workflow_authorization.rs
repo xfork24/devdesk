@@ -13,6 +13,7 @@ impl WorkflowCommit<'_> {
             self.method,
             "workflow.pause"
                 | "workflow.cancel"
+                | "workflow.execution.stop"
                 | "workflow.step.reconcile"
                 | "workflow.execution.reconcile"
                 | "workflow.change.reconcile"

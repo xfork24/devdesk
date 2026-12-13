@@ -728,7 +728,7 @@ fn paired_sessions(w: &Workspace, e: &Engine, project: &str) -> (Id, Id) {
 }
 #[cfg(feature = "builtin-engineering")]
 #[test]
-fn x08_two_local_projects_require_matching_agreements_and_review() {
+fn x08_two_local_projects_require_matching_agreements_and_review_x16_x17() {
     let dir = tempfile::tempdir().unwrap();
     let mut providers = runtime::adapters();
     providers.harness = Arc::new(peers::Peers::default());
@@ -820,4 +820,51 @@ fn x08_two_local_projects_require_matching_agreements_and_review() {
     assert!(page.get("data").is_none() && !page.to_string().contains("Draft summary"));
     audit["compare"]["digest"] = json!("wrong");
     assert!(w.dispatch("query.agent_messages", audit).is_err());
+
+    let local = |side: usize| {
+        w.dispatch("query.agent_messages",json!({"project_id":addresses[side].project_id,"session_id":addresses[side].session_id})).unwrap()
+    };
+    let share = |side: usize, body: Value| {
+        w.dispatch(
+            "agent.channel.configure",
+            json!({"project_id":addresses[side].project_id,"target":addresses[side].session_id,
+        "expected_revision":local(side)["revision"],"command_id":id(),"payload":{"learning":body}}),
+        )
+    };
+    let send = |side: usize, body: Value| {
+        let prior = local(1 - side)["suggestions"].as_array().unwrap().len();
+        share(side, body).unwrap();
+        for _ in 0..12 {
+            w.tick_fixture(|| false).unwrap();
+            let page = local(1 - side);
+            if page["suggestions"][prior]["incoming"] == true {
+                return page["suggestions"][prior].clone();
+            }
+        }
+        panic!("对端没有收到改进事件");
+    };
+    let offer = json!({"action":"offer","result_id":item["result_id"],"result_digest":item["result_digest"],
+        "issue":"Unclear acceptance","obligation":"review","difference":"Require a written acceptance summary","scope":"reports"});
+    let mut wrong = offer.clone();
+    wrong["hidden_cases"] = json!(["do not share"]);
+    assert!(share(0, wrong).is_err());
+    let rejected = send(0, offer.clone());
+    let reply = |action: &str, source: &Value| json!({"action":action,"offer_id":source["id"],"digest":source["digest"],"reason":"Local decision"});
+    assert_eq!(
+        send(1, reply("reject", &rejected))["record"]["action"],
+        "reject"
+    );
+    assert!(share(1, reply("evaluate", &rejected)).is_err());
+    let accepted = send(0, offer);
+    assert_eq!(
+        send(1, reply("evaluate", &accepted))["record"]["action"],
+        "evaluate"
+    );
+    assert!(share(1,json!({"action":"feedback","offer_id":accepted["id"],"digest":accepted["digest"],"request_id":"missing"})).is_err());
+    assert_eq!(
+        send(0, reply("withdraw", &accepted))["record"]["action"],
+        "withdraw"
+    );
+    assert!(!local(1)["suggestions"].to_string().contains("hidden_cases"));
+    assert_eq!(read()["delegations"][0]["status"], "signed");
 }

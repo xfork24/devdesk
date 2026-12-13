@@ -84,6 +84,8 @@
         ]
       },
       "properties":{
+        "peer_suggestion":{"type":"object","additionalProperties":false,"required":["session_id","message_id","digest"],
+          "properties":{"session_id":{"type":"string"},"message_id":{"type":"string"},"digest":{"type":"string"}}},
         "diagnosis":{"type":"object","additionalProperties":false,"required":["delegates"],
           "properties":{"delegates":{"type":"object","maxProperties":8,
             "propertyNames":{"minLength":1},"additionalProperties":{"type":"string","minLength":1}}}},
@@ -8002,6 +8004,17 @@
                  "required": ["message_id", "digest", "accepted", "reason"],
                  "properties": {"message_id": {"type": "string"}, "digest": {"type": "string"},
                    "accepted": {"type": "boolean"}, "reason": {"type": "string", "minLength": 1, "maxLength": 2048}}}}},
+              {"type":"object","additionalProperties":false,"required":["learning"],
+               "properties":{"learning":{"type":"object","additionalProperties":false,"required":["action"],
+                 "properties":{"action":{"enum":["offer","withdraw","clarify","reject","evaluate","feedback"]},
+                   "issue":{"type":"string"},"obligation":{"type":"string"},"difference":{"type":"string"},"scope":{"type":"string"},
+                   "result_id":{"type":"string"},"result_digest":{"type":"string"},"offer_id":{"type":"string"},
+                   "digest":{"type":"string"},"request_id":{"type":"string"},"reason":{"type":"string"}},
+                 "oneOf":[
+                    {"properties":{"action":{"const":"offer"}},"required":["result_id","result_digest","issue","obligation","difference","scope"]},
+                    {"properties":{"action":{"enum":["withdraw","clarify","reject","evaluate"]}},"required":["offer_id","digest","reason"]},
+                    {"properties":{"action":{"const":"feedback"}},"required":["offer_id","digest","request_id"]}
+                 ]}}},
               {"const": {"revoke": true}},
               {"type": "object", "additionalProperties": false,
                "required": ["peer_session_id", "expires_at", "budget"],

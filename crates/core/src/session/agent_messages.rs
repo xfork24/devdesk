@@ -12,6 +12,8 @@ use crate::{
 };
 #[path = "delegation.rs"]
 mod delegation;
+#[path = "peer_learning.rs"]
+mod learning;
 #[path = "peer_relay.rs"]
 mod relay;
 pub(crate) const CLIENT_PREFIX: &str = "agent-mail:";
@@ -278,7 +280,10 @@ impl Engine {
             return Ok(json!({"id":row.id,"revision":basis.revision,"audit":audit}));
         }
         let delegations = delegation::entries(&row, &ledger);
-        Ok(json!({"id":row.id,"revision":basis.revision,"data":row.data,"delegations":delegations}))
+        let suggestions = learning::entries(&row, &ledger);
+        Ok(
+            json!({"id":row.id,"revision":basis.revision,"data":row.data,"delegations":delegations,"suggestions":suggestions}),
+        )
     }
 
     pub(crate) fn configure_agent_channel(
@@ -308,8 +313,9 @@ impl Engine {
             revision: 0,
         }];
         let mut changes = vec![provenance];
-        let updating =
-            c.payload == json!({"revoke":true}) || c.payload.get("result_review").is_some();
+        let updating = c.payload == json!({"revoke":true})
+            || c.payload.get("result_review").is_some()
+            || c.payload.get("learning").is_some();
         let (row, revision) = if updating {
             let (mut row, basis) = self.peer_record(&project, sid)?;
             if c.expected_revision != Some(basis.revision) {
@@ -321,7 +327,13 @@ impl Engine {
             )?;
             let mut current = channel(&row, &project)?;
             require(current.revoked_at.is_none(), "通信已撤销")?;
-            if let Some(review) = c.payload.get("result_review") {
+            if c.payload.get("learning").is_some() {
+                require(
+                    context.can_sign_human_decision(),
+                    "跨项目建议须由原授权人批准",
+                )?;
+                guards.extend(self.share_learning(&mut row, &mut current, sid, c)?);
+            } else if let Some(review) = c.payload.get("result_review") {
                 require(
                     context.can_sign_human_decision(),
                     "签收跨端结果需要已认证的原授权人",
