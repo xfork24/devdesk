@@ -44,13 +44,14 @@ impl Engine {
         if method != "conversation.send" {
             return Ok(None);
         }
-        if let Some(result) = self.replay_sealed_command(&c.command_id, fingerprint)? {
-            return Ok(Some(result));
-        }
         let sid = c
             .target
             .as_deref()
             .ok_or_else(|| err("invalid_params", "缺少会话目标"))?;
+        let channel = self.member_channel_input(sid, context, &c.payload)?;
+        if let Some(result) = self.replay_sealed_command(&c.command_id, fingerprint)? {
+            return Ok(Some(result));
+        }
         let member = self.require_peer_authority(sid, Some(context))?;
         let client = text(&c.payload, "client_message_id")?;
         require(
@@ -219,6 +220,7 @@ impl Engine {
         let read_set = ReadSet::new(rows.iter().map(version).collect())?
             .merge([version(&worker)])?
             .merge(member)?
+            .merge(channel)?
             .merge(code_guards.versions().iter().cloned())?;
         self.admit_native_conversation_input(
             c,

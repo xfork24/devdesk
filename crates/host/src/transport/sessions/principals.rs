@@ -405,6 +405,36 @@ impl Sessions {
             "membership":principal.and_then(|p|p.membership.as_ref()),"command_hash":request.map(configuration_hash)
         }))
     }
+    pub(crate) fn check_peer_assignment(&self, actor: &Value) -> Result<()> {
+        let directory = self.directory.as_ref().ok_or_else(denied)?;
+        // A request may already hold an admission lock in this thread.
+        // Never attempt a policy replacement from inside a channel operation.
+        let latest = Policy::read(&directory.path, self)?;
+        let active = directory
+            .policy
+            .try_read()
+            .map_err(|_| err("session_busy", "目录更新中"))?;
+        if latest.revision < active.revision
+            || (latest.revision == active.revision && active.digest != latest.digest)
+        {
+            return Err(invalid());
+        }
+        let matches = |policy: &Policy| {
+            policy.subjects.iter().any(|entry| {
+                actor["subject_id"] == entry.subject_id
+                    && actor["grant"] == json!(entry.grant)
+                    && actor["membership"] == json!(entry.membership)
+                    && entry
+                        .grant
+                        .effective(entry.membership.as_ref(), "conversation.send", now())
+            })
+        };
+        if matches(&active) && matches(&latest) {
+            Ok(())
+        } else {
+            Err(denied())
+        }
+    }
     pub(crate) fn self_access(&self, lease: &Lease) -> Result<Value> {
         let policy = self.policy()?;
         let member = &lease.principal;

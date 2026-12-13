@@ -32,6 +32,19 @@ impl peer_transport::PeerTransport for InProcess {
 }
 
 impl Workspace {
+    pub(crate) fn bind_peer_assignments(&self, app: &Arc<crate::App>) {
+        let host = Arc::downgrade(app);
+        let assignments = self
+            .adapters
+            .service::<ports::PeerAssignments>()
+            .expect("peer service");
+        let _ = assignments.0.set(Box::new(move |actor| {
+            host.upgrade()
+                .ok_or_else(|| err("permission_denied", "Host 已关闭"))?
+                .sessions
+                .check_peer_assignment(actor)
+        }));
+    }
     pub(crate) fn domain_packages(&self) -> Result<&Arc<domain_packages::DomainPackages>> {
         self.domains
             .get_or_init(|| {
@@ -122,6 +135,7 @@ impl Workspace {
         data_parent: &Path,
         adapters: ports::ExecutionAdapters,
     ) -> Result<Arc<Self>> {
+        let adapters = adapters.with_service(Arc::new(ports::PeerAssignments::default()));
         let mut transports = Vec::new();
         let mut routes = peer_transport::PeerRoutes::default();
         if let Some(paths) = std::env::var_os("DEVDESK_PEER_LINK") {

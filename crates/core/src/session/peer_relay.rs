@@ -201,6 +201,7 @@ impl Engine {
         let (row, basis) = self.peer_record(project, &sid)?;
         let ledger = channel(&row, project)?;
         ledger.authorized(now())?;
+        self.current_peer_grant(&row)?;
         require(
             (ledger.peers[1].host == "local" || ledger.peers[0].session_id == sid)
                 && operator.is_none_or(|op| row.data["operator"] == *op),
@@ -441,6 +442,7 @@ impl Engine {
             ));
         }
         ch.authorized(now())?;
+        self.current_peer_grant(&row)?;
         let (local, session, input) = self.peer_session(project, &request.session_id)?;
         require(endpoint(&local, project)? == ch.peers[0], "通信角色已变化")?;
         let letter = match request.operation {
@@ -644,6 +646,12 @@ impl Engine {
             if ack == Ack::Missing {
                 if ch.authorized(now()).is_err() || entry.stopped.is_some() {
                     return Ok((id.clone(), Ack::Rejected("withdrawn".into())));
+                }
+                if let Err(e) = self.current_peer_grant(&row) {
+                    if e.code == "session_busy" {
+                        return Err(e);
+                    }
+                    return Ok((id.clone(), Ack::Rejected("assignment_withdrawn".into())));
                 }
                 // No database transaction spans I/O. Recheck source material and
                 // the local channel revision after reconciling a lost receipt.

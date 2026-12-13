@@ -29,6 +29,7 @@ impl ProjectGrant {
             }
             "workflow.decision.request"
             | "agent.channel.configure"
+            | "conversation.send"
             | "workflow.improvement.configure"
             | "workflow.improvement.rollback"
             | "workflow.improvement.release"
@@ -87,6 +88,18 @@ impl Membership {
 impl ProjectGrant {
     pub fn effective(&self, membership: Option<&Membership>, method: &str, time: u64) -> bool {
         self.permits(method)
+            && (method != "conversation.send"
+                || membership
+                    .and_then(|m| m.actions.as_ref())
+                    .is_some_and(|actions| {
+                        [
+                            "agent.channel.configure",
+                            "query.agent_messages",
+                            "conversation.send",
+                        ]
+                        .iter()
+                        .all(|required| actions.iter().any(|item| item == required))
+                    }))
             && membership.is_none_or(|entry| {
                 entry.active(time)
                     && entry

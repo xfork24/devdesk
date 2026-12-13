@@ -629,7 +629,7 @@ async fn open_dataset(
 }
 
 fn publish_workspace(
-    app: &App,
+    app: &Arc<App>,
     ticket: &lifecycle::Ticket,
     workspace: Arc<Workspace>,
 ) -> devdesk_domain::Result<Value> {
@@ -640,6 +640,7 @@ fn publish_workspace(
             workspace_publication_error()
         })?;
         app.lifecycle.finish_setup(ticket, true)?;
+        workspace.bind_peer_assignments(app);
         *current = Some(workspace);
     }
     app.domain_epoch.send_modify(|_| {});
@@ -1187,6 +1188,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         stopping: AtomicBool::new(false),
         shutdown: tokio::sync::Notify::new(),
     });
+    if let Some(workspace) = app.workspace_state()?.as_ref() {
+        workspace.bind_peer_assignments(&app);
+    }
     devdesk_adapters::harness::register_control_plane(
         listener.local_addr()?,
         url::Url::parse(&origin)?,

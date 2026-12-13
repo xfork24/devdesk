@@ -173,6 +173,50 @@ impl Engine {
         Ok((session, row, state))
     }
 
+    fn current_peer_grant(&self, row: &ConfigurationRecord) -> Result<()> {
+        let actor = &row.data["operator"];
+        if actor["grant"].is_object() {
+            let directory = self.extension_service::<ports::PeerAssignments>();
+            let verify = directory
+                .as_ref()
+                .and_then(|d| d.0.get())
+                .ok_or_else(|| err("permission_denied", "项目任职目录不可用"))?;
+            verify(actor)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn member_channel_input(
+        &self,
+        sid: &str,
+        context: &InvocationContext,
+        body: &Value,
+    ) -> Result<Option<ResourceVersion>> {
+        let Some(actor) = context
+            .operator_identity()
+            .filter(|who| who.grant.is_some())
+        else {
+            return Ok(None);
+        };
+        crate::read_models::fields(body, &["input", "client_message_id"])?;
+        let project = self
+            .store
+            .project_id()
+            .ok_or_else(|| err("invalid_scope", "仅可向本人已授权的项目通信会话发言"))?;
+        let (row, basis) = self.peer_record(&project, sid)?;
+        let ch = channel(&row, &project)?;
+        require(
+            row.data["operator"] == json!(actor)
+                && ch
+                    .peers
+                    .iter()
+                    .any(|p| p.host == "local" && p.session_id == sid),
+            "仅可向本人已授权的项目通信会话发言",
+        )?;
+        ch.authorized(now())?;
+        self.current_peer_grant(&row)?;
+        Ok(Some(version(&basis)))
+    }
+
     fn peer_record(
         &self,
         project: &str,
@@ -327,17 +371,15 @@ impl Engine {
             )?;
             let mut current = channel(&row, &project)?;
             require(current.revoked_at.is_none(), "通信已撤销")?;
+            let owner = context.can_sign_human_decision()
+                || who.grant.as_ref().is_some_and(|grant| {
+                    grant.effective(who.membership.as_ref(), "conversation.send", now())
+                });
             if c.payload.get("learning").is_some() {
-                require(
-                    context.can_sign_human_decision(),
-                    "跨项目建议须由原授权人批准",
-                )?;
+                require(owner, "跨项目建议须由原授权人批准")?;
                 guards.extend(self.share_learning(&mut row, &mut current, sid, c)?);
             } else if let Some(review) = c.payload.get("result_review") {
-                require(
-                    context.can_sign_human_decision(),
-                    "签收跨端结果需要已认证的原授权人",
-                )?;
+                require(owner, "签收跨端结果需要已认证的原授权人")?;
                 crate::read_models::fields(&c.payload, &["result_review"])?;
                 relay::review_result(self, &mut row, &current, sid, review, &c.command_id)?;
             } else {
@@ -367,6 +409,10 @@ impl Engine {
             require(
                 open.expires_at > clock
                     && open.expires_at - clock <= 86400000
+                    && who
+                        .membership
+                        .as_ref()
+                        .is_none_or(|entry| open.expires_at <= entry.expires_at)
                     && sid != open.peer_session_id,
                 "通信期限或目标不合法",
             )?;
@@ -471,6 +517,7 @@ impl Engine {
                 false,
             );
             row.id = id;
+            self.current_peer_grant(&row)?;
             guards.push(ResourceVersion {
                 resource: ResourceKey::new("governance", &row.id),
                 revision: 0,
@@ -580,6 +627,7 @@ impl Engine {
         let (row, snapshot) = self.peer_record(project, &sid)?;
         let ledger = channel(&row, project)?;
         ledger.authorized(now())?;
+        self.current_peer_grant(&row)?;
         require(
             ledger.rules.as_ref() == Some(reference)
                 && operator.is_none_or(|who| row.data["operator"] == *who),
@@ -717,6 +765,7 @@ impl Engine {
         let (mut row, basis) = self.peer_record(&project, &session.id)?;
         let mut ledger = channel(&row, &project)?;
         ledger.authorized(now())?;
+        self.current_peer_grant(&row)?;
         require(ledger.peers.contains(&caller), "通信绑定已经变化")?;
         let turn = text(invocation, "turn_id")?;
         let origin = ledger
@@ -789,6 +838,7 @@ impl Engine {
                 && entry.stopped.is_none()
         });
         let sources = ledger.authorized(now()).and_then(|_| {
+            self.current_peer_grant(&row)?;
             require(receipt.is_some(), "无有效投递")?;
             if let Some(m) = receipt {
                 self.require_remote_sender(&row, &ledger, m)?;
@@ -869,6 +919,7 @@ impl Engine {
         let command_id = format!("agent-delivery:{}", configuration_hash(&(id, &entry.id)));
         let admit = || -> Result<_> {
             ledger.authorized(now())?;
+            self.current_peer_grant(&row)?;
             let source = self.peer_sources(&ledger, Some(&entry))?;
             self.require_remote_sender(&row, &ledger, &entry)?;
             let target = self.peer_session(&project, &sid)?;
@@ -1019,6 +1070,7 @@ impl Engine {
         let (row, basis) = self.peer_record(project, sid)?;
         let ledger = channel(&row, project)?;
         ledger.authorized(now())?;
+        self.current_peer_grant(&row)?;
         require(ledger.budget.allow_delegation, "通信未授予委托权")?;
         let mut guards = self.peer_sources(&ledger, None)?;
         guards.push(version(&basis));
