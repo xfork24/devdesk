@@ -42,6 +42,15 @@
 
 启动受托工作、继续会话、派发工具和确认结果前，按冻结的项目、会话、委托及消息摘要复核双方现有授权。条款中 `allowed_effects` 按外部工具的 `qualified_name` 逐项放行。空列表仅允许只读工具。失去联系时暂停相关工作，仍可取消和核对已发生的效果。发件回执未知时读取 `data.reconciliation` 的负责人、首次时间和动作，撤销优先。等待达到一分钟或先遇到授权截止时标明 `requires_escalation`。恢复后看 `last_reconciliation` 和原始收件凭据。
 
+### 跨项目改进建议
+
+原通信授权人用 `agent.channel.configure` 的 `payload.learning` 逐项批准共享。每次均使用本地会话和最新通道修订。与普通 Agent 建议分开，授权消息用 `command-context` 标明操作来源，无模型轮次。双方从 `query.agent_messages.suggestions` 按接收顺序核对 ID 和摘要。
+
+1. 已签收结果的一方发出 `action=offer`，附 `result_id`、`result_digest` 和获准的 `issue`、`obligation`、`difference`、`scope`。四项摘要每项限 320 字节。不得附送评测答案、内部配置或凭据。
+2. 收件方引用 `offer_id` 和 `digest`，附 `reason` 发出 `clarify`、`reject` 或 `evaluate`。发件方可用 `withdraw` 撤回。撤回会阻止新的采用，不更改已采用版本。
+3. 收件方选择评价后，在本地 `workflow.improvement.configure` 的 `payload.peer_suggestion` 写入 `session_id`、`message_id`（建议 ID）和 `digest`，另填本地工作流或 Skill 改进策略。须具备配对评价、未见案例和独立评审。只有本地问题符合策略才会触发，提案方只收到该建议的获准摘要。采用前再次核对来源、接收方授权、当前项目选择及活动包修订。遇到岗位、规则或 Skill 变更，按[领域模型更新与切回](../../sdk/cli-and-packaging.md#采用更新与切回)处理冲突并重新评价。选中的本地版本、候选差异和实际后继使用回执按原改进流程保存。
+4. 收件方可预览并调用 `workflow.improvement.rollback` 独立切回。经明确批准发出 `action=feedback`，给定 `offer_id`、`digest` 和本地 `request_id`。仅传处理结果和证据摘要，不传评测材料或本地请求正文。
+
 ### 不同 Host 之间的讨论
 
 两个独立数据目录的 Host 可通过 [通信扩展](../../../crates/spi/src/extensions/peer_transport.rs) 沿用上面的工具。默认关闭。在每端设置环境变量 `DEVDESK_PEER_LINK` 指向各自的私有 JSON 文件（Unix 权限 `0600`，放在 Agent 无权读取的目录）。`listen_port` 与 `peer_port` 是互相对应的两个不同端口。`signing_seed` 是本端独立随机生成的 32 字节 Ed25519 私钥种子，`peer_public_key` 是经双方核实的对端 32 字节公钥，均用标准 Base64 编码。只交换公钥。默认只监听 `127.0.0.1`，校验身份、协议 `devdesk-peer/1` 和每次请求的签名。未配置网络时仅用于受信任的本机环境。

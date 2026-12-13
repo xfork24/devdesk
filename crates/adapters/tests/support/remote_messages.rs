@@ -616,3 +616,6 @@ fn t20_late_receipt_does_not_restore_revoked_work_or_block_local_discussions() {
     assert_eq!(b.turns(), 1);
     assert!(b.messages()[0]["stopped"].is_string());
 }
+
+#[path = "peer_learning.rs"]
+mod peer_learning;

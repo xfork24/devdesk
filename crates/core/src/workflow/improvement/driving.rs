@@ -226,7 +226,10 @@ impl Engine {
                 && !error.retryable_conflict()
                 && !matches!(
                     error.code.as_str(),
-                    "storage_busy" | "resource_pending" | "material_seal_unresolved"
+                    "storage_busy"
+                        | "resource_pending"
+                        | "material_seal_unresolved"
+                        | "session_busy"
                 )
             {
                 iteration.finish_blocked(
@@ -1303,6 +1306,19 @@ impl Iteration<'_> {
                     && policy_record.data["delegation"] == *delegation,
                 "自动采用的委托与当前策略不符",
             )?;
+            if let Some(frozen) = delegation.get("peer_suggestion") {
+                let (current, guards) = self.engine.peer_suggestion(project, &frozen["link"])?;
+                require(current == *frozen, "建议已变化，须重新评价")?;
+                reads = reads.merge(guards)?;
+                next["adoption"]["peer_suggestion"] = frozen.clone();
+                // A one-time recommendation cannot commandeer future grants.
+                policy
+                    .delegation
+                    .as_mut()
+                    .and_then(Value::as_object_mut)
+                    .expect("local grant")
+                    .remove("peer_suggestion");
+            }
             // A dynamic plan belongs to its real owner. Never launch a new owner or
             // silently change schedulers in order to pass a first-use check.
             if output["data"]["orchestration"]["mode"] == "agent_auto" {
@@ -1311,7 +1327,7 @@ impl Iteration<'_> {
             next["adoption"]["selection_id"] = json!(selection_id);
             next["adoption"]["request_id"] = json!(self.request.id);
             next["adoption"]["policy_id"] = json!(policy_record.definition_id);
-            next["adoption"]["delegation"] = delegation.clone();
+            next["adoption"]["delegation"] = json!(policy.delegation);
             next["adoption"]["actor"] = json!(actor);
             next["adoption"]["source_ref"] = next["adoption_preview"]["source_ref"].clone();
             next["adoption"]["previous_override"] =
