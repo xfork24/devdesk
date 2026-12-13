@@ -81,7 +81,7 @@ pub(crate) fn page(
     let mut query=conn.prepare_cached(r#"
         WITH runs AS (
             SELECT t.rowid AS serial,t.id,t.status,t.started,t.finished,t.session_id,t.external_turn,
-                s.agent,s.external_session,
+                s.agent,s.external_session,s.harness,
                 json_extract(a.refs,'$.role_ref') AS role,
                 coalesce(json_extract(s.runtime_binding,'$.agent_configuration.instance_ref'),
                          json_extract(s.runtime_binding,'$.agent_configuration.agent_instance_id')) AS agent_instance,
@@ -133,7 +133,7 @@ pub(crate) fn page(
             ) AS improvements FROM runs
         )
         SELECT json_object('turn_id',id,'session_id',session_id,'status',status,'started',started,'finished',finished,
-            'external_turn',external_turn,'external_session',external_session,'agent',agent,'agent_instance_id',agent_instance,
+            'external_turn',external_turn,'external_session',external_session,'agent',agent,'harness',harness,'agent_instance_id',agent_instance,
             'role_ref',role,'instance_id',instance,'root_instance_id',root,'step_execution_id',execution,'step',step,
             'plan_revision_id',plan,'improvement_request_id',coalesce(?7,json_extract(improvements,'$[0]')),
             'improvement_request_ids',json(improvements),'model_revision_id',model_ref,'model',model,'provider',provider)

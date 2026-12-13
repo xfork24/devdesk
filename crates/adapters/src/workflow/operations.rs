@@ -37,10 +37,10 @@ const ROOTS: &str = r#"
     'revision',i.revision,'created_at',i.created_at,'plan_revision_id',i.data->>'$.active_plan_revision_id',
     'control_version',i.data->>'$.control_version','workflow_ref',i.data->>'$.workflow_ref',
     'status',i.data->>'$.status','paused',json(coalesce(i.data->'$.paused','false')),
-    'mode',coalesce(d.data->>'$.mode','manual'),'lease_until',d.data->>'$.expires_at',
+    'driver_id',d.id,'driver_epoch',d.data->>'$.epoch','mode',coalesce(d.data->>'$.mode','manual'),'lease_until',d.data->>'$.expires_at',
     'accepted_at',c.created_at,'completion_id',c.id,'completion_decision',c.data->>'$.decision_id',
     'admission_id',a.id,'proposal_digest',a.data->>'$.proposal_digest',
-    'configuration_ref',a.data->>'$.configuration_ref','peer',a.data->'$.request.peer',
+    'initial_plan_revision_id',a.data->>'$.plan_revision_id','configuration_ref',a.data->>'$.configuration_ref','peer',a.data->'$.request.peer',
     'improvement_request_id',i.refs->>'$.improvement_request',
     'last_event_at',(SELECT max(time) FROM events WHERE target=i.id))
  FROM governance_records i
@@ -80,7 +80,7 @@ const STEPS: &str = r#"
 
 const CONTROLLERS: &str = r#"
  SELECT json_object('id',id,'epoch',data->>'$.epoch','role',data->>'$.role_ref',
-    'session_id',data->>'$.session_id','state',data->>'$.run_state','status',data->>'$.status')
+    'policy_digest',data->>'$.policy_digest','session_id',data->>'$.session_id','state',data->>'$.run_state','status',data->>'$.status')
  FROM governance_records WHERE type='workflow_controller' AND owner_project=?1
    AND data->>'$.root_instance_id'=?2 ORDER BY rowid DESC LIMIT ?3"#;
 
