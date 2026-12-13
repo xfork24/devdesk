@@ -63,6 +63,14 @@
 
 真实 Skill 新轮已完成 30 次配对，候选 15/15 符合预期；原失败及两个留出类别的基线均失败，两个保留类别基线 6/6 通过。但验收驱动将 token 和费用上限设置为零，且缺少冻结价格，因此平台正确阻塞 `missing_metering`，不能将其记为采用成功。观察总耗时也超过该轮预设 900 秒。旧轮原样保存，不在结果产生后修改额度。另发现 `blocked` 反馈不被原 Delivery 合同接纳，缺计量原因又被合同错误覆盖，需继续修复。后续技术配对将在开测前单独冻结有界 token/时间额度并保留费用未知，不宣称费用预算通过。
 
+### F17：改进反馈的阻塞与不可归因合同
+
+真实 Skill 配对正确产生 `blocked / missing_metering` 后，旧反馈 Delivery v1 只接受 `accepted`、`rejected`、`adopted_use_failed`，启动反馈时又因 `/outcome` 不合法而阻断，覆盖了原应传给提案者的原因。旧合同用真实终态信封校验，3 项测试中 4 个子边界确定失败；补齐新不可变 Delivery v2 以及 Workflow、Skill 反馈流程 v3 后，3 项合同测试和完整 Python 128 项通过。新合同也承接配对评价的 `inconclusive`，继续拒绝未知状态和缺字段。
+
+旧 Delivery v1、流程 v2 均原样保留。新软件领域包为 `0.6.60`、目录 `software-development-20`，Engineering Standard v19 和 Feature v19 / Task v16 不变。目录 445 项检查、索引与打包通过；初次调用了不存在的 `index` 子命令和随后索引过期的打包首败均保留，使用公开 `check --write` 后构建成功。新策略选择反馈 v3；旧轮冻结记录不追改为通过。`f17-feedback-before.log`、`f17-feedback-fixed.log`、`f17-live-python.log`、`f17-package-retry.log` 为原件。
+
+原真实 Feature 另有恢复缺口：Agent 已完成并报告未编写测试，其执行已归为失败，但内部的纯读取平台调用仍需核对，导致重试被阻止；执行级核对又因执行已失败而拒绝。Approver 试图核对工具被正确拒权；经已授权 LocalOperator 的公开 `tool.call.reconcile` 对该平台调用也返回未实现。原件保存为 `f18-first-failure/`，继续修复，不签署无实际核对证明的放行。
+
 ## 阶段门禁
 
 | 门禁 | 正式状态 | 当前未满足条件 |
