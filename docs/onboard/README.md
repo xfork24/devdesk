@@ -90,3 +90,5 @@ flowchart LR
 - **内置参考实现**：[电商出库插件](../plugins/ecommerce-outbound.md)（[`domain.json`](../../plugins/ecommerce-outbound/domain.json)） · [软件开发插件](../plugins/software-development.md)（[`domain.json`](../../plugins/software-development/domain.json)）
 - **前端契约参考**：[Web SDK](../web/sdk.md) · [Web Kit](../web/kit.md) · [前端构建与规范](../web/build-and-standards.md)
 - **平台机制与运维**：[配置冻结](../design/configuration.md) · [工作流引擎](../design/workflow.md) · [RPC 接口](../design/reference/rpc.md#领域包接口) · [安全与凭据](../design/security.md) · [发行与启动](../design/run-binary.md#领域工作台独立发行)
+
+- [场地预订与宣传素材审核的双域演练](business-pair.md)

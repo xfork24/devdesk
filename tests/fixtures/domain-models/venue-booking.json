@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "domain": {"id": "venue-booking", "version": "1.0.0", "revision": 1, "name": "场地预订"},
+  "goal": true,
+  "roles": {"coordinator": "核实场地时段、容量和锁位凭证，冲突或未确认时不得发出可用回执。"},
+  "bindings": {},
+  "entities": {
+    "booking": {
+      "name": "场地预订",
+      "fields": {
+        "campaign": "string",
+        "version": "integer",
+        "slot": "string",
+        "available": "boolean",
+        "basis": "string"
+      },
+      "workflows": {"check": "booking"}
+    }
+  },
+  "deliveries": {
+    "request": {
+      "name": "场地预订申请",
+      "fields": {
+        "campaign": "string",
+        "version": "integer",
+        "slot": "string",
+        "available": "boolean",
+        "basis": "string"
+      },
+      "acceptance": "核实场地时段、容量和锁位凭证，冲突或未确认时不得发出可用回执。"
+    },
+    "eligible": {
+      "name": "前置条件已满足",
+      "fields": {
+        "campaign": "string",
+        "version": "integer",
+        "slot": "string",
+        "available": "boolean",
+        "basis": "string"
+      },
+      "acceptance": "保持原始申请版本及本地依据。"
+    },
+    "verdict": {
+      "name": "场地预订意见",
+      "fields": {"campaign": "string", "version": "integer", "slot": "string", "ready": "boolean"},
+      "acceptance": "核实场地时段、容量和锁位凭证，冲突或未确认时不得发出可用回执。 活动号、版号和时段须与申请完全相同。"
+    },
+    "receipt": {
+      "name": "场地预订签收",
+      "fields": {"campaign": "string", "version": "integer", "slot": "string"},
+      "acceptance": "只分享活动号、版本和时段。"
+    }
+  },
+  "workers": {
+    "gate": {
+      "fields": {
+        "campaign": "string",
+        "version": "integer",
+        "slot": "string",
+        "available": "boolean",
+        "basis": "string"
+      },
+      "require": {"available": true},
+      "output": "eligible",
+      "select": {
+        "campaign": "campaign",
+        "version": "version",
+        "slot": "slot",
+        "available": "available",
+        "basis": "basis"
+      }
+    },
+    "publish": {
+      "fields": {"campaign": "string", "version": "integer", "slot": "string", "ready": "boolean"},
+      "require": {"ready": true},
+      "output": "receipt",
+      "select": {"campaign": "campaign", "version": "version", "slot": "slot"}
+    }
+  },
+  "workflows": {
+    "check": {
+      "name": "场地预订",
+      "inputs": {"booking": "request"},
+      "steps": [
+        {
+          "id": "eligibility",
+          "name": "验证前置条件",
+          "worker": "gate",
+          "arguments": {
+            "campaign": {"input": "booking", "pointer": "/campaign"},
+            "version": {"input": "booking", "pointer": "/version"},
+            "slot": {"input": "booking", "pointer": "/slot"},
+            "available": {"input": "booking", "pointer": "/available"},
+            "basis": {"input": "booking", "pointer": "/basis"}
+          },
+          "output": "eligible"
+        },
+        {
+          "id": "review",
+          "name": "核实场地时段、容量和锁位凭证，冲突或未确认时不得发出可用回执。",
+          "after": ["eligibility"],
+          "role": "coordinator",
+          "arguments": {"request": {"step": "eligibility"}},
+          "output": "verdict",
+          "approval": "human",
+          "decision": {"decision_by": "venue-owner", "within_minutes": 90, "escalation": "duty-manager"},
+          "evidence": {
+            "campaign": {"input": "booking", "pointer": "/campaign"},
+            "version": {"input": "booking", "pointer": "/version"},
+            "slot": {"input": "booking", "pointer": "/slot"},
+            "ready": {"literal": true}
+          },
+          "timeout": 600
+        },
+        {
+          "id": "share",
+          "name": "签发最小回执",
+          "after": ["review"],
+          "worker": "publish",
+          "arguments": {
+            "campaign": {"step": "review", "pointer": "/campaign"},
+            "version": {"step": "review", "pointer": "/version"},
+            "slot": {"step": "review", "pointer": "/slot"},
+            "ready": {"step": "review", "pointer": "/ready"}
+          },
+          "output": "receipt"
+        }
+      ],
+      "result": "share"
+    }
+  },
+  "integration_templates": {
+    "venue-booking.reservations": {
+      "name": "场地预约服务",
+      "kind": "http_api",
+      "operations": {
+        "lookup": {
+          "description": "按活动和版本查询场地状态",
+          "effect": "read_only",
+          "implementation": {
+            "kind": "http_api",
+            "method": "GET",
+            "path": "/reservations",
+            "parameters": [
+              {"pointer": "/campaign", "location": "query", "name": "campaign", "required": true},
+              {"pointer": "/version", "location": "query", "name": "version", "required": true}
+            ]
+          },
+          "input_schema": {
+            "type": "object",
+            "required": ["campaign", "version"],
+            "properties": {"campaign": {"type": "string", "minLength": 1}, "version": {"type": "integer", "minimum": 1}},
+            "additionalProperties": false
+          }
+        },
+        "reserve": {
+          "description": "锁定场地",
+          "effect": "write",
+          "implementation": {
+            "kind": "http_api",
+            "method": "POST",
+            "path": "/reservations/reserve",
+            "body_pointer": "/body",
+            "idempotency_header": "Idempotency-Key"
+          },
+          "input_schema": {
+            "type": "object",
+            "required": ["body"],
+            "properties": {
+              "body": {
+                "type": "object",
+                "required": ["campaign", "version", "slot"],
+                "properties": {
+                  "campaign": {"type": "string", "minLength": 1},
+                  "version": {"type": "integer", "minimum": 1},
+                  "slot": {"type": "string", "minLength": 1}
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "reconcile_operation": {
+            "operation": "lookup",
+            "argument_map": {"campaign": "/arguments/body/campaign", "version": "/arguments/body/version"},
+            "observation": {
+              "matches": {
+                "/campaign": "/arguments/body/campaign",
+                "/version": "/arguments/body/version",
+                "/slot": "/arguments/body/slot"
+              },
+              "event_id": "/event_id",
+              "sequence": "/sequence",
+              "interval_ms": 1000,
+              "deadline_ms": 120000
+            },
+            "applied_when": {"pointer": "/status", "equals": "confirmed"}
+          }
+        },
+        "release": {
+          "description": "经独立批准释放场地",
+          "effect": "destructive",
+          "implementation": {
+            "kind": "http_api",
+            "method": "POST",
+            "path": "/reservations/release",
+            "body_pointer": "/body",
+            "idempotency_header": "Idempotency-Key"
+          },
+          "input_schema": {
+            "type": "object",
+            "required": ["body"],
+            "properties": {
+              "body": {
+                "type": "object",
+                "required": ["campaign", "version", "slot"],
+                "properties": {
+                  "campaign": {"type": "string", "minLength": 1},
+                  "version": {"type": "integer", "minimum": 1},
+                  "slot": {"type": "string", "minLength": 1}
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "reconcile_operation": {
+            "operation": "lookup",
+            "argument_map": {"campaign": "/arguments/body/campaign", "version": "/arguments/body/version"},
+            "observation": {
+              "matches": {
+                "/campaign": "/arguments/body/campaign",
+                "/version": "/arguments/body/version",
+                "/slot": "/arguments/body/slot"
+              },
+              "event_id": "/event_id",
+              "sequence": "/sequence",
+              "interval_ms": 1000,
+              "deadline_ms": 120000
+            },
+            "applied_when": {"pointer": "/status", "equals": "released"}
+          }
+        }
+      }
+    }
+  }
+}
