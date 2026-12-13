@@ -2175,6 +2175,7 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     struct BusyStore {
         inner: Arc<dyn ProjectStore>,
+        replays: AtomicUsize,
         journals: AtomicUsize,
         projection: AtomicBool,
     }
@@ -2186,7 +2187,55 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
         fn snapshot(&self) -> Result<ProjectState> {
             self.inner.snapshot()
         }
-        delegated_resource_commit_store!();
+        fn namespace(&self) -> concurrency::StoreNamespace {
+            self.inner.namespace()
+        }
+        fn read_resources(
+            &self,
+            keys: &[concurrency::ResourceKey],
+        ) -> Result<Vec<concurrency::ResourceSnapshot>> {
+            self.inner.read_resources(keys)
+        }
+        fn replay_commit(
+            &self,
+            command: &str,
+            fingerprint: &str,
+        ) -> Result<Option<concurrency::CommitReceipt>> {
+            if command.starts_with("provider-poll-observe:")
+                && self
+                    .replays
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                return Err(err(
+                    "storage_busy",
+                    "injected observation replay contention",
+                ));
+            }
+            self.inner.replay_commit(command, fingerprint)
+        }
+        fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
+            self.inner.observe_query(stage)
+        }
+        fn event_cursor(&self) -> Result<u64> {
+            self.inner.event_cursor()
+        }
+        fn event_hints_after(
+            &self,
+            cursor: u64,
+            limit: usize,
+        ) -> Result<Vec<devdesk_core::read_models::TailEvent>> {
+            self.inner.event_hints_after(cursor, limit)
+        }
+        fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<Event>> {
+            self.inner.events_after(cursor, limit)
+        }
+        fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
+            self.inner.subscribe_changes(listener)
+        }
+        fn project_id(&self) -> Option<String> {
+            self.inner.project_id()
+        }
         fn submit_changes(
             &self,
             changes: &concurrency::PreparedChangeSet,
@@ -2228,6 +2277,7 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
     e.harness = harness.clone();
     let storage = Arc::new(BusyStore {
         inner: e.store.clone(),
+        replays: AtomicUsize::new(3),
         journals: AtomicUsize::new(3),
         projection: AtomicBool::new(true),
     });
@@ -2242,6 +2292,7 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
     assert_eq!(harness.sends.load(Ordering::SeqCst), 1);
     assert_eq!(harness.batches.load(Ordering::SeqCst), 1);
     assert_eq!(storage.journals.load(Ordering::SeqCst), 0);
+    assert_eq!(storage.replays.load(Ordering::SeqCst), 0);
     assert!(!storage.projection.load(Ordering::SeqCst));
     assert_eq!(
         state

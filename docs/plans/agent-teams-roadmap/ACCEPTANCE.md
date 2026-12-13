@@ -34,6 +34,9 @@
 | 恢复修复 F09 | 实际 A01 在附加容器前停止 Worker，原始停止证明因无容器 ID 被恢复读取排除，导致只读原执行无法核对 | `f09-first-failure/`；旧实现新增定向用例在停止证明断言处失败。停止证明与实际镜像执行来源分开读取，原轮次、权限、工具及停止条件继续适用；旧实现断言失败，修复后定向用例及只读/写工具反例通过；完整候选复验中 |
 | F09 完整回归 | 固定提交 `72dfe295` 的完整 Rust 1,086 通过、0 失败、47 显式忽略，格式、风格、架构、文档检查通过 | `f09-validation.json`、`f09-workspace.log`；后续发行流水线在 F10 源码变化前暂停，未将混合源码制品记为最终候选 |
 | 启动重放修复 F10 | 真实 Feature 的启动业务已提交，响应读取繁忙后主管重放返回紧缩存储记录，计划编码报 `missing field id`，工具调用一直停在 prepared | `f09-feature-admission/`、`f10-native-start-before-03.log`；定向旧实现复现。仅在已授权的 `workflow.start` 持久回执重放路径恢复运行记录，定向复测验证一次根流程、一次计划接纳、任务内容完整；原实例升级续验，不重建历史 |
+| F10 编排回归 | 完整编排集 141 项通过；同一真实 Feature 原实例恢复后完成需求及评审、委托签核和源工作区步骤 | `f10-orchestration.log`、`f10-feature-runtime-upgrade/`、`live-feature/PRD_REVIEW_F10.md`；保留原始二进制指纹并另记运行时升级，未新建根流程 |
+| 观察保存修复 F11 | 真实设计步骤已收到助手正文，但观察保存前的持久回执读取繁忙。原逻辑仅重试最后提交，随后停止 Worker 并进入未知结果 | `f11-first-failure/`、`f11-observation-before.log`；旧实现定向复现。有限重试覆盖同一批观察的回执查询、编码和提交，不重发模型输入、不重新轮询替换观察。会话完整 21 项复测通过，包含旧终态交接反例和用量只计一次 |
+| 双业务初轮材料审阅 | A01 资源核验通过，排程建议因发布正文越界进入返工确认；B01 原技术错误经正常经理恢复及重试后进入结论确认 | `real-*/cases/*/DELEGATED_REVIEW.md` 及 `delegated-calibration-signature.json`；A01 批准返工，B01 因历史源版本无法独立复算而拒绝当前通过及发布。旧材料作为校准历史，正式正例使用固定候选与同源制品，不豁免缺口 |
 | 真实主管两轮改进 | 实际 Codex 从无模板发布首版 Workflow，保留错误候选的失败，随后发布第二版先刷新再核验并完成 | `live-manager-iterations-f09-02/report.json`；原生会话、两版配置和实际产物留存，Root 提供领域夹具与独立断言 |
 | 100 客户端诊断 | 本机 Debug W1/W2 各执行 120 秒、12,000 读和 1,200 写，功能错误为零；读 P95 分别 473.13 / 1,058.18 ms，写 P95 分别 586.75 / 1,395.61 ms | `capacity-diagnostic-f09-W{1,2}-steady/`；延迟不满足正式门槛，不能记容量通过。与正式 Release、独立负载及长稳条件分开保留 |
 | 实际浏览器准备 | 已在断网、只读源码及根文件系统的容器中核对文件 URL、320px、键盘与可访问树；Playwright 1.58.0 / Chromium 145.0.7632.0 / Node 24.13.0 | `browser-runtime-preflight.log`、`browser-environment-selection.json`；通过普通 Sandbox、Tool、Workflow 与 Standard 配置准备，原 Feature 的环境首败保留 |

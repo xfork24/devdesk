@@ -267,6 +267,25 @@ impl Engine {
         poll: &mut ProviderPoll,
         observations: &Result<Vec<ports::ConversationObservation>>,
     ) -> Result<()> {
+        // Persist this exact already-observed batch, including receipt lookup
+        // and record encoding. A busy read is just as local as a busy commit;
+        // never poll the provider again to replace a consumed observation.
+        let mut attempts = 0;
+        loop {
+            match self.journal_provider_poll_once(poll, observations) {
+                Err(error) if error.code == "storage_busy" && attempts < 7 => {
+                    attempts += 1;
+                    std::thread::yield_now();
+                }
+                result => return result,
+            }
+        }
+    }
+    fn journal_provider_poll_once(
+        &self,
+        poll: &mut ProviderPoll,
+        observations: &Result<Vec<ports::ConversationObservation>>,
+    ) -> Result<()> {
         poll.require_store(self.store.as_ref())?;
         if observations.as_ref().is_ok_and(Vec::is_empty) {
             return Ok(());
@@ -345,18 +364,7 @@ impl Engine {
                 result: json!({"id":id}),
                 time: now() as i64,
             };
-            // Retry only persistence of this exact already-observed batch. The
-            // provider is never polled or sent its input again by this retry.
-            let mut attempts = 0;
-            loop {
-                match self.store.commit_changes(&prepared) {
-                    Err(error) if error.code == "storage_busy" && attempts < 7 => {
-                        attempts += 1;
-                        std::thread::yield_now();
-                    }
-                    result => break result?,
-                }
-            }
+            self.store.commit_changes(&prepared)?
         };
         poll.pending = receipt
             .versions
