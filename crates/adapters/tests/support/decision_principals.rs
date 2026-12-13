@@ -2100,6 +2100,11 @@ fn handoff_review(unrelated: bool) {
     assert_eq!(item["acknowledged"], true);
     assert_eq!(item["comparison"]["eligible_for_followup"], true);
     assert_eq!(item["comparison"]["holdouts"], 2);
+    assert_eq!(item["candidate_ref"], facts["candidate_ref"]);
+    assert_eq!(item["proposal_run"], facts["proposal_execution_id"]);
+    assert_eq!(item["review_run"], facts["independent_review"]["run_id"]);
+    assert_ne!(item["review_run"], item["use_run"]);
+    assert_eq!(item["feedback_run"], facts["feedback_execution_id"]);
     assert!(item.get("policy").is_none() && item.get("origin").is_none());
 
     // A new set of holdouts is needed before exposing a second candidate.

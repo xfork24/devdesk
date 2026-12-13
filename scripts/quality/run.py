@@ -441,17 +441,23 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     identity = require_identity(output, args.pr or args.baseline, 'pr' if args.pr else 'full')
     required = None
+    if args.pr or (args.report and args.baseline != 'HEAD'):
+        names = git('diff', '--no-renames', '--name-only', '-z', identity['baseline'], 'HEAD').decode().split('\0')
+        impact = selection(filter(None, names))
     if args.pr:
         if args.lane or args.step or args.module:
             parser.error('--pr cannot be narrowed with --lane, --step or --module')
-        names = git('diff', '--no-renames', '--name-only', '-z', identity['baseline'], 'HEAD').decode().split('\0')
-        impact = selection(filter(None, names))
         required = [name for name, step in PLAN['steps'].items()
                     if step['lane'] == 'static' or (name in impact['checks'] and
                     step.get('evidence') in ('node', 'rust') and not (step.get('docker') or step.get('needs')))]
         write_json(output / 'selection.json', {**impact, 'source': identity, 'quick': required})
     if args.report:
-        return int(not aggregate(output, identity, required)['passed'])
+        summary = aggregate(output, identity, required)
+        if args.pr or args.baseline != 'HEAD':
+            checks = {name: summary['steps'][name]['status'] for name in impact['checks']}
+            write_json(output / 'impact.json', {**impact, 'source': identity, 'execution': checks,
+                       'uncovered': sorted(name for name, status in checks.items() if status != 'passed')})
+        return int(not summary['passed'])
     if args.pr:
         selected = required
     elif args.module:

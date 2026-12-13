@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts/quality'))
 import run
+from cohort import compare
 
 
 class QualityEvidence(unittest.TestCase):
@@ -32,6 +33,26 @@ class QualityEvidence(unittest.TestCase):
         report = json.loads((self.out / 'report.json').read_text())
         self.assertEqual(report['passed'], code == 0)
         return report['steps']['probe']
+
+    def test_cohort_distinguishes_missed_and_uncovered_checks(self):
+        impact = {'source': self.source, 'owners': {'path': 'L0-API'}, 'checks': {'probe': ['api']},
+                  'execution': {'probe': 'not_run'}}
+        review = dict(head='b', reviewer='audit', author='author', blind=True, layers=['L0'],
+                      required=['probe', 'other'])
+        row = compare(impact, review, ['path'])
+        self.assertEqual(row['missing'], ['other'])
+        self.assertEqual(row['uncovered'], ['probe'])
+        with self.assertRaises(ValueError):
+            compare(impact, {**review, 'reviewer': 'author'}, ['path'])
+
+    def test_full_baseline_emits_impact_and_coverage_gaps(self):
+        with patch.object(run, 'git', return_value=b'path\0'), patch.object(
+                run, 'selection', return_value={'checks': {'probe': ['api']}}):
+            self.assertEqual(self.invoke('--report', '--baseline', 'a'), 1)
+            self.assertEqual(run.read_json(self.out / 'impact.json')['uncovered'], ['probe'])
+            self.assertEqual(self.invoke('--baseline', 'a'), 0)
+            self.assertEqual(self.invoke('--report', '--baseline', 'a'), 0)
+            self.assertEqual(run.read_json(self.out / 'impact.json')['uncovered'], [])
 
     def test_missing_empty_or_changed_log(self):
         self.assertEqual(self.report(1)['status'], 'not_run')

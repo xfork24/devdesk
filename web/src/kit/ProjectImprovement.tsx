@@ -453,6 +453,7 @@ function TeamQueue({
   open: (id: string) => void;
   revision: number;
 }) {
+  const domain = useContext(DomainProvider);
   const [view, setView] = useState("team");
   const [pages, setPages] = useState<string[]>([]);
   const page = useReading(
@@ -532,9 +533,7 @@ function TeamQueue({
                 <p>
                   {!r.comparison.eligible_for_followup
                     ? "仅展示试验结果，未计入实际收益。"
-                    : r.comparison.holdouts < 10
-                      ? "已使用，留出样本不足 10 个，继续采样。"
-                      : "已使用，可追踪后继效果。"}
+                    : "已采用并签收。后续业务效果需另取未见任务复核。"}
                 </p>
                 {[r.comparison.baseline, r.comparison.candidate].map(
                   (v: Row, i) => (
@@ -555,8 +554,33 @@ function TeamQueue({
                   {r.selection_id || "无"}
                 </p>
                 <p>
-                  来源执行 {r.origin_run || "无"} · 后继执行 {r.use_run || "无"}
+                  候选 {r.candidate_ref} · 独立评审 {r.reviewer_ref || "未完成"}
                 </p>
+                {r.release_probe && <p>发行制品复跑探针 {r.release_probe}</p>}
+                <ol>
+                  {[
+                    ["来源", r.origin_run],
+                    ["提案", r.proposal_run],
+                    ["独立评审", r.review_run],
+                    ["采用后执行", r.use_run],
+                    ["反馈", r.feedback_run],
+                  ]
+                    .filter(([, id]) => id)
+                    .map(([label, id]) => (
+                      <li key={label}>
+                        {label}{" "}
+                        {domain?.isolated ? (
+                          id
+                        ) : (
+                          <a
+                            href={`/?${new URLSearchParams({ view: "operations", project_id: projectId, root: id })}`}
+                          >
+                            {id}
+                          </a>
+                        )}
+                      </li>
+                    ))}
+                </ol>
               </details>
             )}
           </article>

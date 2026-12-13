@@ -371,7 +371,11 @@ fn team_row(detail: &Value) -> Value {
         "verified":d["adoption_preview"].is_object() || d["release"]["verification_digest"].is_string(),
         "adopted":adopted,"used":used,"reverted":reverted,"acknowledged":d["feedback_output"].is_object(),
         "previous_selection_id":d["adoption"]["previous_selection_id"],"selection_id":d["adoption"]["selection_id"],
-        "origin_run":d["origin"]["instance_id"],"use_run":d["use_receipt"]["run_id"]});
+        "origin_run":d["origin"]["instance_id"],"use_run":d["use_receipt"]["run_id"],
+        "candidate_ref":d["candidate_ref"],"proposal_run":d["proposal_execution_id"],
+        "review_run":d["independent_review"]["run_id"],"feedback_run":d["feedback_execution_id"],
+        "reviewer_ref":d["independent_review"]["output"]["agent_revision_id"],
+        "release_probe":d["release"]["rerun"]["probe_digest"]});
     let report = &d["evaluation_report"];
     if let Some(cases) = report["cases"].as_array() {
         let holdouts = cases.iter().filter(|c| c["class"] == "holdout").count();
@@ -393,7 +397,8 @@ fn team_row(detail: &Value) -> Value {
         };
         row["comparison"] = json!({"holdouts":holdouts,"currency":report["currency"],"decision":report["decision"],
             "baseline":summarize("baseline","baseline_verification"),"candidate":summarize("candidate","verification"),
-            "eligible_for_followup":adopted && used && !reverted && d["outcome"]=="accepted" &&
+            "eligible_for_followup":adopted && used && !reverted && d["feedback_output"].is_object()
+                && (d["outcome"]=="accepted" || d["outcome"]=="rerun_confirmed") &&
                 report["decision"]=="eligible" && d["independent_review"]["receipt"]["approve"]==true});
     }
     row

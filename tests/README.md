@@ -233,3 +233,32 @@ Workflow 执行性能的显式组件入口为 `crates/adapters/tests/workflow_pe
 `DEVDESK_TRANSACTION_PROFILE_OUTPUT=/tmp/全新文件 cargo test --release --locked -p devdesk-adapters --test resource_commits transaction_observation_profile -- --ignored --exact --nocapture` 在新全局库交错执行启用/关闭 Trace 的同尺寸提交，预热另存，分别保存千样本。计时不含报告文件/日志输出，结果只定位内存观测开销；逐事务记录的上限、冲突/回滚、重放及内容排除另有默认回归。
 
 `configured_workflows::out_of_bounds_review_is_repaired_by_lint_in_the_same_turn_before_admission` 使用真实 SQLite 和生产原生工具桥合同，验证 63 行文本的越界草稿先被 lint 拒绝、同一 Turn 依照冻结位置指导修正后接纳，没有新评审尝试或历史覆盖。该确定性端口测试不调用付费模型。
+
+## 运行与改进抽检
+
+下列命令从仓库根运行。将脱敏的输入、启动回执和报告保存在仓库外的 `$E`，按[阶段五](../docs/plans/agent-teams-roadmap/05-operations/PLAN.md)预先登记样本。首轮只打印登记摘要，独立复核人封存摘要。带 `--frozen-digest` 的复算拒绝改题。与 Host 连接的入口沿用本机测试会话，读取项目绑定代次。只有 `--launch` 会发起新工作。
+
+```bash
+python3 tests/live/project_operations.py "$HOST" "$PROJECT" "$ROOT" > "$E/first.json"
+python3 tests/live/project_operations.py "$HOST" "$PROJECT" "$ROOT" --previous "$E/first.json"
+python3 tests/live/operations_cohort.py "$E/cases.json"
+python3 tests/live/operations_cohort.py "$E/cases.json" --frozen-digest "$CASES_SHA" --url "$HOST" --launch "$CASE"
+python3 tests/live/operations_cohort.py "$E/cases.json" --frozen-digest "$CASES_SHA" --url "$HOST" --readbacks "$E/business.json"
+python3 tests/live/first_use.py "$E/roster.json"
+python3 tests/live/first_use.py "$E/roster.json" --frozen-digest "$ROSTER_SHA" --observations "$E/first-use.json"
+```
+
+- [业务样本与反例](live/test_operations_cohort.py)给出登记数组与读回格式。交付、对照、恢复、升级、终态反查分组为 `delivery/control/recovery/escalation/trace`。每项冻结独立对象、版本、配置、命令 ID 和业务判据。目标入口用 `goal_only`，对象填项目，配置填包摘要，输入为目标文字的规范 JSON 摘要。四模式对照采用各自已保存的配置。读回按案例 ID 建索引，记录外部事件序列、实际结果、可用时间、决定与介入。效果未明时只查回，重新发出会判失败。计价由 Host 明细复算，业务判据和外部回执由独立复核人确认。
+- [首用记录样例](live/test_first_use.py)覆盖参与资格、任务轮换、双观察者、求助和超时。复核失败原因填 `failure_category`，分歧另附裁定。O17–O18 必须使用未参加演练的新参与者。浏览器专项 `tests/browser/kernel/operations.spec.ts` 需要含 jsonschema 的 Python 环境，公开制版包只验到目标启动，权限冲突和会签用响应回放。
+
+```bash
+python3 scripts/quality/run.py --baseline HEAD^1 --output "$E/quality/$(git rev-parse HEAD)" --report
+python3 scripts/quality/cohort.py "$E/blind.json"
+python3 scripts/quality/cohort.py "$E/blind.json" --frozen-digest "$BLIND_SHA" --root "$E/quality" --faults "$E/faults.json"
+python3 tests/live/learning_cohort.py "$E/learning.json"
+python3 tests/live/learning_cohort.py "$E/learning.json" --frozen-digest "$LEARNING_SHA" --url "$HOST" --readbacks "$E/observations.json"
+```
+
+- 每个候选使用同一基线、输出路径运行既有质量步骤。带 `--report` 只复核证据并写 `impact.json`，不会执行缺失步骤。O19 盲核对文件用 `start` 排除起始基线，`end` 包含末次候选，两者均为完整 SHA。`reviews` 按首父顺序逐项登记 `head/author/reviewer/blind/layers/required`。四次隔离注入 `contract/empty/missing/performance` 分别提供 `output/step`，契约和性能另填日志中的 `failure_marker`。保留原始路径及候选工具版本用于重新核验。
+- O20–O22 登记 `platform/rejection/rollback` 的 `project/request` 和四个 `groups`。主管与专职各用一项 `workflow/skill`，两个不同项目各用一项 `team`。每组冻结 `id/project/kind/assessor/currency/max_micros/repetitions/cases`。岗位填 `request`，团队填 `metric/adopted_at/cycles`，每个角色登记 `role/kind/first/second` 两次采用。每个新任务冻结输入、环境摘要和验收规则，环境的取值见 [read_run](live/learning_cohort.py)。关联 SDK 采用时，另填 `package` 为采用回执的 `applied`，复核时提供 `package_receipt` 原件。
+- 后继读回文件用 `rollback_run` 和按组 ID 索引的 `groups`。每组的 `samples` 沿用 [配对顺序及反例](live/test_learning_cohort.py)。团队另附 `handoff/conflict/refusal` 和第 7、30 天的 `reviews`，逐期记录 `at/source/applicable/used/recurrences/declined/fallbacks`。首次准入依据 Host 的独立配对评审，所有新任务另计，未满观察期保留待验。
