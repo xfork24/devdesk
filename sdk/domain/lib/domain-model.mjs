@@ -451,8 +451,12 @@ export function compileDomainModel(model, sdk, proof) {
     );
   }
   const templates = "configurations/integration-templates/model.json";
-  if (model.integration_templates)
+  if (model.integration_templates) {
+    for (const key of Object.keys(model.integration_templates))
+      if (!key.startsWith(domain.id + "."))
+        throw new Failure("integration_templates/" + key + " 需要使用本包命名空间");
     files.set(templates, model.integration_templates);
+  }
   files.set("domain.json", {
     ...(files.has("tests/contract.test.mjs") ? { exclude: ["tests"] } : {}),
     ...(worker.runtime ? { runtime: worker.runtime } : {}),
