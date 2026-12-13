@@ -98,15 +98,40 @@ fn foreign_tool_requests_are_denied_without_revoking_the_parent_turn() {
             "devdesk/tool/call"
         };
         let frame = |identity: u64, thread: &str| json!({"id":identity,"method":method,"params":{"threadId":thread,"sessionId":thread,"turnId":"external-root-turn","callId":format!("call-{identity}"),"tool":"devdesk_workflow_step_dispatch","arguments":{}}});
+        if provider == HarnessProvider::Codex {
+            let mut changed_input = frame(3, "root-thread");
+            changed_input["params"]["turnId"] = json!("foreign-turn");
+            assert!(
+                worker
+                    .project(&mut activity, vec![changed_input])
+                    .unwrap()
+                    .is_empty()
+            );
+            assert!(!worker.requests.contains_key("3"));
+        }
         let observations = worker
             .project(
                 &mut activity,
                 vec![frame(1, "foreign-subthread"), frame(2, "root-thread")],
             )
             .unwrap();
-        assert_eq!(observations.len(), 1);
+        if provider == HarnessProvider::Codex {
+            assert!(
+                matches!(
+                    observations.first(),
+                    Some(Obs::Admitted { turn, external_turn: Some(external), message: None })
+                        if turn == "root-turn" && external == "external-root-turn"
+                ),
+                "a native tool batch must carry its acknowledged original input"
+            );
+        }
+        let tool_calls = observations
+            .iter()
+            .filter(|observation| matches!(observation, Obs::ToolCall { .. }))
+            .collect::<Vec<_>>();
+        assert_eq!(tool_calls.len(), 1);
         assert!(
-            matches!(&observations[0], Obs::ToolCall{thread,request,..} if thread=="root-thread" && request==&json!(2))
+            matches!(tool_calls[0], Obs::ToolCall{thread,request,..} if thread=="root-thread" && request==&json!(2))
         );
         assert!(!activity.done && activity.terminal.is_none());
         assert!(!worker.requests.contains_key("1"));
@@ -162,7 +187,8 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
         "arguments":{"source_project_id":"origin","snapshot_id":"historical-snapshot"}}
     })]).unwrap();
     assert!(
-        matches!(&observed[..], [Obs::ToolCall { arguments, .. }] if arguments["snapshot_id"] == "historical-snapshot")
+        matches!(&observed[..], [Obs::Admitted { turn, external_turn: Some(external), message: None }, Obs::ToolCall { arguments, .. }]
+            if turn == "turn" && external == "native-turn" && arguments["snapshot_id"] == "historical-snapshot")
     );
     let result = json!({"content_chunk":"verified historical work","next_offset":null});
     worker

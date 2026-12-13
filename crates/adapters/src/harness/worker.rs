@@ -492,6 +492,26 @@ impl Worker {
                 _ => {}
             }
         }
+        if self.provider == HarnessProvider::Codex
+            && out
+                .iter()
+                .any(|observation| matches!(observation, Obs::ToolCall { .. }))
+            && !out
+                .iter()
+                .any(|observation| matches!(observation, Obs::Admitted { .. }))
+        {
+            // A later tool batch must carry the input acknowledged by this
+            // original worker, even if its earlier admission is still absent
+            // from the local projection. Core still rejects changed identities.
+            out.insert(
+                0,
+                Obs::Admitted {
+                    turn: a.turn.clone(),
+                    message: None,
+                    external_turn: a.external.clone(),
+                },
+            );
+        }
         out.extend(terminal);
         Ok(out)
     }
