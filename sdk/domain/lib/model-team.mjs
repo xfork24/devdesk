@@ -4,11 +4,14 @@ import { entries, shape, lookup, checkPorts, match } from "./model-types.mjs";
 
 const planTools = [
   "inspect:3",
+  "execution-inspect:2",
+  "execution-reconcile:3",
   "start:4",
   "step-dispatch:3",
   "step-accept:3",
   "outputs-read:3",
   "decision-request:5",
+  "step-input:3",
   "step-retry:3",
   "change-preview:4",
   "change-apply:5",

@@ -38,7 +38,7 @@ pub(super) fn agent_calls_can_be_retried(binding: &RuntimeBinding, allow_externa
 
 pub(super) fn stopped_agent_turn(session: &Session, observation: &Value) -> bool {
     let turn = &observation["turn"];
-    let stopped = observation["runtime"].as_array().is_some_and(|runs| {
+    let stopped = observation["stop_proofs"].as_array().is_some_and(|runs| {
         !runs.is_empty()
             && runs.iter().all(|run| {
                 run["turn_id"] == turn["id"]

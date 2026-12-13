@@ -24,7 +24,8 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
     let observation = json!({
         "turn": {"id": "turn", "session_id": "session", "status": "cancelled", "cancel_requested": true,
             "finished": 10, "consumed": false, "session_has_workspace": false},
-        "runtime": [{"turn_id": "turn", "session_id": "session", "writer_revoked": true}]
+        "runtime": [],
+        "stop_proofs": [{"turn_id": "turn", "session_id": "session", "writer_revoked": true}]
     });
     assert!(stopped_agent_failure_without_effect(&session, &observation));
     let mut interrupted = observation.clone();
@@ -33,7 +34,7 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
     interrupted["turn"]["session_has_workspace"] = json!(true);
     assert!(stopped_agent_can_preserve_workspace(&session, &interrupted));
     let mut live = interrupted.clone();
-    live["runtime"][0]["writer_revoked"] = json!(false);
+    live["stop_proofs"][0]["writer_revoked"] = json!(false);
     assert!(!stopped_agent_can_preserve_workspace(&session, &live));
     for (field, value) in [
         ("status", json!("needs_reconciliation")),

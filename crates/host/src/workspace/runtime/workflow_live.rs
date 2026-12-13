@@ -149,15 +149,15 @@ fn actual_git_docker_workflow_handoffs() {
     for n in 0..6 {
         steps.push(json!({"key":format!("docker_{n}"),"name":format!("Actual Docker test {n}"),"stage":"probe","dependencies":[if n==0 {"snapshot".into()}else{format!("docker_{}",n-1)}],"executor":{"type":"tool","tool_ref":"engineering-tool-tests-run:3","arguments":{"workspace":{"type":"source","source":{"step":"snapshot","port":"workspace"}},"recipe":{"type":"constant","value":{"runner":"node_test","files":["probe.test.mjs"],"timeout_seconds":30}}}},"outputs":{"report":{"delivery_ref":"software-development.delivery-independent-test-report:2"}},"completion":{"op":"equals","source":{"step":format!("docker_{n}"),"port":"report","pointer":"/status"},"value":"succeeded"}}));
     }
-    let draft = command(
-        "workflow.create",
-        None,
-        json!({"name":"Actual Git Docker handoffs","scope":format!("project:{project}"),"document":{"schema_version":6,"scheduling":{"max_actions_per_tick":8,"max_concurrency":1,"lease_seconds":60},"stages":[{"key":"probe","name":"Transport probe"}],"steps":steps}}),
-    );
-    let published = command("workflow.publish", draft["id"].as_str(), json!({}));
     let defaults = w
         .dispatch("query.configuration_defaults", json!({}))
         .unwrap();
+    let draft = command(
+        "workflow.create",
+        None,
+        json!({"name":"Actual Git Docker handoffs","scope":format!("project:{project}"),"document":{"schema_version":6,"orchestrator_role_ref":defaults["orchestrator_role_ref"],"scheduling":{"max_actions_per_tick":8,"max_concurrency":1,"lease_seconds":60},"stages":[{"key":"probe","name":"Transport probe"}],"steps":steps}}),
+    );
+    let published = command("workflow.publish", draft["id"].as_str(), json!({}));
     command(
         "project.configuration.update",
         Some(&project),

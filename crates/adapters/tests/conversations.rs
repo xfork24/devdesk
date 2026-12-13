@@ -1918,6 +1918,90 @@ struct OnceHarness {
     sends: std::sync::atomic::AtomicUsize,
     batches: std::sync::atomic::AtomicUsize,
 }
+
+#[test]
+fn stopped_worker_keeps_its_pending_terminal_during_local_commit_contention() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct BusyTerminalStore {
+        inner: Arc<dyn ProjectStore>,
+        remaining: AtomicUsize,
+    }
+    delegate_aux_store_ports!(BusyTerminalStore);
+    impl ResourceCommitStore for BusyTerminalStore {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(
+            &self,
+            changes: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            if changes.command_id.starts_with("conversation-transition:")
+                && changes.result["status"] == "completed"
+                && self
+                    .remaining
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                return Err(err(
+                    "storage_busy",
+                    "terminal commit temporarily unavailable",
+                ));
+            }
+            self.inner.submit_changes(changes)
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Terminal handoff contention"}),
+            },
+        )
+        .unwrap();
+    let (session, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+    let harness = Arc::new(OnceHarness::default());
+    e.harness = harness.clone();
+    let storage = Arc::new(BusyTerminalStore {
+        inner: e.store.clone(),
+        remaining: AtomicUsize::new(3),
+    });
+    e.store = storage.clone();
+    for _ in 0..12 {
+        e.tick_conversations(4).unwrap();
+    }
+    let state = e.store.snapshot().unwrap();
+    let actual = state.turns.iter().find(|t| t.id == turn).unwrap();
+    assert_eq!(actual.status, TurnStatus::Completed);
+    assert_eq!(storage.remaining.load(Ordering::SeqCst), 0);
+    assert_eq!(harness.sends.load(Ordering::SeqCst), 1);
+    assert_eq!(harness.batches.load(Ordering::SeqCst), 1);
+    assert!(state.executions.iter().all(|w| w.writer_revoked));
+    assert!(state.conversation_events.iter().all(|event| {
+        event.turn_id != turn
+            || !event
+                .content
+                .contains("original_worker_stopped_or_stop_pending")
+    }));
+    let usage = e
+        .query(
+            "query.session",
+            &json!({"id":session,"project_id":project["id"],"view":"usage"}),
+            1,
+        )
+        .unwrap();
+    assert_eq!(usage["scope_totals"]["observed_calls"], 1);
+    assert_eq!(usage["scope_totals"]["unknown_usage_turns"], 0);
+}
+
 impl ports::Harness for OnceHarness {
     fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
         Ok(ports::SessionReceipt {

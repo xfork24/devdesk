@@ -164,6 +164,23 @@ class PrivateCredentialsTests(unittest.TestCase):
 
 
 class DeliveryTargetTests(unittest.TestCase):
+    def test_authorized_project_repository_keeps_its_exact_branch_fence(self):
+        repo = 'xfork24/devdesk-project-2'
+        branch = 'codex/agent-teams-acceptance-20261213'
+        sha = 'a' * 40
+        connection = delivery_target(repo, branch, sha)
+        self.assertEqual(connection['branch_namespace'], branch)
+        context = dict(github_repo=repo, mainline=branch, initial_sha=sha, branch_namespace=branch)
+        check_scope(context, repo)
+        for invalid in ('main', branch + '/main', 'codex/teams-live-g1-abc', branch + '-features/a'):
+            with self.assertRaises(ValueError):
+                delivery_target(repo, invalid, sha)
+        with self.assertRaises(ValueError):
+            delivery_target(repo, branch, 'HEAD')
+        for invalid in (dict(context, mainline='main'), dict(context, branch_namespace=None)):
+            with self.assertRaises(AssertionError):
+                check_scope(invalid, repo)
+
     def test_guard_on_first_run_and_resume(self):
         repo, branch, sha = 'xfork24/devdesk', 'codex/teams-live-g1-abc', 'a' * 40
         external = 'xfork24/devdesk-integration-test'

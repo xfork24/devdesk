@@ -169,6 +169,18 @@ impl Engine {
                     continue;
                 }
             }
+            // A saved terminal observation may already have stopped its worker
+            // while its local commit waits. Recover that handoff before treating
+            // the stopped worker as an unknown provider outcome.
+            let pending = self
+                .store
+                .read_resources(&[crate::concurrency::ResourceKey::new(
+                    "provider_turn_pending",
+                    tid,
+                )])?;
+            if pending.first().is_some_and(|r| r.value.is_some()) {
+                continue;
+            }
             if !facts.worker_active {
                 let exports = self
                     .store
@@ -186,15 +198,6 @@ impl Engine {
                     facts.turn.revision,
                     "original_worker_stopped_or_stop_pending",
                 )?;
-                continue;
-            }
-            let pending = self
-                .store
-                .read_resources(&[crate::concurrency::ResourceKey::new(
-                    "provider_turn_pending",
-                    tid,
-                )])?;
-            if pending.first().is_some_and(|r| r.value.is_some()) {
                 continue;
             }
             let mut poll = self.prepare_provider_poll(facts)?;

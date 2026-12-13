@@ -98,11 +98,18 @@ def is_self_target(repository, branch, revision):
             re.fullmatch('[0-9a-f]{40}', revision or ''))
 
 
+def is_isolated_target(repository, branch, revision):
+    return is_self_target(repository, branch, revision) or bool(
+        repository == 'xfork24/devdesk-project-2' and
+        re.fullmatch(r'codex/agent-teams-acceptance-[a-z0-9][a-z0-9-]{0,75}', branch or '') and
+        re.fullmatch('[0-9a-f]{40}', revision or ''))
+
+
 def delivery_target(repository, branch, revision):
     result = {'repository': repository, 'mainline': branch}
-    if repository == 'xfork24/devdesk':
-        require(is_self_target(repository, branch, revision),
-                'Self delivery needs an isolated teams-live-g1 branch and exact initial commit')
+    if repository in ('xfork24/devdesk', 'xfork24/devdesk-project-2'):
+        require(is_isolated_target(repository, branch, revision),
+                'Delivery needs an approved isolated branch and exact initial commit')
         result['branch_namespace'] = branch
     else:
         require(repository == 'xfork24/devdesk-integration-test', 'Unknown test repository')

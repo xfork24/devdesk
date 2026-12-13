@@ -28,14 +28,20 @@ parser.add_argument('--title', default='Normalize, format and compose with concu
 parser.add_argument('--report-directory', type=Path, required=True)
 parser.add_argument('--requirement-file', type=Path, required=True)
 parser.add_argument('--resume', action='store_true')
+parser.add_argument('--retry-setup', action='store_true',
+                    help='Reuse the original project after setup failed before any workflow started')
 parser.add_argument('--url', help='Observe an already running Host using report-directory/data; leave it running on exit')
 parser.add_argument('--existing-project', help='Run in the specified existing project on --url')
 parser.add_argument('--standard-ref', help='Exact Standard revision to use on a new run')
 parser.add_argument('--bindings', type=Path, help='Exact Role-to-Agent bindings JSON for the selected Standard')
 parser.add_argument('--test-configuration', type=Path, help='Explicit frozen project regression recipe JSON')
 parser.add_argument('--timeout-seconds', type=int, default=1800, help='Bound observation of this same workflow instance')
+parser.add_argument('--stop-at-human-decision', action='store_true',
+                    help='Retain a concrete pending review packet and exit 3 for a later --resume')
 parser.add_argument('--performance', action='store_true', help='Record native timing spans and observer query latency without changing workflow controls')
 args = parser.parse_args()
+if args.retry_setup and (args.resume or args.existing_project or args.url):
+    parser.error('--retry-setup is only for the original private pre-start dataset')
 if args.existing_project and not args.url:
     parser.error('--existing-project requires a running Host via --url')
 connection = delivery_target(args.github_repo, args.mainline, args.initial_sha)
@@ -47,6 +53,8 @@ if not args.url and not args.codex_auth_source:
 out = args.report_directory.resolve()
 out.mkdir(parents=True, exist_ok=True)
 require(args.resume == (out / 'context.json').exists(), 'Probe directory and resume mode disagree')
+if args.retry_setup:
+    require(not (out / 'start-receipt.json').exists(), 'A started workflow must resume from its original receipt')
 verify_target(connection, args.initial_sha, out, args.resume)
 domain_archive = args.domain_zip.read_bytes()
 domain_digest = hashlib.sha256(domain_archive).hexdigest()
@@ -106,6 +114,9 @@ try:
         status = client.rpc('query.domain.active')
         if args.existing_project:
             assert not status['active'] or status['active']['id'] == 'software-development'
+        elif args.retry_setup:
+            require((status['active'] or {}).get('digest') == domain_digest,
+                    'Setup retry must retain the original active package')
         else:
             assert status['active'] is None, 'new dataset must start in the empty domain'
         if (status['active'] or {}).get('digest') != domain_digest:
@@ -126,6 +137,9 @@ try:
         assert defaults['task_workflow_ref'].rsplit(':', 1)[0] == 'software-development.workflow-task-development'
         assert defaults['standard_ref'].rsplit(':', 1)[0] == 'software-development.standard-engineering-delivery'
         client.open(project)
+        if args.retry_setup:
+            before_start = client.rpc('query.project_workflow_summary', {'view': 'operations'})
+            require(not before_start['tasks'], 'Existing work must be reconciled before retrying setup')
         if args.existing_project:
             existing = client.rpc('query.workspace')['active_project']
             assert existing['id'] == args.existing_project
@@ -238,6 +252,8 @@ try:
             control = record['data']
             require(control['owner_id'] == context['feature'] and control['project_id'] == context['project'],
                     'Unexpected automatic planning owner')
+            require(control['status'] not in ('failed', 'needs_reconciliation', 'budget_exhausted'),
+                    'Automatic planning stopped before admission: ' + str(control.get('reason') or control['status']))
             if not control.get('root_instance_id'):
                 require(control.get('planning_instance_id') == context['root'] and control['status'] != 'closed',
                         'Reservation was cancelled or replaced')
@@ -280,6 +296,12 @@ try:
                     print('Human review diagnostic:', observation['diagnostic'], flush=True)
                 print('Human review pending:', request['id'], observation['path'], flush=True)
                 seen.add(request['id'])
+                if args.stop_at_human_decision:
+                    (out / 'blocked-human.json').write_text(json.dumps({
+                        'request_id': request['id'], 'observation': observation,
+                        'root': context['root'], 'human_decisions_by_probe': 0,
+                    }, ensure_ascii=False, indent=2))
+                    raise SystemExit(3)
         statuses = [(node['record']['id'], step['step'], step['status'], step['id'], step.get('round')) for node in tree.values()
                     for step in node['record']['data']['steps'] if step['status'] not in ['completed', 'queued', 'skipped']]
         status_digest = hashlib.sha256(json.dumps(statuses).encode()).hexdigest()

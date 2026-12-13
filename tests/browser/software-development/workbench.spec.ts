@@ -552,6 +552,73 @@ test("真实接入设置偏好、密钥表单与浏览器 OAuth 链接", async (
   await page.unrouteAll({ behavior: "wait" });
 });
 
+test("凭据状态后台刷新期间仍可输入，并沿用编辑开始时的版本", async ({
+  page,
+}) => {
+  await ensureSetup(page);
+  let hold = false;
+  let markRefresh!: () => void;
+  const refreshed = new Promise<void>((resolve) => (markRefresh = resolve));
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => (release = resolve));
+  let saved: any;
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    if (!call.method.startsWith("credentials.")) return route.continue();
+    const revision = hold ? 1 : 0;
+    if (call.method === "credentials.status" && hold) {
+      markRefresh();
+      await pending;
+    }
+    if (call.method === "credentials.configure") saved = call.params;
+    await route.fulfill({
+      json: {
+        jsonrpc: "2.0",
+        id: call.id,
+        result: {
+          configured: call.method === "credentials.configure",
+          available: true,
+          storage: "test_vault",
+          auth_kind: "api_key",
+          credential_version: {
+            resource: { kind: "setting", id: "credentials.dsh.minimax-cn" },
+            revision,
+          },
+          provider_ref: "fixture-provider:1",
+        },
+      },
+    });
+  });
+  try {
+    await page.getByRole("button", { name: "设置", exact: true }).click();
+    const settings = page.getByRole("region", {
+      name: "模型服务商与凭据",
+      exact: true,
+    });
+    const password = settings.getByLabel("配置或更换 API key");
+    await expect(password).toBeEnabled();
+    hold = true;
+    await page.evaluate(() =>
+      window.dispatchEvent(new Event("devdesk:runtime-options-changed")),
+    );
+    await refreshed;
+    await expect(password).toBeEnabled();
+    await password.fill("synthetic-refresh-fixture");
+    await expect(password).toHaveValue("synthetic-refresh-fixture");
+    release();
+    await settings
+      .getByRole("button", { name: "保存密钥", exact: true })
+      .click();
+    await expect(password).toHaveValue("");
+    expect(saved.expected_revision).toBe(0);
+    expect(saved.provider_ref).toBe("fixture-provider:1");
+    expect(saved.api_key).toBe("synthetic-refresh-fixture");
+  } finally {
+    release();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+});
+
 test("设置移除权限编辑，基础组件提供版本化权限且拒绝旧接口", async ({
   page,
 }) => {
