@@ -1,6 +1,8 @@
 # 六阶段正式验收与修复计划
 
-2026-12-13。本轮由用户授权验收全部六阶段，并修复发现的问题直至满足验收。起点为 `b4d4afe9`；工作区为 `codex/agent-teams-acceptance`。真实工程目标限定为用户指定的 `xfork24/devdesk-project-2`，使用新建 `codex/agent-teams-acceptance-*` 分支及草稿 PR，保留原有分支和业务数据。
+**当前执行状态（2026-12-13）**：用户要求先收尾 PR #14 并暂停后续验收；修复已合入 `main` 的 `3c6fca80`，原测试分支和 worktree 已删除。完成项、F27、剩余门禁与恢复材料见[当前状态与续跑交接](CURRENT_STATUS.md)。下文保留原验收协议，当前不自动续跑。
+
+2026-12-13。本轮由用户授权验收全部六阶段，并修复发现的问题直至满足验收。起点为 `b4d4afe9`；原工作区为 `codex/agent-teams-acceptance`（已清理）。真实工程目标限定为用户指定的 `xfork24/devdesk-project-2`，使用新建 `codex/agent-teams-acceptance-*` 分支及草稿 PR，保留原有分支和业务数据。
 
 ## 范围与判定
 
