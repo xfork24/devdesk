@@ -313,6 +313,34 @@ impl DomainPackages {
         Ok(Some((entry.package.clone(), entry.epoch)))
     }
 
+    /// Resolve declared roles and the exact package under the activation lease.
+    pub fn with_goal<T>(
+        &self,
+        project: &str,
+        domain_id: Option<&str>,
+        epoch: u64,
+        action: impl FnOnce(&str, &[ConfigurationRecord], &Value) -> Result<T>,
+    ) -> Result<T> {
+        let bound = self.require_project_domain(project)?;
+        require(domain_id.is_none_or(|d| d == bound), "项目不属于指定领域")?;
+        let (slot, clock_epoch) = self.resolve_slot(Some(&bound), epoch)?;
+        let guard = self.read_slot(&slot)?;
+        let entry = guard
+            .as_ref()
+            .ok_or_else(|| err("domain_inactive", "项目所属领域当前不可用"))?;
+        Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
+        let package = &entry.package;
+        require(
+            package.defaults["goal_entry"] == true,
+            "此领域包未声明独立目标入口",
+        )?;
+        action(
+            &package.digest,
+            &package.execution_sources()?,
+            &package.defaults,
+        )
+    }
+
     pub fn with_workflow<T>(
         &self,
         domain_id: Option<&str>,

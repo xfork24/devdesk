@@ -661,6 +661,38 @@ pub(super) fn dispatch(
             if !inputs.is_object() {
                 return Err(err("invalid_params", "工作流输入必须是 JSON 对象"));
             }
+            if params.get("project_id").is_some()
+                && params.get("entity_id").is_none()
+                && params.get("workflow_ref").is_none()
+            {
+                let project = text("project_id")?;
+                let goal = text("user_request")?.trim();
+                if goal.is_empty()
+                    || mode.is_some_and(|m| m != "agent_auto")
+                    || configuration.is_some()
+                    || inputs != json!({})
+                    || params.get("standard_ref").is_some()
+                {
+                    return Err(err(
+                        "invalid_params",
+                        "目标入口只接受项目目标，沿用已保存的配置",
+                    ));
+                }
+                let revision = params["expected_revision"]
+                    .as_u64()
+                    .ok_or_else(|| err("invalid_params", "缺少项目原修订"))?;
+                return packages.with_goal(project,domain_id,epoch()?, |digest,sources,defaults|{
+                    workspace.project_engine(Some(project))?.adopt_domain_sources(sources)?;
+                    let identity=devdesk_domain::configuration_hash(&(digest,project,command));
+                    let mut payload=json!({"user_request":goal, "orchestration":{"mode":"agent_auto"},
+                        "orchestrator_role_ref":defaults["orchestrator_role_ref"],
+                        "role_agent_bindings":defaults["role_agent_bindings"]});
+                    if let Some(rules)=params.get("rule_handoff"){payload["rule_handoff"]=rules.clone();}
+                    let result=run("workflow.start", json!({"project_id":project,"target":project,
+                        "command_id":format!("domain-goal:{identity}"),"expected_revision":revision,"payload":payload}))?;
+                    Ok(json!({"project_id":project,"execution_id":result["id"],"planning":result["data"]["status"]=="planning","digest":digest}))
+                });
+            }
             let owner = if params.get("entity_id").is_some() || params.get("project_id").is_some() {
                 let revision = params["expected_revision"]
                     .as_u64()

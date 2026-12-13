@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { goalPage } from "./model-goal.mjs";
 import { team, workers, child, validateNesting } from "./model-team.mjs";
 import { Failure } from "./sdk.mjs";
 
@@ -110,7 +111,7 @@ export function discussionModel(view, { id, project_id = null }, digest) {
 
 // The pilot emits only configuration sources. Executable implementations stay in
 // the regular SDK/Host contracts; the compiler has no model or network calls.
-export function compileDomainModel(model, sdk) {
+export function compileDomainModel(model, sdk, proof) {
   const { domain, entities, deliveries, workflows, bindings } = model;
   const ref = (key) => `${domain.id}.${key}:${domain.revision}`;
   const shapes = object(deliveries, ([key, d]) => [
@@ -342,6 +343,28 @@ export function compileDomainModel(model, sdk) {
     types,
     defaults: "defaults.json",
   });
+  if (model.goal) agents.defaults.goal_entry = true;
+  if (sdk.catalog) {
+    const digest = (data) =>
+      createHash("sha256")
+        .update(
+          JSON.stringify(data, (_, value) =>
+            value && typeof value === "object" && !Array.isArray(value)
+              ? object(value, (item) => item)
+              : value,
+          ),
+        )
+        .digest("hex");
+    agents.defaults.authoring = {
+      schema_version: 1,
+      generator: "devdesk-domain/v1",
+      sdk_version: sdk.catalog.host_version ?? sdk.catalog.version,
+      catalog_sha256: digest(sdk.catalog),
+      model_sha256: digest(model),
+      sources_sha256: digest(Object.fromEntries(files)),
+      ...(proof ? { confirmation_digest: proof.digest } : {}),
+    };
+  }
   files.set("catalog/defaults.json", agents.defaults);
   if (worker.runtime || agents.defaults.orchestration) {
     files.set(
@@ -366,6 +389,7 @@ export function compileDomainModel(model, sdk) {
   files.set("domain.json", {
     ...(files.has("tests/contract.test.mjs") ? { exclude: ["tests"] } : {}),
     ...(worker.runtime ? { runtime: worker.runtime } : {}),
+    ...(model.goal ? { ui: goalPage(files, domain.id, domain.name) } : {}),
     ...(model.integration_templates
       ? { integration_templates: templates }
       : {}),
@@ -376,7 +400,8 @@ export function compileDomainModel(model, sdk) {
       rpc: [
         "domain.project.create",
         ...(Object.keys(entityTypes).length ? ["domain.entity.put"] : []),
-        ...(Object.keys(byWorkflow).length
+        ...(model.goal ? ["query.workspace"] : []),
+        ...(model.goal || Object.keys(byWorkflow).length
           ? ["domain.workflow.start", "query.domain.workflow"]
           : []),
       ],
