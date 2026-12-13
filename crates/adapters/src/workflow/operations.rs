@@ -40,7 +40,14 @@ const ROOTS: &str = r#"
     'driver_id',d.id,'driver_epoch',d.data->>'$.epoch','mode',coalesce(d.data->>'$.mode','manual'),'lease_until',d.data->>'$.expires_at',
     'accepted_at',c.created_at,'completion_id',c.id,'completion_decision',c.data->>'$.decision_id',
     'admission_id',a.id,'proposal_digest',a.data->>'$.proposal_digest',
-    'initial_plan_revision_id',a.data->>'$.plan_revision_id','configuration_ref',a.data->>'$.configuration_ref','peer',a.data->'$.request.peer',
+    'initial_plan_revision_id',a.data->>'$.plan_revision_id','configuration_ref',a.data->>'$.configuration_ref','peer',
+    CASE WHEN json_type(a.data,'$.request.rules.peer')='object' THEN json_object(
+       'binding',a.data->>'$.request.rules.peer.binding',
+       'delegation_id',a.data->>'$.request.rules.peer.delegation_id',
+       'acceptance_id',a.data->>'$.request.rules.peer.acceptance_id',
+       'message_id',a.data->>'$.request.rules.peer.message_id',
+       'digest',a.data->>'$.request.rules.peer.digest',
+       'kind',a.data->>'$.request.rules.peer.kind') END,
     'improvement_request_id',i.refs->>'$.improvement_request',
     'last_event_at',(SELECT max(time) FROM events WHERE target=i.id))
  FROM governance_records i
@@ -52,6 +59,7 @@ const ROOTS: &str = r#"
       AND immutable=1 AND owner_project=?1 AND data->>'$.plan_revision_id'=i.data->>'$.active_plan_revision_id'
       ORDER BY rowid DESC LIMIT 1)
  LEFT JOIN governance_records a ON a.id='workflow-plan-admission:'||i.id AND a.owner_project=?1
+    AND a.type='workflow_plan_admission' AND a.definition_id=i.id AND a.immutable=1
  WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=i.id
    AND i.data->>'$.parent_execution_id' IS NULL AND (?2 IS NULL OR i.id=?2)
  ORDER BY i.rowid DESC LIMIT ?3 OFFSET ?4"#;

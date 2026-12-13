@@ -34,6 +34,7 @@ import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
 import { assemble } from "../lib/package.mjs";
 import { discoverCapabilities } from "../lib/capability-discovery.mjs";
+import { startJoint, exportJoint, compareJoint } from "../lib/joint-delivery.mjs";
 import { readSelection, reconcile, selectModel } from "../lib/model-revision.mjs";
 import { compileDomainModel, discussionModel } from "../lib/domain-model.mjs";
 import {
@@ -686,6 +687,16 @@ try {
         }, 200);
       });
     }
+  } else if (command === "joint-compare") {
+    if (!positional(1)) throw new Failure("joint-compare 需要两份独立汇总");
+    console.log(JSON.stringify(compareJoint(readJson(positional()), readJson(positional(1))), null, 2));
+  } else if (command === "joint-start" || command === "joint-report") {
+    const url = option("--url");
+    if (!url || !positional()) throw new Failure("需要本方登记 JSON 和 --url");
+    const submit = command === "joint-start" ? startJoint : exportJoint;
+    const spec = readJson(positional());
+    const call = rpcCall.bind(null, url, await openHostSession(url));
+    console.log(JSON.stringify(await submit(call, spec), null, 2));
   } else if (command === "select-model") {
     const dir = positional(), url=option("--url"), project=option("--project");
     if(!dir||!url||!project)throw new Failure("select-model 需要生成目录、--url 和 --project");
@@ -808,7 +819,7 @@ try {
     }
   } else {
     throw new Failure(
-      "用法：devdesk-domain init <id> [DIR] [--runtime mjs|wasm] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR",
+      "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--runtime mjs|wasm] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR",
     );
   }
 } catch (error) {

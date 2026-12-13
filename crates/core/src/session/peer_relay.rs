@@ -265,7 +265,7 @@ impl Engine {
         guards.push(version(&basis));
         Ok((
             json!({"binding":row.data["binding"],"delegation_id":delegation,"acceptance_id":accepted.id,"session_id":sid,
-            "message_id":id,"digest":link["digest"],"kind":message.message.kind,"contract":row.data["contract"]}),
+            "message_id":id,"digest":link["digest"],"kind":message.message.kind,"contract":row.data["contract"],"local_allocation":row.data["local_allocation"]}),
             guards,
         ))
     }

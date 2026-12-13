@@ -12,6 +12,7 @@ use crate::{
 };
 #[path = "delegation.rs"]
 mod delegation;
+pub(crate) use delegation::check_allocation;
 #[path = "peer_relay.rs"]
 mod relay;
 pub(crate) const CLIENT_PREFIX: &str = "agent-mail:";
@@ -27,6 +28,7 @@ struct Open {
     remote: Option<relay::Remote>,
     contract: Option<delegation::Agreement>,
     local_spend: Option<PeerSpend>,
+    local_allocation: Option<delegation::Allocation>,
     expires_at: u64,
     budget: PeerBudget,
 }
@@ -361,6 +363,13 @@ impl Engine {
             if let Some(contract) = &open.contract {
                 contract.check(clock, open.expires_at, &open.budget)?;
             }
+            if let Some(quota) = &open.local_allocation {
+                require(
+                    open.remote.is_some() && open.contract.is_some(),
+                    "本方预留必须绑定跨项目委托",
+                )?;
+                quota.validate()?;
+            }
             if let Some(spend) = &open.local_spend {
                 require(
                     open.remote.is_some() && open.budget.spend.is_none(),
@@ -439,6 +448,9 @@ impl Engine {
                 json!({"status":"ready","operator":who,"granted_at":clock,"channel":channel});
             if let Some(contract) = open.contract {
                 data["contract"] = json!(contract);
+            }
+            if let Some(quota) = open.local_allocation {
+                data["local_allocation"] = json!(quota);
             }
             if let Some(spend) = open.local_spend {
                 data["local_spend"] = json!(spend);

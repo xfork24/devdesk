@@ -2,6 +2,59 @@
 //! A report is terminal for its sender, never authority to accept on the other side.
 use super::*;
 
+/// Per-delegation seats in this project's admitted graph. The other Host
+/// neither grants nor pays for these. Per-call limits and pricing stay local.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Allocation {
+    agent_steps: u32,
+    tool_steps: u32,
+    human_decisions: u32,
+}
+
+impl Allocation {
+    pub fn validate(&self) -> Result<()> {
+        require(
+            [self.agent_steps, self.tool_steps, self.human_decisions]
+                .into_iter()
+                .all(|n| n <= 4096),
+            "本方预留超出计划规模",
+        )
+    }
+}
+
+pub(crate) fn check_allocation(plan: &WorkflowDefinition, peer: &Value) -> Result<()> {
+    let Some(value) = peer.get("local_allocation").filter(|v| !v.is_null()) else {
+        return Ok(());
+    };
+    let cap: Allocation =
+        serde_json::from_value(value.clone()).map_err(|e| err("storage", e.to_string()))?;
+    let (mut agents, mut tools, mut reviews) = (0, 0, 0);
+    for step in &plan.steps {
+        match step.executor {
+            StepExecutor::Agent { .. } => agents += 1,
+            StepExecutor::Tool { .. } => tools += 1,
+            StepExecutor::Control => (),
+            StepExecutor::Workflow { .. } => {
+                return Err(err(
+                    "agent_budget_exhausted",
+                    "委托需将子流程展开后按本地预留核对",
+                ));
+            }
+        }
+        reviews += u32::from(step.confirmation == ConfirmationPolicy::Human);
+    }
+    if agents > cap.agent_steps || tools > cap.tool_steps || reviews > cap.human_decisions {
+        return Err(err(
+            "agent_budget_exhausted",
+            format!(
+                "本方预留不足，计划需要 {agents} 个 Agent 步骤、{tools} 个工具步骤和 {reviews} 个人工决定"
+            ),
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Agreement {

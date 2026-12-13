@@ -831,6 +831,7 @@ pub(crate) fn constrain(
             json!(rule)
         ));
     }
+    crate::agent_messages::check_allocation(workflow, &rules["peer"])?;
     workflow.validate()?;
     require_current(workflow)
 }
@@ -907,6 +908,22 @@ fn confirmed_rules_bind_obligations_to_required_outputs_predecessors_and_human_d
     bindings.insert("reader:3".into(), "b:1".into());
     assert!(validate_bindings(&rules, &bindings).is_err());
     constrain(&mut ok, &rules, false).unwrap();
+    let mut joint = rules.clone();
+    joint["peer"] =
+        json!({"local_allocation":{"agent_steps":2,"human_decisions":1,"tool_steps":0}});
+    constrain(&mut ok.clone(), &joint, false).unwrap();
+    for key in ["agent_steps", "human_decisions"] {
+        let mut blocked = joint.clone();
+        blocked["peer"]["local_allocation"][key] = json!(0);
+        assert_eq!(
+            constrain(&mut ok.clone(), &blocked, false)
+                .unwrap_err()
+                .code,
+            "agent_budget_exhausted"
+        );
+        assert!(validate_revision(&ok, &ok, &blocked).is_err());
+        validate_revision(&ok, &ok, &joint).unwrap();
+    }
     assert!(
         ok.steps[1]
             .task_instructions
