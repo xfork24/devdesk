@@ -178,3 +178,10 @@ C4–C8 使用至少 30 组独立目标/种子重复执行，不能仅靠顺序�
 P6 只有在 L1–L8、W1/W2、C1–C15、延迟/资源门禁和对应全量回归全部通过后才能完成。各场景的 3 轮均须通过，不能选择最好一轮。出现数据正确性、执行授权、重复副作用或持久化问题时直接失败，不由较快的平均延迟抵消。
 
 失败报告必须保留具体资源、请求阶段、SQLite 占用和工作流证据。改变参考硬件、负载、历史规模、缓存、工作流预算或重试参数后是新一轮测试，须重新冻结身份并报告，不回写原失败记录。当前文档交付不包含实际 100 前端测试结果。
+
+### 5C 负载机操作
+
+1. 两端固定同一提交和时钟。受测端构建 Web Core、含 Web 的软件开发 ZIP 与 Host 测试二进制。使用全新专用数据和空输出目录。先测同种子 `--clients 0` 的后台基线，再使用相同的 `--scale`、`--projects`、`--hot-project` 开新轮。W1 可用 `--renew`。W2 加 `--real-runtime --host-binary <发行文件> --test-image <固定镜像>`，不续造控制步骤。
+2. 受测端运行 `python3 tests/performance/joint_frontends.py --test-binary <Host测试文件> --output <本机目录> --browser --clients 100 --seconds 3600 --exchange <未创建的私有共享目录> --load-origin https://<测试域名>`。通过专用 HTTPS 入口将测试域名指向本轮 `fixture.json` 内回环端口，支持 SSE。短程同机调试去掉最后两项。突发轮另加 `--burst-cycles 30` 并保证至少 300 秒。重连轮加 `--sse-reconnect --reconnecting-clients 10`。协议竞争与同命令重放用独立数据执行非浏览器的突发配方。
+3. 共享目录出现 `request.json` 后，负载机在受信环境单独提供 `DEVDESK_VERIFY_ORIGIN` 和该次测试的 `DEVDESK_VERIFY_ACCESS_TOKEN`，执行 `python3 tests/performance/joint_exchange.py <共享目录>`。每个页面独立建会话。交换区只传目标标识、配方和测量记录，测试端口、认证和数据目录不随种子外发。每轮换新的交换目录，保管失败页、日志和采样记录。
+4. 核对 `browser-offered.json`、每个请求与动作、`browser-readbacks.jsonl` 和 `browser-windows.json`。用 `node --test tests/performance/joint_schedule.test.mjs` 检查漏发、错内容、越界与重复。每窗分别检查 `passed` 及原因，并复核 `summary.json` 的推进、供给和资源记录。脚本退出成功仅表示动作与读回已完成。性能、持续供给、环境隔离和全矩阵仍需按本合同判定。

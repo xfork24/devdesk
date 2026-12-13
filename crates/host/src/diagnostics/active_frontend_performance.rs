@@ -148,6 +148,8 @@ fn active_frontend_server() {
     let seed = root.parent().unwrap().join("performance-seed.json");
     let real_runtime = std::env::var("DEVDESK_PERFORMANCE_REAL_RUNTIME").is_ok_and(|v| v == "1");
     let hot_project = std::env::var("DEVDESK_PERFORMANCE_HOT_PROJECT").is_ok_and(|v| v == "1");
+    let web_root = std::env::var_os("DEVDESK_PERFORMANCE_WEB_DIR").map(PathBuf::from);
+    let packaged = real_runtime || web_root.is_some();
     let workspace = if real_runtime {
         Workspace::open(&root).unwrap()
     } else {
@@ -168,13 +170,15 @@ fn active_frontend_server() {
     assert!([0, 1, 10].contains(&scale) && [2, 10].contains(&project_count));
     let step_count = 256;
     if !reopen {
-        let digest = if real_runtime {
+        let digest = if packaged {
+            let archive = std::env::var_os("DEVDESK_PERFORMANCE_PACKAGE")
+                .map(|path| std::fs::read(path).expect("read full Web package"));
             workspace
                 .domain_packages()
                 .unwrap()
-                .activate_for_test(include_bytes!(
+                .activate_for_test(archive.as_deref().unwrap_or(include_bytes!(
                     "../../../../tests/fixtures/domain-packages/software-development-current.zip"
-                ))
+                )))
                 .unwrap()
                 .0
         } else {
@@ -183,7 +187,7 @@ fn active_frontend_server() {
         for project_index in 0..project_count {
             let project=workspace.dispatch("project.create",json!({"command_id":id(),"payload":{"title":format!("Local HTTP fixture {project_index}")}})).unwrap()["id"].as_str().unwrap().to_owned();
             let engine = workspace.project_engine(Some(&project)).unwrap();
-            if real_runtime {
+            if packaged {
                 test_runtime::install_software_domain(&engine);
             }
             test_runtime::bind_default_permissions(&engine);
@@ -277,7 +281,7 @@ fn active_frontend_server() {
                     contexts.extend(seed_contexts(&engine, &project, &writer["id"], 25));
                 }
             }
-            if real_runtime && project_count == 10 {
+            if project_count == 10 {
                 let writer = seed_feature_entity(
                     &engine,
                     &project,
@@ -334,7 +338,7 @@ fn active_frontend_server() {
             authority: address.to_string(),
             origin: format!("http://{address}"),
             require_startup_credentials: false,
-            web_root: None,
+            web_root,
             domain_epoch: tokio::sync::watch::channel(0).0,
             event_admission: Default::default(),
             sandboxes: Default::default(),

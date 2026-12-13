@@ -30,6 +30,7 @@ from pathlib import Path as _Path
 import sys as _sys
 _sys.path.insert(0, str(_Path(__file__).resolve().parents[1] / "support"))
 from host_session import session_body
+from joint_exchange import publish, start_remote
 
 
 def stats(values):
@@ -235,7 +236,7 @@ def run(args):
     args.output.mkdir(parents=True, exist_ok=False)
     output = args.output.resolve()
     tooling = {}
-    for name in ['joint_frontends.py','joint_browser.mjs']:
+    for name in ['joint_frontends.py','joint_browser.mjs','joint_schedule.mjs']:
         source=Path(__file__).with_name(name)
         tooling[name]=hashlib.sha256(source.read_bytes()).hexdigest()
         shutil.copy2(source,output/name)
@@ -248,6 +249,13 @@ def run(args):
     binary.chmod(0o700)
     environment = {**os.environ, 'DEVDESK_ACTIVE_FRONTEND_DATASET': str(dataset),
                    'DEVDESK_PERFORMANCE_HISTORY_SCALE': str(args.scale), 'DEVDESK_PERFORMANCE_PROJECTS': str(args.projects)}
+    if args.exchange:
+        args.exchange.mkdir(mode=0o700)
+    if args.browser:
+        if not (args.web_dir/'index.html').is_file():raise ValueError('Build web core or supply --web-dir')
+        if not args.package.is_file():raise ValueError('Build a full software Web ZIP or supply --package')
+        environment['DEVDESK_PERFORMANCE_PACKAGE']=str(args.package.resolve())
+        environment['DEVDESK_PERFORMANCE_WEB_DIR']=str(args.web_dir.resolve())
     if args.real_runtime:
         if not args.host_binary or not args.test_image: raise ValueError('Actual runtime needs a production Host and pinned test image')
         environment.update(DEVDESK_PERFORMANCE_REAL_RUNTIME='1',DEVDESK_PERFORMANCE_TEST_IMAGE=args.test_image)
@@ -298,7 +306,7 @@ def run(args):
         environment['DEVDESK_PERFORMANCE_OPEN_SEED']='1'
     command=[str(binary), 'active_frontend_performance::active_frontend_server', '--exact', '--ignored', '--nocapture']
     if args.real_runtime:
-        production=output/'devdesk-host';shutil.copy2(args.host_binary,production);command=[str(production),'--data',str(dataset),'--port','0']
+        production=output/'devdesk-host';shutil.copy2(args.host_binary,production);command=[str(production),'--data',str(dataset),'--port','0']+(['--web-dir',str(args.web_dir.resolve())] if args.browser else [])
     server = subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, stderr=log)
     try:
         pending, fixture = '', None
@@ -362,11 +370,13 @@ def run(args):
             finally:
                 row['done']=time.monotonic(); row['ms']=(row['done']-sent)*1000; row['scheduled_ms']=(row['done']-scheduled)*1000
                 record_rpc(row)
-        if args.real_runtime:
+        if args.real_runtime or args.browser:
             domain = rpc('query.domain.active', {'domain_id': 'software-development'}, 'setup')
             if not domain or not isinstance(domain.get('epoch'), int) or not domain.get('active'):
                 raise RuntimeError('The fixture software-development domain is not active')
             domain_epoch = domain['epoch']
+            fixture['epoch']=domain_epoch
+            (output/'fixture.json').write_text(json.dumps(fixture,indent=2))
             (output/'domain.json').write_text(json.dumps(domain, indent=2))
         if len(fixture['projects'])>2:
             # D2 has ten historical projects, while only two need to run the
@@ -401,6 +411,8 @@ def run(args):
             (output/'fixture.json').write_text(json.dumps(fixture,indent=2))
             (output/'frontend-scope-setup.json').write_text(json.dumps({'seconds':time.monotonic()-setup_started,'write_targets_prepared_offline':prepared_targets,'write_targets_by_project':{project:sum(c['project_id']==project for c in independent)for project in fixture['projects']},'read_targets':frontend_roots,'scope':'Prepared editable contexts before the offered window. Four continuing roots remain on two projects; dormant frozen workflows in other projects are observed without fabricating execution.'},indent=2))
         completed_by_root = {}
+        if args.exchange:
+            publish(args.exchange, fixture, args.load_origin)
         slot_roots = [[root.copy()] for root in fixture['roots']]
         retired = set()
         progress_lock=threading.Lock()
@@ -450,6 +462,8 @@ def run(args):
                             if target['id']==root['id']:fixture['frontend_roots'][index]=next_root.copy()
                         slot_roots[slot].append(next_root)
                         temporary=output/'fixture-next.json';temporary.write_text(json.dumps(fixture));temporary.replace(output/'fixture.json')
+                        if args.exchange:
+                            publish(args.exchange, fixture, args.load_origin)
                         with (output/'renewals.jsonl').open('a') as stream:stream.write(json.dumps({'time':time.monotonic(),'slot':slot,'old':root,'new':next_root})+'\n')
                 except Exception as error:
                     failures.append({'renewal_error':repr(error)});return
@@ -612,9 +626,18 @@ def run(args):
         burst_results=[]
         work_offer_end=None
         if args.browser:
-            browser_result=subprocess.run(['node',str(Path(__file__).with_name('joint_browser.mjs')),str(output/'fixture.json'),str(output),str(args.clients),str(args.seconds)],capture_output=True,text=True)
+            if args.exchange:
+                browser_result = start_remote(args.exchange, output, [args.clients, args.seconds, args.burst_cycles, reconnect_clients])
+            else:
+                browser_result=subprocess.run(['node',str(Path(__file__).with_name('joint_browser.mjs')),str(output/'fixture.json'),str(output),str(args.clients),str(args.seconds),str(args.burst_cycles),str(reconnect_clients)],capture_output=True,text=True)
             (output/'browser-process.log').write_text(browser_result.stdout+'\n'+browser_result.stderr)
             if browser_result.returncode: failures.append({'browser_exit':browser_result.returncode})
+            else:
+                browser_summary=json.loads((output/'browser-summary.json').read_text())
+                scheduled_count=browser_summary['scheduled_actions']
+                reconnects.extend(json.loads(line) for line in (output/'browser-actions.jsonl').read_text().splitlines()
+                                  if '"reconnect"' in line and json.loads(line).get('kind')=='reconnect' and not json.loads(line).get('error'))
+                for item in reconnects:item['state_read_ms']=item['recovery_ms']
         elif args.burst_cycles:
             versions=[context.get('revision',1) for context in fixture['contexts']]
             with ThreadPoolExecutor(max_workers=128) as pool:
@@ -733,6 +756,8 @@ def run(args):
         if any(e['record']['data']['status'] in ['completed','cancelled'] for e in after): failures.append({'work_drained':True})
         if any(e['counts']['failed'] or e['record']['data']['status'] in ['failed','needs_reconciliation'] for e in after): failures.append({'workflow_failure':after})
         summary={'local_only':True,'formal_p6':False,'workload':'W1 test ports, real HTTP/core/SQLite/scheduler','clients':args.clients,'seconds':args.seconds,'scale':args.scale,'projects':args.projects,'read_rps':args.read_rps,'write_rps':args.write_rps,'scheduled':scheduled_count,'workflow_advances':advances,'failure_count':len(failures),'failures':failures,'host_rss_peak_kib':max((int(s['host_ps'][1]) for s in samples if len(s['host_ps'])>1),default=0),'max_wal_bytes':max((s['max_wal_bytes'] for s in samples),default=0),'identity':{'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'dataset':str(dataset)}}
+        summary['local_only'] = not bool(args.exchange)
+        summary['load_origin'] = args.load_origin
         summary['arrival_mode']='synchronized_burst' if args.burst_cycles else 'browser_actions' if args.browser else 'open_arrival'
         summary['write_targets_by_project']={project:sum(c['project_id']==project for c in fixture['contexts'][:args.clients])for project in fixture['projects']}
         summary['read_requests_by_project']={project:sum(r.get('project_id')==project for r in rows if r['label']=='read')for project in fixture['projects']}
@@ -786,7 +811,9 @@ def run(args):
         for method,measurement in summary['by_method'].items():
             selected=[r for r in rows if r['method']==method and r['label'] in ['read','write']]
             measurement.update(bytes_max=max((r.get('bytes',0) for r in selected),default=0),not_sent=sum(bool(r.get('not_sent')) for r in selected),failed=sum(bool(r.get('error') or r.get('exception')) for r in selected),scheduled_latency=stats([r['scheduled_ms'] for r in selected if not r.get('not_sent')]))
-        if args.burst_cycles:
+        if args.browser and (output/'browser-windows.json').exists():
+            summary['browser_windows']=json.loads((output/'browser-windows.json').read_text())
+        if args.burst_cycles and not args.browser:
             summary['burst']={'cycles':args.burst_cycles,'rounds':burst_results,'read_group':stats([r['read_group_ms'] for r in burst_results]),'write_group':stats([r['write_group_ms'] for r in burst_results]),'compete_group':stats([r['compete_group_ms'] for r in burst_results]),'expected_revision_conflicts':sum(bool(r.get('expected_error')) for r in rows)}
         (output/'summary.json').write_text(json.dumps(summary,indent=2))
         print(json.dumps(summary,indent=2))
@@ -827,7 +854,11 @@ if __name__=='__main__':
     parser.add_argument('--write-rps',type=float,default=10)
     parser.add_argument('--scale',type=int,choices=[0,1,10],default=0)
     parser.add_argument('--projects',type=int,choices=[2,10],default=2)
+    parser.add_argument('--exchange', type=Path, help='New private shared directory for the independent browser driver')
+    parser.add_argument('--load-origin', help='Explicit public HTTPS origin of this isolated test Host')
     parser.add_argument('--browser',action='store_true')
+    parser.add_argument('--package',type=Path,default=Path('target/web/software-development.zip'))
+    parser.add_argument('--web-dir',type=Path,default=Path('web/dist/core'))
     parser.add_argument('--trace',action='store_true')
     parser.add_argument('--sse-reconnect',action='store_true',help='Ten disconnect/resume/state-read cycles per selected subscriber; use a 120s or longer load')
     parser.add_argument('--sse-configuration',action='store_true',help='Subscribe to the catalog clock as the Web application does')
@@ -839,10 +870,12 @@ if __name__=='__main__':
     parser.add_argument('--host-binary',type=Path)
     parser.add_argument('--test-image')
     args=parser.parse_args()
-    if args.sse_reconnect and (args.seconds<120 or args.browser): parser.error('Reconnect scene needs at least 120 seconds of protocol load')
+    if bool(args.exchange) != bool(args.load_origin) or (args.exchange and not args.browser):
+        parser.error('Use --browser, --exchange and --load-origin together for remote load')
+    if args.sse_reconnect and args.seconds<120: parser.error('Reconnect scene needs at least 120 seconds')
     if args.reconnecting_clients is not None and (not args.sse_reconnect or not 1<=args.reconnecting_clients<=args.clients): parser.error('Select between 1 and the total client count when reconnecting')
     if args.real_runtime and args.renew: parser.error('Renewal is limited to the W1 deterministic fixture')
-    if args.burst_cycles and (args.browser or args.clients!=100 or not 1<=args.burst_cycles<=30): parser.error('Burst scene requires 100 protocol clients and 1..30 cycles')
+    if args.burst_cycles and (args.clients!=100 or not 1<=args.burst_cycles<=30 or (args.browser and args.seconds<args.burst_cycles*10)): parser.error('Burst scene requires 100 clients and 1..30 cycles with at least ten seconds per browser cycle')
     if not 0 <= args.startup_ready_seconds <= 900: parser.error('Readiness wait must be between 0 and 900 seconds')
     if not 10<=args.seconds<=3600 or args.read_rps<0 or args.write_rps<0 or (args.clients and (args.read_rps==0 or args.write_rps==0)): parser.error('Invalid duration/rate')
     run(args)
