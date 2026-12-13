@@ -622,6 +622,7 @@ impl Engine {
         root: &WorkflowHeaderFacts,
         reason: &str,
     ) -> Result<Value> {
+        crate::discussion_rules::require_current(&root.instance.plan.document)?;
         let c = commit.command;
         root.guard_request(c, None)?;
         require(
@@ -833,6 +834,7 @@ impl Engine {
         manual: bool,
         facts: &WorkflowFacts,
     ) -> Result<()> {
+        crate::discussion_rules::require_current(&resources.instance.plan.document)?;
         require(
             commit.context.can_sign_human_decision(),
             "人工确认需要实际 Human 来源",

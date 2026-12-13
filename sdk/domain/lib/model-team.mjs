@@ -1,6 +1,6 @@
 // Generated code is fixed. Model data becomes JSON, never executable source.
 import { Failure } from "./sdk.mjs";
-import { entries, shape, lookup, checkPorts } from "./model-types.mjs";
+import { entries, shape, lookup, checkPorts, match } from "./model-types.mjs";
 
 const planTools = [
   "inspect:3",
@@ -86,7 +86,7 @@ export function team(model, sdk, source) {
   };
 }
 
-export function workers(model, shapes, files, source) {
+export function workers(model, shapes, files, source, sdk) {
   const handlers = {},
     refs = {},
     programs = {};
@@ -126,6 +126,100 @@ export function workers(model, shapes, files, source) {
       ...handlers[name],
     });
   }
+  const evidence = {};
+  for (const [id, flow] of entries(model.workflows)) {
+    const contracts = {};
+    for (const step of flow.steps) {
+      if (!step.evidence && !step.content_checks) continue;
+      const path = "workflows/" + id + "/steps/" + step.id + "/evidence";
+      if (step.when) throw new Failure(path + " 不允许跳过必需证据");
+      const result = lookup(shapes, step.output, path);
+      if (step.content_checks) {
+        if (
+          !step.role ||
+          !entries(step.arguments).length ||
+          result.properties.approve?.type !== "boolean" ||
+          result.properties.checks?.type !== "array" ||
+          result.properties.summary?.type !== "string" ||
+          entries(result.properties).length !== 3
+        )
+          throw new Failure(
+            path + " 内容报告需要实际输入和 approve、checks、summary 字段",
+          );
+        if (step.evidence?.approve && step.evidence.approve.literal !== true)
+          throw new Failure(path + " 不得绕过否定报告");
+      }
+      const verifier = model.domain.id + ".verify." + id + "." + step.id;
+      const context = {};
+      const expected = {
+        ...step.evidence,
+        ...(step.content_checks ? { approve: { literal: true } } : {}),
+      };
+      for (const [field, binding] of entries(expected)) {
+        const type = lookup(result.properties, field, path);
+        if (
+          !result.required.includes(field) ||
+          ["object", "array"].includes(type.type)
+        )
+          throw new Failure(path + " 需要必填标量 " + field);
+        if (Object.hasOwn(binding, "literal"))
+          match(type, binding.literal, path + "/" + field);
+        else {
+          if (!binding.input || !binding.pointer)
+            throw new Failure(path + " 需指定根输入字段或字面量");
+          const source = lookup(
+            shapes,
+            lookup(flow.inputs, binding.input, path),
+            path,
+          );
+          const key = binding.pointer.slice(1);
+          if (!source.required.includes(key))
+            throw new Failure(path + " 无法保证依据 " + key);
+          checkPorts(
+            { properties: { [field]: type } },
+            new Map([[field, source.properties[key]]]),
+            path,
+          );
+          context[field] = {
+            from: "input",
+            port: binding.input,
+            pointer: binding.pointer,
+          };
+        }
+      }
+      const operation =
+        step.operation && lookup(model.bindings, step.operation, path);
+      const source = {
+        source: { step: step.id, port: step.port ?? "result" },
+        ...(operation
+          ? { platform_operation: sdk.tools.get(operation)?.qualified_name }
+          : {}),
+        ...(step.approval ? { human_confirmation: true } : {}),
+      };
+      contracts[step.id] = {
+        verifier,
+        context,
+        sources: { output: source },
+        checks: {
+          $completion: ["output"],
+          ...(step.approval ? { $confirmation: ["output"] } : {}),
+        },
+      };
+      handlers[verifier] = {
+        input_schema: { type: "object" },
+        output_schema: {
+          type: "object",
+          required: ["allowed", "reason"],
+          properties: {
+            allowed: { type: "boolean" },
+            reason: { type: "string" },
+          },
+        },
+      };
+      programs[verifier] = { expected, contract: step.id };
+    }
+    if (entries(contracts).length) evidence[id] = contracts;
+  }
   const runtime = entries(handlers).length
     ? { entry: "runtime/worker.mjs", handlers }
     : null;
@@ -135,6 +229,18 @@ export function workers(model, shapes, files, source) {
       `const programs = ${JSON.stringify(programs)};
 export const handlers = Object.fromEntries(Object.entries(programs).map(([key,program])=>[key,
   input=>{
+    if(program.expected){
+      const output=input.facts?.output;
+      if(input.contract!==program.contract || !output?.input_digest || !output?.output_digest ||
+         output.step!==program.contract || !output.execution_id)
+        return {allowed:false,reason:"缺少同一次执行的冻结证据"};
+      for(const [field,source] of Object.entries(program.expected)){
+        const expected=source.input?input.context?.[field]:source.literal;
+        if(expected==null||output.result?.[field]!==expected)
+          return {allowed:false,reason:program.contract+" 的交付不满足 "+field};
+      }
+      return {allowed:true,reason:"交付与证据相符"};
+    }
     for(const [field,value] of Object.entries(program.require))
       if(input[field]!==value) throw Object.assign(new Error("未满足 "+field),{code:"condition_failed"});
     return Object.fromEntries(Object.entries(program.select).map(([target,field])=>[target,input[field]]));
@@ -144,6 +250,7 @@ export const handlers = Object.fromEntries(Object.entries(programs).map(([key,pr
   }
   return {
     runtime,
+    evidence,
     compile(step, types, path) {
       const worker = lookup(model.workers, step.worker, path);
       if (worker.output !== step.output)

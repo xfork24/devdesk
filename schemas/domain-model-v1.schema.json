@@ -223,6 +223,23 @@
         "worker": { "$ref": "#/$defs/key" },
         "port": { "$ref": "#/$defs/key" },
         "timeout": { "type": "integer", "minimum": 1, "maximum": 86400 },
+        "decision": {
+          "type": "object", "additionalProperties": false, "required": ["decision_by"],
+          "properties": {
+            "decision_by": { "$ref": "#/$defs/text" },
+            "reviewers": { "type": "array", "minItems": 1, "maxItems": 32, "uniqueItems": true, "items": { "$ref": "#/$defs/text" } },
+            "minimum_approvals": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "within_minutes": { "type": "integer", "minimum": 1, "maximum": 525600 },
+            "escalation": { "$ref": "#/$defs/text" }
+          }
+        },
+        "content_checks": { "const": true },
+        "expires_at": { "type": "integer", "minimum": 1, "maximum": 8640000000000000 },
+        "evidence": {
+          "type": "object", "minProperties": 1, "maxProperties": 32,
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": { "$ref": "#/$defs/argument" }
+        },
         "when": { "$ref": "#/$defs/condition" },
         "arguments": {
           "type": "object",

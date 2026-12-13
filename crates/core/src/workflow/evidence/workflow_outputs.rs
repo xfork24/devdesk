@@ -171,6 +171,7 @@ impl Engine {
         proof: &WorkflowOutputProof,
         finished: u64,
     ) -> Result<Vec<(ArtifactSeal, String)>> {
+        crate::discussion_rules::require_current(&resources.instance.plan.document)?;
         let summary = result["summary"]
             .as_str()
             .filter(|s| !s.trim().is_empty())

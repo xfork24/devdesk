@@ -601,6 +601,13 @@ test("team generation binds planner, specialists and a pure worker reproducibly"
     const dir = path.join(root, "one");
     await cli(["test", dir]);
     const { handlers } = await import(path.join(dir, "runtime/worker.mjs"));
+    const verifyReceipt = handlers["production.verify.print.review"];
+    const proof = {contract:"review", operation:"$confirmation", facts:{output:{
+      step:"review", result:{ready:true}, input_digest:"input",output_digest:"receipt",execution_id:"one"}}};
+    assert.equal(verifyReceipt(proof).allowed, true);
+    proof.facts.output.result.ready=false;
+    assert.equal(verifyReceipt(proof).allowed, false);
+    assert.equal(verifyReceipt({}).allowed, false);
     const seal = handlers["production.seal"];
     assert.deepEqual(seal({ title: "Title", ready: true }), { title: "Title" });
     assert.throws(() => seal({ title: "Title", ready: false }), /ready/);

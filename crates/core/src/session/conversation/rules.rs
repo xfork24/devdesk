@@ -49,9 +49,17 @@ struct Material {
 }
 
 impl Rule {
-    fn matches_role(&self, reference: &str) -> bool {
+    fn matches_role(&self, reference: &str, rules: &Value) -> bool {
         self.role_ref.as_ref().map_or_else(
-            || parse_source_reference(reference).is_ok_and(|(id, _)| id == self.role),
+            || {
+                parse_source_reference(reference).is_ok_and(|(id, _)| id == self.role)
+                    || rules["domain_id"]
+                        .as_str()
+                        .zip(rules["domain_revision"].as_u64())
+                        .is_some_and(|(domain, revision)| {
+                            reference == format!("{domain}.role.{}:{revision}", self.role)
+                        })
+            },
             |required| required == reference,
         )
     }
@@ -65,7 +73,11 @@ pub(crate) fn validate_bindings(rules: &Value, bindings: &BTreeMap<Id, Id>) -> R
         .map_err(|e| err("storage", e.to_string()))?;
     for rule in draft.rules {
         require(
-            bindings.keys().filter(|id| rule.matches_role(id)).count() == 1,
+            bindings
+                .keys()
+                .filter(|id| rule.matches_role(id, rules))
+                .count()
+                == 1,
             format!(
                 "规则 {} 的角色 {} 未唯一匹配项目授权，请核对角色版本并重新确认",
                 rule.id, rule.role
@@ -501,6 +513,7 @@ impl Engine {
             "请使用同一项目内由当前操作员确认且仍有效的业务规则",
         )?;
         let rules = json!({"confirmation_id":format!("discussion-rules:{}",text(basis,"turn_id")?),
+            "domain_id":basis["domain_id"],"domain_revision":basis["domain_revision"],
             "reference":reference,"draft":basis["rules"]["draft"]});
         require(
             rules.to_string().len() <= 32768,
@@ -590,6 +603,108 @@ impl Engine {
     }
 }
 
+// Generated plans use "result" internally. Rename every edge together.
+// Never remap a previously installed workflow.
+fn bind_generated_ports(workflow: &mut WorkflowDefinition, draft: &Draft) -> Result<()> {
+    for rule in &draft.rules {
+        if rule.delivery == "result" {
+            continue;
+        }
+        let step = workflow
+            .steps
+            .iter_mut()
+            .find(|s| s.key == rule.id)
+            .ok_or_else(|| {
+                err(
+                    "invalid_workflow",
+                    format!("缺少已确认规则节点 {}", rule.id),
+                )
+            })?;
+        let result = step
+            .outputs
+            .remove("result")
+            .ok_or_else(|| err("invalid_workflow", "原交付端口缺失"))?;
+        require(
+            step.outputs.insert(rule.delivery.clone(), result).is_none(),
+            "重复交付端口",
+        )?;
+        let inputs = workflow
+            .steps
+            .iter_mut()
+            .flat_map(|s| s.inputs.values_mut())
+            .filter_map(|i| {
+                if let InputBinding::Source { source } = i {
+                    Some(source)
+                } else {
+                    None
+                }
+            });
+        for source in inputs.chain(workflow.outputs.values_mut()) {
+            if source.step == rule.id && source.port == "result" {
+                source.port.clone_from(&rule.delivery);
+            }
+        }
+    }
+    Ok(())
+}
+
+const EXPIRY: &str = "business-material-expires:";
+
+pub(crate) fn require_current(doc: &WorkflowDefinition) -> Result<()> {
+    for step in &doc.steps {
+        for expiry in step.tags.iter().filter_map(|s| s.strip_prefix(EXPIRY)) {
+            require(
+                expiry.parse::<u64>().is_ok_and(|v| v > now()),
+                format!("规则 {} 的材料授权已到期，请更新授权并重新确认", step.key),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_revision(
+    before: &WorkflowDefinition,
+    after: &WorkflowDefinition,
+    rules: &Value,
+) -> Result<()> {
+    if rules.is_null() {
+        return Ok(());
+    }
+    let mut checked = after.clone();
+    constrain(&mut checked, rules, false)?;
+    for required in rules["draft"]["rules"].as_array().into_iter().flatten() {
+        let step =
+            |doc: &WorkflowDefinition| doc.steps.iter().position(|s| s.key == required["id"]);
+        let prior = step(before).ok_or_else(|| err("storage", "原计划缺失确认义务"))?;
+        let next = step(after).ok_or_else(|| err("invalid_workflow", "修订删除了确认义务"))?;
+        let (prior, next) = (&before.steps[prior], &after.steps[next]);
+        require(
+            prior.node_id == next.node_id
+                && prior.outputs == next.outputs
+                && prior.tags == next.tags
+                && prior.spec_refs == next.spec_refs
+                && prior.completion == next.completion
+                && prior.confirmation == next.confirmation
+                && prior
+                    .inputs
+                    .iter()
+                    .all(|(key, input)| next.inputs.get(key) == Some(input))
+                && next.task_instructions.as_deref().is_some_and(|v| {
+                    prior
+                        .task_instructions
+                        .as_deref()
+                        .is_some_and(|prior| v.contains(prior))
+                }),
+            format!("修订不可替换规则 {} 的输入、交付或签核依据", prior.key),
+        )?;
+    }
+    require(
+        before.operation_evidence == after.operation_evidence,
+        "修订不可更换已确认的操作证据",
+    )?;
+    Ok(())
+}
+
 /// This subset binds logical obligations to existing node keys and complete
 /// output ports. An unknown authority is a clarification, never an implicit grant.
 pub(crate) fn constrain(
@@ -602,6 +717,9 @@ pub(crate) fn constrain(
     }
     let draft: Draft = serde_json::from_value(rules["draft"].clone())
         .map_err(|e| err("storage", e.to_string()))?;
+    if generated {
+        bind_generated_ports(workflow, &draft)?;
+    }
     for rule in &draft.rules {
         let i = workflow
             .steps
@@ -623,7 +741,8 @@ pub(crate) fn constrain(
             .iter()
             .filter(|previous| previous.object == rule.object && previous.to == rule.from);
         require(
-            rule.matches_role(role)
+            matches!(step.executor, StepExecutor::Agent { .. })
+                && rule.matches_role(role, rules)
                 && step.condition == CompletionRule::Always
                 && !step.allow_completion_override
                 && step
@@ -638,6 +757,31 @@ pub(crate) fn constrain(
             format!("规则 {} 的角色、前置状态、必经条件或交付端口不符", rule.id),
         )?;
         let step = &mut workflow.steps[i];
+        if let Some(expiry) = rule.material.as_ref().and_then(|m| m.expires_at) {
+            let tag = format!("{EXPIRY}{expiry}");
+            if !step.tags.contains(&tag) {
+                step.tags.push(tag);
+            }
+        }
+        if let Some(minutes) = rule.within_minutes {
+            let ceiling = u64::from(minutes) * 60;
+            if generated {
+                step.budget.timeout_seconds = step.budget.timeout_seconds.min(ceiling);
+            }
+            require(
+                step.budget.timeout_seconds <= ceiling,
+                format!("规则 {} 的执行预算超过业务时限", rule.id),
+            )?;
+        }
+        for previous in draft
+            .rules
+            .iter()
+            .filter(|r| rule.needs.contains(&r.id) || r.object == rule.object && r.to == rule.from)
+        {
+            require(step.inputs.values().any(|v|matches!(v,InputBinding::Source{source}
+                if source.step==previous.id && source.port==previous.delivery && source.pointer.is_empty())),
+                format!("规则 {} 未绑定前置交付 {}.{}",rule.id,previous.id,previous.delivery))?;
+        }
         // A business write describes a human decision. It never grants an Agent write access.
         require(
             step.access.writable_paths.is_empty()
@@ -669,7 +813,7 @@ pub(crate) fn constrain(
         ));
     }
     workflow.validate()?;
-    Ok(())
+    require_current(workflow)
 }
 
 #[test]
@@ -677,7 +821,7 @@ fn confirmed_rules_bind_obligations_to_required_outputs_predecessors_and_human_d
     let doc:WorkflowDefinition=serde_json::from_value(json!({"schema_version":6,"stages":[{"key":"work","name":"资料"}],
         "steps":[{"key":"draft","name":"编制","stage":"work","executor":{"type":"agent","role_ref":"author:1"},
                  "task_instructions":"编制","outputs":{"result":{"delivery_ref":"text:1"}}},
-            {"key":"review","name":"复核","stage":"work","dependencies":["draft"],"executor":{"type":"agent","role_ref":"reader:2"},
+            {"key":"review","name":"复核","stage":"work","dependencies":["draft"],"inputs":{"draft":{"type":"source","source":{"step":"draft","port":"result"}}},"executor":{"type":"agent","role_ref":"reader:2"},
              "task_instructions":"复核","outputs":{"result":{"delivery_ref":"text:1"}},"confirmation":"human"}]})).unwrap();
     let rules = json!({"draft":{"goal":"复核材料","questions":[],"rules":[
         {"id":"draft","object":"case","role":"author","role_ref":"author:1","from":"submitted","to":"prepared","needs":[],"permission":"propose",
@@ -765,6 +909,20 @@ fn confirmed_rules_bind_obligations_to_required_outputs_predecessors_and_human_d
         let mut d = serde_json::from_value(d).unwrap();
         assert!(constrain(&mut d, &rules, false).is_err(), "{path}");
     }
+    let mut wrong = doc.clone();
+    wrong.steps[1].inputs.clear();
+    assert!(constrain(&mut wrong, &rules, false).is_err());
+    let mut renamed = rules.clone();
+    renamed["draft"]["rules"][0]["delivery"] = json!("receipt");
+    let mut named = doc.clone();
+    constrain(&mut named, &renamed, true).unwrap();
+    assert!(named.steps[0].outputs.contains_key("receipt"));
+    validate_revision(&named, &named, &renamed).unwrap();
+    let mut skipped = named.clone();
+    skipped.steps[1].confirmation = ConfirmationPolicy::Automatic;
+    assert!(validate_revision(&named, &skipped, &renamed).is_err());
+    named.steps[0].tags.push(format!("{EXPIRY}1"));
+    assert!(require_current(&named).is_err());
     ok = doc;
     ok.steps[1].confirmation = ConfirmationPolicy::Automatic;
     constrain(&mut ok, &rules, true).unwrap();

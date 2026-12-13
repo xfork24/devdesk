@@ -15,7 +15,7 @@
     "print": {
       "name": "制版校核",
       "steps": [
-        { "id": "review", "name": "核对原文", "role": "editor", "output": "draft", "approval": "human", "timeout": 600 },
+        { "id": "review", "name": "核对原文", "role": "editor", "output": "draft", "approval": "human", "evidence": { "ready": { "literal": true } }, "timeout": 600 },
         { "id": "pass", "name": "签收", "after": ["review"], "worker": "seal",
           "arguments": { "title": { "step": "review", "pointer": "/title" }, "ready": { "step": "review", "pointer": "/ready" } },
           "output": "receipt" }
