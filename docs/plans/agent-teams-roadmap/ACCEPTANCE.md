@@ -93,6 +93,12 @@
 
 F18 也已在真实原 Feature 上完成读取核对：公开入口产生唯一新核对依据及观察，正文与已审阅设计逐字一致，原错误观察和原意图均保留在修订 1，意图数量仍为 1，没有向已停止模型回复。过时的“再次核对失败执行”人工请求经确切材料审阅后被委托拒绝，并向经理说明冻结读取已经核对、测试尚未产生。`f18-live-read-recovery/RESULT.json` 和 `f18-resolve-obsolete-request.log` 为原件。后续经理操作又使原测试执行进入超时待核对，继续按实际记录检查，不声明已经创建或完成新的测试执行。
 
+### F20：同步 F17 遗漏的随库领域夹具
+
+`b0620162` 的完整 Rust 回归在第 8 个结果段停止：239 项通过、1 项失败、5 项显式忽略，不能记为完整通过。失败来自 `configuration_resources::detailed_delivery_catalog_has_content_standards_and_real_diff_ports`：实际夹具 35 种 Delivery，当前源码 manifest 为 36。进一步核对发现随库 `software-development-current.zip` 仍是 `0.6.59`，缺少 F17 的三个新源；测试断言无需调整。
+
+使用公开领域构建入口及同轮 SDK Host 重建 runtime-only 当前夹具，版本为 `0.6.60`，454 个文件。旧 ZIP 保存在 `f20-first-failure/`，历史 `software-development-pre-v7.zip` 不变。原配置资源测试全套 23 项通过，保留 Delivery 数量、规范校验及真实差异端口断言。`f19-rust-result.json`、`f20-rebuild-fixture.log`、`f20-configuration-resources.log` 保存首败和复测。后续完整回归及制品重新固定提交，不使用已停止的 F19 发行流水线结果。
+
 ## 阶段门禁
 
 | 门禁 | 正式状态 | 当前未满足条件 |
