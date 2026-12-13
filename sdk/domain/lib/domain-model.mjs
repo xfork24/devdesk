@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { digest } from "./model-revision.mjs";
 import { goalPage } from "./model-goal.mjs";
 import { team, workers, child, validateNesting } from "./model-team.mjs";
 import { Failure } from "./sdk.mjs";
@@ -148,7 +149,7 @@ export function discussionModel(view, { id, project_id = null }, digest) {
 
 // The pilot emits only configuration sources. Executable implementations stay in
 // the regular SDK/Host contracts; the compiler has no model or network calls.
-export function compileDomainModel(model, sdk, proof) {
+export function compileDomainModel(model, sdk, proof, report) {
   const { domain, entities, deliveries, workflows, bindings } = model;
   const ref = (key) => `${domain.id}.${key}:${domain.revision}`;
   const shapes = object(deliveries, ([key, d]) => [
@@ -412,16 +413,6 @@ export function compileDomainModel(model, sdk, proof) {
   });
   if (model.goal) agents.defaults.goal_entry = true;
   if (sdk.catalog) {
-    const digest = (data) =>
-      createHash("sha256")
-        .update(
-          JSON.stringify(data, (_, value) =>
-            value && typeof value === "object" && !Array.isArray(value)
-              ? object(value, (item) => item)
-              : value,
-          ),
-        )
-        .digest("hex");
     agents.defaults.authoring = {
       schema_version: 1,
       generator: "devdesk-domain/v1",
@@ -430,6 +421,19 @@ export function compileDomainModel(model, sdk, proof) {
       model_sha256: digest(model),
       sources_sha256: digest(Object.fromEntries(files)),
       ...(proof ? { confirmation_digest: proof.digest } : {}),
+      ...(report
+        ? {
+            merge_sha256: digest(report),
+            base_sha256: report.base,
+            changes: report.changes,
+          }
+        : {}),
+      ...(report?.selection
+        ? {
+            project_sha256: digest(report.selection.project),
+            parent_selection_sha256: digest(report.selection.configuration_id),
+          }
+        : {}),
     };
   }
   files.set("catalog/defaults.json", agents.defaults);
