@@ -45,7 +45,21 @@ export function discussionModel(view, { id, project_id = null }, digest) {
     if (!rule || rule.needs.some((dep) => !deliveries.has(dep)))
       throw new Failure("规则与前置顺序不一致");
     rules.delete(key);
+    const report =
+      rule.role &&
+      rule.decision_by &&
+      (basis.rules.dependencies?.[key] ?? rule.needs).length;
     if (rule.role) {
+      if (
+        rule.role_ref &&
+        rule.role_ref !==
+          basis.domain_id + ".role." + rule.role + ":" + basis.domain_revision
+      )
+        throw new Failure(
+          "规则 " +
+            key +
+            " 已固定项目岗位版本，请在原项目交接，不能复制为其他角色",
+        );
       if (rule.material && rule.material.scope !== "package")
         throw new Failure("规则 " + key + " 的材料尚未授权发布");
       const needs = basis.rules.dependencies?.[key] ?? rule.needs;
@@ -61,8 +75,29 @@ export function discussionModel(view, { id, project_id = null }, digest) {
         arguments: Object.fromEntries(needs.map((step) => [step, { step }])),
         port: rule.delivery,
         output: key,
-        ...(rule.within_minutes ? { timeout: rule.within_minutes * 60 } : {}),
-        ...(rule.decision_by ? { approval: "human" } : {}),
+        ...(rule.within_minutes
+          ? { timeout: Math.min(86400, rule.within_minutes * 60) }
+          : {}),
+        ...(report ? { content_checks: true } : {}),
+        ...(rule.material?.expires_at
+          ? { expires_at: rule.material.expires_at }
+          : {}),
+        ...(rule.decision_by
+          ? {
+              approval: "human",
+              decision: Object.fromEntries(
+                [
+                  "decision_by",
+                  "reviewers",
+                  "minimum_approvals",
+                  "within_minutes",
+                  "escalation",
+                ]
+                  .filter((k) => rule[k] != null)
+                  .map((k) => [k, rule[k]]),
+              ),
+            }
+          : {}),
       });
     }
     entities.set(rule.object, {
@@ -71,7 +106,9 @@ export function discussionModel(view, { id, project_id = null }, digest) {
     });
     deliveries.set(key, {
       name: rule.delivery,
-      fields: { evidence: "string" },
+      fields: report
+        ? { approve: "boolean", summary: "string", checks: "array" }
+        : { evidence: "string" },
       acceptance: rule.role
         ? [
             rule.accept,
@@ -161,7 +198,7 @@ export function compileDomainModel(model, sdk, proof) {
 
   validateNesting(workflows);
   const agents = team(model, sdk, source);
-  const worker = workers(model, shapes, files, source);
+  const worker = workers(model, shapes, files, source, sdk);
   for (const [key, delivery] of entries(deliveries)) {
     const data = { format: "json", content_schema: shapes[key] };
     if (delivery.producedBy)
@@ -248,12 +285,36 @@ export function compileDomainModel(model, sdk, proof) {
             stepLocation + "/outputs/" + step.output,
           );
       }
+      const tags = [];
+      if (step.expires_at)
+        tags.push("business-material-expires:" + step.expires_at);
+      if (step.decision) {
+        const { reviewers, minimum_approvals, escalation, within_minutes } =
+          step.decision;
+        if (
+          step.approval !== "human" ||
+          (minimum_approvals ?? 0) > (reviewers?.length ?? 0) ||
+          (escalation && !within_minutes) ||
+          ![step.decision.decision_by, ...(reviewers ?? [])].every((s) =>
+            s.trim(),
+          )
+        )
+          throw new Failure(stepLocation + " 的会签岗位、时限或审核人数不符");
+        tags.push(
+          "business-decision:" +
+            JSON.stringify({ id: step.id, ...step.decision }),
+        );
+      }
       return {
         key: step.id,
         name: step.name,
         stage: "work",
         dependencies,
         ...assignment,
+        ...(tags.length ? { tags } : {}),
+        ...(step.content_checks
+          ? { spec_refs: [ref("spec." + step.output)] }
+          : {}),
         ...(step.timeout
           ? {
               budget: {
@@ -265,7 +326,10 @@ export function compileDomainModel(model, sdk, proof) {
           : {}),
         ...(condition ? { condition } : {}),
         outputs: {
-          [step.port ?? "result"]: { delivery_ref: ref(step.output) },
+          [step.port ?? "result"]: {
+            delivery_ref: ref(step.output),
+            ...(step.content_checks ? { content_checks: true } : {}),
+          },
         },
         ...(step.approval ? { confirmation: step.approval } : {}),
       };
@@ -276,6 +340,9 @@ export function compileDomainModel(model, sdk, proof) {
     byWorkflow[key] = { inputs, steps };
     source("workflow", key, workflow.name, {
       schema_version: 6,
+      ...(Object.hasOwn(worker.evidence, key)
+        ? { operation_evidence: worker.evidence[key] }
+        : {}),
       ...(agents.defaults.orchestrator_role_ref
         ? { orchestrator_role_ref: agents.defaults.orchestrator_role_ref }
         : {}),

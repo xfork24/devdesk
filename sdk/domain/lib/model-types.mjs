@@ -20,7 +20,7 @@ const scalar = (val) =>
       ? "array"
       : typeof val;
 
-function match(field, value, path) {
+export function match(field, value, path) {
   if (
     value == null ||
     (scalar(value) !== field.type &&

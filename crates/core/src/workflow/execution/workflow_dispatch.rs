@@ -332,6 +332,7 @@ impl WorkflowCommit<'_> {
             resources.execution.status == StepExecutionStatus::Queued,
             "原步骤已派发或结束",
         )?;
+        crate::discussion_rules::require_current(&instance.plan.document)?;
         let (_, chain) = crate::workflow_resources::live_workflow_chain(
             self.engine.store.as_ref(),
             &root.record.id,
