@@ -22,7 +22,17 @@ export function team(model, sdk, source) {
       w.steps.some((s) => s.role),
     );
   const defaults = {};
-  const roles = new Map();
+  const roles = new Map(),
+    skills = new Map();
+  for (const [id, skill] of entries(model.skills)) {
+    if (!enabled) throw new Failure("技能需要可执行团队");
+    lookup(model.roles, skill.role, "skills/" + id);
+    const key = "role." + skill.role;
+    if (!skills.has(key)) skills.set(key, []);
+    skills
+      .get(key)
+      .push(source("skill", "skill." + id, id, { body: skill.body }));
+  }
   function create(key, title, instructions, tools) {
     const role = source("role", key, title, { instructions });
     if (enabled) {
@@ -35,7 +45,7 @@ export function team(model, sdk, source) {
           role_refs: [role],
           model_ref: "builtin-model-gpt-6-2-sol-high:1",
           harness_ref: "builtin-harness-codex-managed:2",
-          skills: [],
+          skills: skills.get(key) ?? [],
           tools,
         },
       );

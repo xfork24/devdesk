@@ -90,11 +90,36 @@ def editorial(client, epoch, revision, *, title):
             "owner": entity["id"], "signoff": signoff}
 
 
-def goal_entry(client, package):
+def goal_entry(client, package, sdk, out):
     """Only an admitted goal package may plan without an entity or workflow."""
     installed = install(client, package)
     epoch = activate(client, installed)
     project = client.call("domain.project.create", epoch=epoch, title="Goal", command_id=uuid4().hex)["id"]
+    def select(directory, *options):
+        args = ["select-model", directory, "--url", client.origin, "--project", project, *options]
+        preview = json.loads(run_cli(sdk, *args, cwd=out))
+        run_cli(sdk, *args, "--approve", "obsolete", cwd=out, reject=True)
+        return json.loads(run_cli(sdk, *args, "--approve", preview["preview_digest"], cwd=out))
+
+    original = select(out / "team")
+    base = out / "team/.model.json"
+    model = json.loads(base.read_text())
+    model["domain"].update(version="1.0.1", revision=2)
+    model["roles"]["editor"] += "。核对完整证据。"
+    candidate = out / "candidate.json"
+    candidate.write_text(json.dumps(model))
+    run_cli(sdk, "compile-model", candidate, "--base-model", base, "--url", client.origin,
+            "--project", project, "--out", out / "candidate", cwd=out)
+    run_cli(sdk, "build", out / "candidate", "--out", out / "candidate.zip", cwd=out)
+    installed = install(client, out / "candidate.zip")
+    epoch = activate(client, installed)
+    applied = select(out / "candidate")
+    receipt_file = out / "adopted.json"
+    receipt_file.write_text(json.dumps(applied))
+    restored = select(out / "candidate", "--rollback", receipt_file)
+    assert original["applied"]["id"] != restored["applied"]["id"]
+    assert original["applied"]["hash"] == restored["applied"]["hash"] != applied["applied"]["hash"]
+    assert restored["preview"]["role_agent_bindings"] == original["preview"]["role_agent_bindings"]
     state = client.call("query.workspace", project_id=project, domain_epoch=epoch)
     params = dict(project_id=project, epoch=epoch, user_request="核对校样", command_id=uuid4().hex,
                   expected_revision=state["active_project"]["revision"])
@@ -107,7 +132,7 @@ def goal_entry(client, package):
     receipt = client.call("domain.workflow.start", **params)
     assert receipt["planning"] and receipt["digest"] == installed["digest"] and receipt["project_id"] == project
     assert client.call("domain.workflow.start", **params) == receipt
-    return receipt
+    return {"receipt": receipt, "selections": [p["applied"] for p in (original, applied, restored)]}
 
 
 def authored_workflow(client, package, source):
@@ -269,7 +294,7 @@ def main():
             }
             if kind == "default":
                 report["operator_authoring"] = authored_workflow(client, authoring_zip, authoring_source)
-                report["team_goal"] = goal_entry(client, goal_zip)
+                report["team_goal"] = goal_entry(client, goal_zip, sdk, out)
         finally:
             stop(process)
     (out / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")

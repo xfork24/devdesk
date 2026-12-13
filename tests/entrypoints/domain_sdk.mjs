@@ -629,3 +629,51 @@ test("team generation binds planner, specialists and a pure worker reproducibly"
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("three-way regeneration keeps selected skills and refuses stale or unreviewed gate changes", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "domain-merge-"));
+  try {
+    const base = path.join(repo, "tests/fixtures/domain-models/production.json");
+    const team = JSON.parse(readFileSync(base));
+    const incoming = structuredClone(team);
+    team.skills.proof.body = "已采用的核对方法";
+    incoming.domain = { ...incoming.domain, version: "1.1.0", revision: 2 };
+    incoming.roles.editor += " 核对版次。";
+    function save(name, model) {
+      const file = path.join(root, name + ".json");
+      writeFileSync(file, JSON.stringify(model));
+      return file;
+    }
+    const target = path.join(root, "out");
+    function build(decisions) {
+      return cli(["compile-model", save("incoming", incoming), "--base-model", base,
+        "--adopted-model", save("team",team), "--out", target,
+        ...(decisions ? ["--decisions",save("decisions",decisions)] : [])]);
+    }
+    const original = incoming.skills.proof.body;
+    incoming.skills.proof.body = "业务方也改了同一项";
+    await assert.rejects(build(), /双方修改/);
+    incoming.skills.proof.body = original;
+    delete incoming.workflows.print.steps[0].approval;
+    let decision;
+    await assert.rejects(build(), error => {
+      const [item] = JSON.parse(error.stderr.split("需要逐项决定 ")[1]);
+      assert.equal(item.path, "/workflows/print/steps/review/approval");
+      decision = { [item.path]: { digest:item.digest, choose:"team", reason:"保留必审步骤" } };
+      return true;
+    });
+    const stale = structuredClone(decision);
+    Object.values(stale)[0].digest = "stale";
+    await assert.rejects(build(stale), /逐项决定/);
+    assert.equal(existsSync(target), false);
+    await build(decision);
+    const merged = JSON.parse(readFileSync(path.join(target, ".model.json")));
+    assert.deepEqual(merged.skills, team.skills);
+    assert.deepEqual(merged.roles, incoming.roles);
+    assert.equal(merged.workflows.print.steps[0].approval, "human");
+    const skill = JSON.parse(readFileSync(path.join(target,"catalog/skill/skill.proof-v2.json")));
+    assert.equal(skill.data.body, team.skills.proof.body);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

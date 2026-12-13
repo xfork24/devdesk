@@ -7,6 +7,17 @@
   "properties": {
     "schema_version": { "const": 1 },
     "goal": { "type": "boolean" },
+    "skills": {
+      "type": "object", "maxProperties": 64,
+      "propertyNames": { "$ref": "#/$defs/key" },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["role","body"],
+        "properties": {
+          "role": { "$ref": "#/$defs/key" },
+          "body": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
     "workers": {
       "type": "object", "maxProperties": 24,
       "propertyNames": { "$ref": "#/$defs/key" },
