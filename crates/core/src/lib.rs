@@ -425,6 +425,7 @@ impl SchedulingStage {
 }
 pub struct Engine {
     configuration_reset: std::sync::Mutex<()>,
+    pub(crate) pending_journals: Arc<runtime_callbacks::PendingJournals>,
     pub(crate) effect_in_flight: Arc<in_flight::InFlight>,
     pub(crate) runtime_callback_cursors:
         crate::runtime_callbacks::RuntimeCursor<std::collections::BTreeMap<String, Id>>,
@@ -492,6 +493,7 @@ impl Engine {
         Self {
             configuration_reset: std::sync::Mutex::new(()),
             runtime_callback_cursors: Default::default(),
+            pending_journals: Default::default(),
             effect_in_flight: Default::default(),
             experience_cursor: Default::default(),
             workflow_intent_cursor: Default::default(),

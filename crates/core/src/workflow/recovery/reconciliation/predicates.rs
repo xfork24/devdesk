@@ -46,8 +46,20 @@ pub(super) fn stopped_agent_turn(session: &Session, observation: &Value) -> bool
                     && run["writer_revoked"] == true
             })
     });
+    // An unresolved input dispatch has no provider terminal timestamp.
+    // Require the exact stopped worker in addition to the dispatch failure.
+    let unresolved_dispatch = turn["status"] == "needs_reconciliation"
+        && turn["consumed"] == false
+        && turn["finished"].is_null()
+        && observation["failure"]["code"] == "conversation_dispatch_unresolved"
+        && observation["stop_proofs"].as_array().is_some_and(|runs| {
+            runs.len() == 1
+                && ["execution_id", "operation_id"]
+                    .iter()
+                    .all(|key| runs[0][*key].as_str().is_some_and(|id| !id.is_empty()))
+        });
     turn["session_id"] == session.id
-        && turn["finished"].is_u64()
+        && (turn["finished"].is_u64() || unresolved_dispatch)
         && stopped
         && session.origin == Origin::External
 }

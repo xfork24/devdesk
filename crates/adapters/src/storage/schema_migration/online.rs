@@ -55,6 +55,19 @@ fn inventory(root: &Path) -> Result<Inventory> {
     Ok(files)
 }
 
+// Finder can update folder metadata between sealing, copying and admission.
+// Only regular files reach this map. Keep verifying every entry of older
+// manifests which explicitly sealed this metadata.
+fn managed_files(mut files: Inventory) -> Inventory {
+    files.retain(|path, _| path.file_name().is_none_or(|name| name != ".DS_Store"));
+    files
+}
+
+fn matches_manifest(root: &Path, expected: &Inventory) -> Result<bool> {
+    let files = inventory(root)?;
+    Ok(&files == expected || &managed_files(files) == expected)
+}
+
 fn fresh(path: &Path) -> Result<PathBuf> {
     require(
         !path.try_exists().map_err(storage)?,
@@ -233,7 +246,7 @@ pub fn backup(data: &Path, out: &Path) -> Result<Value> {
         cut_ms,
         barrier_ms,
         roots,
-        files: inventory(&dest)?,
+        files: managed_files(inventory(&dest)?),
         pending,
     };
     assets::json_file(&dest.join(INDEX), &manifest)?;
@@ -259,7 +272,7 @@ pub fn restore(backup: &Path, data: &Path) -> Result<Value> {
     )?;
     let m: Manifest = assets::readable_json(&backup.join(INDEX))?;
     require(
-        m.format == "devdesk-online/1" && m.files == inventory(&backup)?,
+        m.format == "devdesk-online/1" && matches_manifest(&backup, &m.files)?,
         "备份文件清单不一致",
     )?;
     let data = fresh(data)?;
@@ -269,7 +282,7 @@ pub fn restore(backup: &Path, data: &Path) -> Result<Value> {
         fs::create_dir_all(file.parent().unwrap()).map_err(storage)?;
         assets::copy(&backup.join(name), &file)?;
     }
-    require(inventory(&data)? == m.files, "副本文件校验失败")?;
+    require(matches_manifest(&data, &m.files)?, "副本文件校验失败")?;
     let core = data.join("core");
     let registry = core.join(REGISTRY);
     if registry.exists() {
@@ -337,7 +350,7 @@ pub fn restore(backup: &Path, data: &Path) -> Result<Value> {
     }
     drop(global);
     let result = json!({"state":"quarantined","manifest":seal["manifest"],"cut_ms":m.cut_ms,
-        "pending":m.pending,"copy":digest(&inventory(&data)?)?});
+        "pending":m.pending,"copy":digest(&managed_files(inventory(&data)?))?});
     assets::json_file(&data.join(HOLD), &result)?;
     Ok(result)
 }
@@ -346,9 +359,11 @@ pub fn admit(data: &Path, receipt: &Path) -> Result<Value> {
     let hold = data.join(HOLD);
     let current: Value = assets::readable_json(&hold)?;
     let decision: Value = assets::readable_json(receipt)?;
+    let files = inventory(data)?;
     require(
         current["state"] == "quarantined"
-            && current["copy"] == digest(&inventory(data)?)?
+            && (current["copy"] == digest(&files)?
+                || current["copy"] == digest(&managed_files(files))?)
             && decision["copy"] == current["copy"]
             && decision["manifest"] == current["manifest"]
             && decision["old_writer_stopped"] == true
@@ -397,6 +412,8 @@ mod tests {
         let core = base.join("core");
         let discussion = core.join("conversations/global");
         fs::create_dir_all(&discussion).unwrap();
+        fs::create_dir_all(core.join("projects")).unwrap();
+        fs::write(core.join("projects/.DS_Store"), b"finder metadata").unwrap();
         for dir in [&core, &discussion] {
             fs::write(dir.join(".devdesk-dataset"), "devdesk-profile-runtime-v2\n").unwrap();
         }
@@ -412,12 +429,15 @@ mod tests {
         let out = tmp.path().join("sealed");
         let data = tmp.path().join("recovered");
         backup(&base, &out).unwrap();
+        assert!(!out.join("core/projects/.DS_Store").exists());
+        fs::write(out.join(".DS_Store"), b"new Finder metadata").unwrap();
         source
             .execute_batch(
                 "INSERT INTO events(target,kind,detail,time) VALUES('y','after','later',2);",
             )
             .unwrap();
         let recovered = restore(&out, &data).unwrap();
+        fs::write(data.join(".DS_Store"), b"other folder").unwrap();
         assert!(crate::core_data_root(&data).is_err());
         let receipt = tmp.path().join("reconcile.json");
         assets::json_file(&receipt, &json!({})).unwrap();

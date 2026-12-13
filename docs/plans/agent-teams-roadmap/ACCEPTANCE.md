@@ -1,6 +1,6 @@
 # 六阶段正式验收记录
 
-2026-12-13，**PR #14 修复已验收合入，后续正式验收已暂停，六阶段尚未最终签收**。当前主线合入点为 `3c6fca80`，验收代码为 `9c6559b2`，两者 Git tree 相同；最新完成项、F27、剩余门禁与恢复方法见[当前状态与续跑交接](CURRENT_STATUS.md)。
+**2026-12-14　单人单机续验结束。** [四条核心链路](ACCEPTANCE_PLAN.md)的最新判定见[当前状态](CURRENT_STATUS.md)和[实测记录](SINGLE_HOST_RESULTS.md)。以下是 PR #14 原轮次记录。
 
 本轮起点为 `b4d4afe9`，原分支 `codex/agent-teams-acceptance` 和 worktree 已清理。原件路径 `review/agent-teams/full/b4d4afe9/round-01/` 已压缩到本机私有归档；位置及校验清单见当前状态文件。`baseline.json`、`cases.json`、命令记录、首败及旧检查点结论保留，以下过程记录不自动视为最终候选的整阶段通过。
 

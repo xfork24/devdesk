@@ -1,5 +1,6 @@
 //! Once-granted platform effects. Physical observations are immutable and
 //! survive rejection by the original resource-level admission conditions.
+use crate::runtime_callbacks::commit_journal;
 use crate::{
     concurrency::*,
     governance::{record, update_record},
@@ -8,6 +9,29 @@ use crate::{
     *,
 };
 
+// Unlike a Value frozen in the intent, a mutable read cannot be recovered
+// from its inputs after the original observation is lost.
+fn needs_read_journal(action: &PlatformAction) -> bool {
+    matches!(
+        action,
+        PlatformAction::DomainRead { .. }
+            | PlatformAction::EngineExtension {
+                read_only: true,
+                staged: false,
+                ..
+            }
+    )
+}
+
+fn read_key(engine: &Engine, effect: &ConfigurationRecord) -> String {
+    configuration_hash(&(
+        engine.store.root(),
+        engine.store.namespace(),
+        &effect.scope,
+        &effect.id,
+        &effect.data,
+    ))
+}
 struct PlatformCall {
     row: ConfigurationRecord,
     guard: ResourceVersion,
@@ -237,31 +261,46 @@ impl PlatformCall {
         if self
             .commit(engine, "grant", initial, changes, data)?
             .applied
-        {
-            let running = Self::read(engine, &self.row.id)?;
-            if !matches!(
+            && !matches!(
                 &plan.action,
                 PlatformAction::EngineExtension { staged: true, .. }
-            ) {
-                let outcome = {
-                    let _external = engine
-                        .store
-                        .observe_native_call(&self.row.id, "native.platform.external");
-                    // Every contract that guards this operation has to allow it first.
-                    match plan.domain_checks.iter().try_for_each(|check| {
-                        engine.verify_domain_operation(&effect, &self.request.project_id, check)
-                    }) {
-                        Ok(()) => engine.perform_platform_action(&effect, &plan.action, true, true),
-                        Err(error) => crate::EnginePlatformOutcome {
-                            phase: "result",
-                            result: Err(error),
-                        },
-                    }
-                };
-                let observed = engine.platform_observe(&effect, outcome.phase, &outcome.result)?;
-                if outcome.phase == "result" {
-                    running.receive(engine, &effect, &plan, &observed, &outcome.result)?;
+            )
+        {
+            let journal_read = needs_read_journal(&plan.action);
+            // A transient post-grant lookup must not strand an unrepeatable
+            // read. Keep the original pre-execution lookup for writes.
+            let running = if journal_read {
+                None
+            } else {
+                Some(Self::read(engine, &self.row.id)?)
+            };
+            let outcome = {
+                let _external = engine
+                    .store
+                    .observe_native_call(&self.row.id, "native.platform.external");
+                // Every contract that guards this operation has to allow it first.
+                match plan.domain_checks.iter().try_for_each(|check| {
+                    engine.verify_domain_operation(&effect, &self.request.project_id, check)
+                }) {
+                    Ok(()) => engine.perform_platform_action(&effect, &plan.action, true, true),
+                    Err(error) => crate::EnginePlatformOutcome {
+                        phase: "result",
+                        result: Err(error),
+                    },
                 }
+            };
+            let observed = engine.journal_platform_result(
+                &effect,
+                outcome.phase,
+                &outcome.result,
+                outcome.phase == "result" && journal_read,
+            )?;
+            if outcome.phase == "result" {
+                let running = match running {
+                    Some(call) => call,
+                    None => Self::read(engine, &self.row.id)?,
+                };
+                running.receive(engine, &effect, &plan, &observed, &outcome.result)?;
             }
         }
         Ok(())
@@ -531,6 +570,11 @@ impl PlatformCall {
                 && effect.definition_id == self.row.id,
             "平台原始执行意图不符",
         )?;
+        if needs_read_journal(&plan.action) {
+            engine
+                .pending_journals
+                .flush(engine, read_key(engine, &effect))?;
+        }
         if let Some((observation, result)) = engine.platform_observed(&effect, "result")? {
             return self.receive(engine, &effect, &plan, &observation, &result);
         }
@@ -590,6 +634,15 @@ impl Engine {
         phase: &str,
         result: &Result<Option<Value>>,
     ) -> Result<ResourceVersion> {
+        self.journal_platform_result(effect, phase, result, false)
+    }
+    fn journal_platform_result(
+        &self,
+        effect: &ConfigurationRecord,
+        phase: &str,
+        result: &Result<Option<Value>>,
+        retain_read: bool,
+    ) -> Result<ResourceVersion> {
         let digest = configuration_hash(&("platform-observation/v1", &effect.id, phase, result));
         let key = ResourceKey::new("governance", format!("platform-observation:{digest}"));
         let mut row = record(
@@ -619,15 +672,13 @@ impl Engine {
         };
         // The physical result has already been observed. Retry only this exact
         // immutable journal, without re-reading or re-executing the operation.
-        let mut attempt = 0;
-        let receipt = loop {
-            match self.store.commit_changes(&prepared) {
-                Err(error) if error.code == "storage_busy" && attempt < 7 => {
-                    attempt += 1;
-                    std::thread::yield_now();
-                }
-                result => break result?,
+        let receipt = match commit_journal(self, &prepared) {
+            Err(error) if retain_read && error.is(ErrorCode::StorageBusy) => {
+                self.pending_journals
+                    .retain(read_key(self, effect), prepared, None)?;
+                return Err(error);
             }
+            result => result?,
         };
         receipt
             .versions

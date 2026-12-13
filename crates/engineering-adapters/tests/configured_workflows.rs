@@ -1007,10 +1007,52 @@ fn manager_can_correct_rejected_agent_output_with_the_original_work_and_budget()
     unsealed_workspace_case(PendingWorkspace::RejectedOutput);
 }
 
+#[test]
+fn workspace_current_persists_the_original_revision_after_extended_contention() {
+    unsealed_workspace_case(PendingWorkspace::BusyCurrent);
+}
+
 enum PendingWorkspace {
+    BusyCurrent,
     Input,
     Legacy,
     RejectedOutput,
+}
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+struct LoseReadObservation {
+    inner: Arc<dyn ProjectStore>,
+    remaining: AtomicUsize,
+}
+delegate_aux_store_ports!(LoseReadObservation);
+impl ResourceCommitStore for LoseReadObservation {
+    fn root(&self) -> String {
+        self.inner.root()
+    }
+    fn snapshot(&self) -> Result<ProjectState> {
+        self.inner.snapshot()
+    }
+    delegated_resource_commit_store!();
+    fn submit_changes(
+        &self,
+        prepared: &concurrency::PreparedChangeSet,
+    ) -> Result<concurrency::CommitOutcome> {
+        if prepared.changes.iter().any(|change| {
+            change.value["type"] == "platform_effect_observation"
+                && change.value["data"]["phase"] == "result"
+                && change.value["data"]["result"].get("Ok").is_some()
+        }) && self
+            .remaining
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+            .is_ok()
+        {
+            return Err(err(
+                "storage_busy",
+                "The original computed read cannot persist within this retry window",
+            ));
+        }
+        self.inner.submit_changes(prepared)
+    }
 }
 
 struct UncheckpointedGit(Arc<devdesk_engineering_adapters::CliGit>);
@@ -1255,6 +1297,38 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             &binding,
         )
         .unwrap();
+    if matches!(case, PendingWorkspace::BusyCurrent) {
+        let store = Arc::new(LoseReadObservation {
+            inner: e.store.clone(),
+            remaining: AtomicUsize::new(17),
+        });
+        e.store = store.clone();
+        drive(&e, 8);
+        let state = e.store.snapshot().unwrap();
+        let call = state
+            .governance
+            .iter()
+            .find(|r| r.r#type == "platform_call" && r.data["handler"] == "workspace.current")
+            .unwrap();
+        assert_eq!(call.data["status"], "succeeded", "{}", call.data["error"]);
+        assert_eq!(store.remaining.load(Ordering::SeqCst), 0);
+        assert_eq!(call.data["receipt"]["owner_id"], feature);
+        assert_eq!(
+            call.data["receipt"]["revision"],
+            git(std::path::Path::new(&work.path), &["rev-parse", "HEAD"])
+        );
+        let observations: Vec<_> = state
+            .governance
+            .iter()
+            .filter(|r| {
+                r.r#type == "platform_effect_observation"
+                    && r.definition_id == call.data["effect_id"]
+            })
+            .collect();
+        assert_eq!(observations.len(), 1);
+        assert_eq!(observations[0].data["result"]["Ok"], call.data["receipt"]);
+        return;
+    }
     drive(&e, 12);
     let run = if child {
         let state = e.store.snapshot().unwrap();
@@ -13404,41 +13478,6 @@ fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
 
 #[test]
 fn a_stopped_agents_frozen_read_can_be_explicitly_reconciled_without_reexecuting_it() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    struct LoseReadObservation {
-        inner: Arc<dyn ProjectStore>,
-        remaining: AtomicUsize,
-    }
-    delegate_aux_store_ports!(LoseReadObservation);
-    impl ResourceCommitStore for LoseReadObservation {
-        fn root(&self) -> String {
-            self.inner.root()
-        }
-        fn snapshot(&self) -> Result<ProjectState> {
-            self.inner.snapshot()
-        }
-        delegated_resource_commit_store!();
-        fn submit_changes(
-            &self,
-            prepared: &concurrency::PreparedChangeSet,
-        ) -> Result<concurrency::CommitOutcome> {
-            if prepared.changes.iter().any(|change| {
-                change.value["type"] == "platform_effect_observation"
-                    && change.value["data"]["phase"] == "result"
-                    && change.value["data"]["result"].get("Ok").is_some()
-            }) && self
-                .remaining
-                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
-                .is_ok()
-            {
-                return Err(err(
-                    "storage_busy",
-                    "The original computed read cannot persist within this retry window",
-                ));
-            }
-            self.inner.submit_changes(prepared)
-        }
-    }
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     let harness = Arc::new(PlatformCallingAgent {

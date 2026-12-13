@@ -694,6 +694,16 @@ pub(crate) fn validate_revision(
         return Ok(());
     }
     let mut checked = after.clone();
+    // Both documents are compiled. A rule's existing output reader was
+    // supplied by the compiler, not requested by this revision. Compare the
+    // complete access first and keep the real plan and its locks untouched.
+    for step in &mut checked.steps {
+        if before.steps.iter().any(|prior| {
+            prior.key == step.key && prior.executor == step.executor && prior.access == step.access
+        }) {
+            step.access.tool_refs.clear();
+        }
+    }
     constrain(&mut checked, rules, false)?;
     for required in rules["draft"]["rules"].as_array().into_iter().flatten() {
         let step =
@@ -908,6 +918,22 @@ fn confirmed_rules_bind_obligations_to_required_outputs_predecessors_and_human_d
     bindings.insert("reader:3".into(), "b:1".into());
     assert!(validate_bindings(&rules, &bindings).is_err());
     constrain(&mut ok, &rules, false).unwrap();
+    // Revision validation receives compiled steps, unlike the original draft.
+    let mut compiled = ok.clone();
+    compiled.steps[0].access.tool_refs = vec!["builtin-tool-workflow-outputs-read:3".into()];
+    let mut revised = compiled.clone();
+    revised.steps[0]
+        .task_instructions
+        .as_mut()
+        .unwrap()
+        .push_str("，核对最新回执");
+    validate_revision(&compiled, &revised, &rules).unwrap();
+    assert!(validate_revision(&ok, &revised, &rules).is_err());
+    let mut elevated = revised.clone();
+    elevated.steps[0].access.tool_refs.push("extra:1".into());
+    assert!(validate_revision(&compiled, &elevated, &rules).is_err());
+    revised.steps[0].access.writable_paths.push(".".into());
+    assert!(validate_revision(&compiled, &revised, &rules).is_err());
     let mut joint = rules.clone();
     joint["peer"] =
         json!({"local_allocation":{"agent_steps":2,"human_decisions":1,"tool_steps":0}});

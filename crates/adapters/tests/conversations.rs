@@ -2175,20 +2175,26 @@ fn model_usage_cross_batch_disconnect_preserves_late_calls_or_unknown_after_rest
 
 #[test]
 fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn() {
-    contended_original_provider_poll(false);
+    contended_original_provider_poll(false, 0);
 }
 
 #[test]
 fn cancellation_preserves_and_rejects_a_late_buffered_provider_poll() {
-    contended_original_provider_poll(true);
+    contended_original_provider_poll(true, 0);
 }
 
-fn contended_original_provider_poll(cancel: bool) {
+#[test]
+fn dispatch_journal_contention_retains_the_sole_model_input_receipt() {
+    contended_original_provider_poll(false, 17);
+}
+
+fn contended_original_provider_poll(cancel: bool, dispatch_contention: usize) {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     struct BusyStore {
         inner: Arc<dyn ProjectStore>,
         replays: AtomicUsize,
         journals: AtomicUsize,
+        dispatch_journals: AtomicUsize,
         projection: AtomicBool,
     }
     delegate_aux_store_ports!(BusyStore);
@@ -2252,6 +2258,16 @@ fn contended_original_provider_poll(cancel: bool) {
             &self,
             changes: &concurrency::PreparedChangeSet,
         ) -> Result<concurrency::CommitOutcome> {
+            if changes
+                .command_id
+                .starts_with("conversation-dispatch-journal:")
+                && self
+                    .dispatch_journals
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                return Err(err("storage_busy", "dispatch observation is contended"));
+            }
             if changes.command_id.starts_with("provider-poll-observe:")
                 && self
                     .journals
@@ -2291,6 +2307,7 @@ fn contended_original_provider_poll(cancel: bool) {
         inner: e.store.clone(),
         replays: AtomicUsize::new(11),
         journals: AtomicUsize::new(11),
+        dispatch_journals: AtomicUsize::new(dispatch_contention),
         projection: AtomicBool::new(true),
     });
     e.store = storage.clone();
@@ -2309,6 +2326,7 @@ fn contended_original_provider_poll(cancel: bool) {
     }
     let state = e.store.snapshot().unwrap();
     let actual = state.turns.iter().find(|t| t.id == turn).unwrap();
+    assert_eq!(storage.dispatch_journals.load(Ordering::SeqCst), 0);
     if cancel {
         assert_eq!(actual.status, TurnStatus::Cancelled);
         assert!(actual.cancel_requested);

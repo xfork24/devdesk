@@ -197,7 +197,16 @@ impl Workspace {
                         Ok(())
                     } else {
                         let catalog = workspace.sync_configuration(&engine);
-                        let history = engine.store.maintain_terminal_history();
+                        // The terminal scan takes an immediate write transaction.
+                        // Let runnable work drain before doing background archival.
+                        // Keep catalog sync and extension progress independent.
+                        let history = engine.scheduling_hints().and_then(|hints| {
+                            if hints.pending {
+                                Ok(())
+                            } else {
+                                engine.store.maintain_terminal_history()
+                            }
+                        });
                         catalog.and(history)?;
                         engine
                             .tick_extensions_with_host_root(Path::new(&workspace.global.root()))?;

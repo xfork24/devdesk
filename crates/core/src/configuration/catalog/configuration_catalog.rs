@@ -441,6 +441,7 @@ impl Engine {
     /// Reuse one pinned configuration view across existing pure query implementations.
     pub fn at_configuration(&self, catalog: Arc<ConfigurationCatalogSnapshot>) -> Self {
         Self {
+            pending_journals: self.pending_journals.clone(),
             effect_in_flight: self.effect_in_flight.clone(),
             configuration_reset: std::sync::Mutex::new(()),
             runtime_callback_cursors: Default::default(),

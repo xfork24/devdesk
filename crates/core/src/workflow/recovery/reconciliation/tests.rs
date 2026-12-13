@@ -33,6 +33,25 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
     interrupted["turn"]["cancel_requested"] = json!(false);
     interrupted["turn"]["session_has_workspace"] = json!(true);
     assert!(stopped_agent_can_preserve_workspace(&session, &interrupted));
+    // An interrupted dispatch has no completed provider result to timestamp.
+    let mut unresolved = interrupted.clone();
+    unresolved["turn"]["finished"] = Value::Null;
+    assert!(!stopped_agent_can_preserve_workspace(&session, &unresolved));
+    unresolved["failure"] = json!({"code":"conversation_dispatch_unresolved"});
+    unresolved["stop_proofs"][0]["operation_id"] = json!("original-worker");
+    unresolved["stop_proofs"][0]["execution_id"] = json!("execution");
+    assert!(stopped_agent_can_preserve_workspace(&session, &unresolved));
+    for (pointer, value) in [
+        ("/turn/consumed", json!(true)),
+        ("/turn/status", json!("running")),
+        ("/stop_proofs/0/writer_revoked", json!(false)),
+        ("/stop_proofs/0/turn_id", json!("other-turn")),
+        ("/failure/code", json!("unrelated")),
+    ] {
+        let mut changed = unresolved.clone();
+        *changed.pointer_mut(pointer).unwrap() = value;
+        assert!(!stopped_agent_can_preserve_workspace(&session, &changed));
+    }
     let mut live = interrupted.clone();
     live["stop_proofs"][0]["writer_revoked"] = json!(false);
     assert!(!stopped_agent_can_preserve_workspace(&session, &live));
@@ -70,6 +89,7 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
         &session,
         &observation
     ));
+    assert!(!stopped_agent_can_preserve_workspace(&session, &unresolved));
     assert!(!stopped_agent_can_preserve_workspace(
         &session,
         &interrupted

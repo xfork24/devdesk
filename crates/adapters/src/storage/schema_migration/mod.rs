@@ -172,6 +172,11 @@ fn project_targets(core: &Path, db: &Connection) -> Result<Vec<Target>> {
         for entry in fs::read_dir(&projects).map_err(storage)? {
             let entry = entry.map_err(storage)?;
             reject_symlink(&entry.path())?;
+            // Finder may create a regular .DS_Store alongside the project
+            // directories. Never interpret such a file as a directory.
+            if entry.file_name() == ".DS_Store" && entry.file_type().map_err(storage)?.is_file() {
+                continue;
+            }
             check_old_filename(&entry.path())?;
             if entry
                 .path()

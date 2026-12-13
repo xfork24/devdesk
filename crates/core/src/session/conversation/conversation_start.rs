@@ -977,6 +977,36 @@ impl Engine {
         start.turn = input.request.turn;
         result
     }
+    fn dispatch_journal_key(
+        &self,
+        session: &Session,
+        turn: &str,
+        worker: &str,
+        fingerprint: &str,
+        opened: &str,
+    ) -> String {
+        configuration_hash(&(
+            "conversation-dispatch",
+            self.store.root(),
+            self.store.namespace(),
+            &session.id,
+            turn,
+            worker,
+            fingerprint,
+            opened,
+        ))
+    }
+
+    fn input_journal_key(&self, input: &ConversationInput) -> String {
+        self.dispatch_journal_key(
+            &input.request.session,
+            &input.request.turn.id,
+            &input.execution.operation_id,
+            &input.fingerprint,
+            &input.open_intent.resource.id,
+        )
+    }
+
     fn positive_input_dispatch_receipt(
         &self,
         session: &Session,
@@ -985,6 +1015,17 @@ impl Engine {
         fingerprint: &str,
         opened: &str,
     ) -> Result<bool> {
+        // A buffered receipt may defer failure only. Admission still needs the
+        // immutable journal and all original worker and turn revisions.
+        if self.pending_journals.contains(&self.dispatch_journal_key(
+            session,
+            turn,
+            worker,
+            fingerprint,
+            opened,
+        ))? {
+            return Ok(true);
+        }
         let keys = [
             ResourceKey::new("governance", format!("conversation-dispatch:{fingerprint}")),
             ResourceKey::new(
@@ -1089,6 +1130,8 @@ impl Engine {
             result?;
             observed
         } else {
+            self.pending_journals
+                .flush(self, self.input_journal_key(input))?;
             let observation_key = ResourceKey::new(
                 "governance",
                 format!("conversation-dispatch-observation:{}", input.fingerprint),
@@ -1201,7 +1244,7 @@ impl Engine {
             true,
         );
         observed.id = key.id.clone();
-        let receipt = self.store.commit_changes(&PreparedChangeSet {
+        let prepared = PreparedChangeSet {
             command_id: format!("conversation-dispatch-journal:{}", input.fingerprint),
             fingerprint: configuration_hash(&observed.data),
             read_set: ReadSet::new(vec![ResourceVersion {
@@ -1214,7 +1257,17 @@ impl Engine {
             }],
             result: json!({"id":observed.id}),
             time: now() as i64,
-        })?;
+        };
+        let receipt = match crate::runtime_callbacks::commit_journal(self, &prepared) {
+            Err(error) if error.is(ErrorCode::StorageBusy) => {
+                // Do not leave a live worker waiting forever on a failed journal.
+                // Three more scheduler windows retry persistence only.
+                self.pending_journals
+                    .retain(self.input_journal_key(input), prepared, Some(3))?;
+                return Err(error);
+            }
+            result => result?,
+        };
         receipt
             .versions
             .into_iter()

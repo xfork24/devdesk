@@ -790,3 +790,50 @@ fn committed_native_plan_start_restores_its_record_before_replaying_the_action()
                 && r.data["status"] == "succeeded")
     );
 }
+
+#[test]
+fn auto_plan_human_reserved_successor_keeps_its_own_gate_after_a_governed_run() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let mut next = request(&e, true);
+    let mut first = next.clone();
+    first.command_id = id();
+    first.payload["orchestration"]["mode"] = json!("manual");
+    let prior = e.execute("workflow.start", first).unwrap();
+    assert_eq!(prior["data"]["human_governance"], true);
+    cmd(
+        &e,
+        "workflow.cancel",
+        prior["id"].as_str(),
+        json!({"reason":"改用新材料"}),
+    )
+    .unwrap();
+    for _ in 0..16 {
+        e.tick(1).unwrap();
+        let state = e.store.snapshot().unwrap();
+        if state
+            .configuration(prior["id"].as_str().unwrap())
+            .unwrap()
+            .data["status"]
+            == "cancelled"
+        {
+            break;
+        }
+    }
+    next.expected_revision = Some(e.store.snapshot().unwrap().projects[0].revision);
+    let reserved = e.execute("workflow.start", next.clone()).unwrap();
+    let proposal = json!({"reason":"按新材料执行原审核","nodes":[{"key":"one","dependencies":[]},{"key":"two","dependencies":["one"]}]});
+    let receipt = submit(&mut e, proposal);
+    assert!(receipt.success, "{receipt:?}");
+    let state = e.store.snapshot().unwrap();
+    let root = state
+        .configuration(reserved["id"].as_str().unwrap())
+        .unwrap();
+    assert_ne!(root.id, prior["id"]);
+    assert_eq!(root.data["human_governance"], true);
+    assert_eq!(
+        root.data["plan"]["document"]["steps"][1]["confirmation"],
+        "human"
+    );
+    assert_eq!(reserved, e.execute("workflow.start", next).unwrap());
+}

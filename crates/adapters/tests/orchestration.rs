@@ -7826,52 +7826,253 @@ fn a_legacy_manager_suspension_recovers_its_original_delegation_after_restart() 
         && e.detail.contains(&original.id)));
 }
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+struct BusyObservation {
+    inner: Arc<dyn ProjectStore>,
+    remaining: AtomicUsize,
+}
+delegate_aux_store_ports!(BusyObservation);
+impl ResourceCommitStore for BusyObservation {
+    fn root(&self) -> String {
+        self.inner.root()
+    }
+    fn snapshot(&self) -> Result<ProjectState> {
+        self.inner.snapshot()
+    }
+    delegated_resource_commit_store!();
+    fn submit_changes(
+        &self,
+        prepared: &concurrency::PreparedChangeSet,
+    ) -> Result<concurrency::CommitOutcome> {
+        if prepared.command_id.starts_with("platform-observe:")
+            && prepared
+                .changes
+                .iter()
+                .any(|change| change.value["type"] == "platform_effect_observation")
+            && self
+                .remaining
+                .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                .is_ok()
+        {
+            let snapshot = self.inner.snapshot()?;
+            assert!(
+                snapshot
+                    .governance
+                    .iter()
+                    .any(|r| r.r#type == "platform_effect_intent" && r.data["status"] == "granted")
+            );
+            return Err(err(
+                "storage_busy",
+                "Original platform result exists in this caller; its local proof is contended",
+            ));
+        }
+        self.inner.submit_changes(prepared)
+    }
+}
+
+struct CountingRead(AtomicUsize);
+impl ports::DomainReader for CountingRead {
+    fn read(&self, _: &str, handler: &str, input: Value) -> Result<Value> {
+        assert_eq!(handler, "fixture.recipe");
+        assert_eq!(input["material"]["body"], "Original exact Unicode 材料");
+        Ok(json!({"sequence": self.0.fetch_add(1, Ordering::SeqCst) + 1, "original":input}))
+    }
+}
+
+fn pending_domain_read(path: &std::path::Path) -> (Engine, Arc<CountingRead>, String) {
+    let mut e = engine(path);
+    let reads = Arc::new(CountingRead(AtomicUsize::new(0)));
+    e.domain_reader = Some(reads.clone());
+    let tool: SourceDefinition = serde_json::from_value(json!({
+        "type":"tool", "identity":"fixture.original-read", "revision":1, "scope":"global", "name":"Original read",
+        "data":{"qualified_name":"fixture.original-read","handler":"fixture.recipe","implementation":"domain",
+            "input_schema":{"type":"object"},"output_schema":{"type":"object"}}
+    })).unwrap();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            state.governance.push(tool.clone().into_record()?);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    let mut doc = document();
+    doc["steps"].as_array_mut().unwrap().truncate(1);
+    doc["steps"][0]["executor"] = json!({"type":"tool","tool_ref":"fixture.original-read:1","arguments":{"material":{"type":"constant","value":{"body":"Original exact Unicode 材料"}}}});
+    doc["steps"][0]["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    let root = start(&e, doc);
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    let intent = e
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.data["method"] == "workflow.tool.execute")
+        .unwrap();
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+    let result = e.enqueue_prepared_platform_tool(&command, prepared.request(), &prepared);
+    e.observe_workflow_intent(&intent, &result).unwrap();
+    result.unwrap();
+    let busy = Arc::new(BusyObservation {
+        inner: e.store.clone(),
+        remaining: AtomicUsize::new(17),
+    });
+    e.store = busy.clone();
+
+    e.drive_platform_tools().unwrap();
+    assert_eq!(reads.0.load(Ordering::SeqCst), 1);
+    assert!(busy.remaining.load(Ordering::SeqCst) > 0);
+    (e, reads, root)
+}
+
+#[test]
+fn domain_read_never_invents_an_observation_after_restart() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, reads, _) = pending_domain_read(dir.path());
+    drop(e);
+    let mut reopened = engine(dir.path());
+    reopened.domain_reader = Some(reads.clone());
+    reopened.drive_platform_tools().unwrap();
+    let state = reopened.store.snapshot().unwrap();
+    let call = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "platform_call")
+        .unwrap();
+    assert_eq!(call.data["status"], "needs_reconciliation");
+    assert_eq!(call.data["error"]["code"], "needs_reconciliation");
+    assert_eq!(reads.0.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn domain_read_journal_is_scoped_to_its_original_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let (mut e, reads, _) = pending_domain_read(dir.path());
+    // The copy has the same project, call id, input and immutable grant.
+    // Only its storage root differs. It has never observed the actual read.
+    drop(SqliteStore::open_fixture(other.path()).unwrap());
+    let db = rusqlite::Connection::open(dir.path().join("project.sqlite3")).unwrap();
+    db.backup(
+        rusqlite::MAIN_DB,
+        other.path().join("project.sqlite3"),
+        None::<fn(rusqlite::backup::Progress)>,
+    )
+    .unwrap();
+    drop(db);
+    fn copy_files(src: &std::path::Path, dst: &std::path::Path) {
+        if !src.is_dir() {
+            return;
+        }
+        std::fs::create_dir_all(dst).unwrap();
+        for entry in std::fs::read_dir(src).unwrap() {
+            let entry = entry.unwrap();
+            let target = dst.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy_files(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    copy_files(&dir.path().join("payloads"), &other.path().join("payloads"));
+    let original = e.store.clone();
+    e.store = Arc::new(SqliteStore::open_fixture(other.path()).unwrap());
+    e.drive_platform_tools().unwrap();
+    let status = |e: &Engine| {
+        e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .find(|r| r.r#type == "platform_call")
+            .unwrap()
+            .data["status"]
+            .clone()
+    };
+    assert_eq!(status(&e), "needs_reconciliation");
+    e.store = original;
+    for _ in 0..6 {
+        e.drive_platform_tools().unwrap();
+    }
+    assert_eq!(status(&e), "succeeded");
+    assert_eq!(reads.0.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn domain_read_retained_before_stop_does_not_authorize_acceptance() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, reads, root) = pending_domain_read(dir.path());
+    let execution = runtime(&e, &root)["runtime"]["steps"][0]["id"].clone();
+    cmd(
+        &e,
+        "workflow.execution.stop",
+        Some(&root),
+        json!({"execution_id":execution,"reason":"stop before durable admission"}),
+    )
+    .unwrap();
+    for _ in 0..6 {
+        e.drive_platform_tools().unwrap();
+    }
+    let state = e.store.snapshot().unwrap();
+    let call = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "platform_call")
+        .unwrap();
+    assert_eq!(call.data["status"], "needs_reconciliation");
+    assert!(
+        state
+            .governance
+            .iter()
+            .any(|r| r.r#type == "platform_receipt_rejection")
+    );
+    assert!(
+        state
+            .governance
+            .iter()
+            .any(|r| r.r#type == "platform_effect_observation"
+                && r.data["result"]["Ok"]["sequence"] == 1)
+    );
+    assert_eq!(reads.0.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn domain_read_preserves_the_first_result_across_busy_scheduler_turns() {
+    let dir = tempfile::tempdir().unwrap();
+    let (e, reads, _) = pending_domain_read(dir.path());
+    for _ in 0..6 {
+        e.drive_platform_tools().unwrap();
+    }
+    let state = e.store.snapshot().unwrap();
+    let call = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "platform_call")
+        .unwrap();
+    assert_eq!(call.data["status"], "succeeded", "{}", call.data["error"]);
+    assert_eq!(reads.0.load(Ordering::SeqCst), 1);
+    assert_eq!(call.data["receipt"]["sequence"], 1);
+    assert_eq!(
+        call.data["receipt"]["original"]["material"]["body"],
+        "Original exact Unicode 材料"
+    );
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "platform_effect_observation")
+            .count(),
+        1
+    );
+}
+
 #[test]
 fn local_platform_observation_contention_retains_the_granted_result() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    struct BusyObservation {
-        inner: Arc<dyn ProjectStore>,
-        remaining: AtomicUsize,
-    }
-    delegate_aux_store_ports!(BusyObservation);
-    impl ResourceCommitStore for BusyObservation {
-        fn root(&self) -> String {
-            self.inner.root()
-        }
-        fn snapshot(&self) -> Result<ProjectState> {
-            self.inner.snapshot()
-        }
-        delegated_resource_commit_store!();
-        fn submit_changes(
-            &self,
-            prepared: &concurrency::PreparedChangeSet,
-        ) -> Result<concurrency::CommitOutcome> {
-            if prepared.command_id.starts_with("platform-observe:")
-                && prepared
-                    .changes
-                    .iter()
-                    .any(|change| change.value["type"] == "platform_effect_observation")
-                && self
-                    .remaining
-                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
-                    .is_ok()
-            {
-                let snapshot = self.inner.snapshot()?;
-                assert!(
-                    snapshot
-                        .governance
-                        .iter()
-                        .any(|r| r.r#type == "platform_effect_intent"
-                            && r.data["status"] == "granted")
-                );
-                return Err(err(
-                    "storage_busy",
-                    "Original platform result exists in this caller; its local proof is contended",
-                ));
-            }
-            self.inner.submit_changes(prepared)
-        }
-    }
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     let mut doc = document();

@@ -275,8 +275,14 @@ impl Engine {
             c
         };
         let mut commit = WorkflowCommit::new(self, "workflow.start", c, context)?;
-        self.witness_start_authority(&mut commit, &owner, domain, improvement.as_ref())?;
         let existing = self.guard_planning_owner(&mut commit, &owner, proposal.as_ref())?;
+        self.witness_start_authority(
+            &mut commit,
+            &owner,
+            domain,
+            improvement.as_ref(),
+            proposal.as_ref(),
+        )?;
         let choice = c
             .payload
             .get("orchestration")
@@ -558,6 +564,7 @@ impl Engine {
         owner: &WorkOwnerFacts,
         domain: Option<&DomainWorkflowBinding>,
         improvement: Option<&ImprovementLaunch>,
+        proposal: Option<&crate::auto_planning::Proposal>,
     ) -> Result<()> {
         let c = commit.command;
         let context = commit.context;
@@ -620,8 +627,16 @@ impl Engine {
                 "启动需要实际人类决定",
             )?;
             let governed = one(self.store.as_ref(), "workflow_governed_owner", &owner.id)?;
+            // Only a human can reserve a plan. Admitting that exact, still
+            // leased request creates its reserved root, not another start.
+            // A controller without the reservation may not launch a successor.
             require(
-                governed.revision == 0,
+                governed.revision == 0
+                    || proposal.is_some_and(|p| {
+                        p.controller.resource.id == *controller_id
+                            && p.request["request_id"]
+                                == format!("workflow-plan-request:{}", p.instance)
+                    }),
                 "受人工决策保护的工作需要人类启动后继流程",
             )?;
             let lease = one(

@@ -639,8 +639,15 @@ mod tests {
             } else {
                 format!("Mcp-Session-Id: {}\r\n", self.transport)
             };
-            write!(socket, "{method} /mcp HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\n{session}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                self.authority, self.token, body.len()).unwrap();
+            // An unauthorized request can be rejected as soon as the headers
+            // arrive. Send the small test body with them to avoid racing close.
+            let request = format!(
+                "{method} /mcp HTTP/1.1\r\nHost: {}\r\nAuthorization: Bearer {}\r\n{session}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                self.authority,
+                self.token,
+                body.len()
+            );
+            socket.write_all(request.as_bytes()).unwrap();
             let mut response = String::new();
             socket.read_to_string(&mut response).unwrap();
             let (headers, body) = response.split_once("\r\n\r\n").unwrap();
