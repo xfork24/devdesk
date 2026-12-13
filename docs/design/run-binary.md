@@ -172,6 +172,10 @@ export DEVDESK_OPERATOR_ID="operations"
 
 启用后，全 Host 的工作流人工确认都需经过独立审批。原部署密钥保留管理能力，不能直接确认、处理审批请求或通过经理消息代签。新请求绑定提交者、计划修订和交付内容。同一主体即使更换会话或角色也不能自签。未启用时，保留本机单人操作模式，决定回执标明是否同人处理。启用个人授权时已提交的个人请求不能通过关闭此设置改用部署密钥签署。
 
+需要会签时，`workflow.decision.request` 的 `payload` 可附 `reviewers:["bob","charlie"]` 和 `minimum_approvals:2`。省略人数表示全员通过，任何一人拒绝即退回。可用 `decision_by` 约束任职的 `position_id`，保留值 `project_operator` 使用原项目审批权限。全自动流程按已确认规则中的同名字段和 `within_minutes` 冻结决定职责。普通请求可用 `decision_deadline` 指定截止毫秒，另用 `escalation` 指定独立升级人。到期后仅允许退回。
+
+从运营待办读取请求 ID 和最新修订，调用 `workflow.decision.resolve`。每次操作都写 `reason`，另填三者之一，表态用 `approved`，一次转交用 `delegate_to` 加 `delegate_until`，撤回用 `revoke_delegation:true`。转交仅限同项目符合岗位且未占用席位的独立审批人，最长 24 小时，不得超过决定期限。代理不能再转交。中间回执为 `pending`，以返回的 `revision` 继续。达标生效前会核对每位签署人的当前授权与原产物，失效票保留在最终回执中并标明 `counted:false`。
+
 修改时递增文件 `revision`，轮换密钥或改变授权时也递增对应 `grant.version`。撤权时删除该主体，保留其他条目，原子替换文件。下一次登录、RPC 或审计读取重新校验。已获准的请求完成后，变更生效并注销受影响的全部会话。格式错误、权限过宽或版本倒退会阻止新授权。
 
 Host 在同一目录的 `<文件名>.audit.jsonl` 追加脱敏事件。项目审计员读取的 `identity.policy` 事件仅列出本项目变更前后的授权，分别见 `previous_grants` 和 `grants`，撤权后仍可追溯。其他项目独有的变更、全局策略摘要与版本对项目审计员不可见。管理员可用同一接口查看完整授权变更、匿名登录失败和全局操作，包括安装与信任变更。每页最多 100 行，按返回的 `next_offset` 继续读取。`command_hash` 是命令 ID 的 JSON 字符串编码的 SHA-256，可与项目库的 `command-context:<摘要>` 关联。工作流命令归属和决定与业务变更同事务保存，Host 审计文件单独追加，部署时应连同授权文件保护和备份。

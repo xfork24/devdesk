@@ -928,27 +928,61 @@ impl InvocationContext {
         let Some(operator) = self.operator_identity() else {
             return Err(err("permission_denied", "工作台需要已认证身份"));
         };
-        let Some(grant) = &operator.grant else {
-            return Ok(response);
-        };
-        require(response["project_id"] == grant.project_id, "项目授权不匹配")?;
-        match grant.role {
-            ProjectRole::Operator | ProjectRole::Auditor => return Ok(response),
-            ProjectRole::Service => return Err(err("permission_denied", "服务不可查看个人工作台")),
-            ProjectRole::Approver => {}
+        let mut limited = false;
+        if let Some(grant) = &operator.grant {
+            require(response["project_id"] == grant.project_id, "项目授权不匹配")?;
+            require(grant.role != ProjectRole::Service, "服务不可查看个人工作台")?;
+            limited = grant.role == ProjectRole::Approver;
         }
         let tasks = response["tasks"]
             .as_array_mut()
             .ok_or_else(|| err("storage", "缺少工作投影"))?;
-        tasks.retain_mut(|task|{
-            let allowed:Vec<_>=task["decisions"].as_array().into_iter().flatten().filter(|d|
-                d["status"]=="pending" && d["requester"]!=operator.subject_id &&
-                (d["reviewers"].is_null()||d["reviewers"].as_array().is_some_and(|ids|ids.contains(&json!(operator.subject_id))))
-            ).map(|d| json!({"id":d["id"],"revision":d["revision"],"operation":d["operation"],"reason":d["reason"],
-                "plan_revision_id":d["plan_revision_id"],"status":"pending","instance_id":d["instance_id"]})).collect();
-            if allowed.is_empty(){return false;}
-            *task=json!({"root_instance_id":task["root_instance_id"],"title":task["title"],
-                "pending":allowed.len(),"decisions":allowed});
+        tasks.retain_mut(|task| {
+            let Some(decisions) = task["decisions"].as_array_mut() else {
+                return !limited;
+            };
+            decisions.retain_mut(|d| {
+                let options = self.decision_options(d, d, &d["requester"]);
+                if limited
+                    && !["can_decide", "can_delegate", "can_revoke"]
+                        .iter()
+                        .any(|key| options[key] == true)
+                {
+                    return false;
+                }
+                let Some(fields) = d.as_object_mut() else {
+                    return false;
+                };
+                fields.remove("votes");
+                fields.remove("delegations");
+                if limited {
+                    fields.retain(|key, _| {
+                        matches!(
+                            key.as_str(),
+                            "id" | "revision"
+                                | "operation"
+                                | "reason"
+                                | "plan_revision_id"
+                                | "status"
+                                | "instance_id"
+                                | "decision_by"
+                                | "decision_deadline"
+                                | "escalation"
+                        )
+                    });
+                }
+                fields.extend(options.as_object().unwrap().clone());
+                fields.remove("counted");
+                true
+            });
+            if limited {
+                if decisions.is_empty() {
+                    return false;
+                }
+                let decisions = std::mem::take(decisions);
+                *task = json!({"root_instance_id":task["root_instance_id"],"title":task["title"],
+                    "pending":decisions.len(),"decisions":decisions});
+            }
             true
         });
         Ok(response)

@@ -61,6 +61,9 @@ const DECISIONS: &str = r#"
    'status',d.data->>'$.status','operation',d.data->>'$.request.operation',
    'plan_revision_id',d.data->>'$.plan_revision_id','reason',substr(d.name,1,256),
    'requester',d.data->>'$.operator.subject_id','reviewers',d.data->'$.request.reviewers',
+   'decision_by',d.data->>'$.request.decision_by','minimum_approvals',d.data->>'$.request.minimum_approvals',
+   'decision_deadline',d.data->>'$.request.decision_deadline','escalation',d.data->>'$.request.escalation',
+   'votes',d.data->'$.votes','delegations',d.data->'$.delegations',
    'decision_ref',d.data->>'$.decision_ref')
  FROM governance_records d JOIN governance_records i ON i.id=d.definition_id
  WHERE i.type='workflow_instance' AND i.owner_project=?1 AND i.data->>'$.root_instance_id'=?2

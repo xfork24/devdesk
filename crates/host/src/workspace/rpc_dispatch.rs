@@ -34,7 +34,8 @@ impl RequestOrigin<'_> {
                     principal.subject.clone(),
                     principal.source,
                 )),
-            },
+            }
+            .map(|context| context.with_reviewers(principal.reviewers.clone())),
             Self::DomainFrame(domain) => {
                 Ok(InvocationContext::domain_frame(project, domain.to_owned()))
             }

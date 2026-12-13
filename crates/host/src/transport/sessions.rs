@@ -28,6 +28,7 @@ pub(crate) struct Principal {
     pub(crate) operator: bool,
     pub(crate) grant: Option<devdesk_core::ProjectGrant>,
     pub(crate) membership: Option<devdesk_core::Membership>,
+    pub(crate) reviewers: Option<Vec<serde_json::Value>>,
 }
 
 #[derive(Clone)]
@@ -142,6 +143,7 @@ impl Sessions {
                 operator: true,
                 grant: None,
                 membership: None,
+                reviewers: None,
             },
             client_key,
             directory: None,
@@ -202,6 +204,7 @@ impl Sessions {
                     operator: false,
                     grant: None,
                     membership: None,
+                    reviewers: None,
                 })
                 .or_else(|| policy.as_ref()?.authenticate(presented))
         };

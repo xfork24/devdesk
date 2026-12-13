@@ -10,6 +10,9 @@ use crate::{
     *,
 };
 
+#[path = "countersign.rs"]
+mod countersign;
+
 impl Engine {
     pub(crate) fn native_workflow_command(
         &self,
@@ -469,6 +472,7 @@ impl Engine {
             None
         };
         let mut request = c.payload.clone();
+        countersign::freeze(commit, time_resources.as_ref(), &mut request)?;
         if operation == "workflow.step.approve" {
             let resources = root.step(self, &text(arguments, "execution_id")?)?;
             require(
@@ -837,6 +841,13 @@ impl Engine {
             commit.context.can_sign_human_decision(),
             "人工确认需要实际 Human 来源",
         )?;
+        if commit.method != "workflow.decision.resolve" {
+            let rule = countersign::rule(commit, resources)?;
+            require(
+                !countersign::restricted(&rule) && !rule["within_minutes"].is_u64(),
+                "请按已确认的决定职责发起正式审批",
+            )?;
+        }
         let execution = &resources.execution;
         require(
             matches!(
@@ -974,9 +985,16 @@ impl Engine {
             "原决定已经结束",
         )?;
         let mut commit = WorkflowCommit::new(self, "workflow.decision.resolve", c, context)?;
-        let approved = c.payload["approved"]
-            .as_bool()
-            .ok_or_else(|| err("invalid_params", "需要明确批准或拒绝"))?;
+        let approved = match (
+            c.payload.get("approved"),
+            c.payload.get("delegate_to"),
+            c.payload.get("delegate_until"),
+            c.payload.get("revoke_delegation"),
+        ) {
+            (Some(Value::Bool(value)), None, None, None) => *value,
+            (None, Some(_), Some(_), None) | (None, None, None, Some(Value::Bool(true))) => false,
+            _ => return Err(err("invalid_params", "需要明确选择批准、拒绝、转交或撤回")),
+        };
         let reason = text(&c.payload, "reason")?;
         let result =
             self.prepare_controller_decision(&mut commit, &selected, pending, approved, &reason)?;
@@ -1085,6 +1103,8 @@ impl Engine {
             .as_str()
             .unwrap_or("")
             .to_owned();
+        let mut data = pending.data.clone();
+        let waiting = countersign::vote(commit, &mut data, approved, reason)?;
         let arguments = pending.data["request"]["arguments"].clone();
         let args = &arguments;
         if args["execution_id"].is_string()
@@ -1118,7 +1138,7 @@ impl Engine {
                     "人工例外的评审、候选或输入已经变化",
                 )?;
             }
-            if approved {
+            if approved && !waiting {
                 let definition = resources
                     .instance
                     .plan
@@ -1166,13 +1186,25 @@ impl Engine {
                         &facts.facts,
                     )?;
                 }
-            } else if resources.execution.time_budget.is_some() {
+            } else if !waiting && resources.execution.time_budget.is_some() {
                 self.close_execution_human_wait(commit, &resources)?;
             }
         }
-        let id=commit.new_record(record("workflow_human_decision",pending.id.clone(),pending.scope.clone(),reason.into(),1,None,json!({"binding":binding,"approved":approved,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":pending.data["plan_revision_id"],"request":pending.data["request"],"reason":reason}),true),"workflow-human-decision")?;
+        if waiting {
+            let mut result = commit.context.decision_options(
+                &data["request"],
+                &data,
+                &data["operator"]["subject_id"],
+            );
+            result.as_object_mut().unwrap().remove("counted");
+            result["id"] = json!(pending.id);
+            result["revision"] = json!(pending.revision + 1);
+            result["status"] = json!("pending");
+            commit.replace_record(selected, pending, data)?;
+            return Ok(result);
+        }
+        let id=commit.new_record(record("workflow_human_decision",pending.id.clone(),pending.scope.clone(),reason.into(),1,None,json!({"binding":binding,"approved":approved,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":pending.data["plan_revision_id"],"request":pending.data["request"],"reason":reason,"votes":data["votes"],"transfer_history":data["transfer_history"]}),true),"workflow-human-decision")?;
         let result = json!({"id":pending.id,"status":if approved{"approved"}else{"rejected"},"decision_ref":id});
-        let mut data = pending.data.clone();
         data["status"] = json!(if approved { "approved" } else { "rejected" });
         data["decision_ref"] = json!(id);
         let pending_id = pending.id.clone();
@@ -1225,6 +1257,10 @@ impl Engine {
                 revision: row.revision,
                 value: Some(raw.clone()),
             };
+            require(
+                !countersign::restricted(&row.data["request"]),
+                "须先完成该结果的独立决定",
+            )?;
             let binding = commit.context.decision_binding(&row)?;
             let id=commit.new_record(record("workflow_human_decision",row.id.clone(),row.scope.clone(),reason.into(),1,None,json!({"binding":binding,"approved":true,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"plan_revision_id":row.data["plan_revision_id"],"request":row.data["request"],"reason":reason,"source":"workflow_confirmation"}),true),&format!("workflow-human-decision:{}",row.id))?;
             let mut data = row.data.clone();
