@@ -1671,3 +1671,32 @@ fn operations_uses_single_root_deduplicated_wait_time_and_scope() {
     p["project_id"] = json!(OTHER);
     assert!(query(&p).is_err());
 }
+
+#[test]
+fn operations_reads_persisted_driver_and_reconciliation_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(dir.path(), PROJECT, "");
+    let query = || {
+        let p = json!({"project_id":PROJECT,"view":"operations","root_instance_id":"root"});
+        store
+            .operational_read("query.project_workflow_summary", &p)
+            .unwrap()["tasks"][0]
+            .clone()
+    };
+    for mode in ["rust", "agent", "agent_auto", "manual"] {
+        conn.execute(
+            "UPDATE governance_records SET data=json_set(data,'$.mode',?1) WHERE id='driver'",
+            [mode],
+        )
+        .unwrap();
+        let item = query();
+        assert_eq!(item["mode"], mode);
+        assert_eq!(item["driver_epoch"], 4);
+    }
+    conn.execute("UPDATE workflow_display_steps SET data=json_set(data,'$.status','needs_reconciliation') WHERE execution_id='execution-0'", []).unwrap();
+    let item = query();
+    assert_eq!(item["mode"], "manual");
+    assert_eq!(item["driver_id"], "driver");
+    assert_eq!(item["alerts"][0], "effect_unknown");
+    assert_eq!(query()["actions"], item["actions"]);
+}
