@@ -316,6 +316,19 @@ impl Engine {
             },
         };
         if let Err(error) = self.dispatch_native_input(&mut input, guards) {
+            if error.is(ErrorCode::StorageBusy)
+                && self.positive_input_dispatch_receipt(
+                    session,
+                    &turn.id,
+                    &input.execution.operation_id,
+                    &input.fingerprint,
+                    &input.open_intent.resource.id,
+                )?
+            {
+                // Resume this same durable dispatch on the next tick. Its
+                // original grant cannot authorize a second provider input.
+                return Ok(true);
+            }
             self.journal_conversation_failure(session, &turn.id, &error)?;
             if matches!(error.code.as_str(), "revision_conflict" | "invalid_scope") {
                 return Err(error);
@@ -355,6 +368,17 @@ impl Engine {
             self.dispatch_conversation_input(&mut start, authority)
         })();
         if let Err(error) = work {
+            if error.is(ErrorCode::StorageBusy)
+                && self.positive_input_dispatch_receipt(
+                    &start.request.session,
+                    &start.turn.id,
+                    &start.request.execution.operation_id,
+                    &start.fingerprint,
+                    &start.open_intent.resource.id,
+                )?
+            {
+                return Ok(true);
+            }
             self.journal_conversation_failure(&start.request.session, &start.turn.id, &error)?;
             if matches!(error.code.as_str(), "revision_conflict" | "invalid_scope") {
                 return Err(error);
@@ -953,6 +977,50 @@ impl Engine {
         start.turn = input.request.turn;
         result
     }
+    fn positive_input_dispatch_receipt(
+        &self,
+        session: &Session,
+        turn: &str,
+        worker: &str,
+        fingerprint: &str,
+        opened: &str,
+    ) -> Result<bool> {
+        let keys = [
+            ResourceKey::new("governance", format!("conversation-dispatch:{fingerprint}")),
+            ResourceKey::new(
+                "governance",
+                format!("conversation-dispatch-observation:{fingerprint}"),
+            ),
+        ];
+        let rows = self.store.read_resources(&keys)?;
+        require(
+            rows.len() == 2
+                && rows
+                    .iter()
+                    .zip(&keys)
+                    .all(|(row, key)| row.resource == *key),
+            "原输入回执读取身份不完整",
+        )?;
+        let (Some(intent), Some(observed)) = (&rows[0].value, &rows[1].value) else {
+            return Ok(false);
+        };
+        let expected_scope = json!(scope(session)?);
+        Ok(intent["type"] == "conversation_dispatch_intent"
+            && intent["scope"] == expected_scope
+            && intent["data"]["session_id"] == session.id
+            && intent["data"]["turn_id"] == turn
+            && intent["data"]["worker_operation_id"] == worker
+            && observed["type"] == "conversation_start_observation"
+            && observed["immutable"] == true
+            && observed["scope"] == expected_scope
+            && observed["definition_id"] == opened
+            && observed["data"]["phase"] == "dispatch"
+            && observed["data"]["session_id"] == session.id
+            && observed["data"]["turn_id"] == turn
+            && observed["data"]["worker_operation_id"] == worker
+            && observed["data"]["value"]["result"].get("Ok").is_some())
+    }
+
     fn dispatch_native_input(
         &self,
         input: &mut ConversationInput,

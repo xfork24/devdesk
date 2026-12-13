@@ -45,4 +45,6 @@
 
 核对要求原项目、执行、会话、轮次和 Worker 的停止及撤权证明，保留原业务版本，并原子保存新核对依据、冻结值观察和调用回执。原错误观察及失败步骤保持可追溯；恢复读取不代表 Agent 完成了交付，不回复已停止的模型，也不重发输入。后续执行仍通过正常步骤重试。
 
+若超时发生在输入封存和 Turn 接纳之前，现有 `workflow.execution.reconcile` 的 `inspect` 路径可以核对这份原输入意图。它要求确切的冻结路由、合同和输入序号，封存记录及接纳记录均不存在，没有活动 Worker、输入或未决平台调用，并存在原执行停止记录。全部版本与缺席事实须原子验证，才能将该次输入归为 `input_not_started`。已有工作区检查点能恢复同一原执行时，优先沿用原检查点恢复。已封存、已接纳或证明变化时继续沿原核对路径处理，不能仅凭缺少 Turn ID 推断未执行。原预算及历史保留，后续使用正常新执行重试。实现见 [unstarted_input.rs](../../../crates/core/src/workflow/recovery/reconciliation/unstarted_input.rs)。
+
 相关验证：[manager_workspace.rs](../../../crates/adapters/tests/manager_workspace.rs)、[orchestration.rs](../../../crates/adapters/tests/orchestration.rs)、[entities_create.rs](../../../crates/adapters/tests/entities_create.rs)、[controller_event_tests.rs](../../../crates/core/src/workflow/controller/controller_event_tests.rs)、[controller_automation_event_tests.rs](../../../crates/core/src/workflow/controller/controller_automation_event_tests.rs)。

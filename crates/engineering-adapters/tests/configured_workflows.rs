@@ -13662,3 +13662,133 @@ fn a_stopped_agents_frozen_read_can_be_explicitly_reconciled_without_reexecuting
         .unwrap();
     assert_ne!(current["runtime"]["steps"][0]["id"], step["id"]);
 }
+
+#[test]
+fn a_supplemental_input_timed_out_before_admission_can_be_reconciled_without_inventing_a_turn() {
+    let clock = Arc::new(BudgetClock::new("unadmitted-supplement", 1_000_000));
+    with_application_environment(clock.clone(), || {
+        let directory = tempfile::tempdir().unwrap();
+        let mut e = engine(directory.path());
+        let harness = Arc::new(RecordingAgent::default());
+        harness.responses.lock().unwrap().push(json!({"status":"needs_manager","summary":"Read failed before any deliverable","outputs":{},"recovery":{"diagnosis":"The original read needed inspection","attempted_actions":["Retain the original read error"]}}));
+        e.harness = harness.clone();
+        let (role, agent) = research_agent(&e);
+        let run = launch(
+            &e,
+            &role,
+            &agent,
+            json!({"budget":{"max_turns":8,"timeout_seconds":1,"retry_limit":1},"inputs":{"material":{"type":"constant","value":{"frozen":true}}},"outputs":{"document":{"delivery_ref":"fixture-delivery-object:1"}}}),
+        );
+        drive(&e, 8);
+        let original = instance(&e, &run["id"])["steps"][0].clone();
+        assert_eq!(original["status"], "failed");
+        assert_eq!(harness.calls.lock().unwrap().len(), 1);
+        command(&e, "workflow.step.input", run["id"].as_str(), json!({"step":"study","input":"The original read was inspected; continue the exact frozen task"})).unwrap();
+        let send = e
+            .pending_workflow_intents()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.data["method"] == "conversation.send")
+            .unwrap();
+        assert_eq!(send.data["status"], "prepared");
+        clock.advance(2000);
+        e.evaluate_workflows().unwrap();
+        let timed_out = instance(&e, &run["id"])["steps"][0].clone();
+        assert_eq!(timed_out["id"], original["id"]);
+        assert_eq!(timed_out["status"], "needs_reconciliation");
+        assert!(timed_out["turn_id"].is_null());
+        assert_eq!(timed_out["sequence"], 2);
+        assert_eq!(harness.calls.lock().unwrap().len(), 1);
+        command(&e, "workflow.execution.reconcile", run["id"].as_str(), json!({"step":"study","execution_id":original["id"],"resolution":"inspect","reason":"Inspect the exact prepared supplemental input, admission and stopped writer facts; never infer a provider result"})).unwrap();
+        drive(&e, 4);
+        let reconciled = instance(&e, &run["id"])["steps"][0].clone();
+        assert!(
+            matches!(reconciled["status"].as_str(), Some("cancelled" | "failed")),
+            "Unsent supplemental input must have an explicit terminal classification: {}",
+            reconciled["status"]
+        );
+        assert_eq!(reconciled["failure"]["effect"], "not_applied");
+        assert_eq!(
+            harness.calls.lock().unwrap().len(),
+            1,
+            "inspection cannot send the prepared input"
+        );
+        assert!(!e.workflow_intent_drivable(&send).unwrap());
+        command(&e, "workflow.step.retry", run["id"].as_str(), json!({"step":"study","reason":"The original supplemental input was explicitly proved unadmitted; use the normal new execution"})).unwrap();
+        let retried = instance(&e, &run["id"])["steps"][0].clone();
+        assert_ne!(retried["id"], original["id"]);
+        assert_eq!(retried["inputs"], original["inputs"]);
+    });
+}
+
+#[test]
+fn an_admitted_supplemental_turn_is_never_classified_as_an_unstarted_input() {
+    let clock = Arc::new(BudgetClock::new("admitted-input", 1_000_000));
+    with_application_environment(clock.clone(), || {
+        let directory = tempfile::tempdir().unwrap();
+        let mut e = engine(directory.path());
+        let harness = Arc::new(RecordingAgent::default());
+        harness.responses.lock().unwrap().push(json!({"status":"needs_manager","summary":"Need the original read inspected","outputs":{},"recovery":{"diagnosis":"Read needs inspection","attempted_actions":["Preserve read error"]}}));
+        e.harness = harness;
+        let (role, agent) = research_agent(&e);
+        let run = launch(
+            &e,
+            &role,
+            &agent,
+            json!({"budget":{"max_turns":8,"timeout_seconds":1,"retry_limit":1},"outputs":{"document":{"delivery_ref":"fixture-delivery-object:1"}}}),
+        );
+        drive(&e, 8);
+        let original = instance(&e, &run["id"])["steps"][0].clone();
+        command(
+            &e,
+            "workflow.step.input",
+            run["id"].as_str(),
+            json!({"step":"study","input":"Original recovery evidence"}),
+        )
+        .unwrap();
+        let send = e
+            .pending_workflow_intents()
+            .unwrap()
+            .into_iter()
+            .find(|row| row.data["method"] == "conversation.send")
+            .unwrap();
+        let input_command: Command = serde_json::from_value(send.data["command"].clone()).unwrap();
+        let fingerprint = devdesk_core::command_fingerprint("conversation.send", &input_command);
+        let admitted =
+            workflow_intents::execute(&e, "conversation.send", input_command, &fingerprint)
+                .unwrap();
+        assert!(
+            e.store
+                .snapshot()
+                .unwrap()
+                .turns
+                .iter()
+                .any(|turn| turn.id == admitted["id"].as_str().unwrap())
+        );
+        // Skip the outer observation callback after actual admission.
+        // The committed admission remains authoritative for this exact Turn.
+        clock.advance(2000);
+        e.evaluate_workflows().unwrap();
+        let pending = instance(&e, &run["id"])["steps"][0].clone();
+        assert_eq!(pending["turn_id"], admitted["id"]);
+        assert_eq!(pending["status"], "needs_reconciliation");
+        command(&e, "workflow.execution.reconcile", run["id"].as_str(), json!({"step":"study","execution_id":original["id"],"resolution":"inspect","reason":"Retain the actual admitted Turn; never classify this input as unstarted"})).unwrap();
+        drive(&e, 4);
+        let state = e.store.snapshot().unwrap();
+        let observations: Vec<_> = state
+            .governance
+            .iter()
+            .filter(|row| row.r#type == "workflow_reconciliation_observation")
+            .collect();
+        assert!(!observations.is_empty());
+        assert!(observations.iter().all(|row| {
+            row.data["result"]["Ok"]
+                .get("AgentInputNotStarted")
+                .is_none()
+        }));
+        assert_ne!(
+            instance(&e, &run["id"])["steps"][0]["failure"]["code"],
+            "input_not_started"
+        );
+    });
+}

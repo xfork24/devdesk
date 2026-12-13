@@ -16,6 +16,7 @@ mod driver;
 mod observation;
 mod predicates;
 mod repair_and_failure;
+mod unstarted_input;
 
 pub use predicates::interrupted_agent_retry_safe;
 use predicates::*;
@@ -48,6 +49,9 @@ pub(super) enum ReconciliationFact {
     AgentInputNotAdmitted {
         source: Id,
         error: Error,
+    },
+    AgentInputNotStarted {
+        source: ResourceVersion,
     },
     WorkspaceContinuation {
         failed_turn_id: Id,

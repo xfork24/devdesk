@@ -2862,3 +2862,216 @@ fn material_observation_contention_does_not_abandon_the_remaining_original_files
     );
     assert_eq!(restarted.store.snapshot().unwrap().artifacts.len(), 2);
 }
+
+#[test]
+fn a_durable_original_input_receipt_survives_callback_read_contention_without_resending() {
+    contended_original_input_admission(false);
+}
+
+#[test]
+fn a_missing_original_input_receipt_still_requires_reconciliation_without_resending() {
+    contended_original_input_admission(true);
+}
+
+fn contended_original_input_admission(lose_ack: bool) {
+    use std::sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    };
+    #[derive(Default)]
+    struct DeferredAck(OnceHarness);
+    impl ports::Harness for DeferredAck {
+        fn begin_session(&self, _: &ports::SessionStart) -> Result<Option<ports::SessionReceipt>> {
+            Ok(None)
+        }
+        fn poll_session_start(
+            &self,
+            _: &Session,
+            execution: &RuntimeExecution,
+        ) -> Result<Option<ports::SessionReceipt>> {
+            Ok(Some(ports::SessionReceipt {
+                external_session: "original-session".into(),
+                container_id: "fixture".into(),
+                image_digest: execution.image_digest.clone(),
+                operation_id: execution.operation_id.clone(),
+            }))
+        }
+        fn dispatch_turn(&self, request: &ports::TurnDispatch) -> Result<()> {
+            self.0.dispatch_turn(request)
+        }
+        fn poll_session(&self, session: &Session) -> Result<Vec<ports::ConversationObservation>> {
+            self.0.poll_session(session)
+        }
+        fn stop_session(
+            &self,
+            session: &Session,
+            execution: &RuntimeExecution,
+        ) -> Result<ports::WorkerStop> {
+            self.0.stop_session(session, execution)
+        }
+        fn cleanup_worker(&self, session: &Session, execution: &RuntimeExecution) -> Result<()> {
+            self.0.cleanup_worker(session, execution)
+        }
+    }
+    struct BusyInputCallback {
+        inner: Arc<dyn ProjectStore>,
+        acknowledged: AtomicBool,
+        original_turn: Mutex<Option<Id>>,
+        reads_remaining: AtomicUsize,
+        lose_ack: bool,
+    }
+    delegate_aux_store_ports!(BusyInputCallback);
+    impl ResourceCommitStore for BusyInputCallback {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        fn namespace(&self) -> concurrency::StoreNamespace {
+            self.inner.namespace()
+        }
+        fn read_resources(
+            &self,
+            keys: &[concurrency::ResourceKey],
+        ) -> Result<Vec<concurrency::ResourceSnapshot>> {
+            if self.acknowledged.load(Ordering::SeqCst)
+                && keys.len() == 1
+                && keys[0].kind == "turn"
+                && self.original_turn.lock().unwrap().as_deref() == Some(keys[0].id.as_str())
+                && self
+                    .reads_remaining
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                        left.checked_sub(1)
+                    })
+                    .is_ok()
+            {
+                return Err(err("storage_busy", "Original input acknowledgement is durable; its local callback read is contended").technical_not_applied());
+            }
+            self.inner.read_resources(keys)
+        }
+        fn replay_commit(
+            &self,
+            command: &str,
+            fingerprint: &str,
+        ) -> Result<Option<concurrency::CommitReceipt>> {
+            self.inner.replay_commit(command, fingerprint)
+        }
+        fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
+            self.inner.observe_query(stage)
+        }
+        fn event_cursor(&self) -> Result<u64> {
+            self.inner.event_cursor()
+        }
+        fn event_hints_after(
+            &self,
+            cursor: u64,
+            limit: usize,
+        ) -> Result<Vec<devdesk_core::read_models::TailEvent>> {
+            self.inner.event_hints_after(cursor, limit)
+        }
+        fn events_after(&self, cursor: u64, limit: usize) -> Result<Vec<Event>> {
+            self.inner.events_after(cursor, limit)
+        }
+        fn subscribe_changes(&self, listener: std::sync::Weak<dyn Fn() + Send + Sync>) {
+            self.inner.subscribe_changes(listener);
+        }
+        fn project_id(&self) -> Option<String> {
+            self.inner.project_id()
+        }
+        fn submit_changes(
+            &self,
+            prepared: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            let acknowledgement = prepared.changes.iter().find(|change| {
+                change.value["type"] == "conversation_start_observation"
+                    && change.value["data"]["phase"] == "dispatch"
+                    && change.value["data"]["value"]["result"].get("Ok").is_some()
+            });
+            if self.lose_ack && acknowledgement.is_some() {
+                return Err(err(
+                    "storage_busy",
+                    "The physical input was sent, but its acknowledgement cannot be journalled",
+                )
+                .technical_not_applied());
+            }
+            let outcome = self.inner.submit_changes(prepared)?;
+            if outcome.applied
+                && let Some(ack) = acknowledgement
+            {
+                *self.original_turn.lock().unwrap() =
+                    Some(ack.value["data"]["turn_id"].as_str().unwrap().to_owned());
+                self.acknowledged.store(true, Ordering::SeqCst);
+            }
+            Ok(outcome)
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Original input callback contention"}),
+            },
+        )
+        .unwrap();
+    let (session, turn) = runtime::queue_conversation(&e, project["id"].as_str().unwrap());
+    let harness = Arc::new(DeferredAck::default());
+    e.harness = harness.clone();
+    let storage = Arc::new(BusyInputCallback {
+        inner: e.store.clone(),
+        acknowledged: AtomicBool::new(false),
+        original_turn: Mutex::new(None),
+        reads_remaining: AtomicUsize::new(2),
+        lose_ack,
+    });
+    e.store = storage.clone();
+    for _ in 0..24 {
+        if let Err(error) = e.tick_conversations(4) {
+            assert_eq!(error.code, "storage_busy", "{error:?}");
+        }
+    }
+    let state = e.store.snapshot().unwrap();
+    let actual = state.turns.iter().find(|row| row.id == turn).unwrap();
+    assert_eq!(
+        harness.0.sends.load(Ordering::SeqCst),
+        1,
+        "the original provider input must never be resent"
+    );
+    if lose_ack {
+        assert_eq!(actual.status, TurnStatus::NeedsReconciliation);
+        assert!(!storage.acknowledged.load(Ordering::SeqCst));
+        assert!(
+            !state.conversation_events.iter().any(
+                |event| event.turn_id == turn && event.kind == ConversationEventKind::Assistant
+            )
+        );
+    } else {
+        assert_eq!(storage.reads_remaining.load(Ordering::SeqCst), 0);
+        assert_eq!(actual.status, TurnStatus::Completed);
+        assert_eq!(harness.0.batches.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            state
+                .conversation_events
+                .iter()
+                .filter(
+                    |event| event.turn_id == turn && event.kind == ConversationEventKind::Assistant
+                )
+                .count(),
+            1
+        );
+        let usage = e
+            .query(
+                "query.session",
+                &json!({"id":session,"view":"usage","project_id":project["id"]}),
+                1,
+            )
+            .unwrap();
+        assert_eq!(usage["page_totals"]["observed_calls"], 1);
+        assert_eq!(usage["page_totals"]["known_tokens"], 10284);
+    }
+}

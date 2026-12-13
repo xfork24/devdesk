@@ -28,12 +28,16 @@ fn version(row: &ResourceSnapshot) -> ResourceVersion {
 }
 
 impl Engine {
+    pub(crate) fn sealed_command_snapshot(&self, command: &str) -> Result<ResourceSnapshot> {
+        let key = key(self.store.as_ref(), command);
+        crate::platform_facts::one(self.store.as_ref(), &key.kind, &key.id)
+    }
+
     pub(crate) fn sealed_command_record(
         &self,
         command: &str,
     ) -> Result<Option<(ResourceSnapshot, ConfigurationRecord)>> {
-        let key = key(self.store.as_ref(), command);
-        let original = crate::platform_facts::one(self.store.as_ref(), &key.kind, &key.id)?;
+        let original = self.sealed_command_snapshot(command)?;
         if original.value.is_none() {
             return Ok(None);
         }
