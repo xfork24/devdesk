@@ -30,8 +30,12 @@
 | 主管恢复工具修复 F07 | 两个真实业务都能读到补交材料，但 SDK 生成的主管缺少步骤补件工具，无法继续原执行；后续又发现缺少原执行核对工具 | `real-*/cases/*/latest-controller.json` 保留实际缺工具反馈。生成器补齐 `workflow.step.input`、`workflow.execution.inspect` 和 `workflow.execution.reconcile`；普通配置采用及后继主管保留原角色、模型和权限 |
 | 终态交接修复 F08 | 真实经理的供应商终态已完成、Worker 已停止，但本地终态尚未提交时，活动扫描先判为结果未知，造成原终态的版本冲突 | `f08-first-failure/evidence.json`；确定性存储忙反例在旧代码失败，修复后恢复原终态、模型输入和用量均只记一次。完整 Rust、发行与真实流程复验中 |
 | 真实 Workflow 改进 | 实际 Codex 提案、5 类任务各 3 次基线/候选配对、MiniMax 独立评审、采用、实际使用、反馈、重启读回及带确切预演的回退通过 | `live-workflow-improvement-02/`；30 次配对执行。Root 提供试验基线和独立断言，候选由 Agent 产出；该轮不代表 Skill、平台改进或全部 G2 通过 |
-| Docker 基本通信 | 两个真实 Docker Host 的双向 TLS/Ed25519 投递、相同请求核对/重放、不同载荷拒绝、跨项目拒绝、断连、接收端重启及撤销通过 | `docker-basic-01/protocol-result.json`；本轮使用诊断报文驱动和正式 Host/传输实现，没有原生 Agent 参与声明。使用 F08 前 Host 镜像，最终候选复测待执行 |
+| Docker 基本通信 | F09 的两个真实 Docker Host 双向 TLS/Ed25519 投递、相同请求核对/重放、不同载荷拒绝、跨项目拒绝、断连、接收端重启及撤销通过 | `docker-basic-f09-02/protocol-result.json`；使用诊断驱动和正式传输实现。缺少原生发件证明的委托后续动作被正确拒绝；不声称原生 Agent 委托全流程通过 |
 | 恢复修复 F09 | 实际 A01 在附加容器前停止 Worker，原始停止证明因无容器 ID 被恢复读取排除，导致只读原执行无法核对 | `f09-first-failure/`；旧实现新增定向用例在停止证明断言处失败。停止证明与实际镜像执行来源分开读取，原轮次、权限、工具及停止条件继续适用；旧实现断言失败，修复后定向用例及只读/写工具反例通过；完整候选复验中 |
+| F09 完整回归 | 固定提交 `72dfe295` 的完整 Rust 1,086 通过、0 失败、47 显式忽略，格式、风格、架构、文档检查通过 | `f09-validation.json`、`f09-workspace.log`；后续发行流水线在 F10 源码变化前暂停，未将混合源码制品记为最终候选 |
+| 启动重放修复 F10 | 真实 Feature 的启动业务已提交，响应读取繁忙后主管重放返回紧缩存储记录，计划编码报 `missing field id`，工具调用一直停在 prepared | `f09-feature-admission/`、`f10-native-start-before-03.log`；定向旧实现复现。仅在已授权的 `workflow.start` 持久回执重放路径恢复运行记录，定向复测验证一次根流程、一次计划接纳、任务内容完整；原实例升级续验，不重建历史 |
+| 真实主管两轮改进 | 实际 Codex 从无模板发布首版 Workflow，保留错误候选的失败，随后发布第二版先刷新再核验并完成 | `live-manager-iterations-f09-02/report.json`；原生会话、两版配置和实际产物留存，Root 提供领域夹具与独立断言 |
+| 100 客户端诊断 | 本机 Debug W1/W2 各执行 120 秒、12,000 读和 1,200 写，功能错误为零；读 P95 分别 473.13 / 1,058.18 ms，写 P95 分别 586.75 / 1,395.61 ms | `capacity-diagnostic-f09-W{1,2}-steady/`；延迟不满足正式门槛，不能记容量通过。与正式 Release、独立负载及长稳条件分开保留 |
 | 实际浏览器准备 | 已在断网、只读源码及根文件系统的容器中核对文件 URL、320px、键盘与可访问树；Playwright 1.58.0 / Chromium 145.0.7632.0 / Node 24.13.0 | `browser-runtime-preflight.log`、`browser-environment-selection.json`；通过普通 Sandbox、Tool、Workflow 与 Standard 配置准备，原 Feature 的环境首败保留 |
 | 规模复算 | 两路复算均为 555 个实现文件、216,620 行，相对固定 B0 的 193,519 行净增 23,101 行 | `implementation-size-1.log`、`implementation-size-2.log`；必要新增以原路线图权限、计量、编排、领域与组织能力为主，最终修复候选另算；精简比例不参与签收 |
 

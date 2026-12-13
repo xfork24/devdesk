@@ -692,3 +692,101 @@ fn auto_plan_t22_missing_planner_requires_explicit_alternative() {
         "manual"
     );
 }
+
+#[test]
+fn committed_native_plan_start_restores_its_record_before_replaying_the_action() {
+    use devdesk_core::concurrency::{CommitOutcome, PreparedChangeSet};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    struct BusyAfterStart {
+        inner: Arc<dyn ProjectStore>,
+        armed: AtomicBool,
+    }
+    delegate_aux_store_ports!(BusyAfterStart);
+    impl ResourceCommitStore for BusyAfterStart {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        fn replay(&self, id: &str, fp: &str) -> Result<Option<Value>> {
+            self.inner.replay(id, fp)
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(&self, prepared: &PreparedChangeSet) -> Result<CommitOutcome> {
+            let result = self.inner.submit_changes(prepared)?;
+            if prepared.command_id.ends_with(":action")
+                && prepared.result["type"] == "workflow_instance"
+                && self.armed.swap(false, Ordering::SeqCst)
+            {
+                return Err(err(
+                    "storage_busy",
+                    "response read contended after durable plan admission",
+                ));
+            }
+            Ok(result)
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let command = request(&e, false);
+    let reserved = reserve(&e, command);
+    let store = Arc::new(BusyAfterStart {
+        inner: e.store.clone(),
+        armed: AtomicBool::new(true),
+    });
+    e.store = store.clone();
+    let manager = Arc::new(NativeManager {
+        plan_change: Some(json!({"reason":"Preserve the exact reviewed plan",
+            "nodes":[{"key":"report","role_ref":ROLE,"dependencies":[],"task":"Read the frozen evidence. ".repeat(20)}],"result":"report"})),
+        ..Default::default()
+    });
+    e.harness = manager.clone();
+    for _ in 0..40 {
+        drive_manager(&e);
+        if !manager.replies.lock().unwrap().is_empty() {
+            break;
+        }
+    }
+    assert!(
+        !store.armed.load(Ordering::SeqCst),
+        "the committed-start interruption was exercised; replies: {:?}",
+        manager.replies.lock().unwrap()
+    );
+    let replies = manager.replies.lock().unwrap();
+    assert_eq!(replies.len(), 1);
+    assert!(replies[0].success, "{:?}", replies[0]);
+    let state = e.store.snapshot().unwrap();
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "workflow_instance")
+            .count(),
+        1
+    );
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "workflow_plan_admission")
+            .count(),
+        1
+    );
+    let root = state
+        .configuration(reserved["id"].as_str().unwrap())
+        .unwrap();
+    assert!(root.data["plan"]["document_override"].as_bool().unwrap());
+    assert_eq!(
+        root.data["plan"]["document"]["steps"][0]["task_instructions"],
+        "Read the frozen evidence. ".repeat(20)
+    );
+    assert!(
+        state
+            .governance
+            .iter()
+            .any(|r| r.r#type == "controller_tool_call"
+                && r.data["method"] == "workflow.start"
+                && r.data["status"] == "succeeded")
+    );
+}
