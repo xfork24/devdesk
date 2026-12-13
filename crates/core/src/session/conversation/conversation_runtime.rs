@@ -89,6 +89,7 @@ impl Engine {
         self.resume_interaction_replies()?;
         self.resume_worker_cleanups()?;
         self.resume_sealed_commands()?;
+        self.journal_buffered_provider_polls()?;
         self.resume_provider_polls()?;
         self.drive_provider_tool_intents()?;
         let page = self.session_schedule.page(self.store.as_ref(), false)?;
@@ -200,26 +201,44 @@ impl Engine {
                 )?;
                 continue;
             }
+            if self.provider_poll_buffered(tid)? {
+                // Do not consume a second batch while the first still awaits
+                // its original durable journal. Cancellation above stays live.
+                continue;
+            }
             let mut poll = self.prepare_provider_poll(facts)?;
             let mut local_observation_safe = true;
+            let mut observed_batch = None;
             let work = (|| -> Result<()> {
                 for interaction in self.store.conversation_answers_pending(tid)? {
                     self.deliver_interaction_answer(&poll, &interaction)?;
                 }
-                let observed = self.harness.poll_session(&poll.session);
+                observed_batch = Some(self.harness.poll_session(&poll.session));
+                let observed = observed_batch.as_ref().unwrap();
                 local_observation_safe = observed.as_ref().is_ok_and(Vec::is_empty);
-                self.journal_provider_poll(&mut poll, &observed)?;
+                self.journal_provider_poll(&mut poll, observed)?;
                 local_observation_safe |= observed.is_ok() && poll.journal.is_some();
-                self.apply_provider_observations(&mut poll, &observed?)?;
+                self.apply_provider_observations(
+                    &mut poll,
+                    observed.as_ref().map_err(Clone::clone)?,
+                )?;
                 self.settle_provider_poll(&poll, "completed", None)
             })();
-            if let Err(error) = work {
+            if let Err(mut error) = work {
                 if error.code == "worker_log_unavailable"
                     || (error.is(ErrorCode::StorageBusy) && local_observation_safe)
                 {
                     // Empty polls changed no provider fact. Nonempty positive
                     // polls have their original durable handoff for recovery.
                     continue;
+                }
+                if error.is(ErrorCode::StorageBusy)
+                    && let Some(observed) = observed_batch.as_ref().filter(|batch| batch.is_ok())
+                {
+                    match self.retain_provider_poll(&poll, observed) {
+                        Ok(()) => continue,
+                        Err(buffer_error) => error = buffer_error,
+                    }
                 }
                 self.record_conversation_failure(&poll.session, tid, &error)?;
                 if error.is(ErrorCode::RevisionConflict) || error.code == "invalid_scope" {

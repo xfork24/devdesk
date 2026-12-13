@@ -15,6 +15,7 @@ pub(crate) struct ProviderToolBasis {
     pub worker_operation_id: Id,
     pub binding_digest: String,
 }
+#[derive(Clone)]
 pub(crate) struct ProviderPoll {
     namespace: StoreNamespace,
     root: String,
@@ -900,5 +901,119 @@ impl Engine {
             page.next_after
         };
         failure.map_or(Ok(()), Err)
+    }
+}
+
+/// A consumed positive provider batch waiting for its local durable journal.
+/// This buffer grants no execution authority and is bounded independently of
+/// the durable runtime queue. A process interruption still requires the normal
+/// original-worker reconciliation; an unjournaled result is never a success.
+pub(crate) type BufferedProviderPollQueue = std::sync::Arc<
+    std::sync::Mutex<std::collections::VecDeque<std::sync::Arc<BufferedProviderPoll>>>,
+>;
+
+pub(crate) struct BufferedProviderPoll {
+    poll: ProviderPoll,
+    observations: Result<Vec<ports::ConversationObservation>>,
+    bytes: usize,
+}
+impl Engine {
+    fn provider_poll_buffer_error() -> Error {
+        err("storage", "原生观察缓冲锁已中断；保留原 worker 核对")
+    }
+    pub(crate) fn has_buffered_provider_polls(&self) -> Result<bool> {
+        Ok(!self
+            .unjournaled_provider_polls
+            .lock()
+            .map_err(|_| Self::provider_poll_buffer_error())?
+            .is_empty())
+    }
+    pub(crate) fn provider_poll_buffered(&self, turn: &str) -> Result<bool> {
+        Ok(self
+            .unjournaled_provider_polls
+            .lock()
+            .map_err(|_| Self::provider_poll_buffer_error())?
+            .iter()
+            .any(|pending| pending.poll.turn.id == turn))
+    }
+    pub(crate) fn retain_provider_poll(
+        &self,
+        poll: &ProviderPoll,
+        observations: &Result<Vec<ports::ConversationObservation>>,
+    ) -> Result<()> {
+        require(observations.is_ok(), "供应商错误不能作为可恢复的正向观察")?;
+        poll.require_store(self.store.as_ref())?;
+        let bytes = serde_json::to_vec(&(poll.basis(), &poll.session, observations))
+            .map_err(|error| err("storage", error.to_string()))?
+            .len();
+        let mut queue = self
+            .unjournaled_provider_polls
+            .lock()
+            .map_err(|_| Self::provider_poll_buffer_error())?;
+        require(
+            !queue
+                .iter()
+                .any(|pending| pending.poll.turn.id == poll.turn.id),
+            "原生未封存观察不能被后一批替换",
+        )?;
+        if queue.len() >= 128
+            || bytes.saturating_add(queue.iter().map(|pending| pending.bytes).sum::<usize>())
+                > 32 * 1024 * 1024
+        {
+            return Err(err(
+                "resource_exhausted",
+                "原生未封存观察达到 128 批或 32 MiB 编码预算，需要停止并核对原 worker",
+            ));
+        }
+        queue.push_back(std::sync::Arc::new(BufferedProviderPoll {
+            poll: poll.clone(),
+            observations: observations.clone(),
+            bytes,
+        }));
+        Ok(())
+    }
+    pub(crate) fn journal_buffered_provider_polls(&self) -> Result<()> {
+        let count = self
+            .unjournaled_provider_polls
+            .lock()
+            .map_err(|_| Self::provider_poll_buffer_error())?
+            .len();
+        let began = std::time::Instant::now();
+        for index in 0..count {
+            if index > 0 && began.elapsed() >= std::time::Duration::from_millis(25) {
+                break;
+            }
+            let Some(pending) = self
+                .unjournaled_provider_polls
+                .lock()
+                .map_err(|_| Self::provider_poll_buffer_error())?
+                .front()
+                .cloned()
+            else {
+                break;
+            };
+            let mut original = pending.poll.clone();
+            let result = self.journal_provider_poll(&mut original, &pending.observations);
+            let mut queue = self
+                .unjournaled_provider_polls
+                .lock()
+                .map_err(|_| Self::provider_poll_buffer_error())?;
+            if let Some(position) = queue
+                .iter()
+                .position(|entry| std::sync::Arc::ptr_eq(entry, &pending))
+            {
+                queue.remove(position);
+                if result.is_err() {
+                    queue.push_back(pending);
+                }
+            }
+            drop(queue);
+            if let Err(error) = result
+                && error.code != "storage_busy"
+            {
+                return Err(error);
+            }
+        }
+        Ok(())
     }
 }

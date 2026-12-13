@@ -2172,6 +2172,15 @@ fn model_usage_cross_batch_disconnect_preserves_late_calls_or_unknown_after_rest
 
 #[test]
 fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn() {
+    contended_original_provider_poll(false);
+}
+
+#[test]
+fn cancellation_preserves_and_rejects_a_late_buffered_provider_poll() {
+    contended_original_provider_poll(true);
+}
+
+fn contended_original_provider_poll(cancel: bool) {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     struct BusyStore {
         inner: Arc<dyn ProjectStore>,
@@ -2277,16 +2286,50 @@ fn local_busy_journaling_and_projection_do_not_interrupt_or_resend_a_model_turn(
     e.harness = harness.clone();
     let storage = Arc::new(BusyStore {
         inner: e.store.clone(),
-        replays: AtomicUsize::new(3),
-        journals: AtomicUsize::new(3),
+        replays: AtomicUsize::new(11),
+        journals: AtomicUsize::new(11),
         projection: AtomicBool::new(true),
     });
     e.store = storage.clone();
-    for _ in 0..30 {
+    for index in 0..30 {
         e.tick_conversations(4).unwrap();
+        if cancel && index == 2 {
+            let state = e.store.snapshot().unwrap();
+            let original = state.turns.iter().find(|t| t.id == turn).unwrap();
+            assert_eq!(original.status, TurnStatus::Running);
+            e.execute("conversation.cancel", Command {
+                command_id: "cancel-before-original-proof-is-durable".into(),
+                target: Some(turn.clone()), expected_revision: Some(original.revision),
+                payload: json!({"reason":"Revoke the exact original while its consumed batch awaits local persistence"}),
+            }).unwrap();
+        }
     }
     let state = e.store.snapshot().unwrap();
     let actual = state.turns.iter().find(|t| t.id == turn).unwrap();
+    if cancel {
+        assert_eq!(actual.status, TurnStatus::Cancelled);
+        assert!(actual.cancel_requested);
+        assert_eq!(harness.sends.load(Ordering::SeqCst), 1);
+        assert_eq!(harness.batches.load(Ordering::SeqCst), 1);
+        assert_eq!(storage.journals.load(Ordering::SeqCst), 0);
+        assert_eq!(storage.replays.load(Ordering::SeqCst), 0);
+        assert!(
+            !state.conversation_events.iter().any(
+                |event| event.turn_id == turn && event.kind == ConversationEventKind::Assistant
+            )
+        );
+        assert!(
+            state
+                .governance
+                .iter()
+                .any(|record| record.r#type == "provider_poll_observation")
+        );
+        assert_eq!(
+            e.scheduling_hints().unwrap().stages,
+            e.store.scheduling_hints().unwrap().stages
+        );
+        return;
+    }
     assert_eq!(actual.status, TurnStatus::Completed);
     assert!(!actual.cancel_requested);
     assert_eq!(harness.sends.load(Ordering::SeqCst), 1);

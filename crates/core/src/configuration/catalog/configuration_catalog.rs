@@ -448,6 +448,7 @@ impl Engine {
             workflow_intent_cursor: Default::default(),
             provider_tool_cursor: Default::default(),
             provider_poll_cursor: Default::default(),
+            unjournaled_provider_polls: self.unjournaled_provider_polls.clone(),
             conversation_capture_cursor: Default::default(),
             session_schedule: Default::default(),
             context_call_cursor: Default::default(),
