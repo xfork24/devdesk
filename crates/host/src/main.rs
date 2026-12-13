@@ -245,17 +245,42 @@ async fn session(
     response
 }
 
+#[derive(serde::Deserialize)]
+struct AuditPage {
+    #[serde(rename = "self")]
+    own: Option<usize>,
+    offset: Option<usize>,
+    project_id: Option<String>,
+}
+
 async fn audit_page(
     State(app): State<Arc<App>>,
     Extension(lease): Extension<sessions::Lease>,
-    Query(query): Query<HashMap<String, usize>>,
+    Query(query): Query<AuditPage>,
 ) -> Response {
-    let offset = query.get("offset").copied().unwrap_or(0);
     match tokio::task::spawn_blocking(move || {
-        if query.get("self") == Some(&1) {
-            app.sessions.self_access(&lease)
+        if query.own == Some(1) {
+            let mut value = app.sessions.self_access(&lease)?;
+            let principal = &lease.principal;
+            let project = if let Some(grant) = principal.grant.as_ref() {
+                Some(grant.project_id.as_str())
+            } else if principal.operator {
+                query.project_id.as_deref()
+            } else {
+                None
+            };
+            if let Some(project) = project
+                && let Some((id, epoch)) = app
+                    .workspace()?
+                    .domain_packages()?
+                    .project_binding(project)?
+            {
+                value["domain_id"] = json!(id);
+                value["domain_epoch"] = json!(epoch);
+            }
+            Ok(value)
         } else {
-            app.sessions.audit_page(&lease, offset)
+            app.sessions.audit_page(&lease, query.offset.unwrap_or(0))
         }
     })
     .await

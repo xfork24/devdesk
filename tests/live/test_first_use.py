@@ -38,6 +38,19 @@ class FirstUse(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_roster(self.plan)
 
+    def test_grouped_medians_and_failure_review(self):
+        self.rows[0]['helped'] = True
+        self.assertFalse(score(self.plan, self.rows, self.digest)['passed'])
+        self.rows[0]['failure_category'] = 'information'
+        report = score(self.plan, self.rows, self.digest)
+        self.assertTrue(report['passed'])
+        self.assertEqual(report['breakdown']['task']['U1']['successes'], 9)
+        self.assertEqual(report['breakdown']['group'][0]['helped'], 1)
+        self.assertEqual(report['breakdown']['participant']['synthetic-0']['median_ms'], 10)
+        self.plan['participants'][0]['order'] = self.plan['participants'][1]['order']
+        with self.assertRaisesRegex(ValueError, 'rotate'):
+            check_roster(self.plan)
+
     def test_frozen_and_stratified(self):
         self.assertTrue(score(self.plan, self.rows, self.digest)['passed'])
         self.rows[0]['critical'] = True

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import type { DomainRoute } from "../sdk/context";
 import { RpcError, type Row, type Request } from "../sdk/rpc-types";
@@ -23,9 +23,22 @@ const alertNames: Record<string, string> = {
 };
 const date = (t: number) =>
   new Date(t).toLocaleString("zh-CN", { hour12: false });
-const groups = ["全部", "我的决定", "正在推进", "受阻", "已交付", "已取消"];
+const groups = [
+  "全部",
+  "我的决定",
+  "等待决定",
+  "正在推进",
+  "受阻",
+  "已交付",
+  "已取消",
+];
 function group(task: Row) {
-  if (task.pending) return "我的决定";
+  if (task.pending)
+    return task.decisions.some(
+      (d: Row) => d.can_decide || d.can_delegate || d.can_revoke,
+    )
+      ? "我的决定"
+      : "等待决定";
   if (task.status === "completed" && task.completion_id) return "已交付";
   if (task.status === "cancelled") return "已取消";
   if (
@@ -57,6 +70,7 @@ function nextAction(task: Row) {
   const responsible =
     step?.agent ||
     task.controllers?.find((c: Row) => c.status === "active")?.role;
+  if (group(task) === "等待决定") return "等待授权人员作出决定";
   if (task.pending) return `请核对 ${task.pending} 项决定`;
   if (task.paused) return "工作已暂停，请负责人核对后恢复";
   if (task.alerts?.includes("effect_unknown"))
@@ -76,7 +90,12 @@ type Props = {
   route: DomainRoute;
   identity: Row;
 };
-type Draft = { revision: number; reason: string };
+type Draft = {
+  revision: number;
+  reason: string;
+  delegate?: string;
+  until?: string;
+};
 const permitted = (identity: Row, action: string) =>
   identity.operator || identity.actions?.includes(action);
 
@@ -222,73 +241,29 @@ export function ProjectOperations({
               </p>
               {task.decisions
                 .filter((d: Row) => d.status === "pending")
-                .map((d: Row) => {
-                  const draft = drafts[d.id] || {
-                    revision: d.revision,
-                    reason: "",
-                  };
-                  const stale = draft.revision !== d.revision;
-                  const canSign =
-                    permitted(identity, "workflow.decision.resolve") &&
-                    d.can_decide !== false;
-                  const write = (reason: string, revision = draft.revision) =>
-                    setDrafts((prev) => ({
-                      ...prev,
-                      [d.id]: { revision, reason },
-                    }));
-                  return (
-                    <section key={d.id} aria-label="待处理决定">
-                      <h3>{d.reason}</h3>
-                      <p>
-                        {d.operation} · 计划 {d.plan_revision_id} · 决定 {d.id}{" "}
-                        / {d.revision}
-                      </p>
-                      {!canSign && (
-                        <p>当前身份只能查看此项，等待有权人员处理。</p>
-                      )}
-                      {canSign && (
-                        <>
-                          <label>
-                            决定理由
-                            <textarea
-                              disabled={busy}
-                              value={draft.reason}
-                              onChange={(e) => write(e.currentTarget.value)}
-                            />
-                          </label>
-                          {stale && (
-                            <p role="alert">
-                              原决定已变化，已保留您的理由，请核对后再提交。
-                              <ActionButton
-                                onClick={() => write(draft.reason, d.revision)}
-                              >
-                                已核对新版本
-                              </ActionButton>
-                            </p>
-                          )}
-                          <div className="actions">
-                            {[false, true].map((approved) => (
-                              <ActionButton
-                                key={String(approved)}
-                                disabled={busy || stale || !draft.reason.trim()}
-                                onClick={() =>
-                                  void submit(
-                                    "workflow.decision.resolve",
-                                    d.id,
-                                    draft.revision,
-                                    { approved, reason: draft.reason.trim() },
-                                  )
-                                }
-                              >
-                                {approved ? "批准" : "拒绝"}
-                              </ActionButton>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </section>
-                  );
-                })}
+                .map((d: Row) => (
+                  <Decision
+                    key={d.id}
+                    decision={d}
+                    busy={busy}
+                    authorized={permitted(
+                      identity,
+                      "workflow.decision.resolve",
+                    )}
+                    draft={drafts[d.id] || { revision: d.revision, reason: "" }}
+                    write={(draft) =>
+                      setDrafts((prev) => ({ ...prev, [d.id]: draft }))
+                    }
+                    resolve={(revision, payload) =>
+                      void submit(
+                        "workflow.decision.resolve",
+                        d.id,
+                        revision,
+                        payload,
+                      )
+                    }
+                  />
+                ))}
               {task.mode && (
                 <Evidence
                   {...{ task, request, projectId, identity, refresh }}
@@ -345,6 +320,147 @@ export function ProjectOperations({
             </ActionButton>
           )}
         </div>
+      )}
+    </section>
+  );
+}
+
+function Decision({
+  decision: d,
+  busy,
+  authorized,
+  draft,
+  write,
+  resolve,
+}: {
+  decision: Row;
+  busy: boolean;
+  authorized: boolean;
+  draft: Draft;
+  write: (value: Draft) => void;
+  resolve: (revision: number, payload: Row) => void;
+}) {
+  const stale = draft.revision !== d.revision;
+  const reason = draft.reason.trim();
+  const disabled = busy || stale || !reason;
+  const send = (payload: Row) =>
+    resolve(draft.revision, { ...payload, reason });
+  const until = new Date(draft.until || "").getTime();
+  const person = draft.delegate?.trim();
+  const mayTransfer = d.can_delegate && !d.requires_escalation;
+  return (
+    <section aria-label="待处理决定">
+      <h3>{d.reason}</h3>
+      <p>
+        {d.operation} · 计划 {d.plan_revision_id} · 决定 {d.id} / {d.revision}
+      </p>
+      <p>
+        已签 {d.approvals ?? 0} / {d.minimum_approvals ?? 1}
+        {d.decision_deadline && ` · 截止 ${date(d.decision_deadline)}`}
+        {d.escalation && ` · 超时交给 ${d.escalation}`}
+      </p>
+      {d.requires_escalation && (
+        <p role="alert">已超过决定期限，仅允许退回。</p>
+      )}
+      {d.delegated_to && (
+        <p>
+          {d.delegated_by} 已转交给 {d.delegated_to}，有效至{" "}
+          {date(d.delegate_until)}。
+        </p>
+      )}
+      {!authorized || !(d.can_decide || mayTransfer || d.can_revoke) ? (
+        <p>当前身份只能查看此项，等待有权人员处理。</p>
+      ) : (
+        <>
+          <label>
+            决定理由
+            <textarea
+              disabled={busy}
+              value={draft.reason}
+              onChange={(e) =>
+                write({ ...draft, reason: e.currentTarget.value })
+              }
+            />
+          </label>
+          {stale && (
+            <p role="alert">
+              原决定已变化，已保留您的理由，请核对后再提交。
+              <ActionButton
+                onClick={() => write({ ...draft, revision: d.revision })}
+              >
+                已核对新版本
+              </ActionButton>
+            </p>
+          )}
+          <div className="actions">
+            {d.can_decide && (
+              <ActionButton
+                disabled={disabled}
+                onClick={() => send({ approved: false })}
+              >
+                {d.requires_escalation ? "退回" : "拒绝"}
+              </ActionButton>
+            )}
+            {d.can_decide && !d.requires_escalation && (
+              <ActionButton
+                disabled={disabled}
+                onClick={() => send({ approved: true })}
+              >
+                批准
+              </ActionButton>
+            )}
+            {d.can_revoke && !d.requires_escalation && (
+              <ActionButton
+                disabled={disabled}
+                onClick={() => send({ revoke_delegation: true })}
+              >
+                撤回代理
+              </ActionButton>
+            )}
+          </div>
+          {mayTransfer && (
+            <details>
+              <summary>转交独立审批人</summary>
+              <p>
+                受托人须在任且未占用其他席位，代理期限最长一天，不能晚于决定截止时间。
+              </p>
+              <label>
+                受托人编号
+                <input
+                  disabled={busy}
+                  value={draft.delegate || ""}
+                  onChange={(e) =>
+                    write({ ...draft, delegate: e.currentTarget.value })
+                  }
+                />
+              </label>
+              <label>
+                代理截止时间
+                <input
+                  type="datetime-local"
+                  disabled={busy}
+                  value={draft.until || ""}
+                  onChange={(e) =>
+                    write({ ...draft, until: e.currentTarget.value })
+                  }
+                />
+              </label>
+              <ActionButton
+                disabled={
+                  disabled ||
+                  !person ||
+                  !Number.isFinite(until) ||
+                  (d.decision_deadline != null && until > d.decision_deadline)
+                }
+                onClick={() =>
+                  send({ delegate_to: person, delegate_until: until })
+                }
+              >
+                确认转交
+              </ActionButton>
+            </details>
+          )}
+        </>
       )}
     </section>
   );
@@ -442,6 +558,14 @@ function Evidence({
             {step.step} · {step.status} · {step.reason} · {step.id}
           </p>
         ))}
+        {task.decisions
+          ?.filter((d: Row) => d.status !== "pending")
+          .map((d: Row) => (
+            <p key={d.id}>
+              {d.reason} · {d.status} · {d.approvals} / {d.minimum_approvals} ·{" "}
+              {d.decision_ref || d.id}
+            </p>
+          ))}
         {task.actions?.map((a: Row) => (
           <p key={a.id}>
             {date(a.at)} · {a.operation} · {a.actor} · {a.id}
@@ -480,7 +604,17 @@ export function OperationsPage({
   projectId,
   route,
   selectProject,
-}: Omit<Props, "identity"> & { selectProject: (project: string) => void }) {
+  domains,
+  domainId,
+}: Omit<Props, "identity"> & {
+  selectProject: (project: string, domainId: string) => void;
+  domains: {
+    id: string;
+    epoch: number;
+    goal?: { id: string; title: string };
+  }[];
+  domainId: string;
+}) {
   const [identity, setIdentity] = useState<Row>();
   const [error, setError] = useState("");
   const [page, setPage] = useState(0);
@@ -489,7 +623,10 @@ export function OperationsPage({
     let timer: number;
     async function read() {
       try {
-        const res = await fetch("/session/audit?self=1", {
+        const query = projectId
+          ? "&project_id=" + encodeURIComponent(projectId)
+          : "";
+        const res = await fetch("/session/audit?self=1" + query, {
           cache: "no-store",
           signal: control.signal,
         });
@@ -510,12 +647,30 @@ export function OperationsPage({
       control.abort();
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [projectId]);
   const project = identity?.grant?.project_id || projectId;
+  const selected = project ? identity?.domain_id : domainId;
+  const scope = domains.find((d) => d.id === selected);
+  const epoch = project ? identity?.domain_epoch : scope?.epoch;
+  const scoped = useCallback<Request>(
+    (method, params, options) =>
+      request(
+        method,
+        epoch == null
+          ? params
+          : { ...params, domain_id: selected, domain_epoch: epoch },
+        options,
+      ),
+    [epoch, request, selected],
+  );
   const directory = useReading(
-    request,
+    scoped,
     "query.project_directory",
-    { limit: 100, project_offset: page },
+    {
+      limit: 100,
+      project_offset: page,
+      ...(epoch != null ? { domain_epoch: epoch } : {}),
+    },
     !!identity?.operator,
   );
   if (error)
@@ -534,11 +689,32 @@ export function OperationsPage({
       </header>
       {identity.operator ? (
         <div className="actions">
+          {domains.length > 0 && (
+            <label>
+              领域范围
+              <ActionSelect
+                value={selected || ""}
+                onChange={(e) => {
+                  setPage(0);
+                  selectProject("", e.currentTarget.value);
+                }}
+              >
+                <option value="">平台项目</option>
+                {domains.map((domain) => (
+                  <option key={domain.id} value={domain.id}>
+                    {domain.id}
+                  </option>
+                ))}
+              </ActionSelect>
+            </label>
+          )}
           <label>
             项目范围
             <ActionSelect
               value={project || ""}
-              onChange={(e) => selectProject(e.currentTarget.value)}
+              onChange={(e) =>
+                selectProject(e.currentTarget.value, selected || "")
+              }
             >
               <option value="">请选择项目</option>
               {directory.value?.projects?.map((p: Row) => (
@@ -560,6 +736,13 @@ export function OperationsPage({
             </ActionButton>
           )}
           <a href="/?view=core&tab=analysis">与领域业务分析师讨论</a>
+          {project && scope?.goal && scope.epoch === epoch && (
+            <a
+              href={`/?${new URLSearchParams({ domain: scope.id, view: scope.goal.id, project_id: project })}`}
+            >
+              按目标开始 · {scope.goal.title}
+            </a>
+          )}
         </div>
       ) : (
         <p>
@@ -575,8 +758,11 @@ export function OperationsPage({
             identity.subject_id,
             identity.grant,
             identity.membership,
+            selected,
+            epoch,
           ])}
-          {...{ route, request, identity }}
+          {...{ route, identity }}
+          request={scoped}
           projectId={project}
         />
       )}

@@ -213,6 +213,13 @@ impl DomainPackages {
             .ok_or_else(|| err("blocked", "项目不属于任何领域"))
     }
 
+    /// Bind scoped clients to the project's active revision without exposing the domain directory.
+    pub fn project_binding(&self, project: &str) -> Result<Option<(String, u64)>> {
+        Ok(self
+            .bound_package(project)?
+            .map(|(package, epoch)| (package.manifest.id.clone(), epoch)))
+    }
+
     pub fn project_package_namespace(&self, project: &str) -> Result<Option<String>> {
         Ok(self
             .project_domain(project)?

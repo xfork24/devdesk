@@ -159,7 +159,7 @@ export DEVDESK_OPERATOR_ID="operations"
 {"id":"review-east","source":"staff","organization_id":"org","team_id":"east","position_id":"reviewer","starts_at":1780000000000,"expires_at":1810000000000,"actions":["workflow.decision.resolve"]}
 ```
 
-同一主体兼岗时每条记录都须有任职，使用相同目录来源与不同的任职 ID 和密钥，服务与自然人身份不可混用。任期为 Unix 毫秒，含起点、不含终点。可选的 `actions` 只允许收窄当前角色的 RPC 范围，空数组表示不允许任何 RPC。更新任职时同时递增授权版本。移除一项任职不会中断同一人的其他岗位。代理或兼岗不改变签署人的身份。用 `GET /session/audit?self=1` 查看本人当前的主体、授权、任职和可用方法，Host 仍在实际提交时核验项目、角色和任期。项目审计记录用 `subject_id/任职ID` 区分同一人的不同岗位。
+同一主体兼岗时每条记录都须有任职，使用相同目录来源与不同的任职 ID 和密钥，服务与自然人身份不可混用。任期为 Unix 毫秒，含起点、不含终点。可选的 `actions` 只允许收窄当前角色的 RPC 范围，空数组表示不允许任何 RPC。更新任职时同时递增授权版本。移除一项任职不会中断同一人的其他岗位。代理或兼岗不改变签署人的身份。用 `GET /session/audit?self=1` 查看本人当前的主体、授权、任职和可用方法，Host 仍在实际提交时核验项目、角色和任期。实名项目会话还返回该项目当前的 `domain_id` 与 `domain_epoch`，其他项目参数不会改变授权范围。全局操作员可用 `&project_id=...` 读取指定项目绑定，未绑定的项目省略这两项。项目审计记录用 `subject_id/任职ID` 区分同一人的不同岗位。
 
 | 角色 | 额外权限 |
 |---|---|
