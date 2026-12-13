@@ -22,6 +22,8 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 | `verify` | `devdesk-domain verify [DIR\|ZIP] [--url HOST] [--public-key B64]` | 核对 ZIP 签名或对照目标 Host 检查包的格式、协议与依赖 |
 | `discover` | `devdesk-domain discover [--url HOST \| --catalog FILE] [--sdk DIR]` | 输出 Host 能力、可用工具及其输入输出契约的 JSON |
 | `compile-model` | `devdesk-domain compile-model MODEL --out DIR [--sdk DIR]` | 校验领域模型并将配置源写到新的领域包源码目录 |
+| `compile-rules` | `devdesk-domain compile-rules SESSION --project ID --digest HASH --url HOST --out DIR` | 读取同范围内最新已确认的规则。全局讨论用 `--global` 取代 `--project ID` |
+| `select-model` | `devdesk-domain select-model DIR --project ID --url HOST [--approve HASH] [--rollback FILE]` | 预演或按摘要采用目标团队。回退使用上次采用回执 |
 
 ### 能力发现与领域模型
 
@@ -35,7 +37,27 @@ devdesk-domain check editorial
 devdesk-domain build editorial --out editorial.zip
 ```
 
-输出采用现有 `domain.json`、`catalog/` 和领域对象声明。模型可省略工作流，此时输出仅包含已声明的领域资产，项目内的工作流草稿仍通过 Host 的配置契约发布和采用。定制 Worker 和页面继续使用原有 SDK 扩展入口。 [试点模型](../../tests/fixtures/domain-models/)
+[制版校核示例](../../tests/fixtures/domain-models/production.json)包含岗位、Skill、人工审核和纯 Worker。`goal: true` 额外生成独立业务目标页，按当前项目岗位和权限由 `agent_auto` 规划。固定流程的门禁只约束该流程。需要对全自动规划施加讨论规则时，请传递原项目已确认的 `rule_handoff`，首次计划和运行中修订均核对原义务。已指定项目岗位修订的规则不能改绑后重新发布。
+
+步骤用 `after`、`arguments` 和 `when` 表达依赖、输入和条件，字段选择限已声明的顶层字段。`content_checks` 要求引用实际输入，输出 `approve`、`summary` 和 `checks` 报告。`evidence` 可以逐字段对照字面值或根输入。Host 在签署和完成前将封存回执交给生成的领域验收器。Worker 不持有外部写入权限。外部回执须来自已绑定的平台操作。生成器在临时目录完成配置和闭包校验，再发布到新的输出目录。
+
+### 采用、更新与切回
+
+先按正常签名和安装流程激活生成包并建立项目。以下命令面向无预置流程的目标团队。采用已有 Standard 的项目继续使用规范采用预演。
+
+```bash
+devdesk-domain select-model team --project "$PROJECT" --url "$HOST" > preview.json
+devdesk-domain select-model team --project "$PROJECT" --url "$HOST" --approve "$REVIEWED_DIGEST" > adopted.json
+devdesk-domain compile-model revised.json --base-model team/.model.json --project "$PROJECT" --url "$HOST" --out candidate
+devdesk-domain test candidate
+devdesk-domain build candidate --out candidate.zip
+```
+
+编译器读取项目已采用的确切 Agent、Capability 与 Skill 修订。基线必须与活动包对应。相同来源的 Skill 正文改进可保留。角色集合、工具授权、模型或 Skill 集合变化需要在原配置入口核对。双方都改了同一项、改变签核门禁或删除项目时，命令输出冲突路径、差异和摘要。可通过 `--decisions decisions.json` 提供逐项裁决，文件按路径映射到 `{"digest":"原差异摘要","choose":"team","reason":"保留已采用的校核要求"}`。`choose` 也可以取 `incoming`。离线演练用 `--adopted-model FILE` 代替项目读取，不能据此覆盖已有项目选择。
+
+签署并激活候选包后，对 `candidate` 重复预演、核对 `preview_digest` 及采用，保存新的采用回执。加 `--rollback 新的采用回执文件` 可预演切回上一选择，并用新的 `--approve` 摘要提交。提交前复核包、活动代次和项目版本，提交后读回岗位绑定。切回生成新的项目选择记录，保留在途记录、原交付和外部效果。外部补偿需另行决定。
+
+`.model.json`、`.model-merge.json` 和 `.discussion-rules.json` 保留在编译目录，不进入 ZIP。请按原项目的材料权限保存。包内 `configurations/defaults.json` 记录来源摘要和变更路径。包摘要、激活和采用回执分别由 Host 返回。
 
 ## 2. 子命令详解
 

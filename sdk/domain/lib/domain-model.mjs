@@ -1,23 +1,17 @@
 import { createHash } from "node:crypto";
+import { digest } from "./model-revision.mjs";
+import { goalPage } from "./model-goal.mjs";
+import { team, workers, child, validateNesting } from "./model-team.mjs";
 import { Failure } from "./sdk.mjs";
 
-const entries = (items = {}) =>
-  Object.entries(items).sort(([left], [right]) =>
-    left < right ? -1 : left > right ? 1 : 0,
-  );
-const object = (items, transform) =>
-  Object.fromEntries(entries(items).map(transform));
-const shape = (fields) => ({
-  type: "object",
-  required: entries(fields).map(([key]) => key),
-  properties: object(fields, ([key, type]) => [key, { type }]),
-});
-
-function lookup(items, key, location) {
-  if (!items || !Object.hasOwn(items, key))
-    throw new Failure(`${location} 引用了未定义的 ${key}`);
-  return items[key];
-}
+import {
+  entries,
+  object,
+  shape,
+  lookup,
+  resolveBindings,
+  checkPorts,
+} from "./model-types.mjs";
 
 // Only called with a fresh Host preview. These files are design inputs. The
 // planner must re-read the same digest and subject from the issuing Host.
@@ -26,7 +20,9 @@ export function discussionModel(view, { id, project_id = null }, digest) {
   // Keys in the v1 rule grammar are ASCII and start with a letter. Rebuild
   // the Host's sorted JSON before hashing, independently of transport order.
   const bytes = JSON.stringify(basis, (_, v) =>
-    v && typeof v === "object" && !Array.isArray(v) ? object(v, (entry) => entry) : v,
+    v && typeof v === "object" && !Array.isArray(v)
+      ? object(v, (entry) => entry)
+      : v,
   );
   if (
     !confirmation?.subject_id ||
@@ -42,25 +38,109 @@ export function discussionModel(view, { id, project_id = null }, digest) {
   const { draft, order } = basis.rules;
   const rules = new Map(draft.rules.map((r) => [r.id, r]));
   const deliveries = new Map();
-  const entities = new Map();
+  const entities = new Map(),
+    roles = new Map(),
+    steps = [];
   for (const key of order) {
     const rule = rules.get(key);
     if (!rule || rule.needs.some((dep) => !deliveries.has(dep)))
       throw new Failure("规则与前置顺序不一致");
     rules.delete(key);
-    entities.set(rule.object, { name: rule.object, fields: { state: "string" } });
+    const report =
+      rule.role &&
+      rule.decision_by &&
+      (basis.rules.dependencies?.[key] ?? rule.needs).length;
+    if (rule.role) {
+      if (
+        rule.role_ref &&
+        rule.role_ref !==
+          basis.domain_id + ".role." + rule.role + ":" + basis.domain_revision
+      )
+        throw new Failure(
+          "规则 " +
+            key +
+            " 已固定项目岗位版本，请在原项目交接，不能复制为其他角色",
+        );
+      if (rule.material && rule.material.scope !== "package")
+        throw new Failure("规则 " + key + " 的材料尚未授权发布");
+      const needs = basis.rules.dependencies?.[key] ?? rule.needs;
+      roles.set(
+        rule.role,
+        "按业务义务负责 " + rule.role + "，给出证据，例外时提交决定。",
+      );
+      steps.push({
+        id: key,
+        name: rule.object + " " + rule.from + " → " + rule.to,
+        role: rule.role,
+        after: needs,
+        arguments: Object.fromEntries(needs.map((step) => [step, { step }])),
+        port: rule.delivery,
+        output: key,
+        ...(rule.within_minutes
+          ? { timeout: Math.min(86400, rule.within_minutes * 60) }
+          : {}),
+        ...(report ? { content_checks: true } : {}),
+        ...(rule.material?.expires_at
+          ? { expires_at: rule.material.expires_at }
+          : {}),
+        ...(rule.decision_by
+          ? {
+              approval: "human",
+              decision: Object.fromEntries(
+                [
+                  "decision_by",
+                  "reviewers",
+                  "minimum_approvals",
+                  "within_minutes",
+                  "escalation",
+                ]
+                  .filter((k) => rule[k] != null)
+                  .map((k) => [k, rule[k]]),
+              ),
+            }
+          : {}),
+      });
+    }
+    entities.set(rule.object, {
+      name: rule.object,
+      fields: { state: "string" },
+    });
     deliveries.set(key, {
       name: rule.delivery,
-      fields: { evidence: "string" },
-      acceptance: rule.accept,
+      fields: report
+        ? { approve: "boolean", summary: "string", checks: "array" }
+        : { evidence: "string" },
+      acceptance: rule.role
+        ? [
+            rule.accept,
+            "拒绝条件 " + rule.reject,
+            "例外 " + rule.exception,
+            "正例 " + rule.positive,
+            "反例 " + rule.negative,
+          ].join("\n")
+        : rule.accept,
     });
   }
   if (!order.length || draft.rules.length !== deliveries.size || rules.size)
     throw new Failure("规则数量与编译顺序不符");
   return {
     schema_version: 1,
-    domain: { id: `rules-${digest.slice(0, 24)}`, name: draft.goal, revision: 1, version: "0.0.1" },
-    roles: {},
+    domain: {
+      id:
+        basis.domain_id ??
+        "rules-" +
+          createHash("sha256")
+            .update(JSON.stringify([project_id, id]))
+            .digest("hex")
+            .slice(0, 24),
+      name: draft.goal,
+      revision: basis.domain_revision ?? 1,
+      version: "0.0." + (basis.domain_revision ?? 1),
+    },
+    roles: Object.fromEntries(roles),
+    ...(steps.length
+      ? { workflows: { obligations: { name: draft.goal, steps } } }
+      : {}),
     bindings: {},
     entities: Object.fromEntries(entities),
     deliveries: Object.fromEntries(deliveries),
@@ -69,9 +149,13 @@ export function discussionModel(view, { id, project_id = null }, digest) {
 
 // The pilot emits only configuration sources. Executable implementations stay in
 // the regular SDK/Host contracts; the compiler has no model or network calls.
-export function compileDomainModel(model, sdk) {
-  const { domain, roles, entities, deliveries, workflows, bindings } = model;
+export function compileDomainModel(model, sdk, proof, report) {
+  const { domain, entities, deliveries, workflows, bindings } = model;
   const ref = (key) => `${domain.id}.${key}:${domain.revision}`;
+  const shapes = object(deliveries, ([key, d]) => [
+    key,
+    shape(d.fields, "deliveries/" + key),
+  ]);
   const files = new Map();
   const types = {};
   const requires = new Set();
@@ -113,10 +197,11 @@ export function compileDomainModel(model, sdk) {
     return { reference, tool };
   }
 
-  for (const [key, instructions] of entries(roles))
-    source("role", key, key, { instructions });
+  validateNesting(workflows);
+  const agents = team(model, sdk, source);
+  const worker = workers(model, shapes, files, source, sdk);
   for (const [key, delivery] of entries(deliveries)) {
-    const data = { format: "json", content_schema: shape(delivery.fields) };
+    const data = { format: "json", content_schema: shapes[key] };
     if (delivery.producedBy)
       data.producer = {
         kind: "platform",
@@ -148,39 +233,127 @@ export function compileDomainModel(model, sdk) {
       lookup(deliveries, delivery, `${location}/inputs/${port}`);
       return [port, { delivery_ref: ref(delivery) }];
     });
-    const seen = new Set();
+    const seen = Object.create(null);
     const steps = workflow.steps.map((step) => {
       const stepLocation = `${location}/steps/${step.id}`;
-      if (seen.has(step.id)) throw new Failure(`步骤重复 ${stepLocation}`);
+      if (Object.hasOwn(seen, step.id))
+        throw new Failure(`步骤重复 ${stepLocation}`);
       const dependencies = step.after ?? [];
-      if (dependencies.some((id) => !seen.has(id)))
+      if (dependencies.some((id) => !Object.hasOwn(seen, id)))
         throw new Failure(`${stepLocation} 的前置步骤必须出现在它之前`);
-      seen.add(step.id);
-      const { reference } = operation(step.operation, stepLocation);
       const delivery = lookup(deliveries, step.output, stepLocation);
       if (delivery.producedBy && delivery.producedBy !== step.operation)
         throw new Failure(`${stepLocation} 的操作与交付物来源不一致`);
-      const bindings = object(step.arguments, ([argument, value]) => {
-        if (Object.hasOwn(value, "literal"))
-          return [argument, { type: "constant", value: value.literal }];
-        lookup(inputs, value.input, `${stepLocation}/arguments/${argument}`);
-        const source = { step: "$input", port: value.input };
-        if (value.pointer !== undefined) source.pointer = value.pointer;
-        return [argument, { type: "source", source }];
-      });
+      const { args, condition, types } = resolveBindings(
+        step,
+        stepLocation,
+        workflow.inputs,
+        seen,
+        shapes,
+      );
+      let assignment;
+      if (step.role) {
+        assignment = {
+          ...agents.compile(step.role, stepLocation),
+          inputs: args,
+          task_instructions: step.name + "\n" + delivery.acceptance,
+        };
+      } else if (step.workflow) {
+        child(model, step, types, shapes, stepLocation);
+        assignment = {
+          executor: { type: "workflow", workflow_ref: ref(step.workflow) },
+          inputs: args,
+        };
+      } else if (step.worker) {
+        assignment = {
+          executor: {
+            type: "tool",
+            tool_ref: worker.compile(step, types, stepLocation),
+            arguments: args,
+          },
+        };
+      } else {
+        const { reference, tool } = operation(step.operation, stepLocation);
+        assignment = {
+          executor: { type: "tool", tool_ref: reference, arguments: args },
+        };
+        checkPorts(tool.input_schema, types, stepLocation + "/arguments");
+        const output = shapes[step.output];
+        if (tool.output_schema?.properties)
+          checkPorts(
+            output,
+            new Map(entries(tool.output_schema.properties)),
+            stepLocation + "/outputs/" + step.output,
+          );
+      }
+      const tags = [];
+      if (step.expires_at)
+        tags.push("business-material-expires:" + step.expires_at);
+      if (step.decision) {
+        const { reviewers, minimum_approvals, escalation, within_minutes } =
+          step.decision;
+        if (
+          step.approval !== "human" ||
+          (minimum_approvals ?? 0) > (reviewers?.length ?? 0) ||
+          (escalation && !within_minutes) ||
+          ![step.decision.decision_by, ...(reviewers ?? [])].every((s) =>
+            s.trim(),
+          )
+        )
+          throw new Failure(stepLocation + " 的会签岗位、时限或审核人数不符");
+        tags.push(
+          "business-decision:" +
+            JSON.stringify({ id: step.id, ...step.decision }),
+        );
+      }
       return {
         key: step.id,
         name: step.name,
         stage: "work",
         dependencies,
-        executor: { type: "tool", tool_ref: reference, arguments: bindings },
-        outputs: { result: { delivery_ref: ref(step.output) } },
+        ...assignment,
+        ...(tags.length ? { tags } : {}),
+        ...(step.content_checks
+          ? { spec_refs: [ref("spec." + step.output)] }
+          : {}),
+        ...(step.timeout
+          ? {
+              budget: {
+                max_turns: 8,
+                retry_limit: 5,
+                timeout_seconds: step.timeout,
+              },
+            }
+          : {}),
+        ...(condition ? { condition } : {}),
+        outputs: {
+          [step.port ?? "result"]: {
+            delivery_ref: ref(step.output),
+            ...(step.content_checks ? { content_checks: true } : {}),
+          },
+        },
         ...(step.approval ? { confirmation: step.approval } : {}),
       };
     });
+    const result =
+      workflow.result && lookup(seen, workflow.result, location).step;
+    if (result?.when) throw new Failure(location + " 不能导出条件结果");
     byWorkflow[key] = { inputs, steps };
     source("workflow", key, workflow.name, {
       schema_version: 6,
+      ...(Object.hasOwn(worker.evidence, key)
+        ? { operation_evidence: worker.evidence[key] }
+        : {}),
+      ...(agents.defaults.orchestrator_role_ref
+        ? { orchestrator_role_ref: agents.defaults.orchestrator_role_ref }
+        : {}),
+      ...(result
+        ? {
+            outputs: {
+              result: { step: result.id, port: result.port ?? "result" },
+            },
+          }
+        : {}),
       stages: [{ key: "work", name: workflow.name }],
       inputs,
       steps,
@@ -191,18 +364,42 @@ export function compileDomainModel(model, sdk) {
     ref(key),
     {
       name: definition.name,
-      schema: { ...shape(definition.fields), additionalProperties: false },
+      schema: {
+        ...shape(definition.fields, "entities/" + key, definition.lifecycle),
+        additionalProperties: false,
+      },
       relations: object(definition.relations, ([name, relation]) => {
         lookup(entities, relation.target, `entities/${key}/relations/${name}`);
+        if (relation.min > relation.max)
+          throw new Failure(
+            "entities/" + key + "/relations/" + name + " 基数下限超过上限",
+          );
         return [
           name,
-          { target: ref(relation.target), max_items: relation.max },
+          {
+            target: ref(relation.target),
+            min_items: relation.min ?? 0,
+            max_items: relation.max,
+          },
         ];
       }),
       workflows: Object.fromEntries(
         entries(definition.workflows).map(([key, input]) => {
           const workflow = lookup(byWorkflow, key, `entities/workflows/${key}`);
-          lookup(workflow.inputs, input, `entities/workflows/${key}`);
+          lookup(workflow.inputs, input, "entities/workflows/" + key);
+          const target = shapes[workflows[key].inputs[input]];
+          const provided = shape(definition.fields, "entities/" + key);
+          checkPorts(
+            target,
+            new Map(entries(provided.properties)),
+            "entities/workflows/" + key + "/" + input,
+          );
+          if (
+            target.required.some((field) => !provided.required.includes(field))
+          )
+            throw new Failure(
+              "entities/workflows/" + key + "/" + input + " 必填字段无法保证",
+            );
           return [ref(key), { input, outputs: {} }];
         }),
       ),
@@ -214,8 +411,59 @@ export function compileDomainModel(model, sdk) {
     types,
     defaults: "defaults.json",
   });
-  files.set("catalog/defaults.json", {});
+  if (model.goal) agents.defaults.goal_entry = true;
+  if (sdk.catalog) {
+    agents.defaults.authoring = {
+      schema_version: 1,
+      generator: "devdesk-domain/v1",
+      sdk_version: sdk.catalog.host_version ?? sdk.catalog.version,
+      catalog_sha256: digest(sdk.catalog),
+      model_sha256: digest(model),
+      sources_sha256: digest(Object.fromEntries(files)),
+      ...(proof ? { confirmation_digest: proof.digest } : {}),
+      ...(report
+        ? {
+            merge_sha256: digest(report),
+            base_sha256: report.base,
+            changes: report.changes,
+          }
+        : {}),
+      ...(report?.selection
+        ? {
+            project_sha256: digest(report.selection.project),
+            parent_selection_sha256: digest(report.selection.configuration_id),
+          }
+        : {}),
+    };
+  }
+  files.set("catalog/defaults.json", agents.defaults);
+  if (worker.runtime || agents.defaults.orchestration) {
+    files.set(
+      "tests/contract.test.mjs",
+      [
+        'import assert from "node:assert/strict";',
+        'import { readFileSync } from "node:fs";',
+        'const read = path => JSON.parse(readFileSync(new URL("../"+path,import.meta.url)));',
+        'assert.deepEqual(read("catalog/defaults.json"),' +
+          JSON.stringify(agents.defaults) +
+          ");",
+        'assert.deepEqual(read("domain.json").runtime?.handlers??{},' +
+          JSON.stringify(worker.runtime?.handlers ?? {}) +
+          ");",
+        "",
+      ].join("\n"),
+    );
+  }
+  const templates = "configurations/integration-templates/model.json";
+  if (model.integration_templates)
+    files.set(templates, model.integration_templates);
   files.set("domain.json", {
+    ...(files.has("tests/contract.test.mjs") ? { exclude: ["tests"] } : {}),
+    ...(worker.runtime ? { runtime: worker.runtime } : {}),
+    ...(model.goal ? { ui: goalPage(files, domain.id, domain.name) } : {}),
+    ...(model.integration_templates
+      ? { integration_templates: templates }
+      : {}),
     id: domain.id,
     version: domain.version,
     requires: {
@@ -223,7 +471,8 @@ export function compileDomainModel(model, sdk) {
       rpc: [
         "domain.project.create",
         ...(Object.keys(entityTypes).length ? ["domain.entity.put"] : []),
-        ...(Object.keys(byWorkflow).length
+        ...(model.goal ? ["query.workspace"] : []),
+        ...(model.goal || Object.keys(byWorkflow).length
           ? ["domain.workflow.start", "query.domain.workflow"]
           : []),
       ],

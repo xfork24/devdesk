@@ -11,7 +11,8 @@
 //   devdesk-domain verify [DIR|ZIP] [--url HOST] [--public-key B64]  verify signature and/or Host capabilities
 //   devdesk-domain discover [--url HOST | --catalog FILE]  emit the public capability catalog as JSON
 //   devdesk-domain compile-rules SESSION --global|--project ID --digest HASH --url HOST --out DIR
-//   devdesk-domain compile-model MODEL --out DIR    emit SDK input from a validated domain model
+//   devdesk-domain compile-model MODEL --out DIR [--base-model FILE --project ID --url HOST]
+//   devdesk-domain select-model DIR --project ID --url HOST [--approve HASH] [--rollback FILE]
 //
 // Build independence: this command needs only the SDK artifact, the package directory, Node >= 24,
 // and Python (with jsonschema) for schema checks. It requires zero DevDesk kernel sources.
@@ -22,6 +23,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   watch,
   writeFileSync,
@@ -32,6 +34,7 @@ import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
 import { assemble } from "../lib/package.mjs";
 import { discoverCapabilities } from "../lib/capability-discovery.mjs";
+import { readSelection, reconcile, selectModel } from "../lib/model-revision.mjs";
 import { compileDomainModel, discussionModel } from "../lib/domain-model.mjs";
 import {
   generateKeyPair,
@@ -683,6 +686,14 @@ try {
         }, 200);
       });
     }
+  } else if (command === "select-model") {
+    const dir = positional(), url=option("--url"), project=option("--project");
+    if(!dir||!url||!project)throw new Failure("select-model 需要生成目录、--url 和 --project");
+    const call = rpcCall.bind(null, url, await openHostSession(url));
+    const receipt = await selectModel(call, project, readJson(path.join(dir,"domain.json")),
+      readJson(path.join(dir,"catalog/defaults.json")),option("--approve"),
+      flag("--rollback")?readJson(option("--rollback")):undefined);
+    console.log(JSON.stringify(receipt, null, 2));
   } else if (command === "compile-model" || command === "compile-rules") {
     const input = positional();
     const output = option("--out");
@@ -703,18 +714,47 @@ try {
     } else {
       model = readJson(input);
     }
-    const [problem] = schemaChecks(sdk, [{
-      schema: "domain-model-v1.schema.json",
-      instance: model,
-    }]);
-    if (problem) throw new Failure(problem);
-    const files = compileDomainModel(model, sdk);
-    if (preview) files.set("discussion-rules.json", preview);
-    mkdirSync(output, { mode: 0o700 });
-    for (const [file, data] of files) {
-      const destination = path.join(output, file);
-      mkdirSync(path.dirname(destination), { recursive: true });
-      writeFileSync(destination, `${JSON.stringify(data, null, 2)}\n`, { flag: "wx" });
+    const validate = (instance) => {
+      const [problem] = schemaChecks(sdk, [{schema:"domain-model-v1.schema.json",instance}]);
+      if (problem) throw new Failure(problem);
+      return instance;
+    };
+    let report;
+    if (flag("--base-model")) {
+      const base = validate(readJson(option("--base-model")));
+      let team, selection;
+      if (flag("--adopted-model")) {
+        if (flag("--project")) throw new Failure("项目采用请直接读取 Host 的当前选择");
+        team = validate(readJson(option("--adopted-model")));
+      } else {
+        const url=option("--url"), project=option("--project");
+        if (!url || !project) throw new Failure("需要 --url 和 --project 或离线 --adopted-model");
+        const call=rpcCall.bind(null,url,await openHostSession(url));
+        ({team,selection}=await readSelection(call,project,base));
+      }
+      ({model,report} = reconcile(base,team,validate(model),
+        flag("--decisions") ? readJson(option("--decisions")) : {}));
+      if(selection)report.selection=selection;
+    } else if (flag("--decisions") || flag("--adopted-model")) {
+      throw new Failure("缺少 --base-model 共同来源");
+    }
+    const files = compileDomainModel(validate(model), sdk, preview, report);
+    files.set(".model.json",model);
+    if(report)files.set(".model-merge.json",report);
+    if (preview) files.set(".discussion-rules.json", preview);
+    if (existsSync(output)) throw new Failure("输出目录已存在");
+    const temporary = mkdtempSync(path.resolve(output) + ".tmp-");
+    try {
+      for (const [file, data] of files) {
+        const destination = path.join(temporary, file);
+        mkdirSync(path.dirname(destination), { recursive: true });
+        const contents = typeof data === "string" ? data : JSON.stringify(data, null, 2) + "\n";
+        writeFileSync(destination, contents, { flag: "wx", mode: 0o600 });
+      }
+      checkPackage(temporary, sdk);
+      renameSync(temporary, output);
+    } finally {
+      rmSync(temporary, { recursive: true, force: true });
     }
     console.log(`devdesk-domain: 生成 ${files.size} 个 SDK 输入文件`);
   } else if (command === "discover") {

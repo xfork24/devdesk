@@ -375,6 +375,11 @@ impl Engine {
         let admission = facts.row(self, "governance", &receipt_id)?;
         let mut preview = self.native_change_preview_in(&facts, &root.record, change)?;
         if let Some(proof) = admission {
+            crate::discussion_rules::validate_revision(
+                &instance.plan.document,
+                &preview.plan.document,
+                &proof.data["request"]["rules"],
+            )?;
             let basis = self.revision_basis(root, change, &mut facts, &proof)?;
             require(
                 preview.bindings == instance.role_agent_bindings

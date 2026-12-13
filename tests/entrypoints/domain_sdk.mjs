@@ -542,3 +542,138 @@ test("confirmed discussion compiles only the requested scope, version and depend
   await assert.rejects(cli(["compile-rules", params.id, "--url", "http://127.0.0.1:1",
     "--project", params.project_id, "--global", "--digest", digest, "--out", "invalid"]), /只选/);
 });
+
+test("typed domain contracts reject unit errors, impossible states and unmatched branches before emission", async () => {
+  const source = JSON.parse(readFileSync(path.join(repo, "tests/fixtures/domain-models/editorial.json")));
+  const entity = source.entities.manuscript;
+  source.entities.topic = { name: "Topic", fields: { title: "string" } };
+  entity.relations.topic = { target: "topic", min: 1, max: 1 };
+  entity.fields.cost = { type: "integer", minimum: 0, unit: "cents" };
+  source.deliveries["submitted-manuscript"].fields.cost = { ...entity.fields.cost };
+  entity.fields.status = { type: "string", enum: ["new", "accepted"] };
+  entity.lifecycle = { field: "status", initial: "new", transitions: { new: ["accepted"] } };
+  const steps = source.workflows.approve.steps;
+  const second = { id: "copy", name: "Copy", operation: "capture", output: "review-receipt",
+    arguments: { receipt: { step: "review", pointer: "/operation_id" } }, after: ["review"] };
+  steps.push(second);
+  const root = mkdtempSync(path.join(os.tmpdir(), "model-check-"));
+  try {
+    const model = path.join(root, "domain-model.json");
+    const compile = (name) => {
+      writeFileSync(model, JSON.stringify(source));
+      return cli(["compile-model", model, "--out", path.join(root, name)]);
+    };
+    await compile("ok");
+    const data = JSON.parse(readFileSync(path.join(root, "ok/configurations/entity-types/model.json")));
+    assert.equal(data["editorial-review.manuscript:1"].relations.topic.min_items, 1);
+    assert.equal(data["editorial-review.manuscript:1"].schema["x-devdesk-lifecycle"].initial, "new");
+    entity.fields.cost.unit = "euros";
+    await assert.rejects(compile("unit"), /approve\/manuscript\/cost/);
+    assert(!existsSync(path.join(root, "unit")));
+    entity.fields.cost.unit = "cents";
+    entity.lifecycle.transitions.accepted = ["new"];
+    await assert.rejects(compile("cycle"), /无界循环/);
+    delete entity.lifecycle.transitions.accepted;
+    steps[0].when = { exists: { input: "manuscript", pointer: "/title" } };
+    await assert.rejects(compile("branch"), /分支/);
+    second.when = steps[0].when;
+    await compile("guarded");
+    entity.relations.topic.min = 2;
+    await assert.rejects(compile("bound"), /基数/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("team generation binds planner, specialists and a pure worker reproducibly", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "team-sdk-"));
+  try {
+    const model = path.join(repo, "tests/fixtures/domain-models/production.json");
+    async function build(name) {
+      const dir = path.join(root, name);
+      await cli(["compile-model", model, "--out", dir]);
+      const zip = dir + ".zip";
+      await cli(["build", dir, "--out", zip]);
+      return readFileSync(zip);
+    }
+    const [a, b] = await Promise.all([build("one"), build("two")]);
+    assert.deepEqual(a, b);
+    const dir = path.join(root, "one");
+    await cli(["test", dir]);
+    const { handlers } = await import(path.join(dir, "runtime/worker.mjs"));
+    const verifyReceipt = handlers["production.verify.print.review"];
+    const proof = {contract:"review", operation:"$confirmation", facts:{output:{
+      step:"review", result:{ready:true}, input_digest:"input",output_digest:"receipt",execution_id:"one"}}};
+    assert.equal(verifyReceipt(proof).allowed, true);
+    proof.facts.output.result.ready=false;
+    assert.equal(verifyReceipt(proof).allowed, false);
+    assert.equal(verifyReceipt({}).allowed, false);
+    const seal = handlers["production.seal"];
+    assert.deepEqual(seal({ title: "Title", ready: true }), { title: "Title" });
+    assert.throws(() => seal({ title: "Title", ready: false }), /ready/);
+    const data = JSON.parse(readFileSync(model));
+    const source = path.join(root, "bad.json");
+    const invalid = path.join(root, "invalid");
+    const verify = async pattern => {
+      writeFileSync(source, JSON.stringify(data));
+      await assert.rejects(cli(["compile-model", source, "--out", invalid]), pattern);
+      assert.equal(existsSync(invalid), false);
+    };
+    const first = data.workflows.print.steps[0];
+    first.role = "writer";
+    await verify(/角色未绑定/);
+    delete first.role;
+    first.workflow = "print";
+    await verify(/循环/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("three-way regeneration keeps selected skills and refuses stale or unreviewed gate changes", async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "domain-merge-"));
+  try {
+    const base = path.join(repo, "tests/fixtures/domain-models/production.json");
+    const team = JSON.parse(readFileSync(base));
+    const incoming = structuredClone(team);
+    team.skills.proof.body = "已采用的核对方法";
+    incoming.domain = { ...incoming.domain, version: "1.1.0", revision: 2 };
+    incoming.roles.editor += " 核对版次。";
+    function save(name, model) {
+      const file = path.join(root, name + ".json");
+      writeFileSync(file, JSON.stringify(model));
+      return file;
+    }
+    const target = path.join(root, "out");
+    function build(decisions) {
+      return cli(["compile-model", save("incoming", incoming), "--base-model", base,
+        "--adopted-model", save("team",team), "--out", target,
+        ...(decisions ? ["--decisions",save("decisions",decisions)] : [])]);
+    }
+    const original = incoming.skills.proof.body;
+    incoming.skills.proof.body = "业务方也改了同一项";
+    await assert.rejects(build(), /双方修改/);
+    incoming.skills.proof.body = original;
+    delete incoming.workflows.print.steps[0].approval;
+    let decision;
+    await assert.rejects(build(), error => {
+      const [item] = JSON.parse(error.stderr.split("需要逐项决定 ")[1]);
+      assert.equal(item.path, "/workflows/print/steps/review/approval");
+      decision = { [item.path]: { digest:item.digest, choose:"team", reason:"保留必审步骤" } };
+      return true;
+    });
+    const stale = structuredClone(decision);
+    Object.values(stale)[0].digest = "stale";
+    await assert.rejects(build(stale), /逐项决定/);
+    assert.equal(existsSync(target), false);
+    await build(decision);
+    const merged = JSON.parse(readFileSync(path.join(target, ".model.json")));
+    assert.deepEqual(merged.skills, team.skills);
+    assert.deepEqual(merged.roles, incoming.roles);
+    assert.equal(merged.workflows.print.steps[0].approval, "human");
+    const skill = JSON.parse(readFileSync(path.join(target,"catalog/skill/skill.proof-v2.json")));
+    assert.equal(skill.data.body, team.skills.proof.body);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
