@@ -720,14 +720,12 @@ impl Engine {
             let authority: ConversationAuthority =
                 serde_json::from_value(intent.data["conversation_authority"].clone())
                     .map_err(|e| err("storage", e.to_string()))?;
-            execution_guards = authority
-                .live(self.store.as_ref(), &session)?
-                .ok_or_else(|| {
-                    err(
-                        "workflow_tool_suspended",
-                        "原步骤或祖先暂停，保留原工具意图",
-                    )
-                })?;
+            execution_guards = authority.live(self, &session)?.ok_or_else(|| {
+                err(
+                    "workflow_tool_suspended",
+                    "原步骤或祖先暂停，保留原工具意图",
+                )
+            })?;
             Ok(())
         })();
         if authorize

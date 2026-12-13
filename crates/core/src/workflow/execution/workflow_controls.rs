@@ -1105,6 +1105,9 @@ impl Engine {
             .as_str()
             .unwrap_or("")
             .to_owned();
+        if approved {
+            commit.witness(self.workflow_peer_guard(&root.instance.root_instance_id, None)?)?;
+        }
         let mut data = pending.data.clone();
         let waiting = countersign::vote(commit, &mut data, approved, reason)?;
         let arguments = pending.data["request"]["arguments"].clone();

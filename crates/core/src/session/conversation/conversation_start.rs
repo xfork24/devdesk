@@ -88,9 +88,10 @@ fn original_read_set(versions: Vec<ResourceVersion>) -> Result<ReadSet> {
 impl ConversationAuthority {
     pub(crate) fn live(
         &self,
-        store: &dyn ports::ProjectStore,
+        engine: &Engine,
         session: &Session,
     ) -> Result<Option<Vec<ResourceVersion>>> {
+        let store = engine.store.as_ref();
         let mut guards = Vec::new();
         if let Some(authority) = &self.workflow {
             let facts = store.workflow_tool_facts(
@@ -105,6 +106,20 @@ impl ConversationAuthority {
             }
             if !facts.allowed {
                 return Err(err("revision_conflict", "原任务步骤或祖先资格已变化"));
+            }
+            if let Some(root) = authority.instances.last() {
+                match engine.workflow_peer_guard(root, None) {
+                    Ok(peer) => guards.extend(peer),
+                    Err(e)
+                        if matches!(
+                            e.code.as_str(),
+                            "storage" | "storage_busy" | "revision_conflict"
+                        ) =>
+                    {
+                        return Err(e);
+                    }
+                    Err(_) => return Ok(None),
+                }
             }
             guards.extend(facts.versions);
         }
@@ -198,10 +213,7 @@ impl Engine {
             match result {
                 Ok(receipt) => {
                     self.admit_conversation_open(&mut start, &receipt, &observed)?;
-                    if let Some(authority) = start
-                        .authority
-                        .live(self.store.as_ref(), &start.request.session)?
-                    {
+                    if let Some(authority) = start.authority.live(self, &start.request.session)? {
                         self.dispatch_conversation_input(&mut start, authority)?;
                     }
                 }
@@ -246,7 +258,7 @@ impl Engine {
         let authority: ConversationAuthority =
             serde_json::from_value(seed.data["authority"].clone())
                 .map_err(|e| err("storage", e.to_string()))?;
-        let Some(guards) = authority.live(self.store.as_ref(), session)? else {
+        let Some(guards) = authority.live(self, session)? else {
             return Ok(true);
         };
         require(
@@ -332,10 +344,7 @@ impl Engine {
             let observation = self.journal_conversation_start(&start, "open", &json!(opened))?;
             let receipt = opened?;
             self.admit_conversation_open(&mut start, &receipt, &observation)?;
-            let Some(authority) = start
-                .authority
-                .live(self.store.as_ref(), &start.request.session)?
-            else {
+            let Some(authority) = start.authority.live(self, &start.request.session)? else {
                 // The opened worker remains owned, without consuming input.
                 // A separate dispatch intent will only be prepared on resume.
                 return Err(err(
@@ -395,11 +404,12 @@ impl Engine {
         };
         let configured_task = source.configured_task.clone();
         let authority = source.authority.clone();
-        let Some(mut guards) = authority.live(self.store.as_ref(), session)? else {
+        let Some(mut guards) = authority.live(self, session)? else {
             return Ok(None);
         };
         match self.peer_delivery_guard(&turn.into()) {
             Ok(guard) => guards.extend(guard),
+            Err(e) if e.code == "session_busy" => return Ok(None),
             Err(e) if e.code == "agent_delivery_stopped" => {
                 self.finish_conversation(
                     session,

@@ -131,7 +131,12 @@ impl Engine {
                 continue;
             }
             let mut cancellation = facts.turn.cancel_requested.then_some("user_cancelled");
-            if let Err(e) = self.peer_delivery_guard(&facts.turn) {
+            if cancellation.is_none()
+                && let Err(e) = self.peer_delivery_guard(&facts.turn)
+            {
+                if e.code == "session_busy" {
+                    continue;
+                }
                 if e.code != "agent_delivery_stopped" {
                     return Err(e);
                 }
@@ -150,9 +155,7 @@ impl Engine {
             }
             if facts.turn.status == TurnStatus::Dispatching && facts.worker_active {
                 if let Some(authority) = &facts.authority
-                    && authority
-                        .live(self.store.as_ref(), &facts.session)?
-                        .is_none()
+                    && authority.live(self, &facts.session)?.is_none()
                 {
                     continue;
                 }

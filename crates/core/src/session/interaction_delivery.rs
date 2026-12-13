@@ -35,7 +35,7 @@ impl Engine {
         if self.store.replay_commit(&command, &digest)?.is_some() {
             return Ok(());
         }
-        let Some(mut guards) = poll.authority.live(self.store.as_ref(), &poll.session)? else {
+        let Some(mut guards) = poll.authority.live(self, &poll.session)? else {
             return Ok(());
         };
         let key = ResourceKey::new("governance", format!("interaction-reply:{digest}"));

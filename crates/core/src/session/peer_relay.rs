@@ -30,6 +30,7 @@ pub(super) fn pending(data: &Value) -> bool {
 /// A remote result remains a report. Only its originator can record
 /// whether this precise signed delivery satisfies the local criteria.
 pub(super) fn review_result(
+    engine: &Engine,
     row: &mut ConfigurationRecord,
     ch: &PeerChannel,
     sid: &str,
@@ -39,6 +40,14 @@ pub(super) fn review_result(
     crate::read_models::fields(review, &["message_id", "digest", "accepted", "reason"])?;
     ch.authorized(now())?;
     let id = text(review, "message_id")?;
+    if review["accepted"] == true {
+        let entry = ch
+            .messages
+            .iter()
+            .find(|m| m.id == id && m.message.kind == PeerAction::Result && m.recipient == sid)
+            .ok_or_else(|| err("invalid_params", "未找到该会话收到的交付"))?;
+        engine.require_remote_sender(row, ch, entry)?;
+    }
     let operator = row.data["operator"].clone();
     let proof = &mut row.data["inbox"][&id];
     require(
@@ -248,17 +257,61 @@ impl Engine {
             }),
             "委托已取消或拒绝",
         )?;
-        if !local && incoming && message.message.kind == PeerAction::Delegate {
-            self.require_remote_sender(&row, &ledger, message)?;
+        if !local {
+            self.require_remote_sender(&row, &ledger, if incoming { message } else { accepted })?;
         }
         self.peer_spend(&row, &ledger)?;
         let mut guards = self.peer_sources(&ledger, Some(accepted))?;
         guards.push(version(&basis));
         Ok((
-            json!({"binding":row.data["binding"],"delegation_id":delegation,"acceptance_id":accepted.id,
+            json!({"binding":row.data["binding"],"delegation_id":delegation,"acceptance_id":accepted.id,"session_id":sid,
             "message_id":id,"digest":link["digest"],"kind":message.message.kind,"contract":row.data["contract"]}),
             guards,
         ))
+    }
+
+    /// Re-open the original delegation, never a newer message in the same channel.
+    /// These versions join the actual step, turn or tool dispatch write set.
+    pub(crate) fn workflow_peer_guard(
+        &self,
+        root: &str,
+        tool: Option<&ExternalTool>,
+    ) -> Result<Vec<ResourceVersion>> {
+        let proof = one(
+            self.store.as_ref(),
+            "governance",
+            &format!("workflow-plan-admission:{root}"),
+        )?;
+        if proof.value.is_none() {
+            return Ok(vec![]);
+        }
+        let row = restored(self, &proof)?;
+        let prior = &row.data["request"]["rules"]["peer"];
+        if prior.is_null() {
+            return Ok(vec![]);
+        }
+        require(
+            row.immutable && row.r#type == "workflow_plan_admission" && row.definition_id == root,
+            "受托原始规划依据无效",
+        )?;
+        if let Some(tool) = tool
+            && tool.effect != "read_only"
+            && let Some(allowed) = prior["contract"]["allowed_effects"].as_array()
+        {
+            require(
+                allowed.iter().any(|v| v == &tool.qualified_name),
+                "委托条款未允许该工具产生外部作用",
+            )?;
+        }
+        let project = self
+            .store
+            .project_id()
+            .ok_or_else(|| err("invalid_scope", "委托缺少本地项目"))?;
+        let reference = json!({"session_id":prior["session_id"],"message_id":prior["message_id"],"digest":prior["digest"]});
+        let (current, mut guards) = self.planning_peer(&project, &reference, None)?;
+        require(*prior == current, "受托工作已变更，请人工核对原委托")?;
+        guards.push(version(&proof));
+        Ok(guards)
     }
 
     fn wire_letter(
@@ -406,7 +459,17 @@ impl Engine {
                     row.data["outbox"][&request.id]["digest"] == request.digest,
                     "跨端原件不符",
                 )?;
+                require(
+                    !ch.messages.iter().any(|m| {
+                        m.message.kind == PeerAction::Cancel
+                            && (m.message.reply_to.as_ref() == Some(&original.id)
+                                || (original.message.reply_to.is_some()
+                                    && m.message.reply_to == original.message.reply_to))
+                    }),
+                    "委托已取消",
+                )?;
                 self.peer_sources(&ch, Some(original))?;
+                self.peer_spend(&row, &ch)?;
                 return Ok(Ack::Authorized);
             }
             Exchange::Deliver(v) => v,
@@ -517,15 +580,16 @@ impl Engine {
         if ch.peers[1].host == "local" {
             return Ok(());
         }
-        let id = if entry.message.kind == PeerAction::Accept {
-            entry
-                .message
-                .reply_to
-                .as_ref()
-                .ok_or_else(|| err("storage", "接单缺少委托"))?
-        } else {
-            &entry.id
-        };
+        let id =
+            if entry.message.kind == PeerAction::Accept && entry.sender == ch.peers[0].session_id {
+                entry
+                    .message
+                    .reply_to
+                    .as_ref()
+                    .ok_or_else(|| err("storage", "接单缺少委托"))?
+            } else {
+                &entry.id
+            };
         let digest = text(&row.data["inbox"][id], "digest")?;
         let link = self.link(ch)?;
         require(row.data["host"] == link.0.hosts()[0], "通信身份已变化")?;
@@ -622,8 +686,16 @@ impl Engine {
             fail => {
                 self.runtime_cursor_set(&key, (now() + 1000).to_string())?;
                 let code = fail.err().map_or_else(|| "peer_unknown".into(), |e| e.code);
-                if row.data["unconfirmed"] != code {
+                let time = now();
+                let first = row.data["reconciliation"]["since"].as_u64().unwrap_or(time);
+                let deadline = ch.expires_at.min(first.saturating_add(60_000));
+                let action = if withdraw { "revoke" } else { "lookup" };
+                let reconciliation = json!({"since":first,"action":action,"deadline":deadline,
+                    "requires_escalation":time>=deadline,"owner":row.data["operator"]["subject_id"],
+                    "message_id":if withdraw{None}else{ch.messages.iter().find(|m|row.data["outbox"][&m.id]["state"]=="pending").map(|m|&m.id)}});
+                if row.data["unconfirmed"] != code || row.data["reconciliation"] != reconciliation {
                     row.data["unconfirmed"] = json!(code);
+                    row.data["reconciliation"] = reconciliation;
                     self.remote_commit(row, basis, &ch, vec![])?;
                 }
                 return Err(err("session_busy", "等待对端核对"));
@@ -631,6 +703,10 @@ impl Engine {
         }
         self.runtime_cursor_remove(&key)?;
         row.data["unconfirmed"] = Value::Null;
+        if let Some(mut receipt) = row.data.as_object_mut().unwrap().remove("reconciliation") {
+            receipt["resolved_at"] = json!(now());
+            row.data["last_reconciliation"] = receipt;
+        }
         self.remote_commit(row, basis, &ch, guards)
     }
 }

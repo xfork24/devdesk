@@ -113,7 +113,15 @@ async fn personal_decision(multi: bool) {
     let root = tempfile::tempdir().unwrap();
     let path = dir.path().join("people.json");
     let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
-    let draft=w.dispatch("workflow.create",json!({"command_id":id(),"payload":{"name":"Personal approvals","document":{"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[{"key":"confirm","name":"Confirm","stage":"work","executor":{"type":"control"},"confirmation":"human"}]}}})).unwrap();
+    let tags = if multi {
+        vec![format!(
+            "business-decision:{}",
+            json!({"id":"confirm","decision_by":"project_operator","reviewers":["bob","charlie"],"minimum_approvals":2,"within_minutes":20,"escalation":"charlie"})
+        )]
+    } else {
+        vec![]
+    };
+    let draft=w.dispatch("workflow.create",json!({"command_id":id(),"payload":{"name":"Personal approvals","document":{"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[{"key":"confirm","name":"Confirm","stage":"work","executor":{"type":"control"},"confirmation":"human","tags":tags}]}}})).unwrap();
     let workflow=w.dispatch("workflow.publish",json!({"command_id":id(),"target":draft["id"],"expected_revision":draft["revision"],"payload":{}})).unwrap();
     let project = w
         .dispatch(
@@ -196,7 +204,14 @@ async fn personal_decision(multi: bool) {
             call(&app, &operator, "workflow.decision.request", &request).await["error"].is_object()
         );
         request["command_id"] = json!(id());
-        request["payload"]["reviewers"] = json!(["bob", "charlie"]);
+        request["payload"]
+            .as_object_mut()
+            .unwrap()
+            .remove("reviewers");
+        request["payload"]
+            .as_object_mut()
+            .unwrap()
+            .remove("minimum_approvals");
     }
     let pending = call(&app, &operator, "workflow.decision.request", &request).await;
     assert!(pending["result"]["id"].is_string(), "{pending}");
