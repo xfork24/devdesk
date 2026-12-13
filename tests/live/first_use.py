@@ -44,6 +44,10 @@ def check_roster(roster):
                     and case['start'] and case['finish'], 'missing task boundary')
             require(case['object'] not in seen, 'each case must start from an independent object')
             seen.add(case['object'])
+    for group in groups:
+        for index in range(len(TASKS)):
+            require({p['order'][index] for p in people if p['group'] == group} == TASKS.keys(),
+                    'rotate task positions within each cohort')
     return {'roster_digest': digest(roster), 'participants': 10, 'attempts': 50}
 
 
@@ -70,7 +74,23 @@ def first_result(case, task, row, observers):
               and all(signals.get(field) for field in TASKS[task][1])
               and (task != 'U2' or signals.get('mode') == 'agent_auto'))
     return {'passed': passed, 'time_ms': duration, 'ease': row['ease'], 'helped': row['helped'],
-            'critical': row['critical'], 'readback': row['readback']}
+            'critical': row['critical'], 'readback': row['readback'], 'object': row['object'],
+            'role': row['role'], 'timed_out': duration > case['time_limit_ms'], 'disputed': votes[0] != votes[1],
+            'failure_category': None if passed else row.get('failure_category', 'unreviewed')}
+
+
+def breakdown(results, by):
+    output = {}
+    for item in results:
+        key = item[by]
+        if key in output:
+            continue
+        rows = [r for r in results if r[by] == key]
+        output[key] = {'attempts': len(rows), 'successes': sum(r['passed'] for r in rows),
+                       'helped': sum(r['helped'] for r in rows), 'timeouts': sum(r['timed_out'] for r in rows),
+                       'median_ease': median(r['ease'] for r in rows), 'median_ms': median(r['time_ms'] for r in rows),
+                       'failures': Counter(r['failure_category'] for r in rows if not r['passed'])}
+    return output
 
 
 def score(roster, rows, frozen_digest):
@@ -86,10 +106,11 @@ def score(roster, rows, frozen_digest):
             results.append({'participant': person['id'], 'group': person['group'], 'task': key, **result})
     counts = Counter(r['task'] for r in results if r['passed'])
     ease = median(r['ease'] for r in results)
-    return {'roster_digest': frozen_digest, 'successes': counts.total(), 'by_task': dict(counts),
+    return {'breakdown': {k: breakdown(results, k) for k in ('participant', 'group', 'task')},
+            'roster_digest': frozen_digest, 'successes': counts.total(), 'by_task': dict(counts),
             'median_ease': ease, 'results': results,
             'passed': counts.total() >= 45 and all(counts[t] >= 9 for t in TASKS)
-            and not any(r['critical'] for r in results) and ease >= 6}
+            and not any(r['critical'] or r['failure_category'] == 'unreviewed' for r in results) and ease >= 6}
 
 
 if __name__ == '__main__':

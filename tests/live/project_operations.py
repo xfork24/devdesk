@@ -6,6 +6,20 @@ import argparse
 import json
 from collections import Counter
 from pathlib import Path
+from urllib.parse import urlencode
+
+
+def project_client(url, project):
+    """Use the same project-specific epoch as the browser, including for restricted grants."""
+    from client import Client
+    client = Client(url, project)
+    query = urlencode({'self': 1, 'project_id': project})
+    with client.http.open(f'{url}/session/audit?{query}', timeout=15) as response:
+        access = json.load(response)
+    if access.get('grant') and access['grant']['project_id'] != project:
+        raise ValueError('session belongs to a different project')
+    client.domain_epoch = access.get('domain_epoch')
+    return client
 
 
 def estimate(rate, counts):
@@ -120,14 +134,13 @@ def changes(previous, tasks):
 
 
 if __name__ == '__main__':
-    from client import Client
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('url')
     parser.add_argument('project')
     parser.add_argument('root', nargs='+')
     parser.add_argument('--previous', type=Path)
     args = parser.parse_args()
-    client = Client(url=args.url, project=args.project)
+    client = project_client(args.url, args.project)
     samples = [collect(client, root) for root in args.root]
     previous = json.loads(args.previous.read_text())['alerts']['active'] if args.previous else {}
     print(json.dumps({'tasks': samples, 'summary': summarize(samples),

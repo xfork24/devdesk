@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from first_use import digest, require
-from project_operations import collect
+from project_operations import collect, project_client
 
 MODES = {'agent_auto': 7, 'manual': 1, 'rust': 1, 'agent': 1}
 RECOVERY = dict(process=4, model=3, tool=3, partition=3, conflict=3, lost_receipt=4)
@@ -213,17 +213,16 @@ if __name__ == '__main__':
     cases = json.loads(args.manifest.read_text())
     report = register(cases)
     if args.launch or args.readbacks:
-        from client import Client
         require(args.url and report['frozen_digest'] == args.frozen_digest, 'need Host and sealed manifest')
         if args.launch:
             case, = [c for c in cases if c['id'] == args.launch]
-            report['launch'] = launch(Client(args.url, case['project']), case, args.frozen_digest)
+            report['launch'] = launch(project_client(args.url, case['project']), case, args.frozen_digest)
         else:
             clients = {}
 
             def fetch(project, root):
                 if project not in clients:
-                    clients[project] = Client(args.url, project)
+                    clients[project] = project_client(args.url, project)
                 return collect(clients[project], root)
 
             report.update(score(cases, json.loads(args.readbacks.read_text()), fetch))

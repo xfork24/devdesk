@@ -583,9 +583,18 @@ export function AppRoot() {
     <Suspense fallback={<p role="status">正在读取工作…</p>}>
       <OperationsPage
         request={standaloneRequest}
+        key={project}
+        domains={enabledDomains.map((domain) => ({
+          id: domain.id,
+          epoch: domain.epoch,
+          goal: domain.contributions?.find((c) => c.id === domain.id + ".goal"),
+        }))}
+        domainId={selectedDomain || ""}
         projectId={project}
         route={route}
-        selectProject={(id) => navigate({ view: "operations", project: id })}
+        selectProject={(id, domain) =>
+          navigate({ view: "operations", project: id, params: { domain } })
+        }
       />
     </Suspense>
   );
