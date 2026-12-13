@@ -545,9 +545,22 @@ impl PlatformCall {
                 } else {
                     true
                 };
-                engine
+                let performed = engine
                     .perform_platform_action(&effect, &plan.action, false, active)
-                    .result
+                    .result;
+                if matches!(
+                    &plan.action,
+                    PlatformAction::EngineExtension { staged: true, .. }
+                ) && let Err(error) = &performed
+                    && error.is(ErrorCode::StorageBusy)
+                {
+                    // Staged handlers recover their original sub-operation
+                    // grants. Local contention must not turn that same
+                    // effect into a failed business attempt or authorize a
+                    // new write in a replacement execution.
+                    return Err(error.clone());
+                }
+                performed
             }
             Err(error) => Err(error),
         };

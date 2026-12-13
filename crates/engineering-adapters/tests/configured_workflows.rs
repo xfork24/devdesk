@@ -29,6 +29,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+#[path = "support/staged_publication_contention.rs"]
+mod staged_publication_contention;
+
 fn engine(path: &std::path::Path) -> Engine {
     let engine = Engine::new(
         Arc::new(SqliteStore::open_fixture(path).unwrap()),
