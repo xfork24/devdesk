@@ -26,6 +26,24 @@ pub(super) fn read(store: &SqliteStore, p: &Value) -> Result<Value> {
     result["kind"] = json!("workspace_metadata");
     let conn = store.connection.read()?;
     conn.execute_batch("BEGIN;").map_err(storage)?;
+    // Headers only. Bodies are read on disclosure through query.workflow_contexts.
+    if let Some(owner) = query.feature_id.as_deref() {
+        let page = p["detail_pages"]["contexts"].as_u64().unwrap_or(0);
+        require(page <= 20_000, "上下文分页超出预算")?;
+        let mut stmt = conn.prepare_cached(
+            "SELECT c.id, c.revision FROM contexts c
+             WHERE c.owner_id=?1 AND EXISTS(
+               SELECT 1 FROM governance_records g WHERE g.owner_project=?2 AND g.type='domain_entity'
+               AND json_extract(json_extract(g.data,'$.payload'),'$.id')=?1)
+             ORDER BY c.rowid DESC LIMIT 50 OFFSET ?3"
+        ).map_err(storage)?;
+        let headers = stmt.query_map(rusqlite::params![owner, project, page * 50], |row| {
+            Ok(json!({"id":row.get::<_,String>(0)?, "revision":row.get::<_,u64>(1)?, "metadata_only":true}))
+        }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
+        if !headers.is_empty() {
+            result["detail"]["contexts"] = json!(headers);
+        }
+    }
     let (running, waiting, blocked) = execution_read::activity_counts(&conn, project)?;
     result["summary"] = json!({"features":0,"tasks":0,"running":running,"waiting_confirmation":waiting,"blocked":blocked});
     for (kind, key) in [

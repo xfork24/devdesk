@@ -3,8 +3,22 @@ import { chromium } from "../../web/node_modules/playwright-core/index.mjs";
 import fs from "node:fs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-const [fixtureFile, output, countText, secondsText] = process.argv.slice(2);
+import { actions as offer, evaluate } from "./joint_schedule.mjs";
+import os from "node:os";
+const [
+  fixtureFile,
+  output,
+  countText,
+  secondsText,
+  burstText = "0",
+  reconnectText = "0",
+] = process.argv.slice(2);
 const fixture = JSON.parse(fs.readFileSync(fixtureFile, "utf8"));
+if (
+  process.env.DEVDESK_VERIFY_ORIGIN &&
+  new URL(fixture.origin).origin !== process.env.DEVDESK_VERIFY_ORIGIN
+)
+  throw Error("Unexpected test origin");
 const contractPaths = [
   "../../crates/spi/src/rpc_contracts.json",
   "../../crates/engineering/src/rpc_contracts.json",
@@ -20,6 +34,41 @@ const readMethods = new Set(
 );
 const count = Number(countText),
   seconds = Number(secondsText);
+const scheduled = offer(
+  count,
+  seconds,
+  Number(burstText),
+  Number(reconnectText),
+);
+async function authenticate(context) {
+  const origin = new URL(fixture.origin);
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
+  if (
+    !local &&
+    (origin.protocol !== "https:" ||
+      process.env.DEVDESK_VERIFY_ORIGIN !== origin.origin)
+  )
+    throw Error("Set DEVDESK_VERIFY_ORIGIN to the HTTPS test origin");
+  const access_token =
+    process.env.DEVDESK_VERIFY_ACCESS_TOKEN ||
+    (local &&
+      fs
+        .readFileSync(
+          os.homedir() +
+            "/.devdesk-host-auth/" +
+            (origin.port || 80) +
+            ".token",
+          "utf8",
+        )
+        .trim());
+  if (!access_token)
+    throw Error("Configure DEVDESK_VERIFY_ACCESS_TOKEN on the load machine");
+  const reply = await context.request.post(origin.origin + "/session", {
+    data: { access_token },
+    maxRedirects: 0,
+  });
+  if (!reply.ok()) throw Error("Browser session was not granted");
+}
 fs.writeFileSync(
   output + "/browser-offered.json",
   JSON.stringify(
@@ -29,10 +78,10 @@ fs.writeFileSync(
       read_rps: count,
       write_rps: count / 10,
       navigate_rps: count / 20,
-      planned_actions:
-        Math.ceil(seconds * count) +
-        Math.ceil((seconds * count) / 10) +
-        Math.ceil((seconds * count) / 20),
+      planned_actions: scheduled.length,
+      generator: os.hostname(),
+      burst_cycles: Number(burstText),
+      reconnect_clients: Number(reconnectText),
       scope:
         "Initial setup and partial runs remain failures; planned work is never counted as completed",
     },
@@ -104,6 +153,7 @@ const actions = [],
   pendingResponses = [],
   eventLatencies = [];
 const signalAborts = new Map();
+const ui = (page) => page.frameLocator("iframe.domain-sandbox-frame");
 const goto = async (page, url) => {
   page.jointNavigationCounter = (page.jointNavigationCounter || 0) + 1;
   page.jointNavigating = true;
@@ -145,17 +195,23 @@ const stats = (values) => {
 };
 try {
   const probe = await browser.newContext();
+  await authenticate(probe);
   const response = await probe.request.get(fixture.origin);
   if (!response.ok()) throw Error("Host unavailable");
   const roots = [];
-  for (const root of fixture.roots) {
+  for (const root of fixture.frontend_roots ?? fixture.roots) {
     const v = await probe.request
       .post(fixture.origin + "/rpc", {
         data: {
           jsonrpc: "2.0",
           id: 1,
           method: "query.workflow_instance",
-          params: { project_id: root.project_id, id: root.id, view: "status" },
+          params: {
+            domain_epoch: fixture.epoch,
+            project_id: root.project_id,
+            id: root.id,
+            view: "status",
+          },
         },
       })
       .then((r) => r.json());
@@ -164,7 +220,7 @@ try {
   }
   await probe.close();
   const url = (root, detail) =>
-    `${fixture.origin}/?tab=execution&detail=${detail}&project_id=${root.project_id}&feature_id=${detail === "context" ? root.write_owner_id : root.feature_id}`;
+    `${fixture.origin}/?domain=software-development&tab=execution&detail=${detail}&project_id=${root.project_id}&feature_id=${detail === "context" ? root.write_owner_id : root.feature_id}`;
   for (let at = 0; at < count; at += 5)
     await Promise.all(
       Array.from({ length: Math.min(5, count - at) }, async (_, offset) => {
@@ -173,7 +229,8 @@ try {
         const context = await browser.newContext({
           viewport: { width: 1280, height: 950 },
         });
-        contexts.push(context);
+        contexts[index] = context;
+        await authenticate(context);
         await context.addInitScript(() => {
           window.__jointLongTasks = [];
           new PerformanceObserver((list) => {
@@ -199,9 +256,18 @@ try {
         await context.addInitScript(() => {
           const nativeFetch = window.fetch;
           window.fetch = (input, init) => {
-            const traceId =
-              init?.headers &&
-              new Headers(init.headers).get("x-devdesk-trace-id");
+            const headers = new Headers(init?.headers);
+            let traceId = headers.get("x-devdesk-trace-id");
+            if (
+              !traceId &&
+              init?.signal &&
+              typeof input === "string" &&
+              input === "/rpc"
+            ) {
+              traceId = crypto.randomUUID();
+              headers.set("x-devdesk-trace-id", traceId);
+              init = { ...init, headers };
+            }
             const signal = init?.signal;
             if (traceId && signal) {
               signal.addEventListener(
@@ -345,16 +411,12 @@ try {
           }
         });
         const start = Date.now();
-        const role =
-          count < 3
-            ? "mixed"
-            : index < Math.ceil(count * 0.5)
-              ? "read"
-              : index < Math.min(count - 1, Math.ceil(count * 0.8))
-                ? "write"
-                : "navigate";
+        const role = "mixed";
+        if (fixture.frontend_roots)
+          root.write_owner_id = fixture.contexts[index].owner_id;
         page.jointRole = role;
         page.jointRoot = root;
+        page.writeRoot = { ...root };
         page.jointSlot = index % roots.length;
         await goto(
           page,
@@ -368,33 +430,30 @@ try {
           // resource identity; editing must not follow an ordinal that can move.
           page.jointContext =
             fixture.contexts[
-              (index % roots.length) * 25 + Math.floor(index / roots.length)
+              fixture.frontend_roots
+                ? index
+                : (index % roots.length) * 25 + Math.floor(index / roots.length)
             ];
+          page.writeRoot.write_owner_id = page.jointContext?.owner_id;
           if (
             !page.jointContext ||
             page.jointContext.project_id !== root.project_id
           )
             throw Error("Missing independent browser write target");
-          await page
+          await ui(page)
             .getByText("共享工作背景 · 手工维护（不代表当轮已发送）", {
               exact: true,
             })
             .click({ noWaitAfter: true });
-          await page
+          await ui(page)
             .locator(`[data-context-id="${page.jointContext.id}"] summary`)
             .click({ noWaitAfter: true });
-          await page
-            .locator("section")
-            .filter({
-              has: page.locator(
-                `a.raw-json-link[href*="context_id=${page.jointContext.id}"]`,
-              ),
-            })
-            .last()
+          await ui(page)
+            .locator('[data-context-id="' + page.jointContext.id + '"]')
             .getByRole("button", { name: "编辑上下文", exact: true })
             .waitFor();
         } else
-          await page
+          await ui(page)
             .getByRole("button", { name: "刷新管理状态", exact: true })
             .first()
             .waitFor();
@@ -433,12 +492,6 @@ try {
   )
     throw Error("Browser writers share a target unexpectedly");
   const rates = { read: count, write: count / 10, navigate: count / 20 };
-  const scheduled = [];
-  for (const [kind, rate] of Object.entries(rates))
-    if (groups[kind].length)
-      for (let n = 0; n < seconds * rate; n++)
-        scheduled.push({ at: n / rate, kind, n });
-  scheduled.sort((a, b) => a.at - b.at);
   const began = Date.now();
   const futures = [];
   rpcPhase = "load";
@@ -449,13 +502,14 @@ try {
   for (const task of scheduled) {
     const delay = began + task.at * 1000 - Date.now();
     if (delay > 0) await new Promise((r) => setTimeout(r, delay));
-    const client = groups[task.kind][task.n % groups[task.kind].length];
+    const client = task.client;
     const page = pages[client];
     const work = chains[client].then(async () => {
       const sent = Date.now();
       const row = {
         client,
         kind: task.kind,
+        burst: task.burst,
         sequence: task.n,
         scheduled: began + task.at * 1000,
         sent,
@@ -468,10 +522,22 @@ try {
             "Unsent: local browser generator queue exceeded 30 seconds",
           );
         }
+        if (task.kind === "reconnect") {
+          await contexts[client].setOffline(true);
+          try {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+          } finally {
+            await contexts[client].setOffline(false);
+          }
+          row.reconnected_at = Date.now();
+        }
         if (task.kind === "navigate") page.jointNavigating = true;
-        if (page.jointRole !== "write" && page.jointRole !== "mixed") {
-          const current = JSON.parse(fs.readFileSync(fixtureFile, "utf8"))
-            .roots[page.jointSlot];
+        if (task.kind !== "write") {
+          const current =
+            fixture.frontend_roots?.[page.jointSlot] ??
+            JSON.parse(fs.readFileSync(fixtureFile, "utf8")).roots[
+              page.jointSlot
+            ];
           if (current.id !== page.jointRoot.id) {
             page.jointNavigating = true;
             await goto(page, url(current, "manager"));
@@ -485,8 +551,8 @@ try {
           new URL(page.url()).searchParams.get("detail") !== "manager"
         )
           await goto(page, url(page.jointRoot, "manager"));
-        if (task.kind === "read") {
-          const section = page
+        if (task.kind === "read" || task.kind === "reconnect") {
+          const section = ui(page)
             .locator(
               `[data-instance-id="${page.jointRoot.id}"][data-manual-refresh]`,
             )
@@ -496,7 +562,7 @@ try {
             .getByRole("button", { name: "刷新管理状态", exact: true })
             .first()
             .click({ timeout: 10000, noWaitAfter: true });
-          await page
+          await ui(page)
             .locator(
               `[data-instance-id="${page.jointRoot.id}"][data-manual-refresh]:not([data-manual-refresh="${previous}"])`,
             )
@@ -507,28 +573,22 @@ try {
             page.jointRole === "mixed" &&
             new URL(page.url()).searchParams.get("detail") !== "context"
           ) {
-            await goto(page, url(page.jointRoot, "context"));
-            await page
+            await goto(page, url(page.writeRoot, "context"));
+            await ui(page)
               .getByText("共享工作背景 · 手工维护（不代表当轮已发送）", {
                 exact: true,
               })
               .click({ noWaitAfter: true });
-            await page
+            await ui(page)
               .locator(`[data-context-id="${page.jointContext.id}"] summary`)
               .click({ noWaitAfter: true });
           }
           row.target = page.jointContext.id;
-          await page
-            .locator("section")
-            .filter({
-              has: page.locator(
-                `a.raw-json-link[href*="context_id=${row.target}"]`,
-              ),
-            })
-            .last()
+          await ui(page)
+            .locator('[data-context-id="' + page.jointContext.id + '"]')
             .getByRole("button", { name: "编辑上下文", exact: true })
             .click({ timeout: 10000, noWaitAfter: true });
-          const dialog = page.getByRole("dialog", {
+          const dialog = ui(page).getByRole("dialog", {
             name: "更新上下文",
             exact: true,
           });
@@ -552,15 +612,14 @@ try {
           if (value.error) throw Error(JSON.stringify(value.error));
           await dialog.waitFor({ state: "hidden", timeout: 10000 });
         } else {
-          if (
-            page.jointRole !== "mixed" &&
-            Math.floor(task.n / groups.navigate.length) % 3 === 2
-          ) {
-            page.jointSlot = (page.jointSlot + 2) % roots.length;
-            const next = JSON.parse(fs.readFileSync(fixtureFile, "utf8")).roots[
-              page.jointSlot
-            ];
-            const picker = page.getByLabel("当前项目", { exact: true });
+          if (client < Math.ceil(count / 10) && roots.length > 1) {
+            page.jointSlot = (page.jointSlot + 1) % roots.length;
+            const next =
+              fixture.frontend_roots?.[page.jointSlot] ??
+              JSON.parse(fs.readFileSync(fixtureFile, "utf8")).roots[
+                page.jointSlot
+              ];
+            const picker = ui(page).getByLabel("当前项目", { exact: true });
             if (
               await picker.locator(`option[value="${next.project_id}"]`).count()
             ) {
@@ -577,16 +636,16 @@ try {
             Math.floor(task.n / groups.navigate.length) % 2
               ? "团队主管"
               : "工作流程";
-          await page
+          await ui(page)
             .getByRole("tab", { name: detail, exact: true })
             .click({ timeout: 10000, noWaitAfter: true });
           if (detail === "团队主管")
-            await page
+            await ui(page)
               .getByRole("button", { name: "刷新管理状态", exact: true })
               .first()
               .waitFor({ timeout: 10000 });
           else
-            await page
+            await ui(page)
               .getByRole("button", { name: "刷新进度", exact: true })
               .first()
               .waitFor({ timeout: 10000 });
@@ -598,6 +657,7 @@ try {
         row.done = Date.now();
         row.ms = row.done - sent;
         row.scheduled_ms = row.done - row.scheduled;
+        if (row.reconnected_at) row.recovery_ms = row.done - row.reconnected_at;
         recordAction(row);
         if (actions.length % 100 === 0)
           fs.appendFileSync(
@@ -632,7 +692,8 @@ try {
         method: "query.workflow_contexts",
         params: {
           project_id: target.project_id,
-          owner_id: page.jointRoot.write_owner_id,
+          domain_epoch: fixture.epoch,
+          owner_id: page.writeRoot.write_owner_id,
           context_id: target.id,
         },
       },
@@ -685,7 +746,13 @@ try {
       row.cancelled_by_client ??= "confirmed_abort_signal";
     }
   }
+  const admission = evaluate(scheduled, actions, seconds);
+  fs.writeFileSync(
+    output + "/browser-windows.json",
+    JSON.stringify(admission, null, 2),
+  );
   const summary = {
+    admission,
     event_commit_field_to_receive: stats(eventLatencies),
     browser_contexts: contexts.length,
     clients: count,
@@ -781,6 +848,20 @@ try {
   if (summary.failures.length || errors.length || summary.rpc_errors.length)
     process.exitCode = 1;
 } catch (error) {
+  const frames = await Promise.all(
+    (pages.find(Boolean)?.frames() || []).map(async (frame) => ({
+      text: (
+        await frame
+          .locator("body")
+          .innerText({ timeout: 900 })
+          .catch(() => "")
+      ).slice(0, 1200),
+    })),
+  );
+  fs.writeFileSync(
+    output + "/failed-page.json",
+    JSON.stringify(frames, null, 2),
+  );
   fs.writeFileSync(
     output + "/browser-partial.json",
     JSON.stringify({ error: String(error), actions, rpc, errors }, null, 2),
