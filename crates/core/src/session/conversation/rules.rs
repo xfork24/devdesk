@@ -26,6 +26,12 @@ struct Rule {
     needs: Vec<Id>,
     permission: String,
     decision_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reviewers: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    minimum_approvals: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    escalation: Option<String>,
     delivery: Id,
     accept: String,
     reject: String,
@@ -166,6 +172,23 @@ fn compile<'a>(reply: &str, turns: impl Iterator<Item = &'a Value> + Clone) -> R
             || (r.permission == "write" && r.decision_by.is_none())
         {
             report("请确认业务权限和人工决定人");
+        }
+        if r.reviewers.as_ref().is_some_and(|ids| {
+            r.decision_by.is_none()
+                || !(1..=32).contains(&ids.len())
+                || ids.iter().collect::<BTreeSet<_>>().len() != ids.len()
+                || ids.iter().any(|id| !known(id))
+        }) || r.minimum_approvals.is_some_and(|n| {
+            n == 0
+                || r.reviewers
+                    .as_ref()
+                    .is_none_or(|ids| n as usize > ids.len())
+        }) || r
+            .escalation
+            .as_ref()
+            .is_some_and(|id| !known(id) || r.within_minutes.is_none() || r.decision_by.is_none())
+        {
+            report("请确认独立会签人员、人数及超时升级人");
         }
         if r.accept.chars().count() > 16_000
             || [&r.accept, &r.reject, &r.exception, &r.positive, &r.negative]
@@ -646,11 +669,7 @@ pub(crate) fn constrain(
                 && !step.access.workspace_input_internal,
             format!("规则 {} 不允许引入工具或工作区写入", rule.id),
         )?;
-        if let Some(who) = &rule.decision_by {
-            require(
-                who == "project_operator",
-                format!("规则 {} 需要明确可执行的项目操作员决定", rule.id),
-            )?;
+        if rule.decision_by.is_some() {
             if generated {
                 step.confirmation = ConfirmationPolicy::Human;
             }

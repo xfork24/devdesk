@@ -123,6 +123,7 @@ impl Policy {
             operator: false,
             grant: Some(entry.grant.clone()),
             membership: entry.membership.clone(),
+            reviewers: None,
         })
     }
     fn permits(&self, principal: &Principal) -> bool {
@@ -255,6 +256,44 @@ impl Directory {
 
 pub(crate) struct Admission<'a> {
     _policy: Option<RwLockReadGuard<'a, Policy>>,
+}
+impl Admission<'_> {
+    pub(crate) fn principal(
+        &self,
+        lease: &Lease,
+        method: &str,
+        params: &Value,
+    ) -> Result<Principal> {
+        let mut current = lease.principal.clone();
+        if let Some(policy) = &self._policy
+            && matches!(
+                method,
+                "workflow.decision.request"
+                    | "workflow.decision.resolve"
+                    | "query.project_workflow_summary"
+            )
+        {
+            let mut signers = Vec::new();
+            for entry in &policy.subjects {
+                if params["project_id"] == entry.grant.project_id
+                    && entry.grant.effective(
+                        entry.membership.as_ref(),
+                        "workflow.decision.resolve",
+                        now(),
+                    )
+                {
+                    let actor = InvocationContext::project_member(
+                        entry.subject_id.clone(),
+                        entry.grant.clone(),
+                        entry.membership.clone(),
+                    )?;
+                    signers.push(json!(actor.operator_identity()));
+                }
+            }
+            current.reviewers = Some(signers);
+        }
+        Ok(current)
+    }
 }
 impl Sessions {
     pub(crate) fn with_principals(mut self, path: Option<PathBuf>) -> Result<Self> {

@@ -100,6 +100,15 @@ async fn call(app: &Arc<App>, lease: &Lease, method: &str, params: &Value) -> Va
 
 #[tokio::test]
 async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
+    personal_decision(false).await;
+}
+
+#[tokio::test]
+async fn x06_x07_two_seats_one_proxy_revoke_and_exact_result() {
+    personal_decision(true).await;
+}
+
+async fn personal_decision(multi: bool) {
     let dir = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
     let path = dir.path().join("people.json");
@@ -169,6 +178,26 @@ async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
         "payload":{"plan_revision_id":row.data["active_plan_revision_id"],"operation":"workflow.step.confirm","reason":"Review exact result",
             "arguments":{"instance_id":run["id"],"plan_revision_id":row.data["active_plan_revision_id"],
             "execution_id":step["id"],"step":"confirm","input_digest":step["input_digest"],"outputs":step["outputs"]}}});
+    let [second_key, proxy_key] = [random_key(), random_key()];
+    let second = subject("charlie", &second_key, &project, "approver");
+    let proxy = subject("dana", &proxy_key, &project, "approver");
+    let deadline = now() + 600_000;
+    let mut request = request;
+    if multi {
+        write(
+            &path,
+            &json!({"revision":2,"subjects":[alice,bob,audit,service,second,proxy]}),
+        );
+        request["payload"]["minimum_approvals"] = json!(2);
+        request["payload"]["decision_deadline"] = json!(deadline);
+        request["payload"]["escalation"] = json!("charlie");
+        request["payload"]["reviewers"] = json!(["bob", "bob"]);
+        assert!(
+            call(&app, &operator, "workflow.decision.request", &request).await["error"].is_object()
+        );
+        request["command_id"] = json!(id());
+        request["payload"]["reviewers"] = json!(["bob", "charlie"]);
+    }
     let pending = call(&app, &operator, "workflow.decision.request", &request).await;
     assert!(pending["result"]["id"].is_string(), "{pending}");
     let work = json!({"project_id":project,"view":"operations","root_instance_id":run["id"]});
@@ -234,6 +263,68 @@ async fn d13_session_to_sqlite_signature_revocation_and_redacted_audit() {
             )
             .is_err()
     );
+    if multi {
+        let second_login = login(&app.sessions, &second_key);
+        let proxy_login = login(&app.sessions, &proxy_key);
+        let submit = |revision: u64, payload: Value| {
+            json!({"project_id":project,"target":pending["result"]["id"],
+            "command_id":id(),"expected_revision":revision,"payload":payload})
+        };
+        let ballot = |revision| submit(revision, sign["payload"].clone());
+        let transfer = |revision, to: &str| {
+            submit(
+                revision,
+                json!({"delegate_to":to,"delegate_until":deadline,"reason":"Please cover"}),
+            )
+        };
+        assert!(call(&app, &approver, method, &transfer(1, "charlie")).await["error"].is_object());
+        let offered = call(&app, &approver, method, &transfer(1, "dana")).await;
+        assert_eq!(offered["result"]["can_revoke"], true, "{offered}");
+        let dashboard = call(&app, &proxy_login, read, &work).await;
+        let item = &dashboard["result"]["tasks"][0]["decisions"][0];
+        assert_eq!(item["delegated_by"], "bob", "{dashboard}");
+        assert_eq!(item["can_delegate"], false);
+        assert!(call(&app, &proxy_login, method, &transfer(2, "bob")).await["error"].is_object());
+        let revoke = submit(2, json!({"revoke_delegation":true,"reason":"Back"}));
+        assert_eq!(
+            call(&app, &approver, method, &revoke).await["result"]["can_delegate"],
+            true
+        );
+        assert!(call(&app, &proxy_login, method, &ballot(3)).await["error"].is_object());
+        assert_eq!(
+            call(&app, &approver, method, &transfer(3, "dana")).await["result"]["revision"],
+            4
+        );
+        let first = ballot(4);
+        let cast = call(&app, &proxy_login, method, &first).await;
+        assert_eq!(cast["result"]["approvals"], 1, "{cast}");
+        assert_eq!(cast["result"]["status"], "pending");
+        assert_eq!(
+            call(&app, &proxy_login, method, &first).await["result"],
+            cast["result"]
+        );
+        assert!(call(&app, &proxy_login, method, &ballot(5)).await["error"].is_object());
+        assert!(call(&app, &second_login, method, &ballot(4)).await["error"].is_object());
+        // A withdrawn proxy's vote cannot survive a directory change.
+        write(
+            &path,
+            &json!({"revision":3,"subjects":[alice,bob,audit,service,second]}),
+        );
+        let after = call(&app, &second_login, method, &ballot(5)).await;
+        assert_eq!(after["result"]["approvals"], 1, "{after}");
+        assert_eq!(after["result"]["status"], "pending");
+        let final_vote = call(&app, &approver, method, &ballot(6)).await;
+        assert_eq!(final_vote["result"]["status"], "approved", "{final_vote}");
+        let reference = final_vote["result"]["decision_ref"].as_str().unwrap();
+        let state = engine.store.snapshot().unwrap();
+        let trace = &state.configuration(reference).unwrap().data;
+        assert_eq!(trace["votes"][0]["operator"]["subject_id"], "dana");
+        assert_eq!(trace["votes"][0]["holder"], "bob");
+        assert_eq!(trace["votes"][0]["counted"], false);
+        assert_eq!(trace["votes"][1]["counted"], true);
+        assert_eq!(trace["transfer_history"].as_array().unwrap().len(), 3);
+        return;
+    }
     let signed = call(&app, &approver, method, &sign).await;
     assert!(signed["result"]["decision_ref"].is_string(), "{signed}");
     let reference = signed["result"]["decision_ref"].as_str().unwrap();

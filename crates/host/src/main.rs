@@ -462,7 +462,8 @@ async fn rpc(
         let command_id=params.get("command_id").cloned();
         let result = (|| {
             let _span = devdesk_adapters::performance::Span::new("rpc.dispatch");
-            let _admission = app.sessions.admit(&lease,&method,&params,bridge_token.is_some())?;
+            let admission = app.sessions.admit(&lease,&method,&params,bridge_token.is_some())?;
+            let principal = admission.principal(&lease,&method,&params)?;
             if matches!(method.as_str(),"workflow.decision.request" | "workflow.decision.resolve") &&
                ["operator","subject_id","actor","signer","grant"].iter().any(|k|request.get(*k).is_some() || params.get(*k).is_some()) {
                 return Err(err("permission_denied","请求不能指定认证主体"));
@@ -481,12 +482,12 @@ async fn rpc(
                     if !operator_confirmed {
                         return Err(err("operator_confirmation_required", "请在工作台确认此操作"));
                     }
-                    workspace::RequestOrigin::Operator(&lease.principal)
+                    workspace::RequestOrigin::Operator(&principal)
                 } else {
                     workspace::RequestOrigin::DomainFrame(claims.domain_id())
                 }
             } else if lease.principal.operator || lease.principal.grant.is_some() {
-                workspace::RequestOrigin::Operator(&lease.principal)
+                workspace::RequestOrigin::Operator(&principal)
             } else if domain_sandbox::client_read(&method) {
                 workspace::RequestOrigin::Client
             } else {

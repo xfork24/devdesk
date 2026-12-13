@@ -114,6 +114,8 @@ pub struct InvocationContext {
     #[serde(skip)]
     operator: Option<OperatorIdentity>,
     #[serde(skip)]
+    pub(crate) reviewers: Option<Vec<Value>>,
+    #[serde(skip)]
     domain_frame: Option<Id>,
     project_id: Option<Id>,
     #[serde(skip_serializing_if = "crate::concurrency::ReadSet::is_empty")]
@@ -267,6 +269,7 @@ impl InvocationContext {
         Self {
             actor: WorkflowActor::Human,
             operator: None,
+            reviewers: None,
             domain_frame: None,
             project_id: project_id.filter(|id| id != GLOBAL_DISCUSSION_NAMESPACE),
             original_authority: Default::default(),
@@ -316,6 +319,11 @@ impl InvocationContext {
         let mut context = Self::human(project_id);
         context.domain_frame = Some(domain_id);
         context
+    }
+    /// Host-only snapshot of currently eligible project signers. Never loaded from a command.
+    pub fn with_reviewers(mut self, reviewers: Option<Vec<Value>>) -> Self {
+        self.reviewers = reviewers;
+        self
     }
     pub fn operator_identity(&self) -> Option<&OperatorIdentity> {
         self.operator.as_ref()
@@ -426,6 +434,7 @@ impl InvocationContext {
         Self {
             actor,
             operator: None,
+            reviewers: None,
             domain_frame: None,
             project_id,
             original_authority: Default::default(),
