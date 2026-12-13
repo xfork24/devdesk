@@ -7,30 +7,66 @@ pub(super) fn rule(
     commit: &mut WorkflowCommit<'_>,
     resources: &WorkflowResources,
 ) -> Result<Value> {
-    if resources.record.id != resources.instance.root_instance_id {
-        return Ok(Value::Null);
+    let id = &resources.execution.step;
+    if resources.record.id == resources.instance.root_instance_id {
+        let admission = one(
+            commit.engine.store.as_ref(),
+            "governance",
+            &format!("workflow-plan-admission:{}", resources.record.id),
+        )?;
+        commit.witness([version(&admission)])?;
+        if admission.value.is_some() {
+            let proof = restored(commit.engine, &admission)?;
+            require(
+                proof.immutable && proof.r#type == "workflow_plan_admission",
+                "原规划依据无效",
+            )?;
+            if let Some(confirmed) = proof.data["request"]["rules"]["draft"]["rules"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|r| r["id"] == id.as_str() && r["decision_by"].is_string())
+            {
+                return Ok(confirmed.clone());
+            }
+        }
     }
-    let admission = one(
-        commit.engine.store.as_ref(),
-        "governance",
-        &format!("workflow-plan-admission:{}", resources.record.id),
-    )?;
-    commit.witness([version(&admission)])?;
-    if admission.value.is_none() {
+    let Some(step) = resources
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .find(|step| &step.key == id)
+    else {
+        return Err(err("storage", "决定步骤不存在"));
+    };
+    let mut tags = step
+        .tags
+        .iter()
+        .filter_map(|t| t.strip_prefix("business-decision:"));
+    let Some(tag) = tags.next() else {
         return Ok(Value::Null);
-    }
-    let proof = restored(commit.engine, &admission)?;
+    };
+    let policy: Value = serde_json::from_str(tag)
+        .map_err(|_| err("invalid_configuration", "冻结的审批职责格式错误"))?;
     require(
-        proof.immutable && proof.r#type == "workflow_plan_admission",
-        "原规划依据无效",
+        tags.next().is_none()
+            && policy["id"] == id.as_str()
+            && step.confirmation == ConfirmationPolicy::Human
+            && policy["decision_by"]
+                .as_str()
+                .is_some_and(|p| !p.trim().is_empty())
+            && (policy["within_minutes"].is_null()
+                || policy["within_minutes"]
+                    .as_u64()
+                    .is_some_and(|v| (1..=525600).contains(&v)))
+            && (policy["reviewers"].is_null() || policy["reviewers"].is_array())
+            && (policy["minimum_approvals"].is_null() || policy["reviewers"].is_array())
+            && (policy["escalation"].is_null() || policy["within_minutes"].is_u64()),
+        "冻结的审批职责无效或与步骤不符",
     )?;
-    Ok(proof.data["request"]["rules"]["draft"]["rules"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|r| r["id"] == resources.execution.step && r["decision_by"].is_string())
-        .cloned()
-        .unwrap_or(Value::Null))
+    Ok(policy)
 }
 
 pub(super) fn restricted(request: &Value) -> bool {
