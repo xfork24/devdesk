@@ -8018,6 +8018,7 @@
               {"const": {"revoke": true}},
               {"type": "object", "additionalProperties": false,
                "required": ["peer_session_id", "expires_at", "budget"],
+               "dependentRequired": {"local_spend":["remote"], "local_allocation":["remote","contract"]},
                "if": {"required": ["remote"]},
                "then": {"properties": {"rules": false, "budget": {"properties": {"spend": false}}}},
                "properties": {

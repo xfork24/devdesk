@@ -553,6 +553,20 @@ fn channel_schema_keeps_spend_local_and_requires_opt_in_for_excerpts() {
     assert!(!valid(&grant));
     grant["budget"].as_object_mut().unwrap().remove("spend");
     assert!(valid(&grant));
+    let mut joint = grant.clone();
+    joint["local_allocation"] = json!({"agent_steps":1,"tool_steps":0,"human_decisions":2});
+    assert!(!valid(&joint));
+    joint["contract"] = json!({"goal":"review","version":1,"acceptance":"check","deadline":123,
+        "deliverables":["review"],"allowed_effects":[]});
+    joint["local_spend"] = json!({"currency":"CNY","max_micros":100});
+    assert!(valid(&joint));
+    joint["local_allocation"]["agent_steps"] = json!(4097);
+    assert!(!valid(&joint));
+    joint["local_allocation"]["agent_steps"] = json!(1);
+    joint.as_object_mut().unwrap().remove("remote");
+    assert!(!valid(&joint));
+    joint.as_object_mut().unwrap().remove("local_allocation");
+    assert!(!valid(&joint));
     grant["remote"]["exports"] = json!([{"excerpt":"summary","source":{
         "project_id":"here","session_id":"local","turn_id":"turn","input_digest":"hash"}}]);
     assert!(!valid(&grant));

@@ -885,42 +885,6 @@ impl Engine {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn feature_experience_updates_one_record_across_sessions_and_preserves_snapshots() {
-        let mut state = ProjectState::default();
-        let entry = |agent: &str, feature: &str, snapshot: &str| {
-            record(
-                "experience",
-                snapshot.into(),
-                Scope::project("project"),
-                "Feature".into(),
-                1,
-                None,
-                json!({"agent_instance_id":agent,"project_id":"project","feature_id":feature,"snapshot_id":snapshot,"session_id":format!("session-{snapshot}")}),
-                true,
-            )
-        };
-        store_experience(&mut state, entry("agent", "feature", "first"));
-        let identity = state.governance[0].id.clone();
-        store_experience(&mut state, entry("agent", "feature", "second"));
-        store_experience(&mut state, entry("agent", "feature", "second"));
-        assert_eq!(state.governance.len(), 1);
-        let current = &state.governance[0];
-        assert_eq!(current.id, identity);
-        assert_eq!(current.revision, 2);
-        assert_eq!(current.data["snapshot_id"], "second");
-        assert_eq!(current.data["history"][0]["snapshot_id"], "first");
-        assert_eq!(current.data["history"].as_array().unwrap().len(), 1);
-        store_experience(&mut state, entry("other-agent", "feature", "third"));
-        store_experience(&mut state, entry("agent", "other-feature", "fourth"));
-        assert_eq!(state.governance.len(), 3);
-    }
-}
-
 impl InvocationContext {
     /// Restrict a worklist after reading the project, before serializing it for
     /// the caller. Never infer review rights from names supplied in RPC params.
@@ -986,5 +950,41 @@ impl InvocationContext {
             true
         });
         Ok(response)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn feature_experience_updates_one_record_across_sessions_and_preserves_snapshots() {
+        let mut state = ProjectState::default();
+        let entry = |agent: &str, feature: &str, snapshot: &str| {
+            record(
+                "experience",
+                snapshot.into(),
+                Scope::project("project"),
+                "Feature".into(),
+                1,
+                None,
+                json!({"agent_instance_id":agent,"project_id":"project","feature_id":feature,"snapshot_id":snapshot,"session_id":format!("session-{snapshot}")}),
+                true,
+            )
+        };
+        store_experience(&mut state, entry("agent", "feature", "first"));
+        let identity = state.governance[0].id.clone();
+        store_experience(&mut state, entry("agent", "feature", "second"));
+        store_experience(&mut state, entry("agent", "feature", "second"));
+        assert_eq!(state.governance.len(), 1);
+        let current = &state.governance[0];
+        assert_eq!(current.id, identity);
+        assert_eq!(current.revision, 2);
+        assert_eq!(current.data["snapshot_id"], "second");
+        assert_eq!(current.data["history"][0]["snapshot_id"], "first");
+        assert_eq!(current.data["history"].as_array().unwrap().len(), 1);
+        store_experience(&mut state, entry("other-agent", "feature", "third"));
+        store_experience(&mut state, entry("agent", "other-feature", "fourth"));
+        assert_eq!(state.governance.len(), 3);
     }
 }
