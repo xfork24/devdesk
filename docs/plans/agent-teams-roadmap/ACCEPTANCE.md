@@ -71,6 +71,20 @@
 
 原真实 Feature 另有恢复缺口：Agent 已完成并报告未编写测试，其执行已归为失败，但内部的纯读取平台调用仍需核对，导致重试被阻止；执行级核对又因执行已失败而拒绝。Approver 试图核对工具被正确拒权；经已授权 LocalOperator 的公开 `tool.call.reconcile` 对该平台调用也返回未实现。原件保存为 `f18-first-failure/`，继续修复，不签署无实际核对证明的放行。
 
+### F18：失败步骤内部冻结读取的独立核对
+
+真实 Feature 的独立测试步骤已失败，原 Agent 没有生成测试，但其内部读取还停在待核对。新增确定性回归先复现原执行级核对只能保留失败、工具级核对返回未实现的缺口。现有 `tool.call.reconcile` 对已停止原生调用增加冻结本地值检查：只有无业务变更、代码头、栅栏、许可及额外领域校验的 `PlatformAction::Value` 可使用；不接收调用方回执，不重新执行工具或读取当前值。必须核对原作用域、调用版本、不可变意图、原执行及 Worker 停止和撤权证明，保留原业务版本。
+
+新核对记录及观察与原调用状态原子提交，旧错误观察不覆盖，失败步骤不改为成功，原模型不重发或回复。定向集成验证已通过，包括活动 Worker 拒绝、Auditor/Service 与错项目拒绝、伪造回执及陈旧版本拒绝、相同请求重放与异内容拒绝，以及沿正常入口创建新的重试执行；单元反例覆盖外部读取和各类写入守卫。配置工作流全套 130 项通过、2 项显式忽略，编排 142 项通过，会话 23、治理 8、工具集成 38 项通过、4 项显式忽略。额外定向验证保留具名 Operator、Approver、Auditor 和 Service 的原权限矩阵限制，成功核对走已授权本机操作员。最初误将具名 Operator 当作直接核对者的测试预期被现有矩阵拒绝，已改为反例，未扩张角色权限。完整 Rust、同源 Host 与真实原实例恢复继续执行，当前不声明真实 Feature 完成。原件为 `f18-first-failure/`、`f18-native-read-before-04.log`、`f18-native-read-fixed.log`、`f18-boundaries-02.log`、`f18-configured-02.log` 和 `f18-validation-04.json`。
+
+### Skill 第一轮接受与桌面重启中断
+
+在开测前冻结 2,000,000 token、1,800,000 ms 且不设置未知价格的费用上限后，第一轮实际 Skill 改进已完成 15 次基线、15 次候选、独立 MiniMax 评价、正常采用、实际使用和反馈，结果为 `accepted`。观察合计 650,551 token、611,729 ms、零干预；价格仍未知，不声明费用预算通过。原件为 `live-skill-f17-07/failure-round.json`。
+
+第二轮由实际 Agent Experience 讨论发起，但 Codex Desktop 更新终止了 Host 和观察器。恢复同一数据集后，原执行因停机超过 180 秒进入待核对，未被计为成功。通过正常项目改进策略停用关闭该中断请求，保留其全部部分样本，不拼入新一轮。首次新轮配置正确拒绝已经暴露的留出任务；再次配置也正确拒绝不满足分组合同的试验清单。这些拒绝原样留存。新清单开测前单独冻结两个未执行的输入：响应式 viewport 合同和简介断言失败的严格拒绝路径；已暴露的简介普通路径另作采用后回归。固定原失败、两个留出、既有通过任务及逐侧三次重复标准保持适用，新轮尚未完成。原件为 `live-skill-f17-07/{restart-active-run,interrupted-policy-disable-request,interrupted-policy-disabled,discussion-round}.json`、`discussion-retry-04/FROZEN_COHORT.json`。
+
+新提案随后因读取经验超过原 300 秒步骤时限而进入待核对，候选及配对均未产生。已对比确切经验：驱动选择的是原轮次 `conversation_input` 快照，正文消息为空、仅含继承上下文；稍后目录才出现同一轮的 `conversation_completed` 快照。通过正常策略关闭这次提案，保留输入快照原件、迟到目录及超时记录；继续修复验收驱动，要求等待确切会话和轮次的完成快照，不放宽步骤时限或替换旧请求的冻结来源。`discussion-retry-04/{actual-source-experience,late-experience-directory,proposal-first-failure,disable-policy-request,disabled-policy}.json` 保存对照。
+
 ## 阶段门禁
 
 | 门禁 | 正式状态 | 当前未满足条件 |

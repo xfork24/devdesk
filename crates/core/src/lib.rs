@@ -602,6 +602,9 @@ impl Engine {
         if let Some(value) = crate::conversation_controls::control(self, method, &c, context)? {
             return Ok(value);
         }
+        if let Some(value) = self.reconcile_frozen_platform_read(method, &c, context)? {
+            return Ok(value);
+        }
         if let Some(value) = crate::tool_calls::control(self.store.as_ref(), method, &c, context)? {
             return Ok(value);
         }
