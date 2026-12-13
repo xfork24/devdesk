@@ -85,6 +85,14 @@
 
 新提案随后因读取经验超过原 300 秒步骤时限而进入待核对，候选及配对均未产生。已对比确切经验：驱动选择的是原轮次 `conversation_input` 快照，正文消息为空、仅含继承上下文；稍后目录才出现同一轮的 `conversation_completed` 快照。通过正常策略关闭这次提案，保留输入快照原件、迟到目录及超时记录；继续修复验收驱动，要求等待确切会话和轮次的完成快照，不放宽步骤时限或替换旧请求的冻结来源。`discussion-retry-04/{actual-source-experience,late-experience-directory,proposal-first-failure,disable-policy-request,disabled-policy}.json` 保存对照。
 
+### F19：经验反馈必须选择确切已完成的讨论
+
+旧 Skill 现场驱动只按 `session_id` 取首条目录记录。在真实投影延迟下，它选到 `conversation_input`，其正文消息为空、仅有继承上下文，而同一轮的 `conversation_completed` 稍后才出现。提案因此把 300 秒用在翻阅错误来源上。修复仅等待最多 120 秒，按会话、原讨论轮次和 `conversation_completed` 三项精确选择；完成快照未就绪时不发起改进。不会以别的已完成轮次或输入快照替代。
+
+两个确定性反例分别覆盖“输入快照先出现、同会话别轮已完成、正确完成快照迟到”和“完成快照始终不可用”。旧实现两项失败，修复后两项及全部 Python 130 项通过。`f19-experience-source-before.log`、`f19-experience-source-fixed.log`、`f19-live-python.log` 保存结果。现场新轮另行记录，旧提案、原来源与超时记录保持不变。
+
+F18 也已在真实原 Feature 上完成读取核对：公开入口产生唯一新核对依据及观察，正文与已审阅设计逐字一致，原错误观察和原意图均保留在修订 1，意图数量仍为 1，没有向已停止模型回复。过时的“再次核对失败执行”人工请求经确切材料审阅后被委托拒绝，并向经理说明冻结读取已经核对、测试尚未产生。`f18-live-read-recovery/RESULT.json` 和 `f18-resolve-obsolete-request.log` 为原件。后续经理操作又使原测试执行进入超时待核对，继续按实际记录检查，不声明已经创建或完成新的测试执行。
+
 ## 阶段门禁
 
 | 门禁 | 正式状态 | 当前未满足条件 |

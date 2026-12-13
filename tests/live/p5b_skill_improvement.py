@@ -290,8 +290,14 @@ def discuss(client, context, accepted, output):
     })
     completed = client.wait(detail, lambda row: any(t["id"] == first["id"] and t["status"] == "completed" for t in row["turns"]), 240)
     save(output / "discussion-source.json", completed)
-    directory = client.rpc("query.role_experience", {"role_id": ROLE.rsplit(":",1)[0], "limit": 30})
-    entry = next(row for row in directory["records"] if row["session_id"] == session["id"])
+    def completed_source(row):
+        return (row["session_id"] == session["id"] and row.get("turn_id") == first["id"]
+                and row.get("kind") == "conversation_completed")
+    directory = client.wait(
+        lambda: client.rpc("query.role_experience", {"role_id": ROLE.rsplit(":",1)[0], "limit": 100}),
+        lambda result: any(completed_source(row) for row in result["records"]), 120,
+    )
+    entry = next(row for row in directory["records"] if completed_source(row))
     received = client.command("conversation.send", session["id"], detail()["session"]["revision"], {
         "client_message_id": uuid4().hex, "workflow_improvement": True,
         "experience_refs": [{"source_project_id": entry["project_id"], "snapshot_id": entry["snapshot_id"]}],
