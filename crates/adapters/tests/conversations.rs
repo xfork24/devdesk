@@ -2677,3 +2677,145 @@ fn model_usage_pi_response_replay_across_sessions_is_charged_only_once() {
     );
     assert_eq!(per_session, [0, 20, 20]);
 }
+
+#[test]
+fn material_observation_contention_does_not_abandon_the_remaining_original_files() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    struct BusyProof {
+        inner: Arc<dyn ProjectStore>,
+        remaining: AtomicUsize,
+        saw_partial_files: AtomicBool,
+    }
+    delegate_aux_store_ports!(BusyProof);
+    impl ResourceCommitStore for BusyProof {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(
+            &self,
+            prepared: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            if prepared.command_id.ends_with(":observation:0:journal")
+                && prepared
+                    .changes
+                    .iter()
+                    .any(|c| c.value["type"] == "sealed_command_observation")
+                && self
+                    .remaining
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                let state = self.inner.snapshot()?;
+                let intent = state
+                    .governance
+                    .iter()
+                    .find(|r| r.r#type == "sealed_command_intent" && r.data["status"] == "prepared")
+                    .unwrap();
+                let seals = intent.data["seals"].as_array().unwrap();
+                assert_eq!(seals.len(), 2);
+                let exists = |index: usize| {
+                    std::path::Path::new(&self.inner.root())
+                        .join(seals[index]["artifact"]["relative_path"].as_str().unwrap())
+                        .is_file()
+                };
+                assert!(exists(0) && !exists(1));
+                self.saw_partial_files.store(true, Ordering::SeqCst);
+                return Err(err(
+                    "storage_busy",
+                    "first file exists, its local proof is contended before the second file",
+                ));
+            }
+            self.inner.submit_changes(prepared)
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let project = e
+        .execute(
+            "project.create",
+            Command {
+                command_id: id(),
+                target: None,
+                expected_revision: None,
+                payload: json!({"title":"Exact two-file material proof"}),
+            },
+        )
+        .unwrap();
+    let session = e
+        .open_prepared_session(
+            &runtime::ResourceFixture {
+                store: e.store.as_ref(),
+            },
+            Command {
+                command_id: id(),
+                target: Some(project["id"].as_str().unwrap().into()),
+                expected_revision: Some(1),
+                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:8"}),
+            },
+        )
+        .unwrap();
+    let storage = Arc::new(BusyProof {
+        inner: e.store.clone(),
+        remaining: AtomicUsize::new(3),
+        saw_partial_files: AtomicBool::new(false),
+    });
+    e.store = storage.clone();
+    let text = "保留原材料与确切版本。".repeat(100);
+    let request = Command {
+        command_id: "exact-original-two-file-input".into(),
+        target: Some(session["id"].as_str().unwrap().into()),
+        expected_revision: Some(1),
+        payload: json!({"client_message_id":"original-two-file-input","input":text}),
+    };
+    let original = e.execute("conversation.send", request.clone()).unwrap();
+    assert!(storage.saw_partial_files.load(Ordering::SeqCst));
+    assert_eq!(storage.remaining.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        e.execute("conversation.send", request.clone()).unwrap(),
+        original
+    );
+    let state = e.store.snapshot().unwrap();
+    assert_eq!(state.turns.len(), 1);
+    assert_eq!(state.turns[0].input, text);
+    assert_eq!(state.turns[0].status, TurnStatus::Queued);
+    assert!(state.executions.is_empty());
+    assert_eq!(state.artifacts.len(), 2);
+    let intent = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "sealed_command_intent")
+        .unwrap();
+    assert_eq!(intent.data["status"], "completed");
+    let seals = intent.data["seals"].as_array().unwrap();
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "sealed_command_observation")
+            .count(),
+        2
+    );
+    for seal in seals {
+        let artifact = state
+            .artifacts
+            .iter()
+            .find(|a| json!(a) == seal["artifact"])
+            .unwrap();
+        assert_eq!(
+            e.artifacts.read(artifact).unwrap().len() as u64,
+            seal["bytes"].as_u64().unwrap()
+        );
+    }
+    drop(e);
+    drop(storage);
+    let restarted = engine(directory.path());
+    assert_eq!(
+        restarted.execute("conversation.send", request).unwrap(),
+        original
+    );
+    assert_eq!(restarted.store.snapshot().unwrap().artifacts.len(), 2);
+}

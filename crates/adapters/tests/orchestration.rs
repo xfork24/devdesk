@@ -7825,3 +7825,143 @@ fn a_legacy_manager_suspension_recovers_its_original_delegation_after_restart() 
         && e.detail.contains("segment.changed")
         && e.detail.contains(&original.id)));
 }
+
+#[test]
+fn local_platform_observation_contention_retains_the_granted_result() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    struct BusyObservation {
+        inner: Arc<dyn ProjectStore>,
+        remaining: AtomicUsize,
+    }
+    delegate_aux_store_ports!(BusyObservation);
+    impl ResourceCommitStore for BusyObservation {
+        fn root(&self) -> String {
+            self.inner.root()
+        }
+        fn snapshot(&self) -> Result<ProjectState> {
+            self.inner.snapshot()
+        }
+        delegated_resource_commit_store!();
+        fn submit_changes(
+            &self,
+            prepared: &concurrency::PreparedChangeSet,
+        ) -> Result<concurrency::CommitOutcome> {
+            if prepared.command_id.starts_with("platform-observe:")
+                && prepared
+                    .changes
+                    .iter()
+                    .any(|change| change.value["type"] == "platform_effect_observation")
+                && self
+                    .remaining
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
+                    .is_ok()
+            {
+                let snapshot = self.inner.snapshot()?;
+                assert!(
+                    snapshot
+                        .governance
+                        .iter()
+                        .any(|r| r.r#type == "platform_effect_intent"
+                            && r.data["status"] == "granted")
+                );
+                return Err(err(
+                    "storage_busy",
+                    "Original platform result exists in this caller; its local proof is contended",
+                ));
+            }
+            self.inner.submit_changes(prepared)
+        }
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let mut doc = document();
+    doc["steps"].as_array_mut().unwrap().truncate(1);
+    doc["steps"][0]["executor"] = json!({"type":"tool","tool_ref":"builtin-tool-materials-capture:2","arguments":{"material":{"type":"constant","value":{"body":"Original exact Unicode 材料"}}}});
+    doc["steps"][0]["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    let root = start(&e, doc);
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    let intent = e
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|r| r.data["method"] == "workflow.tool.execute")
+        .unwrap();
+    let command: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+    let prepared = e.prepare_configured_platform(&command).unwrap().unwrap();
+    let result = e.enqueue_prepared_platform_tool(&command, prepared.request(), &prepared);
+    e.observe_workflow_intent(&intent, &result).unwrap();
+    result.unwrap();
+    let busy = Arc::new(BusyObservation {
+        inner: e.store.clone(),
+        remaining: AtomicUsize::new(3),
+    });
+    e.store = busy.clone();
+    e.drive_platform_tools().unwrap();
+    assert_eq!(busy.remaining.load(Ordering::SeqCst), 0);
+    e.evaluate_workflows().unwrap();
+    let state = e.store.snapshot().unwrap();
+    let call = state
+        .governance
+        .iter()
+        .find(|r| r.r#type == "platform_call")
+        .unwrap();
+    assert_eq!(call.data["status"], "succeeded");
+    let effect = state
+        .configuration(call.data["effect_id"].as_str().unwrap())
+        .unwrap();
+    let call_id = call.id.clone();
+    let expected = effect.data["plan"]["action"]["Value"].clone();
+    assert_eq!(
+        expected["inputs"]["material"]["body"],
+        "Original exact Unicode 材料"
+    );
+    let observations: Vec<_> = state
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "platform_effect_observation" && r.definition_id == effect.id)
+        .collect();
+    assert_eq!(observations.len(), 1);
+    assert_eq!(observations[0].data["result"]["Ok"], expected);
+    let step = &runtime(&e, &root)["runtime"]["steps"][0];
+    assert_eq!(step["status"], "awaiting_acceptance");
+    e.drive_platform_tools().unwrap();
+    let after = e.store.snapshot().unwrap();
+    assert_eq!(
+        after
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "platform_effect_intent")
+            .count(),
+        1
+    );
+    assert_eq!(
+        after
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "platform_effect_observation" && r.definition_id == effect.id)
+            .count(),
+        1
+    );
+    drop(state);
+    drop(after);
+    drop(e);
+    drop(busy);
+    let reopened = engine(directory.path());
+    reopened.drive_platform_tools().unwrap();
+    let state = reopened.store.snapshot().unwrap();
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .find(|r| r.id == call_id)
+            .unwrap()
+            .data["status"],
+        "succeeded"
+    );
+}
