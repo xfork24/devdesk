@@ -105,7 +105,7 @@ impl Engine {
         let mut reads = poll.guards()?.merge([version(rows.last().unwrap())])?;
         let live = poll
             .authority
-            .live(self.store.as_ref(), &poll.session)?
+            .live(self, &poll.session)?
             .ok_or_else(|| err("workflow_tool_suspended", "原执行暂停，调用观察保留原依据"))?;
         reads = reads.merge(live)?;
         let catalog = self.store.configuration_snapshot()?;

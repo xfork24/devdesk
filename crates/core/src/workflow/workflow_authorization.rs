@@ -9,6 +9,20 @@ use crate::{
 impl WorkflowCommit<'_> {
     pub fn authorize(&mut self, root: &WorkflowHeaderFacts) -> Result<()> {
         crate::workflow_segments::guard_scope_action(self, root)?;
+        if !matches!(
+            self.method,
+            "workflow.pause"
+                | "workflow.cancel"
+                | "workflow.step.reconcile"
+                | "workflow.execution.reconcile"
+                | "workflow.change.reconcile"
+                | "orchestration.takeover"
+        ) {
+            self.witness(
+                self.engine
+                    .workflow_peer_guard(&root.instance.root_instance_id, None)?,
+            )?;
+        }
         let mut human_input = false;
         let mut manager_diagnosis = false;
         if self.method == "workflow.step.input" {

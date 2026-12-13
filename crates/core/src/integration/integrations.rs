@@ -419,7 +419,7 @@ impl Engine {
                     call.deliver(self.store.as_ref(), self.harness.as_ref())?;
                 }
                 if call.data()["status"] == "prepared" && call.data()["cancel_requested"] != true {
-                    if let Some(dispatch) = call.claim(self.store.as_ref())?
+                    if let Some(dispatch) = call.claim_current(self)?
                         && let Err(error) = executor.start(dispatch.invocation())
                     {
                         dispatch.reject_start(self.store.as_ref(), &error)?;

@@ -327,7 +327,7 @@ impl Engine {
                     "签收跨端结果需要已认证的原授权人",
                 )?;
                 crate::read_models::fields(&c.payload, &["result_review"])?;
-                relay::review_result(&mut row, &current, sid, review, &c.command_id)?;
+                relay::review_result(self, &mut row, &current, sid, review, &c.command_id)?;
             } else {
                 current.revoked_at = Some(now());
                 current.stop_pending("revoked");
@@ -732,6 +732,9 @@ impl Engine {
         if let Some(saved) = self.store.replay_commit(&command_id, &fingerprint)? {
             return Ok(saved.result);
         }
+        if let Some(original) = origin {
+            self.require_remote_sender(&row, &ledger, original)?;
+        }
         let mut guards = facts.caller_guards;
         guards.extend([version(&facts.row), version(&basis)]);
         let id = ledger.append(&session.id, &turn, &call.id, message, now())?;
@@ -788,7 +791,7 @@ impl Engine {
             Err(e)
                 if matches!(
                     e.code.as_str(),
-                    "storage" | "storage_busy" | "revision_conflict"
+                    "storage" | "storage_busy" | "revision_conflict" | "session_busy"
                 ) =>
             {
                 Err(e)

@@ -283,6 +283,46 @@ impl ToolCall {
             time: now() as i64,
         })
     }
+    pub(crate) fn claim_current(mut self, engine: &Engine) -> Result<Option<ToolDispatch>> {
+        let root = self.row.data["workflow_authority"]["instances"]
+            .as_array()
+            .or_else(|| self.row.data["conversation_authority"]["workflow"]["instances"].as_array())
+            .and_then(|ids| ids.last())
+            .and_then(Value::as_str);
+        if self.dispatch_allowed
+            && !self.dispatch_suspended
+            && let Some(root) = root
+        {
+            match engine.workflow_peer_guard(root, Some(&self.invocation.tool.definition)) {
+                Ok(guards) => self.worker_guards.extend(guards),
+                Err(e) if e.code == "session_busy" => return Ok(None),
+                Err(e)
+                    if matches!(
+                        e.code.as_str(),
+                        "storage" | "storage_busy" | "revision_conflict"
+                    ) =>
+                {
+                    return Err(e);
+                }
+                Err(e) => {
+                    let mut data = self.row.data.clone();
+                    data["status"] = json!("failed");
+                    data["remote_effect"] = json!("not_applied");
+                    data["finished_at"] = json!(now());
+                    data["local_rejection"] = json!(e.technical_not_applied());
+                    self.commit(
+                        engine.store.as_ref(),
+                        "delegation_stopped",
+                        &self.next(data),
+                        vec![],
+                        self.worker_guards.clone(),
+                    )?;
+                    return Ok(None);
+                }
+            }
+        }
+        self.claim(engine.store.as_ref())
+    }
     pub fn claim(self, store: &dyn ProjectStore) -> Result<Option<ToolDispatch>> {
         self.bound(store)?;
         require(

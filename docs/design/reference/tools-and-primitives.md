@@ -40,6 +40,8 @@
 
 `query.agent_messages` 的 `delegations` 按原始委托返回目标、版本、截止、接单、阶段进度、交付摘要和状态。收到结果后由原发起方在原授权记录上提交 `result_review` 的精确消息和摘要，区分待收、已交付、已退回与已签收。退回后需新委托。使用 `rule_handoff.peer` 启动全自动子图时，接单证明、委托、绑定和条款随规划冻结。每个项目每条委托只允许一次新规划登记，重复命令按照原始回执核对。
 
+启动受托工作、继续会话、派发工具和确认结果前，按冻结的项目、会话、委托及消息摘要复核双方现有授权。条款中 `allowed_effects` 按外部工具的 `qualified_name` 逐项放行。空列表仅允许只读工具。失去联系时暂停相关工作，仍可取消和核对已发生的效果。发件回执未知时读取 `data.reconciliation` 的负责人、首次时间和动作，撤销优先。等待达到一分钟或先遇到授权截止时标明 `requires_escalation`。恢复后看 `last_reconciliation` 和原始收件凭据。
+
 ### 不同 Host 之间的讨论
 
 两个独立数据目录的 Host 可通过 [通信扩展](../../../crates/spi/src/extensions/peer_transport.rs) 沿用上面的工具。默认关闭。在每端设置环境变量 `DEVDESK_PEER_LINK` 指向各自的私有 JSON 文件（Unix 权限 `0600`，放在 Agent 无权读取的目录）。`listen_port` 与 `peer_port` 是互相对应的两个不同端口。`signing_seed` 是本端独立随机生成的 32 字节 Ed25519 私钥种子，`peer_public_key` 是经双方核实的对端 32 字节公钥，均用标准 Base64 编码。只交换公钥。默认只监听 `127.0.0.1`，校验身份、协议 `devdesk-peer/1` 和每次请求的签名。未配置网络时仅用于受信任的本机环境。

@@ -253,6 +253,11 @@ fn t19_signed_delivery_after_lost_receipt_is_idempotent_through_both_restarts() 
     assert_eq!(a.view()["data"]["unconfirmed"], "ack_lost");
     let recorded = b.view();
     let sent = a.link.last.lock().unwrap().clone();
+    let stalled = a.view()["data"]["reconciliation"].clone();
+    assert_eq!(stalled["action"], "lookup");
+    assert_eq!(stalled["message_id"], sent["id"]);
+    assert_eq!(stalled["requires_escalation"], false);
+    assert!(stalled["deadline"].as_u64() > stalled["since"].as_u64());
     assert_eq!(b.turns(), 1);
     assert_eq!(
         recorded["data"]["inbox"][sent["id"].as_str().unwrap()]["excerpts"],
@@ -302,6 +307,13 @@ fn t19_signed_delivery_after_lost_receipt_is_idempotent_through_both_restarts() 
         a.link.last.lock().unwrap().is_null(),
         "must look up the receipt first"
     );
+    let recovered = a.view();
+    assert!(recovered["data"]["reconciliation"].is_null());
+    assert_eq!(
+        recovered["data"]["last_reconciliation"]["message_id"],
+        sent["id"]
+    );
+    assert!(recovered["data"]["last_reconciliation"]["resolved_at"].is_number());
     let replay = |v: Value| {
         a.link
             .exchange(&serde_json::from_value(v).unwrap())
@@ -347,6 +359,13 @@ fn t19_signed_delivery_after_lost_receipt_is_idempotent_through_both_restarts() 
     wrong["result_review"]["digest"] = json!("other");
     assert!(a.configure(wrong, revision).is_err());
     assert_eq!(a.view(), proof);
+    a.link.offline.store(true, Ordering::SeqCst);
+    assert!(
+        a.configure(review.clone(), revision).is_err(),
+        "断连不得凭已收到的报告代签"
+    );
+    assert_eq!(a.view(), proof);
+    a.link.offline.store(false, Ordering::SeqCst);
     a.configure(review.clone(), revision).unwrap();
     assert_eq!(
         a.view()["data"]["inbox"][&result]["review"]["decision"]["accepted"],
@@ -392,6 +411,7 @@ fn t20_excerpts_and_post_acceptance_require_current_bilateral_authority() {
     }
     assert_eq!(b.turns(), count);
     assert_eq!(a.view()["data"]["withdraw"], "pending");
+    assert_eq!(a.view()["data"]["reconciliation"]["action"], "revoke");
     a.link.offline.store(false, Ordering::SeqCst);
     b.link.offline.store(false, Ordering::SeqCst);
     std::thread::sleep(Duration::from_millis(1050));
