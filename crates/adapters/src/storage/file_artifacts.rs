@@ -300,6 +300,10 @@ fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
                 _ => "text/plain",
             })
         }
-        _ => Err(invalid()),
+        // Recognized extensions must still match their container. Unrecognized
+        // attachments are inert bytes, never served with a caller-supplied MIME.
+        "png" | "jpg" | "jpeg" | "pdf" | "xlsx" | "docx" | "zip" | "txt" | "md" | "markdown"
+        | "csv" | "json" => Err(invalid()),
+        _ => Ok("application/octet-stream"),
     }
 }

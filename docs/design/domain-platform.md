@@ -10,7 +10,7 @@ DevDesk 按 **L0 通用内核、L1 宿主能力扩展、L2 领域包**划分职�
 | **L1 宿主能力扩展** | 内置通用工作区位于 `crates/adapters/src/extensions/core_workspace.rs`。工程扩展分别位于 `crates/engineering/` 和 `crates/engineering-adapters/`。外部 L1 可作为独立进程注册。 | 内置 L1 随 Host 提供 API、工具和钩子。仓库、PR 和测试配置等业务页面由消费它的领域包提供。 | `kernel/engineering/` 发布工程工具定义。通用工作区的工具定义随其 Rust 扩展注册。 |
 | **L2 领域包** | `plugins/<id>/` 的 `domain.json`、`entity-types/`、`catalog/`、`runtime/` 定义业务对象、流程、交付标准及 Worker 校验。 | `plugins/<id>/web/` 是领域页面源码，`ui/` 声明页面贡献。构建产物随独立领域 ZIP 交付。 | `plugins/<id>/catalog/`、实体 Schema、默认绑定及相关资源随领域包发布。角色、工作流、Spec 和 Delivery 都可由领域包独立演进。 |
 
-运行时层描述职责，crate 依赖描述编译边界，制品描述如何交付。例如，`core.workspace/1` 按 L1 扩展契约注册，关闭默认 `builtin-engineering` feature 后仍随纯 L0 Host 装配。纯 L0 Host 可以从空领域启动并运行内置自检。默认 Host 还装配两个工程扩展。外部扩展的加载、隔离和回调机制属于 L0。 [Host features](../../crates/host/Cargo.toml#L7) · [内置自检工作流](../../kernel/core/workflows/builtin-devdesk-workflow-smoke-v1.json) · [Rust 依赖图](layers.md#编译期依赖-dag)
+运行时层描述职责，crate 依赖描述编译边界，制品描述如何交付。例如，`core.workspace/1` 按 L1 扩展契约注册，关闭默认 `builtin-engineering` feature 后仍随纯 L0 Host 装配。纯 L0 Host 可以从空领域启动。默认 Host 还装配两个工程扩展。外部扩展的加载、隔离和回调机制属于 L0。 [Host features](../../crates/host/Cargo.toml#L7) · [Rust 依赖图](layers.md#编译期依赖-dag)
 
 出厂目录提供初始配置。运行时，全局或项目数据库的 `source_definitions` 保存已发布的配置修订。项目采用配置后，新执行在启动时解析并冻结所选修订，历史执行按原冻结依据读取和恢复。 [配置生命周期](configuration.md#不可变修订生命周期) · [内核目录编译链路](../kernel/README.md#2-编译期校验与嵌入链路)
 

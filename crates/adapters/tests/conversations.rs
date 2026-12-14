@@ -1568,6 +1568,9 @@ fn global_discussion_with(agent: &str, response: &'static str, compare: bool) {
     );
     e.bootstrap().unwrap();
     runtime::bind_default_permissions(&e);
+    if analyst {
+        runtime::retired_configuration::legacy_analysis(&e);
+    }
     let instance = e.execute("agent.instance.create",Command{command_id:id(),target:None,expected_revision:None,payload:json!({"name":"Global analyst","scope":"global","agent_revision_id":agent})}).unwrap()["id"].as_str().unwrap().to_owned();
     let opened = e
         .open_prepared_session(

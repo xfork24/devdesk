@@ -15,6 +15,12 @@ import {
   RoleConversation,
 } from "/assets/devdesk-kit.mjs";
 
+import { Shell } from "./catalog.mjs";
+import {
+  Attachments,
+  inspectAttachments,
+  sealAttachments,
+} from "./attachments.mjs";
 import { Holdout } from "./holdout.mjs";
 
 // prettier-ignore
@@ -114,7 +120,47 @@ function RevisionSource({ previous }) {
   }
 }
 
-function NewMatter({ request, scope, open, busy, draft, close }) {
+const packageSections = {
+  objects: "业务对象与关系",
+  roles: "角色与职责",
+  workflows: "业务流程与人工决定",
+  capabilities: "能力与缺口",
+  deliveries: "交付与规范",
+  acceptance: "验收场景",
+};
+
+function Inspection({ result }) {
+  const unread = result.materials.filter(
+    (item) => item.unsupported || item.error,
+  );
+  return h(
+    "section",
+    null,
+    h(
+      "p",
+      { role: "status" },
+      "已检查 " +
+        result.materials.length +
+        " 份材料。" +
+        (unread.length
+          ? "其中 " + unread.length + " 份仅保存原件，请补充说明。"
+          : "请核对识别内容和截断提示。"),
+    ),
+    unread.length > 0 &&
+      h(
+        "ul",
+        null,
+        ...unread.map((item, i) =>
+          h("li", { key: i }, item.name + " · " + (item.error || item.reason)),
+        ),
+      ),
+    show("查看识别的内容和位置", result),
+  );
+}
+
+const reportFlow = "domain-onboarding.intake:1";
+const generalType = "domain-onboarding.application:1";
+function NewMatter({ request, scope, open, busy, draft, close, launchError }) {
   const [id, setId] = useState(() => crypto.randomUUID());
   const [form, setForm] = useState(
     draft?.data ?? {
@@ -125,20 +171,21 @@ function NewMatter({ request, scope, open, busy, draft, close }) {
       previous: "",
     },
   );
-  const [files, setFiles] = useState(() =>
-    draft
-      ? [
-          ...[0, 1, 2].map((i) => draft.data.materials.slice(i, i + 1)),
-          draft.data.references,
-        ]
-      : [[], [], [], []],
-  );
+  const [report, setReport] = useState(Boolean(draft));
+  const [files, setFiles] = useState(draft?.data.references ?? []);
+  const [books, setBooks] = useState(draft?.data.materials ?? []);
   const [uploads, setUploads] = useState({});
   const [region, setRegion] = useState();
   const [inspection, inspect] = useState(null);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
   const disabled = busy || checking || Object.values(uploads).some(Boolean);
+  const samples = report ? books.filter(Boolean) : [];
+  const all = [...samples, ...files];
+  function changed() {
+    setId(crypto.randomUUID());
+    setError("");
+  }
   const input = (field, label, type = "text", placeholder = "") =>
     h(
       "label",
@@ -146,30 +193,63 @@ function NewMatter({ request, scope, open, busy, draft, close }) {
       label,
       h(type === "textarea" ? "textarea" : "input", {
         type,
-        style: control,
         rows: 4,
-        required: field !== "destination",
+        disabled: busy || checking,
+        required: field === "title" || field === "request",
         value: form[field],
         placeholder,
         onChange: (e) => {
           setForm({ ...form, [field]: e.target.value });
-          setId(crypto.randomUUID());
+          changed();
         },
       }),
     );
-  const materials = files.slice(0, 3).flat();
   async function peek() {
     setError("");
     setChecking(true);
     try {
-      inspect(
-        await request("material.process", {
-          project_id: scope.project_id,
-          domain_epoch: scope.epoch,
-          command_id: crypto.randomUUID(),
-          operation: "inspect",
-          materials: files.flat(),
-        }),
+      inspect(await inspectAttachments(request, scope, all));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setChecking(false);
+    }
+  }
+  const picker = (key, label, props) =>
+    h(MaterialPicker, {
+      key,
+      label,
+      projectId: scope.project_id,
+      disabled: busy || checking,
+      onBusyChange: (v) => setUploads((old) => ({ ...old, [key]: v })),
+      ...props,
+    });
+  async function submit(event) {
+    event.preventDefault();
+    if (disabled) return;
+    setError("");
+    setChecking(true);
+    try {
+      const attachments = await sealAttachments(scope.project_id, files, id);
+      const brief = {
+        title: form.title.trim(),
+        request:
+          form.request.trim() +
+          (region ? "\n请核对图片区域 " + JSON.stringify(region) : ""),
+      };
+      const data = report
+        ? { ...form, ...brief, materials: samples, references: attachments }
+        : { ...brief, materials: attachments };
+      if (new TextEncoder().encode(JSON.stringify(data)).length > 16 * 1024)
+        throw Error("说明过长，请把长篇内容作为文件上传，保留简短的业务目标。");
+      await open(
+        {
+          id: draft?.id ?? id,
+          ...(draft && { draft, editCommand: id }),
+          type_ref: report ? "domain-onboarding.matter:1" : generalType,
+          data,
+        },
+        true,
       );
     } catch (e) {
       setError(e.message);
@@ -179,113 +259,179 @@ function NewMatter({ request, scope, open, busy, draft, close }) {
   }
   return h(
     "form",
-    {
-      style: panel,
-      onSubmit: (e) => {
-        e.preventDefault();
-        if (!disabled)
-          open(
-            {
-              id: draft?.id ?? id,
-              ...(draft && { draft, editCommand: id }),
-              data: {
-                ...form,
-                materials,
-                references: files[3],
-                request:
-                  form.request +
-                  (region ? "\n请核对图片区域 " + JSON.stringify(region) : ""),
-              },
-            },
-            true,
-          );
-      },
-    },
-    h("h3", null, draft ? "核对关联修订" : "发起接入"),
+    { className: "intake-card intake-stack", onSubmit: submit },
+    h(
+      "div",
+      null,
+      h("h3", null, draft ? "核对关联修订" : "发起接入"),
+      h(
+        "p",
+        null,
+        draft
+          ? "请补充当前样例和修订要求。提交后重新讨论并分别签署，原交接记录不变。"
+          : "从一次真实工作讲起。分析师会核对材料、追问关键细节，再和你确认业务对象、角色、流程、交付与验收条件。",
+      ),
+    ),
+    !report &&
+      h(
+        "details",
+        { className: "intake-guide" },
+        h("summary", null, "领域包会定义什么？"),
+        h(
+          "p",
+          null,
+          "一份领域包定义描述团队如何完成一类业务，包括" +
+            Object.values(packageSections).join("、") +
+            "。",
+        ),
+        h(
+          "p",
+          null,
+          "例如，手写记录转报告需要说明谁核对模糊数字、怎样处理缺项、报告交给谁，以及如何用原件验收。",
+        ),
+        h(
+          "p",
+          null,
+          "分析师访谈后，架构师整理草案，独立评审核对反例，再由你确认定义。开发和上线另行决定。",
+        ),
+      ),
     draft && h(RevisionSource, { previous: draft.data.previous }),
     h(
-      "p",
-      null,
-      draft
-        ? "请补充当前样例和修订要求。提交后重新讨论并分别签署，原交接记录不变。"
-        : "用一次实际工作说明怎样从原件得到成品。材料不齐也可以先和分析师讨论。",
+      "div",
+      { className: "intake-files-grid" },
+      input("title", "事项名称", "text", "例如 打桩记录整理"),
+      !draft &&
+        h(
+          "label",
+          null,
+          "接入目标",
+          h(
+            "select",
+            {
+              value: report ? "report" : "discovery",
+              disabled,
+              onChange: (e) => {
+                setReport(e.target.value === "report");
+                inspect(null);
+                changed();
+              },
+            },
+            h("option", { value: "discovery" }, "梳理业务并定义领域包"),
+            h("option", { value: "report" }, "双表制表 · 试装与上线"),
+          ),
+        ),
+      report && input("day", "示例业务日（可选）", "date"),
     ),
-    input("title", "事项名称", "text", "例如 施工日报汇总"),
-    input("day", "示例业务日", "date"),
     input(
       "request",
       "平时怎么做，怎样算做对了？",
       "textarea",
-      "可以举例说说核对哪几列、发现错误怎么处理、谁来取件。",
+      "谁发起、提供什么、交给谁？可以举一个成功的例子，再说说遇到例外怎么办。",
+    ),
+    report &&
+      h(
+        "div",
+        null,
+        h(
+          "p",
+          null,
+          "制表专项可指定用于试算的工作簿。其他原件和参考资料请在下方一起添加。",
+        ),
+        h(
+          "div",
+          { className: "intake-files-grid" },
+          ...["第一份输入", "第二份输入", "空白模板（可选）"].map((label, i) =>
+            picker(i, label, {
+              purpose: i === 2 ? "template" : "input",
+              accept: ".xlsx",
+              multiple: false,
+              value: books[i] ? [books[i]] : [],
+              onChange: (next) => {
+                setBooks((old) => {
+                  const revised = old.slice();
+                  revised[i] = next[0];
+                  return revised;
+                });
+                inspect(null);
+                changed();
+              },
+            }),
+          ),
+        ),
+      ),
+    h(
+      "div",
+      null,
+      picker(
+        "documents",
+        report ? "成品样例、图片和说明" : "业务材料（可选）",
+        {
+          value: files,
+          purpose: "reference",
+          multiple: true,
+          accept: "",
+          paged: true,
+          onRegion: (value) => {
+            setRegion(value);
+            changed();
+          },
+          onChange: (next) => {
+            setFiles(next);
+            if (!next.includes(region?.material)) setRegion(undefined);
+            inspect(null);
+            changed();
+          },
+        },
+      ),
+      h(
+        "p",
+        null,
+        "可拖入或多次选择任意格式的文件，单个文件最多 64 MiB。无法自动识别的材料将保留原件，可补充文字说明。",
+      ),
     ),
     h(
       "div",
-      { style: row },
-      ...[
-        "第一份输入",
-        "第二份输入",
-        "空白模板（可选）",
-        "成品样例、图片和说明",
-      ].map((label, i) =>
-        h(MaterialPicker, {
-          key: i,
-          label,
-          projectId: scope.project_id,
-          disabled: busy,
-          value: files[i],
-          purpose: ["input", "input", "template", "reference"][i],
-          multiple: i === 3,
-          accept: i === 3 ? undefined : ".xlsx",
-          onRegion:
-            i === 3
-              ? (value) => {
-                  setRegion(value);
-                  setId(crypto.randomUUID());
-                }
-              : undefined,
-          onBusyChange: (v) => setUploads((old) => ({ ...old, [i]: v })),
-          onChange: (next) => {
-            setFiles((old) => old.map((v, n) => (i === n ? next : v)));
-            setRegion(null);
-            inspect(null);
-            setId(crypto.randomUUID());
-          },
-        }),
+      { className: "intake-actions" },
+      h(
+        "div",
+        { className: "intake-files" },
+        h(
+          "button",
+          { type: "button", onClick: peek, disabled: disabled || !all.length },
+          "检查材料",
+        ),
+        h(
+          "small",
+          { "aria-live": "polite" },
+          all.length
+            ? "已添加 " + all.length + " 份材料"
+            : "可以只提交文字说明",
+        ),
       ),
-    ),
-    h(
-      "p",
-      null,
+      draft &&
+        h("button", { type: "button", disabled, onClick: close }, "取消编辑"),
       h(
         "button",
         {
-          type: "button",
-          onClick: peek,
-          disabled: disabled || !files.flat().length,
+          className: "primary",
+          disabled:
+            disabled ||
+            !form.title.trim() ||
+            !form.request.trim() ||
+            (report && ((books[1] && !books[0]) || (books[2] && !books[1]))),
         },
-        "检查材料",
+        draft ? "确认提交关联修订" : "提交给业务分析师",
       ),
     ),
-    error && h("p", { role: "alert" }, error),
-    inspection && show("查看识别的内容和位置", inspection),
-    h(
-      "details",
-      null,
-      h("summary", null, "开发协作（可选）"),
-      input("destination", "受托项目编号"),
-    ),
-    h(
-      "button",
-      {
-        disabled:
-          disabled ||
-          (!files[0].length && materials.length > 0) ||
-          (!files[1].length && files[2].length > 0),
-      },
-      draft ? "确认提交关联修订" : "提交给业务分析师",
-    ),
-    draft &&
-      h("button", { type: "button", disabled, onClick: close }, "取消编辑"),
+    (error || launchError) && h("p", { role: "alert" }, error || launchError),
+    inspection && h(Inspection, { result: inspection }),
+    report &&
+      h(
+        "details",
+        null,
+        h("summary", null, "开发协作（可选）"),
+        input("destination", "受托项目编号"),
+      ),
   );
 }
 function Decision({ request, scope, decision, builds, holdout, refresh }) {
@@ -326,6 +472,7 @@ function Decision({ request, scope, decision, builds, holdout, refresh }) {
         : value.review_digest === data.review_digest),
   )?.value;
   const label = {
+    definition: "确认领域包定义",
     requirements: "确认本版完整需求",
     acceptance: "确认本次业务验收结果",
     release: "批准此版本上线",
@@ -396,6 +543,24 @@ function Decision({ request, scope, decision, builds, holdout, refresh }) {
               : "待核对",
     ),
     h("p", { style: { whiteSpace: "pre-wrap" } }, data.summary),
+    kind === "definition" &&
+      h(
+        "section",
+        null,
+        ...Object.entries(packageSections).map(([key, title]) =>
+          h(
+            "section",
+            { key },
+            h("h4", null, title),
+            h("ul", null, ...data[key].map((x, i) => h("li", { key: i }, x))),
+          ),
+        ),
+        h(
+          "p",
+          null,
+          "此次确认只冻结领域包定义。实现、业务验收和上线需另行办理。",
+        ),
+      ),
     kind === "requirements" &&
       h(
         "div",
@@ -508,7 +673,9 @@ function Decision({ request, scope, decision, builds, holdout, refresh }) {
         null,
         "撤回原因 " +
           decision.withdrawal.reason +
-          "。已签版本保留供追溯。请发起关联修订，已激活的试点请从上线记录核对后回退。",
+          (kind === "definition"
+            ? "。定义已撤回，原版保留供追溯。"
+            : "。已签版本保留供追溯。请发起关联修订，已激活的试点请从上线记录核对后回退。"),
       ),
     decision.invalidated &&
       h("p", null, "原签署仅供追溯，继续办理请发起关联修订。"),
@@ -521,7 +688,9 @@ function Decision({ request, scope, decision, builds, holdout, refresh }) {
         h(
           "p",
           null,
-          "撤回后不能继续使用本次签署。试运行将停止接收新业务，已经生效的变更须单独回退。",
+          kind === "definition"
+            ? "撤回后，此版定义仅供追溯。"
+            : "撤回后不能继续使用本次签署。试运行将停止接收新业务，已经生效的变更须单独回退。",
         ),
         h(
           "label",
@@ -563,7 +732,11 @@ function Decision({ request, scope, decision, builds, holdout, refresh }) {
             (kind === "acceptance" &&
               holdout?.required &&
               holdout.state !== "passed") ||
-            (kind === "requirements" ? !view : !candidate),
+            (kind === "requirements"
+              ? !view
+              : kind === "definition"
+                ? !decision.audit?.ready
+                : !candidate),
           onClick: confirm,
         },
         sent ? "确认已提交" : label,
@@ -609,6 +782,7 @@ function Team({ request, projectId, epoch, refresh }) {
     selected &&
       h(RoleConversation, {
         project: selected,
+        sealMaterials: sealAttachments,
         initialOwner: projectId,
         request,
         refresh,
@@ -715,6 +889,7 @@ function Case({ request, scope }) {
               {
                 ...scope,
                 types: [
+                  generalType,
                   "domain-onboarding.matter:1",
                   "domain-onboarding.tracking:1",
                 ],
@@ -735,7 +910,11 @@ function Case({ request, scope }) {
           if (alive)
             setHistory(
               items
-                .filter((x) => x.type_ref === "domain-onboarding.matter:1")
+                .filter(
+                  (x) =>
+                    x.type_ref === "domain-onboarding.matter:1" ||
+                    x.type_ref === generalType,
+                )
                 .map((x) => ({ ...x, execution: links.get(x.id) })),
             );
         } else if (active?.execution) {
@@ -764,7 +943,7 @@ function Case({ request, scope }) {
     try {
       if (!item.execution) {
         const entity_id = item.id;
-        const owner =
+        let owner =
           item.draft &&
           Object.keys(item.data).every(
             (key) =>
@@ -781,7 +960,7 @@ function Case({ request, scope }) {
                     ? "revision-" + item.editCommand
                     : "put-" + entity_id,
                   ...(item.draft && { require_unstarted: true }),
-                  type_ref: "domain-onboarding.matter:1",
+                  type_ref: item.type_ref,
                   data: item.data,
                 })
               : item;
@@ -798,6 +977,8 @@ function Case({ request, scope }) {
               fresh,
             )
           ).configuration;
+        const entry =
+          item.type_ref === generalType ? selection.workflow_ref : reportFlow;
         let current = await config();
         if (!current) {
           const project = (
@@ -857,6 +1038,35 @@ function Case({ request, scope }) {
             throw Error("此事项已有多次执行，请先核对当前工作。");
           execution = roots[0];
         }
+        // Changing the entry for one matter must not rewrite the project's
+        // selected agents, runtime overrides, or prior executions.
+        const base =
+          current.data.base_workflow_ref ?? current.data.workflow_ref;
+        if (
+          !execution &&
+          [reportFlow, selection.workflow_ref].includes(base) &&
+          base !== entry
+        ) {
+          if (current.type === "work_configuration")
+            throw Error("此事项的执行配置与所选接入目标不符。请核对工作配置。");
+          await request("work.configuration.update", {
+            project_id: projectId,
+            domain_epoch: scope.epoch,
+            target: entity_id,
+            expected_revision: owner.revision,
+            command_id: "entry-" + entity_id,
+            payload: {
+              workflow_ref: entry,
+              standard_ref: selection.standard_ref,
+            },
+          });
+          current = await config();
+          owner = await request(
+            "query.domain.entity",
+            { ...scope, entity_id },
+            fresh,
+          );
+        }
         const started = execution
           ? { execution_id: execution }
           : await request("domain.workflow.start", {
@@ -888,30 +1098,33 @@ function Case({ request, scope }) {
     }
   }
   const job = release.items?.[0]?.value;
+  const general = active?.type_ref === generalType;
   return h(
     "main",
-    { style: { maxWidth: 1100, padding: 20, margin: "0 auto" } },
-    h("h2", null, active?.data.title ?? "领域接入"),
+    { className: "intake-page" },
+    h("h2", null, tab === 0 ? "领域接入" : (active?.data.title ?? "领域接入")),
     h(
       "nav",
-      { style: row },
+      { className: "intake-nav" },
       ...phases.map((name, i) =>
-        h(
-          "button",
-          {
-            key: name,
-            disabled: busy || (!active && i > 0 && i < 5),
-            "aria-pressed": tab === i,
-            onClick: () => {
-              change(i);
-              setError("");
-            },
-          },
-          name,
-        ),
+        (general || !active) && [3, 4].includes(i)
+          ? null
+          : h(
+              "button",
+              {
+                key: name,
+                disabled: busy || (!active && i > 0 && i < 5),
+                "aria-pressed": tab === i,
+                onClick: () => {
+                  change(i);
+                  setError("");
+                },
+              },
+              i === 2 && (general || !active) ? "领域包定义" : name,
+            ),
       ),
     ),
-    error && h("p", { role: "alert" }, error),
+    error && tab !== 0 && h("p", { role: "alert" }, error),
     tab === 0 &&
       h(
         "section",
@@ -922,7 +1135,9 @@ function Case({ request, scope }) {
             { style: { ...panel, ...row }, key: item.id },
             item.data.title,
             " · ",
-            item.data.day,
+            item.type_ref === generalType
+              ? "领域包定义"
+              : item.data.day || "双表制表",
             h(
               "button",
               {
@@ -942,6 +1157,7 @@ function Case({ request, scope }) {
         ),
         h(NewMatter, {
           key: draft?.id ?? "new",
+          launchError: error,
           request,
           scope,
           open,
@@ -957,14 +1173,17 @@ function Case({ request, scope }) {
         h(
           "p",
           null,
-          "在等待补充的环节答复或补件。完整需求、业务验收结果和上线范围需要您分别确认。",
+          general
+            ? "在此答复分析师的追问或补充材料。请在「领域包定义」核对独立复核结果并确认定义。"
+            : "在等待补充的环节答复或补件。完整需求、业务验收结果和上线范围需要您分别确认。",
         ),
-        h(WorkflowDelegations, {
-          request,
-          projectId,
-          root: active.execution,
-          questionsOnly: true,
-        }),
+        !general &&
+          h(WorkflowDelegations, {
+            request,
+            projectId,
+            root: active.execution,
+            questionsOnly: true,
+          }),
         ...(release.questions ?? []).map((item) =>
           h(
             "article",
@@ -972,12 +1191,18 @@ function Case({ request, scope }) {
             h(
               "h3",
               null,
-              ["interview", "requirements"].includes(item.step)
+              ["interview", "requirements", "definition"].includes(item.step)
                 ? "业务分析师请您确认"
                 : "需要补充信息",
             ),
             h("p", { style: { whiteSpace: "pre-wrap" } }, item.text),
-            h(WorkflowStepInput, { request, projectId, item, refresh: poll }),
+            h(WorkflowStepInput, {
+              request,
+              projectId,
+              item,
+              refresh: poll,
+              sealMaterials: sealAttachments,
+            }),
           ),
         ),
         release.decisions?.some((x) => x.status === "waiting_confirmation") &&
@@ -991,11 +1216,16 @@ function Case({ request, scope }) {
       h(
         "section",
         { style: panel },
-        h("h3", null, active.data.day),
+        h("h3", null, general ? "业务原文" : active.data.day),
         h(RevisionSource, { previous: active.data.previous }),
         h("p", null, active.data.request),
-        ...active.data.materials.map(download),
-        ...active.data.references.map(download),
+        h(Attachments, {
+          key: active.id,
+          files: active.data.materials,
+          project: projectId,
+        }),
+        !general &&
+          h(Attachments, { files: active.data.references, project: projectId }),
         (release.holdout?.required || release.holdout?.can_opt_in) &&
           h(Holdout, {
             projectId,
@@ -1017,7 +1247,13 @@ function Case({ request, scope }) {
           }),
         ),
         !(release.decisions ?? []).length &&
-          h("p", null, "分析师提交业务说明后，可在此核对依据和试算。"),
+          h(
+            "p",
+            null,
+            general
+              ? "待分析师与架构师完成梳理、评审人独立复核后，可在这里确认领域包定义。"
+              : "分析师提交业务说明后，可在此核对依据和试算。",
+          ),
       ),
     tab === 3 &&
       h(
@@ -1089,61 +1325,106 @@ function Case({ request, scope }) {
       h(Team, { request, projectId, epoch: scope.epoch, refresh: poll }),
   );
 }
-export function Onboarding() {
-  const { request, project, epoch } = useDomain();
+function CreateProject() {
+  const { request, project, epoch, navigate, contribution } = useDomain();
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
   const [command, setCommand] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
-  if (project.id)
-    return h(Case, {
-      key: project.id,
-      request,
-      scope: { project_id: project.id, epoch },
-    });
   return h(
-    "form",
-    {
-      onSubmit: async (event) => {
-        event.preventDefault();
-        setBusy(true);
-        setError("");
-        try {
-          const result = await request("domain.project.create", {
-            epoch,
-            title: title.trim(),
-            command_id: command,
-            rsi: {
-              provide: true,
-              receive: true,
-              auto_reflect: true,
-              auto_adopt: false,
-            },
-          });
-          project.select(result.id);
-        } catch (e) {
-          setError(e.message);
-        } finally {
-          setBusy(false);
-        }
-      },
-    },
-    h("h2", null, "领域接入"),
-    h("p", null, "选择既有项目，或为本次接入创建项目。"),
+    "main",
+    { className: "intake-page" },
     h(
-      "label",
-      null,
-      "项目名称 ",
-      h("input", {
-        value: title,
-        required: true,
-        onChange: (e) => {
-          setTitle(e.target.value);
-          setCommand(crypto.randomUUID());
+      "section",
+      { className: "intake-create" },
+      h("h2", null, "领域接入"),
+      h(
+        "form",
+        {
+          className: "intake-card intake-stack",
+          onSubmit: async (event) => {
+            event.preventDefault();
+            setBusy(true);
+            setError("");
+            try {
+              const result = await request("domain.project.create", {
+                epoch,
+                title: title.trim(),
+                command_id: command,
+                rsi: {
+                  provide: true,
+                  receive: true,
+                  auto_reflect: true,
+                  auto_adopt: false,
+                },
+              });
+              navigate({
+                view: contribution,
+                project: result.id,
+                params: { tab: "intake" },
+              });
+            } catch (e) {
+              setError(e.message);
+            } finally {
+              setBusy(false);
+            }
+          },
         },
-      }),
+        h("h3", null, "新建接入项目"),
+        h(
+          "p",
+          null,
+          "选择左侧已有项目，或新建项目来整理业务材料、讨论需求和定义领域包。",
+        ),
+        h(
+          "div",
+          { className: "intake-fields" },
+          h(
+            "label",
+            null,
+            "项目名称",
+            h("input", {
+              value: title,
+              required: true,
+              disabled: busy,
+              placeholder: "例如 现场作业记录",
+              onChange: (e) => {
+                setTitle(e.target.value);
+                setCommand(crypto.randomUUID());
+              },
+            }),
+          ),
+          h(
+            "button",
+            { className: "primary", disabled: busy || !title.trim() },
+            "新建接入项目",
+          ),
+        ),
+        project.id &&
+          h(
+            "button",
+            {
+              type: "button",
+              onClick: () =>
+                navigate({ view: contribution, params: { tab: "intake" } }),
+            },
+            "返回当前项目",
+          ),
+        error && h("p", { role: "alert" }, error),
+      ),
     ),
-    h("button", { disabled: busy || !title.trim() }, "新建接入项目"),
-    error && h("p", { role: "alert" }, error),
+  );
+}
+export function Onboarding() {
+  const { request, project, epoch } = useDomain();
+  return h(
+    Shell,
+    { create: h(CreateProject) },
+    project.id &&
+      h(Case, {
+        key: project.id,
+        request,
+        scope: { project_id: project.id, epoch },
+      }),
   );
 }

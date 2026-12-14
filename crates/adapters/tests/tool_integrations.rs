@@ -1381,8 +1381,27 @@ fn workflow_tool_dispatch_respects_ancestor_pause_and_original_execution_fences(
         .unwrap();
     assert_eq!(saved["data"]["status"], "prepared");
     conn.execute("UPDATE governance_records SET data=json_set(data,'$.paused',json('false')),revision=2 WHERE id='root'",[]).unwrap();
+    conn.execute("UPDATE governance_records SET data=json_set(data,'$.status','failed','$.steps[0].status','failed','$.steps[0].failure',json('{\"code\":\"child_execution_failed\"}')),revision=3 WHERE id='root'",[]).unwrap();
+    let waiting = engine
+        .store
+        .workflow_tool_facts(&authority, &project)
+        .unwrap();
+    assert!(!waiting.allowed && waiting.suspended);
+    assert!(
+        ToolCall::read(engine.store.as_ref(), &invocation.id)
+            .unwrap()
+            .claim(engine.store.as_ref())
+            .unwrap()
+            .is_none()
+    );
+    conn.execute("UPDATE governance_records SET data=json_remove(json_set(data,'$.status','running','$.steps[0].status','running'),'$.steps[0].failure'),revision=4 WHERE id='root'",[]).unwrap();
+    let resumed = engine
+        .store
+        .workflow_tool_facts(&authority, &project)
+        .unwrap();
+    assert!(resumed.allowed && !resumed.suspended);
     let original = ToolCall::read(engine.store.as_ref(), &invocation.id).unwrap();
-    conn.execute("UPDATE governance_records SET data=json_set(data,'$.steps[0].id','replacement-execution'),revision=3 WHERE id='root'",[]).unwrap();
+    conn.execute("UPDATE governance_records SET data=json_set(data,'$.steps[0].id','replacement-execution'),revision=5 WHERE id='root'",[]).unwrap();
     assert!(original.claim(engine.store.as_ref()).unwrap().is_none());
     assert!(
         ToolCall::read(engine.store.as_ref(), &invocation.id)

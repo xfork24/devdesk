@@ -30,6 +30,11 @@ def source():
     spec["domain"]["id"] = DOMAIN
     spec["domain"]["name"] = "Synthetic onboarding signatures"
     spec["entities"]["matter"] = spec["entities"].pop("case")
+    # The production history page reads both work item types in one query.
+    spec["entities"]["application"] = {
+        "name": "Application",
+        "fields": {"title": "string", "request": "string", "materials": "array"},
+    }
     spec["entities"]["tracking"] = {
         "name": "Tracking",
         "fields": {"matter": "string", "execution": "string"},

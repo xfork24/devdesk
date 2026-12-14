@@ -3,7 +3,7 @@
 use super::*;
 use crate::github::{
     GitHubPullRequests,
-    publication::{actor, blocked},
+    publication::{PRIVATE_RULES_UNAVAILABLE, actor, blocked},
 };
 use std::time::Duration;
 use std::{cell::RefCell, process::Command};
@@ -13,6 +13,23 @@ fn rejected_by_remote_gate(value: &Value) -> bool {
         .as_u64()
         .or_else(|| value["status"].as_str()?.parse().ok());
     matches!(code, Some(403 | 405 | 409 | 422))
+}
+
+fn private_rules_unavailable(method: &str, endpoint: &str, value: &Value) -> bool {
+    method == "GET"
+        && endpoint.starts_with("repos/")
+        && endpoint.contains("/rules/branches/")
+        && (value["status"] == "403" || value["status"] == 403)
+        && value["message"]
+            == "Upgrade to GitHub Pro or make this repository public to enable this feature."
+}
+
+fn rule_read_error(error: Error, message: &str) -> Error {
+    if error.code == PRIVATE_RULES_UNAVAILABLE {
+        error
+    } else {
+        blocked(message)
+    }
 }
 pub(crate) fn segment(value: &str) -> String {
     value
@@ -78,6 +95,17 @@ fn execute_api(
         return value.map_err(storage);
     }
     if output.code != 0 || output.truncated {
+        if !output.truncated
+            && value
+                .as_ref()
+                .is_ok_and(|value| private_rules_unavailable(method, endpoint, value))
+        {
+            return Err(err(
+                PRIVATE_RULES_UNAVAILABLE,
+                "GitHub 当前套餐不提供该私有仓库的分支规则查询",
+            )
+            .technical_not_applied());
+        }
         let message = "GitHub 交付请求未成功；请核对远端 required checks、评审、权限和网络";
         let stderr = String::from_utf8_lossy(&output.stderr);
         let rejected = value.as_ref().ok().is_some_and(rejected_by_remote_gate)
@@ -110,8 +138,12 @@ impl GitHubPullRequests {
         let read = |path: &str| {
             let mut command = Self::github_api();
             Self::bind_token(&mut command, token.as_deref(), source)?;
-            execute_api(command, "GET", path, None)
-                .map_err(|_| blocked("无法核对旧式推进的 GitHub 身份或规则，请检查发布凭据"))
+            execute_api(command, "GET", path, None).map_err(|error| {
+                rule_read_error(
+                    error,
+                    "无法核对旧式推进的 GitHub 身份或规则，请检查发布凭据",
+                )
+            })
         };
         let identity = actor(&read("user")?).ok_or_else(|| blocked("GitHub 未确认旧式推进账号"))?;
         let (mode, _) = self.authorize_publication(repository, branch, source, &identity, read)?;
@@ -173,7 +205,7 @@ impl GitHubPullRequests {
                             } else {
                                 call("GET", path, None)
                             };
-                            evidence.map_err(|_| blocked(
+                            evidence.map_err(|error| rule_read_error(error,
                                 "无法读取 GitHub 分支或规则详情，请核对发布凭据及只读规则核验凭据",
                             ))
                         },
@@ -903,6 +935,22 @@ fn tested_merge_revision(request: &ChangeRequestMergeRequest) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn branch_rules_plan_error_is_distinct_from_permission_failure() {
+        let endpoint = "repos/owner/repo/rules/branches/main?per_page=100";
+        let mut body = json!({"status":"403",
+            "message":"Upgrade to GitHub Pro or make this repository public to enable this feature."});
+        assert!(private_rules_unavailable("GET", endpoint, &body));
+        assert!(!private_rules_unavailable("PUT", endpoint, &body));
+        assert!(!private_rules_unavailable(
+            "GET",
+            "repos/owner/repo/rulesets/1",
+            &body
+        ));
+        body["message"] = json!("Resource not accessible by personal access token");
+        assert!(!private_rules_unavailable("GET", endpoint, &body));
+    }
     use std::cell::{Cell, RefCell};
     fn request() -> ChangeRequestParams {
         let merge = uuid::Uuid::new_v4().to_string();

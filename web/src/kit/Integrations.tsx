@@ -210,6 +210,25 @@ function inToolCatalog(row: Row, native: boolean) {
   );
 }
 
+// Use display labels so existing exact revisions keep their stored names and hashes.
+const internalToolNames: Readonly<Record<string, string>> = {
+  "builtin-tool-material-inspect": "Inspect Authorized Materials",
+  "builtin-tool-material-process": "Process Project Materials",
+  "builtin-tool-package-prepare": "Build and Trial Package",
+  "builtin-tool-package-release": "Publish Approved Package",
+  "builtin-tool-workflow-delegation-adopt":
+    "Review and Adopt Delegation Results",
+  "builtin-tool-workflow-delegation-inspect":
+    "Inspect Work Delegations and Escalated Questions",
+  "builtin-tool-workflow-delegation-offer": "Delegate Project Work",
+};
+
+function toolCatalogName(row: Row, native: boolean): string {
+  return (
+    (native ? undefined : internalToolNames[row.definition_id]) ?? row.name
+  );
+}
+
 function ToolCatalog({
   request,
   project,
@@ -329,8 +348,13 @@ function ToolCatalog({
   }, [request, project?.id, native, choose, setError]);
   const selected = detail?.id === selection.selected ? detail : undefined;
   const tools = latest(rows.filter((row) => inToolCatalog(row, native))).map(
-    (row) =>
-      selected && selected.definition_id === row.definition_id ? selected : row,
+    (row) => {
+      const tool =
+        selected && selected.definition_id === row.definition_id
+          ? selected
+          : row;
+      return { ...tool, name: toolCatalogName(tool, native) };
+    },
   );
   const harnesses =
     native && selected
@@ -372,7 +396,7 @@ function ToolCatalog({
               id={`configuration-${kind}:${selected.id}`}
               aria-label={native ? "原生工具详情" : "内部工具详情"}
             >
-              <h3>{displayText(selected.name)}</h3>
+              <h3>{displayText(toolCatalogName(selected, native))}</h3>
               <p>
                 {!native && (
                   <>

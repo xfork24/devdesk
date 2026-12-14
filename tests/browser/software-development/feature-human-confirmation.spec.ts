@@ -18,6 +18,114 @@ async function setup(page: Page) {
   }
 }
 
+test("待接单委托和本地 Feature 共用工作队列，接单后沿用来源", async ({
+  page,
+}) => {
+  await setup(page);
+  const project = {
+    id: "queue-project",
+    title: "统一工作队列",
+    revision: 1,
+    workspace_definition: { repository: "fixture/queue", mainline: "main" },
+  };
+  const type_ref = "software-development.feature:1";
+  const record = (id: string, title: string, creation_order: number) => ({
+    id,
+    type_ref,
+    project_id: project.id,
+    revision: 1,
+    creation_order,
+    data: { title },
+  });
+  const local = record("local-feature", "本地 Feature", 1);
+  const delegated = record("delegated-feature", "生成日报", 2);
+  const value = {
+    id: "delivery-ticket",
+    target_owner: delegated.id,
+    source: "source-project",
+    root: "source-instance",
+    request: {
+      entry: "sdk.domain-package.v1",
+      data: { title: "生成日报", initial_requirement: "核对缺失字段。" },
+    },
+  };
+  let accepted = false;
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    let result;
+    switch (call.method) {
+      case "query.workspace":
+      case "query.execution_workspace":
+        result = {
+          active_project: project,
+          projects: [project],
+          total_projects: 1,
+          repository_ready: true,
+          configuration_ready: true,
+          configurations: [],
+          features: [],
+          total_features: 0,
+        };
+        break;
+      case "query.domain.entities":
+        result = {
+          records: accepted ? [local, delegated] : [local],
+          next_after: null,
+        };
+        break;
+      case "query.workflow_delegation":
+        result =
+          call.params.view === "entries"
+            ? { items: [{ value: { name: value.request.entry, type_ref } }] }
+            : {
+                items: [
+                  {
+                    revision: accepted ? 4 : 3,
+                    value: {
+                      ...value,
+                      status: accepted ? "running" : "received",
+                    },
+                  },
+                ],
+              };
+        break;
+      case "workflow.delegation.accept":
+        expect(call.params).toMatchObject({
+          project_id: project.id,
+          delegation_id: value.id,
+          expected_revision: 3,
+        });
+        accepted = true;
+        result = {};
+        break;
+      default:
+        return route.fallback();
+    }
+    await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+  });
+  await page.goto(`/?tab=overview&project_id=${project.id}`);
+  const queue = page.getByRole("region", { name: /Feature 工作队列/ });
+  await expect(
+    queue.getByText(local.data.title, { exact: true }),
+  ).toBeVisible();
+  await expect(queue.getByText("待接单", { exact: true })).toBeVisible();
+  await expect(page.getByText("跨项目委托与待办", { exact: true })).toHaveCount(
+    0,
+  );
+  await queue.getByText("查看委托需求", { exact: true }).click();
+  await expect(
+    queue.getByText("核对缺失字段。", { exact: true }),
+  ).toBeVisible();
+  await queue.getByRole("button", { name: "接单", exact: true }).click();
+  await expect(queue.getByText("待接单", { exact: true })).toHaveCount(0);
+  await expect(
+    queue.getByText(delegated.data.title, { exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    queue.getByRole("button", { name: "打开委托来源 生成日报" }),
+  ).toBeVisible();
+});
+
 async function creationFixture(page: Page, inputs: Record<string, unknown>) {
   await setup(page);
   const project = {

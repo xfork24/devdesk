@@ -205,6 +205,12 @@ function Preview({
   );
 }
 
+export type SealMaterials = (
+  projectId: string,
+  files: MaterialRef[],
+  commandId: string,
+) => Promise<MaterialRef[]>;
+
 type Batch = { file: File; parent?: MaterialRef; commandId: string }[];
 export function MaterialPicker({
   projectId,
@@ -212,6 +218,7 @@ export function MaterialPicker({
   value,
   onChange,
   multiple = true,
+  paged = false,
   label = "添加材料",
   accept = ".xlsx,.docx,.pdf,.csv,.txt,.md,.json,.png,.jpeg,.jpg",
   disabled = false,
@@ -223,6 +230,8 @@ export function MaterialPicker({
   value: MaterialRef[];
   onChange: (next: MaterialRef[]) => void;
   multiple?: boolean;
+  /** Parent seals large collections in pages instead of sending one input list. */
+  paged?: boolean;
   label?: string;
   accept?: string;
   disabled?: boolean;
@@ -256,8 +265,8 @@ export function MaterialPicker({
     onBusyChange?.(true);
     setError("");
     setRetry(undefined);
+    const output: MaterialRef[] = [];
     try {
-      const output: MaterialRef[] = [];
       for (const [index, item] of files.entries()) {
         setStatus(`上传 ${index + 1}/${files.length} · ${item.file.name}`);
         output.push(
@@ -283,11 +292,12 @@ export function MaterialPicker({
         setStatus(`已接收并核验 ${output.length} 个文件`);
       }
     } catch (e) {
+      if (paged && output.length) onChange([...value, ...output]);
       if (abort.signal.aborted) {
         setStatus("已取消上传");
       } else {
         setError(String(e));
-        setRetry(files);
+        setRetry(paged ? files.slice(output.length) : files);
         setStatus("");
       }
     } finally {
@@ -298,7 +308,7 @@ export function MaterialPicker({
   }
   function select(files: File[], parent?: MaterialRef) {
     if (!multiple || parent) files = files.slice(0, 1);
-    if (!parent && value.length + files.length > 32) {
+    if (!paged && !parent && value.length + files.length > 32) {
       setError("每次最多选择 32 份材料");
       return;
     }
@@ -307,7 +317,11 @@ export function MaterialPicker({
       (sum, item) => sum + item.size,
       0,
     );
-    if (total > 64 * 1024 * 1024) {
+    if (files.some((file) => file.size > 64 * 1024 * 1024)) {
+      setError("单个文件不能超过 64 MiB");
+      return;
+    }
+    if (!paged && total > 64 * 1024 * 1024) {
       setError("所选材料总量不能超过 64 MiB");
       return;
     }
@@ -337,9 +351,18 @@ export function MaterialPicker({
   }
   return (
     <div
-      className="material-picker"
+      className={paged ? "material-picker paged-materials" : "material-picker"}
       role="group"
       tabIndex={canPasteImage && !blocked ? 0 : undefined}
+      onDragOver={paged ? (e) => e.preventDefault() : undefined}
+      onDrop={
+        paged
+          ? (e) => {
+              e.preventDefault();
+              if (!blocked) select(Array.from(e.dataTransfer.files));
+            }
+          : undefined
+      }
       onPaste={(e) => {
         if (blocked || !e.clipboardData.files.length) return;
         e.preventDefault();
@@ -351,9 +374,15 @@ export function MaterialPicker({
     >
       <label>
         {label}
+        {paged && (
+          <span aria-hidden="true">
+            {value.length ? "继续添加文件" : "选择文件"}
+          </span>
+        )}
         <input
           type="file"
           multiple={multiple}
+          aria-label={paged ? label : undefined}
           accept={accept}
           disabled={blocked}
           onChange={(e) => {

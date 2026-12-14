@@ -1,4 +1,4 @@
-import { MaterialPicker } from "./MaterialPicker";
+import { MaterialPicker, type SealMaterials } from "./MaterialPicker";
 import type { MaterialRef } from "../sdk/materials";
 import { useRef, useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
@@ -9,9 +9,11 @@ export function WorkflowStepInput({
   projectId,
   item,
   refresh,
+  sealMaterials,
 }: {
   request: Request;
   projectId: string;
+  sealMaterials?: SealMaterials;
   item: Row;
   refresh: () => Promise<void>;
 }) {
@@ -59,6 +61,12 @@ export function WorkflowStepInput({
       const fingerprint = JSON.stringify(params);
       if (attempt.current?.fingerprint !== fingerprint)
         attempt.current = { fingerprint, id: crypto.randomUUID() };
+      if (materials.length && sealMaterials)
+        params.payload.materials = await sealMaterials(
+          projectId,
+          materials,
+          attempt.current.id,
+        );
       await request("workflow.step.input", {
         ...params,
         command_id: attempt.current.id,
@@ -97,6 +105,8 @@ export function WorkflowStepInput({
       <MaterialPicker
         projectId={projectId}
         purpose="step-supplement"
+        accept={sealMaterials ? "" : undefined}
+        paged={!!sealMaterials}
         value={materials}
         label="本次补件"
         disabled={busy || stale || !ready}

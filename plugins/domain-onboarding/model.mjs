@@ -1,5 +1,10 @@
 // Source of the onboarding team. The release build uses the installed SDK compiler.
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
+import {
+  addDiscovery,
+  addEngineeringHandoff,
+  publishDiscovery,
+} from "./definition.mjs";
 import { resolve, dirname, join } from "node:path";
 
 const sdkRoot = resolve(
@@ -14,7 +19,7 @@ const target = resolve(process.argv[2]);
 const domain = {
   id: "domain-onboarding",
   name: "领域接入",
-  version: "0.1.0",
+  version: "0.2.2",
   revision: 1,
 };
 const input = {
@@ -87,7 +92,7 @@ const source = (pointer = "") => ({ input: "request", pointer });
 const model = {
   schema_version: 1,
   domain,
-  entry: { workflow: "intake", mode: "agent_auto" },
+  entry: { workflow: "discovery", mode: "agent_auto" },
   roles: Object.fromEntries(Object.entries(rules).map(([k, [, s]]) => [k, s])),
   skills: Object.fromEntries(
     Object.entries(rules).map(([role, [title, body]]) => [
@@ -371,6 +376,8 @@ for (const role of ["architect", "reviewer", "analyst", "engineer"])
   model.skills[role].body += reportCapabilities;
 model.skills.analyst.body += "\n" + guide("ANALYSIS");
 model.skills.engineer.body += "\n" + guide("DELEGATION");
+addDiscovery(model, step, ref, source);
+addEngineeringHandoff(model, step, ref, source);
 const files = compileDomainModel(model, sdk);
 files.set("catalog/skill/skill.coordinator-v1.json", {
   type: "skill",
@@ -387,6 +394,25 @@ const manifest = files.get("domain.json");
 const defaults = files.get("catalog/defaults.json");
 const admin = "domain-onboarding.plan.coordinator";
 const rpc = [
+  "permission.binding.preflight",
+  "permission.profile.export",
+  "query.configuration_usage",
+  "query.integrations",
+  "query.model_providers",
+  "query.permission_resources",
+  "query.spec_lint",
+  "query.standard",
+  "query.standard_diff",
+  "query.standard_usage",
+  "query.workflow_requirements",
+  "query.workflow_management_summary",
+  "role.revise",
+  "work.configuration.update",
+  "workflow.create",
+  "workflow.delete",
+  "workflow.draft.create",
+  "workflow.draft.update",
+  "workflow.publish",
   "session.open",
   "session.delete",
   "query.configuration_defaults",
@@ -469,12 +495,14 @@ manifest.requires.rpc = [...new Set([...manifest.requires.rpc, ...rpc])].sort();
 for (const name of manifest.requires.rpc)
   if (!sdk.catalog.rpc.includes(name)) throw Error("SDK 缺少 " + name);
 manifest.ui = {
+  style_prefix: "intake-",
   contributions: "ui/contributions.json",
   targets: [
     {
       renderer: "web.react",
       sdk: 1,
       isolation: "iframe",
+      styles: ["ui/web/onboarding.css"],
       bindings: [
         {
           contribution: domain.id + ".home",
@@ -521,7 +549,46 @@ for (const source of files.values()) {
   if (source?.type === "delivery_type") {
     const fields = source.data.content_schema.properties;
     if (fields.summary) fields.summary.minLength = 1;
-    if (source.identity === domain.id + ".audit") {
+    if (source.identity === domain.id + ".application_input") {
+      source.data.content_schema["x-devdesk-material-list"] = "materials";
+      files.get(manifest.entity_types)[
+        "domain-onboarding.application:1"
+      ].schema["x-devdesk-material-list"] = "materials";
+    }
+    if (
+      ["outline", "definition"].some(
+        (key) => source.identity === domain.id + "." + key,
+      )
+    ) {
+      for (const key of [
+        "objects",
+        "roles",
+        "workflows",
+        "capabilities",
+        "deliveries",
+        "acceptance",
+      ])
+        fields[key] = {
+          type: "array",
+          minItems: 1,
+          items: { type: "string", minLength: 1 },
+        };
+    }
+    if (source.identity === domain.id + ".definition") {
+      fields.open.maxItems = 0;
+      fields.coverage = reviewRows(["topic", "resolution", "evidence"], true);
+      fields.resolutions = reviewRows([
+        "id",
+        "topic",
+        "resolution",
+        "evidence",
+      ]);
+    }
+    if (
+      ["audit", "findings"].some(
+        (key) => source.identity === domain.id + "." + key,
+      )
+    ) {
       fields.checks = reviewRows(["topic", "evidence"], true);
       fields.missing = reviewRows(["id", "topic", "issue", "impact"]);
       fields.counterexamples = {
@@ -553,7 +620,8 @@ for (const source of files.values()) {
   }
   if (source?.type === "workflow") {
     for (const step of source.data.steps)
-      if (step.key === "build") (step.tags ??= []).push("delegation-join");
+      if (step.key === "build" || step.key === "verify_delivery")
+        (step.tags ??= []).push("delegation-join");
     for (const step of source.data.steps)
       if (step.key === "implement") {
         step.harness_permission_ref = "builtin-permission-harness-workspace:1";
@@ -562,6 +630,8 @@ for (const source of files.values()) {
     for (const step of source.data.steps)
       if (step.confirmation === "human") {
         step.tags.push("required-decision:" + step.key);
+        if (step.key === "definition")
+          step.tags.push("decision-audit:findings");
         if (step.key === "requirements")
           step.tags.push(
             "decision-preview:material.process",
@@ -618,7 +688,14 @@ for (const source of files.values()) {
         " 你只负责调度、判断缺口、并行与返工，业务沟通由分析师负责。验收未过不允许发布。";
   }
 }
+publishDiscovery(files, defaults);
 refreshCatalogDigest(files);
+for (const name of ["onboarding.css", "attachments.mjs", "catalog.mjs"]) {
+  files.set(
+    "ui/web/" + name,
+    readFileSync(join(import.meta.dirname, name), "utf8"),
+  );
+}
 files.set(
   "ui/web/holdout.mjs",
   readFileSync(join(import.meta.dirname, "holdout.mjs"), "utf8"),

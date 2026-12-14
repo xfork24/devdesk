@@ -139,6 +139,7 @@ try {
   );
   if (stage === "approve" || stage === "withdraw") {
     await frame.getByLabel("事项名称").fill("模拟日报接入");
+    await frame.getByLabel("接入目标").selectOption("report");
     await frame.getByLabel("示例业务日").fill("2026-12-14");
     await frame
       .getByLabel("平时怎么做")

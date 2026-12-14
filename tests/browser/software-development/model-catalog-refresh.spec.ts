@@ -35,6 +35,68 @@ test("切换模型服务商时以实时 DSH 目录作为候选来源", async ({ 
   await expect(page.getByText(/DSH 实时模型目录/)).toBeVisible();
 });
 
+test("DeepSeek 官方目录认证失败后可用同一模型配置重试", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    if (call.params?.model_provider !== "deepseek") return route.fallback();
+    if (call.method === "query.model_catalog_identity") {
+      return route.fulfill({
+        json: {
+          jsonrpc: "2.0",
+          id: call.id,
+          result: { identity: "deepseek-fixture", available: true },
+        },
+      });
+    }
+    if (call.method !== "models.list") return route.fallback();
+    attempts += 1;
+    return route.fulfill({
+      json: {
+        jsonrpc: "2.0",
+        id: call.id,
+        ...(attempts === 1
+          ? {
+              error: {
+                code: -32000,
+                message:
+                  "DeepSeek 拒绝了模型目录请求，请在设置中检查 API key 及账号权限",
+                data: { code: "authentication_required" },
+              },
+            }
+          : {
+              result: {
+                source: "provider_endpoint",
+                models: [
+                  { id: "deepseek-flash" },
+                  { id: "provider-catalog-fixture" },
+                ],
+              },
+            }),
+      },
+    });
+  });
+  await page.goto("/?tab=components&config_tab=model");
+  const panel = page.getByRole("region", { name: "Model 管理" });
+  await panel.getByRole("button", { name: /^DeepSeek Flash/ }).click();
+  await expect(panel.getByRole("alert")).toContainText(
+    "DeepSeek 拒绝了模型目录请求",
+  );
+  await expect(panel.getByLabel("模型标识", { exact: true })).toHaveValue(
+    "deepseek-flash",
+  );
+  await panel
+    .getByRole("button", { name: "刷新模型目录", exact: true })
+    .click();
+  await expect(panel.getByText(/服务商账号模型目录/)).toBeVisible();
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(
+    panel
+      .getByLabel("模型标识", { exact: true })
+      .locator('option[value="provider-catalog-fixture"]'),
+  ).toHaveCount(1);
+});
+
 test("模型目录刷新在配置版本更新后仍发出真实重试并保留草稿", async ({
   page,
 }) => {

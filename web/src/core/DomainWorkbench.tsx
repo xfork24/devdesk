@@ -529,18 +529,12 @@ export function AppRoot() {
     [project, selectProject, route, navigate, shutdown],
   );
   const home = workbenchEntry(activeDirectory);
-  const coreTab =
-    route.params.tab === "execution" &&
-    route.params.smoke_project &&
-    route.params.smoke_instance
-      ? "workflows"
-      : route.params.tab;
+  const coreTab = route.params.tab;
   const corePage =
     selected === "history" || selected === "settings"
       ? selected
       : selected === "core" || (selected === null && !activeDirectory?.active)
-        ? coreTab === "analysis" ||
-          coreTab === "discussion" ||
+        ? coreTab === "discussion" ||
           coreTab === "workflows" ||
           coreTab === "actors"
           ? coreTab
@@ -616,15 +610,6 @@ export function AppRoot() {
             <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
           </ActionButton>
         )}
-        <ActionButton
-          className="nav"
-          aria-current={corePage === "analysis" ? "page" : undefined}
-          onClick={() =>
-            navigate({ view: "core", params: { tab: "analysis" } })
-          }
-        >
-          <MessagesSquare size={18} aria-hidden="true" /> 领域业务分析师
-        </ActionButton>
         {!activeDirectory.active &&
           (
             [

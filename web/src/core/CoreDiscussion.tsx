@@ -8,29 +8,18 @@ import type { Row } from "../sdk/rpc-types";
 import type { DomainRoute } from "../sdk/context";
 
 export function CoreDiscussion({
-  analyst,
   route,
   refresh,
   streamGeneration,
 }: {
-  analyst: boolean;
   route: DomainRoute;
   refresh: () => Promise<void>;
   streamGeneration: number;
 }) {
   const { session_id, turn_id } = route.params;
-  const scope =
-    (analyst
-      ? route.params.analysis_project
-      : route.params.discussion_project) || "";
+  const scope = route.params.discussion_project || "";
   const choose = (value: string | null) =>
-    analyst
-      ? route.replace({ analysis_project: value })
-      : route.push({
-          discussion_project: value,
-          session_id: null,
-          turn_id: null,
-        });
+    route.push({ discussion_project: value, session_id: null, turn_id: null });
   const { projects, project, loading, error } = useDiscussionScope(
     scope,
     streamGeneration,
@@ -38,21 +27,13 @@ export function CoreDiscussion({
   return (
     <>
       <header className="page-heading">
-        {analyst && (
-          <>
-            <h1>领域业务分析师</h1>
-            <p>
-              从一个业务例子开始。说明谁在什么条件下做决定，成功和拒绝各举一例。可以随时补充材料或修订规则。
-            </p>
-          </>
-        )}
         <label>
-          {analyst ? "材料范围" : "讨论范围"}
+          讨论范围
           <ActionSelect
             value={scope}
             onChange={(e) => choose(e.target.value || null)}
           >
-            <option value="">{analyst ? "独立讨论" : "全局 / 跨项目"}</option>
+            <option value="">全局 / 跨项目</option>
             {scope && !project && (
               <option value={scope} disabled>
                 {loading ? "正在核对项目…" : "项目不可用"}
@@ -78,27 +59,23 @@ export function CoreDiscussion({
           request={request}
           streamGeneration={streamGeneration}
           refresh={refresh}
-          {...(analyst
-            ? {
-                preferredAgentId: "builtin-devdesk-agent-domain-analyst",
-                discussionRole: "builtin-devdesk-role-domain-analyst",
-                renderReview: (session: string, turn: Row) => (
-                  <Rules
-                    key={session + turn.id}
-                    session={session}
-                    project={scope}
-                  />
-                ),
-              }
-            : {
-                preferredAgentId: project
-                  ? undefined
-                  : "builtin-devdesk-agent-administrator",
-                initialSession: session_id,
-                initialTurn: turn_id,
-                locateDiscussion: (session_id: string, turn_id: string) =>
-                  route.push({ session_id, turn_id }),
-              })}
+          preferredAgentId={
+            project ? undefined : "builtin-devdesk-agent-administrator"
+          }
+          initialSession={session_id}
+          initialTurn={turn_id}
+          locateDiscussion={(session_id, turn_id) =>
+            route.push({ session_id, turn_id })
+          }
+          renderReview={(session, turn, agent) =>
+            agent === "builtin-devdesk-agent-domain-analyst:1" ? (
+              <Rules
+                key={session + turn.id}
+                session={session}
+                project={scope}
+              />
+            ) : null
+          }
         />
       )}
     </>

@@ -10,7 +10,7 @@ test("measure painted controls on the basic workbench", async ({ page }) => {
   const routes = [
     {
       action: "流程与规范",
-      ready: "DevDesk 基础测试流程",
+      ready: "新建流程",
       scope: "工作流程管理",
     },
     { action: "设置", ready: "保存额度", scope: "" },

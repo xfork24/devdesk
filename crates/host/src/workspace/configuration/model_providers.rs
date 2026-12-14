@@ -7,13 +7,17 @@ fn dsh_catalog_route(provider: &ProviderFacts) -> Option<&'static str> {
         return None;
     }
     match provider.model_family() {
-        "deepseek" if provider.endpoint == "https://api.deepseek.com" && provider.requires_key => {
-            Some("deepseek-official")
-        }
         "zai-coding-cn" => Some("zai-coding-cn"),
         "minimax-cn" => Some("minimax-cn"),
         _ => None,
     }
+}
+
+fn official_deepseek_catalog(provider: &ProviderFacts) -> bool {
+    provider.kind == ProviderKind::CloudSubscription
+        && provider.model_family() == "deepseek"
+        && provider.endpoint == "https://api.deepseek.com"
+        && provider.requires_key
 }
 
 impl Workspace {
@@ -185,7 +189,7 @@ impl Workspace {
                             "auth_kind": if p.kind == ProviderKind::OAuthManaged { "oauth" }
                                 else if p.requires_key { "api_key" } else { "none" },
                             "models": p.models,
-                            "catalog_authority": dsh_catalog_route(&p).map(|_| "dsh_runtime"),
+                            "catalog_authority": if official_deepseek_catalog(&p) { Some("provider_endpoint") } else { dsh_catalog_route(&p).map(|_| "dsh_runtime") },
                         })
                     })
                     .collect();
@@ -198,9 +202,7 @@ impl Workspace {
                     (json!(account), account.is_some(), Value::Null)
                 } else {
                     let p = self.selected_provider(params)?;
-                    if p.kind == ProviderKind::LocalServer
-                        || dsh_catalog_route(&p) == Some("deepseek-official")
-                    {
+                    if p.kind == ProviderKind::LocalServer || official_deepseek_catalog(&p) {
                         let status = self.model_catalog_credential(&p)?;
                         (
                             json!(status.reference),
@@ -251,22 +253,25 @@ impl Workspace {
                         params.get("endpoint").is_none(),
                         "云服务商目录不接受自定义端点",
                     )?;
-                    if let Some(route) = dsh_catalog_route(&p) {
-                        let credential = if route == "deepseek-official" {
-                            let status = self.model_catalog_credential(&p)?;
-                            require(
-                                status.configured && status.available,
+                    if official_deepseek_catalog(&p) {
+                        let status = self.model_catalog_credential(&p)?;
+                        if !status.configured || !status.available {
+                            return Err(err(
+                                "authentication_required",
                                 "请先配置并授权 DeepSeek API key，再读取账号模型目录",
-                            )?;
-                            Some(status.reference)
-                        } else {
-                            None
-                        };
+                            ));
+                        }
+                        return devdesk_adapters::model_providers::discover_deepseek_models(
+                            self.global.as_ref(),
+                            &p,
+                            &status.reference,
+                        );
+                    }
+                    if let Some(route) = dsh_catalog_route(&p) {
                         return devdesk_adapters::model_providers::discover_dsh_models(
                             self.global.as_ref(),
                             &p,
                             route,
-                            credential.as_deref(),
                         );
                     }
                     Ok(

@@ -54,12 +54,14 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let (controller,turn):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             // Latest delivered detail per ticket. Return only reply IDs:
             // packed tool receipts must be restored by the project store.
+            // Active controller waits use writer row IDs to validate this
+            // witness at commit time.
             conn.query_row(r#"
                 WITH delivered AS (
                     SELECT json_extract(c.data,'$.arguments.delegation_id') AS ticket,
                            r.id AS reply, r.rowid AS seq
-                    FROM governance_records c
-                    JOIN governance_records r ON r.id='controller-tool-reply:'||c.id
+                    FROM main.governance_records c
+                    JOIN main.governance_records r ON r.id='controller-tool-reply:'||c.id
                     WHERE c.type='controller_tool_call' AND c.definition_id=?1
                       AND json_extract(c.data,'$.turn_id')=?2
                       AND json_extract(c.data,'$.method')='query.workflow_delegation'

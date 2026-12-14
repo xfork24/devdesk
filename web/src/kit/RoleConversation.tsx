@@ -1,5 +1,9 @@
 import { DISCUSSION_NAMESPACE, type MaterialRef } from "../sdk/materials";
-import { MaterialPicker, MaterialDownload } from "./MaterialPicker";
+import {
+  MaterialPicker,
+  MaterialDownload,
+  type SealMaterials,
+} from "./MaterialPicker";
 import { DomainProvider } from "../sdk/context";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
@@ -61,7 +65,12 @@ type Props = {
   roleAliases?: Readonly<Record<string, string>>;
   preferredAgentId?: string;
   discussionRole?: string;
-  renderReview?: (session: string, latest: Row) => import("react").ReactNode;
+  sealMaterials?: SealMaterials;
+  renderReview?: (
+    session: string,
+    latest: Row,
+    agent: string,
+  ) => import("react").ReactNode;
   showWorkflowReferences?: boolean;
   workflowHref?: (session: Row) => string | undefined;
   configurations?: Row[];
@@ -98,6 +107,7 @@ export function RoleConversation({
   preferredAgentId,
   discussionRole,
   renderReview,
+  sealMaterials,
   showWorkflowReferences,
   workflowHref,
   configurations = [],
@@ -923,6 +933,10 @@ export function RoleConversation({
         await refresh();
         return;
       }
+      const attachments =
+        files.length && sealMaterials && !global
+          ? await sealMaterials(fileOwner, files, basis.commandId)
+          : files;
       const result = await command(
         "conversation.send",
         basis.target,
@@ -930,7 +944,7 @@ export function RoleConversation({
         {
           client_message_id: basis.clientId,
           input,
-          ...(files.length ? { materials: files } : {}),
+          ...(attachments.length ? { materials: attachments } : {}),
           ...(improvement ? { workflow_improvement: true } : {}),
           ...(handoff ? { improvement_handoff: handoff } : {}),
           ...(references.length
@@ -1236,11 +1250,11 @@ export function RoleConversation({
               </div>
             </section>
           )}
-          {roleId === discussionRole &&
+          {(!discussionRole || roleId === discussionRole) &&
             detail &&
             lastCompleted &&
             !detail.active_turn &&
-            renderReview?.(sessionId, lastCompleted)}
+            renderReview?.(sessionId, lastCompleted, detail.session.agent)}
           <RoleExperience
             revision={lastCompleted?.id}
             key={`${global ? "global" : project.id}:${roleId}`}
@@ -1864,6 +1878,8 @@ export function RoleConversation({
                 projectId={fileOwner}
                 purpose={purpose}
                 label="添加讨论材料"
+                accept={sealMaterials && !global ? "" : undefined}
+                paged={!!sealMaterials && !global}
                 disabled={busy || !!active || requiresContinuation}
                 value={files}
                 onChange={(next) =>

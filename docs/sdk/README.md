@@ -27,6 +27,8 @@
 
 执行 `./scripts/release/package.sh sdk` 时，发布脚本从内核与 Web 源码采集最新契约，组装出 `dist/devdesk-domain-sdk-0.6.0.tar.gz`，附带 `.sha256` 校验文件。材料处理所需的解释器、原生工具与离线安装方式见[双表日报接入指南](grouped-reports.md)。
 
+领域包可复用 [OCR 与 Excel 读写](office-materials.md)，在项目内处理已封存的图片和工作簿。
+
 ```mermaid
 flowchart LR
   Host["cargo build -p devdesk-host"] -->|"devdesk-host capabilities --describe"| Cat["catalog.json"]

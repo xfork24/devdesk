@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from openpyxl import Workbook, load_workbook
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
@@ -38,6 +39,94 @@ def excel(title, rows, hide=False):
     output = io.BytesIO()
     wb.save(output)
     return material(title + ".xlsx", output.getvalue())
+
+
+class OfficeMaterials(unittest.TestCase):
+    def test_workbook_creation_and_range_read_use_typed_cells(self):
+        request = {
+            "operation": "workbook",
+            "materials": [],
+            "workbook": {
+                "sheets": [
+                    {
+                        "name": "Inventory",
+                        "columns": ["Item", "Stock", "Released"],
+                        "number_formats": [None, '0.00 "units"', None],
+                        "rows": [
+                            ["=A1", 0, True],
+                            [None, "", False],
+                            [None, None, None],
+                        ],
+                    },
+                    {"name": "Notes", "columns": ["Note"], "rows": []},
+                ]
+            },
+        }
+        produced = process(request)
+        self.assertTrue(produced["verified"])
+        self.assertEqual(produced, process(request))
+        source = material("Inventory.xlsx", base64.b64decode(produced["output_base64"]))
+        wb = load_workbook(io.BytesIO(base64.b64decode(produced["output_base64"])))
+        self.assertEqual(wb["Inventory"]["B2"].number_format, '0.00 "units"')
+        read = process(
+            {
+                "operation": "workbook_read",
+                "materials": [source],
+                "range": {
+                    "sheet": "Inventory",
+                    "first_row": 2,
+                    "rows": 3,
+                    "columns": 3,
+                },
+            }
+        )
+        self.assertEqual(read["sheets"], ["Inventory", "Notes"])
+        self.assertEqual(
+            read["rows"],
+            [
+                [
+                    {"type": "s", "value": "=A1"},
+                    {"type": "n", "value": 0},
+                    {"type": "b", "value": True},
+                ],
+                [None, None, {"type": "b", "value": False}],
+                [None, None, None],
+            ],
+        )
+
+    def test_ocr_rejects_regions_outside_the_normalized_image(self):
+        with self.assertRaisesRegex(Invalid, "图片范围"):
+            process(
+                {
+                    "operation": "recognize",
+                    "materials": [material("sample.png", b"opaque")],
+                    "regions": [{"key": "label", "rect": [0.75, 0, 0.5, 1]}],
+                }
+            )
+
+    def test_ocr_keeps_region_labels_with_slashes_and_unicode(self):
+        image = io.BytesIO()
+        Image.new("RGB", (16, 16), "white").save(image, format="PNG")
+        request = {
+            "operation": "recognize",
+            "materials": [material("inventory.png", image.getvalue())],
+            "regions": [
+                {"key": "Rack/A", "rect": [0, 0, 0.5, 1]},
+                {"key": "库存/余量", "rect": [0.5, 0, 0.5, 1]},
+            ],
+        }
+        with patch("office.shutil.which", return_value=None), patch(
+            "office.ocr", return_value={"words": [{"text": "10", "confidence": 90}]}
+        ):
+            result = process(request)
+        self.assertEqual(
+            [region["key"] for region in result["materials"][0]["regions"]],
+            ["Rack/A", "库存/余量"],
+        )
+        for invalid in ("Rack/A", " ", "Rack\nB", "A" * 49):
+            with self.subTest(key=invalid), self.assertRaisesRegex(Invalid, "标识"):
+                request["regions"][1]["key"] = invalid
+                process(request)
 
 
 class Reports(unittest.TestCase):
@@ -334,6 +423,23 @@ class Reports(unittest.TestCase):
             self.assertEqual(
                 run.call_args.args[0][-2:], ["-c", "tessedit_create_tsv=1"]
             )
+
+    def test_inspect_unrecognized_materials(self):
+        docs = process(
+            {
+                "operation": "inspect",
+                "materials": [
+                    material("现场.dwg", bytes([255, 0, 4, 2])),
+                    material("日志", "施工记录".encode()),
+                    material("record.data", ("桩" * 3000).encode()),
+                ],
+            }
+        )["materials"]
+        self.assertTrue(docs[0]["unsupported"] and docs[0]["partial"])
+        self.assertNotIn("text", docs[0])
+        self.assertEqual(docs[1]["text"], "施工记录")
+        self.assertTrue(docs[2]["partial"])
+        self.assertNotIn("�", docs[2]["text"])
 
     def test_preview_boundaries(self):
         payload = io.BytesIO()

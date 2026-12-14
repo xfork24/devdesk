@@ -45,6 +45,7 @@ import {
   PlanningProgress,
   KernelConnection,
 } from "@devdesk/web-kit";
+import { useFeatureDelegations } from "./useFeatureDelegations";
 
 import { FeatureRequest } from "./FeatureRequest";
 import { requestFields, updateRequest } from "./featureRequestData";
@@ -1391,8 +1392,19 @@ function App({
     : undefined;
   const repositoryReady = loadedData?.repository_ready === true;
   const overviewProject = projectId || project?.id || "";
+  const featureDelegations = useFeatureDelegations(
+    tab === "overview" ? overviewProject : "",
+    rpc,
+  );
+  const pendingDelegations = featureDelegations.pending.filter(
+    ({ value }) =>
+      !features.some((feature) => feature.id === value.target_owner),
+  );
   const showQueue =
-    repositoryReady || Boolean(overviewProject && data?.total_features);
+    repositoryReady ||
+    Boolean(
+      overviewProject && (data?.total_features || pendingDelegations.length),
+    );
   const openOverviewRoute = (feature?: string) => {
     activityRequest.current?.abort();
     setDetailPages({});
@@ -2123,9 +2135,6 @@ function App({
               )}
             </div>
           </div>
-          {projectId && tab === "overview" && (
-            <WorkflowDelegations key={projectId} projectId={projectId} />
-          )}
           {!data && !workspaceError && (
             <section className="panel">
               <Empty>
@@ -2149,7 +2158,9 @@ function App({
                 <div className="panel-heading">
                   <h2 id="feature-queue-title">
                     Feature 工作队列{" "}
-                    <span>{displayText(data.total_features)}</span>
+                    <span>
+                      {(data.total_features ?? 0) + pendingDelegations.length}
+                    </span>
                   </h2>
                   {repositoryReady && queuedFeature && (
                     <div className="actions">
@@ -2181,7 +2192,15 @@ function App({
                     </div>
                   )}
                 </div>
-                {features.length === 0 ? (
+                {featureDelegations.error && (
+                  <div className="actions">
+                    <p role="alert">{featureDelegations.error}</p>
+                    <ActionButton onClick={featureDelegations.reload}>
+                      重新读取委托
+                    </ActionButton>
+                  </div>
+                )}
+                {features.length === 0 && pendingDelegations.length === 0 ? (
                   <Empty>创建第一个 Feature，开始规划与交付。</Empty>
                 ) : (
                   <FeatureBranchQueue
@@ -2200,6 +2219,21 @@ function App({
                     }}
                     request={rpc}
                     revision={branchQueueRevision}
+                    delegations={featureDelegations.inbox}
+                    pendingDelegations={
+                      featurePage === 0 ? pendingDelegations : []
+                    }
+                    onDelegationChanged={() => {
+                      featureDelegations.reload();
+                      void load(true);
+                    }}
+                    onOpenSource={(project, root) =>
+                      domain.navigate({
+                        view: "operations",
+                        project,
+                        params: { root },
+                      })
+                    }
                   />
                 )}
                 <Pagination
@@ -2578,6 +2612,13 @@ function App({
                 setTab("projects");
                 openProject(id, "projects");
               }}
+            />
+          )}
+          {projectId && tab === "projects" && (
+            <WorkflowDelegations
+              key={projectId}
+              projectId={projectId}
+              managementOnly={FEATURE_ENTITY_TYPE}
             />
           )}
           {data && tab === "history" && !domain.isolated && (

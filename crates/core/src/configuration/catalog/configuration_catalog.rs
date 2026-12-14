@@ -256,7 +256,8 @@ impl ConfigurationCatalogSnapshot {
                     && self.is_current(source)
                     && !self.is_historical_domain_source(source)
             });
-        !self.automation_sources.contains(&record.id)
+        !crate::templates::factory_source_archived(&record.id)
+            && !self.automation_sources.contains(&record.id)
             && !unused_execution_source
             && !superseded_domain_entry
             && !(self.domain_catalog
@@ -339,7 +340,15 @@ impl ConfigurationCatalogSnapshot {
                 .contains(&(record.r#type.clone(), record.definition_id.clone()))
     }
     pub fn is_archived(&self, record: &ConfigurationRecord) -> bool {
-        self.is_historical_domain_source(record)
+        // Earlier datasets keep exact pins for old discussions and signed rules.
+        // Do not offer the retired factory copies as package-independent roles.
+        matches!(
+            record.id.as_str(),
+            "builtin-devdesk-role-domain-analyst:1"
+                | "builtin-devdesk-capability-domain-analyst:1"
+                | "builtin-devdesk-agent-domain-analyst:1"
+        ) || crate::templates::factory_source_archived(&record.id)
+            || self.is_historical_domain_source(record)
             || !self.is_current(record)
             || (record.r#type == "standard"
                 && self.archived_standards.get(&record.id) == Some(&true))

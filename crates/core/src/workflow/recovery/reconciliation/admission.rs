@@ -413,7 +413,12 @@ impl Engine {
                     !cancelled
                         && current.value.as_ref() == Some(&observation)
                         && is_original_agent_turn(resources, &observation)
-                        && stopped_agent_can_preserve_workspace(&session, &observation)
+                        && (stopped_agent_can_preserve_workspace(&session, &observation)
+                            || stopped_read_only_turn_without_calls(
+                                &session,
+                                &observation,
+                                calls.revision,
+                            ))
                         && calls
                             .value
                             .as_ref()

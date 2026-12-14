@@ -70,8 +70,7 @@ flowchart TB
      --data ./data --web-dir ./devdesk-core-web-0.6.0
    ```
 
-2. 打开[本地工作台](http://127.0.0.1:4317)。未安装领域包时，在「流程与规范」运行内置基础测试
-   （`builtin-devdesk-workflow-smoke:1`），无需模型凭据即可验证 Host。
+2. 打开[本地工作台](http://127.0.0.1:4317)。启用领域包前可以使用配置、角色讨论、历史和设置。
 3. 要进入行业工作台，[安装并激活领域 ZIP](#加载与激活)。首次体验业务流程可从
    [电商出库示例](docs/plugins/ecommerce-outbound.md)开始。
 

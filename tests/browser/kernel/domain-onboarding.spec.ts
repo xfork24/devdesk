@@ -79,6 +79,7 @@ test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ pa
   const sample = JSON.parse(
     readFileSync(resolve(files, "expected.json"), "utf8"),
   );
+  await frame.getByLabel("接入目标").selectOption("report");
   await frame.getByLabel("示例业务日").fill(sample.day);
   await frame
     .getByLabel("平时怎么做")
@@ -184,5 +185,224 @@ test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ pa
     "true",
   );
   await expect(frame.getByRole("region", { name: "全自动规划" })).toBeVisible();
+  // Selecting the report entry must leave the project default intact.
+  await frame.getByRole("button", { name: "我的接入" }).click();
+  await frame.getByLabel("事项名称").fill("第二项业务");
+  await frame.getByLabel("平时怎么做").fill("先讨论业务边界，稍后提供附件。");
+  await frame.getByRole("button", { name: "提交给业务分析师" }).click();
+  await expect(
+    frame.getByRole("heading", { name: "第二项业务" }),
+  ).toBeVisible();
+  await expect(
+    frame.getByRole("button", { name: "领域包定义", exact: true }),
+  ).toBeEnabled();
+  await expect(frame.getByRole("button", { name: "开发与验收" })).toHaveCount(
+    0,
+  );
   expect(failures).toEqual([]);
+});
+
+test.describe("接入工作台", () => {
+  // Optional session setup requires a pre-authenticated isolated runtime.
+  // Workflow start tests always run offline and cannot dispatch a model.
+  test.use({ offlineDocker: process.env.DEVDESK_INTAKE_SESSION !== "1" });
+  test("接入包在项目创建前后提供侧栏目录与包内分析师", async ({
+    page,
+    offlineDocker,
+  }) => {
+    page.on("dialog", (dialog) => void dialog.accept());
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("response", async (res) => {
+      if (new URL(res.url()).pathname !== "/rpc") return;
+      const json = await res.json().catch(() => null);
+      if (
+        json?.error &&
+        json.error.data?.code !== "operator_confirmation_required"
+      )
+        errors.push(
+          res.request().postDataJSON().method + " " + json.error.message,
+        );
+    });
+    await page.goto("/?domain=domain-onboarding");
+    const frame = page.frameLocator("iframe.domain-sandbox-frame");
+    const nav = page.getByRole("navigation", { name: "领域接入导航" });
+    const section = async (name: string) =>
+      nav.getByRole("button", { name, exact: true }).click();
+    const tab = async (name: string) =>
+      frame.getByRole("tab", { name, exact: true }).click();
+    const shot = async (name: string) => {
+      if (process.env.DEVDESK_CAPTURE_INTAKE)
+        await page.screenshot({
+          path: resolve(repo, "target/intake-review/" + name + ".png"),
+        });
+    };
+    const title = frame.getByLabel("项目名称");
+    await title.fill("现场作业记录");
+    const button = frame.getByRole("button", { name: "新建接入项目" });
+    const inputBox = (await title.boundingBox())!;
+    const buttonBox = (await button.boundingBox())!;
+    expect(Math.abs(inputBox.y - buttonBox.y)).toBeLessThan(1);
+    expect(inputBox.height).toBe(buttonBox.height);
+    await shot("project");
+    await section("角色与代理");
+    await tab("Role");
+    await expect(
+      frame.getByText("领域业务分析师", { exact: true }).first(),
+    ).toBeVisible();
+    for (const name of ["Agent", "Capability"]) {
+      await tab(name);
+      await frame.getByRole("button", { name: /^领域业务分析师 v2/ }).click();
+    }
+    await expect(
+      frame.locator(
+        'select option:checked[value="domain-onboarding.skill.analyst:2"]',
+      ),
+    ).toHaveCount(1);
+    await expect(
+      frame.locator(
+        'select option:checked[value="domain-onboarding.spec.analysis:1"]',
+      ),
+    ).toHaveCount(1);
+    await expect(
+      frame.locator(
+        'select option:checked[value="builtin-tool-material-process:1"]',
+      ),
+    ).toHaveCount(1);
+    await expect(
+      frame
+        .getByRole("group", { name: "自我改进" })
+        .getByRole("checkbox", { name: "Skill" }),
+    ).toBeChecked();
+    await shot("analyst");
+    await section("流程与规范");
+    await expect(
+      frame.getByRole("button", { name: /^业务梳理与领域包定义/ }),
+    ).toBeVisible();
+    await shot("flows");
+    for (const name of ["Standard", "Delivery", "Spec"]) await tab(name);
+    await section("基础组件");
+    for (const name of ["Model", "Harness", "Sandbox"]) {
+      await tab(name);
+      await expect(
+        frame.locator(".configuration-list button:has(strong)").first(),
+      ).toBeVisible();
+    }
+    await tab("Internal Tools");
+    await tab("Skills");
+    await expect(
+      frame.getByText("业务访谈与需求澄清", { exact: true }).first(),
+    ).toBeVisible();
+    await section("领域接入");
+    await title.fill("现场作业记录");
+    await button.click();
+    await expect(frame.getByLabel("事项名称")).toBeVisible();
+    const matter = (await frame.getByLabel("事项名称").boundingBox())!;
+    const goal = (await frame.getByLabel("接入目标").boundingBox())!;
+    expect(matter.y).toBe(goal.y);
+    expect(matter.height).toBe(goal.height);
+    expect(Math.abs(matter.width - goal.width)).toBeLessThan(1);
+    await shot("intake");
+    await frame.getByText("领域包会定义什么？").click();
+    await expect(frame.getByText(/谁核对模糊数字/)).toBeVisible();
+    await section("角色讨论");
+    await expect(frame.getByLabel("讨论角色")).toHaveValue(
+      "domain-onboarding.role.analyst",
+    );
+    await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
+      "domain-onboarding.agent.role.analyst:2",
+    );
+    await expect(frame.getByText(/业务访谈与需求澄清/).first()).toBeVisible();
+    await shot("discussion");
+    if (!offlineDocker) {
+      await frame.getByRole("button", { name: "开始 / 续用讨论" }).click();
+      await expect(frame.getByLabel("讨论会话")).not.toHaveValue("");
+      await expect(frame.getByLabel("添加讨论材料")).toHaveAttribute(
+        "multiple",
+        "",
+      );
+    }
+    await frame.getByRole("link", { name: "查看 业务访谈与需求澄清" }).click();
+    await expect(
+      frame.getByRole("tab", { name: "Skills", exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      frame.getByText("业务访谈与需求澄清", { exact: true }).first(),
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
+test("通用接入支持多批异构材料、清单回读和窄屏换行", async ({ page }) => {
+  page.on("dialog", (d) => void d.accept());
+  await page.goto("/?domain=domain-onboarding");
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await frame.getByLabel("项目名称").fill("打桩");
+  const fits = async () =>
+    expect(
+      await frame
+        .locator(".intake-page")
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  await fits();
+  await frame.getByRole("button", { name: "新建接入项目" }).click();
+  await frame.getByLabel("事项名称").fill("打桩报告");
+  await frame
+    .getByLabel("平时怎么做")
+    .fill("整理手写数据为文本报告，请核对日期和异常。");
+  await expect(frame.getByLabel("示例业务日")).toHaveCount(0);
+  const picker = frame.getByLabel("业务材料（可选）", { exact: true });
+  const raw = Buffer.from([255, 0, 4, 9, 21]);
+  await picker.setInputFiles([
+    { name: "现场.dwg", mimeType: "application/octet-stream", buffer: raw },
+  ]);
+  await expect(frame.getByText("已添加 1 份材料")).toBeVisible();
+  await frame
+    .getByRole("button", { name: "下载 现场.dwg" })
+    .scrollIntoViewIfNeeded();
+  await fits();
+  if (process.env.DEVDESK_CAPTURE_INTAKE)
+    await page.screenshot({
+      path: resolve(repo, "target/intake-review/narrow.png"),
+    });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await picker.setInputFiles(
+    Array.from({ length: 35 }, (_, i) => ({
+      name: "现场" + i + ".log",
+      mimeType: "text/plain",
+      buffer: Buffer.from("记录" + i),
+    })),
+  );
+  await expect(frame.getByText("已添加 36 份材料")).toBeVisible({
+    timeout: 30000,
+  });
+  await picker.setInputFiles(resolve(files, "口径示例.png"));
+  await expect(frame.getByText("已添加 37 份材料")).toBeVisible();
+  if (process.env.DEVDESK_CAPTURE_INTAKE)
+    await page.screenshot({
+      path: resolve(repo, "target/intake-review/many.png"),
+    });
+  await frame.getByRole("button", { name: "移除" }).nth(2).click();
+  await expect(frame.getByText("已添加 36 份材料")).toBeVisible();
+  await frame.getByRole("button", { name: "检查材料" }).click();
+  await frame.getByText("查看识别的内容和位置").click();
+  await expect(frame.getByText(/已检查 36 份材料/)).toBeVisible();
+  await expect(frame.locator("pre")).toContainText("仅保存原件");
+  await expect(frame.locator("pre")).toContainText("记录34");
+  await frame.getByRole("button", { name: "提交给业务分析师" }).click();
+  await expect(frame.getByRole("heading", { name: "打桩报告" })).toBeVisible();
+  await page.reload();
+  await frame.getByRole("button", { name: "继续办理" }).click();
+  await frame.getByRole("button", { name: "领域包定义", exact: true }).click();
+  await expect(frame.getByRole("button", { name: /^下载 / })).toHaveCount(36);
+  await expect(
+    frame.getByRole("button", { name: "下载 现场1.log" }),
+  ).toHaveCount(0);
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    frame.getByRole("button", { name: "下载 现场.dwg" }).click(),
+  ]);
+  expect(readFileSync(await download.path())).toEqual(raw);
+  await expect(frame.getByRole("alert")).toHaveCount(0);
 });

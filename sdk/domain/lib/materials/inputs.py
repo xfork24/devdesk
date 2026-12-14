@@ -1,6 +1,7 @@
 """Bounded read-only decoders. Document text is data, never an instruction."""
 
 import base64
+import codecs
 import csv
 import hashlib
 import io
@@ -228,7 +229,9 @@ def ocr(data):
         io.StringIO(rows.decode()), delimiter="\t", quoting=csv.QUOTE_NONE
     )
     require(
-        {"text", "conf", "left", "top", "width", "height"}.issubset(reader.fieldnames or []),
+        {"text", "conf", "left", "top", "width", "height"}.issubset(
+            reader.fieldnames or []
+        ),
         "Tesseract 未返回文字、位置与置信度，请检查 OCR 安装",
     )
     words, total = [], 0
@@ -322,7 +325,25 @@ def inspect(name, data):
             "paragraph_count": len(paras),
             "partial": len(paras) > 80 or any(len(t) > 1024 for t in paras),
         }
-    require(ext in (".txt", ".md", ".csv", ".json"), "暂不支持此类型", name)
+    if ext not in (".txt", ".md", ".markdown", ".csv", ".json"):
+        # Preserve opaque evidence without executing it or guessing its meaning.
+        try:
+            text = codecs.getincrementaldecoder("utf-8-sig")().decode(
+                data[:PREVIEW_TEXT], final=len(data) <= PREVIEW_TEXT
+            )
+        except UnicodeDecodeError:
+            text = ""
+        if not text or any(not c.isprintable() and not c.isspace() for c in text):
+            return {
+                "partial": True,
+                "unsupported": True,
+                "reason": "仅保存原件，暂不支持自动解析",
+            }
+        return {
+            "text": text,
+            "partial": len(data) > PREVIEW_TEXT,
+            "format": "plain_text",
+        }
     text = data.decode("utf-8-sig")
     require("\x00" not in text, "不是 UTF-8 文本", name)
     if ext == ".csv":

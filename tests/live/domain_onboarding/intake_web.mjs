@@ -44,6 +44,7 @@ try {
   assert(login.ok());
   await page.goto(url + "/?domain=domain-onboarding&project_id=" + project);
   await frame.getByLabel("事项名称").fill("试点施工日报");
+  await frame.getByLabel("接入目标").selectOption("report");
   await frame.getByLabel("示例业务日").fill("2026-12-14");
   await frame
     .getByLabel("平时怎么做")

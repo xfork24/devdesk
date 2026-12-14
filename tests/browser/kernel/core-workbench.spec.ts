@@ -32,7 +32,12 @@ test("领域管理、工作与待办的同排控件对齐，窄屏可以换行",
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/?view=operations&project_id=${project.result!.id}`);
   await expect(page.getByLabel("本页筛选")).toBeVisible();
-  await aligned(".operations-controls:has(a) :is(select, a)");
+  await expect(page.getByLabel("项目范围")).toHaveValue(
+    String(project.result!.id),
+  );
+  await expect(
+    page.getByRole("link", { name: "与领域业务分析师讨论" }),
+  ).toHaveCount(0);
   await aligned(".operations-board .operations-controls :is(select, button)");
 });
 
@@ -72,6 +77,20 @@ test("可在编辑器和列表删除草稿，已发布流程保留精确修订�
     payload: {},
   });
   expect(error).toBeUndefined();
+  const used = await create("标准正在使用的流程");
+  const released = await command("workflow.publish", {
+    target: used.id,
+    expected_revision: used.revision,
+    payload: {},
+  });
+  expect(released.error).toBeUndefined();
+  const standard = await command("standard.capture", {
+    payload: {
+      name: "引用流程的测试标准",
+      root_workflow_refs: [released.result!.id],
+    },
+  });
+  expect(standard.error).toBeUndefined();
   const fork = await command("workflow.draft.create", {
     target: published!.id,
     payload: { name: "从待删除流程创建的草稿" },
@@ -108,7 +127,7 @@ test("可在编辑器和列表删除草稿，已发布流程保留精确修订�
   }
 
   await page
-    .getByRole("button", { name: "删除流程：DevDesk 基础测试流程" })
+    .getByRole("button", { name: "删除流程：标准正在使用的流程" })
     .click();
   await expect(
     page.getByRole("alert").filter({ hasText: "请先替换在用引用" }),
@@ -135,14 +154,13 @@ test("可在编辑器和列表删除草稿，已发布流程保留精确修订�
   expect(publishAgain.error?.message).toContain("原流程已删除");
 });
 
-test("空领域默认提供共享页面，管理员基础流程生成回执并接受人工确认", async ({
+test("空领域提供共享页面，基础测试配置只供历史追溯", async ({
   page,
   kernel,
 }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "工作台导航" });
   await expect(nav.getByRole("button")).toHaveText([
-    "领域业务分析师",
     "角色讨论",
     "流程与规范",
     "角色与代理",
@@ -152,7 +170,7 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   ]);
   await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
-    "builtin-devdesk-agent-administrator:2",
+    "builtin-devdesk-agent-administrator:3",
   );
   await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
     "builtin-devdesk-role-administrator",
@@ -164,7 +182,7 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   await page.getByRole("tab", { name: "Capability", exact: true }).click();
   await expect(
     page.getByRole("button", {
-      name: /^DevDesk Manager · Platform Improvement v2\b/,
+      name: /^DevDesk Manager · Platform Improvement v3\b/,
     }),
   ).toBeVisible();
   await page
@@ -179,7 +197,7 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   ).toBeChecked();
   await page
     .getByLabel("适用 Role", { exact: true })
-    .selectOption("builtin-devdesk-role-administrator:1");
+    .selectOption("builtin-devdesk-role-administrator:2");
   await improvement.getByRole("checkbox", { name: "Workflow" }).uncheck();
   await page.getByRole("button", { name: "保存 Capability 新版本" }).click();
   await expect(page.getByText(/新修订已保存/)).toBeVisible();
@@ -199,79 +217,47 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   const entry = workflows.getByRole("button", {
     name: /^DevDesk 基础测试流程/,
   });
-  await expect(entry).toBeVisible();
+  await expect(entry).toHaveCount(0);
   await expect(
-    workflows.getByRole("button", { name: "返回流程列表", exact: true }),
+    page.getByRole("button", { name: "运行基础测试", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("tab", { name: "Standard", exact: true }).click();
-  await expect(
-    page.getByRole("combobox", { name: "查看 Standard", exact: true }),
-  ).toHaveValue("builtin-devdesk-standard-maintenance:1");
-  await page.getByRole("button", { name: "运行基础测试", exact: true }).click();
-  await expect(page).toHaveURL(/smoke_instance=/);
-  const params = new URL(page.url()).searchParams;
-  const project_id = params.get("smoke_project");
-  const id = params.get("smoke_instance");
-  const workflow = page.getByRole("region", { name: "当前工作流" });
-  const stage = workflow.locator(".workflow-stage-toggle");
-  await expect(stage).toContainText("等待人类确认");
-  if ((await stage.getAttribute("aria-expanded")) === "false")
-    await stage.click();
-  const step = workflow.locator(".workflow-step-toggle");
-  await expect(step).toContainText("生成并确认测试回执");
-  if ((await step.getAttribute("aria-expanded")) === "false")
-    await step.click();
-  const confirm = workflow.getByRole("button", {
-    name: "确认此版本结果",
+  const retired = [
+    "builtin-devdesk-workflow-smoke:1",
+    "builtin-devdesk-standard-maintenance:1",
+    "builtin-devdesk-delivery-workflow-smoke:1",
+    "builtin-devdesk-skill-workflow-smoke:1",
+    "builtin-devdesk-spec-workflow-smoke:1",
+  ];
+  const catalog = await kernel.rpc("query.configuration_index", {
+    limit: 200,
+    include_archived: true,
+  });
+  const current = catalog.result!.records;
+  expect(current).toContainEqual(
+    expect.objectContaining({ id: "builtin-devdesk-role-administrator:2" }),
+  );
+  for (const id of retired) {
+    expect(current).not.toContainEqual(expect.objectContaining({ id }));
+  }
+  const exact = await kernel.rpc("query.configuration_records", {
+    refs: retired,
+  });
+  expect(exact.result!.records).toHaveLength(retired.length);
+  await nav.getByRole("button", { name: "基础组件", exact: true }).click();
+  await page.getByRole("tab", { name: "Internal Tools", exact: true }).click();
+  const tools = page.getByRole("region", {
+    name: "Internal Tools",
     exact: true,
   });
-  await expect(confirm).toBeEnabled();
-  await workflow.getByLabel("确认说明").fill("核对当前基础测试回执");
-  for (const [name, type] of [
-    ["原始派发回执", "workflow_dispatch"],
-    ["原始执行回执", "platform_call"],
-  ]) {
-    const opened = page.waitForEvent("popup");
-    await workflow.getByRole("link", { name, exact: true }).click();
-    const reader = await opened;
-    await expect(reader.getByLabel("完整原始 JSON")).toContainText(type);
-    await reader.close();
-  }
-  await workflow
-    .getByRole("link", { name: "输出：DevDesk 基础测试回执" })
+  await tools
+    .getByRole("button", { name: /^Review and Adopt Delegation Results/ })
     .click();
-  const receipt = page.getByRole("article", { name: "测试回执" });
-  await expect(receipt.getByLabel("交付内容")).toContainText("devdesk-smoke");
-  await receipt.getByRole("link", { name: "返回流程步骤" }).click();
-  await workflow.getByRole("link", { name: "查看执行记录" }).click();
-  const records = page.getByRole("article", { name: "执行记录" });
-  await expect(records.getByRole("log")).toContainText("生成并确认测试回执");
   await expect(
-    records.getByRole("link", { name: "原始执行回执" }),
+    tools.getByRole("heading", { name: "Review and Adopt Delegation Results" }),
   ).toBeVisible();
-  await page.goBack();
-  await expect(workflow.getByLabel("确认说明")).toHaveValue(
-    "核对当前基础测试回执",
-  );
-  await confirm.click();
-  await expect
-    .poll(() =>
-      kernel.rpc("query.workflow_instance", { project_id, id, view: "status" }),
-    )
-    .toMatchObject({
-      result: {
-        record: { data: { status: "completed" } },
-        runtime: {
-          steps: [
-            { status: "completed", outputs: { receipt: expect.any(String) } },
-          ],
-        },
-      },
-    });
-  await page.reload();
-  await expect(workflow.locator(".workflow-stage-toggle")).toContainText(
-    "已完成",
-  );
+  await expect(
+    tools.getByText("workflow.delegation.adopt", { exact: true }),
+  ).toBeVisible();
 
   await nav.getByRole("button", { name: "设置", exact: true }).click();
   const globalLimit = page.getByLabel("全局并发额度", { exact: true });
@@ -307,7 +293,7 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
     .toBe(true);
 });
 
-test("空领域可讨论业务规则，项目范围切换和失效不会回退到全局", async ({
+test("空领域移除接入岗位，普通讨论范围失效不会回退到全局", async ({
   page,
   kernel,
 }) => {
@@ -318,22 +304,23 @@ test("空领域可讨论业务规则，项目范围切换和失效不会回退�
   expect(project.error).toBeUndefined();
   const id = String(project.result!.id);
   await page.goto("/");
-  await page
-    .getByRole("button", { name: "领域业务分析师", exact: true })
-    .click();
-  const scope = page.getByLabel("材料范围", { exact: true });
+  await expect(
+    page.getByRole("button", { name: "领域业务分析师" }),
+  ).toHaveCount(0);
+  const index = await kernel.rpc("query.configuration_index", { limit: 200 });
+  expect(index.result?.records).not.toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: "领域业务分析师" }),
+    ]),
+  );
+  await page.getByRole("button", { name: "角色讨论", exact: true }).click();
+  const scope = page.getByLabel("讨论范围", { exact: true });
   const open = page.getByRole("button", {
     name: "开始 / 续用讨论",
     exact: true,
   });
   await expect(scope).toHaveValue("");
-  await expect(page.getByLabel("讨论角色", { exact: true })).toHaveValue(
-    "builtin-devdesk-role-domain-analyst",
-  );
-  await expect(page.getByLabel("Agent", { exact: true })).toHaveValue(
-    "builtin-devdesk-agent-domain-analyst:1",
-  );
-  await expect(page.getByLabel("讨论范围", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("讨论角色")).not.toContainText("领域业务分析师");
   await scope.selectOption({ label: "规则范围验收" });
   await expect(scope).toHaveValue(id);
   await expect(open).toBeEnabled();
@@ -341,7 +328,7 @@ test("空领域可讨论业务规则，项目范围切换和失效不会回退�
   await expect(scope).toHaveValue(id);
   await expect(open).toBeEnabled();
   const url = new URL(page.url());
-  url.searchParams.set("analysis_project", crypto.randomUUID());
+  url.searchParams.set("discussion_project", crypto.randomUUID());
   await page.goto(url.href);
   await expect(
     page.getByText("当前项目不可用，请检查材料范围。"),
@@ -439,10 +426,7 @@ test("固定合同区分最近确认版、相邻未签草稿和当前签署依�
     }
     return route.fulfill({ json: { jsonrpc: "2.0", id, result } });
   });
-  await page.goto("/");
-  await page
-    .getByRole("button", { name: "领域业务分析师", exact: true })
-    .click();
+  await page.goto("/?view=core&tab=discussion&session_id=" + session.id);
   const panel = page.getByRole("region", { name: "最新业务规则" });
   await expect(panel).toContainText(
     "与最近可见的确认版相比，目标有变更，变更规则 approve",
@@ -462,7 +446,12 @@ test("固定合同区分最近确认版、相邻未签草稿和当前签署依�
     await expect(panel.getByText(value)).toBeVisible();
   const select = panel.getByRole("button", { name: "选用这版规则" });
   await expect(select).toHaveCount(0);
-  await page.getByLabel("材料范围", { exact: true }).selectOption(projectId);
+  await page.goto(
+    "/?view=core&tab=discussion&session_id=" +
+      session.id +
+      "&discussion_project=" +
+      projectId,
+  );
   await expect(
     panel.getByText("业务角色 writer · 执行版本 staff:2"),
   ).toBeVisible();

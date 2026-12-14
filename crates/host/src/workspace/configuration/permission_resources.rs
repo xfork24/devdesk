@@ -861,6 +861,7 @@ mod tests {
             .to_owned();
         let e = w.project_engine(Some(&project)).unwrap();
         w.sync_configuration(&e).unwrap();
+        crate::test_runtime::retired_configuration::legacy_analysis(&e);
         let opened = e
             .open_prepared_session(
                 &crate::test_runtime::ResourceFixture {

@@ -47,6 +47,14 @@
   padding: var(--devdesk-space-1) var(--devdesk-space-4);
   border-radius: var(--devdesk-radius-m);
 }
+.sd-queue-delegation-details {
+  margin: 0 var(--devdesk-space-4) var(--devdesk-space-4);
+  padding-inline-start: var(--devdesk-space-6);
+  overflow-wrap: anywhere;
+}
+.sd-queue-delegation-details p {
+  white-space: pre-wrap;
+}
 .sd-queue-branch-row.selected {
   background: #f3f0fb;
   box-shadow: inset 2px 0 #8c78cb;

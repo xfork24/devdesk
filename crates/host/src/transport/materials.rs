@@ -764,6 +764,12 @@ mod tests {
         for name in ["../x.txt", "sample.pdf", "x.xlsx", "x.png"] {
             assert!(e.seal_material(&id, name, "source", b"broken").is_err());
         }
+        for name in ["capture.heic", "design.dwg", "README", "notes.html"] {
+            let bytes = b"\x00\xffraw data";
+            let pin = e.seal_material(&id, name, "source", bytes).unwrap();
+            assert_eq!(pin.media_type, "application/octet-stream");
+            assert_eq!(e.read_material(&pin).unwrap(), bytes);
+        }
         let data = b"# Hi";
         let lease = begin(&e, &id, "alice", &request(data)).unwrap();
         finish(&e, &id, "alice", &lease, true).unwrap();

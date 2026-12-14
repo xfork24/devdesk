@@ -34,7 +34,7 @@ def setup_engineering(out, client):
     assert (out.parent / "saved.json").is_file(), (
         "Wait for the repository, then repeat setup"
     )
-    archive = ROOT / "target/domain-onboarding/packages/domain-onboarding-0.1.0.zip"
+    archive = ROOT / "target/domain-onboarding/packages/domain-onboarding-0.2.0.zip"
     if not client.call("query.domain.active", domain_id="domain-onboarding").get(
         "active"
     ):
@@ -104,6 +104,8 @@ def start(out, client, joint=False, *, samples=None, prepare_request=None, web=F
             "orchestrator_role_ref",
         )
     }
+    selection["standard_ref"] = "domain-onboarding.standard:1"
+    selection["workflow_ref"] = "domain-onboarding.intake:1"
     assert selection["orchestration"]["mode"] == "agent_auto"
     client.call(
         "project.configuration.update",
@@ -779,7 +781,6 @@ def check_excel(content, sha, folder):
     from io import BytesIO
 
     from openpyxl import load_workbook
-
     from verify import compare_expected
 
     assert sha256(content).hexdigest() == sha

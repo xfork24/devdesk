@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v10"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、118 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v13"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、119 条源定义**，包含 9 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,47 +15,44 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 118 条）
+## 2. 分类总览（15 类 / 119 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
-| `role` | 2 | 管理员与领域业务分析师 |
-| `skill` | 3 | 基础流程验收与基于证据的 Agent 自我改进 |
+| `role` | 2 | 管理员 |
+| `skill` | 3 | Agent 自我改进与旧的验收 Skill 归档 |
 | `spec` | 2 | 基础测试回执、目标交付文档规范 |
-| `standard` | 1 | 基础维护标准 |
-| `workflow` | 1 | 空领域基础自检流程 |
+| `standard` | 1 | 旧基础维护标准归档 |
+| `workflow` | 1 | 旧基础测试流程归档 |
 | `delivery_type` | 2 | 基础测试回执、目标交付文档 |
-| `capability` | 4 | 管理员、领域业务分析师和 Agent 自我改进的能力装配 |
-| `agent` | 3 | 管理员的两个修订和领域业务分析师绑定 |
+| `capability` | 4 | 管理员和 Agent 自我改进的能力装配 |
+| `agent` | 3 | 管理员当前修订和两个兼容归档 |
 | `model` | 7 | 内置预置模型定义 |
 | `harness` | 7 | 六种受管 Harness 与保留的 DSH 修订 |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
 | `permission_profile` | 8 | v2 不可变权限预设（Harness 5 条 + Sandbox 3 条） |
-| `tool` | 56 | 6 条 `harness.native` 原生工具 + 50 条通用 `platform` 平台工具 |
-| **合计** | **118** | |
+| `tool` | 57 | 6 条 `harness.native` 原生工具 + 51 条通用 `platform` 平台工具 |
+| **合计** | **119** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
-## 3. 空领域管理员与基础自检套件（8 类，各 1 条）
+## 3. 空领域管理员与交付配置（5 类）
 
-Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-devdesk-*` 组成的管理与自检闭环，支持在无外部模型凭据的前提下验证调度、回执与人工确认链路：
+Host 在未激活任何领域 ZIP 时仍可使用 DevDesk Manager。下表列出当前管理员及其交付配置。
 
 | 分类 | 源标识与修订 | 名称 | 核心定义 |
 |---|---|---|---|
-| `role` | `builtin-devdesk-role-administrator:1` | DevDesk Manager | 维护 DevDesk 工作台与配置，先核对记录再在用户授权后操作 |
-| `skill` | `builtin-devdesk-skill-workflow-smoke:1` | DevDesk 基础流程验收 | 指导核对基础测试回执中的 `probe`、采集时间与执行 ID |
+| `role` | `builtin-devdesk-role-administrator:2` | DevDesk Manager | 核对记录，在用户授权后操作 |
 | `spec` | `builtin-devdesk-spec-text:1` | 目标交付文档规范 | 核对目标、资料和待确认事项 |
 | `delivery_type` | `builtin-devdesk-delivery-text:1` | 目标交付文档 | 由 Agent 根据输入资料交付 Markdown |
-| `spec` | `builtin-devdesk-spec-workflow-smoke:1` | DevDesk 基础测试回执规范 | `schema_version: 3`，包含检查项 `capture-receipt`（`evidence_required: true`） |
-| `standard` | `builtin-devdesk-standard-maintenance:1` | DevDesk 基础维护标准 | `schema_version: 4`，挂载基础测试流程作为入口标准 |
-| `workflow` | `builtin-devdesk-workflow-smoke:1` | DevDesk 基础测试流程 | `schema_version: 6`，单阶段 `check`、单步骤 `capture`，以工具执行器调用 `builtin-tool-materials-capture:2`（`probe = "devdesk-smoke"`），`confirmation: "human"` |
-| `delivery_type` | `builtin-devdesk-delivery-workflow-smoke:1` | DevDesk 基础测试回执 | `format: "json"`，生产者为平台工具 `materials.capture`，Schema 要求 `inputs.probe === "devdesk-smoke"`、`captured_at`、`operation_id` |
-| `capability` | `builtin-devdesk-capability-administrator:1` | DevDesk Manager Capability | 装配管理员所需的模型、Harness、技能与工具集合 |
-| `agent` | `builtin-devdesk-agent-administrator:1` | DevDesk Manager | 将 `builtin-devdesk-role-administrator:1` 绑定至 `builtin-devdesk-capability-administrator:1` |
+| `capability` | `builtin-devdesk-capability-administrator:3` | DevDesk Manager · Platform Improvement | 管理员的模型、Harness、技能和工具 |
+| `agent` | `builtin-devdesk-agent-administrator:3` | DevDesk Manager · Platform Improvement | 绑定当前 Role 与 Capability |
 
-未装领域包时，工作台也可直接发起「领域业务分析师」讨论。出厂 Agent、Role 和 Capability 分别为 `builtin-devdesk-agent-domain-analyst:1`、`builtin-devdesk-role-domain-analyst:1` 和 `builtin-devdesk-capability-domain-analyst:1`。可替换模型与绑定，讨论限只读、无业务工具。业务规则须由人工核对原文和摘要后确认，确认不授予执行或发布权限。
+旧基础测试流程及其 Skill、Delivery、Spec、Standard 已退出目录。随包归档的精确修订用于读取历史执行和支持绑定旧版管理员的领域包。
+
+领域业务分析师的 Role、Capability、Agent 和访谈 Skill 随[领域接入包](../plugins/domain-onboarding.md)提供。旧数据集中的同名出厂修订仅供历史会话和签署追溯。
 
 ## 4. 模型定义（`model`，7 条）
 
@@ -71,7 +68,7 @@ Host 在未激活任何领域 ZIP 时仍可工作，内置 1 套由 `builtin-dev
 | `builtin-model-deepseek-pro:1` | DeepSeek Pro | `deepseek` | `deepseek-v4-pro` | `1,048,576` | `393,216` | `{}` |
 | `builtin-model-deepseek-flash:1` | DeepSeek Flash | `deepseek` | `deepseek-flash` | `1,048,576` | `393,216` | `{}` |
 
-## 5. Harness 定义（`harness`，6 条）
+## 5. Harness 定义（`harness`，6 种，含历史共 7 条）
 
 每个内置 Harness 固定其供应商、运行时版本、入口命令、安装源及支持能力：
 
@@ -123,14 +120,14 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-model-provider-mcode-minimax-cn:1` | `mcode` | `mcode-minimax-cn` | `cloud_subscription` | `anthropic-messages` | `https://api.minimax.cn/anthropic` | `MCODE_MINIMAX_CN_API_KEY`（必需） |
 | `builtin-model-provider-zcode-zai-coding-cn:1` | `zcode` | `zcode-zai-coding-cn` | `cloud_subscription` | `openai-completions` | `https://open.bigmodel.cn/api/coding/paas/v4` | `ZCODE_ZAI_CODING_CN_API_KEY`（必需） |
 
-### 7.2 `model_catalog`（5 条）
+### 7.2 `model_catalog`（6 条）
 
 每条 `model_catalog` 通过 `recipe_digest` 锚定固定运行时配方，并列出其覆盖的 `provider_ref` 及已验证模型的上下文/输出窗口（Codex 使用其原生 OAuth 模型目录，无需静态 `model_catalog`）：
 
 | 源标识与修订 | 名称 | 涵盖服务与固定模型 |
 |---|---|---|
 | `builtin-model-catalog-dsh:1` | DSH 已验证模型目录 | 为历史 DSH 配方保留的目录修订 |
-| `builtin-model-catalog-dsh:2` | DSH v3 模型目录 | `deepseek`（动态）、`zai-coding-cn`（`glm-4.6v`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-highspeed`）、`minimax-cn`（`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`、`MiniMax-M3`、`MiniMax-M3.1-Flash`）、`ollama`（动态） |
+| `builtin-model-catalog-dsh:2` | DSH v3 模型目录 | `deepseek`（账号目录）、`zai-coding-cn`（`glm-4.6v`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-highspeed`）、`minimax-cn`（`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`、`MiniMax-M3`、`MiniMax-M3.1-Flash`）、`ollama`（动态） |
 | `builtin-model-catalog-zcode:2` | ZCode Model Catalog | `zcode-zai-coding-cn`（`glm-5.3`、`glm-5.3-flash`） |
 | `builtin-model-catalog-mcode:2` | MCode Model Catalog | `mcode-minimax-cn`（`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`、`MiniMax-M3`、`MiniMax-M3.1-Flash`） |
 | `builtin-model-catalog-opencode:2` | OpenCode Model Catalog | `opencode-deepseek`（`deepseek-flash`、`deepseek-v4-pro`）、`opencode-zai-coding-cn`（4 款 GLM）、`opencode-minimax-cn`（4 款 MiniMax）、`opencode-ollama`（动态） |
@@ -151,9 +148,9 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，56 条）
+## 9. 工具定义（`tool`，57 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 50 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 51 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -166,7 +163,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，49 条）
+### 9.2 通用平台工具（`implementation: "platform"`，51 条）
 
 #### 同一 Host 内的讨论通信（1 条）
 
@@ -202,19 +199,20 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `materials.capture` | `builtin-tool-materials-capture:2` | Capture Input Artifacts |
 | `spec.lint` | `builtin-tool-spec-lint:2` | Validate Specification |
 
-#### 材料处理、工作流委托与领域发布（6 条）
+#### 材料处理、工作流委托与领域发布（8 条）
 
 | `qualified_name` | 源标识与修订 | 能力边界 |
 |---|---|---|
 | `material.process` | `builtin-tool-material-inspect:1` | 只允许分析，最多 8 项已授权材料 |
 | `material.process` | `builtin-tool-material-process:1` | 分析、试算和生成制品，按项目核对材料摘要 |
+| `material.process` | `builtin-tool-material-process:2` | 增加图片 OCR、Excel 工作簿生成和按区域读取 |
 | `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:1` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
 | `query.workflow_delegation` | `builtin-tool-workflow-delegation-inspect:1` | 读取本次根工作所属的委托、追问和结果摘要 |
 | `workflow.delegation.adopt` | `builtin-tool-workflow-delegation-adopt:1` | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
 | `package.prepare` | `builtin-tool-package-prepare:1` | 根据确认过的需求进行受管构建与独立试装 |
 | `package.release` | `builtin-tool-package-release:1` | 核对三份人工签署、可信签名和候选身份，提交发布意图 |
 
-两种材料工具共享处理器，授权取决于冻结的 Tool 引用及其输入契约。仅授权分析时使用 `builtin-tool-material-inspect:1`。发布工具只接受具名工作流操作。详细约束见[双表日报接入指南](../sdk/grouped-reports.md)。
+各材料工具修订共享处理器，授权取决于冻结的 Tool 引用及其输入契约。仅授权分析时使用 `builtin-tool-material-inspect:1`。发布工具只接受具名工作流操作。详细约束见[OCR 与 Excel](../sdk/office-materials.md)及[双表日报接入指南](../sdk/grouped-reports.md)。
 
 #### 工作流执行与编排控制（24 条）
 

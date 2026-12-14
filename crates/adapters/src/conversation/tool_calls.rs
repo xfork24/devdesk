@@ -293,7 +293,7 @@ pub(super) fn workflow_on(
         .collect::<Vec<_>>();
     let rows = resource_commits::read_on(conn, &keys)?;
     let mut valid = true;
-    let mut paused = false;
+    let mut suspended = false;
     for (index, row) in rows.into_iter().enumerate() {
         let value = row
             .value
@@ -309,7 +309,7 @@ pub(super) fn workflow_on(
         )?;
         valid &= value["cancel_requested"] != true
             && !matches!(value["status"].as_str(), Some("completed" | "cancelled"));
-        paused |= value["paused"] == true;
+        suspended |= value["paused"] == true;
         valid &= if index + 1 < ids.len() {
             value["parent_execution_id"] == authority.executions[index + 1]
         } else {
@@ -322,7 +322,14 @@ pub(super) fn workflow_on(
         let mut selected = resource_commits::read_on(conn, &[key])?;
         let step_row = selected.remove(0);
         let step = step_row.value.unwrap_or(Value::Null);
-        valid &= step["status"] == "running" && step["stop_requested"] != true;
+        // A failed child join keeps the original sibling run attached. Wait
+        // for that join to recover without claiming or revoking the turn.
+        let waiting_for_child_recovery = index > 0
+            && step["status"] == "failed"
+            && step["failure_code"] == "child_execution_failed";
+        valid &= (step["status"] == "running" || waiting_for_child_recovery)
+            && step["stop_requested"] != true;
+        suspended |= waiting_for_child_recovery;
         if index == 0 {
             valid &= step["plan_revision_id"] == authority.plan_revision_id
                 && step["input_digest"] == authority.input_digest
@@ -342,7 +349,7 @@ pub(super) fn workflow_on(
 
     Ok(WorkflowToolFacts {
         versions,
-        allowed: valid && !paused,
-        suspended: valid && paused,
+        allowed: valid && !suspended,
+        suspended: valid && suspended,
     })
 }

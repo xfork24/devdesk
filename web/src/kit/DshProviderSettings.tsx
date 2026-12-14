@@ -32,7 +32,7 @@ export type ModelProvider = {
   label: string;
   harness: string;
   model_family?: string;
-  catalog_authority?: "dsh_runtime" | null;
+  catalog_authority?: "dsh_runtime" | "provider_endpoint" | null;
   endpoint?: string;
   auth_kind: string;
   models: { id: string; context_window?: number; max_output_tokens?: number }[];
@@ -551,7 +551,7 @@ export function ModelFields({
     providers.find((provider) => provider.id === data.provider) ||
     providers.find((provider) => provider.model_family === data.provider);
   const catalogProvider = selected?.id || data.provider;
-  const useDshCatalog = selected?.catalog_authority === "dsh_runtime";
+  const liveCatalog = selected?.catalog_authority != null;
   const endpoint = ollama ? data.endpoint || selected?.endpoint : undefined;
 
   useEffect(() => {
@@ -605,14 +605,15 @@ export function ModelFields({
               identity.installation_id,
               {
                 signal: controller.signal,
-                fresh: forceRefresh || useDshCatalog,
+                fresh: forceRefresh || liveCatalog,
               },
               accept,
             );
             accept(result);
           })
           .catch((error) => {
-            if (!controller.signal.aborted) setError(String(error));
+            if (!controller.signal.aborted)
+              setError(error instanceof Error ? error.message : String(error));
           })
           .finally(() => {
             if (!controller.signal.aborted) setLoading(false);
@@ -632,12 +633,12 @@ export function ModelFields({
     ollama,
     revision,
     modelEpoch,
-    useDshCatalog,
+    liveCatalog,
     isolated,
   ]);
 
   const choices: Candidate[] = [
-    ...(useDshCatalog && !isolated
+    ...(liveCatalog && !isolated
       ? []
       : providers
           .filter(

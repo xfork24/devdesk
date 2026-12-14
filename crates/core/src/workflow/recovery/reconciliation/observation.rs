@@ -182,17 +182,24 @@ impl Engine {
             {
                 return Ok(ReconciliationFact::ReadOnlyAgentFailed { observation: value });
             }
-            if is_original_agent_turn(resources, &value)
-                && stopped_agent_can_preserve_workspace(&session, &value)
-            {
-                return Ok(ReconciliationFact::InterruptedAgent { observation: value });
+            if is_original_agent_turn(resources, &value) {
+                let ledger = one(
+                    self.store.as_ref(),
+                    "step_platform_calls",
+                    &resources.execution.id,
+                )?;
+                if stopped_agent_can_preserve_workspace(&session, &value)
+                    || stopped_read_only_turn_without_calls(&session, &value, ledger.revision)
+                {
+                    return Ok(ReconciliationFact::InterruptedAgent { observation: value });
+                }
             }
             return Err(err(
                 "needs_reconciliation",
                 if value["turn"]["status"] == "failed" {
                     "原执行已失败并停止，但内部调用或工作区尚未结算。"
                 } else {
-                    "DevDesk 还没有可接纳的完整结果，也未能确认所有内部操作已停止。"
+                    "原轮次没有可接纳的完整交付。只有原执行器已停止且工具调用均可核对时，才可重试原步骤。请在执行记录查看停止和工具回执。"
                 },
             ));
         }

@@ -1,0 +1,197 @@
+.intake-shell {
+  min-width: 0;
+  color: var(--devdesk-text);
+}
+.intake-shell .intake-catalog,
+.intake-shell .intake-page {
+  padding: clamp(14px, 2.3vw, 32px);
+  min-width: 0;
+  margin-inline: auto;
+  width: 100%;
+  box-sizing: border-box;
+}
+.intake-shell .intake-page {
+  max-width: 1080px;
+  overflow-wrap: anywhere;
+}
+.intake-shell .intake-page h2 {
+  margin: 0 0 16px;
+}
+.intake-shell .intake-page h3 {
+  margin: 0 0 8px;
+}
+.intake-shell .intake-page p {
+  line-height: 1.65;
+}
+.intake-shell .intake-card {
+  padding: clamp(16px, 2.2vw, 26px);
+  margin: 18px 0;
+  background: var(--devdesk-surface);
+  border: 1px solid var(--devdesk-border);
+  border-radius: 12px;
+}
+.intake-shell .intake-stack {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.intake-shell .intake-stack p,
+.intake-shell .intake-stack h3 {
+  margin: 0;
+}
+.intake-shell .intake-stack p,
+.intake-shell .intake-page small {
+  color: var(--devdesk-text-muted);
+}
+.intake-shell .intake-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+.intake-shell .intake-fields input,
+.intake-shell .intake-fields button,
+.intake-shell .intake-stack input:not([type="file"]) {
+  height: 42px;
+  margin: 0;
+}
+.intake-shell .intake-stack textarea {
+  min-height: 124px;
+}
+.intake-shell .intake-create {
+  max-width: 740px;
+  margin: clamp(16px, 7vh, 84px) auto;
+}
+.intake-shell .intake-page :is(button, summary) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.intake-shell .intake-page summary {
+  cursor: pointer;
+}
+.intake-shell .intake-page pre {
+  max-height: 26rem;
+  overflow: auto;
+}
+.intake-shell .intake-nav,
+.intake-shell .intake-files,
+.intake-shell .intake-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.intake-shell .intake-nav {
+  border-bottom: 1px solid var(--devdesk-border);
+  padding-bottom: 12px;
+}
+.intake-shell .intake-nav button[aria-pressed="true"] {
+  color: var(--devdesk-accent-strong);
+  border-color: var(--devdesk-accent);
+  background: var(--devdesk-accent-soft);
+}
+.intake-shell .intake-actions {
+  justify-content: space-between;
+}
+.intake-shell .intake-files-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+.intake-shell .intake-stack .material-picker {
+  background: var(--devdesk-accent-soft);
+  padding: 16px;
+}
+.intake-shell
+  .intake-stack
+  .material-picker:not(.paged-materials)
+  input[type="file"] {
+  background: var(--devdesk-surface);
+  height: auto;
+  padding: 8px;
+}
+.intake-shell .intake-stack .material-picker > div {
+  background: var(--devdesk-surface);
+  padding: 12px;
+  border-radius: 8px;
+  align-items: center;
+}
+.intake-shell .intake-page .intake-stack .paged-materials > div > label {
+  width: auto;
+  min-height: 36px;
+  justify-content: center;
+  align-items: center;
+}
+.intake-shell .intake-stack .paged-materials > div > small {
+  min-width: min(100%, 14rem);
+}
+.intake-shell .intake-stack .paged-materials > div {
+  padding: 8px;
+}
+.intake-shell .intake-page .intake-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+.intake-shell .intake-page .intake-checkbox input[type="checkbox"] {
+  height: 16px;
+  width: 16px;
+  flex-shrink: 0;
+}
+.intake-shell .intake-page article {
+  min-width: 0;
+}
+@media (max-width: 680px) {
+  .intake-shell .intake-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .intake-shell .intake-create {
+    margin-top: 0;
+  }
+  .intake-shell .intake-actions > button {
+    width: 100%;
+  }
+}
+
+.intake-shell .intake-stack label > select:not([multiple]) {
+  width: 100%;
+  height: 42px;
+}
+.intake-shell .intake-stack .intake-files-grid .material-picker {
+  padding: 12px;
+}
+.intake-shell .intake-stack .intake-files-grid .material-picker > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+.intake-shell .intake-page .intake-stack [role="alert"] {
+  color: var(--devdesk-status-danger);
+}
+.intake-shell .intake-page .intake-stack label {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.intake-shell
+  .intake-page
+  .intake-stack
+  label
+  > :is(input:not([type="checkbox"], [type="file"]), select, textarea) {
+  field-sizing: fixed;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+.intake-shell .intake-guide summary {
+  color: var(--devdesk-accent-strong);
+  font-weight: 600;
+}
+.intake-shell .intake-guide p {
+  margin-top: 8px;
+}

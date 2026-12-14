@@ -12,6 +12,7 @@ os.environ["OPENPYXL_LXML"] = "False"
 sys.dont_write_bytecode = True
 
 from inputs import MAX_FILE, Invalid, get_input, inspect, require
+from office import read_workbook, recognize, workbook
 from report import compile_plan, execute
 
 
@@ -19,8 +20,13 @@ def process(request, local=False):
     operation = request["operation"]
     if operation == "compile":
         return {"plan_digest": compile_plan(request["plan"]), "runtime": "report/1"}
-    require(operation in ("inspect", "preview", "render"), "未知的文件操作")
-    require(1 <= len(request["materials"]) <= 32, "文件数量应在 1–32 个范围内")
+    require(
+        operation
+        in ("inspect", "preview", "render", "recognize", "workbook", "workbook_read"),
+        "未知的文件操作",
+    )
+    minimum = 0 if operation == "workbook" else 1
+    require(minimum <= len(request["materials"]) <= 32, "材料数量超出范围")
     materials = []
     total = 0
     for material in request["materials"]:
@@ -28,6 +34,16 @@ def process(request, local=False):
         total += len(content)
         require(total <= MAX_FILE, "材料总量超过 64 MiB")
         materials.append((name, content))
+    if operation == "recognize":
+        return recognize(materials, request.get("regions"))
+    if operation == "workbook_read":
+        require(len(materials) == 1, "每次读取一个工作簿")
+        name, data = materials[0]
+        return read_workbook(name, data, request.get("range", {}))
+    if operation == "workbook":
+        result, data = workbook(request["workbook"])
+        result["output_base64"] = base64.b64encode(data).decode()
+        return result
     if operation == "inspect":
         return {
             "materials": [

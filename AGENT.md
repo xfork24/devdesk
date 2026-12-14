@@ -28,11 +28,11 @@
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
-| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v10`，15 类共 118 条源定义，包含默认配置、领域业务分析师、空领域管理员与自检流程、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、8 权限预设、56 工具） |
+| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v13`，15 类共 119 条源定义，包含默认配置、空领域管理员、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、8 权限预设、57 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，9 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.61`，Engineering Standard v20，Feature v20 / Task v17，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
-| `plugins/domain-onboarding` | 领域接入包（`0.1.0`），从 SDK 编译主管、六个专业岗位、三个人工决定及网页。构建与试装依赖目标 SDK 的材料处理器 |
+| `plugins/software-development` | 软件开发领域包（`0.6.64`，Engineering Standard v20，Feature v20 / Task v17，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/domain-onboarding` | 领域接入包（`0.2.2`），包含接入主管、六个专业岗位、领域包定义、研发交接和双表制表流程。构建与试装依赖目标 SDK 的材料处理器 |
 | `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.21`，Standard v4，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v65）结构及全局库 v24→v25 迁移脚本 |

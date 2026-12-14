@@ -13,7 +13,6 @@ import { RuntimePreparationStatus } from "../kit/RuntimePreparationStatus";
 import type { DomainRoute } from "../sdk/context";
 import type { Row } from "../sdk/rpc-types";
 import { standaloneRequest as request } from "../sdk/workbench-request";
-import { CoreSmokeWorkflow } from "./CoreSmokeWorkflow";
 import { CoreDiscussion } from "./CoreDiscussion";
 
 const { Page: CallHistory } = deferPage(() =>
@@ -22,7 +21,7 @@ const { Page: CallHistory } = deferPage(() =>
 
 const coreConfigurationScope = { request, storageNamespace: "core" };
 type ConfigurationTab =
-  "core" | "discussion" | "analysis" | "workflows" | "actors" | "settings";
+  "core" | "discussion" | "workflows" | "actors" | "settings";
 
 export function CorePages({
   page,
@@ -147,17 +146,7 @@ function CoreConfiguration({
   return (
     <>
       <RuntimePreparationStatus request={request} />
-      {page === "workflows" && (
-        <CoreSmokeWorkflow
-          route={route}
-          refresh={refresh}
-          streamGeneration={streamGeneration}
-        />
-      )}
-      {(page === "core" ||
-        (page === "workflows" &&
-          (route.params.tab !== "execution" ||
-            route.params.detail === "overview"))) && (
+      {(page === "core" || page === "workflows") && (
         <ConfigurationPage
           group={page === "workflows" ? "processes" : "foundations"}
           request={request}
@@ -219,10 +208,9 @@ function CoreConfiguration({
       {page === "settings" && selected && (
         <ProjectImprovement request={request} projectId={selected.id} />
       )}
-      {(page === "analysis" || page === "discussion") && (
+      {page === "discussion" && (
         <CoreDiscussion
           key={page}
-          analyst={page === "analysis"}
           route={route}
           refresh={refresh}
           streamGeneration={streamGeneration}

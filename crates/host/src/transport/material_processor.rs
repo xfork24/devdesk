@@ -251,12 +251,18 @@ fn process_scoped(
         .ok_or_else(|| err("invalid_params", "需要材料处理命令身份"))?;
     let operation = params["operation"]
         .as_str()
-        .filter(|s| matches!(*s, "inspect" | "preview" | "render"))
+        .filter(|s| {
+            matches!(
+                *s,
+                "inspect" | "preview" | "render" | "recognize" | "workbook" | "workbook_read"
+            )
+        })
         .ok_or_else(|| err("invalid_params", "未知材料操作"))?;
+    let minimum = usize::from(operation != "workbook");
     let raw = params["materials"]
         .as_array()
-        .filter(|items| (1..=8).contains(&items.len()))
-        .ok_or_else(|| err("invalid_params", "每批需要 1 至 8 件材料"))?;
+        .filter(|items| (minimum..=8).contains(&items.len()))
+        .ok_or_else(|| err("invalid_params", "材料数量超出此操作的范围"))?;
     let refs = raw.iter().map(|item| {
         // For inspection a model can use the exact immutable identity without
         // transcribing media types, purposes and sizes from an earlier turn.
@@ -275,12 +281,10 @@ fn process_scoped(
             .map_err(|_|err("invalid_params","材料引用无效，请按原件复制完整引用，或仅在检查和试算中传 material_id 与 sha256"))
     }).collect::<Result<Vec<_>>>()?;
     require(
-        (1..=8).contains(&refs.len())
-            && refs
-                .iter()
-                .try_fold(0u64, |n, item| n.checked_add(item.size))
-                .is_some_and(|n| n <= MaterialRef::MAX_BYTES as u64),
-        "每批需要 1 至 8 件材料，总量不超过 64 MiB",
+        refs.iter()
+            .try_fold(0u64, |n, item| n.checked_add(item.size))
+            .is_some_and(|n| n <= MaterialRef::MAX_BYTES as u64),
+        "每批材料总量不超过 64 MiB",
     )?;
     for item in &refs {
         require(item.project_id == project, "请使用当前项目的材料引用")?;
@@ -291,7 +295,33 @@ fn process_scoped(
         engine.validate_material(item)?;
     }
     let key = configuration_hash(&(project, id));
-    let digest = configuration_hash(&(operation, &refs, &params["plan"], &params["day"]));
+    let digest = if matches!(operation, "recognize" | "workbook" | "workbook_read") {
+        configuration_hash(&(
+            operation,
+            &refs,
+            &params["regions"],
+            &params["workbook"],
+            &params["filename"],
+            &params["range"],
+        ))
+    } else {
+        configuration_hash(&(operation, &refs, &params["plan"], &params["day"]))
+    };
+    let workbook_name = if operation == "workbook" {
+        Some(
+            params["filename"]
+                .as_str()
+                .filter(|name| {
+                    name.ends_with(".xlsx")
+                        && (6..=128).contains(&name.len())
+                        && !name.contains(['/', '\\'])
+                        && !name.chars().any(char::is_control)
+                })
+                .ok_or_else(|| err("invalid_params", "工作簿需要安全的 .xlsx 文件名"))?,
+        )
+    } else {
+        None
+    };
     let namespace = "devdesk.material.process.v1";
     let replay = |prior: Value| -> Result<Value> {
         require(prior["digest"] == digest, "同一处理命令的输入不可更改")?;
@@ -327,7 +357,7 @@ fn process_scoped(
         Ok(json!({"name":item.name,"sha256":item.sha256,"content_base64":STANDARD.encode(bytes)}))
     }).collect::<Result<Vec<_>>>()?;
     let mut input = json!({"operation":operation,"materials":materials});
-    for k in ["plan", "day"] {
+    for k in ["plan", "day", "regions", "workbook", "range"] {
         if let Some(v) = params.get(k) {
             input[k] = v.clone()
         }
@@ -363,6 +393,22 @@ fn process_scoped(
         let name = format!("report-{}.xlsx", params["day"].as_str().unwrap_or("output"));
         result["output"] = json!(engine.seal_material(project, &name, "result", &bytes)?);
         render_pin(project, params, &result)?;
+    }
+    if let Some(name) = workbook_name {
+        let encoded = result["output_base64"]
+            .as_str()
+            .ok_or_else(|| err("invalid_response", "处理器未返回工作簿"))?;
+        let bytes = STANDARD
+            .decode(encoded)
+            .map_err(|_| err("invalid_response", "工作簿编码无效"))?;
+        require(
+            result["sha256"] == MaterialRef::digest(&bytes)
+                && result["verified"] == true
+                && bytes.starts_with(b"PK"),
+            "工作簿回读或摘要校验失败",
+        )?;
+        result.as_object_mut().unwrap().remove("output_base64");
+        result["output"] = json!(engine.seal_material(project, name, "result", &bytes)?);
     }
     require(
         serde_json::to_vec(&result).is_ok_and(|v| v.len() <= 1024 * 1024),

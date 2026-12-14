@@ -140,15 +140,14 @@ pub fn builtin_sources() -> Result<Vec<ConfigurationRecord>> {
 /// Keep its generation and any newer or archived revisions of these identities.
 pub(crate) fn seed_core_workbench(s: &mut ProjectState) -> Result<()> {
     let generation = template_catalog_generation(s);
-    for source in bundle()?
-        .entries
-        .iter()
-        .filter(|source| source.definition_id.starts_with(CORE_WORKBENCH_PREFIX))
-    {
-        if s.governance
-            .iter()
-            .any(|existing| existing.definition_id == source.definition_id)
-        {
+    let factory = bundle()?;
+    for source in factory.entries.iter().filter(|source| {
+        source.definition_id.starts_with(CORE_WORKBENCH_PREFIX)
+            && !factory.archived_sources.contains(&source.id)
+    }) {
+        if s.governance.iter().any(|existing| {
+            existing.definition_id == source.definition_id && existing.version >= source.version
+        }) {
             continue;
         }
         s.governance.push(source.clone());
@@ -160,6 +159,12 @@ pub(crate) fn seed_core_workbench(s: &mut ProjectState) -> Result<()> {
         );
     }
     Ok(())
+}
+
+pub(crate) fn factory_source_archived(id: &str) -> bool {
+    BUNDLE
+        .get()
+        .is_some_and(|bundle| bundle.archived_sources.contains(id))
 }
 
 pub(crate) fn builtin_configuration_usages(

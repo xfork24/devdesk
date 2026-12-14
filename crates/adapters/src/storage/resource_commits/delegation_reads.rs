@@ -34,6 +34,13 @@ fn delegation_wait_selects_the_latest_delivered_projection_in_its_own_turn() {
     insert("miss", "m", "t", "a", "worker_unavailable");
     insert("other", "neighbor", "t", "a", "delivered");
     insert("later", "m", "t2", "a", "delivered");
+    // A project with archived work reads through a view that shifts row IDs
+    // for display ordering. The witness still has to match the writer.
+    db.execute_batch(
+        "CREATE TEMP VIEW governance_records AS
+            SELECT rowid+1000000000 AS rowid, * FROM main.governance_records",
+    )
+    .unwrap();
     let selected = snapshot(&db, &key).unwrap();
     assert_eq!(selected.revision, now);
     let rows = selected.value.unwrap();

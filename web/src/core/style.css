@@ -2538,6 +2538,55 @@ pre {
   min-width: 0;
   padding: 0;
 }
+/* Keep the chooser accessible and let long batches scroll independently. */
+.paged-materials {
+  max-height: min(56vh, 36rem);
+  overflow: auto;
+}
+.paged-materials > label {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.paged-materials label > span,
+.paged-materials > div > label {
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  padding: 6px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--devdesk-border);
+  background: var(--devdesk-surface);
+  color: var(--devdesk-text);
+  font-size: 14px;
+  font-weight: 400;
+}
+.paged-materials label:focus-within > span,
+.paged-materials > div > label:focus-within {
+  outline: 2px solid var(--devdesk-accent);
+}
+.paged-materials label input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.paged-materials > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.paged-materials > div > button:first-child {
+  justify-content: start;
+  flex: 1 1 14rem;
+}
+.paged-materials > div > :is(pre, div, details) {
+  flex-basis: 100%;
+  min-width: 0;
+}
 .material-picker :is(button, pre),
 .workflow-delegations :is(button, pre) {
   max-width: 100%;

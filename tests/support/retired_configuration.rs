@@ -4,6 +4,18 @@ use devdesk_core::Engine;
 use devdesk_domain::*;
 use serde_json::json;
 
+pub fn legacy_analysis(e: &Engine) {
+    let sources: Vec<SourceDefinition> = serde_json::from_str(include_str!(
+        "../fixtures/configuration/legacy-analysis.json"
+    ))
+    .unwrap();
+    let rows = sources
+        .into_iter()
+        .map(|s| s.into_record().unwrap())
+        .collect::<Vec<_>>();
+    e.adopt_domain_sources(&rows).unwrap();
+}
+
 pub fn install(e: &Engine) {
     let sources: Vec<SourceDefinition> = serde_json::from_str(include_str!(
         "../fixtures/configuration/retired-engineering.json"

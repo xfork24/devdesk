@@ -749,7 +749,6 @@ export function OperationsPage({
               下一页项目
             </ActionButton>
           )}
-          <a href="/?view=core&tab=analysis">与领域业务分析师讨论</a>
           {project && scope?.goal && scope.epoch === epoch && (
             <a
               href={`/?${new URLSearchParams({ domain: scope.id, view: scope.goal.id, project_id: project })}`}

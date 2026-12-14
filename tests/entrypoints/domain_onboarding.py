@@ -25,7 +25,20 @@ def check(client, archive):
                 and file.endswith(".json")
             ]
 
-        (workflow,) = definitions("workflow")
+        workflows = {r["identity"]: r for r in definitions("workflow")}
+        workflow = workflows["domain-onboarding.intake"]
+        discovery = workflows["domain-onboarding.discovery"]["data"]["steps"]
+        assert [s["key"] for s in discovery] == [
+            "interview",
+            "outline",
+            "review",
+            "definition",
+        ]
+        decision = discovery[-1]
+        assert decision["confirmation"] == "human"
+        assert "decision-audit:findings" in decision["tags"]
+        assert decision["inputs"]["findings"]["source"]["step"] == "review"
+        assert not decision["allow_completion_override"]
         required = [
             s for s in workflow["data"]["steps"] if s.get("confirmation") == "human"
         ]
@@ -117,7 +130,28 @@ def check(client, archive):
                 deliveries["domain-onboarding." + key]["properties"][field]
             ).is_valid([])
         roles = definitions("capability")
-        assert len(roles) == 7
+        assert len({r["identity"] for r in roles}) == 7
+        analyst = next(
+            r
+            for r in roles
+            if r["identity"] == "domain-onboarding.cap.role.analyst"
+            and r["revision"] == 2
+        )
+        assert analyst["skills"] == ["domain-onboarding.skill.analyst:2"]
+        assert analyst["spec_refs"] == ["domain-onboarding.spec.analysis:1"]
+        assert "builtin-tool-material-process:1" in analyst["tools"]
+        outline = deliveries["domain-onboarding.definition"]["properties"]
+        for key in (
+            "objects",
+            "roles",
+            "workflows",
+            "capabilities",
+            "deliveries",
+            "acceptance",
+        ):
+            schema = Draft202012Validator(outline[key])
+            assert schema.is_valid(["有依据的业务描述"])
+            assert not schema.is_valid([]) and not schema.is_valid([{}])
         for role in roles:
             lead = role["identity"].split(".")[-1] in {
                 "coordinator",
@@ -145,6 +179,8 @@ def check(client, archive):
     defaults = client.call("query.domain.active")["defaults"]
     assert defaults["orchestration"]["mode"] == "agent_auto"
     assert len(defaults["role_agent_bindings"]) == 7
+    assert defaults["workflow_ref"] == "domain-onboarding.discovery:1"
+    assert defaults["standard_ref"] == "domain-onboarding.standard:2"
     project = client.call(
         "domain.project.create", epoch=epoch, title="接入初检", command_id=uuid4().hex
     )["id"]
@@ -174,15 +210,11 @@ def check(client, archive):
         **case,
         expected_revision=0,
         command_id=uuid4().hex,
-        type_ref="domain-onboarding.matter:1",
+        type_ref="domain-onboarding.application:1",
         data={
-            "title": "日报",
-            "day": "2026-12-14",
-            "request": "用两个工作簿汇总，缺少的材料请先问我。",
+            "title": "现场记录",
+            "request": "手写记录转成文本交付。需要的材料请先问我。",
             "materials": [],
-            "references": [],
-            "previous": "",
-            "destination": "",
         },
     )
     cfg = client.call(

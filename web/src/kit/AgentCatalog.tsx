@@ -190,19 +190,19 @@ export function AgentCatalog({
                   : "规范",
             )}
           </h2>
+          {domain?.isolated && (
+            <ActionButton
+              onClick={() =>
+                domain.navigate({
+                  view: "core",
+                  params: { tab: "actors", config_tab: kind },
+                })
+              }
+            >
+              管理全局配置
+            </ActionButton>
+          )}
         </div>
-        {domain?.isolated && (
-          <ActionButton
-            onClick={() =>
-              domain.navigate({
-                view: "core",
-                params: { tab: "actors", config_tab: kind },
-              })
-            }
-          >
-            管理全局配置
-          </ActionButton>
-        )}
         <div
           className="configuration-tabs"
           role="tablist"
@@ -406,13 +406,13 @@ export function ResourceEditor({
     multiple = false,
     required = false,
   ) => {
-    const props = { label, records: options(family), required };
-    const value =
-      family === "tool"
-        ? (data[key] || []).filter((id: string) =>
-            options("tool").some((row) => row.id === id),
-          )
-        : data[key] || (multiple ? [] : "");
+    const props = {
+      label,
+      records: options(family),
+      historyKind: family,
+      required,
+    };
+    const value = data[key] || (multiple ? [] : "");
     const onChange = (value: string | string[]) => {
       captureFeedback();
       patch({ [key]: value });

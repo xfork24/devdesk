@@ -16,17 +16,16 @@
 | `PageBoundary.tsx` | 捕获页面错误，提供页内重试与返回领域管理 |
 | `WorkbenchSetup.tsx` | 数据集初始化和无首页领域的工作流查询 |
 | `CorePages.tsx` | 通用核心页与空领域工作台视图（基础组件、流程与规范、角色讨论、角色与代理、历史记录、设置） |
-| `CoreDiscussion.tsx` / `DiscussionScope.ts` | 普通讨论与领域业务分析师共用分页项目选择。普通角色可核对双方信件与来源，分析师核对原文、正反例、待决问题和版本差异。项目失效时停止打开讨论 |
-| `CoreSmokeWorkflow.tsx` | 空领域下验证内核可用性的内建基础测试（运行 `builtin-devdesk-workflow-smoke:1`） |
+| `CoreDiscussion.tsx` / `DiscussionScope.ts` | 普通讨论支持分页选择项目、核对双方信件及来源。项目失效时停止打开讨论 |
 | `style.css` | 全局布局样式与 `--devdesk-*` 设计令牌（Design Tokens） |
 
 ---
 
 ## 和领域业务分析师讨论
 
-在未安装领域包的工作台选择「领域业务分析师」。选择「独立讨论」或一个项目，开始或续用会话。举一个允许的例子、一个要拒绝的例子，再说明谁能做决定、失败时退给谁。分析师只能讨论和读取，不能派工。材料冲突、前置规则不完整或决定人缺失时，继续在原讨论中澄清。
+打开[领域接入包](../plugins/domain-onboarding.md)，从左侧选择项目并进入「角色讨论」。分析师的 Skill、工具和规范可在这里核对。需要形成正式定义时，从「领域接入」提交事项，在「业务讨论」中补件和答复，再核对「领域包定义」。单独的角色讨论不代表已签署定义。
 
-在最新答复下核对原文、条件、例外和正反例。展开「查看 DSL 与版本依据」可以检查状态转换与引用轮次。确认只冻结当前版本。后续修订会列出受影响的规则，旧确认不能用于新版本。[SDK](../../sdk/domain/README.md) 可按摘要读取已确认的设计输入。
+旧数据集按历史会话固定的 Agent 修订保留已确认的原文、正反例与版本依据。
 
 ## 启动、认证与数据集初始化序列
 
@@ -117,12 +116,13 @@ SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 
 ## 空领域工作台与领域管理
 
-### 空领域工作台（`CorePages` 与 `CoreSmokeWorkflow`）
-当未激活任何领域包（`directory.active === null`）时，工作台不会空白，而是完整开放 Core 级能力：
-- **导航视图**：角色讨论（默认 `builtin-devdesk-agent-administrator`）、流程与规范（含基础测试）、角色与代理（`AgentCatalog`）、基础组件（`ConfigurationPage`）、历史记录（`CallHistory`）、设置（`WorkbenchSettings`）。
-- **内建冒烟测试（`CoreSmokeWorkflow`）**：在「流程与规范」页提供「运行基础测试」按钮，自动创建独立测试项目（`project.create`）并启动内置工作流 **`builtin-devdesk-workflow-smoke:1`**（标准 `builtin-devdesk-standard-maintenance:1`，`orchestration.mode: "rust"`），通过 `/events?project_id=...&tail=true` 实时驱动 `<WorkflowInstanceView />` 展示回执并交由人工确认，用于快速核验内核、事件流与存储链路。
-- **基础测试的步骤链接**保留 `smoke_project` 和 `smoke_instance`，通过 `query.workflow_materials` 展示指定输出，通过 `query.workflow_executions` 展示指定轮次的执行记录。返回步骤后可继续填写确认说明。原始派发和执行回执在独立标签页按 `record_id` 读取，无需激活领域包。
+### 空领域工作台
+
+未激活领域包时，工作台提供以下 Core 级能力。
+- **导航视图**：角色讨论（默认 `builtin-devdesk-agent-administrator`）、流程与规范、角色与代理（`AgentCatalog`）、基础组件（`ConfigurationPage`）、历史记录（`CallHistory`）、设置（`WorkbenchSettings`）。
 - **执行镜像准备**期间，设置页在准备按钮旁显示动态进度条，并从 `runtime.preparation_status` 读取所选 Harness 的阶段和已用时间。
+
+旧版基础测试与依赖已退出目录。历史项目和执行仍可按精确修订读取回执与依据。
 
 ### 项目改进
 

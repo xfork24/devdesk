@@ -230,16 +230,116 @@ fn read_ollama_models(endpoint: &str, header: Option<Vec<u8>>) -> Result<Value> 
     )
 }
 
+/// The official DeepSeek catalog is an account API. Read it from the Host
+/// without booting DSH or forwarding credentials to a configurable endpoint.
+pub fn discover_deepseek_models(
+    store: &GlobalStore,
+    facts: &ProviderFacts,
+    reference: &str,
+) -> Result<Value> {
+    require(
+        facts.kind == ProviderKind::CloudSubscription
+            && facts.model_family() == "deepseek"
+            && facts.endpoint == "https://api.deepseek.com"
+            && facts.requires_key,
+        "仅支持 DeepSeek 官方账号模型目录",
+    )?;
+    let mut key = crate::credentials::CredentialVault::new(Path::new(&store.root()))?
+        .read_model_reference(facts, reference)?;
+    if key.is_empty() || !key.is_ascii() || key.iter().any(|b| b.is_ascii_control()) {
+        key.fill(0);
+        return Err(err("invalid_credential", "DeepSeek API key 包含无效字符"));
+    }
+    let mut header = b"Authorization: Bearer ".to_vec();
+    header.extend_from_slice(&key);
+    key.fill(0);
+    header.push(b'\n');
+    let mut command = std::process::Command::new("curl");
+    command.args([
+        "--disable",
+        "--silent",
+        "--show-error",
+        "--max-time",
+        "10",
+        "--max-redirs",
+        "0",
+        "--proto",
+        "=https",
+        "--header",
+        "@-",
+        "--write-out",
+        "\n%{http_code}",
+        "--url",
+        "https://api.deepseek.com/models",
+    ]);
+    let response =
+        process::capture_command_split(command, std::time::Duration::from_secs(12), Some(header))
+            .map_err(|_| {
+            err(
+                "model_catalog_unavailable",
+                "无法连接 DeepSeek 官方模型目录，请检查网络后刷新",
+            )
+        })?;
+    if response.code != 0 || response.truncated {
+        return Err(err(
+            "model_catalog_unavailable",
+            "无法读取 DeepSeek 官方模型目录，请检查网络后刷新",
+        ));
+    }
+    let mut parts = response.stdout.rsplitn(2, |b| *b == b'\n');
+    let (status, body) = parts
+        .next()
+        .zip(parts.next())
+        .ok_or_else(|| err("model_catalog_invalid", "DeepSeek 目录响应缺少 HTTP 状态"))?;
+    match status {
+        b"200" => (),
+        b"401" | b"403" => {
+            return Err(err(
+                "authentication_required",
+                "DeepSeek 拒绝了模型目录请求，请在设置中检查 API key 及账号权限",
+            ));
+        }
+        b"429" => {
+            return Err(err(
+                "model_catalog_unavailable",
+                "DeepSeek 模型目录请求过于频繁，请稍后刷新",
+            ));
+        }
+        code => {
+            let code = std::str::from_utf8(code)
+                .ok()
+                .filter(|s| s.len() == 3 && s.bytes().all(|b| b.is_ascii_digit()))
+                .unwrap_or("未知");
+            return Err(err(
+                "model_catalog_unavailable",
+                format!("DeepSeek 模型目录返回 HTTP {code}"),
+            ));
+        }
+    }
+    let parsed: Value = serde_json::from_slice(body)
+        .map_err(|_| err("model_catalog_invalid", "DeepSeek 返回了无效模型目录"))?;
+    let rows = parsed["data"]
+        .as_array()
+        .ok_or_else(|| err("model_catalog_invalid", "DeepSeek 模型目录缺少 data 数组"))?;
+    let models = rows.iter().map(|row| {
+        json!({
+            "id":row["id"],
+            "displayName":row["name"].as_str().filter(|s| s.len() <= 160 && !s.chars().any(char::is_control)),
+            "context_window":row["context_window"].as_u64().filter(|n| *n > 0),
+            "max_output_tokens":row["max_output_tokens"].as_u64().filter(|n| *n > 0),
+        })
+    }).collect();
+    catalog_result(store, facts, "provider_endpoint", models)
+}
+
 /// Read the selected provider using the installed DSH catalog. The catalog
 /// process has no project mounts and never creates a conversation or inference.
 pub fn discover_dsh_models(
     store: &GlobalStore,
     facts: &ProviderFacts,
     route: &str,
-    reference: Option<&str>,
 ) -> Result<Value> {
     let config = match route {
-        "deepseek-official" => "",
         "zai-coding-cn" => {
             "\n- id: llm-pi-ai\n  disabled: false\n  config: {providers: {zai-coding-cn: {}}}\n"
         }
@@ -321,9 +421,7 @@ pub fn discover_dsh_models(
         "--env",
         &format!("DEVDESK_CATALOG_ROUTE={route}"),
     ]);
-    if reference.is_none() {
-        command.args(["--network", "none"]);
-    }
+    command.args(["--network", "none"]);
     for (source, destination) in [(&plugin, "catalog.mjs"), (&patch, "catalog.yml")] {
         let path = source
             .to_str()
@@ -338,21 +436,15 @@ pub fn discover_dsh_models(
         ]);
     }
     command.args([
-        "--entrypoint", "/bin/sh", image, "-c",
-        "IFS= read -r DEEPSEEK_API_KEY; export DEEPSEEK_API_KEY; exec dsh --profile sdk --patch /run/devdesk/catalog.yml",
+        "--entrypoint",
+        "dsh",
+        image,
+        "--profile",
+        "sdk",
+        "--patch",
+        "/run/devdesk/catalog.yml",
     ]);
-    let mut input = match reference {
-        Some(reference) => crate::credentials::CredentialVault::new(&root)?
-            .read_model_reference(facts, reference)?,
-        None => Vec::new(),
-    };
-    require(
-        input.is_ascii() && !input.iter().any(|byte| byte.is_ascii_control()),
-        "模型凭据包含无效字符",
-    )?;
-    input.push(b'\n');
-    let result =
-        process::capture_command_split(command, std::time::Duration::from_secs(25), Some(input));
+    let result = process::capture_command_split(command, std::time::Duration::from_secs(25), None);
     if result.is_err() {
         let _ = process::capture(
             "docker",
@@ -363,15 +455,24 @@ pub fn discover_dsh_models(
     let result = result?;
     require(
         result.code == 0 && !result.truncated,
-        "DSH 模型目录读取失败，请检查所选服务商连接",
+        "DSH 运行时未能读取模型目录，请检查所选 DSH 镜像",
     )?;
     let body = std::str::from_utf8(&result.stdout).map_err(storage)?;
     let payload = body
         .lines()
         .find_map(|line| line.strip_prefix("DEVDESK_DSH_MODELS="))
         .ok_or_else(|| err("model_catalog_invalid", "DSH 没有返回模型目录"))?;
-    let mut models: Vec<Value> = serde_json::from_str(payload)
+    let models: Vec<Value> = serde_json::from_str(payload)
         .map_err(|_| err("model_catalog_invalid", "DSH 模型目录格式无效"))?;
+    catalog_result(store, facts, "dsh_runtime", models)
+}
+
+fn catalog_result(
+    store: &GlobalStore,
+    facts: &ProviderFacts,
+    source: &str,
+    mut models: Vec<Value>,
+) -> Result<Value> {
     require(
         models.len() <= 256
             && models.iter().all(|model| {
@@ -414,7 +515,5 @@ pub fn discover_dsh_models(
             }
         }
     }
-    Ok(
-        json!({"provider":facts.id,"source":"dsh_runtime","inference_verified":false,"models":models}),
-    )
+    Ok(json!({"provider":facts.id,"source":source,"inference_verified":false,"models":models}))
 }

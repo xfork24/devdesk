@@ -71,6 +71,23 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
         *changed.pointer_mut(pointer).unwrap() = value;
         assert!(!stopped_agent_can_preserve_workspace(&session, &changed));
     }
+    let mut no_calls = session.clone();
+    no_calls.runtime_binding.as_mut().unwrap().tool_policy = ToolPolicy::ReadOnly;
+    let mut original = interrupted.clone();
+    original["turn"]["session_has_workspace"] = json!(false);
+    assert!(stopped_read_only_turn_without_calls(
+        &no_calls, &original, 0
+    ));
+    assert!(!stopped_read_only_turn_without_calls(
+        &no_calls, &original, 1
+    ));
+    assert!(!stopped_read_only_turn_without_calls(
+        &session, &original, 0
+    ));
+    original["stop_proofs"][0]["writer_revoked"] = json!(false);
+    assert!(!stopped_read_only_turn_without_calls(
+        &no_calls, &original, 0
+    ));
     let mut live = interrupted.clone();
     live["stop_proofs"][0]["writer_revoked"] = json!(false);
     assert!(!stopped_agent_can_preserve_workspace(&session, &live));

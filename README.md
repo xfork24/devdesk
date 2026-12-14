@@ -77,9 +77,7 @@ Add L1 code when the domain needs a new host capability. See the
      --data ./data --web-dir ./devdesk-core-web-0.6.0
    ```
 
-2. Open [the local workbench](http://127.0.0.1:4317). Without a domain installed, open
-   **Processes and Specifications** and run the built-in smoke workflow
-   (`builtin-devdesk-workflow-smoke:1`) to exercise the Host without model credentials.
+2. Open [the local workbench](http://127.0.0.1:4317). Configuration, discussions, history, and settings are available before activating a domain.
 3. To open an industry workbench, [install and activate a domain ZIP](#load-and-activate).
    For an initial business workflow, see the [ecommerce example](docs/plugins/ecommerce-outbound.md).
 

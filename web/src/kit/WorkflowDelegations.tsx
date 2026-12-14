@@ -363,11 +363,13 @@ function Panel({
   request,
   root,
   questionsOnly,
+  managementOnly,
 }: {
   projectId: string;
   request: Request;
   root?: string;
   questionsOnly?: boolean;
+  managementOnly?: string;
 }) {
   const [rows, setRows] = useState<Lists>();
   const [version, refresh] = useState(0);
@@ -395,7 +397,19 @@ function Panel({
         if (!lifetime.signal.aborted)
           setRows({
             entries,
-            received,
+            received: managementOnly
+              ? received.filter((row) => {
+                  const entry = entries.find(
+                    (item) => item.value.name === row.value.request?.entry,
+                  );
+                  return (
+                    entry?.value.type_ref !== managementOnly ||
+                    ["rejected", "cancelled", "expired"].includes(
+                      row.value.status,
+                    )
+                  );
+                })
+              : received,
             sent: questionsOnly
               ? sent.filter((r) =>
                   ["waiting_input", "answer_pending"].includes(r.value.status),
@@ -413,7 +427,7 @@ function Panel({
       lifetime.abort();
       window.clearTimeout(timer);
     };
-  }, [projectId, request, version, root, questionsOnly]);
+  }, [projectId, request, version, root, questionsOnly, managementOnly]);
   const submit: Submit = async (action, params) => {
     setError("");
     setNotice("");
@@ -468,7 +482,9 @@ function Panel({
                 {questionsOnly
                   ? "研发需要补充的资料"
                   : view === "received"
-                    ? "收到的委托"
+                    ? managementOnly
+                      ? "其他委托与收件记录"
+                      : "收到的委托"
                     : "发出的委托"}
                 （{rows[view].length}）
               </h3>
@@ -498,11 +514,13 @@ export function WorkflowDelegations({
   request,
   root,
   questionsOnly,
+  managementOnly,
 }: {
   projectId: string;
   request?: Request;
   root?: string;
   questionsOnly?: boolean;
+  managementOnly?: string;
 }) {
   const context = useContext(DomainProvider);
   const [open, setOpen] = useState(false);
@@ -514,6 +532,7 @@ export function WorkflowDelegations({
       request={request ?? context?.request ?? standaloneRequest}
       root={root}
       questionsOnly={questionsOnly}
+      managementOnly={managementOnly}
     />
   );
   if (questionsOnly) return root ? panel : null;
@@ -522,7 +541,9 @@ export function WorkflowDelegations({
       className="workflow-delegations"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>跨项目委托与待办</summary>
+      <summary>
+        {managementOnly ? "委托入口与回报" : "跨项目委托与待办"}
+      </summary>
       {open && panel}
     </details>
   );

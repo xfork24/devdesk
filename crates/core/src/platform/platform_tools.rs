@@ -54,7 +54,7 @@ impl PlatformToolRequest {
                 && name == "material.process"
                 && matches!(
                     self.arguments["operation"].as_str(),
-                    Some("inspect" | "preview")
+                    Some("inspect" | "preview" | "recognize" | "workbook_read")
                 ))
     }
 

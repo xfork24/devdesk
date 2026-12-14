@@ -1,9 +1,11 @@
 import { useId, useState } from "react";
 import { ChevronRight, GitBranch, GitPullRequest, Layers3 } from "lucide-react";
-import { type Request, displayText } from "@devdesk/web-sdk";
+import { ActionButton, type Request, displayText } from "@devdesk/web-sdk";
 
 import { ReadState } from "@devdesk/web-kit";
 import { useReading } from "@devdesk/web-kit";
+import { PendingFeature } from "./FeatureDelegations";
+import type { Delegation } from "./useFeatureDelegations";
 
 export type FeatureQueueItem = {
   id: string;
@@ -245,11 +247,15 @@ function FeatureNode({
   source,
   selected,
   select,
+  delegation,
+  onOpenSource,
 }: {
   feature: FeatureQueueItem;
   source: BranchSource;
   selected: boolean;
   select: (id: string) => void;
+  delegation?: Delegation["value"];
+  onOpenSource: (project: string, root: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const branchList = useId();
@@ -274,6 +280,14 @@ function FeatureNode({
           <Layers3 size={17} aria-hidden="true" />
           <strong>{displayText(feature.title)}</strong>
         </button>
+        {delegation && (
+          <ActionButton
+            aria-label={`打开委托来源 ${feature.title}`}
+            onClick={() => onOpenSource(delegation.source, delegation.root)}
+          >
+            跨项目委托
+          </ActionButton>
+        )}
         <BranchStatus status={feature.status} />
       </div>
       <ul id={branchList} hidden={!open}>
@@ -293,6 +307,10 @@ export function FeatureBranchQueue({
   mainline,
   request,
   revision,
+  delegations,
+  pendingDelegations,
+  onDelegationChanged,
+  onOpenSource,
 }: {
   epoch: number;
   features: FeatureQueueItem[];
@@ -303,6 +321,10 @@ export function FeatureBranchQueue({
   mainline: string;
   request: Request;
   revision: number;
+  delegations: Delegation[];
+  pendingDelegations: Delegation[];
+  onDelegationChanged: () => void;
+  onOpenSource: (project: string, root: string) => void;
 }) {
   const github = repository
     ? `https://github.com/${repository.split("/").map(encodeURIComponent).join("/")}`
@@ -317,6 +339,16 @@ export function FeatureBranchQueue({
           {mainline && <span>主分支</span>}
         </div>
         <ul>
+          {pendingDelegations.map((delegation) => (
+            <PendingFeature
+              key={delegation.value.id}
+              delegation={delegation}
+              projectId={projectId}
+              request={request}
+              onChanged={onDelegationChanged}
+              onOpenSource={onOpenSource}
+            />
+          ))}
           {features.map((feature) => (
             <FeatureNode
               key={feature.id}
@@ -324,6 +356,12 @@ export function FeatureBranchQueue({
               source={source}
               selected={feature.id === selectedId}
               select={onSelect}
+              delegation={
+                delegations.find(
+                  ({ value }) => value.target_owner === feature.id,
+                )?.value
+              }
+              onOpenSource={onOpenSource}
             />
           ))}
         </ul>

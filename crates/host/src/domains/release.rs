@@ -190,16 +190,16 @@ pub(super) fn preconfirm(
     else {
         return Ok(Vec::new());
     };
-    let needs_audit = tag == "requirements" && coverage::required(&h, step);
-    let needs_preview = needs_audit
-        || tag == "requirements"
-            && h.instance.plan.document.steps.iter().any(|s| {
+    let needs_audit = matches!(tag, "requirements" | "definition") && coverage::required(&h, step);
+    let needs_preview = tag == "requirements"
+        && (needs_audit
+            || h.instance.plan.document.steps.iter().any(|s| {
                 s.key == step.step
                     && s.tags
                         .iter()
                         .any(|t| t == "decision-preview:material.process")
-            });
-    if !matches!(tag, "acceptance" | "release") && !needs_preview {
+            }));
+    if !matches!(tag, "acceptance" | "release") && !needs_preview && !needs_audit {
         return Ok(Vec::new());
     }
     let out = step
@@ -208,7 +208,7 @@ pub(super) fn preconfirm(
         .ok_or_else(|| err("storage", "缺少待签署的验收或上线输出"))?;
     let value = restored(engine, &one(engine.store.as_ref(), "governance", out)?)?;
     let decision = &value.data["value"];
-    if needs_preview {
+    if needs_preview || needs_audit {
         require(
             payload["outputs"] == json!(step.outputs)
                 && payload["input_digest"] == step.input_digest
@@ -226,6 +226,9 @@ pub(super) fn preconfirm(
         )?;
         if needs_audit {
             coverage::check(engine, &h, step, decision)?;
+        }
+        if !needs_preview {
+            return Ok(Vec::new());
         }
         // Use the exact same sealed references and receipt as the business
         // preview. Never accept a model's own assertion that the run worked.

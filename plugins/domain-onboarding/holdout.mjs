@@ -160,7 +160,8 @@ function Submission({
     h(
       "div",
       {
-        style: { display: "flex", gap: 10, flexWrap: "wrap", margin: "12px 0" },
+        className: "intake-files-grid",
+        style: { margin: "12px 0" },
       },
       ...["第一份留验输入", "第二份留验输入", "独立预期成品"].map((label, i) =>
         h(MaterialPicker, {
@@ -184,7 +185,7 @@ function Submission({
     optional &&
       h(
         "label",
-        { style: { display: "block", marginBottom: 10 } },
+        { className: "intake-checkbox", style: { marginBottom: 10 } },
         h("input", {
           type: "checkbox",
           checked: optIn,

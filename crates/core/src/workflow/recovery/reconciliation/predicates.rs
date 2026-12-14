@@ -115,6 +115,31 @@ pub fn interrupted_agent_retry_safe(execution: &StepExecution) -> bool {
             failure.code == INTERRUPTED_AGENT && failure.kind == ExecutionFailureKind::Technical
         })
 }
+/// A confined interview may declare a mixed-purpose platform tool. If the
+/// original executor was stopped and no platform call ever committed for the
+/// step, the declaration alone is not evidence of an effect.
+pub(super) fn stopped_read_only_turn_without_calls(
+    session: &Session,
+    observation: &Value,
+    platform_call_revision: u64,
+) -> bool {
+    let turn = &observation["turn"];
+    platform_call_revision == 0
+        && turn["status"] == "needs_reconciliation"
+        && turn["session_has_workspace"] == false
+        && session.snapshot_id.is_none()
+        && stopped_agent_turn(session, observation)
+        && session.runtime_binding.as_ref().is_some_and(|binding| {
+            binding.tool_policy == ToolPolicy::ReadOnly
+                && binding.permissions.is_some()
+                && binding
+                    .agent_configuration
+                    .as_ref()
+                    .and_then(|agent| agent.integration_lock.as_ref())
+                    .is_some_and(|lock| lock.tools.is_empty() && lock.domain_tools.is_empty())
+        })
+}
+
 pub(super) fn is_original_agent_turn(resources: &WorkflowResources, observation: &Value) -> bool {
     let turn = &observation["turn"];
     let source = &observation["task_source"]["data"]["source"];

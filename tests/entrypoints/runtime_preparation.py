@@ -73,13 +73,22 @@ else:
     gh.chmod(0o755)
     curl = root / 'curl'
     curl.write_text('#!' + sys.executable + '\n' + r'''
-import json,sys
+import json,os,sys
+from pathlib import Path
 args = sys.argv[1:]
 assert args[0] == '--disable' and args[args.index('--max-redirs') + 1] == '0'
-assert all('fixture-ollama-key' not in arg for arg in args)
+assert all('fixture-ollama-key' not in arg and 'fixture-deepseek-key' not in arg for arg in args)
 header = sys.stdin.read()
 if header:
     assert args[args.index('--header') + 1] == '@-'
+    if args[-1] == 'https://api.deepseek.com/models':
+        assert header == 'Authorization: Bearer fixture-deepseek-key\n'
+        status_path = Path(os.environ['DEVDESK_DOCKER_FIXTURE']) / 'deepseek-auth-refused'
+        if status_path.exists():
+            sys.stdout.write('{}\n401')
+        else:
+            sys.stdout.write(json.dumps({'data': [{'id': 'deepseek-flash', 'name': 'Flash', 'context_window': 1048576, 'max_output_tokens': 393216}, {'id': 'deepseek-v4-pro'}]}) + '\n200')
+        sys.exit(0)
     assert header == 'Authorization: Bearer fixture-ollama-key\n'
 print(json.dumps({'data': [{'id': 'authenticated' if header else 'anonymous'}]}))
 ''')
@@ -156,14 +165,11 @@ if len(args)==5 and args[:3]==['ps','--all','--filter'] and args[3].startswith('
 if args[0]=='run' and any(arg.startswith('devdesk-model-catalog-') for arg in args):
     route = next(arg.split('=', 1)[1] for arg in args if arg.startswith('DEVDESK_CATALOG_ROUTE='))
     assert all('fixture-deepseek-key' not in arg for arg in args)
-    if route == 'deepseek-official':
-        assert sys.stdin.read() == 'fixture-deepseek-key\n'
-        models = ('deepseek-flash', 'deepseek-v4-pro')
-    elif route == 'zai-coding-cn':
-        assert sys.stdin.read() == '\n'
+    if route == 'zai-coding-cn':
+        assert sys.stdin.read() == ''
         models = ('glm-5.3', 'glm-5.3-flash')
     elif route == 'minimax-cn':
-        assert sys.stdin.read() == '\n'
+        assert sys.stdin.read() == ''
         models = ('MiniMax-M3', 'MiniMax-M3.1-Flash')
     else:
         sys.exit(1)
@@ -472,11 +478,21 @@ sys.exit(3)
             identity = rpc('query.model_catalog_identity', {'model_provider':provider})['result']
             assert identity['available'] == DEVELOPMENT_DOTENV, identity
             if DEVELOPMENT_DOTENV:
-                prepared = rpc('runtime.prepare', {'provider':'dsh'})
-                assert 'result' in prepared, prepared
-                catalog = rpc('models.list', {'model_provider':provider})['result']
-                assert catalog['source'] == 'dsh_runtime' and not catalog['inference_verified']
+                reply = rpc('models.list', {'model_provider':provider})
+                assert 'result' in reply, (provider, reply)
+                catalog = reply['result']
+                assert catalog['source'] == 'provider_endpoint' and not catalog['inference_verified']
                 assert {model['id'] for model in catalog['models']} == {'deepseek-flash','deepseek-v4-pro'}
+                flash = next(model for model in catalog['models'] if model['id'] == 'deepseek-flash')
+                assert flash['context_window'] == 1048576 and flash['max_output_tokens'] == 393216
+        if DEVELOPMENT_DOTENV:
+            refused = root / 'deepseek-auth-refused'
+            refused.touch()
+            failure = rpc('models.list', {'model_provider':'deepseek'})
+            assert failure['error']['data']['code'] == 'authentication_required', failure
+            refused.unlink()
+            prepared = rpc('runtime.prepare', {'provider':'dsh'})
+            assert 'result' in prepared, prepared
         if DEVELOPMENT_DOTENV:
             for provider, expected in [('zcode-zai-coding-cn', {'glm-5.3','glm-5.3-flash'}),
                                        ('mcode-minimax-cn', {'MiniMax-M3','MiniMax-M3.1-Flash'})]:

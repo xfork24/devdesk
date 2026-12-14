@@ -133,8 +133,13 @@ pub(crate) fn withdraw(
                 .iter()
                 .find_map(|t| t.strip_prefix("required-decision:"))
         })
-        .filter(|t| matches!(*t, "requirements" | "acceptance" | "release"))
-        .ok_or_else(|| err("invalid_params", "只有领域接入的三类签署允许撤回"))?;
+        .filter(|t| matches!(*t, "definition" | "requirements" | "acceptance" | "release"))
+        .ok_or_else(|| {
+            err(
+                "invalid_params",
+                "只有领域定义、需求、验收和上线签署允许撤回",
+            )
+        })?;
     let (witness, confirmation) = confirmation(&engine, step)?;
     let proof = confirmation
         .filter(|r| r["id"] == id)

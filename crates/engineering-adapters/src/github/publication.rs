@@ -46,6 +46,8 @@ pub(crate) fn blocked(message: &str) -> Error {
     err("github_publication_blocked", message).technical_not_applied()
 }
 
+pub(crate) const PRIVATE_RULES_UNAVAILABLE: &str = "github_private_rules_plan_unavailable";
+
 impl GitHubPullRequests {
     pub(crate) fn authorize_publication(
         &self,
@@ -91,7 +93,7 @@ impl GitHubPullRequests {
                 "实际 GitHub 账号与目标登记的发布账号 ID 不一致，请更新 DevDesk 凭据",
             ));
         }
-        authorize_rules(&target.policy, repository, branch, source, &read)
+        authorize_rules(&target.policy, repository, branch, source, actor.id, &read)
     }
 }
 
@@ -100,6 +102,7 @@ fn authorize_rules(
     repository: &str,
     branch: &str,
     source: &str,
+    actor_id: u64,
     read: &impl Fn(&str) -> Result<Value>,
 ) -> Result<(String, Vec<u64>)> {
     let remote = read(&format!(
@@ -124,11 +127,26 @@ fn authorize_rules(
     );
     match mode {
         Mode::LocalUnprotected => {
-            let rules = read(&branch_rules)?;
-            if remote["protected"] != false || !rules.as_array().is_some_and(Vec::is_empty) {
+            if remote["protected"] != false {
                 return Err(blocked(
                     "本地发布策略只允许无分支保护和无生效规则的隔离分支",
                 ));
+            }
+            match read(&branch_rules) {
+                Ok(rules) if rules.as_array().is_some_and(Vec::is_empty) => {}
+                Err(error)
+                    if error.code == PRIVATE_RULES_UNAVAILABLE
+                        && repo["private"] == true
+                        && repo["visibility"] == "private"
+                        && repo["fork"] == false
+                        && repo["owner"]["type"] == "User"
+                        && repo["owner"]["id"].as_u64() == Some(actor_id) => {}
+                Err(error) => return Err(error),
+                Ok(_) => {
+                    return Err(blocked(
+                        "隔离分支存在生效规则，或 GitHub 未返回可核验的规则列表",
+                    ));
+                }
             }
             Ok(("local_unprotected".into(), vec![]))
         }
@@ -263,32 +281,29 @@ mod tests {
                 "policy": {"mode": "protected", "required_checks": {"ci": 42}, "minimum_approvals": 1}}]
         })).unwrap();
         let mode = &policy.targets[0].policy;
-        let authorize = |source, rules, permissions, bypass| {
-            authorize_rules(
-                mode,
-                "owner/repo",
-                "release/qa",
-                source,
-                &|endpoint| match endpoint {
-                    "repos/owner/repo/branches/release%2Fqa" => {
-                        Ok(json!({"name":"release/qa","protected":true}))
+        let authorize =
+            |source, rules, permissions, bypass| {
+                authorize_rules(mode, "owner/repo", "release/qa", source, 17, &|endpoint| {
+                    match endpoint {
+                        "repos/owner/repo/branches/release%2Fqa" => {
+                            Ok(json!({"name":"release/qa","protected":true}))
+                        }
+                        "repos/owner/repo" => {
+                            Ok(json!({"full_name":"owner/repo","permissions":permissions}))
+                        }
+                        "repos/owner/repo/rules/branches/release%2Fqa?per_page=100" => {
+                            Ok(Value::clone(&rules))
+                        }
+                        "repos/owner/repo/rulesets/10?includes_parents=true" => {
+                            Ok(json!({"id":10,"enforcement":"active","bypass_actors":bypass}))
+                        }
+                        "repos/owner/repo/rulesets/11?includes_parents=true" => {
+                            Ok(json!({"id":11,"enforcement":"active","bypass_actors":[]}))
+                        }
+                        _ => panic!("unexpected endpoint {endpoint}"),
                     }
-                    "repos/owner/repo" => {
-                        Ok(json!({"full_name":"owner/repo","permissions":permissions}))
-                    }
-                    "repos/owner/repo/rules/branches/release%2Fqa?per_page=100" => {
-                        Ok(Value::clone(&rules))
-                    }
-                    "repos/owner/repo/rulesets/10?includes_parents=true" => {
-                        Ok(json!({"id":10,"enforcement":"active","bypass_actors":bypass}))
-                    }
-                    "repos/owner/repo/rulesets/11?includes_parents=true" => {
-                        Ok(json!({"id":11,"enforcement":"active","bypass_actors":[]}))
-                    }
-                    _ => panic!("unexpected endpoint {endpoint}"),
-                },
-            )
-        };
+                })
+            };
         let member = json!({"push":true,"admin":false,"maintain":false});
         let complete = json!([checks_rule(), review_rule()]);
         assert_eq!(
@@ -327,6 +342,49 @@ mod tests {
                     .code,
                 "github_publication_blocked"
             );
+        }
+    }
+
+    #[test]
+    fn private_free_rules_response_is_only_accepted_for_owned_unprotected_repositories() {
+        let private = json!({"full_name":"owner/repo","private":true,"visibility":"private",
+            "fork":false,"owner":{"type":"User","id":17}});
+        let authorize = |repository: Value, protected, rules: Result<Value>| {
+            authorize_rules(
+                &Mode::LocalUnprotected,
+                "owner/repo",
+                "main",
+                "devdesk",
+                17,
+                &|endpoint| match endpoint {
+                    "repos/owner/repo/branches/main" => {
+                        Ok(json!({"name":"main","protected":protected}))
+                    }
+                    "repos/owner/repo" => Ok(repository.clone()),
+                    "repos/owner/repo/rules/branches/main?per_page=100" => rules.clone(),
+                    _ => panic!("unexpected endpoint {endpoint}"),
+                },
+            )
+        };
+        let plan = || Err(err(PRIVATE_RULES_UNAVAILABLE, "Private Free"));
+        assert_eq!(
+            authorize(private.clone(), false, plan()).unwrap().0,
+            "local_unprotected"
+        );
+        assert!(authorize(private.clone(), false, Ok(json!([]))).is_ok());
+        assert!(authorize(private.clone(), true, plan()).is_err());
+        assert!(authorize(private.clone(), false, Err(blocked("Forbidden"))).is_err());
+        assert!(authorize(private.clone(), false, Ok(json!([review_rule()]))).is_err());
+        for (path, value) in [
+            ("/private", json!(false)),
+            ("/visibility", json!("public")),
+            ("/fork", json!(true)),
+            ("/owner/type", json!("Organization")),
+            ("/owner/id", json!(42)),
+        ] {
+            let mut unavailable = private.clone();
+            *unavailable.pointer_mut(path).unwrap() = value;
+            assert!(authorize(unavailable, false, plan()).is_err(), "{path}");
         }
     }
 }
