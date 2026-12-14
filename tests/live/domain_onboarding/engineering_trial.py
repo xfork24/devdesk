@@ -35,7 +35,7 @@ def connect():
     return Client(url)
 
 
-def setup(client):
+def setup(client, *, mode="agent_auto"):
     active = client.call("query.domain.active", domain_id="software-development")
     assert active["active"]["id"] == "software-development"
     defaults = active["defaults"]
@@ -86,6 +86,11 @@ def setup(client):
         ]
     }
     assert config["orchestration"]["mode"] == "agent_auto"
+    if mode == "rust":
+        assert OUTPUT.name.startswith("p5-j2-fixed-")
+        config["orchestration"] = {"mode": "rust"}
+    else:
+        assert mode == "agent_auto"
     saved = client.call(
         "project.configuration.update",
         **target,

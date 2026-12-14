@@ -57,6 +57,62 @@ struct Intake {
     agent: Option<String>,
 }
 
+/// A feedback draft has its own descriptive title. Resolve its deployment
+/// target from the frozen intake and the original delivered workbook. Never
+/// use the editable draft title as authority to switch pilot projects.
+pub(super) fn revision_target(
+    workspace: &Workspace,
+    engine: &Engine,
+    run: &str,
+    domain: &str,
+) -> Result<Option<(String, String)>> {
+    let intake = WorkflowHeaderFacts::read(engine, run)?;
+    let previous = intake
+        .instance
+        .inputs
+        .get("request")
+        .and_then(|brief| brief["previous"].as_str())
+        .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+    let Some(link) = previous.filter(|v| {
+        matches!(v["category"].as_str(), Some("rule" | "defect")) && v.get("release_id").is_some()
+    }) else {
+        return Ok(None);
+    };
+    let release = text(&link, "release_id")?;
+    require(is_digest(release), "关联发布编号无效")?;
+    let job = engine
+        .store
+        .extension_state_get(NS, &format!("job:{release}"))?
+        .ok_or_else(|| err("not_found", "找不到本项目的原交接记录"))?
+        .value;
+    let project = text(&job, "project")?;
+    require(
+        job["state"] == "handed_over"
+            && job["root"] == link["root"]
+            && job["candidate"]["domain"] == domain
+            && link["project"] == project,
+        "关联修订与原交接目标不符",
+    )?;
+    workspace.require_listed_project(project)?;
+    let target = workspace.project_engine(Some(project))?;
+    let original = Intake::load(
+        workspace,
+        &target,
+        project,
+        text(&link, "workbook")?,
+        text(&link, "sha256")?,
+        text(&link, "category")?,
+    )?;
+    require(
+        original.details == link && original.source.store.project_id() == engine.store.project_id(),
+        "关联修订与原成品来源不符",
+    )?;
+    Ok(Some((
+        project.to_owned(),
+        target.store.project_metadata()?.title,
+    )))
+}
+
 impl Intake {
     fn load(
         workspace: &Workspace,

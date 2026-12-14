@@ -405,10 +405,14 @@ fn neither_work_nor_a_writable_child_step_can_enlarge_a_project_grant() {
     .unwrap();
     let id = project["id"].as_str().unwrap();
     let defaults = engine.configuration_defaults(Some(id)).unwrap();
+    assert_eq!(
+        defaults["harness_permission_ref"],
+        "builtin-permission-harness-network-workspace:1"
+    );
     let mut selected = json!({
         "orchestration":{"mode":"manual"},
         "workflow_ref":defaults["workflow_ref"], "role_agent_bindings":defaults["role_agent_bindings"],
-        "harness_permission_ref":"builtin-permission-harness-workspace:1",
+        "harness_permission_ref":defaults["harness_permission_ref"],
         "sandbox_permission_ref":"builtin-permission-sandbox-workspace:1"
     });
     command(
@@ -433,13 +437,17 @@ fn neither_work_nor_a_writable_child_step_can_enlarge_a_project_grant() {
         let error = command(&engine, "work.configuration.update", Some(id), work).unwrap_err();
         assert_eq!(error.code, "permission_denied");
     }
-    selected["harness_permission_ref"] = json!("builtin-permission-harness-confined-read:1");
+    let mut offline = selected.clone();
+    offline["harness_permission_ref"] = json!("builtin-permission-harness-workspace:1");
+    let network = command(&engine, "project.configuration.update", Some(id), offline).unwrap_err();
+    assert_eq!(network.code, "permission_denied");
+    selected["harness_permission_ref"] = json!("builtin-permission-harness-read-only:2");
     let error = command(&engine, "project.configuration.update", Some(id), selected).unwrap_err();
     assert_eq!(error.code, "permission_denied");
     assert!(
         error
             .message
-            .contains("builtin-permission-harness-workspace:1")
+            .contains("builtin-permission-harness-network-workspace:1")
     );
 }
 
@@ -862,7 +870,7 @@ fn dsh_stacks_publish_recommended_models_and_manager_tool_parity() {
                 for skill in [
                     "software-development.skill-project-operations:1",
                     "software-development.skill-workflow-coordination:1",
-                    "software-development.skill-workflow-orchestration:7",
+                    "software-development.skill-workflow-orchestration:8",
                 ] {
                     assert!(
                         composition.skills.iter().any(|id| id == skill),
@@ -1003,7 +1011,22 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         bindings["builtin-devdesk-role-administrator:1"],
         "builtin-devdesk-agent-administrator:2"
     );
-    assert_eq!(catalog_agents.len(), 23 * software_roles.len());
+    // Each current role has one retained pre-stage-compression binding for replay.
+    assert_eq!(catalog_agents.len(), 24 * software_roles.len());
+    for &(role, reference) in &software_roles {
+        let (identity, revision) = reference.as_str().unwrap().rsplit_once(':').unwrap();
+        let historical = state
+            .resolve_agent(&format!(
+                "{identity}:{}",
+                revision.parse::<u64>().unwrap() - 1
+            ))
+            .unwrap();
+        let current = state.resolve_agent(reference.as_str().unwrap()).unwrap();
+        assert_eq!(historical.role_ref.as_ref(), Some(role));
+        assert_eq!(historical.harness_ref, current.harness_ref);
+        assert_eq!(historical.model_ref, current.model_ref);
+        assert_ne!(historical.capability_ref, current.capability_ref);
+    }
     for (driver, harness_ref, models) in [
         (
             "codex",
@@ -1042,8 +1065,17 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                             && agent.model_ref == model_ref
                     })
                     .collect::<Vec<_>>();
-                assert_eq!(matching.len(), 1, "{role}/{driver}/{model}");
-                assert!(matching[0].tools.contains(&native_tool));
+                let selected_agent = state
+                    .resolve_agent(default_agent.as_str().unwrap())
+                    .unwrap();
+                let replay = selected_agent.harness_ref == harness_ref
+                    && selected_agent.model_ref == model_ref;
+                assert_eq!(
+                    matching.len(),
+                    1 + usize::from(replay),
+                    "{role}/{driver}/{model}"
+                );
+                assert!(matching.iter().all(|a| a.tools.contains(&native_tool)));
 
                 let override_binding = AgentRuntimeBinding {
                     harness_ref: Some(harness_ref.into()),
@@ -1106,8 +1138,8 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
         .as_str()
         .unwrap();
     let selected = state.resolve_agent(product_agent).unwrap();
-    assert_eq!(selected.harness_ref, "builtin-harness-codex-managed:2");
-    assert_eq!(selected.model_ref, "builtin-model-gpt-6-2-sol-high:1");
+    assert_eq!(selected.harness_ref, "builtin-harness-zcode-managed:3");
+    assert_eq!(selected.model_ref, "builtin-model-glm-5-3-flash:1");
     assert_eq!(
         selected.skills,
         [
@@ -1159,7 +1191,11 @@ fn product_manager_matches_the_team_manager_harness_and_model_matrix() {
             .unwrap();
         assert_eq!(
             composition.tools,
-            [format!("builtin-tool-{provider}-native:2")]
+            [
+                format!("builtin-tool-{provider}-native:2"),
+                "builtin-tool-workflow-outputs-read:3".to_owned(),
+                "builtin-tool-material-inspect:1".to_owned()
+            ]
         );
         assert_eq!(composition.skills, selected.skills);
         assert_eq!(composition.spec_refs, selected.spec_refs);

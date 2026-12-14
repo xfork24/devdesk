@@ -774,7 +774,7 @@ mod tests {
         let locations = delivery["users"].as_array().unwrap();
         assert!(locations.iter().any(|u| u["step"]["key"] == "requirements"
             && u["kind"] == "step_output"
-            && u["stage"]["name"] == "需求"));
+            && u["stage"]["name"] == "需求分析"));
         assert!(
             locations
                 .iter()

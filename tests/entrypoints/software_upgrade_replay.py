@@ -67,16 +67,42 @@ def launch(c, epoch, defaults, title):
     return project, started["execution_id"], runtime
 
 
-def exercise(host, previous, current, output):
+def verify_reviewer(runtime, revision):
+    role = "software-development.role-reviewer:2"
+    ident = "software-development.agent-reviewer-opencode-glm-5-3-flash:" + str(
+        revision
+    )
+    assert runtime["role_agent_bindings"][role] == ident
+    steps = runtime["plan"]["document"]["steps"]
+    checked = {}
+    for step in steps:
+        if step["executor"].get("role_ref") != role:
+            continue
+        refs = step["access"]["tool_refs"]
+        assert ("builtin-tool-spec-lint:2" in refs) == (revision == 6)
+        assert (
+            step["harness_permission_ref"] == "builtin-permission-harness-read-only:2"
+        )
+        checked[step["key"]] = refs
+    assert set(checked) == {
+        "requirements_review",
+        "design_review",
+        "plan_review",
+        "review",
+    }
+    return {"agent": ident, "access": checked}
+
+
+def exercise(host, previous, current, output, *, reviewer_upgrade=False):
     root = output / "data"
     child, url = start(host, root, None, output)
     try:
-        c = Client(url)
+        c = Client(url, timeout=90)
         first = activate(c, install(c, previous))
         old = c.call("query.domain.active")["defaults"]
-        assert old["workflow_ref"].endswith(":19") and old["standard_ref"].endswith(
-            ":19"
-        )
+        expected = ":20" if reviewer_upgrade else ":19"
+        assert old["workflow_ref"].endswith(expected)
+        assert old["standard_ref"].endswith(expected)
         project, execution, initial = launch(
             c, first, old, "Frozen previous software package"
         )
@@ -121,7 +147,7 @@ def exercise(host, previous, current, output):
         stop(child)
     child, url = start(host, root, None, output)
     try:
-        c = Client(url)
+        c = Client(url, timeout=90)
         replayed = c.call(
             "query.workflow_instance",
             project_id=project,
@@ -141,7 +167,17 @@ def exercise(host, previous, current, output):
             and replayed["steps"] == historical["steps"]
         )
         assert latest["active_plan_revision_id"] != replayed["active_plan_revision_id"]
+        proof = {}
+        if reviewer_upgrade:
+            proof["previous_reviewer"] = verify_reviewer(replayed, 5)
+            proof["latest_reviewer"] = verify_reviewer(latest, 6)
+            for field in ("workflow_ref", "standard_ref"):
+                assert old[field] == new[field]
+            for role, agent in old["role_agent_bindings"].items():
+                if role != "software-development.role-reviewer:2":
+                    assert new["role_agent_bindings"][role] == agent
         return {
+            **proof,
             "project": project,
             "execution": execution,
             "frozen": replayed["workflow_ref"],
@@ -165,11 +201,19 @@ if __name__ == "__main__":
         / "tests/fixtures/domain-packages/software-development-current.zip",
     )
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--reviewer-upgrade", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir=args.output, prefix="replay-") as directory:
         result = exercise(
-            args.host.resolve(), args.previous, args.current, Path(directory)
+            args.host.resolve(),
+            args.previous,
+            args.current,
+            Path(directory),
+            reviewer_upgrade=args.reviewer_upgrade,
         )
     print(json.dumps(result))
     if args.output:
-        (args.output / "legacy-replay.json").write_text(json.dumps(result, indent=2))
+        report = (
+            "reviewer-replay.json" if args.reviewer_upgrade else "legacy-replay.json"
+        )
+        (args.output / report).write_text(json.dumps(result, indent=2))

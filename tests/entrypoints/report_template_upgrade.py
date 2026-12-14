@@ -221,7 +221,7 @@ def options(client, project, epoch, base, minutes):
     return selection(client, project, epoch)
 
 
-def run(host, web, out):
+def run(host, web, out, *, during_upgrade=None):
     templates = {1: template(1), 2: template(2)}
     templates[3] = templates[2]
     orders = []
@@ -330,10 +330,16 @@ def run(host, web, out):
             selected = selection(client, pilot, epoch)["data"]
             assert selected["manager_turn_timeout_minutes"] == 37
 
+            resume = None
+
             def drift(candidate):
+                nonlocal resume
                 assert set(candidate["baseline"]["projects"]) == {pilot, other}
                 assert candidate["baseline"]["pilot"] == pilot
-                options(client, other, epoch, original["configuration"], 23)
+                if during_upgrade:
+                    resume = during_upgrade(client, candidate, epoch, out, templates)
+                else:
+                    options(client, other, epoch, original["configuration"], 23)
 
             _, stale, refused = publish(
                 client, scope, batch_for(3, templates), before_release=drift
@@ -353,10 +359,9 @@ def run(host, web, out):
                     "output": refused["decision"]["output"],
                 },
             )
-            print(
-                "PASS stale approval blocked when the second project changed",
-                flush=True,
-            )
+            print("PASS stale release approval blocked", flush=True)
+            if resume:
+                orders.append(resume())
             stable = selection(client, other, epoch)
             root, third = issue(client, scope, 3)
             assert set(third["candidate"]["baseline"]["projects"]) == {pilot, other}
@@ -450,7 +455,7 @@ def run(host, web, out):
                 )
             )
             history(client, orders, epoch)
-            assert len({row["root"] for row in orders}) == 7
+            assert len({row["root"] for row in orders}) == (8 if during_upgrade else 7)
             generator.put(
                 out / "evidence.json",
                 {
@@ -465,7 +470,7 @@ def run(host, web, out):
                 },
             )
             print(
-                "PASS 7 independently verified downloads, 3 releases, two distinct projects, activation rollback",
+                f"PASS {len(orders)} independently verified downloads, 3 releases, two distinct projects, activation rollback",
                 flush=True,
             )
 

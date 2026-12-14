@@ -16,3 +16,5 @@ use write::*;
 pub(crate) use write::{encode_column, verify_read_set};
 mod commit;
 pub(crate) use commit::commit;
+#[cfg(test)]
+mod delegation_reads;

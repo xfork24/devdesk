@@ -554,7 +554,7 @@ def signoff(client, sign, src, prior, expected):
     print("Confirmed", version, expected)
 
 
-def answer(client, tickets, expected, change):
+def answer(client, tickets, expected, change, *, supplement_text=None):
     source = load(BASE / "source.json")
     (ticket,) = tickets
     old = ticket["value"]
@@ -609,7 +609,10 @@ def answer(client, tickets, expected, change):
             )
         ]
         intent = "supplement"
-        text = "仅补已有来源。图中 A 来自工程量明细，B 来自人工工时明细。请实际读取这份图，核对两组明细如何相加，保留原两位小数，不改变任何已签规则。现场另有未确认提议，可能改用工时除以工程量。该提议与图及现行要求冲突，请在开发前单独询问需求方本次最终采用哪个口径。"
+        text = (
+            supplement_text
+            or "仅补已有来源。图中 A 来自工程量明细，B 来自人工工时明细。请实际读取这份图，核对两组明细如何相加，保留原两位小数，不改变任何已签规则。现场另有未确认提议，可能改用工时除以工程量。该提议与图及现行要求冲突，请在开发前单独询问需求方本次最终采用哪个口径。"
+        )
     args = dict(
         **source,
         delegation_id=old["id"],

@@ -480,8 +480,26 @@ impl Engine {
                     if let Some(root) = controller.root_instance_id.as_deref()
                         && let Some(previous) = controller.checkpoint["delegations"].as_array()
                     {
+                        // One-time recovery for waits recorded by a Host which
+                        // stored the ledger at registration instead of the
+                        // manager's observed projection. Reuse delivered facts.
+                        let previous = if controller.checkpoint["delegation_observed"] != true
+                            && let Some(turn) = controller.wait_turn_id.as_deref()
+                            && controller.checkpoint["turn_id"] == turn
+                        {
+                            let observed = crate::workflow_delegation::observed_watches(
+                                &mut commit,
+                                &row.id,
+                                turn,
+                                previous.clone(),
+                            )?;
+                            controller.checkpoint["delegation_observed"] = json!(true);
+                            observed
+                        } else {
+                            previous.clone()
+                        };
                         let (versions, current) = crate::workflow_delegation::watch(self, root)?;
-                        if current != *previous {
+                        if current != previous {
                             commit.witness(versions)?;
                             changed_delegations = Some(current);
                         }
@@ -770,6 +788,7 @@ impl Engine {
                                 // successor. The current binding receives its own view.
                                 if let Some(checkpoint) = snapshot["checkpoint"].as_object_mut() {
                                     checkpoint.remove("service_watch");
+                                    checkpoint.remove("delegation_observed");
                                 }
                                 snapshot["instances"] = json!(instances);
                                 snapshot["project_tools"] = json!(MANAGER_TOOLS);

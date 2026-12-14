@@ -632,27 +632,47 @@ fn default_grants_bound_both_layers_and_reject_unenforceable_overrides() {
     for harness in [DEFAULT_HARNESS_ID, "builtin-harness-dsh-multi-provider:3"] {
         let lock = resolve_scoped_permission_lock(&state, harness, &defaults).unwrap();
         let compiled = compile_permission_profiles(&state, &lock, None).unwrap();
-        assert_eq!(compiled.isolation.credential_boundary, "confined-tools");
+        assert_eq!(
+            lock.harness.profile.id,
+            "builtin-permission-harness-network-workspace:1"
+        );
+        assert_eq!(compiled.isolation.credential_boundary, "container-trust");
+        assert_eq!(compiled.harness.policy.network, NetworkPermission::Enabled);
         assert_eq!(compiled.scope.writable_paths, ["."]);
         let read =
             permission_selection_with_profile(&state, "builtin-permission-harness-confined-read:1")
                 .unwrap();
         let narrow = resolve_scoped_permission_lock(&state, harness, &read).unwrap();
-        assert!(
-            compile_permission_profiles(&state, &narrow, None)
-                .unwrap()
-                .scope
-                .writable_paths
-                .is_empty()
-        );
+        let isolated = compile_permission_profiles(&state, &narrow, None).unwrap();
+        assert!(isolated.scope.writable_paths.is_empty());
+        assert_eq!(isolated.isolation.credential_boundary, "confined-tools");
+        assert!(isolated.isolation.nested_sandbox);
+        let read_network =
+            permission_selection_with_profile(&state, "builtin-permission-harness-read-only:2")
+                .unwrap();
+        let narrowed = resolve_scoped_permission_lock(&state, harness, &read_network).unwrap();
+        let narrowed = compile_permission_profiles(&state, &narrowed, None).unwrap();
+        assert!(narrowed.scope.writable_paths.is_empty());
+        assert_eq!(narrowed.harness.policy.network, NetworkPermission::Enabled);
     }
     for harness in [
         "builtin-harness-pi-managed:2",
         "builtin-harness-opencode-managed:2",
+        "builtin-harness-zcode-managed:3",
     ] {
         let lock = resolve_scoped_permission_lock(&state, harness, &defaults).unwrap();
         assert_eq!(
-            compile_permission_profiles(&state, &lock, None)
+            lock.harness.profile.id,
+            "builtin-permission-harness-network-workspace:1"
+        );
+        let compiled = compile_permission_profiles(&state, &lock, None).unwrap();
+        assert_eq!(compiled.harness.policy.network, NetworkPermission::Enabled);
+        let unsupported =
+            permission_selection_with_profile(&state, "builtin-permission-harness-workspace:1")
+                .unwrap();
+        let restricted = resolve_scoped_permission_lock(&state, harness, &unsupported).unwrap();
+        assert_eq!(
+            compile_permission_profiles(&state, &restricted, None)
                 .unwrap_err()
                 .code,
             "permission_unsupported"
@@ -660,7 +680,6 @@ fn default_grants_bound_both_layers_and_reject_unenforceable_overrides() {
     }
     for (layer, id) in [
         ("harness", "builtin-permission-harness-full-access:2"),
-        ("harness", "builtin-permission-harness-read-only:2"),
         ("sandbox", "builtin-permission-sandbox-full-access:2"),
     ] {
         let mut selection = defaults.clone();

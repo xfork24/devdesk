@@ -275,6 +275,7 @@
       {
         "key": "phase_requirements",
         "name": "需求分析",
+        "description": "分析原始需求与公开材料，澄清范围和验收条件，由独立评审核对需求文档。",
         "executor": {
           "type": "phase",
           "primary": "requirements",
@@ -407,6 +408,7 @@
       {
         "key": "phase_design",
         "name": "设计与任务规划",
+        "description": "核对源仓库与需求，设计接口和验证方案，拆解任务，分别验收设计与计划。",
         "executor": {
           "type": "phase",
           "primary": "design",
@@ -793,6 +795,7 @@
       {
         "key": "phase_integration",
         "name": "开发与集成",
+        "description": "按计划执行子任务，核对集成工作区，完成独立代码评审和源分支回归。",
         "executor": {
           "type": "phase",
           "primary": "implementation",
@@ -1179,6 +1182,7 @@
       {
         "key": "phase_delivery",
         "name": "PR 合入",
+        "description": "发布源分支并核对合入目标，验证合入候选，完成产品验收，经人工确认后合入并同步。",
         "executor": {
           "type": "phase",
           "primary": "publication",

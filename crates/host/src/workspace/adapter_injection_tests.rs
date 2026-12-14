@@ -340,7 +340,15 @@ fn role_revisions_do_not_change_agents_pinned_to_the_previous_source() {
         .unwrap();
     w.dispatch(
         "workflow.start",
-        json!({"project_id":two,"command_id":"frozen-workflow","target":two,"expected_revision":rev_two,"payload":{"orchestration":{"mode":"manual"},"workflow_ref":defaults["workflow_ref"],"role_agent_bindings":defaults["role_agent_bindings"]}}),
+        json!({
+            "project_id":two,"command_id":"frozen-workflow","target":two,"expected_revision":rev_two,
+            "payload":{
+                "orchestration":{"mode":"manual"},
+                "workflow_ref":defaults["workflow_ref"],
+                "role_agent_bindings":defaults["role_agent_bindings"],
+                "inputs":{"feature":{"title":"Frozen","initial_requirement":"Keep the original role binding."}}
+            }
+        }),
     )
     .unwrap();
     let fid = two.as_str();

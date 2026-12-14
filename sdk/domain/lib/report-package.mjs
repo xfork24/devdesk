@@ -47,7 +47,7 @@ export function reportModel(plan, mode = "rust") {
     sources: "array",
     partial: "boolean",
   };
-  return {
+  const model = {
     schema_version: 1,
     domain: plan.domain,
     entry: { workflow: "generate", mode },
@@ -107,6 +107,55 @@ export function reportModel(plan, mode = "rust") {
       },
     },
   };
+  if (plan.compute.settlement) {
+    const steps = model.workflows.generate.steps;
+    const render = steps[0];
+    model.workers = {
+      settle: {
+        fields: { spec: "object", groups: "array" },
+        output: "settlement",
+        select: { spec: "spec", settled: "groups" },
+      },
+    };
+    model.deliveries.groups = {
+      name: "待结算分组",
+      fields: { raw_groups: "array" },
+      producedBy: "report",
+      acceptance: "输入明细先分组，交付全部未取整合计与分组键。",
+    };
+    model.deliveries.settlement = {
+      name: "分组结算",
+      fields: { spec: "object", settled: "array" },
+      acceptance: "按已确认的步长及方向结算，输出每个分组的两侧数值。",
+    };
+    steps.unshift(
+      {
+        id: "aggregate",
+        name: "核对原表并分别汇总",
+        operation: "report",
+        output: "groups",
+        arguments: {
+          ...render.arguments,
+          operation: { literal: "preview" },
+          plan: { literal: { spec: plan, raw: true } },
+        },
+      },
+      {
+        id: "settle",
+        name: "按签署规则进行分组结算",
+        after: ["aggregate"],
+        worker: "settle",
+        output: "settlement",
+        arguments: {
+          spec: { literal: plan },
+          groups: { step: "aggregate", pointer: "/raw_groups" },
+        },
+      },
+    );
+    render.after = ["settle"];
+    render.arguments.plan = { step: "settle" };
+  }
+  return model;
 }
 
 // Keep every previously adopted reference byte-for-byte. Build the historic
@@ -224,6 +273,39 @@ export function reportPage(files, plan, proof, previous) {
   const entry = "ui/web/reports.mjs";
   const contributions = "ui/contributions.json";
   const { id, name, revision } = plan.domain;
+  if (plan.compute.settlement) {
+    // The domain runtime mounts a single module. Leave explicit extension
+    // points that cannot silently issue an unimplemented settlement report.
+    files.set(
+      "runtime/worker.mjs",
+      `// Source one: use the complete group sum, never round individual rows.
+export function settleLeft(value, rule) {
+  throw new Error("请实现左表结算");
+}
+
+// The Host verifies each result against the original material and rule.
+// Keep decimal strings and group order intact across the sandbox boundary.
+export const handlers = {
+  ${JSON.stringify(id + ".settle")}({spec, groups}) {
+    const {left, right} = spec.compute.settlement;
+    return {
+      spec,
+      settled: groups.map(group => ({
+        key: group.key,
+        left: settleLeft(group.left, left),
+        right: settleRight(group.right, right),
+      })),
+    };
+  },
+};
+
+// Source two: use the complete group sum, never round individual rows.
+export function settleRight(value, rule) {
+  throw new Error("请实现右表结算");
+}
+`,
+    );
+  }
   manifest.requires.rpc.push(
     "query.domain.entity",
     "query.domain.entities",
@@ -333,6 +415,8 @@ export function reportReceipt(plan, proof, result, sdk) {
         "inputs.py",
         "verify.py",
         "trial.py",
+        "trial_web.py",
+        "trial-web.mjs",
         "plan.schema.json",
         "requirements.txt",
       ].map((file) => [

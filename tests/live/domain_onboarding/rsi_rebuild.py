@@ -1,6 +1,7 @@
 """Verify local method retention during goal-team regeneration with a synthetic local Skill."""
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -38,10 +39,40 @@ def test(host, out, sdk):
                 *other,
             ]
             preview = json.loads(run_cli(sdk, *args, cwd=out))
+            plan = preview["preview"]
+            rollback = "--rollback" in other
+            version = archive if directory == original else candidate
+            assert plan["action"] == ("rollback" if rollback else "adopt")
+            assert plan["project_id"] == project and plan["epoch"] == epoch
+            assert (
+                plan["package_digest"]
+                == hashlib.sha256(version.read_bytes()).hexdigest()
+            )
+            expected = (
+                binding["data"]
+                if rollback
+                else json.loads((directory / "catalog/defaults.json").read_text())
+            )
+            for field in ("role_agent_bindings", "orchestrator_role_ref"):
+                assert plan[field] == expected[field]
+            assert not plan["role_runtime_bindings"]
+            if directory != original and not rollback:
+                [method] = plan["project_methods"]
+                assert method["role"] == "production.role.editor:2"
+                assert method["skills"] == ["production.skill.proof:2", private]
+                assert plan["selection_id"] == binding["id"]
+            else:
+                assert not plan.get("project_methods")
+            (out / (directory.name + "-" + plan["action"] + ".json")).write_text(
+                json.dumps(preview, indent=2)
+            )
             run_cli(sdk, *args, "--approve", "stale", cwd=out, reject=True)
-            return json.loads(
+            applied = json.loads(
                 run_cli(sdk, *args, "--approve", preview["preview_digest"], cwd=out)
             )
+            assert applied["preview"] == plan
+            assert applied["preview_digest"] == preview["preview_digest"]
+            return applied
 
         def query(kind, **params):
             return c.call(kind, project_id=project, domain_epoch=epoch, **params)

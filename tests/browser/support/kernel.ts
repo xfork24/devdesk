@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import { coreWeb, hostBinary } from "./artifacts";
+import { coreWeb, domainSdk, hostBinary } from "./artifacts";
 
 type Reply = {
   result?: Record<string, unknown>;
@@ -102,6 +102,9 @@ export const test = base.extend<Fixtures>({
     const kernelEnv = { ...process.env };
     const accessToken = randomUUID() + randomUUID();
     kernelEnv.DEVDESK_ACCESS_TOKEN = accessToken;
+    // The release Host has no build-tree SDK lookup. Provision the same
+    // processing dependency that the archive builder uses.
+    kernelEnv.DEVDESK_SDK = domainSdk;
     if (forceDomainIframe) kernelEnv.DEVDESK_FORCE_DOMAIN_IFRAME = "1";
     if (offlineDocker)
       kernelEnv.PATH = [directory, kernelEnv.PATH].join(delimiter);

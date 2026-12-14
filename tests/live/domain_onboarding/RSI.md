@@ -96,3 +96,55 @@ DSH 工程岗在 `meterfix/attempts/engineer-bad-summary/` 的试验第 19 轮�
 工程岗被拒的结果保持不变。新增限制只允许原提案岗对首次 JSON 解析失败的只读单步提案补交一次。Host 核对请求、策略修订、到期时间和已有预算。保留原输出，两轮均计入预算，不替 Agent 修正文案，也不重新执行测评或独立审核。
 
 `target/domain-onboarding/proposal-format4.log` 使用测试 Harness 覆盖首轮重复字段、第二轮更正、两次计费预留与结算、独立决定和回退。该项验证平台处理逻辑。真实工程岗仍未通过方法采用条件。
+
+## 发行版逐岗复核
+
+在专用合成环境使用同一套已校验的发行 Host、Web、SDK 和接入归档。为 `RUN` 指定 `target/domain-onboarding/` 下全新的私有目录，为 `EVIDENCE` 指定单独的验收目录。`PRIOR` 指向保存旧回执的目录，需包含 `mapping2/engineer` 和 `basis/engineer`。首轮冻结命令在启动 Host 前执行。历史输出仅用于提案反馈，不进入测评计分。缺少原始回执时不能以仿造记录代替。
+
+```sh
+export RSI=tests/live/domain_onboarding
+trial() {
+  .venv/bin/python "$RSI/rsi_p5.py" --host "$HOST" --archive "$ARCHIVE" \
+    --prior "$PRIOR" --output "$RUN" --evidence "$EVIDENCE" "$@"
+}
+trial freeze
+.venv/bin/python "$RSI/rsi_host.py" --output "$RUN" --host "$HOST" \
+  --web "$WEB" --sdk "$SDK" --archive "$ARCHIVE" --credentials .env \
+  --release-credentials --seconds 18000
+```
+
+macOS 发行版需要证书签名。正式版不读取开发环境的本地密钥文件。`--release-credentials` 只提取 GLM 供应商配置，使用 `credentials.status`、`credentials.configure` 和 `credentials.check` 写入本次隔离数据根的钥匙串命名空间。已配置项拒绝覆盖。正常停机使用 `touch "$RUN/stop"`，等待助手核对并删除本进程创建的测试项和会话登录副本。不要强制结束助手，异常中断须单独核实授权残留。`--resume` 仅在旧绑定已清退时能重新登记，对需要继续使用旧外部凭据的在途任务应另行核对。
+
+核对缺绑定或首次安装时，在启动参数增加 `--defer-harness builtin-harness-codex-managed:2`。等到 ready.json 出现，在同环境的另一终端执行以下专项命令。它使用新的测试项目，核对缺失修订、恢复后的选择、实际调用和交付。
+
+```sh
+.venv/bin/python "$RSI/rsi_harness.py" --output "$RUN" --evidence "$EVIDENCE/missing-runtime.json"
+```
+
+分别用 `trial dispatch`、`trial analyst`、`trial architect`、`trial engineer`、`trial reviewer`、`trial tester`、`trial operations` 启动七岗。每岗仅登记一次，提交请求后 Host 仍会继续运行。按上文的验收流程逐次检查真实交付并使用对应项目的候选摘要。执行 `trial reference` 另查经验隔离。候选被拒、证据不足和失败保留独立结论。停机前按岗导出已核对的调用、计量、试验和采用结果。
+
+```sh
+.venv/bin/python "$RSI/rsi_report.py" --output "$RUN" --evidence "$EVIDENCE" engineer
+.venv/bin/python "$RSI/rsi_accounting.py" --url "$URL" --project "$PROJECT" \
+  --epoch "$EPOCH" --out "$EVIDENCE/usage.json"
+.venv/bin/python "$RSI/rsi_tests.py"
+```
+
+核算命令读取整个项目，逐页核对 Host 的快照与总数。原始计量可能包含未计价或未知轮次。按岗的已知令牌、调用数和计价覆盖分别统计，缺口单独列出。复建使用 `rsi_rebuild.py` 和 `rsi_workflow_rebuild.py`，显式传入 `--host`、`--sdk` 和各自私有的 `--output`。项目方法保留使用合成的项目方法，对真实 Agent 的改进效果仍看对应岗位的后继回执。
+
+### 保留失败与后继试验
+
+执行中如遇到额度耗尽，保留原工作流与原生错误帧的关联。只有在核对到具体会话与轮次后才分类。没有调用计量或输出时标记缺失。有 `retry_of` 或 `rework` 的步骤会计入干预，不能将补跑样本拼入原对照。若获准在额度恢复后重新登记，使用全新的独立项目、完整的原始样例与校验条件，并分别报告两份结果。
+
+针对修订方法遗漏触发条件的拒绝，可将 `--rejected-engineering-evidence` 指向同一批次原工程岗的脱敏证据目录。该入口检查候选、平台反馈、30 条测评原件、6 次漏判和原始摘要，拒绝仅凭一次失败率启动。只限获准的后继试验，换用已初始化、工程岗尚未登记的独立 Host。将 `--evidence` 指向该 Host 原证据目录下新的 `feedback` 子目录，依次运行 `freeze` 与 `engineer`。新清单引用该 Host 已有冻结清单的摘要。新用户反馈只送给提案岗，不写方法正文，不更改任务、重复数、断言、预算或审批门槛。新旧试验独立登记，原拒绝结论保留。
+
+`rsi_report.py` 逐会话比对实际加载的 Skill 与正式版本，导出正文摘要和计量，不导出历史会话文本及密钥。对工程岗，`internally_consistent` 表示回执中的条件、判定与操作能否相互解释，`consistent` 还要求规则与应加载的条件一致。只有独立评审、批准、后继执行及切回均有实证，才能列为完成。
+
+### 独立评审漏填请求编号
+
+当独立评审回执缺少 `request_id`，即便评审人写了 `approve=true`，也不能作为通过。P5 的 R8 审查岗对照保留了该失败，见 `review/p5-20261214-1841/rsi/r8/reviewer/blocked.json`。该请求已终止，未批准、未采用。后续内核修复针对只读的单步评审，初次回执仅缺请求编号，且候选与证据摘要都已经匹配时，才在原评审会话提示该编号并请原评审人补交一次。原决定、适用范围、理由及摘要必须逐项保持。补交仍占用预算，平台不会自行填写字段或重复测评。以下命令分别验证字段约束与模拟流程。
+
+```sh
+cargo test --locked -p devdesk-core --lib unlinked_review
+cargo test --locked -p devdesk-adapters --features test-fixtures --test orchestration rsi_personal_first_method_requires_exact_operator_decision_and_rolls_back
+```

@@ -54,4 +54,4 @@ DEVDESK_RELEASE_OUT="$PWD/target/domain-onboarding" ./scripts/release/package.sh
 
 在历史日报选择对应版本并反馈。数据填错时在原报表发起更正，业务规则改变时回到关联接入草稿，程序缺陷要保留原交付与复现依据并走受托开发。对分析师工作方法的建议进入原岗位的经验讨论，需经单独的评审和采用流程才会改变后续行为。旧报告和已签需求保留在原事项中。
 
-开发与分项初验已收尾。[隔离联调](../plans/domain-onboarding/LIVE-AGENTS.md)使用合成材料和临时签署主体，包含人工恢复。工程岗改进尚未采用，详见[覆盖记录](../plans/domain-onboarding/COVERAGE.md)。真实业务试点和无人工技术介入的完整流程仍待 [P5 整体验收](../plans/domain-onboarding/P5.md)。
+开发与分项初验已收尾。[隔离联调](../plans/domain-onboarding/LIVE-AGENTS.md)使用合成材料和临时签署主体，包含人工恢复。工程岗改进尚未采用，详见[覆盖记录](../plans/domain-onboarding/COVERAGE.md)。真实业务试点和无人工技术介入的完整流程的结论分列于 [P5 实测记录](../plans/domain-onboarding/P5-EXECUTION.md)。

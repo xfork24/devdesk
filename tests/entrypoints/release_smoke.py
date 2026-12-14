@@ -566,7 +566,8 @@ def holdout_gate(
 
 
 def publish(
-    client, scope, batch, before_release=None, holdout=None, *, withdraw_before=None
+    client, scope, batch, before_release=None, holdout=None,
+    *, withdraw_before=None, stop_after_approval=False
 ):
     project = scope["project_id"]
     epoch = scope["domain_epoch"]
@@ -698,6 +699,9 @@ def publish(
             assert pending["status"] == "waiting_confirmation"
             return scope, root, {"decision": pending, "error": e.details}
         print("Test gate", name, step["outputs"]["result"], flush=True)
+    if stop_after_approval:
+        assert before_release is None and withdraw_before is None
+        return root, candidate["archive"]["sha256"]
     wait_signoff(client, scope, root, None)
     if before_release is not None:
         raise AssertionError(

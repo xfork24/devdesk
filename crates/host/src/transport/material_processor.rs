@@ -13,6 +13,80 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Only the managed, deterministic report writer can resume an interrupted
+/// invocation. Inspection, plugin handlers and Agent tools cannot opt in.
+fn local_render(request: &devdesk_core::PlatformToolRequest) -> bool {
+    if request.definition_ref.as_deref() != Some("builtin-tool-material-process:1")
+        || request.definition.qualified_name != "material.process"
+        || request.definition.implementation != "platform"
+        || request.definition.handler.is_some()
+        || request.caller.is_some()
+        || request.runtime.is_some()
+        || request.arguments["operation"] != "render"
+        || !request.arguments["day"].is_string()
+        || !request.arguments["plan"].is_object()
+    {
+        return false;
+    }
+    let Ok(pins) =
+        serde_json::from_value::<Vec<MaterialRef>>(request.arguments["materials"].clone())
+    else {
+        return false;
+    };
+    (2..=3).contains(&pins.len())
+        && pins
+            .iter()
+            .all(|m| m.project_id == request.project_id && !m.purpose.starts_with("holdout:"))
+}
+
+pub(crate) fn recovery_fingerprint(request: &devdesk_core::PlatformToolRequest) -> Option<String> {
+    if !local_render(request) {
+        return None;
+    }
+    let root = sdk_root().ok()?;
+    let executable = python(&root);
+    if !executable.is_absolute() {
+        return None;
+    }
+    let mut runtime = vec![MaterialRef::digest(&std::fs::read(&executable).ok()?)];
+    for name in [
+        "inputs.py",
+        "run.py",
+        "report.py",
+        "verify.py",
+        "plan.schema.json",
+        "requirements.txt",
+    ] {
+        runtime.push(MaterialRef::digest(
+            &std::fs::read(root.join("lib/materials").join(name)).ok()?,
+        ));
+    }
+    Some(configuration_hash(&(
+        "material-render/v1",
+        executable,
+        runtime,
+    )))
+}
+
+fn render_pin(project: &str, params: &Value, result: &Value) -> Result<MaterialRef> {
+    let reference: MaterialRef = serde_json::from_value(result["output"].clone())
+        .map_err(|_| err("storage", "原成品引用损坏"))?;
+    let plan = params["plan"].get("spec").unwrap_or(&params["plan"]);
+    require(
+        reference.project_id == project
+            && reference.purpose == "result"
+            && reference.name
+                == format!("report-{}.xlsx", params["day"].as_str().unwrap_or_default())
+            && result["verified"] == true
+            && result["day"] == params["day"]
+            && result["row_count"].as_u64().is_some_and(|n| n > 0)
+            && result["plan_digest"] == configuration_hash(plan)
+            && result["sha256"] == reference.sha256,
+        "原制表回执与项目、输入、规则或成品不符",
+    )?;
+    Ok(reference)
+}
+
 pub(crate) fn sdk_root() -> Result<PathBuf> {
     let root = std::env::var_os("DEVDESK_SDK")
         .map(PathBuf::from)
@@ -48,7 +122,16 @@ pub(crate) fn python(root: &std::path::Path) -> PathBuf {
         .unwrap_or_else(|| "python3".into())
 }
 
-pub(crate) fn execute(mut command: Command, input: Vec<u8>, limit: u64) -> Result<Vec<u8>> {
+pub(crate) fn execute(command: Command, input: Vec<u8>, limit: u64) -> Result<Vec<u8>> {
+    execute_with_timeout(command, input, limit, Duration::from_secs(90))
+}
+
+pub(crate) fn execute_with_timeout(
+    mut command: Command,
+    input: Vec<u8>,
+    limit: u64,
+    timeout: Duration,
+) -> Result<Vec<u8>> {
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -67,7 +150,7 @@ pub(crate) fn execute(mut command: Command, input: Vec<u8>, limit: u64) -> Resul
     };
     let out = read(Box::new(stdout), limit);
     let diagnostic = read(Box::new(stderr), 4096);
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
@@ -140,6 +223,28 @@ pub(crate) fn run(input: &Value) -> Result<Value> {
 }
 
 pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<Value> {
+    process_scoped(engine, project, params, None)
+}
+
+pub(crate) fn workflow_process(
+    engine: &Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> Result<Value> {
+    let mut input = request.arguments.clone();
+    input["command_id"] = json!(configuration_hash(&(
+        &request.execution_id,
+        &request.arguments
+    )));
+    let issuer = (input["operation"] == "render").then(|| configuration_hash(request));
+    process_scoped(engine, &request.project_id, &input, issuer)
+}
+
+fn process_scoped(
+    engine: &Engine,
+    project: &str,
+    params: &Value,
+    issuer: Option<String>,
+) -> Result<Value> {
     let id = params["command_id"]
         .as_str()
         .filter(|v| !v.trim().is_empty() && v.len() <= 256)
@@ -190,6 +295,22 @@ pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<
     let namespace = "devdesk.material.process.v1";
     let replay = |prior: Value| -> Result<Value> {
         require(prior["digest"] == digest, "同一处理命令的输入不可更改")?;
+        if operation == "render" {
+            let result = &prior["result"];
+            require(prior["issuer"] == json!(issuer), "制表回执不属于本次调用者")?;
+            let output = render_pin(project, params, result)?;
+            if issuer.is_some() || prior.get("result_digest").is_some() {
+                require(
+                    prior["result_digest"] == configuration_hash(result),
+                    "原制表回执已损坏",
+                )?;
+            }
+            for file in &refs {
+                engine.read_material(file)?;
+            }
+            engine.read_material(&output)?;
+            return Ok(result.clone());
+        }
         if let Some(value) = prior["result"].get("output") {
             let reference: MaterialRef = serde_json::from_value(value.clone())
                 .map_err(|_| err("storage", "原成品引用损坏"))?;
@@ -236,19 +357,26 @@ pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<
             "成品校验失败",
         )?;
         result.as_object_mut().unwrap().remove("output_base64");
+        for file in &refs {
+            engine.validate_material(file)?;
+        }
         let name = format!("report-{}.xlsx", params["day"].as_str().unwrap_or("output"));
         result["output"] = json!(engine.seal_material(project, &name, "result", &bytes)?);
+        render_pin(project, params, &result)?;
     }
     require(
         serde_json::to_vec(&result).is_ok_and(|v| v.len() <= 1024 * 1024),
         "分析结果超过限额，请拆分材料",
     )?;
-    match engine.store.extension_state_put(
-        namespace,
-        &key,
-        Some(0),
-        &json!({"digest":digest,"result":result}),
-    ) {
+    let mut record = json!({"digest":digest,"result":result});
+    if operation == "render" {
+        record["result_digest"] = json!(configuration_hash(&result));
+        record["issuer"] = json!(issuer);
+    }
+    match engine
+        .store
+        .extension_state_put(namespace, &key, Some(0), &record)
+    {
         Ok(_) => Ok(result),
         Err(error) if error.retryable_conflict() => replay(
             engine
@@ -260,3 +388,7 @@ pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<
         Err(error) => Err(error),
     }
 }
+
+#[cfg(test)]
+#[path = "material_recovery_tests.rs"]
+mod material_recovery;

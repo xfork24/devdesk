@@ -218,11 +218,21 @@ def ocr(data):
         image.verify()
     langs = external(["tesseract", "--list-langs"]).decode().splitlines()
     lang = "chi_sim+eng" if "chi_sim" in langs else "eng"
-    rows = external(["tesseract", "stdin", "stdout", "-l", lang, "tsv"], data)
-    words, total = [], 0
-    for row in csv.DictReader(
+    # Language-only installations may omit configs/tsv. The positional
+    # config can silently produce plain text with exit code 0 in that case.
+    rows = external(
+        ["tesseract", "stdin", "stdout", "-l", lang, "-c", "tessedit_create_tsv=1"],
+        data,
+    )
+    reader = csv.DictReader(
         io.StringIO(rows.decode()), delimiter="\t", quoting=csv.QUOTE_NONE
-    ):
+    )
+    require(
+        {"text", "conf", "left", "top", "width", "height"}.issubset(reader.fieldnames or []),
+        "Tesseract 未返回文字、位置与置信度，请检查 OCR 安装",
+    )
+    words, total = [], 0
+    for row in reader:
         if row["text"] and row["text"].strip():
             total += 1
             if len(words) < 200:

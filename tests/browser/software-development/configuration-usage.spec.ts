@@ -86,7 +86,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     currentTool.users.some(
       (user: Row) =>
         user.reference ===
-        "software-development.capability-analyst-gpt-6-2-sol-codex:6",
+        "software-development.capability-analyst-gpt-6-2-sol-codex:7",
     ),
   ).toBe(true);
   const packaged = await rpc(page, "query.configuration_usage", {
@@ -169,10 +169,10 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     }),
   ).toBeVisible();
   await expect(featureUsage).toContainText(
-    "阶段：需求 · 步骤：Draft Product Requirements · 输出：result",
+    "阶段：需求分析 · 步骤：Draft Product Requirements · 输出：result",
   );
   await expect(featureUsage).toContainText(
-    "阶段：需求 · 步骤：Review and Approve PRD · 输入：work",
+    "阶段：需求分析 · 步骤：Review and Approve PRD · 输入：work",
   );
   await page.screenshot({
     path: info.outputPath("delivery-reference-positions.png"),
@@ -185,7 +185,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   });
   await featureUsage
     .getByRole("link", {
-      name: "阶段：需求 · 步骤：Draft Product Requirements · 输出：result",
+      name: "阶段：需求分析 · 步骤：Draft Product Requirements · 输出：result",
       exact: true,
     })
     .click();
@@ -193,7 +193,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
     "Draft Product Requirements",
   );
   await expect(page.getByLabel("所属阶段", { exact: true })).toHaveValue(
-    "requirements",
+    "phase_requirements",
   );
   await expect(
     page.locator('[id="workflow-port:output:result"]'),
@@ -219,7 +219,7 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
   await expect(page.getByLabel("名称", { exact: true })).toHaveValue("PRD");
   await featureUsage
     .getByRole("link", {
-      name: "阶段：需求 · 步骤：Review and Approve PRD · 输入：work",
+      name: "阶段：需求分析 · 步骤：Review and Approve PRD · 输入：work",
       exact: true,
     })
     .click();
@@ -367,7 +367,7 @@ test("Spec 检查项默认折叠，编辑与删除保持对应行", async ({ pag
 
 test("工具参数和子流程集合的 Delivery 引用可以双向定位", async ({ page }) => {
   await page.goto(
-    "/?tab=workflows&config_tab=delivery_type&config_object=software-development.delivery-test-design%3A2",
+    "/?tab=workflows&config_tab=delivery_type&config_object=software-development.delivery-test-design%3A3",
   );
   const usage = page.getByLabel("被引用情况", { exact: true });
   await usage
@@ -379,7 +379,7 @@ test("工具参数和子流程集合的 Delivery 引用可以双向定位", asyn
       }),
     })
     .getByRole("link", {
-      name: "阶段：独立测试 · 步骤：Run Red Tests · 工具参数：recipe",
+      name: "阶段：TDD 开发 · 步骤：Run Red Tests · 工具参数：recipe",
       exact: true,
     })
     .click();
@@ -406,7 +406,7 @@ test("工具参数和子流程集合的 Delivery 引用可以双向定位", asyn
       }),
     })
     .getByRole("link", {
-      name: "阶段：实施 · 步骤：Execute Task Dependency Graph · 遍历来源",
+      name: "阶段：开发与集成 · 步骤：Execute Task Dependency Graph · 遍历来源",
       exact: true,
     })
     .click();
@@ -576,7 +576,7 @@ test("Skill、HTTP 工具和原生工具显示 Capability 引用，提交后同�
   });
   await expect(taskDevelopmentUsage).toBeVisible();
   const redStep = taskDevelopmentUsage.getByRole("link", {
-    name: "阶段：独立测试 · 步骤：Run Red Tests · 执行工具",
+    name: "阶段：TDD 开发 · 步骤：Run Red Tests · 执行工具",
     exact: true,
   });
   await expect(redStep).toHaveAttribute("href", /workflow_node=step%3Ared/);

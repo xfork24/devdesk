@@ -169,8 +169,7 @@ impl GlobalStore {
                 ]
             }
             HarnessProvider::Pi => {
-                wire.pi_rpc();
-                let state = wire.request("get_state", json!({}))?;
+                let state = wire.pi_initial_state()?;
                 require(state["sessionId"].is_string(), "pi 探针没有返回会话身份")?;
                 vec!["get_state"]
             }

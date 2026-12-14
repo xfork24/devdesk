@@ -11,6 +11,7 @@ from fractions import Fraction
 os.environ["OPENPYXL_LXML"] = "False"
 sys.dont_write_bytecode = True
 from inputs import Invalid, digest, get_input, require, workbook
+from openpyxl.utils import column_index_from_string
 
 
 def groups(material, spec, business_day):
@@ -18,6 +19,11 @@ def groups(material, spec, business_day):
     source = workbook(data, name)[spec["sheet"]]
     require(source.sheet_state == "visible", "输入工作表不可见", source.title)
     first = spec.get("header", 1)
+    require(
+        not source.sheet_format.zeroHeight and not source.row_dimensions[first].hidden,
+        "输入表头或默认行已隐藏",
+        f"{name}/{source.title}!A{first}",
+    )
     labels = [cell.value for cell in source[first]]
     fields = [*spec["keys"], spec["date"], spec["value"]]
     if "unit_column" in spec:
@@ -29,6 +35,16 @@ def groups(material, spec, business_day):
         name,
     )
     indexes = [labels.index(k) for k in fields]
+    for column in indexes:
+        for key, dimension in source.column_dimensions.items():
+            if dimension.hidden:
+                left = dimension.min or column_index_from_string(key)
+                right = dimension.max or left
+                require(
+                    column + 1 < left or column + 1 > right,
+                    "输入字段属于隐藏列",
+                    f"{name}/{source.title}!{source[first][column].coordinate}",
+                )
     totals = defaultdict(Fraction)
     rows = 0
     for index, row in enumerate(source.iter_rows(min_row=first + 1), first + 1):
@@ -42,7 +58,11 @@ def groups(material, spec, business_day):
                 continue
         raw = [cell.value for cell in cells]
         identity = raw[: len(spec["keys"])]
-        if any(v in spec.get("subtotal_labels", []) for v in identity):
+        if any(
+            value in spec.get("subtotal_labels", [])
+            and ("subtotal_key" not in spec or spec["subtotal_key"] == key_name)
+            for key_name, value in zip(spec["keys"], identity, strict=True)
+        ):
             continue
         require(
             all(
@@ -199,6 +219,18 @@ def compare_expected(expected, output):
     }
 
 
+def settled_pair(left, right, policy):
+    """Independent exact oracle over totals. Never supplies production cell values."""
+    if not policy:
+        return left, right
+    values = []
+    for value, rule in ((left, policy["left"]), (right, policy["right"])):
+        increment = Fraction(rule["increment"])
+        sign = 1 if rule["mode"] == "floor" else -1
+        values.append((sign * value // increment) * sign * increment)
+    return tuple(values)
+
+
 def verify(request):
     plan, day = request["plan"], request["day"]
     require(
@@ -227,6 +259,11 @@ def verify(request):
     report = book[config["sheet"]]
     require(report.sheet_state == "visible", "成品不可见", report.title)
     header = config["header"]
+    require(
+        not report.sheet_format.zeroHeight and not report.row_dimensions[header].hidden,
+        "成品表头被隐藏",
+        f"{report.title}!A{header}",
+    )
     start = header + 1
     width = len(config["columns"])
     if template:
@@ -255,7 +292,13 @@ def verify(request):
         [c.value for c in report[header][:width]] == config["columns"], "成品表头不符"
     )
     if "date_cell" in config:
-        require(report[config["date_cell"]].value == day, "成品日期不符")
+        date_cell = report[config["date_cell"]]
+        require(
+            not report.row_dimensions[date_cell.row].hidden,
+            "成品日期被隐藏",
+            report.title + "!" + date_cell.coordinate,
+        )
+        require(date_cell.value == day, "成品日期不符")
     scale = plan["compute"]["scale"]
     for index, key in enumerate(sorted(a), start):
         row = report[index][:width]
@@ -264,7 +307,8 @@ def verify(request):
             "成品含隐藏数据",
             f"{report.title}!{index}",
         )
-        expected = [*key, a[key], b[key], calculate(a[key], b[key], plan["compute"])]
+        x, y = settled_pair(a[key], b[key], plan["compute"].get("settlement"))
+        expected = [*key, x, y, calculate(x, y, plan["compute"])]
         for cell, value in zip(row, expected, strict=True):
             valid = cell.data_type != "f" and (
                 cell.value == value

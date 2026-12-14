@@ -320,9 +320,9 @@ function screen({ project_id, epoch, request, report }) {
     setDay(batch.day);
     setRevision(next);
     setError("");
-    setStatus("已带入原批次数据，请替换需要更正的文件后生成新版。");
-    const [a, b, t] = batch.materials;
-    setFiles([[a], [b], t && t.sha256 === report.template ? [t] : []]);
+    setStatus("请重新上传两份完整原表，核对后生成新版。");
+    const t = batch.materials[2];
+    setFiles([[], [], t && t.sha256 === report.template ? [t] : []]);
   }
 
   async function submit(event) {
@@ -588,7 +588,12 @@ function screen({ project_id, epoch, request, report }) {
                 data.plan_digest,
             ),
             ...batch.materials.map((file, i) =>
-              h("p", { key: i }, "来源文件 " + file.name + " · " + file.sha256),
+              h(
+                "div",
+                { key: i },
+                h("p", null, "来源文件 " + file.name + " · " + file.sha256),
+                h(MaterialDownload, { material: file }),
+              ),
             ),
             ...data.samples.map((sample) =>
               h(

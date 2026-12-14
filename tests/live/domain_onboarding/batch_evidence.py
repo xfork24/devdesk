@@ -100,97 +100,136 @@ def main(out):
             digest=digest,
             epoch=host.call("query.domain.active")["epoch"],
         )["epoch"]
-        project = host.call(
-            "domain.project.create",
+        assert proof["review_digest"] == cand["review_digest"]
+        run_batches(host, token, epoch, directory, cand, generator.CASES["holdout"][0])
+
+
+def run_batches(host, token, epoch, directory, candidate, day, *, settlement=False):
+    """Check rejected and corrected batches on one installed candidate project."""
+    project = host.call(
+        "domain.project.create",
+        epoch=epoch,
+        title="批次补证",
+        command_id=uuid4().hex,
+    )["id"]
+    scope = {"project_id": project, "domain_epoch": epoch}
+    current = host.call("query.workspace", **scope)["active_project"]
+    defaults = candidate["manifest"]["defaults"]
+    host.call(
+        "project.configuration.update",
+        **scope,
+        target=project,
+        command_id=uuid4().hex,
+        expected_revision=current["revision"],
+        payload={
+            k: defaults[k] for k in ("standard_ref", "workflow_ref", "orchestration")
+        }
+        | {"role_agent_bindings": defaults.get("role_agent_bindings", {})},
+    )
+    subprocess.run(
+        [
+            "node",
+            Path(__file__).with_suffix(".mjs"),
+            host.origin,
+            project,
+            directory,
+            day,
+            *(["settlement"] if settlement else []),
+        ],
+        check=True,
+        timeout=2400 if settlement else 500,
+        env={**os.environ, "DEVDESK_VERIFY_ACCESS_TOKEN": token},
+    )
+    evidence = json.loads((directory / "browser.json").read_text())
+    evidence.update(
+        archive=candidate["archive"]["sha256"],
+        bytes=candidate["archive"]["size"],
+        review_digest=candidate["review_digest"],
+    )
+    rows = evidence["results"]
+    schedule = (
+        json.loads((directory / "batches.json").read_text()) if settlement else None
+    )
+    assert (
+        len(rows)
+        == len({row["root"] for row in rows})
+        == (len(schedule) if schedule else 11)
+    )
+    if schedule:
+        assert [r["name"] for r in rows] == list(schedule)
+    for i, row in enumerate(rows):
+        view = host.call(
+            "query.domain.workflow",
+            project_id=project,
             epoch=epoch,
-            title="批次补证",
-            command_id=uuid4().hex,
-        )["id"]
-        scope = {"project_id": project, "domain_epoch": epoch}
-        current = host.call("query.workspace", **scope)["active_project"]
-        defaults = cand["manifest"]["defaults"]
-        host.call(
-            "project.configuration.update",
-            **scope,
-            target=project,
-            command_id=uuid4().hex,
-            expected_revision=current["revision"],
-            payload={
-                k: defaults[k]
-                for k in ("standard_ref", "workflow_ref", "orchestration")
-            }
-            | {"role_agent_bindings": defaults.get("role_agent_bindings", {})},
-        )
-        subprocess.run(
-            [
-                "node",
-                Path(__file__).with_suffix(".mjs"),
-                host.origin,
-                project,
-                directory,
-                generator.CASES["holdout"][0],
-            ],
-            check=True,
-            timeout=500,
-            env={**os.environ, "DEVDESK_VERIFY_ACCESS_TOKEN": token},
-        )
-        evidence = json.loads((directory / "browser.json").read_text())
-        evidence.update(
-            archive=digest, bytes=len(archive), review_digest=proof["review_digest"]
-        )
-        rows = evidence["results"]
-        assert len(rows) == len({row["root"] for row in rows}) == 11
-        for i, row in enumerate(rows):
-            view = host.call(
-                "query.domain.workflow",
-                project_id=project,
-                epoch=epoch,
-                execution_id=row["root"],
-            )["runtime"]
-            assert view["status"] == row["status"]
-            assert view["owner_id"] == row["owner"]
-            versions = host.call(
-                "query.work_configuration", **scope, owner_id=row["owner"]
-            )["history"]
-            runs = {v["data"]["instance_id"] for v in versions}
-            assert runs == {row["root"]}, runs
-            row["instances"] = len(runs)
-            row["start_requests"] = evidence["starts"].count(
-                "report-run-" + row["owner"]
-            )
-            assert row["start_requests"] in (1, 2)
+            execution_id=row["root"],
+        )["runtime"]
+        assert view["status"] == row["status"]
+        assert view["owner_id"] == row["owner"]
+        versions = host.call(
+            "query.work_configuration", **scope, owner_id=row["owner"]
+        )["history"]
+        runs = {v["data"]["instance_id"] for v in versions}
+        assert runs == {row["root"]}, runs
+        row["instances"] = len(runs)
+        row["start_requests"] = evidence["starts"].count("report-run-" + row["owner"])
+        assert row["start_requests"] in (1, 2)
+        if schedule[row["name"]] if schedule else i < 9:
+            (failure,) = [s for s in view["steps"] if s["status"] == "failed"]
+            assert failure["id"] == row["step"]
+            assert not failure["outputs"] and failure["reason"] == row["message"]
+        else:
             assert view["steps"][-1]["id"] == row["step"]
-            row["input_sha256"] = [
-                hashlib.sha256(
-                    (directory / row["name"] / f"{label}.xlsx").read_bytes()
-                ).hexdigest()
-                for label in ("工程量", "人工")
-            ]
-            for source in row["input_sha256"]:
-                assert source in json.dumps(view["inputs"])
-            if i < 9:
-                assert any(
-                    s["reason"] == row["message"] and not s["outputs"]
-                    for s in view["steps"]
-                )
-        [first] = rows[9]["hashes"]
-        [second] = set(rows[10]["hashes"]) - {first}
-        assert first in rows[10]["hashes"]
-        for case, sha, expected in [
-            ("correct", first, "correct"),
-            ("revised", first, "correct"),
-            ("revised", second, "revised"),
-        ]:
-            file = directory / case / (sha + ".xlsx")
-            check_excel(file.read_bytes(), sha, directory / expected)
-            ws = load_workbook(file)["日报"]
-            values = list(ws.values)[2:]
-            assert values == sorted(values, key=lambda r: r[:2])
-            assert all(c.data_type == "n" for row in list(ws.rows)[2:] for c in row[2:])
-            assert all(row[4].number_format == "0.00" for row in list(ws.rows)[2:])
-            rows[9 if expected == "correct" else 10]["verified_rows"] = values
+            if settlement:
+                assert len(view["steps"]) == 3
+                assert all(s["status"] == "completed" for s in view["steps"])
+        row["input_sha256"] = [
+            hashlib.sha256(
+                (directory / row["name"] / f"{label}.xlsx").read_bytes()
+            ).hexdigest()
+            for label in ("工程量", "人工")
+        ]
+        for source in row["input_sha256"]:
+            assert source in json.dumps(view["inputs"])
+    entities = host.call(
+        "query.domain.entities",
+        project_id=project,
+        epoch=epoch,
+        types=["construction-daily.workbook:1"],
+        limit=50,
+    )["records"]
+    if schedule:
+        completed = [r for r in rows if not schedule[r["name"]]]
+        assert len(entities) == len(completed)
+        artifacts = {r["origin"]["root_id"]: r["data"]["sha256"] for r in entities}
+        assert artifacts == {r["root"]: r["hashes"][0] for r in completed}
+        evidence["completed_workbooks"] = artifacts
         write(directory / "verified.json", evidence)
-        print("Verified original and revised workbooks", first, second)
+        return evidence
+    assert len(entities) == 2
+    assert {item["origin"]["root_id"] for item in entities} == {
+        row["root"] for row in rows[-2:]
+    }
+    [first] = rows[-2]["hashes"]
+    [second] = set(rows[-1]["hashes"]) - {first}
+    assert first in rows[-1]["hashes"]
+    assert {item["data"]["sha256"] for item in entities} == {first, second}
+    for case, sha, expected in [
+        ("correct", first, "correct"),
+        ("revised", first, "correct"),
+        ("revised", second, "revised"),
+    ]:
+        file = directory / case / (sha + ".xlsx")
+        check_excel(file.read_bytes(), sha, directory / expected)
+        ws = load_workbook(file)["日报"]
+        values = list(ws.values)[2:]
+        assert values == sorted(values, key=lambda r: r[:2])
+        assert all(c.data_type == "n" for row in list(ws.rows)[2:] for c in row[2:])
+        assert all(row[4].number_format == "0.00" for row in list(ws.rows)[2:])
+        rows[-2 if expected == "correct" else -1]["verified_rows"] = values
+    write(directory / "verified.json", evidence)
+    print("Verified original and revised workbooks", first, second)
+    return evidence
 
 
 if __name__ == "__main__":

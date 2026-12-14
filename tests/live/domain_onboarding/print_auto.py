@@ -15,13 +15,13 @@ from pathlib import Path
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "entrypoints"))
-from delegation_smoke import ENTRY, Invalid, build, install, project
+from delegation_smoke import ENTRY, build, install, project
 from intake import ROOT, Client, access_payload, material, write
 
 SOURCE = "press-intake"
 TARGET = "text-inspection"
 HARNESS = "builtin-harness-codex-managed:2"
-SDK = ROOT / "sdk/domain"
+SDK = Path(os.environ.get("P5_SDK", ROOT / "sdk/domain")).resolve()
 
 
 def build_source(folder):
@@ -130,17 +130,21 @@ def build_source(folder):
         elif cfg["type"] == "capability" and cfg["identity"].endswith(".coordinator"):
             cfg["tools"] += [
                 "builtin-tool-workflow-delegation-inspect:1",
+                "builtin-tool-workflow-delegation-adopt:1",
                 "builtin-tool-workflow-controller-wait:2",
                 "builtin-tool-workflow-events-read:2",
             ]
         elif cfg["type"] == "role" and cfg["identity"].endswith(".coordinator"):
             cfg["data"]["instructions"] += (
-                " 校样业务判断与发件由 analyst 完成。送校时检查委托凭证，未签收时通过正式等待接口交还控制权。收到签收通知后接纳并完成原流程，禁止重复发件。"
+                " 校样业务判断与发件由 analyst 完成。送校时检查委托凭证，在途则登记等待，收到 reported 后查询原委托并核对完成状态、根及 result 端口的 execution_id、output_id 与 input_digest，经 workflow.delegation.adopt 签收后接纳并完成原流程，禁止重复发件。"
             )
         else:
             continue
         write(path, cfg)
     cli("build", SOURCE, "--out", folder / "press.zip")
+    import delegation_smoke
+
+    delegation_smoke.SDK = SDK
     build(folder, TARGET, False)
 
 
@@ -288,6 +292,16 @@ def calls(client, scope, sid):
                     "at": item["completedAtMs"],
                 }
             )
+            if item["tool"] in (
+                "devdesk_workflow_step_dispatch",
+                "devdesk_workflow_step_retry",
+                "devdesk_workflow_step_accept",
+            ):
+                seen[-1]["execution_id"] = item["arguments"].get("execution_id")
+                if item["success"] and item["tool"] == "devdesk_workflow_step_retry":
+                    reply = json.loads(item["contentItems"][0]["text"])
+                    assert reply["accepted"] and reply["dispatch_required"]
+                    seen[-1]["successor"] = reply["execution"]["id"]
             if item["tool"] == "devdesk_query_workflow_delegation":
                 response = json.loads(item["contentItems"][0]["text"])
                 seen[-1]["delegation_id"] = item["arguments"].get("delegation_id")
@@ -300,7 +314,8 @@ def calls(client, scope, sid):
     raise ValueError("Incomplete tool history")
 
 
-def evidence(client, out, scope, run, controller, case):
+def evidence(client, out, scope, view, controller, case):
+    run = view["runtime"]
     plan = run["plan"]
     original = case["request"]["work_configuration_ref"]
     frozen = plan["work_configuration_ref"]
@@ -374,8 +389,43 @@ def evidence(client, out, scope, run, controller, case):
         assert supervisor["role_ref"] == controller["role_ref"]
         actor(supervisor["role_ref"], sid, supervisor["agent_revision_id"])
     actions = [x["tool"] for a in actors for x in a["tools"] if x["success"]]
+    assert actions.count("devdesk_workflow_delegation_adopt") == (
+        1 if case["body"].startswith("送校") else 0
+    )
     assert actions.count("devdesk_workflow_start") == 1
-    assert actions.count("devdesk_workflow_step_dispatch") == 1
+    # Count one dispatch per execution. Archive-only work may be retried
+    # after the Host rejects a malformed output, never by resending a ticket.
+    (current,) = run["steps"]
+    successful = [x for a in actors for x in a["tools"] if x["success"]]
+    dispatches = [
+        x["execution_id"]
+        for x in successful
+        if x["tool"] == "devdesk_workflow_step_dispatch"
+    ]
+    retries = [
+        (x["execution_id"], x["successor"])
+        for x in successful
+        if x["tool"] == "devdesk_workflow_step_retry"
+    ]
+    predecessor = current.get("retry_of")
+    if predecessor:
+        assert case["body"].startswith("存档") and not view["history_more"]
+        (previous,) = [
+            r["data"]
+            for r in view["history"]
+            if r["type"] == "workflow_execution_history"
+        ]
+        assert previous["id"] == predecessor and previous["step"] == current["step"]
+        assert previous["status"] == "failed" and previous["reason"]
+        assert retries == [(predecessor, current["id"])]
+        assert dispatches == [predecessor, current["id"]]
+    else:
+        assert not retries and dispatches == [current["id"]]
+    assert [
+        x["execution_id"]
+        for x in successful
+        if x["tool"] == "devdesk_workflow_step_accept"
+    ] == [current["id"]]
     steps = {s["key"]: s for s in plan["document"]["steps"]}
     for row in run["steps"]:
         assert row["status"] == "completed"
@@ -456,35 +506,10 @@ def target_receipt(client, out, env, case, row):
         and not actual["partial"]
     )
     save(out, "inspection", {"record": record, "receipt": response})
-    if ticket["status"] == "reported":
-        cmd = {
-            **env["source"],
-            "command_id": uuid4().hex,
-            "delegation_id": ticket["id"],
-            "expected_revision": row["revision"],
-            "report_digest": ticket["report_digest"],
-        }
-        try:
-            client.call(
-                "workflow.delegation.review",
-                **{**cmd, "command_id": uuid4().hex, "report_digest": "0" * 64},
-            )
-        except Invalid as e:
-            assert "签收" in str(e), e
-            save(
-                out,
-                "wrong-report-digest",
-                {"delegation_id": ticket["id"], "rejected": str(e)},
-            )
-        else:
-            raise AssertionError("Wrong report accepted")
-        accepted = client.call("workflow.delegation.review", **cmd)
-        assert accepted == client.call("workflow.delegation.review", **cmd)
-        save(out, "review", {"request": cmd, "receipt": accepted})
-        print(
-            "Reviewed only after exact material, execution, text and report match",
-            flush=True,
-        )
+    assert ticket["status"] == "accepted"
+    assert ticket["reviewer"].startswith("controller:"), (
+        "Operator review cannot count as automatic adoption"
+    )
 
 
 def observe(client, out, action, automatic):
@@ -520,14 +545,12 @@ def observe(client, out, action, automatic):
             ticket = rows[0]["value"] if rows else None
             if ticket:
                 status.append(ticket["status"])
-                if automatic and ticket["status"] == "reported":
-                    target_receipt(client, out, env, case, rows[0])
             if (
                 automatic
                 and run["status"] == "completed"
                 and (action == "archive" or ticket and ticket["status"] == "accepted")
             ):
-                artifacts = evidence(client, out, scope, run, controller, case)
+                artifacts = evidence(client, out, scope, view, controller, case)
                 business = client.call(
                     "query.domain.entities",
                     epoch=scope["domain_epoch"],

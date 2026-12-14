@@ -3,6 +3,7 @@
 import json
 from uuid import uuid4
 
+from batch_trace import verify_inspection
 from rsi_host import write
 
 
@@ -58,6 +59,26 @@ def usage(client, scope, root):
     }
 
 
+def audit_controller(client, scope, root, *, wait_for_close):
+    """A completed workflow may still have a supervisor saving its last turn."""
+    from time import monotonic, sleep
+
+    deadline = monotonic() + 90
+    while True:
+        controller = client.call(
+            "query.orchestration", **scope, root_instance_id=root
+        )["record"]["data"]
+        assert controller["root_instance_id"] == root
+        if not wait_for_close or controller["status"] == "closed":
+            return controller
+        if controller["status"] != "active" or monotonic() >= deadline:
+            raise AssertionError(
+                f"Supervisor still {controller['status']}. Check the original session "
+                "and rerun audit only after closure."
+            )
+        sleep(1)
+
+
 def audit(out, client, case, view, release, *, partial=False):
     root = case["root"]
     scope = case["scope"]
@@ -80,10 +101,9 @@ def audit(out, client, case, view, release, *, partial=False):
     assert saved["workflow_ref"] == run["workflow_ref"]
     assert saved["role_agent_bindings"] == run["role_agent_bindings"]
     assert saved["orchestration"]["mode"] == "agent_auto"
-    controller = client.call("query.orchestration", **scope, root_instance_id=root)[
-        "record"
-    ]["data"]
-    assert controller["root_instance_id"] == root
+    controller = audit_controller(
+        client, scope, root, wait_for_close=not partial and run["status"] == "completed"
+    )
     assert controller["role_ref"] == saved["orchestrator_role_ref"]
     actors = []
 
@@ -125,6 +145,7 @@ def audit(out, client, case, view, release, *, partial=False):
                 "image": install["artifact"],
                 "recipe": install["recipe_digest"],
                 "turn": execution["turn_id"] if execution else None,
+                "execution": execution["id"] if execution else None,
             }
         )
 
@@ -223,7 +244,7 @@ def inspected_handoff(client, case, session, history):
                     "complete_event": event["id"],
                 }
         cursor = page.get("next_cursor")
-        if not cursor:
+        if not cursor or (not page["events"] and cursor in seen):
             raise AssertionError("No verified handoff before supervisor completion")
         assert cursor not in seen
         seen.add(cursor)
@@ -248,6 +269,18 @@ def verify_release(out, client, case, release, evidence):
         assert record["command"]["payload"]["outputs"]["result"] == d["output"]
         signatures[step] = d["output"]
     assert set(signatures) == {"requirements", "acceptance", "release"}
+    (decision,) = [d for d in release["decisions"] if d["kind"] == "acceptance"]
+    (tester,) = [
+        a for a in evidence["actors"] if a["execution"] == decision["execution_id"]
+    ]
+    evidence["batch_inspection"] = verify_inspection(
+        client, case, job["candidate"], decision, tester
+    )
+    print(
+        "Verified tester inspections",
+        tester["session"],
+        sorted(evidence["batch_inspection"]["reads"]),
+    )
     first = read(out, "first")["job"]["first"]
     second = read(out, "repeat/verified")
     assert (

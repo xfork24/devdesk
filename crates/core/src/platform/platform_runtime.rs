@@ -1,6 +1,8 @@
 //! Once-granted platform effects. Physical observations are immutable and
 //! survive rejection by the original resource-level admission conditions.
 use crate::runtime_callbacks::commit_journal;
+#[path = "platform_reentry.rs"]
+mod reentry;
 use crate::{
     concurrency::*,
     governance::{record, update_record},
@@ -266,6 +268,10 @@ impl PlatformCall {
             json!({"status":"granted","call_version":{"resource":self.guard.resource,"revision":self.guard.revision+1},"request_digest":configuration_hash(&self.request),"plan":plan,"issuer":"kernel_platform"}),
             true,
         );
+        if let Some(key) = self.local_computation_key(engine, &plan) {
+            effect.data["local_computation"] = json!(key);
+            effect.content_hash = content_digest(&effect.refs, &effect.data);
+        }
         effect.id = key.id.clone();
         changes.push(ResourceChange {
             resource: key,
@@ -589,6 +595,14 @@ impl PlatformCall {
                 && effect.definition_id == self.row.id,
             "平台原始执行意图不符",
         )?;
+        let local_attempt = if effect.data.get("local_computation").is_some() {
+            let Some(guard) = engine.effect_in_flight.enter(&self.row.id)? else {
+                return Ok(());
+            };
+            Some(guard)
+        } else {
+            None
+        };
         if needs_read_journal(&plan.action) {
             engine
                 .pending_journals
@@ -602,6 +616,9 @@ impl PlatformCall {
             engine.verify_domain_operation(&effect, &self.request.project_id, check)
         });
         let result = match verified {
+            Ok(()) if local_attempt.is_some() => {
+                self.resume_local_computation(engine, &effect, &plan)
+            }
             Ok(()) => {
                 let active = if matches!(&plan.action, PlatformAction::EngineExtension { .. }) {
                     self.active(engine)?.0

@@ -7,7 +7,7 @@ const require = createRequire(
   new URL("../../web/package.json", import.meta.url),
 );
 const { chromium } = require("playwright");
-const [origin, project, folder, day = "2026-12-14", probe, hints] =
+const [origin, project, folder, day = "2026-12-14", probe, hints, revision] =
   process.argv.slice(2);
 const browser = await chromium.launch();
 const page = await browser.newPage({ acceptDownloads: true });
@@ -15,6 +15,15 @@ page.setDefaultTimeout(probe && (hints || probe !== "reject") ? 75000 : 18000);
 page.on("pageerror", (error) => console.error(error.message));
 const errors = [];
 let progress;
+const timing = { day, project, probe, uploads: [] };
+page.on("response", (r) => {
+  if (
+    r.url().endsWith("/rpc") &&
+    r.request().postDataJSON()?.method === "material.commit" &&
+    r.ok()
+  )
+    timing.uploads.push(Date.now());
+});
 page.on("response", async (response) => {
   if (response.url().endsWith("/rpc")) {
     const reply = await response.json().catch(() => null);
@@ -55,6 +64,7 @@ try {
   });
   if (probe !== "recover") {
     await frame.getByLabel("业务日").fill(day);
+    if (probe === "invalid") await frame.getByLabel("修订号").fill(revision);
     const states = [];
     for (const name of ["工程量", "人工"]) {
       if (hints === "hints") {
@@ -106,98 +116,156 @@ try {
     if (probe === "reject") {
       await frame.getByLabel("业务日").fill("2026-11-01");
       await submit.click();
-      await frame.getByRole("alert").waitFor();
+      const rejected = frame.getByRole("alert");
+      await rejected.waitFor();
+      timing.rejected_reason = await rejected.innerText();
+      assert.match(timing.rejected_reason, /业务日期与报表日不一致/);
+      assert.equal(starts.length, 1);
       assert.equal(
         await frame.getByRole("button", { name: /下载 report-/ }).count(),
         0,
       );
       await frame.getByLabel("业务日").fill(day);
     }
-    await submit.click();
+    timing.valid_submit = Date.now();
+    if (probe === "reject") await submit.dblclick();
+    else await submit.click();
   }
-  const save = frame.getByRole("button", {
-    name: "下载 report-" + day + ".xlsx",
-  });
-  await save.waitFor();
-  if (probe === "interrupt") {
-    let received = 0;
-    page.on("request", (r) => {
-      if (
-        r.url().endsWith("/rpc") &&
-        r.postDataJSON()?.method === "material.received"
-      )
-        received++;
-    });
-    await page.route(
-      "**/materials/content",
-      (route) => route.abort("connectionreset"),
-      { times: 1 },
-    );
-    await save.click();
-    await frame.getByRole("alert").waitFor();
-    assert.equal(received, 0, "No receipt after an interrupted transfer");
-    await page.route(
-      "**/materials/content",
-      async (route) => {
-        const response = await route.fetch();
-        const body = await response.body();
-        body[body.length - 1] ^= 1;
-        await route.fulfill({ response, body });
-      },
-      { times: 1 },
-    );
-    await save.click();
-    await frame.getByText(/文件未收全或摘要不符/).waitFor();
-    assert.equal(received, 0, "No receipt after corrupted bytes");
-    await page.route("**/rpc", (route) =>
-      route.request().postDataJSON()?.method === "material.received"
-        ? route.abort("connectionfailed")
-        : route.continue(),
-    );
-    const original = page.waitForEvent("download");
-    await save.click();
-    await (await original).saveAs(resolve(folder, "without-receipt.xlsx"));
-    await frame.getByRole("alert").waitFor();
-    assert.equal(received, 1);
-    assert.equal(await frame.getByText("浏览器已收齐并核验文件。").count(), 0);
+  if (probe === "invalid") {
+    const { writeFile } = await import("node:fs/promises");
+    const alert = frame.getByRole("alert");
+    await alert.waitFor();
+    const reason = await alert.innerText();
+    assert(reason.includes(hints), reason);
     assert.equal(starts.length, 1);
-    console.log(
-      "PASS interrupted and corrupted bytes rejected, receipt intentionally lost after download",
+    assert.equal(
+      await frame.getByRole("button", { name: /下载 report-/ }).count(),
+      0,
+    );
+    await writeFile(
+      resolve(folder, "rejection.json"),
+      JSON.stringify({
+        ...timing,
+        starts,
+        reason,
+        revision: Number(revision),
+        rejected: Date.now(),
+        progress,
+      }),
     );
   } else {
-    const download = page.waitForEvent("download");
-    const receipt = page.waitForResponse(
-      (response) =>
-        response.url().endsWith("/rpc") &&
-        response.request().postDataJSON()?.method === "material.received",
-    );
-    await save.click();
-    const acknowledged = await receipt;
-    assert.equal((await acknowledged.json()).error, undefined);
-    if (hints) {
-      const { writeFile } = await import("node:fs/promises");
-      const { reference, project_id } = acknowledged
-        .request()
-        .postDataJSON().params;
-      assert.equal(project_id, project);
-      assert.equal(reference.name, "report-" + day + ".xlsx");
-      await writeFile(
-        resolve(folder, "receipt.json"),
-        JSON.stringify({ project_id, reference, starts }),
-      );
-    }
-    await (await download).saveAs(resolve(folder, "rendered.xlsx"));
-    await frame.getByText("浏览器已收齐并核验文件。").waitFor();
-    if (probe === "reject") {
-      await submit.click();
-      await frame.getByText("已完成制表和回读。请在下方核对并下载。").waitFor();
-      assert.equal(await save.count(), 1);
-    }
-    await page.reload();
+    const save = frame.getByRole("button", {
+      name: "下载 report-" + day + ".xlsx",
+    });
     await save.waitFor();
-    assert.equal(await save.count(), 1);
-    if (probe === "recover")
-      assert.equal(starts.length, 0, "Recovery must reuse the saved output");
+    timing.download_available = Date.now();
+    if (probe === "interrupt") {
+      let received = 0;
+      page.on("request", (r) => {
+        if (
+          r.url().endsWith("/rpc") &&
+          r.postDataJSON()?.method === "material.received"
+        )
+          received++;
+      });
+      await page.route(
+        "**/materials/content",
+        (route) => route.abort("connectionreset"),
+        { times: 1 },
+      );
+      await save.click();
+      await frame.getByRole("alert").waitFor();
+      assert.equal(received, 0, "No receipt after an interrupted transfer");
+      await page.route(
+        "**/materials/content",
+        async (route) => {
+          const response = await route.fetch();
+          const body = await response.body();
+          body[body.length - 1] ^= 1;
+          await route.fulfill({ response, body });
+        },
+        { times: 1 },
+      );
+      await save.click();
+      await frame.getByText(/文件未收全或摘要不符/).waitFor();
+      assert.equal(received, 0, "No receipt after corrupted bytes");
+      await page.route("**/rpc", (route) =>
+        route.request().postDataJSON()?.method === "material.received"
+          ? route.abort("connectionfailed")
+          : route.continue(),
+      );
+      const original = page.waitForEvent("download");
+      await save.click();
+      await (await original).saveAs(resolve(folder, "without-receipt.xlsx"));
+      await frame.getByRole("alert").waitFor();
+      assert.equal(received, 1);
+      assert.equal(
+        await frame.getByText("浏览器已收齐并核验文件。").count(),
+        0,
+      );
+      assert.equal(starts.length, 1);
+      console.log(
+        "PASS interrupted and corrupted bytes rejected, receipt intentionally lost after download",
+      );
+    } else {
+      const download = page.waitForEvent("download");
+      const receipt = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/rpc") &&
+          response.request().postDataJSON()?.method === "material.received",
+      );
+      await save.click();
+      const acknowledged = await receipt;
+      assert.equal((await acknowledged.json()).error, undefined);
+      if (hints) {
+        const { writeFile } = await import("node:fs/promises");
+        const { reference, project_id } = acknowledged
+          .request()
+          .postDataJSON().params;
+        assert.equal(project_id, project);
+        assert.equal(reference.name, "report-" + day + ".xlsx");
+        if (probe === "reject")
+          assert.equal(
+            starts.length,
+            2,
+            "One rejected day and one corrected batch after double click",
+          );
+        await writeFile(
+          resolve(folder, "receipt.json"),
+          JSON.stringify({ project_id, reference, starts }),
+        );
+      }
+      await (await download).saveAs(resolve(folder, "rendered.xlsx"));
+      timing.saved = Date.now();
+      if (hints) {
+        const { writeFile } = await import("node:fs/promises");
+        const last = timing.uploads.at(-1);
+        await writeFile(
+          resolve(folder, "timing.json"),
+          JSON.stringify({
+            ...timing,
+            // A rejected attempt and subsequent correction are included in this span.
+            elapsed_from_upload_ms: last ? timing.saved - last : null,
+            elapsed_from_submit_ms: timing.valid_submit
+              ? timing.saved - timing.valid_submit
+              : null,
+          }),
+        );
+      }
+      await frame.getByText("浏览器已收齐并核验文件。").waitFor();
+      if (probe === "reject") {
+        await submit.click();
+        await frame
+          .getByText("已完成制表和回读。请在下方核对并下载。")
+          .waitFor();
+        assert.equal(await save.count(), 1);
+      }
+      await page.reload();
+      await save.waitFor();
+      assert.equal(await save.count(), 1);
+      if (probe === "recover")
+        assert.equal(starts.length, 0, "Recovery must reuse the saved output");
+    }
   }
   assert.equal(errors.length, 0, JSON.stringify(errors));
 } catch (error) {

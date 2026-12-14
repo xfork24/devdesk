@@ -117,6 +117,12 @@ def run(binary, web, interrupt, withdraw=False):
             assert len(records) == 1, records
             root = records[0]["data"]["execution"]
             if withdraw:
+                recovered = json.loads((out / "recovered-launch.json").read_text())
+                assert recovered["committed"] == root
+                assert recovered["launches"] == [
+                    "intake-" + records[0]["data"]["matter"]
+                ]
+                print("PASS recovered lost launch after reload, one execution and link")
                 result = client.call("query.workflow_release", **scope, root=root)
                 assert not result["items"]
                 h1 = next(d for d in result["decisions"] if d["kind"] == "requirements")
@@ -169,12 +175,23 @@ def run(binary, web, interrupt, withdraw=False):
                 )
 
             def outputs():
-                return client.call(
+                # List projections include mutable workflow progress. Compare
+                # the full persisted workbook records across restart instead.
+                rows = client.call(
                     "query.domain.entities",
                     project_id=job["project"],
                     epoch=job["epoch"],
                     types=[probe.APP + ".workbook:1"],
                 )["records"]
+                return [
+                    client.call(
+                        "query.domain.entity",
+                        project_id=job["project"],
+                        epoch=job["epoch"],
+                        entity_id=row["id"],
+                    )
+                    for row in rows
+                ]
 
             submit_pilot("interrupt" if interrupt else "upgrade")
             if interrupt:

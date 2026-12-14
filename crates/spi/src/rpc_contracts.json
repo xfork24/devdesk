@@ -2730,6 +2730,17 @@
       ]
     },
     {
+      "method": "workflow.delegation.adopt",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "native_turn_epoch_delivery",
+      "sites": [
+        "crates/core/src/workflow/controller/controllers.rs",
+        "crates/core/src/workflow/controller/controller_calls.rs",
+        "crates/core/src/workflow/delegation/mod.rs"
+      ]
+    },
+    {
       "method": "workflow.delegation.answer",
       "access": "mutation",
       "scope": "explicit",

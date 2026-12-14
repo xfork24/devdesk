@@ -13,7 +13,7 @@ import {
   compileDomainModel,
   refreshCatalogDigest,
 } from "../../sdk/domain/lib/domain-model.mjs";
-import { reportModel } from "../../sdk/domain/lib/report-package.mjs";
+import { reportModel, reportPage } from "../../sdk/domain/lib/report-package.mjs";
 import { loadSdk } from "../../sdk/domain/lib/sdk.mjs";
 import { digest } from "../../sdk/domain/lib/model-revision.mjs";
 import { unzip } from "../../sdk/domain/lib/zip.mjs";
@@ -25,6 +25,34 @@ const plan = JSON.parse(
 );
 const capability = "builtin-tool-material-process:1";
 const compile = (model, system = sdk) => compileDomainModel(model, system);
+
+test("A settlement package requires both domain implementations and binds the whole signed plan", async () => {
+  const spec = structuredClone(plan);
+  spec.compute.settlement = {
+    left: { mode: "floor", increment: "1" },
+    right: { mode: "ceil", increment: "0.5" },
+  };
+  const files = compile(reportModel(spec));
+  reportPage(files, spec, { plan_digest: digest(spec) });
+  const { steps } = [...files.values()].find(
+    (item) => item.type === "workflow",
+  ).data;
+  assert.deepEqual(
+    steps.map((s) => s.key),
+    ["aggregate", "settle", "render"],
+  );
+  const [aggregate, settle, render] = steps.map((s) => s.executor.arguments);
+  assert.deepEqual(aggregate.plan.value, { spec, raw: true });
+  assert.deepEqual(settle.spec.value, spec);
+  assert.equal(settle.groups.source.pointer, "/raw_groups");
+  assert.equal(render.plan.source.step, "settle");
+  const source = files.get("runtime/worker.mjs");
+  const template = await import("data:text/javascript," + encodeURIComponent(source));
+  const rule = spec.compute.settlement;
+  assert.throws(() => template.settleLeft("30.95", rule.left), /左表结算/);
+  assert.throws(() => template.settleRight("11.1", rule.right), /右表结算/);
+  assert.equal(reportModel(plan).workflows.generate.steps.length, 1);
+});
 
 test("Brief and detailed catalogs compile to identical source hashes independent of enumeration order", () => {
   const list = structuredClone(sdk.catalog);

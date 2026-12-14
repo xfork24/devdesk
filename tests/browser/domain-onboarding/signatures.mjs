@@ -147,7 +147,56 @@ try {
     await upload("第二份输入", "public", "人工.xlsx");
     await button("检查材料").click();
     await frame.getByText("查看识别的内容和位置").waitFor();
-    await button("提交给业务分析师").click();
+    if (stage === "withdraw") {
+      // Lose the launch response only after the Host has accepted the request.
+      // The existing matter must be recoverable after a full page reload.
+      const launches = [];
+      let committed;
+      const dropLaunch = async (route) => {
+        const body = route.request().postDataJSON();
+        if (body?.method !== "domain.workflow.start") return route.continue();
+        launches.push(body.params.command_id);
+        if (committed) return route.continue();
+        const response = await route.fetch();
+        const rpc = await response.json();
+        assert(!rpc.error, JSON.stringify(rpc.error));
+        committed = rpc.result.execution_id;
+        assert(committed);
+        await route.abort("connectionreset");
+      };
+      await page.route("**/rpc", dropLaunch);
+      const lost = page.waitForEvent("requestfailed", {
+        predicate: (req) =>
+          req.url().endsWith("/rpc") &&
+          req.postDataJSON()?.method === "domain.workflow.start",
+      });
+      await button("提交给业务分析师").click();
+      await lost;
+      await page.reload();
+      const linked = page.waitForResponse((response) => {
+        if (!response.url().endsWith("/rpc")) return false;
+        const rpc = response.request().postDataJSON();
+        return (
+          rpc?.method === "domain.entity.put" &&
+          rpc.params.type_ref === "domain-onboarding.tracking:1"
+        );
+      });
+      await button("继续提交").dblclick();
+      const receipt = await linked;
+      assert.equal(
+        receipt.request().postDataJSON().params.data.execution,
+        committed,
+      );
+      assert(!(await receipt.json()).error);
+      await page.unroute("**/rpc", dropLaunch);
+      assert.equal(launches.length, 1);
+      writeFileSync(
+        resolve(folder, "recovered-launch.json"),
+        JSON.stringify({ committed, launches }),
+      );
+    } else {
+      await button("提交给业务分析师").click();
+    }
     await button("业务说明与样例").click();
     await button("按本版业务说明试算").waitFor({ timeout: 90000 });
     await frame

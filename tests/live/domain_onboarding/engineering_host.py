@@ -1,7 +1,9 @@
 """Start a private software Host and a synthetic, loopback-only pull request target."""
 
 import argparse
+import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -14,7 +16,10 @@ from rsi_host import ROOT, start, write
 __all__ = ["OUTPUT", "REPO", "ROOT", "run", "seed", "write"]
 
 OUTPUT = ROOT / "target/domain-onboarding/engineering-live"
-ARCHIVE = ROOT / "target/domain-onboarding/packages/software-development-0.6.61.zip"
+VERSION = json.loads((ROOT / "plugins/software-development/domain.json").read_bytes())[
+    "version"
+]
+ARCHIVE = ROOT / f"target/domain-onboarding/packages/software-development-{VERSION}.zip"
 HARNESSES = {
     "builtin-harness-" + key
     for key in [
@@ -27,15 +32,24 @@ HARNESSES = {
 }
 
 
-def seed(root):
+def is_isolated_trial(root):
+    return root.parent == OUTPUT.parent and (
+        root.name in ("engineering-live", "joint-live", "change-live")
+        or bool(re.fullmatch(r"p5-j2-(?:fixed-)?[0-9]{8,12}", root.name))
+    )
+
+
+def seed(root, *, sdk=None, plan=None):
     directory = root / "seed"
+    if root.name.startswith("p5-j2-") and not (sdk and plan):
+        raise ValueError("Use the released SDK and the frozen settlement model")
     if not directory.exists():
         subprocess.run(
             [
                 "node",
-                ROOT / "sdk/domain/cli/devdesk-domain.mjs",
+                (sdk or ROOT / "sdk/domain").resolve() / "cli/devdesk-domain.mjs",
                 "build-report",
-                ROOT / "tests/fixtures/domain-models/report-plan.json",
+                plan or ROOT / "tests/fixtures/domain-models/report-plan.json",
                 "--out",
                 root / "seed.zip",
                 "--source-dir",
@@ -46,20 +60,25 @@ def seed(root):
         )
     if (directory / ".git").exists():
         return directory
-    web = directory / "ui/web"
-    entry = web / "reports.mjs"
-    entry.write_text(
-        'import { quantityHint } from "./quantity.mjs";\nimport { labourHint } from "./labour.mjs";\n'
-        + entry.read_text().replace(
-            "h(MaterialPicker, {",
-            """i < 2 && h("p", null, [quantityHint, labourHint][i](files[i]?.[0]?.name)),
-            h(MaterialPicker, {""",
+    if plan:
+        from settlement_trial import instrument
+
+        instrument(root, directory, plan)
+    else:
+        web = directory / "ui/web"
+        entry = web / "reports.mjs"
+        entry.write_text(
+            'import { quantityHint } from "./quantity.mjs";\nimport { labourHint } from "./labour.mjs";\n'
+            + entry.read_text().replace(
+                "h(MaterialPicker, {",
+                """i < 2 && h("p", null, [quantityHint, labourHint][i](files[i]?.[0]?.name)),
+                h(MaterialPicker, {""",
+            )
         )
-    )
-    for label, key in [("工程量", "quantity"), ("人工", "labour")]:
-        (web / (key + ".mjs")).write_text(
-            f'export function {key}Hint(filename) {{ return "{label}"; }}\n'
-        )
+        for label, key in [("工程量", "quantity"), ("人工", "labour")]:
+            (web / (key + ".mjs")).write_text(
+                f'export function {key}Hint(filename) {{ return "{label}"; }}\n'
+            )
     config = directory / ".devdesk/tests.json"
     config.parent.mkdir(exist_ok=True)
     write(
@@ -80,13 +99,13 @@ def seed(root):
 def run(args):
     root = args.output.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if root.stat().st_mode & 0o077 or root not in (
-        OUTPUT.resolve(),
-        OUTPUT.with_name("joint-live").resolve(),
-        OUTPUT.with_name("change-live").resolve(),
-    ):
+    if root.stat().st_mode & 0o077 or not is_isolated_trial(root):
         raise ValueError("Use a private, dedicated trial directory")
-    directory = seed(root)
+    if args.resume != (root / "loopback/trial.git").is_dir():
+        raise ValueError("Explicit resume required for an existing trial repository")
+    directory = seed(
+        root, sdk=getattr(args, "sdk", None), plan=getattr(args, "plan", None)
+    )
     daemon = install(root, directory)
     try:
         env = {
@@ -125,6 +144,10 @@ if __name__ == "__main__":
     parser.add_argument("--host", type=Path, default=ROOT / "target/debug/devdesk-host")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--archive", type=Path, default=ARCHIVE)
+    parser.add_argument("--sdk", type=Path)
+    parser.add_argument("--web", type=Path)
+    parser.add_argument("--plan", type=Path)
+    parser.add_argument("--release-credentials", action="store_true")
     parser.add_argument("--credentials", type=Path, default=ROOT / ".env")
     parser.add_argument("--auth", type=Path, default=Path.home() / ".codex/auth.json")
     parser.add_argument("--seconds", type=int, default=5400)

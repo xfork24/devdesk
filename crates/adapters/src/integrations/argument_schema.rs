@@ -1,0 +1,205 @@
+//! Validation feedback for tool arguments, without echoing business data.
+use super::*;
+
+fn declared_path(instance: &str, location: &str) -> String {
+    let mut path = String::new();
+    let mut supplied = instance.split('/').skip(1);
+    let mut declared = location.split('/').skip(1).peekable();
+    // Only copy property names from the schema and indices from array locations.
+    // An instance pointer may contain arbitrary field names or customer IDs.
+    while let (Some(key), Some(part)) = (supplied.next(), declared.next()) {
+        let segment = match part {
+            "properties" if declared.peek() == Some(&key) => declared.next().unwrap(),
+            "items" if key.parse::<u32>().is_ok() => key,
+            _ => break,
+        };
+        if path.len() + segment.len() > 255 {
+            break;
+        }
+        path.push('/');
+        path.push_str(segment);
+    }
+    if path.is_empty() {
+        "$".to_owned()
+    } else {
+        path
+    }
+}
+
+fn length_hint(schema: &Value, error: &jsonschema::ValidationError<'_>) -> Option<String> {
+    use jsonschema::error::ValidationErrorKind::*;
+    let (limit, prefix, peer, size, unit) = match error.kind() {
+        MinItems { limit } => (
+            *limit,
+            "至少",
+            "maxItems",
+            error.instance().as_array()?.len(),
+            "项",
+        ),
+        MaxItems { limit } => (
+            *limit,
+            "最多",
+            "minItems",
+            error.instance().as_array()?.len(),
+            "项",
+        ),
+        MinLength { limit } => (
+            *limit,
+            "至少",
+            "maxLength",
+            error.instance().as_str()?.chars().count(),
+            "个字符",
+        ),
+        MaxLength { limit } => (
+            *limit,
+            "最多",
+            "minLength",
+            error.instance().as_str()?.chars().count(),
+            "个字符",
+        ),
+        _ => return None,
+    };
+    let (parent, _) = error.schema_path().as_str().rsplit_once('/')?;
+    let exact = schema.pointer(parent).and_then(|rule| rule[peer].as_u64()) == Some(limit);
+    let prefix = if exact { "应提交" } else { prefix };
+    Some(format!("。{prefix} {limit} {unit}，实际 {size} {unit}"))
+}
+
+pub(super) fn argument_schema_message(
+    schema: &Value,
+    error: &jsonschema::ValidationError<'_>,
+) -> String {
+    let location = error.schema_path().as_str();
+    let instance = error.instance_path().as_str();
+    let path = declared_path(instance, location);
+    let mut message = format!("数据不符合契约: {path}");
+    if let Some(hint) = length_hint(schema, error) {
+        message.push_str(&hint);
+    }
+    if instance.is_empty() {
+        let keyword = location.rsplit('/').next().unwrap_or_default();
+        match keyword {
+            "type" if schema.pointer(location).and_then(Value::as_str) == Some("object") => {
+                message.push_str("。顶层必须是 JSON 对象，请直接传对象，不要传序列化后的字符串");
+            }
+            "required" | "additionalProperties" => {
+                if let Some(names) = schema.get("properties").and_then(Value::as_object) {
+                    let keys = names
+                        .keys()
+                        .take(24)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    message.push_str(&format!(
+                        "。请核对顶层字段（{keyword}），声明的字段为 {keys}"
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+    if location.ends_with("/oneOf")
+        && let Some(choices) = schema.pointer(location).and_then(Value::as_array)
+    {
+        let variants = choices
+            .iter()
+            .take(16)
+            .filter_map(|choice| {
+                let properties = choice["properties"].as_object()?;
+                let (key, value) = properties
+                    .iter()
+                    .find_map(|(key, rule)| rule["const"].as_str().map(|value| (key, value)))?;
+                let required = choice["required"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .take(8)
+                    .map(|name| name.chars().take(40).collect::<String>())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                Some(format!(
+                    "{}={} requires [{}]",
+                    key.chars().take(40).collect::<String>(),
+                    value.chars().take(64).collect::<String>(),
+                    required
+                ))
+            })
+            .collect::<Vec<_>>();
+        if !variants.is_empty() {
+            message.push_str("; schema alternatives: ");
+            message.push_str(&variants.join("; "));
+        }
+    }
+    // Bound even schema-derived hints.
+    message.chars().take(1536).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn root_schema_errors_explain_encoded_drafts_and_wrappers() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = NativeTools::new(directory.path()).unwrap();
+    let schema = json!({"type":"object","properties":{"summary":{"type":"string"}},
+        "required":["summary"],"additionalProperties":false});
+    let draft = json!({"summary":"internal sample"});
+    tools.validate_arguments(&schema, &draft).unwrap();
+    for (wrong, hint) in [
+        (json!(draft.to_string()), "JSON 对象"),
+        (json!({"result": draft}), "summary"),
+    ] {
+        let error = tools.validate_arguments(&schema, &wrong).unwrap_err();
+        assert_eq!(error.code, "schema_validation");
+        assert!(error.message.contains(hint), "{}", error.message);
+        assert!(!error.message.contains("internal sample"));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn operation_schema_errors_explain_real_variants_without_echoing_arguments() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = NativeTools::new(directory.path()).unwrap();
+    let schema = json!({"type":"object","properties":{"operations":{"type":"array","items":{"oneOf":[{"type":"object","properties":{"type":{"const":"upsert_step"},"step":{"type":"object"}},"required":["type","step"],"additionalProperties":false},{"type":"object","properties":{"type":{"const":"remove_step"},"node_id":{"type":"string"}},"required":["type","node_id"],"additionalProperties":false}]}}}});
+    let invalid = json!({"operations":[{"op":"restart_step","secret":"never echo this argument"}]});
+    let error = tools.validate_arguments(&schema, &invalid).unwrap_err();
+    assert_eq!(error.code, "schema_validation");
+    assert!(error.message.contains("/operations/0"));
+    assert!(
+        error
+            .message
+            .contains("type=upsert_step requires [type,step]")
+    );
+    assert!(error.message.contains("type=remove_step"));
+    assert!(!error.message.contains("never echo this argument"));
+    assert!(error.message.chars().count() <= 1536);
+    tools
+        .validate_arguments(
+            &schema,
+            &json!({"operations":[{"type":"upsert_step","step":{}}]}),
+        )
+        .unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn length_schema_errors_include_exact_counts_without_exposing_customer_fields() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = NativeTools::new(directory.path()).unwrap();
+    let schema = json!({"properties":{"checks":{"type":"array","minItems":6,"maxItems":6}},
+                        "additionalProperties":{"type":"string","maxLength":2}});
+    for count in [5, 7] {
+        let invalid = json!({"checks": vec!["private contents"; count]});
+        let error = tools.validate_arguments(&schema, &invalid).unwrap_err();
+        assert_eq!(
+            error.message,
+            format!("数据不符合契约: /checks。应提交 6 项，实际 {count} 项")
+        );
+    }
+    let invalid = json!({"private customer ID":"秘密项"});
+    let error = tools.validate_arguments(&schema, &invalid).unwrap_err();
+    assert_eq!(
+        error.message,
+        "数据不符合契约: $。最多 2 个字符，实际 3 个字符"
+    );
+}

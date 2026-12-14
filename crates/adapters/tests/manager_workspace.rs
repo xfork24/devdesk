@@ -796,7 +796,12 @@ fn manager_global_scope_requires_frozen_grant_and_stale_native_calls_are_rejecte
 }
 fn grant_shared_scope(e: &Engine, project: &str) -> Value {
     let s = e.store.snapshot().unwrap();
-    let old = selected_harness_profile(&s).unwrap();
+    // Keep the package's project ceiling, including its networked test role.
+    // The global Harness binding can select a narrower profile.
+    let defaults = e.configuration_defaults(Some(project)).unwrap();
+    let old = s
+        .configuration(defaults["harness_permission_ref"].as_str().unwrap())
+        .unwrap();
     let mut data = old.data.clone();
     data["policy"]["platform"]["allowed_operations"]
         .as_array_mut()
@@ -808,7 +813,6 @@ fn grant_shared_scope(e: &Engine, project: &str) -> Value {
         payload[k] = v.clone();
     }
     let permission = cmd(e, "permission.profile.create", None, payload);
-    let defaults = e.configuration_defaults(Some(project)).unwrap();
     // A manager override cannot widen the project ceiling, even if a profile exists.
     let denied = e
         .execute(

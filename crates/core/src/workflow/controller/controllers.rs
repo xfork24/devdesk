@@ -9,6 +9,7 @@ pub const CONTROL_TOOLS: &[&str] = &[
     "workflow.execution.inspect",
     "workflow.step.dispatch",
     "workflow.step.accept",
+    "workflow.delegation.adopt",
     "workflow.step.input",
     "workflow.step.retry",
     "workflow.step.rework",
@@ -73,6 +74,7 @@ pub(crate) fn operation(method: &str) -> &str {
         "workflow.events.read" | "workflow.outputs.read" | "workflow.execution.inspect" => {
             "inspect"
         }
+        "workflow.delegation.adopt" => "accept",
         "workflow.materials.import" => "import",
         "workflow.decision.request" => "request_decision",
         "workflow.segment.dispatch" => "segment",

@@ -12,8 +12,14 @@ node --test tests/entrypoints/report_sdk.mjs
 "$DEVDESK_PYTHON" -B plugins/domain-onboarding/build.py "$out"
 "$DEVDESK_PYTHON" -B tests/entrypoints/domain_onboarding.py --host "$host" --archive "$out"
 "$DEVDESK_PYTHON" -B tests/entrypoints/delegation_smoke.py --host "$host" --nested
+"$DEVDESK_PYTHON" -B tests/entrypoints/delegation_restart.py --host "$host" --nested
 "$DEVDESK_PYTHON" -B tests/entrypoints/software_intake.py --archive target/web/software-development.zip
 "$DEVDESK_PYTHON" -B tests/entrypoints/report_trial.py --host "$host"
+DEVDESK_TRIAL_WEB="$PWD/web/dist/core" \
+DEVDESK_TRIAL_PLAYWRIGHT="$PWD/web/node_modules/playwright/index.mjs" \
+DEVDESK_TRIAL_BROWSER_BIN="$(node -p "require('./web/node_modules/playwright').chromium.executablePath()")" \
+DEVDESK_TRIAL_ROWS=500 \
+  "$DEVDESK_PYTHON" -B tests/entrypoints/report_trial.py --host "$host"
 "$DEVDESK_PYTHON" -B tests/entrypoints/report_trial.py --host "$host" --discrepancies
 "$DEVDESK_PYTHON" -B tests/entrypoints/report_trial.py --host "$host" --large-web web/dist/core
 run_onboarding_web_case() {
@@ -22,6 +28,7 @@ run_onboarding_web_case() {
   "$DEVDESK_PYTHON" -B "tests/entrypoints/$test.py" --host "$host" --web web/dist/core "$@"
 }
 run_onboarding_web_case release_smoke
+"$DEVDESK_PYTHON" -B tests/entrypoints/release_restart.py --host "$host"
 run_onboarding_web_case release_smoke --withdraw
 run_onboarding_web_case release_smoke --holdout mismatch
 run_onboarding_web_case release_smoke --holdout opt_in

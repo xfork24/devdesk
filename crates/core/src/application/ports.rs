@@ -104,6 +104,16 @@ pub trait Harness: Send + Sync {
             "供应商不提供 worker 停止证明",
         ))
     }
+    /// Restore a missing local launch fence for an existing, interrupted
+    /// stop intent. This grants no stop, input, launch or release. Providers
+    /// without a durable per-operation fence leave the operation unchanged.
+    fn restore_prepared_worker_fence(
+        &self,
+        _session: &devdesk_domain::Session,
+        _execution: &devdesk_domain::RuntimeExecution,
+    ) -> Result<()> {
+        Ok(())
+    }
     /// Read-only inspection of this exact operation. It must never stop,
     /// restart or recreate a worker; unknown results do not grant a new attempt.
     fn inspect_worker_stop(
@@ -358,6 +368,17 @@ pub trait DomainReader: Send + Sync {
         &self,
         _request: &crate::PlatformToolRequest,
     ) -> Option<crate::concurrency::ResourceKey> {
+        None
+    }
+
+    /// Explicit opt-in for a local computation that first checks its durable
+    /// receipt and otherwise seals the same content under a stable identity.
+    /// A fingerprint must identify every implementation input. An absent or
+    /// changed fingerprint never grants a second execution of a service.
+    fn local_computation_fingerprint(
+        &self,
+        _request: &crate::PlatformToolRequest,
+    ) -> Option<String> {
         None
     }
 

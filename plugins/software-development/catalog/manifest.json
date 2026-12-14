@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-21",
+  "bundle_version": "software-development-22",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -168,6 +168,7 @@
       "capabilities/builtin-capability-team-manager-opencode-glm-5-3-flash-v5.json",
       "capabilities/builtin-capability-reviewer-opencode-glm-5-3-flash-v4.json",
       "capabilities/builtin-capability-reviewer-opencode-glm-5-3-flash-v5.json",
+      "capabilities/builtin-capability-reviewer-opencode-glm-5-3-flash-v6.json",
       "capabilities/builtin-capability-tester-opencode-glm-5-3-flash-v3.json",
       "capabilities/builtin-capability-analyst-opencode-minimax-m3-1-flash-v4.json",
       "capabilities/builtin-capability-architect-opencode-minimax-m3-1-flash-v6.json",
@@ -349,6 +350,7 @@
       "agents/builtin-agent-team-manager-opencode-glm-5-3-flash-v5.json",
       "agents/builtin-agent-reviewer-opencode-glm-5-3-flash-v4.json",
       "agents/builtin-agent-reviewer-opencode-glm-5-3-flash-v5.json",
+      "agents/builtin-agent-reviewer-opencode-glm-5-3-flash-v6.json",
       "agents/builtin-agent-tester-opencode-glm-5-3-flash-v3.json",
       "agents/builtin-agent-analyst-opencode-minimax-m3-1-flash-v4.json",
       "agents/builtin-agent-architect-opencode-minimax-m3-1-flash-v6.json",

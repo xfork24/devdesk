@@ -256,7 +256,7 @@ try:
         for execution in instance['data']['steps']:
             if execution.get('session_id'):
                 session = c.rpc('query.session', {'id': execution['session_id'], 'limit': 100})
-                all_sessions.extend(json.loads(t['input']) for t in session['turns'] if t['input'].startswith('{') and json.loads(t['input']).get('renderer_version') == 'agent-task/v6')
+                all_sessions.extend(json.loads(t['input']) for t in session['turns'] if t['input'].startswith('{') and json.loads(t['input']).get('renderer_version') in ('agent-task/v6', 'agent-task/v7', 'agent-task/v8'))
     assert any(t['source'].get('standard_ref') == sb['id'] and any(check['key'] == 'standard_b_trace' for spec in t['specifications'] for check in spec['data'].get('checks', [])) for t in all_sessions)
     # Actual receipts are read from the database ledger, never inferred from model text.
     import sqlite3

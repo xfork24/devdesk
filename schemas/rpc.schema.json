@@ -5314,7 +5314,7 @@
       "type": "object",
       "properties": {
         "renderer_version": {
-          "const": "agent-task/v6"
+          "enum": ["agent-task/v6", "agent-task/v7", "agent-task/v8"]
         },
         "turn_id": {
           "type": "string"

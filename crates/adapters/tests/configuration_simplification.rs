@@ -72,12 +72,12 @@ fn task_steps_freeze_matching_harness_and_sandbox_profiles() {
     let plan = engine
         .compile_configured_workflow(&state, workflow, &Scope::global(), Some(&bindings))
         .unwrap();
-    for step in ["tests", "implementation"] {
+    for (step, harness) in [
+        ("tests", "builtin-permission-harness-network-workspace:1"),
+        ("implementation", "builtin-permission-harness-workspace:1"),
+    ] {
         let lock = &plan.permission_locks[&format!("{}:{step}", workflow.id)];
-        assert_eq!(
-            lock.harness.profile.id,
-            "builtin-permission-harness-workspace:1"
-        );
+        assert_eq!(lock.harness.profile.id, harness);
         assert_eq!(
             lock.sandbox.profile.id,
             "builtin-permission-sandbox-workspace:1"
@@ -91,7 +91,7 @@ fn task_steps_freeze_matching_harness_and_sandbox_profiles() {
     let review = &plan.permission_locks[&format!("{}:review", workflow.id)];
     assert_eq!(
         review.harness.profile.id,
-        "builtin-permission-harness-confined-read:1"
+        "builtin-permission-harness-read-only:2"
     );
     assert_eq!(
         review.sandbox.profile.id,

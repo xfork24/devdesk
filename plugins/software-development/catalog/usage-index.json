@@ -2698,6 +2698,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/tools/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-tester-pi-glm-5-3-flash:4",
         "name": "Test Engineering Capability · Pi · GLM 5.3 Flash",
         "type": "capability",
@@ -3192,6 +3201,15 @@
         "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/tools/0",
         "kind": "reference"
@@ -4927,6 +4945,15 @@
         "version": 7,
         "scope": "global",
         "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/tools/3",
         "kind": "reference"
       },
       {
@@ -8112,6 +8139,15 @@
         "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/tools/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/tools/2",
         "kind": "reference"
@@ -17486,6 +17522,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/skills/1",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-reviewer-opencode-glm-5-3:4",
         "name": "Independent Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -18563,6 +18608,15 @@
         "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/3",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/skills/3",
         "kind": "reference"
@@ -20298,6 +20352,15 @@
         "kind": "reference"
       },
       {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
+        "scope": "global",
+        "path": "/skills/0",
+        "kind": "reference"
+      },
+      {
         "reference": "software-development.capability-reviewer-opencode-glm-5-3:4",
         "name": "Independent Review Capability · OpenCode · GLM 5.3",
         "type": "capability",
@@ -20988,6 +21051,15 @@
         "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/skills/2",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/skills/2",
         "kind": "reference"
@@ -23705,6 +23777,15 @@
         "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
         "type": "capability",
         "version": 5,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.capability-reviewer-opencode-glm-5-3-flash:6",
+        "name": "Independent Review Capability · OpenCode · GLM 5.3 Flash",
+        "type": "capability",
+        "version": 6,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

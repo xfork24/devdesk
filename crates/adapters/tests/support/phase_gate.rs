@@ -102,6 +102,15 @@ fn drive_to_gate(e: &Engine, root: &str) -> Value {
 
 #[test]
 fn phase_preserves_primary_and_requires_exact_review_before_effect_across_restarts() {
+    exercise_phase(true);
+}
+
+#[test]
+fn phase_does_not_repeat_an_uncertain_effect_without_a_receipt_after_restart() {
+    exercise_phase(false);
+}
+
+fn exercise_phase(committed: bool) {
     devdesk_engineering::register();
     let d = tempfile::tempdir().unwrap();
     let e = open_phase(d.path());
@@ -125,7 +134,7 @@ fn phase_preserves_primary_and_requires_exact_review_before_effect_across_restar
         &e,
         "workflow.driver.select",
         Some(&root),
-        json!({"mode":"rust","policy_ref":rust_policy(&e,16)}),
+        json!({"mode":"rust","policy_ref":{"max_concurrency":2,"max_actions_per_tick":16,"lease_seconds":60,"max_retries":1,"retry_error_codes":["receipt_lost"]}}),
     )
     .unwrap();
     let first = drive_to_gate(&e, &root);
@@ -160,9 +169,53 @@ fn phase_preserves_primary_and_requires_exact_review_before_effect_across_restar
         draft
     );
     assert!(cmd(&e, "workflow.step.confirm", Some(&root), first).is_err());
-    cmd(&e, "workflow.step.confirm", Some(&root), second).unwrap();
+    cmd(&e, "workflow.step.confirm", Some(&root), second.clone()).unwrap();
     drop(e);
     let e = open_phase(d.path());
+    for _ in 0..12 {
+        e.drive_rust_workflows().unwrap();
+        if !e.pending_workflow_intents().unwrap().is_empty() {
+            break;
+        }
+        e.evaluate_workflows().unwrap();
+    }
+    let intent = e
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|entry| entry.data["method"] == "workflow.tool.execute")
+        .unwrap();
+    let issued_id = runtime(&e, &root)["runtime"]["steps"][2]["id"].clone();
+    assert!(issued_id.is_string());
+    // Lose the transport reply on both sides of the durable enqueue boundary.
+    // Only an exact command receipt may resolve the ambiguity on recovery.
+    if committed {
+        let c: Command = serde_json::from_value(intent.data["command"].clone()).unwrap();
+        let prepared = e.prepare_configured_platform(&c).unwrap().unwrap();
+        e.enqueue_prepared_platform_tool(&c, prepared.request(), &prepared)
+            .unwrap();
+    }
+    let lost:Error = serde_json::from_value(json!({"code":"receipt_lost","message":"post-approval reply lost","execution_failure":{"kind":"technical","effect":"unknown"}})).unwrap();
+    if !committed {
+        e.observe_workflow_intent(&intent, &Err(lost.clone()))
+            .unwrap();
+        e.evaluate_workflows().unwrap();
+        assert_eq!(
+            runtime(&e, &root)["runtime"]["steps"][2]["failure"]["effect"],
+            "unknown"
+        );
+    }
+    drop(e);
+    let e = open_phase(d.path());
+    if committed {
+        let recovered = e
+            .pending_workflow_intents()
+            .unwrap()
+            .into_iter()
+            .find(|r| r.id == intent.id)
+            .unwrap();
+        e.observe_workflow_intent(&recovered, &Err(lost)).unwrap();
+    }
     for _ in 0..12 {
         if runtime(&e, &root)["runtime"]["status"] == "completed" {
             break;
@@ -172,8 +225,36 @@ fn phase_preserves_primary_and_requires_exact_review_before_effect_across_restar
         e.evaluate_workflows().unwrap();
     }
     let state = runtime(&e, &root);
-    assert_eq!(state["runtime"]["status"], "completed");
-    let issued = &state["runtime"]["steps"][2];
-    assert!(issued["outputs"]["receipt"].is_string());
+    let steps = &state["runtime"]["steps"];
+    assert_eq!(steps[0]["outputs"]["draft"], draft);
+    assert_eq!(steps[1]["outputs"], second["outputs"]);
+    assert_eq!(steps[1]["id"], second["execution_id"]);
+    let issued = &steps[2];
+    assert_eq!(issued["id"], issued_id);
     assert_eq!(issued["sequence"], 1);
+    assert!(e.pending_workflow_intents().unwrap().is_empty());
+    if committed {
+        assert_eq!(state["runtime"]["status"], "completed");
+        assert!(issued["outputs"]["receipt"].is_string());
+    } else {
+        assert_ne!(state["runtime"]["status"], "completed");
+        assert_eq!(issued["failure"]["effect"], "unknown");
+        assert!(issued["outputs"]["receipt"].is_null());
+        // A human retry requests reconciliation. No successor is dispatched.
+        cmd(
+            &e,
+            "workflow.step.retry",
+            Some(&root),
+            json!({"step":"deliver","reason":"missing reply"}),
+        )
+        .unwrap();
+        let waiting = runtime(&e, &root)["runtime"]["steps"][2].clone();
+        assert_eq!(waiting["id"], issued_id);
+        assert_eq!(waiting["sequence"], 1);
+        assert!(
+            waiting["runtime_context"]["reconciliation_request_id"].is_string(),
+            "{waiting}"
+        );
+        assert!(e.pending_workflow_intents().unwrap().is_empty());
+    }
 }

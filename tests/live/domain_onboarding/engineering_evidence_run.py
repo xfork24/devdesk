@@ -98,13 +98,48 @@ def audit_agent_reads(out, project, tree):
     print("Verified actual Agent evidence reads", len(evidence))
 
 
-def collect_agents(client, out, tree):
+def trace_rework(client, identity, view):
+    """Preserve prior rounds and their plan decisions separately from model retries."""
+    records = []
+    seen = set()
+    page = view
+    while True:
+        for row in page["history"]:
+            assert row["id"] not in seen
+            seen.add(row["id"])
+            if row["type"] in ("workflow_execution_history", "workflow_plan_revision"):
+                records.append(row)
+        if not page["history_more"]:
+            break
+        assert page["next_history_before"] is not None
+        page = client.rpc(
+            "query.workflow_instance",
+            {
+                "id": identity,
+                "view": "detail",
+                "history_before": page["next_history_before"],
+            },
+        )
+    reworked = [
+        {
+            "step": step["step"],
+            "execution": step["id"],
+            "round": step["round"],
+            "previous_execution": step["rework"]["previous_execution_id"],
+            "reason": step["rework"]["reason"],
+        }
+        for step in view["runtime"]["steps"]
+        if step.get("rework")
+    ]
+    return {"current_rework": reworked, "history": records}
+
+
+def collect_agents(client, out, tree, *, recovery_driver=None):
     """Use the actual bound sessions, including the Agent who dispatched the Feature."""
     root = next(iter(tree))
-    manager = client.rpc("query.orchestration", {"root_instance_id": root})
-    controller = manager["record"]["data"]
     config = trial.load(out / "saved.json")["data"]
-    assert config["orchestration"]["mode"] == "agent_auto"
+    fixed = out.name.startswith("p5-j2-fixed-")
+    assert config["orchestration"]["mode"] == ("rust" if fixed else "agent_auto")
     actors = []
 
     def record(role, agent, session, operation, turn=None):
@@ -138,13 +173,23 @@ def collect_agents(client, out, tree):
             }
         )
 
-    record(
-        controller["role_ref"],
-        controller["agent_revision_id"],
-        controller["session_id"],
-        "manager",
-    )
+    if not fixed or recovery_driver is not None:
+        manager = client.rpc("query.orchestration", {"root_instance_id": root})
+        controller = manager["record"]["data"]
+        if fixed:
+            assert recovery_driver["mode"] == "agent"
+            assert manager["record"]["id"] == recovery_driver["controller_id"]
+            assert recovery_driver["origin"]["kind"] == "driver"
+            assert recovery_driver["recovery_execution_id"]
+        record(
+            controller["role_ref"],
+            controller["agent_revision_id"],
+            controller["session_id"],
+            "manager",
+        )
     dispatch = {}
+    phase_reviews = {}
+    revision_history = {}
     signatures = []
     for identity, view in tree.items():
         run = view["runtime"]
@@ -162,6 +207,34 @@ def collect_agents(client, out, tree):
         assert len(phases) == (4 if identity == root else 2)
         dispatch[identity] = phases
         nodes = {s["key"]: s for s in document["steps"]}
+        runs = {s["step"]: s for s in run["steps"]}
+        revision_history[identity] = trace_rework(client, identity, view)
+        phase_reviews[identity] = {}
+        for stage in document["stages"]:
+            if stage["key"] not in phases:
+                continue
+            policy = stage["dispatch"]
+            primary = runs[policy["primary"]]
+            assert primary["status"] == "completed"
+            evidence = []
+            for name in policy["reviews"]:
+                reviewer = runs[name]
+                assert nodes[name]["executor"]["type"] == "agent"
+                assert reviewer["status"] == "completed" and reviewer["outputs"]
+                assert reviewer["session_id"] and reviewer["turn_id"]
+                assert reviewer["agent_revision_id"] != primary.get("agent_revision_id")
+                assert reviewer["session_id"] != primary.get("session_id")
+                evidence.append(
+                    {
+                        "review": name,
+                        "primary_execution": primary["id"],
+                        "review_execution": reviewer["id"],
+                        "session": reviewer["session_id"],
+                        "turn": reviewer["turn_id"],
+                        "outputs": reviewer["outputs"],
+                    }
+                )
+            phase_reviews[identity][stage["key"]] = evidence
         for step in run["steps"]:
             node = nodes[step["step"]]
             if step["status"] != "completed":
@@ -176,7 +249,14 @@ def collect_agents(client, out, tree):
                     step["step"],
                     step["turn_id"],
                 )
-    data = {"actors": actors, "phases": dispatch, "signed_gates": signatures}
+    data = {
+        "actors": actors,
+        "phases": dispatch,
+        "signed_gates": signatures,
+        "phase_reviews": phase_reviews,
+        "revision_history": revision_history,
+        "recovery_driver": recovery_driver,
+    }
     trial.write(out / "agent-evidence.json", data)
     print(
         "Verified runtime bindings",
@@ -318,7 +398,9 @@ def check_baseline_registration(out, repository, revision):
         )
 
 
-def audit_instance(client, out, repository, identity, view, root, *, preview=False):
+def audit_instance(
+    client, out, repository, identity, view, root, *, preview=False, repair_base=None
+):
     runtime = view["runtime"]
     print("Checking", identity, runtime["status"], flush=True)
     assert runtime["root_instance_id"] == root
@@ -398,7 +480,8 @@ def audit_instance(client, out, repository, identity, view, root, *, preview=Fal
             and red["container_id"] != green["container_id"]
         )
     else:
-        assert "current" not in advisory and len(advisory["children"]) == 2
+        assert "current" not in advisory
+        assert len(advisory["children"]) == (1 if repair_base else 2)
         for member in advisory["children"]:
             assert member["green_matches_child_source"]
             assert member["merged_revision_in_parent_source"]
@@ -432,6 +515,51 @@ def audit_instance(client, out, repository, identity, view, root, *, preview=Fal
     ).split()
     assert actual[:2] == [publication["tree"], publication["target_revision"]]
     modules = 2 if identity == root else 1
+    if repair_base:
+        assert out.name == "p5-j2-fixed-2026121401"
+        assert re.fullmatch(r"[0-9a-f]{40}", repair_base)
+        for revision in (source, candidate):
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    repository,
+                    "merge-base",
+                    "--is-ancestor",
+                    repair_base,
+                    revision,
+                ],
+                check=True,
+            )
+            changes = subprocess.check_output(
+                [
+                    "git",
+                    "-C",
+                    repository,
+                    "diff",
+                    "--name-status",
+                    repair_base,
+                    revision,
+                ],
+                text=True,
+            ).splitlines()
+            assert "M\truntime/worker.mjs" in changes
+            assert (
+                len(
+                    [
+                        c
+                        for c in changes
+                        if re.fullmatch(r"A\ttests/[a-zA-Z0-9_.-]+\.test\.mjs", c)
+                    ]
+                )
+                == 1
+            )
+            assert all(
+                c == "M\truntime/worker.mjs" or c.startswith("A\ttests/")
+                for c in changes
+            ), changes
+        # Four existing test modules, plus the new repair regression.
+        modules = 3
     rework = steps.get("implementation", {}).get("rework") or {}
     rebase = (rework.get("assessment") or {}).get("private_rebase")
     if identity != root and rebase:
@@ -448,16 +576,29 @@ def audit_instance(client, out, repository, identity, view, root, *, preview=Fal
         changed = subprocess.check_output(
             ["git", "-C", repository, "diff", "--name-only", parent, source], text=True
         ).splitlines()
-        (module,) = [
-            f.split("/")[2].split(".")[0]
-            for f in changed
-            if re.fullmatch(r"ui/web/(labour|quantity)\.mjs", f)
-        ]
-        assert set(changed) == {
-            f"ui/web/{module}.mjs",
-            f"tests/{module}.test.mjs",
-            f"tests/.devdesk/{runtime['owner_id']}/{module}-hint.test.mjs",
-        }
+        if out.name.startswith("p5-j2-"):
+            (test,) = [
+                f
+                for f in changed
+                if re.fullmatch(r"tests/(labour|quantity)\.test\.mjs", f)
+            ]
+            (oracle,) = [
+                f
+                for f in changed
+                if f.startswith(f"tests/.devdesk/{runtime['owner_id']}/")
+            ]
+            assert set(changed) == {"runtime/worker.mjs", test, oracle}
+        else:
+            (module,) = [
+                f.split("/")[2].split(".")[0]
+                for f in changed
+                if re.fullmatch(r"ui/web/(labour|quantity)\.mjs", f)
+            ]
+            assert set(changed) == {
+                f"ui/web/{module}.mjs",
+                f"tests/{module}.test.mjs",
+                f"tests/.devdesk/{runtime['owner_id']}/{module}-hint.test.mjs",
+            }
         modules = 2
     run_tests(
         out,
@@ -468,8 +609,18 @@ def audit_instance(client, out, repository, identity, view, root, *, preview=Fal
     )
     if identity == root:
         run_tests(
-            out, repository, candidate, results["merge_regression"]["image_digest"]
+            out,
+            repository,
+            candidate,
+            results["merge_regression"]["image_digest"],
+            modules=modules,
         )
+        if out.name in ("p5-j2-20261214", "p5-j2-fixed-20261214") or repair_base:
+            from settlement_challenge import check
+
+            check(
+                out, repository, candidate, results["merge_regression"]["image_digest"]
+            )
     return {
         "instance": identity,
         "source": source,
@@ -586,8 +737,30 @@ def audit(args):
     )
     with ZipFile(io.BytesIO(binary)) as package:
         assert json.loads(package.read("manifest.json"))["id"] == "construction-daily"
-        for label in ("quantity", "labour"):
-            path = "ui/web/" + label + ".mjs"
+        paths = ("ui/web/quantity.mjs", "ui/web/labour.mjs")
+        if out.name.startswith("p5-j2-"):
+            paths = ("runtime/worker.mjs",)
+            worker = package.read(paths[0])
+            assert (
+                hashlib.sha256(worker).hexdigest()
+                != trial.load(out / "unimplemented.json")["worker"]
+            )
+            assert (
+                "请实现左表结算" not in worker.decode()
+                and "请实现右表结算" not in worker.decode()
+            )
+            baseline = trial.load(out / "discovery.json")["revision"]
+            changed = subprocess.check_output(
+                ["git", "-C", repository, "diff", "--name-only", baseline, commit],
+                text=True,
+            ).splitlines()
+            assert set(changed) >= {
+                paths[0],
+                "tests/quantity.test.mjs",
+                "tests/labour.test.mjs",
+            }
+            assert all(f == paths[0] or f.startswith("tests/") for f in changed)
+        for path in paths:
             assert package.read(path) == subprocess.check_output(
                 ["git", "-C", repository, "show", commit + ":" + path]
             )

@@ -15,6 +15,7 @@
 | [src/domains/engineering_tests.rs](../../../crates/host/src/domains/engineering_tests.rs) | `removed_project_only_ignores_parked_repository_connections`、`catalog_only_archive`、`global_commands_adopt_active_domain_sources_and_deactivation_hides_them` |
 | [src/domains/handoff.rs](../../../crates/host/src/domains/handoff.rs) | Build a managed SDK archive only from immutable, authorized delivery receipts. The receiving project gets a fresh material, never a path into the source tree. |
 | [src/domains/mod.rs](../../../crates/host/src/domains/mod.rs) | Client-neutral domain directory, commands, and update notifications. |
+| [src/domains/release/batches.rs](../../../crates/host/src/domains/release/batches.rs) | Preserve the public trial's RPC records before its temporary Host disappears. The isolated project is not an authority that the receiving role may access. |
 | [src/domains/release/candidates.rs](../../../crates/host/src/domains/release/candidates.rs) | Pin H2 and H3 to the actual build delivery. A deterministic rebuild can produce the same archive bytes from a different engineering revision. |
 | [src/domains/release/controller_tests.rs](../../../crates/host/src/domains/release/controller_tests.rs) | `receipt`、`controller_release_status_never_crosses_execution_or_discloses_candidate`、`controller_release_status_requires_real_handover_evidence` |
 | [src/domains/release/coverage.rs](../../../crates/host/src/domains/release/coverage.rs) | The signed checklist is compared to the exact independent review that reached the analyst. The policy is selected by the frozen workflow. |
@@ -31,6 +32,7 @@
 | [src/transport/event_admission.rs](../../../crates/host/src/transport/event_admission.rs) | Authenticated event admission and the independent HTTP/1 browser safeguard. |
 | [src/transport/event_hub.rs](../../../crates/host/src/transport/event_hub.rs) | Shared, bounded invalidation tails and exact historical replay. |
 | [src/transport/material_processor.rs](../../../crates/host/src/transport/material_processor.rs) | Project-local material processing. No user-controlled executable, path or credentials. |
+| [src/transport/material_recovery_tests.rs](../../../crates/host/src/transport/material_recovery_tests.rs) | A process crash can occur after the service records the product but before the workflow persists its observation. These tests construct that precise service boundary; no executable should be invoked to satisfy a stored result. |
 | [src/transport/materials.rs](../../../crates/host/src/transport/materials.rs) | Control messages carry only claims. Binary requests revalidate the session, project, contribution and domain lease on every chunk. |
 | [src/transport/sessions/principal_tests.rs](../../../crates/host/src/transport/sessions/principal_tests.rs) | `write`、`sessions`、`login` |
 | [src/transport/sessions/principals.rs](../../../crates/host/src/transport/sessions/principals.rs) | Optional private project credentials. Read locks span command admission through commit. A policy replacement invalidates affected leases before becoming active. |

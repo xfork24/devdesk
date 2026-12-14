@@ -9,6 +9,7 @@ pub(super) fn revision_projection(kind: &str) -> Option<fn(Option<&Value>) -> u6
         | "extension_resource_by_owner"
         | "extension_operation_identity"
         | "controller_execution_review"
+        | "controller_delegation_reads"
         | "controller_latest_intent"
         | "workflow_history_source"
         | "workflow_completion_source"

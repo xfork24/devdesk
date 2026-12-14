@@ -50,6 +50,32 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let rows=load_table_filtered_params::<Value>(conn,"governance_records","id IN (SELECT id FROM governance_records WHERE type='controller_input' AND definition_id=?1 AND json_extract(data,'$.consumed')=0 ORDER BY rowid LIMIT 8)",&[&key.id])?;
             require(rows.iter().map(|r|r["data"]["input"].as_str().unwrap_or("").len()).sum::<usize>()<=65536,"原经理输入页超过预算")?;Ok(Some(json!(rows)))
         }
+        "controller_delegation_reads" => {
+            let (controller,turn):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
+            // Latest delivered detail per ticket. Return only reply IDs:
+            // packed tool receipts must be restored by the project store.
+            conn.query_row(r#"
+                WITH delivered AS (
+                    SELECT json_extract(c.data,'$.arguments.delegation_id') AS ticket,
+                           r.id AS reply, r.rowid AS seq
+                    FROM governance_records c
+                    JOIN governance_records r ON r.id='controller-tool-reply:'||c.id
+                    WHERE c.type='controller_tool_call' AND c.definition_id=?1
+                      AND json_extract(c.data,'$.turn_id')=?2
+                      AND json_extract(c.data,'$.method')='query.workflow_delegation'
+                      AND json_extract(c.data,'$.status')='succeeded'
+                      AND json_type(c.data,'$.arguments.delegation_id')='text'
+                      AND r.type='controller_tool_reply' AND r.definition_id=c.id
+                      AND json_extract(r.data,'$.status')='delivered'
+                ), latest AS (
+                    SELECT ticket, max(seq) AS seq FROM delivered GROUP BY ticket ORDER BY seq DESC LIMIT 64
+                )
+                SELECT json_object('revision',coalesce(max(seq),0),
+                    'items',json_group_array(json_object('id',ticket,'reply',reply)))
+                FROM latest JOIN delivered USING(ticket,seq)
+            "#,rusqlite::params![controller,turn],|row|row.get::<_,String>(0))
+            .map_err(storage).and_then(|s|serde_json::from_str(&s).map(Some).map_err(storage))
+        }
         "controller_material_sources" => {
             let (controller,epoch,session):(String,u64,String)=serde_json::from_str(&key.id).map_err(storage)?;
             let mut q=conn.prepare_cached("SELECT c.id,source.value,coalesce(json_extract(c.data,'$.arguments.pointer'),'') FROM (SELECT id,data FROM governance_records WHERE type='controller_tool_call' AND definition_id=?1 AND json_extract(data,'$.epoch')=?2 AND json_extract(data,'$.session_id')=?3 AND json_extract(data,'$.method')='workflow.outputs.read' AND json_extract(data,'$.status')='succeeded' ORDER BY rowid DESC LIMIT 32) c,json_each(c.data,'$.arguments.ids') source LIMIT 128").map_err(storage)?;

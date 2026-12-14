@@ -31,6 +31,7 @@
 | [src/conversation/conversation_queries.rs](../../../crates/adapters/src/conversation/conversation_queries.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/conversation/conversation_reads.rs](../../../crates/adapters/src/conversation/conversation_reads.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（单轮对话元数据与原 worker 授权读取） |
 | [src/conversation/conversation_sources.rs](../../../crates/adapters/src/conversation/conversation_sources.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（对话首轮/恢复派发的冻结事实读取） |
+| [src/conversation/model_usage/packed.rs](../../../crates/adapters/src/conversation/model_usage/packed.rs) | `packed_agent_providers_match_the_frozen_route_and_isolate_replays` |
 | [src/conversation/model_usage.rs](../../../crates/adapters/src/conversation/model_usage.rs) | Read only immutable counts, rates and attribution. Do not expose conversation text, credentials or the full runtime binding in the accounting projection. |
 | [src/conversation/session_resources.rs](../../../crates/adapters/src/conversation/session_resources.rs) | [运行环境准备与验证](runtime-preparation.md) |
 | [src/conversation/tool_calls.rs](../../../crates/adapters/src/conversation/tool_calls.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有限原生工具行与冻结视图恢复） |
@@ -78,9 +79,11 @@
 | [src/harness/routing.rs](../../../crates/adapters/src/harness/routing.rs) | `new`、`check`、`subscribe_wakeup` |
 | [src/harness/runtime_workers.rs](../../../crates/adapters/src/harness/runtime_workers.rs) | `new`、`cell`、`location` |
 | [src/harness/startup.rs](../../../crates/adapters/src/harness/startup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
+| [src/harness/stop_fence.rs](../../../crates/adapters/src/harness/stop_fence.rs) | Durable ordering between cold provider startup and a stop already authorized by the kernel. A fence forbids another open. It is never a stop receipt. |
 | [src/harness/tests.rs](../../../crates/adapters/src/harness/tests.rs) | `a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool`、`managed_binding_survives_a_compatible_rebuild_and_checks_frozen_permission_assets`、`prompt_snapshot_preserves_handoffs_but_reuses_only_the_same_provider_history` |
 | [src/harness/worker.rs](../../../crates/adapters/src/harness/worker.rs) | `receipt`、`dispatch`、`poll` |
 | [src/harness/workspace.rs](../../../crates/adapters/src/harness/workspace.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（容器启动前工作区租约物化） |
+| [src/integrations/argument_schema.rs](../../../crates/adapters/src/integrations/argument_schema.rs) | Validation feedback for tool arguments, without echoing business data. |
 | [src/integrations/integration_oauth.rs](../../../crates/adapters/src/integrations/integration_oauth.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（PKCE S256 授权与刷新） |
 | [src/integrations/integrations.rs](../../../crates/adapters/src/integrations/integrations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（`NativeTools` 实现 `ToolExecutor`） |
 | [src/integrations/model_providers.rs](../../../crates/adapters/src/integrations/model_providers.rs) | [运行环境准备与验证](runtime-preparation.md) |
@@ -120,6 +123,7 @@
 | [src/storage/named_artifacts.rs](../../../crates/adapters/src/storage/named_artifacts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/payload_store.rs](../../../crates/adapters/src/storage/payload_store.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（项目内 SHA-256 长正文对象存储） |
 | [src/storage/resource_commits/commit.rs](../../../crates/adapters/src/storage/resource_commits/commit.rs) | `commit_once`、`commit` |
+| [src/storage/resource_commits/delegation_reads.rs](../../../crates/adapters/src/storage/resource_commits/delegation_reads.rs) | `delegation_wait_selects_the_latest_delivered_projection_in_its_own_turn`、`TEXT` |
 | [src/storage/resource_commits/mod.rs](../../../crates/adapters/src/storage/resource_commits/mod.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |
 | [src/storage/resource_commits/read.rs](../../../crates/adapters/src/storage/resource_commits/read.rs) | `read`、`read_uncached`、`read_on` |
 | [src/storage/resource_commits/read_revision.rs](../../../crates/adapters/src/storage/resource_commits/read_revision.rs) | `revision_projection`、`snapshot`、`current_revision` |

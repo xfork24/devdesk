@@ -1,21 +1,40 @@
 // Black-box check against the selected candidate, without invoking the worker directly.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { sessionBody } from "../../support/host-session.mjs";
 const require = createRequire(
   new URL("../../../web/package.json", import.meta.url),
 );
 const { chromium } = require("playwright");
-const [origin, project, dir, day] = process.argv.slice(2);
+const [origin, project, dir, day, probe] = process.argv.slice(2);
+assert([undefined, "settlement"].includes(probe));
 const browser = await chromium.launch();
 const page = await browser.newPage({ acceptDownloads: true });
 const frame = page.frameLocator("iframe.domain-sandbox-frame");
-page.setDefaultTimeout(45000);
+page.setDefaultTimeout(probe === "settlement" ? 95000 : 45000);
 const results = [];
 const starts = [];
 const history = [];
+const concurrentStarts = [];
+if (probe === "settlement") {
+  // Replay one successful browser request while its first copy is still
+  // in flight. Use the same cookie, body and command key for both requests.
+  await page.route("**/rpc", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST") return route.continue();
+    const rpc = request.postDataJSON();
+    if (rpc?.method !== "domain.workflow.start" || results.length !== 0)
+      return route.continue();
+    const responses = await Promise.all([route.fetch(), route.fetch()]);
+    const ids = await Promise.all(
+      responses.map(async (r) => (await r.json()).result?.execution_id),
+    );
+    concurrentStarts.push({ command: rpc.params.command_id, ids });
+    return route.fulfill({ response: responses[0] });
+  });
+}
 const url =
   origin +
   "/?domain=construction-daily&project_id=" +
@@ -68,7 +87,14 @@ try {
     "缺失",
     "分母为零",
   ];
-  for (const [i, name] of names.entries()) {
+  const schedule =
+    probe === "settlement"
+      ? JSON.parse(await readFile(resolve(dir, "batches.json"), "utf8"))
+      : Object.fromEntries(names.map((name, i) => [name, expected[i]]));
+  const approved = [];
+  for (const [i, name] of Object.keys(schedule).entries()) {
+    assert(/^[a-z-]+$/.test(name));
+    const failure = schedule[name];
     await page.goto(url);
     await frame.getByLabel("业务日").fill(day);
     await frame.getByLabel("修订号").fill(String(i + 1));
@@ -93,21 +119,38 @@ try {
     });
     const job = (await (await opened).json()).result;
     assert(job?.execution_id);
+    if (probe === "settlement" && name === "correct") {
+      assert(concurrentStarts.length > 0);
+      for (const copy of concurrentStarts)
+        assert.deepEqual(copy.ids, [job.execution_id, job.execution_id]);
+    }
     const row = {
       name,
       revision: i + 1,
       root: job.execution_id,
       owner: job.owner_id,
     };
-    if (i < expected.length) {
+    if (failure) {
       const alert = frame.getByRole("alert");
       await alert.waitFor();
       row.message = await alert.innerText();
-      assert(row.message.includes(expected[i]), row.message);
-      assert.equal(await save.count(), 0);
+      assert(row.message.includes(failure), row.message);
     } else {
-      await save.nth(i - expected.length).waitFor();
-      const buttons = await save.all();
+      approved.push(row);
+    }
+    if (approved.length) {
+      await save.nth(approved.length - 1).waitFor();
+      assert.equal(await save.count(), approved.length);
+      const buttons =
+        probe === "settlement"
+          ? [approved.at(-1), ...(name === "revised" ? [approved[0]] : [])].map(
+              (s) =>
+                frame
+                  .getByRole("listitem")
+                  .filter({ hasText: day + " · 第 " + s.revision + " 版 · " })
+                  .getByRole("button", { name: /下载 report-/ }),
+            )
+          : await save.all();
       const hashes = [];
       for (const b of buttons) {
         const received = page.waitForResponse(
@@ -142,7 +185,7 @@ try {
         });
       }
       row.hashes = hashes;
-    }
+    } else assert.equal(await save.count(), 0);
     const complete = () =>
       history.filter(
         (v) => v.root_instance_id === row.root && v.status !== "running",
@@ -152,11 +195,14 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 80));
     const runs = complete();
     row.status = runs.at(-1)?.status;
-    const step = runs.at(-1)?.steps.at(-1);
+    const steps = runs.at(-1)?.steps ?? [];
+    const step = failure
+      ? steps.find((s) => s.status === "failed" && s.reason === row.message)
+      : steps.at(-1);
     row.step = step?.id;
     row.outputs = step?.outputs;
     row.error = step?.failure;
-    if (i < expected.length) {
+    if (failure) {
       assert.equal(row.status, "failed");
       assert.equal(row.error.effect, "not_applied");
       assert.equal(row.error.kind, "business");
@@ -167,7 +213,7 @@ try {
     console.log(name, row.status, row.message ?? row.hashes);
     await writeFile(
       resolve(dir, "browser.json"),
-      JSON.stringify({ project, starts, results }, null, 2),
+      JSON.stringify({ project, starts, results, concurrentStarts }, null, 2),
     );
   }
 } catch (error) {

@@ -189,7 +189,7 @@ pub(crate) fn task_input_with_renderer(
     renderer: &str,
 ) -> Result<String> {
     let envelope_rule = match renderer {
-        AGENT_TASK_RENDERER => JSON_ENVELOPE_FORMAT_RULE,
+        AGENT_TASK_RENDERER | "agent-task/v7" => JSON_ENVELOPE_FORMAT_RULE,
         LEGACY_AGENT_TASK_RENDERER => LEGACY_JSON_ENVELOPE_FORMAT_RULE,
         _ => return Err(err("task_contract_mismatch", "未知冻结任务渲染版本")),
     };
@@ -422,6 +422,14 @@ pub(crate) fn task_input_with_renderer(
             "allOf":[{"if":{"properties":{"status":{"const":"completed"}}},"then":{"properties":{"outputs":{"required":step.outputs.iter().filter(|(_,port)|port.required).map(|(name,_)|name).collect::<Vec<_>>()}}}}],
             "properties":{"status":{"enum":["completed","needs_input","blocked"]},"summary":{"type":"string"},"outputs":{"type":"object","properties":port_schemas,"additionalProperties":false}},
             "instructions":format!("Use the supplied input values and provenance. Request missing information only when required by this step. Output keys must be declared ports. Values must match their declared delivery schemas. Platform receipts are references, never model-generated evidence. {envelope_rule}")}});
+    // Match the Host's non-blank summary requirement without changing
+    // the bytes reconstructed for already frozen v6 and v7 turns.
+    if renderer == AGENT_TASK_RENDERER {
+        input["output_contract"]["properties"]["summary"] = json!({
+            "type":"string", "minLength":1, "pattern":r"\S",
+            "description":"Briefly state the actual outcome or outstanding issue. Always include a non-blank summary, even when an output field is empty."
+        });
+    }
     if let Some(rework) = &execution.rework {
         let mut previous_output_ids = Vec::new();
         let mut seen = BTreeSet::new();

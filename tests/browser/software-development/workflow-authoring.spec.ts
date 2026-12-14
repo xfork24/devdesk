@@ -31,6 +31,16 @@ async function rpc(page: Page, method: string, params: any = {}) {
   return value.result;
 }
 
+const nativeToolByHarness: Record<string, string> = {
+  "builtin-harness-codex-managed:2": "builtin-tool-codex-native:2",
+  "builtin-harness-dsh-multi-provider:2": "builtin-tool-dsh-native:2",
+  "builtin-harness-dsh-multi-provider:3": "builtin-tool-dsh-native:2",
+  "builtin-harness-mcode-managed:2": "builtin-tool-mcode-native:2",
+  "builtin-harness-opencode-managed:2": "builtin-tool-opencode-native:2",
+  "builtin-harness-pi-managed:2": "builtin-tool-pi-native:2",
+  "builtin-harness-zcode-managed:3": "builtin-tool-zcode-native:2",
+};
+
 test("内置 Delivery 全部关联内容标准并可查看确切规范", async ({ page }) => {
   await setup(page);
   const catalog = await rpc(page, "query.configurations", {
@@ -151,15 +161,6 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
       (row: any) => row.data.implementation === "harness.native",
     ),
   ).toHaveLength(6);
-  const nativeToolByHarness: Record<string, string> = {
-    "builtin-harness-codex-managed:2": "builtin-tool-codex-native:2",
-    "builtin-harness-dsh-multi-provider:2": "builtin-tool-dsh-native:2",
-    "builtin-harness-dsh-multi-provider:3": "builtin-tool-dsh-native:2",
-    "builtin-harness-mcode-managed:2": "builtin-tool-mcode-native:2",
-    "builtin-harness-opencode-managed:2": "builtin-tool-opencode-native:2",
-    "builtin-harness-pi-managed:2": "builtin-tool-pi-native:2",
-    "builtin-harness-zcode-managed:3": "builtin-tool-zcode-native:2",
-  };
   const harnessNames: Record<string, string> = {
     "builtin-harness-codex-managed:2": "Codex",
     "builtin-harness-dsh-multi-provider:2": "DSH",
@@ -394,6 +395,9 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
     const baseCapability = defaults.records.find(
       (row: { id: string }) => row.id === baseAgent.capability_ref,
     );
+    const previous = nativeToolByHarness[baseCapability.harness_ref];
+    expect(previous, baseCapability.harness_ref).toBeTruthy();
+    expect(baseCapability.tools).toContain(previous);
     const capability = await rpc(page, "capability.create", {
       command_id: crypto.randomUUID(),
       payload: {
@@ -406,9 +410,7 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
         spec_refs: baseCapability.spec_refs,
         tools: [
           tool,
-          ...baseCapability.tools.filter(
-            (ref: string) => ref !== "builtin-tool-codex-native:2",
-          ),
+          ...baseCapability.tools.filter((ref: string) => ref !== previous),
         ],
         data: {},
       },

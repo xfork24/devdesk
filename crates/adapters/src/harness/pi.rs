@@ -35,10 +35,9 @@ pub(super) fn command(session: &str, connection: &ModelConnection, model: &str) 
 }
 
 fn initial_state(wire: &mut JsonlProcess) -> Result<Value> {
-    wire.pi_rpc();
     // Pi sends the policy notification before get_state replies. Keep these
     // frames for validation, unlike ACP session/load's replay-only history.
-    let state = wire.request_for("get_state", json!({}), std::time::Duration::from_secs(90))?;
+    let state = wire.pi_initial_state()?;
     let loaded = wire.drain()?.iter().any(|frame| {
         frame["type"] == "extension_ui_request"
             && frame["method"] == "notify"

@@ -15,7 +15,10 @@ import zipfile
 
 
 def create(source: Path, output: Path) -> None:
-    def normalize(member: tarfile.TarInfo) -> tarfile.TarInfo:
+    def normalize(member: tarfile.TarInfo) -> tarfile.TarInfo | None:
+        # Finder metadata can appear in copied SDK trees in a local checkout.
+        if member.isfile() and Path(member.name).name == '.DS_Store':
+            return None
         if not (member.isfile() or member.isdir()):
             raise ValueError(f'Unsupported release member: {member.name}')
         member.uid = member.gid = member.mtime = 0

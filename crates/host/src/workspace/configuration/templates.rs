@@ -554,6 +554,7 @@ mod tests {
                     expected_revision: Some(proj_rev),
                     payload: json!({
                         "workflow_ref": defaults["workflow_ref"],
+                        "inputs":{"feature":{"title":"Reset","initial_requirement":"Keep the execution intact across reset."}},
                         "role_agent_bindings": defaults["role_agent_bindings"],
                     }),
                 },

@@ -552,6 +552,7 @@ fn a_real_feature_root_and_its_driver_are_read_without_restoring_the_plan() {
                 Some(project_rev),
                 json!({
                     "workflow_ref": defaults["workflow_ref"],
+                    "inputs": {"feature":{"title":"Real feature source scope","initial_requirement":"Read the original feature and driver."}},
                     "role_agent_bindings": defaults["role_agent_bindings"],
                 }),
             ),

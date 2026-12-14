@@ -639,8 +639,11 @@ impl JsonlProcess {
     pub fn rpc2(&mut self) {
         self.rpc2 = true;
     }
-    pub fn pi_rpc(&mut self) {
+    pub fn pi_initial_state(&mut self) -> Result<Value> {
+        // Installation verification and real sessions both cold-start Pi.
+        // Wait for the first reply without issuing another RPC on timeout.
         self.pi_rpc = true;
+        self.request_for("get_state", json!({}), Duration::from_secs(90))
     }
     pub fn send(&mut self, value: &Value) -> Result<()> {
         require(!self.failed.load(Ordering::Acquire), "协议连接已失效")?;

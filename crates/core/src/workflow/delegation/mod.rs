@@ -8,6 +8,11 @@ use devdesk_domain::{Result, StepExecutionStatus, configuration_hash, err, requi
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+mod observed;
+mod prior_basis;
+pub(crate) use observed::observed_watches;
+pub(crate) use prior_basis::previous_basis;
+
 pub const NAMESPACE: &str = "devdesk.workflow.delegation.v1";
 const MAX_DEPTH: usize = 8;
 const MAX_BUDGET: u64 = 64;
@@ -87,9 +92,17 @@ pub(crate) fn guide_controller(snapshot: &mut Value, tools: &[crate::Configurati
         .iter()
         .any(|t| t.data["qualified_name"] == "query.workflow_delegation")
     {
-        snapshot["workflow_tool_guidance"]["delegations"] = json!(
-            "对已发出的委托，在首次等待前、收到 delegation_update 或其他通知后、接管恢复时，先调用 query.workflow_delegation（devdesk_query_workflow_delegation）。用原回执的 delegation_id 查详情；编号未知时传 {}，按 latest_by_key 找最新修订，再传 {delegation_id}。pending 为空或没有新事件不代表已签收。核对 status、report_digest 和 report。accepted 才表示已签收，按原计划接纳结果并继续；reported 仍待授权方核对，勿代签。追问、失败或退回按原请求处理。在途时登记 workflow.controller.wait，禁止循环轮询或重复发件。"
-        );
+        let can_adopt = tools
+            .iter()
+            .any(|t| t.data["qualified_name"] == "workflow.delegation.adopt");
+        let review = if can_adopt {
+            "reported 时核实该委托回报的完成状态、约定端口、来源及产物证据，匹配后用 workflow.delegation.adopt 签收，参数 delegation_id、expected_revision 取查询结果 revision、report_digest 逐字复制。签收不代表业务或上线审批。"
+        } else {
+            "reported 仍待授权方核对，勿代签。"
+        };
+        snapshot["workflow_tool_guidance"]["delegations"] = json!(format!(
+            "对已发出的委托，在首次等待前、收到 delegation_update 或其他通知后、接管恢复时，先调用 query.workflow_delegation（devdesk_query_workflow_delegation）。用原回执的 delegation_id 查详情；编号未知时传 {{}}，按 latest_by_key 找最新修订，再传 {{delegation_id}}。pending 为空或没有新事件不代表已签收。核对 status、report_digest 和 report。accepted 才表示已签收，按原计划接纳结果并继续。{review}追问、失败或退回按原请求处理。在途时登记 workflow.controller.wait，禁止循环轮询或重复发件。"
+        ));
     }
 }
 
@@ -122,11 +135,34 @@ pub fn inspect_bound(
 }
 fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
     require(row.value["root"] == root, "不能查询其他工作委托")?;
+    // The recipient's question can cite a *recipient* material ID. A source
+    // analyst re-opening a changed requirement needs the source's original
+    // upload, not that copy or the operator's identity.
+    let answer = |field: &str| {
+        let value = &row.value[field];
+        value.is_object().then(|| {
+            let materials: Vec<_> = value["materials"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|r| {
+                    row.value["source"].is_string()
+                        && r["project_id"] == row.value["source"]
+                        && r["purpose"]
+                            .as_str()
+                            .is_some_and(|p| !p.starts_with("holdout:"))
+                })
+                .collect();
+            json!({"question_id":value["question_id"],"intent":value["intent"],
+                "input":value["input"],"materials":materials})
+        })
+    };
     Ok(json!({
         "revision":row.revision, "status":row.value["status"], "question":row.value["question"],
         "report_digest":row.value["report_digest"], "report":row.value["report"],
         "diagnostic":row.value["diagnostic"], "source_basis":row.value["source_basis"],
-        "change_request":row.value["change_request"], "request_key":row.value["request"]["request_key"],
+        "change_request":answer("change_request"), "last_answer":answer("last_answer"),
+        "request_key":row.value["request"]["request_key"],
         "request_revision":row.value["request"]["revision"]
     }))
 }
@@ -573,9 +609,50 @@ pub fn update(
         .ok_or_else(|| err("storage", "缺少委托事件"))?;
     require(events.len() < 512, "委托历史超出预算")?;
     events.push(json!({"status":status,"at":now(),"prior_revision":record.revision,"patch_digest":configuration_hash(&patch)}));
+    if status == "ready" {
+        // Automatic admission is atomic with receive(). A later human
+        // admission must guard the same entry revision and sender authority
+        // in the ticket write, including revocation between read and commit.
+        let original = &record.value;
+        let name = original["request"]["entry"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "缺少委托入口"))?;
+        let rows = engine
+            .store
+            .read_resources(&[key(&record.key), key(&format!("entry:{name}"))])?;
+        let at = now();
+        require(
+            record.key.starts_with("in:")
+                && rows[0].revision == record.revision
+                && value(&rows[0]) == *original
+                && original["request"]["destination"] == project(engine)?
+                && may_admit(original, &value(&rows[1]), rows[1].revision, at),
+            "入口授权已改变、委托逾期或接单版本不符",
+        )?;
+        engine.store.commit_changes(&PreparedChangeSet {
+            command_id: format!("admit:{}:{}", record.key, record.revision),
+            fingerprint: configuration_hash(&patch),
+            read_set: ReadSet::new(rows.iter().map(version).collect())?,
+            changes: vec![put(&rows[0], next)],
+            result: json!({"id":original["id"]}),
+            time: at as i64,
+        })?;
+        return item(engine, &record.key);
+    }
     engine
         .store
         .extension_state_put(NAMESPACE, &record.key, Some(record.revision), &next)
+}
+
+fn may_admit(ticket: &Value, entry: &Value, version: u64, at: u64) -> bool {
+    ticket["status"] == "received"
+        && ticket["deadline"].as_u64().is_some_and(|d| d > at)
+        && ticket["entry_version"] == version
+        && ticket["request"]["entry"] == entry["name"]
+        && entry["automatic"] == false
+        && entry["sources"]
+            .as_array()
+            .is_some_and(|s| s.contains(&ticket["source"]))
 }
 
 pub fn receive(
@@ -715,6 +792,48 @@ pub fn review(
     subject: &str,
     report_digest: &str,
 ) -> Result<Value> {
+    review_report(engine, id, expected, subject, report_digest, None)
+}
+
+/// A controller can accept only its own root's exact completed report. It
+/// never obtains the project-wide operator grant or a human decision identity.
+pub(crate) struct Adoption<'a> {
+    pub root: &'a str,
+    pub project: &'a str,
+    pub authority: ReadSet,
+    pub action: String,
+    pub fingerprint: String,
+}
+
+fn validate_adoption(ticket: &Value, root: &str, project: &str) -> Result<()> {
+    let report = &ticket["report"];
+    require(
+        ticket["source"] == project
+            && ticket["root"] == root
+            && report["root"]
+                .as_str()
+                .is_some_and(|r| !r.is_empty() && ticket["target_root"] == r)
+            && report["outputs"].as_object().is_some_and(|ports| {
+                !ports.is_empty()
+                    && ports.values().all(|p| {
+                        ["execution_id", "output_id", "input_digest"]
+                            .iter()
+                            .all(|k| p[*k].as_str().is_some_and(|s| !s.is_empty()))
+                    })
+            })
+            && ticket["report_digest"] == configuration_hash(report),
+        "委托回报缺少本根流程的可核验交付",
+    )
+}
+
+pub(crate) fn review_report(
+    engine: &Engine,
+    id: &str,
+    expected: u64,
+    subject: &str,
+    report_digest: &str,
+    adoption: Option<Adoption<'_>>,
+) -> Result<Value> {
     let record = item(engine, &format!("out:{id}"))?;
     let original = &record.value;
     let root = original["root"]
@@ -725,8 +844,15 @@ pub fn review(
         key(&format!("root:{root}")),
         key(&format!("job:{id}")),
     ])?;
-    let command_id = format!("review:{id}:{expected}");
-    let fingerprint = configuration_hash(&(subject, report_digest));
+    let (command_id, fingerprint) = if let Some(a) = &adoption {
+        validate_adoption(original, a.root, a.project)?;
+        (a.action.clone(), a.fingerprint.clone())
+    } else {
+        (
+            format!("review:{id}:{expected}"),
+            configuration_hash(&(subject, report_digest)),
+        )
+    };
     if let Some(receipt) = engine.store.replay_commit(&command_id, &fingerprint)? {
         return Ok(receipt.result);
     }
@@ -783,7 +909,10 @@ pub fn review(
     let commit = PreparedChangeSet {
         command_id,
         fingerprint,
-        read_set: ReadSet::new(guards)?,
+        read_set: match &adoption {
+            Some(a) => a.authority.clone().merge(guards)?,
+            None => ReadSet::new(guards)?,
+        },
         changes: vec![
             put(&rows[0], next.clone()),
             put(&rows[1], gate),
@@ -795,7 +924,11 @@ pub fn review(
             // Keep the delivery job until the receiver acknowledges adoption.
             put(&rows[2], json!(id)),
         ],
-        result: next,
+        result: if adoption.is_some() {
+            json!({"delegation_id":id,"status":"accepted","report_digest":report_digest,"reviewer":subject})
+        } else {
+            next
+        },
         time: now() as i64,
     };
     Ok(engine.store.commit_changes(&commit)?.result)
@@ -838,6 +971,21 @@ mod tests {
     }
 
     #[test]
+    fn controller_adoption_is_bound_to_the_exact_local_report() {
+        let report = json!({"root":"target","outputs":{"result":{
+            "execution_id":"exec","output_id":"result","input_digest":"frozen"}}});
+        let mut ticket = json!({"source":"p","root":"local","target_root":"target",
+            "report_digest":configuration_hash(&report),"report":report});
+        assert!(validate_adoption(&ticket, "local", "p").is_ok());
+        assert!(validate_adoption(&ticket, "other", "p").is_err());
+        assert!(validate_adoption(&ticket, "local", "other").is_err());
+        ticket["report"]["outputs"]["result"]["output_id"] = json!("changed");
+        assert!(validate_adoption(&ticket, "local", "p").is_err());
+        ticket["report"]["outputs"] = json!({});
+        ticket["report_digest"] = json!(configuration_hash(&ticket["report"]));
+        assert!(validate_adoption(&ticket, "local", "p").is_err());
+    }
+    #[test]
     fn controller_and_step_share_only_their_root_projection() {
         let row = ExtensionRecord {
             extension_id: NAMESPACE.into(),
@@ -853,6 +1001,31 @@ mod tests {
         assert_eq!(view["report_digest"], "hash");
         assert_eq!(view["request_revision"], 2);
         assert!(!view.to_string().contains("private"));
+    }
+    #[test]
+    fn changed_requirement_keeps_only_the_sources_last_public_supplement() {
+        let row = ExtensionRecord {
+            extension_id: NAMESPACE.into(),
+            key: "out:a".into(),
+            value: json!({"root":"r","source":"origin",
+                "last_answer":{"subject":"private","intent":"supplement","question_id":"q1","input":"photo",
+                    "materials":[{"project_id":"origin","purpose":"input","material_id":"original"},
+                        {"project_id":"target","purpose":"input","material_id":"private-copy"},
+                        {"project_id":"origin","purpose":"holdout:sample","material_id":"private-oracle"}]},
+                "change_request":{"subject":"private","intent":"change_requirements","question_id":"q2","input":"new scope","materials":[]}}),
+            revision: 7,
+            updated_at: 0,
+        };
+        let view = inspect_projection("r", &row).unwrap();
+        assert_eq!(
+            view["last_answer"]["materials"],
+            json!([{"project_id":"origin","purpose":"input","material_id":"original"}])
+        );
+        assert_eq!(view["last_answer"]["question_id"], "q1");
+        assert_eq!(view["change_request"]["question_id"], "q2");
+        assert_eq!(view["change_request"]["input"], "new scope");
+        assert!(!view.to_string().contains("private"));
+        assert!(inspect_projection("other", &row).is_err());
     }
     #[test]
     fn only_unfinished_tickets_of_the_same_execution_defer_recovery() {
@@ -908,6 +1081,16 @@ mod tests {
 
     fn request() -> Offer {
         serde_json::from_value(json!({"destination":"b","entry":"work","request_key":"key","revision":1,"data":{"title":"example"}})).unwrap()
+    }
+    #[test]
+    fn manual_admission_does_not_survive_revocation_regrant_or_expiry() {
+        let ticket = json!({"status":"received","entry_version":2,"source":"sender","deadline":9,"request":{"entry":"proof"}});
+        let mut entry = json!({"name":"proof","sources":["sender"],"automatic":false});
+        assert!(may_admit(&ticket, &entry, 2, 8));
+        assert!(!may_admit(&ticket, &entry, 3, 8));
+        assert!(!may_admit(&ticket, &entry, 2, 9));
+        entry["sources"] = json!(["other"]);
+        assert!(!may_admit(&ticket, &entry, 2, 8));
     }
     #[test]
     fn stable_key_never_aliases_revision_or_ancestor() {

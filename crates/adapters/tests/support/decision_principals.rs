@@ -213,7 +213,7 @@ fn d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_op
 #[derive(Default)]
 struct ReplyState {
     pending: std::sync::Mutex<Option<(Id, Value)>>,
-    malformed_proposal: bool,
+    malformed_first_receipts: bool,
 }
 
 struct Acknowledgement(String, ReplyState);
@@ -242,7 +242,7 @@ impl ports::Harness for Acknowledgement {
             return Ok(());
         };
         let task = &configured.task;
-        if self.1.malformed_proposal
+        if self.1.malformed_first_receipts
             && task["source"]["step"] == "propose"
             && task["source"]["sequence"] == 1
         {
@@ -337,6 +337,17 @@ impl ports::Harness for Acknowledgement {
                 "candidate_digest":feedback["candidate_digest"],"evidence_digest":feedback["evidence_digest"]}});
                 if feedback["candidate"]["classification"] == "general" {
                     output["receipt"]["portable"] = json!(true);
+                }
+                if self.1.malformed_first_receipts {
+                    if task["source"]["sequence"] == 1 {
+                        output["receipt"]
+                            .as_object_mut()
+                            .unwrap()
+                            .remove("request_id");
+                    } else {
+                        assert_eq!(task["source"]["sequence"], 2);
+                        assert!(task["supplemental_input"].to_string().contains(&self.0));
+                    }
                 }
                 output
             }
@@ -1752,7 +1763,7 @@ fn run_method_cycle(
     e.harness = Arc::new(Acknowledgement(
         key.clone(),
         ReplyState {
-            malformed_proposal: personal && import.is_none(),
+            malformed_first_receipts: personal && import.is_none(),
             ..ReplyState::default()
         },
     ));
@@ -1909,10 +1920,17 @@ fn run_method_cycle(
             facts["reason"], facts["last_feedback"], facts["evaluation_report"]
         );
         if import.is_none() {
-            let first = &facts["allocations"][0];
-            assert_eq!(first["turns"].as_array().unwrap().len(), 2);
-            assert_ne!(first["turns"][0], first["turns"][1]);
-            assert_eq!(first["state"], "settled");
+            for slot in ["proposal_execution_id", "review_execution_id"] {
+                let run = facts["allocations"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["phase"] == slot)
+                    .unwrap();
+                assert_eq!(run["turns"].as_array().unwrap().len(), 2);
+                assert_ne!(run["turns"][0], run["turns"][1]);
+                assert_eq!(run["state"], "settled");
+            }
         }
         assert_eq!(
             facts["proposal_output"]["model_ref"],
@@ -2479,8 +2497,25 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         .unwrap()
         .data
         .clone();
-    let steps = &original["steps"];
-    let mut doc = json!({"schema_version":6,"stages":[original["stages"][0]],"inputs":original["inputs"],"steps":[steps[0],steps[1],steps[2],steps[6]]});
+    // The catalog expands phases into stages and evidence-bearing operations.
+    // Isolate the test probe; shipping all phase members would publish code.
+    let steps = original["steps"].as_array().unwrap();
+    assert!(
+        original["stages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|stage| stage["key"] == "phase_tdd" && stage["dispatch"].is_object())
+    );
+    let selected_ops: Vec<_> = ["workspace", "tests", "tests_snapshot", "green"]
+        .into_iter()
+        .map(|key| {
+            let mut step = steps.iter().find(|s| s["key"] == key).unwrap().clone();
+            step["stage"] = json!("tests");
+            step
+        })
+        .collect();
+    let mut doc = json!({"schema_version":6,"stages":[{"key":"tests","name":"独立测试","description":"验证测试设计"}],"inputs":original["inputs"],"steps":selected_ops});
     let workspace = &mut doc["steps"][0]["executor"];
     workspace["tool_ref"] = json!("engineering-tool-trial-snapshot:1");
     workspace["arguments"] = json!({"trial_owner_id":workspace["arguments"]["owner_id"]});
@@ -2527,7 +2562,7 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
     };
     let mut cases = approval_cases();
     for case in &mut cases {
-        case["inputs"] = json!({"requirements":"# 问题与目标\n核对任务。\n# 范围与非目标\n独立用例。\n# 验收条目\n核对测试输出。", "design":"# 架构边界\n任务。\n# 接口与数据\n测试结果。\n# 验证与演进\n核对断言。",
+        case["inputs"] = json!({"feature":{"title":case["key"],"initial_requirement":"核对测试输出。"},"requirements":"# 问题与目标\n核对任务。\n# 范围与非目标\n独立用例。\n# 验收条目\n核对测试输出。", "design":"# 架构边界\n任务。\n# 接口与数据\n测试结果。\n# 验证与演进\n核对断言。",
             "item":{"id":id(), "type_ref":"software-development.task:1", "revision":1,"data":{"title":case["key"]},"work_ref":{}}});
         case["checks"] =
             json!([{"step":"green","port":"result","pointer":"/status","equals":"succeeded"}])
@@ -2660,7 +2695,12 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
         .unwrap()
         .data;
     assert_eq!(
-        task["steps"][1]["required_skill_refs"][0],
+        task["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["key"] == "tests")
+            .unwrap()["required_skill_refs"][0],
         receipt["skill_ref"]
     );
     let roots = data["adoption_preview"]["roots_after"].as_array().unwrap();

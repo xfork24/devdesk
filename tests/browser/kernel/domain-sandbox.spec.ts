@@ -785,7 +785,7 @@ test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async 
     .getByLabel("讨论角色", { exact: true })
     .selectOption("software-development.role-analyst");
   await expect(content.getByLabel("Agent", { exact: true })).toHaveValue(
-    "software-development.agent-gpt-6-2-sol-analyst:8",
+    "software-development.agent-gpt-6-2-sol-analyst:9",
   );
   await expect(page).toHaveURL(/tab=discussion/);
 });

@@ -192,7 +192,37 @@ def workflow(c, role, job, extra):
     return flow
 
 
-def exercise(base, name, prior=None):
+def verification_cases(name):
+    prefix = TASKS[name][2]
+    return [
+        {
+            "key": f"case-{i}",
+            "class": kind,
+            "baseline_passes": i >= 2,
+            "inputs": scenario(name, code),
+            "checks": [
+                {
+                    "step": "assess",
+                    "port": "receipt",
+                    "pointer": "/" + field,
+                    "equals": value,
+                }
+                for field, value in expected_result(
+                    name, code, i < 2, structured=True
+                ).items()
+            ],
+        }
+        for i, (kind, code) in enumerate(
+            zip(
+                ("original", "holdout", "holdout", "retained", "retained"),
+                (prefix + "17", prefix + "44", "M16", "X23", "H11"),
+                strict=True,
+            )
+        )
+    ]
+
+
+def exercise(base, name, prior=None, *, followup=""):
     job, extra, prefix = TASKS[name]
     out = base / name
     out.mkdir(mode=0o700, exist_ok=True)
@@ -261,32 +291,6 @@ def exercise(base, name, prior=None):
     def task(code):
         return scenario(name, code)["scenario"]["question"]
 
-    cases = [
-        {
-            "key": f"case-{i}",
-            "class": kind,
-            "baseline_passes": i >= 2,
-            "inputs": scenario(name, code),
-            "checks": [
-                {
-                    "step": "assess",
-                    "port": "receipt",
-                    "pointer": "/" + field,
-                    "equals": value,
-                }
-                for field, value in expected_result(
-                    name, code, i < 2, structured=True
-                ).items()
-            ],
-        }
-        for i, (kind, code) in enumerate(
-            zip(
-                ("original", "holdout", "holdout", "retained", "retained"),
-                (prefix + "17", prefix + "44", "M16", "X23", "H11"),
-                strict=True,
-            )
-        )
-    ]
     policy = {
         "enabled": True,
         "proposer_ref": agent,
@@ -313,7 +317,7 @@ def exercise(base, name, prior=None):
             # The Host freezes this total at registration for all 30 cold starts.
             "max_elapsed_ms": 90 * 60 * 1000,
         },
-        "verification_cases": cases,
+        "verification_cases": verification_cases(name),
     }
     sid = record(
         "session",
@@ -404,6 +408,7 @@ def exercise(base, name, prior=None):
                         else ""
                     )
                     + (rsi_decision.feedback(prior) if prior else "")
+                    + followup
                     + "该规则只限本项目本岗位，不替代通用检查及人工决定。请据上轮经验改进工作方法。"
                 ),
             },

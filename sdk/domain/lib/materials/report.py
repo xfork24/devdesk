@@ -6,6 +6,7 @@ import json
 import re
 import zipfile
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from fractions import Fraction
 from pathlib import Path
 
 from inputs import MAX_CELLS, Invalid, digest, require, workbook
@@ -14,6 +15,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.cell.cell import MergedCell
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import column_index_from_string, get_column_letter
+from verify import settled_pair
 
 SCHEMA = json.loads(Path(__file__).with_name("plan.schema.json").read_text())
 ROUNDING = {"half_up": ROUND_HALF_UP, "half_even": ROUND_HALF_EVEN, "down": ROUND_DOWN}
@@ -41,6 +43,13 @@ def compile_plan(plan):
         code="invalid_plan",
     )
     for i, source in enumerate(plan["sources"]):
+        if "subtotal_key" in source:
+            require(
+                source["subtotal_key"] in source["keys"] and source.get("subtotal_labels"),
+                "小计列必须属于分组键，并指定小计标记",
+                f"sources/{i}/subtotal_key",
+                "invalid_plan",
+            )
         labels = [*source["keys"], source["date"], source["value"]]
         if "unit_column" in source:
             labels.append(source["unit_column"])
@@ -117,11 +126,20 @@ def summarize(material, source, day):
     name, data = material
     wb = workbook(data, name)
     title = source["sheet"]
+    subtotal_keys = [source["subtotal_key"]] if "subtotal_key" in source else source["keys"]
     place = name + " / " + title
     require(title in wb.sheetnames, "找不到工作表", place)
     ws = wb[title]
     require(ws.sheet_state == "visible", "工作表不可见", place)
     header = source.get("header", 1)
+    # The row policy only applies to records. A header or a required field
+    # cannot be skipped without changing the meaning of every record.
+    require(
+        not ws.row_dimensions[header].hidden and not ws.sheet_format.zeroHeight,
+        "发现隐藏表头或默认隐藏行",
+        f"{place}!A{header}",
+        "needs_input",
+    )
     labels = [c.value for c in ws[header]]
     columns = {}
     for label in [
@@ -136,6 +154,20 @@ def summarize(material, source, day):
             labels.count(label) == 1, "表头列缺失或重名", f"{place}!{header} {label}"
         )
         columns[label] = labels.index(label) + 1
+    # Excel represents B:D as a single dimension keyed by B. Looking up
+    # column_dimensions["C"] both misses the range and creates a new entry.
+    for dimension in ws.column_dimensions.values():
+        if not dimension.hidden:
+            continue
+        start = dimension.min or column_index_from_string(dimension.index)
+        end = dimension.max or start
+        for index in columns.values():
+            require(
+                not start <= index <= end,
+                "必需字段位于隐藏列",
+                f"{place}!{get_column_letter(index)}{header}",
+                "needs_input",
+            )
     totals = {}
     facts = {"included": 0, "excluded": 0, "excluded_rows": []}
     for r in range(header + 1, ws.max_row + 1):
@@ -158,7 +190,7 @@ def summarize(material, source, day):
         )
         subtotal = any(
             ws.cell(r, columns[label]).value in source.get("subtotal_labels", [])
-            for label in source["keys"]
+            for label in subtotal_keys
         )
         if (hidden and policy == "skip") or subtotal:
             facts["excluded"] += 1
@@ -275,8 +307,26 @@ def render(rows, day, output, template, scale):
             ws.column_dimensions[get_column_letter(i)].width = max(
                 17, min(42, len(label) * 2 + 5)
             )
+    require(ws.sheet_state == "visible", "成品不可见", title)
+    require(
+        not ws.sheet_format.zeroHeight
+        and not getattr(ws.row_dimensions.get(header), "hidden", False),
+        "成品表头被隐藏",
+        f"{title}!A{header}",
+    )
+    require(
+        not any(dim.hidden for dim in ws.column_dimensions.values()),
+        "成品存在隐藏列",
+        title,
+    )
     if "date_cell" in output:
-        ws[output["date_cell"]] = day
+        date_cell = ws[output["date_cell"]]
+        require(
+            not getattr(ws.row_dimensions.get(date_cell.row), "hidden", False),
+            "成品日期被隐藏",
+            title + "!" + date_cell.coordinate,
+        )
+        date_cell.value = day
     if template and output.get("capacity"):
         for row in ws.iter_rows(
             min_row=header + 1, max_row=header + output["capacity"], max_col=width
@@ -289,6 +339,11 @@ def render(rows, day, output, template, scale):
                 )
                 cell.value = None
     for r, values in enumerate(rows, header + 1):
+        require(
+            not getattr(ws.row_dimensions.get(r), "hidden", False),
+            "成品含隐藏数据",
+            f"{title}!A{r}",
+        )
         for c, value in enumerate(values, 1):
             cell = ws.cell(r, c)
             require(
@@ -326,7 +381,57 @@ def render(rows, day, output, template, scale):
     return data
 
 
+def checked_settlement(row, key, totals, policy):
+    """Validate the signed worker's values by interval and divisibility, never replace them."""
+    require(
+        isinstance(row, dict)
+        and set(row) == {"key", "left", "right"}
+        and row["key"] == list(key),
+        "结算结果缺少分组或顺序不符",
+        str(key),
+        "invalid_settlement",
+    )
+    values = []
+    for field, total in zip(("left", "right"), totals, strict=True):
+        rule = policy[field]
+        step = Decimal(rule["increment"])
+        raw = row[field]
+        require(
+            isinstance(raw, str)
+            and re.fullmatch(r"-?(?:0|[1-9]\d{0,20})(?:\.[05])?", raw, re.ASCII),
+            "结算结果须为十进制整单位或半单位字符串",
+            str(key),
+            "invalid_settlement",
+        )
+        value = Decimal(raw)
+        distance = total - value if rule["mode"] == "floor" else value - total
+        require(
+            value % step == 0 and 0 <= distance < step,
+            "结算值不满足已确认的取整方向和步长",
+            str(key),
+            "invalid_settlement",
+        )
+        values.append(value)
+    return values
+
+
 def execute(plan, day, materials, make_file):
+    raw, settled = False, None
+    if isinstance(plan, dict) and "spec" in plan:
+        raw = not make_file and set(plan) == {"spec", "raw"} and plan["raw"] is True
+        require(
+            raw or (make_file and set(plan) == {"spec", "settled"}),
+            "包内结算请求格式错误",
+            code="invalid_settlement",
+        )
+        settled, plan = plan.get("settled"), plan["spec"]
+        require(
+            isinstance(plan, dict)
+            and isinstance(plan.get("compute"), dict)
+            and "settlement" in plan["compute"],
+            "需要已确认的结算口径",
+            code="invalid_settlement",
+        )
     fingerprint = compile_plan(plan)
     require(
         isinstance(day, str) and dt.date.fromisoformat(day).isoformat() == day,
@@ -359,9 +464,42 @@ def execute(plan, day, materials, make_file):
         target["sheet"],
         "needs_input",
     )
+    policy = plan["compute"].get("settlement")
+    if raw:
+        # This is a complete internal delivery, independent of the sampled preview.
+        payload = {
+            "raw_groups": [
+                {
+                    "key": list(key),
+                    "left": format(a[key]["sum"], "f"),
+                    "right": format(b[key]["sum"], "f"),
+                }
+                for key in sorted(a)
+            ]
+        }
+        require(
+            len(json.dumps(payload, ensure_ascii=False).encode()) <= 16384,
+            "分组结算数据超过单次交付 16 KiB 限额，请调整业务批次",
+            code="needs_input",
+        )
+        return payload, None
+    if make_file and policy:
+        require(
+            isinstance(settled, list) and len(settled) == len(a),
+            "需由领域包完成全部分组的结算才能出表",
+            code="invalid_settlement",
+        )
     rows, samples = [], []
     for key in sorted(a):
         x, y = a[key]["sum"], b[key]["sum"]
+        if policy:
+            if make_file:
+                x, y = checked_settlement(settled[len(rows)], key, (x, y), policy)
+            else:
+                x, y = (
+                    Decimal(n.numerator) / n.denominator
+                    for n in settled_pair(Fraction(x), Fraction(y), policy)
+                )
         number = calculate(x, y, plan["compute"], str(key))
         rows.append([*key, x, y, number])
         if len(samples) < 12:

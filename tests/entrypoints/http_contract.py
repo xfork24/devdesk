@@ -47,30 +47,32 @@ def build_upgrade_source(directory):
     refs = json.loads(defaults.read_text())
     manifest = catalog / 'manifest.json'
     index = json.loads(manifest.read_text())
-    revisions = {}
-    files = []
-    for kind in ('workflow', 'standard'):
-        ref = refs[f'{kind}_ref']
-        identity, revision = ref.rsplit(':', 1)
+    # Use the real retained workflow and Standard. Relabelling v20 as v19
+    # duplicates the existing v19 identity and loses its original contract.
+    removed = set()
+    for kind, key in [('workflow', 'workflow_ref'), ('workflow', 'task_workflow_ref'),
+                      ('standard', 'standard_ref')]:
+        identity, revision = refs[key].rsplit(':', 1)
+        previous = f'{identity}:{int(revision) - 1}'
+        by_ref = {}
         for name in index['types'][kind]:
-            path = catalog / name
-            source = json.loads(path.read_text())
-            if f"{source['identity']}:{source['revision']}" == ref:
-                source['revision'] = int(revision) - 1
-                assert source['revision'] > 0
-                revisions[ref] = f"{identity}:{source['revision']}"
-                files.append((path, source))
-                break
-        else:
-            raise AssertionError(f'Default source missing from catalog: {ref}')
-    files.append((defaults, refs))
+            source = json.loads((catalog / name).read_text())
+            by_ref[f"{source['identity']}:{source['revision']}"] = name
+        assert previous in by_ref, previous
+        current = by_ref[refs[key]]
+        index['types'][kind].remove(current)
+        (catalog / current).unlink()
+        removed.add(refs[key])
+        refs[key] = previous
     for path in (package / 'entity-types').glob('*.json'):
-        files.append((path, json.loads(path.read_text())))
-    for path, source in files:
-        raw = json.dumps(source, ensure_ascii=False, indent=2)
-        for current, previous in revisions.items():
-            raw = raw.replace(json.dumps(current), json.dumps(previous))
-        path.write_text(raw + '\n')
+        entities = json.loads(path.read_text())
+        for entity in entities.values():
+            workflows = entity.get('workflows', {})
+            for ref in removed:
+                workflows.pop(ref, None)
+        path.write_text(json.dumps(entities, ensure_ascii=False, indent=2) + '\n')
+    manifest.write_text(json.dumps(index, indent=2) + '\n')
+    defaults.write_text(json.dumps(refs, indent=2) + '\n')
     descriptor = package / 'domain.json'
     metadata = json.loads(descriptor.read_text())
     metadata['version'] = '0.0.0'
@@ -81,7 +83,7 @@ def build_upgrade_source(directory):
     subprocess.run([*cli, 'check', package, '--sdk', sdk, '--write'], env=env, check=True)
     archive = Path(directory) / 'software-development-upgrade-source.zip'
     subprocess.run([*cli, 'build', package, '--sdk', sdk, '--out', archive, '--no-ui'], env=env, check=True)
-    return archive, revisions[refs['workflow_ref']]
+    return archive, refs['workflow_ref']
 
 def run():
     with tempfile.TemporaryDirectory(prefix='devdesk-http-') as directory:
@@ -516,7 +518,11 @@ sys.exit(1)
             with sqlite3.connect(db_a) as project_db:
                 assert project_db.execute('SELECT count(*) FROM source_definitions WHERE reference IN (?,?)',
                     (reference,previous_ref)).fetchone()[0] == 2
-            assert [source['id'] for source in active['sources'] if source['type'] == 'standard'] == [standard]
+            # Projects on the previous revision retain its Standard for replay.
+            previous_standard = defaults_a['standard_ref']
+            assert previous_standard != standard
+            assert sorted(s['id'] for s in active['sources'] if s['type'] == 'standard') == sorted(
+                [previous_standard, standard])
             empty_project = rpc('project.create', {'command_id':'http-unconfigured-project','payload':{'title':'尚未设置执行规范'}})['id']
             empty_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),
                 'type_ref':feature_type,'command_id':'http-unconfigured-draft','expected_revision':0,'data':{'title':'禁止以默认流程启动'}})

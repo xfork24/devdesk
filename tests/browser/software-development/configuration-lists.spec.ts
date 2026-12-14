@@ -435,6 +435,7 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
   await expect(harnessEntries.locator("strong")).toHaveText([
     "Harness Confined Read",
     "Harness Full Access",
+    "Harness Networked Workspace",
     "Harness Read-Only",
     "Harness Workspace",
   ]);

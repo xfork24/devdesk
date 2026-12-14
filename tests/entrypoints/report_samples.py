@@ -130,6 +130,55 @@ class Samples(unittest.TestCase):
             with self.subTest(edit=edit), self.assertRaises(Invalid):
                 verify(req)
 
+    def test_oracle_rejects_same_ratio_and_lost_or_duplicated_group(self):
+        # Never mutate the expected workbook. Only the candidate changes.
+        for fault, group in (
+            ("duplicate_totals", "public"),
+            ("missing_group", "holdout"),
+            ("duplicate_group", "holdout"),
+        ):
+            request, spec = self.load(group)
+            self.render(request)
+            original = request["output"]
+            data = base64.b64decode(original["content_base64"])
+            expected = material(
+                "independent.xlsx",
+                (self.root / group / spec["workbook"]["name"]).read_bytes(),
+            )
+            book = load_workbook(io.BytesIO(data))
+            sheet = book.active
+            if fault == "duplicate_totals":
+                self.assertEqual((sheet["C3"].value, sheet["D3"].value), (30, 12))
+                sheet["C3"], sheet["D3"] = 60, 24
+                self.assertEqual(sheet["E3"].value, 60 / 24)
+            elif fault == "missing_group":
+                sheet.delete_rows(4)
+            else:
+                sheet.append([cell.value for cell in sheet[4]])
+            raw = io.BytesIO()
+            book.save(raw)
+            request["output"] = material("candidate.xlsx", raw.getvalue())
+            with self.subTest(fault=fault):
+                with self.assertRaises(Invalid) as recomputed:
+                    verify(request)
+                with self.assertRaises(Invalid) as compared:
+                    compare_expected(expected, raw.getvalue())
+                self.assertEqual(
+                    compared.exception.details["code"], "holdout_difference"
+                )
+                if fault == "duplicate_totals":
+                    self.assertEqual(
+                        recomputed.exception.details["code"], "report_difference"
+                    )
+                    for failure in (recomputed, compared):
+                        self.assertTrue(
+                            failure.exception.details["location"].endswith("!C3")
+                        )
+                else:
+                    self.assertEqual(compared.exception.details["location"], "工作表 1")
+                self.assertTrue(verify({**request, "output": original})["verified"])
+                self.assertTrue(compare_expected(expected, data)["verified"])
+
     def test_pinned_blank_template(self):
         req, _ = self.load("pilot")
         template = material(

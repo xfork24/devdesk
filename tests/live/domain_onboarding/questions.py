@@ -26,14 +26,18 @@ def save(name, value):
     write(OUT / (name + ".json"), value)
 
 
-def start(c):
+def start(c, *, editor=True):
     assert not (OUT / "case.json").exists()
     domains = ["print-source", "print-broker", "print-editor"]
     workspace = OUT / uuid4().hex
     workspace.mkdir()
     for index, name in enumerate(domains):
         binary = build(
-            workspace, name, index < 2, budget=(2, 1, None)[index], agent=index == 2
+            workspace,
+            name,
+            index < 2,
+            budget=(2, 1, None)[index],
+            agent=editor if index == 2 else False,
         )
         current = c.call("query.domain.active")
         if not any(name == row.get("domain_id") for row in current.get("domains", [])):
@@ -80,7 +84,7 @@ def start(c):
         expected_revision=ticket["revision"],
         command_id=uuid4().hex,
     )["execution_id"]
-    save("case", {"root": root, "scopes": scopes})
+    save("case", {"root": root, "scopes": scopes, "editor": editor})
 
 
 def main():

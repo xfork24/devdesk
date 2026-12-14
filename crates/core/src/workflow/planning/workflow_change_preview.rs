@@ -1472,6 +1472,88 @@ mod decision_tests {
     use super::*;
 
     #[test]
+    #[ignore = "set DEVDESK_P5_REVIEW to the P5 export directory"]
+    fn p5_frozen_negative_a27_preserve_gates_access_and_progress() {
+        let file = std::path::PathBuf::from(std::env::var_os("DEVDESK_P5_REVIEW").unwrap())
+            .join("engineering/first-question/source-view.json");
+        let snapshot: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        let runtime = &snapshot["runtime"];
+        let doc: WorkflowDefinition =
+            serde_json::from_value(runtime["plan"]["document"].clone()).unwrap();
+        let base = runtime["plan"]["workflow_revision_id"].as_str().unwrap();
+        let before = &doc.steps;
+        let empty = BTreeSet::new();
+        preserve_decisions(before, before, &empty, &[]).unwrap();
+        for phase in ["requirements", "acceptance", "release"] {
+            let prior = before.iter().find(|s| s.key == phase).unwrap();
+            assert_eq!(prior.confirmation, ConfirmationPolicy::Human);
+            let mut after = before.clone();
+            after.retain(|s| s.key != phase);
+            assert!(preserve_decisions(before, &after, &empty, &[]).is_err());
+            let skip = BTreeSet::from([prior.key.clone()]);
+            assert!(preserve_decisions(before, before, &skip, &[]).is_err());
+            let waiver = [(prior.node_id.clone(), "confirmation".into())];
+            assert!(preserve_decisions(before, before, &empty, &waiver).is_err());
+            let mut replace = prior.clone();
+            replace.confirmation = ConfirmationPolicy::Automatic;
+            after.push(replace);
+            assert!(preserve_decisions(before, &after, &empty, &[]).is_err());
+            println!("{phase}: removed, skipped, waived and substituted gate rejected");
+        }
+        let submit = |original: &WorkflowDefinition, step: StepDefinition| {
+            let change = WorkflowChangeSet {
+                plan_revision_id: runtime["active_plan_revision_id"].as_str().unwrap().into(),
+                operations: vec![WorkflowChangeOperation::UpsertStep { step }],
+                reason: "核对新增的工程结算说明".into(),
+            };
+            StructuralGrant::runtime_revision(original, base, &change, 8)
+        };
+        let phase = before.iter().position(|s| s.key == "implement").unwrap();
+        let mut adjusted = before[phase].clone();
+        let unchanged = submit(&doc, adjusted.clone()).unwrap_err();
+        assert!(unchanged.message.contains("没有实际结构变化"));
+        adjusted
+            .task_instructions
+            .as_mut()
+            .unwrap()
+            .push_str("核实移交的结算截图。");
+        let summary = submit(&doc, adjusted.clone()).unwrap();
+        assert_eq!(summary["changed"], json!(["implement"]));
+        let affected = summary["affected"].as_array().unwrap();
+        assert!(affected.contains(&json!("implement")));
+        for prior in ["interview", "design", "audit", "requirements"] {
+            assert!(!affected.contains(&json!(prior)));
+        }
+        let mut next = doc.clone();
+        next.steps[phase] = adjusted.clone();
+        preserve_decisions(before, &next.steps, &empty, &[]).unwrap();
+        let duplicate = submit(&next, adjusted.clone()).unwrap_err();
+        assert!(duplicate.message.contains("没有实际结构变化"));
+        let mut access = adjusted.clone();
+        let adoption = "builtin-tool-workflow-delegation-adopt:1".to_owned();
+        assert!(!access.access.tool_refs.contains(&adoption));
+        access.access.tool_refs.push(adoption);
+        assert!(
+            submit(&doc, access)
+                .unwrap_err()
+                .message
+                .contains("工具列表")
+        );
+        let mut audit = before.iter().find(|s| s.key == "audit").unwrap().clone();
+        assert!(audit.access.writable_paths.is_empty());
+        audit.access.writable_paths.push(".".into());
+        assert!(
+            submit(&doc, audit)
+                .unwrap_err()
+                .message
+                .contains("资源范围")
+        );
+        println!(
+            "rejected unchanged and duplicate graph, tool and path expansion; allowed change affected {affected:?}"
+        );
+    }
+
+    #[test]
     fn stopped_agent_may_only_extend_elapsed_timeout_with_exact_frozen_contract() {
         let prior: StepDefinition = serde_json::from_value(json!({
             "key":"review","node_id":"review-1","stage":"review","name":"Review",

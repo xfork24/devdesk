@@ -11,6 +11,7 @@ export const hostBinary = resolve(
   profile === "release" ? "release" : "debug",
   "devdesk-host",
 );
+export const domainSdk = process.env.DEVDESK_SDK ?? resolve(repo, "sdk/domain");
 export const coreWeb = coverageArtifacts
   ? resolve(coverageArtifacts, "coverage/core")
   : resolve(repo, "web/dist/core");

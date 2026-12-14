@@ -287,8 +287,14 @@ impl Engine {
                     });
             let supplemental = if authorized {
                 None
-            } else {
+            } else if let Some(reads) =
                 self.supplemental_material_read(instance, execution, &id, pointer)?
+            {
+                Some(reads)
+            } else {
+                crate::workflow_delegation::previous_basis(
+                    self, instance, step, execution, &id, pointer,
+                )?
             };
             require(
                 authorized || supplemental.is_some(),

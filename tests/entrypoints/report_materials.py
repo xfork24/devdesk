@@ -9,6 +9,7 @@ import unittest
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from openpyxl import Workbook, load_workbook
 
@@ -79,6 +80,38 @@ class Reports(unittest.TestCase):
         self.assertEqual(ws["A1"].value, self.day)
         self.assertEqual([c.value for c in ws[3]], ["一", "A", 30, 12, 2.5])
 
+    def test_subtotal_column_does_not_drop_other_keys_with_same_text(self):
+        from verify import groups
+
+        source = self.plan["sources"][0]
+        source["subtotal_key"] = "工区"
+        self.rows += [
+            ["总计", "B", 9, self.day, "m3"],
+            ["总计", "小计", 99, self.day, "m3"],
+        ]
+        self.hours.append(["总计", "B", 4, self.day])
+        quantity = excel("工程量", self.rows)
+        self.request["materials"] = [quantity, excel("人工", self.hours)]
+        actual = process(self.request)
+        self.assertEqual(
+            actual["samples"][1]["values"], ["总计", "B", "9", "4", "2.25"]
+        )
+        self.assertEqual(actual["sources"][0]["excluded"], 2)
+        self.assertEqual(
+            groups(quantity, source, self.day), ({("一", "A"): 30, ("总计", "B"): 9}, 3)
+        )
+        del source["subtotal_key"]
+        self.assertEqual(groups(quantity, source, self.day), ({("一", "A"): 30}, 2))
+        with self.assertRaises(Invalid):
+            process(self.request)
+        source["subtotal_key"] = "日期"
+        with self.assertRaises(Invalid):
+            process({"operation": "compile", "plan": self.plan})
+        source["subtotal_key"] = "工区"
+        del source["subtotal_labels"]
+        with self.assertRaises(Invalid):
+            process({"operation": "compile", "plan": self.plan})
+
     def test_reject_wrong_date_hidden_untrusted_formula_units_and_key(self):
         for index, item in enumerate(["另一项目", "B", "=1+1", "2026-12-13", "cm3"]):
             rows = [row[:] for row in self.rows]
@@ -103,6 +136,81 @@ class Reports(unittest.TestCase):
             self.plan["compute"]["op"] = operation
             with self.subTest(operation=operation), self.assertRaises(Invalid):
                 process(self.request)
+
+    def test_hidden_field_ranges_and_headers_are_blocked_in_both_paths(self):
+        from verify import groups
+
+        # Put non-business columns before the actual source so a hidden range
+        # can start outside the contract and end on a required field.
+        wb = Workbook()
+        ws = wb.active
+        ws.title = "工程量"
+        ws.append(["说明"])
+        for row in self.rows:
+            ws.append(["备注", "来源", *row])
+        source = self.plan["sources"][0]
+        source.update(header=2)
+        for start, end, expected in [
+            ("A", "C", "C2"),
+            ("E", "E", "E2"),
+            ("G", "K", "G2"),
+            ("A", "B", None),
+            ("H", "M", None),
+            (None, None, "A2"),
+        ]:
+            ws.column_dimensions.clear()
+            ws.row_dimensions[2].hidden = not start
+            if start:
+                ws.column_dimensions.group(start, end, hidden=True)
+            raw = io.BytesIO()
+            wb.save(raw)
+            self.request["materials"][0] = doc = material("工程量.xlsx", raw.getvalue())
+            with self.subTest(start=start, end=end):
+                if not expected:
+                    self.assertEqual(process(self.request)["row_count"], 1)
+                    self.assertEqual(groups(doc, source, self.day)[1], 2)
+                    continue
+                with self.assertRaisesRegex(Invalid, "隐藏") as produced:
+                    process(self.request)
+                with self.assertRaisesRegex(Invalid, "隐藏") as audited:
+                    groups(doc, source, self.day)
+                for result in (produced, audited):
+                    self.assertTrue(
+                        result.exception.details["location"].endswith("!" + expected)
+                    )
+        wb.close()
+
+    def test_reject_hidden_report_header_date_and_rows(self):
+        from verify import verify
+
+        self.request.update(operation="render")
+        baseline = base64.b64decode(process(self.request)["output_base64"])
+        for index in [1, 2, 3, "B", "default"]:
+            with self.subTest(index=index):
+                wb = load_workbook(io.BytesIO(baseline))
+                ws = wb["日报"]
+                if index == "B":
+                    ws.column_dimensions.group("B", "D", hidden=True)
+                elif index == "default":
+                    ws.sheet_format.zeroHeight = True
+                else:
+                    ws.row_dimensions[index].hidden = True
+                raw = io.BytesIO()
+                wb.save(raw)
+                wb.close()
+                doc = material("report.xlsx", raw.getvalue())
+                with self.assertRaisesRegex(Invalid, "隐藏"):
+                    verify({**self.request, "output": doc})
+                plan = json.loads(json.dumps(self.plan))
+                plan["output"].update(template_sha256=doc["sha256"], capacity=1)
+                with self.assertRaisesRegex(Invalid, "隐藏"):
+                    process(
+                        dict(
+                            self.request,
+                            plan=plan,
+                            materials=[*self.request["materials"], doc],
+                        )
+                    )
 
     def test_compile_requires_closed_sources_operations_and_output(self):
         def compile_report(plan):
@@ -142,6 +250,90 @@ class Reports(unittest.TestCase):
         template["sha256"] = "0" * 64
         with self.assertRaisesRegex(Invalid, "封存"):
             process(self.request)
+
+    def test_settlement_is_grouped_requires_worker_and_is_independently_audited(self):
+        from verify import verify
+
+        self.rows[1][2], self.rows[2][2] = 12.5, 18.45
+        self.hours[1][2], self.hours[2][2] = 3.2, 7.9
+        self.request["materials"] = [
+            excel("工程量", self.rows),
+            excel("人工", self.hours),
+        ]
+        self.plan["compute"]["settlement"] = {
+            "left": {"mode": "floor", "increment": "1"},
+            "right": {"mode": "ceil", "increment": "0.5"},
+        }
+        preview = process(self.request)
+        self.assertEqual(
+            preview["samples"][0]["values"], ["一", "A", "30", "11.5", "2.61"]
+        )
+        raw = process(dict(self.request, plan={"spec": self.plan, "raw": True}))
+        self.assertEqual(
+            raw["raw_groups"], [{"key": ["一", "A"], "left": "30.95", "right": "11.1"}]
+        )
+        render = dict(self.request, operation="render")
+        with self.assertRaisesRegex(Invalid, "领域包"):
+            process(render)
+        accepted = {"key": ["一", "A"], "left": "30", "right": "11.5"}
+        for bad in (
+            [],
+            [accepted] * 2,
+            raw["raw_groups"],
+            [dict(accepted, left="31")],
+            [dict(accepted, right="11.0")],
+            [dict(accepted, key=["一", "B"])],
+            [dict(accepted, right="12")],
+            [dict(accepted, left="NaN")],
+        ):
+            with self.subTest(result=bad), self.assertRaises(Invalid):
+                process(dict(render, plan={"spec": self.plan, "settled": bad}))
+        result = process(dict(render, plan={"spec": self.plan, "settled": [accepted]}))
+        self.assertEqual(preview["plan_digest"], result["plan_digest"])
+        output = material("日报.xlsx", base64.b64decode(result["output_base64"]))
+        self.assertTrue(verify(dict(self.request, output=output))["verified"])
+        self.plan["compute"]["settlement"]["right"]["increment"] = "1"
+        with self.assertRaisesRegex(Invalid, "独立复算"):
+            verify(dict(self.request, output=output))
+
+    def test_settlement_uses_complete_groups_or_rejects_over_budget(self):
+        self.plan["compute"]["settlement"] = {
+            "left": {"mode": "floor", "increment": "1"},
+            "right": {"mode": "ceil", "increment": "0.5"},
+        }
+
+        def groups(count):
+            points = [[str(i), "A", i + 1, self.day] for i in range(count)]
+            return process(
+                {
+                    **self.request,
+                    "plan": {"spec": self.plan, "raw": True},
+                    "materials": [
+                        excel("工程量", [self.rows[0], *[[*p, "m3"] for p in points]]),
+                        excel("人工", [self.hours[0], *points]),
+                    ],
+                }
+            )
+
+        self.assertEqual(37, len(groups(37)["raw_groups"]))
+        with self.assertRaisesRegex(Invalid, "16 KiB"):
+            groups(512)
+
+    def test_ocr_requires_structured_output_without_external_config(self):
+        from PIL import Image
+
+        picture = io.BytesIO()
+        Image.new("RGB", (40, 40), "white").save(picture, format="PNG")
+        request = {
+            "operation": "inspect",
+            "materials": [material("note.png", picture.getvalue())],
+        }
+        with patch("inputs.external", side_effect=[b"eng", b"plain text"]) as run:
+            with self.assertRaisesRegex(Invalid, "Tesseract"):
+                process(request)
+            self.assertEqual(
+                run.call_args.args[0][-2:], ["-c", "tessedit_create_tsv=1"]
+            )
 
     def test_preview_boundaries(self):
         payload = io.BytesIO()

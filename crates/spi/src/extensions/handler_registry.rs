@@ -388,6 +388,10 @@ pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
         semantics: ToolSemantics::read_only(),
     },
     RegisteredHandler {
+        name: Cow::Borrowed("workflow.delegation.adopt"),
+        semantics: ToolSemantics::standard(),
+    },
+    RegisteredHandler {
         name: Cow::Borrowed("workflow.delegation.offer"),
         semantics: ToolSemantics::standard(),
     },

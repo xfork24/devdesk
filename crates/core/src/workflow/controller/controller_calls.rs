@@ -407,7 +407,14 @@ impl Engine {
         controller.checkpoint =
             json!({"summary":summary,"waiting_for":waiting,"turn_id":call.data["turn_id"]});
         if !watches.is_empty() && status == "waiting" {
-            controller.checkpoint["delegations"] = json!(watches);
+            controller.checkpoint["delegations"] =
+                json!(crate::workflow_delegation::observed_watches(
+                    &mut commit,
+                    &row.id,
+                    &text(&call.data, "turn_id")?,
+                    watches,
+                )?);
+            controller.checkpoint["delegation_observed"] = json!(true);
         }
         controller.wait_deadline = if pending_dispatch.is_empty() {
             seconds.map(|s| now() + s * 1000)
@@ -722,6 +729,39 @@ impl Engine {
             "workflow.controller.wait" | "workflow.controller.notify"
         ) {
             return self.execute_controller_notice(selected, call, &method, args);
+        }
+        if method == "workflow.delegation.adopt" {
+            // Identical retries after a lost reply recover the already committed result.
+            let fingerprint = configuration_hash(&(&method, &call.id, args));
+            if let Some(receipt) = self.store.replay_commit(&action, &fingerprint)? {
+                return Ok(receipt.result);
+            }
+            let (controller, authority, _) = self.controller_call_guards(call)?;
+            require(
+                !controller.workspace_only && controller.planning.is_none(),
+                "委托只能由本次执行的主管接收",
+            )?;
+            controller.policy.permits("accept")?;
+            let revision = args["expected_revision"]
+                .as_u64()
+                .ok_or_else(|| err("invalid_params", "需要委托回报修订"))?;
+            return crate::workflow_delegation::review_report(
+                self,
+                &text(args, "delegation_id")?,
+                revision,
+                &format!("controller:{}:{}", call.definition_id, call.id),
+                &text(args, "report_digest")?,
+                Some(crate::workflow_delegation::Adoption {
+                    root: controller
+                        .root_instance_id
+                        .as_deref()
+                        .ok_or_else(|| err("not_found", "尚未启动流程"))?,
+                    project: &controller.project_id,
+                    authority: authority.merge([version(selected)])?,
+                    action,
+                    fingerprint,
+                }),
+            );
         }
         let actor = WorkflowActor::Controller {
             controller_id: call.definition_id.clone(),

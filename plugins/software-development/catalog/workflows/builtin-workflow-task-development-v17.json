@@ -248,6 +248,7 @@
       {
         "key": "phase_tdd",
         "name": "TDD 开发",
+        "description": "根据已确认的需求和设计独立编写测试，验证基线失败，封存实现后复跑同一套测试并独立评审。",
         "executor": {
           "type": "phase",
           "primary": "implementation",
@@ -859,6 +860,7 @@
       {
         "key": "phase_integrate",
         "name": "交付到 Feature",
+        "description": "运行源分支回归，发布并核对 Feature 目标，对合入候选执行回归和独立交付验收，再合入 Feature。",
         "executor": {
           "type": "phase",
           "primary": "publication",

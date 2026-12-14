@@ -72,6 +72,27 @@ const show = (name, value) =>
   );
 const download = (material) =>
   h(MaterialDownload, { key: material.material_id, material });
+function BatchEvidence({ trial }) {
+  const evidence = trial?.batch_evidence;
+  if (!evidence) return null;
+  return h(
+    "details",
+    null,
+    h("summary", null, "公开样本的批次核验记录"),
+    h(
+      "p",
+      null,
+      "隔离试装使用原始输入，每批发起两次相同的启动请求。以下记录可核对执行编号、拒收原因和成品来源。网页操作和修改原表后的结果需另行验证。",
+    ),
+    ...[
+      ["wrong_day", "报表日与输入不符，核对拒因和零交付"],
+      ["corrected", "修正报表日，核对成品"],
+      ["resubmitted", "同日重交原表，核对两版成品取回"],
+    ].map(([key, label]) =>
+      h("p", { key }, label, " · ", download(evidence[key])),
+    ),
+  );
+}
 function RevisionSource({ previous }) {
   if (!previous) return null;
   try {
@@ -423,6 +444,7 @@ function Decision({ request, scope, decision, builds, holdout, refresh }) {
             candidate.manifest.domain.version,
         ),
         download(candidate.sample),
+        h(BatchEvidence, { trial: candidate.trial }),
         h("p", null, "上线包 SHA-256 " + candidate.archive.sha256),
         kind === "release" &&
           h(
@@ -1008,6 +1030,7 @@ function Case({ request, scope }) {
             { key: v.build_id, style: panel },
             h("h3", null, "试装成品 · " + v.domain),
             download(v.sample),
+            h(BatchEvidence, { trial: v.trial }),
             show("试算与核验依据", v.trial),
             show("本次上线影响", v.baseline),
             h("p", null, "签名状态 " + v.signature),

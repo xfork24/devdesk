@@ -67,6 +67,10 @@ macro_rules! provider {
                 self.check(s)?;
                 self.workers.stop(s, e)
             }
+            fn restore_prepared_worker_fence(&self, s: &Session, e: &RuntimeExecution) -> Result<()> {
+                self.check(s)?;
+                self.workers.restore_prepared_fence(s, e)
+            }
             fn inspect_worker_stop(&self, s: &Session, e: &RuntimeExecution) -> Result<Option<WorkerStop>> {
                 self.check(s)?;
                 require(e.session_id == s.id, "只读核对改变了 worker 归属")?;
@@ -215,6 +219,9 @@ impl ports::Harness for RoutingHarness {
     }
     fn stop_session(&self, s: &Session, e: &RuntimeExecution) -> Result<WorkerStop> {
         self.route(s)?.stop_session(s, e)
+    }
+    fn restore_prepared_worker_fence(&self, s: &Session, e: &RuntimeExecution) -> Result<()> {
+        self.route(s)?.restore_prepared_worker_fence(s, e)
     }
     fn inspect_worker_stop(&self, s: &Session, e: &RuntimeExecution) -> Result<Option<WorkerStop>> {
         self.route(s)?.inspect_worker_stop(s, e)

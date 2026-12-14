@@ -272,6 +272,31 @@ impl Engine {
                 "停止核对读取不完整",
             )?;
             if known[0].value.is_none() {
+                // A process may have died between the durable stop intent and
+                // the launch fence. Only the original, still-prepared worker
+                // with no stop observation can restore that local fence. The
+                // read-only proof below remains mandatory before any release.
+                if !granted
+                    && observations[0].value.is_none()
+                    && execution.kind == RuntimeExecutionKind::Harness
+                    && execution.status == Status::Prepared
+                    && execution.container_id.is_none()
+                    && execution.finished.is_none()
+                    && execution.protocol_artifact.is_none()
+                {
+                    let selected = one(self.store.as_ref(), "execution", &execution.id)?;
+                    require(
+                        version(&selected) == version(worker)
+                            && observations[1].value == existing[0].value
+                            && observations[1].value.as_ref().is_some_and(|raw| {
+                                raw["data"]["status"] == "prepared"
+                                    && raw["definition_id"] == execution.id
+                            }),
+                        "恢复停止围栏时原 worker 或停止授权已变化",
+                    )?;
+                    self.harness
+                        .restore_prepared_worker_fence(session, &execution)?;
+                }
                 let proof = self
                     .harness
                     .inspect_worker_stop(session, &execution)?

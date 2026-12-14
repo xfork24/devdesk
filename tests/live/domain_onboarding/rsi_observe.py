@@ -25,8 +25,10 @@ def actor(out, proof, revision_id=None):
 
 def paired(out, state, *, audit_failure=None, client=None):
     if audit_failure:
-        assert state["status"] == "finished" and state["outcome"] == "inconclusive"
-        assert state["evaluation_report"]["decision"] == "inconclusive"
+        assert state["status"] == "finished"
+        assert state["outcome"] in {"inconclusive", "rejected"}
+        assert state["evaluation_report"]["decision"] == state["outcome"]
+        assert not state.get("independent_review")
         assert not any(
             state.get(key) for key in ("adoption", "adoption_preview", "use_receipt")
         )
@@ -36,10 +38,10 @@ def paired(out, state, *, audit_failure=None, client=None):
     actor(out, proposal)
     personal = out.name != "dispatch"
     changes = state["candidate"]
-    if personal:
+    if personal and not audit_failure:
         assert changes["classification"] == "project"
         assert changes["body"] and TASKS[out.name][2] in changes["body"]
-    else:
+    elif not personal and not audit_failure:
         assert changes["replacements"] == [{"path": FIELD, "value": "/receipt"}]
     seen = set()
     runs = set()
@@ -122,6 +124,11 @@ def paired(out, state, *, audit_failure=None, client=None):
                                 "checks": checks,
                                 "value": value,
                                 "consistent": valid,
+                                "internally_consistent": consistent(
+                                    value, code, value["rule_prefix"]
+                                )
+                                if structured
+                                else None,
                                 "passed": sample["passed"],
                             }
                         )
@@ -142,7 +149,7 @@ def paired(out, state, *, audit_failure=None, client=None):
                     state["candidate_ref"] if new else state["policy"]["baseline_ref"]
                 )
     assert counts == {f"case-{i}": 3 for i in range(5)}
-    if audit_failure or receipts:
+    if receipts:
         assert len(receipts) == 30
         write(out / "observations.json", receipts)
     summary = {"distinct_threads": len(seen), "runs": len(runs)}
@@ -259,7 +266,7 @@ def bindings(c, out, state, project):
         "proposal": state["proposal_output"],
         "feedback": state["feedback_output"],
     }
-    if state["outcome"] != "inconclusive":
+    if state.get("independent_review"):
         stages["review"] = state["independent_review"]["output"]
     for name, proof in stages.items():
         records[name] = snapshot(proof["session_id"], proof["agent_revision_id"], proof)
@@ -317,18 +324,17 @@ def observe(base, name, apply=None):
     )
     if status in {"blocked", "rejected", "needs_reconciliation"}:
         raise RuntimeError(f"{name}: inspect failed trial")
-    if (
-        status == "finished"
-        and name == "engineer"
-        and state["outcome"] == "inconclusive"
-    ):
+    if status == "finished" and state.get("evaluation_report", {}).get("decision") in {
+        "inconclusive",
+        "rejected",
+    }:
         summary = paired(out, state, audit_failure=c)
         actor(out, state["feedback_output"])
         bindings(c, out, state, project)
         feedback = execution(c, out, "feedback", state["feedback_execution_id"])
         assert feedback["request_id"] == request and feedback["summary"].strip()
         write(
-            out / "inconclusive.json",
+            out / (state["outcome"] + ".json"),
             {
                 "request": request,
                 "project_id": project,
@@ -337,7 +343,7 @@ def observe(base, name, apply=None):
                 "pairs": summary,
             },
         )
-        raise RuntimeError("Inconclusive paired evaluation. No adoption.")
+        raise RuntimeError("Paired evaluation closed without adoption.")
     if status not in {"awaiting_decision", "using", "finished"}:
         if list(map(len, phases)) == [15, 15] and status == "verifying":
             paired(out, state, client=c)

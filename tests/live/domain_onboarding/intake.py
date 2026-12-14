@@ -43,7 +43,7 @@ def setup_engineering(out, client):
         )
 
 
-def joint_request(client, out, scope, data):
+def publish_software(client, out, scope):
     import engineering_trial as probe
 
     target = probe.load(out.parent / "target.json")
@@ -56,17 +56,22 @@ def joint_request(client, out, scope, data):
         "type_ref": "software-development.feature:1",
         "workflow_ref": probe.load(out.parent / "saved.json")["data"]["workflow_ref"],
     }
-    client.call(
+    result = client.call(
         "workflow.delegation.publish",
         **target,
         entry=entry,
         expected_revision=0,
         command_id=uuid4().hex,
     )
+    write(out / "published.json", result)
+    return target["project_id"]
+
+
+def joint_request(client, out, scope, data):
     data["previous"] = (
         ROOT / "tests/fixtures/domain-models/report-plan.json"
     ).read_text()
-    data["destination"] = target["project_id"]
+    data["destination"] = publish_software(client, out, scope)
     data[
         "request"
     ] = """这是隔离试点项目，研发仓库中已有尚未上线的施工日报 1.0.0 源码。我要让现场人员一眼区分两张输入表，避免上传错文件。必须改现有页面再交付，现成模板不能直接满足，交给已指定的软件团队开发。计算保持现有规则不动，previous 是现行完整计算计划，请原样保留全部字段和值，不加字段。
@@ -75,7 +80,7 @@ def joint_request(client, out, scope, data):
 开发范围仅以下 2 个独立任务。仓库根目录就是完整包，目标 main。ui/web/quantity.mjs 内 quantityHint(filename) 未传、非字符串或去首尾空白后为空返回「请上传工程量表（单位 m3）」，否则返回「工程量表：」加去首尾空白的原名。ui/web/labour.mjs 内 labourHint(filename) 同理返回「请上传人工表（单位 h）」或「人工表：」加原名。中文引号不是内容，保留内部空白、大小写、扩展名。分别补独立回归测试放在 tests/，不得修改模型、其他模块或引入依赖。报告和合并后交接必须能由 Host 从仓库根目录构建。"""
 
 
-def start(out, client, joint=False):
+def start(out, client, joint=False, *, samples=None, prepare_request=None, web=False):
     assert not (out / "case.json").exists()
     status = client.call("query.domain.active", domain_id="domain-onboarding")
     defaults = status["defaults"]
@@ -108,7 +113,16 @@ def start(out, client, joint=False):
         command_id=uuid4().hex,
         payload=selection,
     )
-    samples = ROOT / "target/domain-onboarding/samples/public"
+    if web:
+        import subprocess
+
+        write(out / "project.json", scope)
+        return subprocess.run(
+            ["node", Path(__file__).with_name("intake_web.mjs"), out, project],
+            check=True,
+            timeout=160,
+        )
+    samples = samples or ROOT / "target/domain-onboarding/samples/public"
 
     def upload(name):
         return client.upload(
@@ -136,6 +150,8 @@ def start(out, client, joint=False):
         )
     if joint:
         joint_request(client, out, scope, data)
+    if prepare_request:
+        prepare_request(client, out, scope, data)
     entity = client.call(
         "domain.entity.put",
         **owner,
@@ -231,6 +247,8 @@ def main():
         or out
         not in (
             (allowed / "intake-live").resolve(),
+            (allowed / "intake-retest").resolve(),
+            (allowed / "intake-web-p5").resolve(),
             (allowed / "coverage-live").resolve(),
             (allowed / "joint-live/host").resolve(),
         )
@@ -247,6 +265,9 @@ def main():
     client = Client(url, access_payload(url)["access_token"], timeout=90)
     if args.action == "setup":
         return setup_engineering(out, client)
+    if args.action == "web":
+        assert out.name in ("intake-live", "intake-retest", "intake-web-p5")
+        return start(out, client, web=True)
     if args.action in ("start", "joint"):
         return start(out, client, args.action == "joint")
     case = json.loads((out / "case.json").read_text())
@@ -258,9 +279,14 @@ def main():
 def interact(out, client, case, view, args):
     scope = case["scope"]
     root = case["root"]
-    runtime = view["runtime"]
     if args.action == "reconcile":
         return reconcile(out, client, case)
+    if view is None:
+        if args.action == "review":
+            print("Awaiting the supervisor's initial plan")
+            return
+        raise RuntimeError("The supervisor has not started the workflow yet")
+    runtime = view["runtime"]
     if args.action == "answer":
         (step,) = [s for s in runtime["steps"] if s["status"] == "waiting_input"]
         assert (
@@ -301,12 +327,26 @@ def interact(out, client, case, view, args):
     release = client.call("query.workflow_release", **scope, root=root)
     write(out / "release.json", release)
     if args.action == "holdout":
-        (decision,) = [
-            d
-            for d in release["decisions"]
-            if d["kind"] == "requirements" and d["status"] == "completed"
-        ]
-        assert decision["output"] == args.value
+        from time import monotonic, sleep
+
+        # Human approval and the manager accepting delivery are two commits.
+        # Never seal against a replacement revision or send a second approval.
+        deadline = monotonic() + 600
+        while True:
+            (decision,) = [
+                d
+                for d in release["decisions"]
+                if d["kind"] == "requirements" and d["output"] == args.value
+            ]
+            assert decision["signed"], "Sign the exact requirements before sealing"
+            if decision["status"] == "completed":
+                break
+            assert decision["status"] in ("waiting_confirmation", "awaiting_acceptance")
+            if monotonic() >= deadline:
+                raise TimeoutError("Waiting for manager acceptance of signed requirements")
+            sleep(5)
+            release = client.call("query.workflow_release", **scope, root=root)
+        write(out / "release.json", release)
         day = "2026-12-15"
         folder = ROOT / "target/domain-onboarding/samples/holdout"
         evidence = out / ("sealed-" + args.value + ".json")
@@ -334,7 +374,25 @@ def interact(out, client, case, view, args):
         result = client.call(
             "workflow.release.holdout", **json.loads(evidence.read_text())
         )
-        assert result["sealed"]
+        from trial import Invalid
+
+        body = json.loads(evidence.read_text())
+        assert result["sealed"] and result == client.call(
+            "workflow.release.holdout", **body
+        )
+        try:
+            client.call(
+                "workflow.release.holdout",
+                **{**body, "day": "2026-12-21", "command_id": uuid4().hex},
+            )
+        except Invalid as error:
+            assert "不能覆盖" in str(error), error
+            write(
+                out / ("replay-" + args.value + ".json"),
+                {"original": result, "rejected": str(error)},
+            )
+        else:
+            raise AssertionError("An existing sealed holdout was replaced")
         print("Sealed", result["fingerprint"])
         return
     if args.action in ("audit", "partial", "feedback"):
@@ -495,9 +553,16 @@ def verify_requirements(out, client, case, release, item):
     if case["data"]["destination"]:
         assert plan == json.loads(case["data"]["previous"])
     else:
+        quantity, labor = plan["sources"]
+        assert set(quantity["subtotal_labels"]) == {"小计", "总计"}
+        assert not labor.get("subtotal_labels"), "Only quantity subtotals were excluded"
+        assert quantity["unit_column"] == "单位" and quantity["unit"] == "m3"
+        assert labor["unit"] == "h" and not labor.get("unit_column")
         assert all(
             s["keys"] == ["项目", "工区"]
-            and set(s["subtotal_labels"]) == {"小计", "总计"}
+            and s["date"] == "日期"
+            and s.get("hidden", "reject") == "reject"
+            and not s.get("allow_negative")
             for s in plan["sources"]
         )
     return preview
@@ -530,7 +595,15 @@ def verify_coverage(out, client, case, release, output):
         assert len(rows) == len(topics) and {r["topic"] for r in rows} == topics
         assert all(r["evidence"].strip() for r in rows)
     assert all(r["resolution"].strip() for r in data["coverage"])
-    assert findings["missing"] and findings["counterexamples"]
+    assert findings["counterexamples"] and all(
+        isinstance(item, str) and item.strip() for item in findings["counterexamples"]
+    )
+    # Only the deliberately incomplete case requires a positive finding.
+    # In a complete interview the reviewer may report zero issues. Any
+    # unsolicited resolution or unresolved finding below is still rejected.
+    assert isinstance(findings["missing"], list)
+    if out.name == "coverage-live":
+        assert findings["missing"]
     expected = {(m["id"], m["topic"]) for m in findings["missing"]}
     resolutions = data["resolutions"]
     assert len(expected) == len(findings["missing"]) == len(resolutions)
@@ -567,11 +640,9 @@ def approve(out, client, case, view, release, output):
         assert data["plan"]["domain"]["id"] == "construction-daily"
         verify_requirements(out, client, case, release, item)
     else:
-        (candidate,) = [
-            x["value"]
-            for x in release["builds"]
-            if x["value"]["archive"]["sha256"] == data["archive_sha256"]
-        ]
+        from candidate_check import bound_candidate
+
+        candidate = bound_candidate(release, data["archive_sha256"], view)
         assert candidate["signature"] == "trusted"
         assert candidate["trial"]["trial"]["audit"]["totals"] == ["30", "12"]
         assert release["holdout"]["state"] == "passed"
@@ -599,15 +670,36 @@ def approve(out, client, case, view, release, output):
                 == []
             )
         if name == "acceptance":
+            from batch_trace import review_pending
+
+            trace = review_pending(client, case, view, release)
+            assert trace["output"] == output and trace["archive"] == data["archive_sha256"]
+            if out.name == "intake-web-p5":
+                web = trace["reads"]["resubmitted"]["web"]
+                assert web["rows"] == 500
+                third, fourth, failed = web["results"]
+                assert third["counts"] == [500, 500] and third["totals"] == ["3500", "4000"]
+                assert fourth["counts"] == [501, 500] and fourth["totals"] == ["3507", "4000"]
+                assert {r["case"] for r in web["rpc_rejections"]} == {
+                    "missing", "formula", "negative", "hidden", "column",
+                    "empty", "unit", "unpaired", "zero",
+                }
+                assert all(r["execution_id"] in json.dumps(data["checks"]) for r in (third, fourth, failed))
             proof_dir = out / ("pre-h2-" + output)
+            write(proof_dir / "tester-reads.json", trace)
             proof = json.loads((proof_dir / "verified.json").read_text())
             assert (
                 proof["archive"]
                 == data["archive_sha256"]
                 == release["holdout"]["archive_sha256"]
             )
-            assert proof["output"] == output
-            assert [v["case"] for v in proof["cases"]] == ["duplicate", "peak"]
+            assert proof["output"] == output and proof["build"] == candidate["build_id"]
+            expected_cases = ["duplicate", "peak"]
+            if not case["data"]["destination"]:
+                expected_cases.append("subtotal-column")
+            assert [v["case"] for v in proof["cases"]] == expected_cases
+            if not case["data"]["destination"]:
+                assert set(proof["rejections"]) == {"combined", "zero", "formula"}
             for v in proof["cases"]:
                 folder = proof_dir / v["case"]
                 check_excel(
@@ -644,7 +736,7 @@ def approve(out, client, case, view, release, output):
             proof_dir = out / ("pre-h3-" + output)
             proof = json.loads((proof_dir / "verified.json").read_text())
             assert proof["archive"] == data["archive_sha256"]
-            assert proof["output"] == output
+            assert proof["output"] == output and proof["build"] == candidate["build_id"]
             (extra,) = proof["cases"]
             assert extra["case"] == "over-peak"
             extra_dir = proof_dir / "over-peak"
@@ -688,7 +780,11 @@ def check_excel(content, sha, folder):
 
     from openpyxl import load_workbook
 
+    from verify import compare_expected
+
     assert sha256(content).hexdigest() == sha
+    reference = (folder / "预期日报.xlsx").read_bytes()
+    assert compare_expected(material("预期日报.xlsx", reference), content)["verified"]
     wb = load_workbook(BytesIO(content))
     ws = wb["日报"]
     assert list(ws.values) == list(
@@ -795,6 +891,18 @@ def first_report(out, client, case, release):
             assert current["release_id"] == job["release_id"] and current["first"][
                 "audit"
             ]["totals"] == ["41", "19"]
+            receipt = json.loads((pilot / "receipt.json").read_text())
+            assert receipt["project_id"] == job["project"]
+            assert len(receipt["starts"]) == len(set(receipt["starts"])) == 2
+            assert receipt["reference"]["sha256"] == current["first"]["sha256"]
+            (workbook,) = client.call(
+                "query.domain.entities",
+                project_id=job["project"],
+                epoch=current["epoch"],
+                types=["construction-daily.workbook:1"],
+            )["records"]
+            assert workbook["id"] == current["first"]["entity"]
+            assert workbook["data"]["sha256"] == current["first"]["sha256"]
             check_excel(
                 (pilot / "rendered.xlsx").read_bytes(),
                 current["first"]["sha256"],

@@ -11,6 +11,39 @@ struct Cursor {
     proof: String,
 }
 
+// The source codec keeps the frozen agent revision, not the expanded route.
+// Resolve each used revision once, exactly as the agent_execution decoder does.
+// A model family can be served by different Harness-specific providers.
+fn packed_providers(
+    conn: &Connection,
+    catalog: &ConfigurationCatalogSnapshot,
+    project: &str,
+    through: i64,
+) -> Result<String> {
+    let mut statement = conn
+        .prepare_cached(
+            "SELECT DISTINCT json_extract(runtime_binding,'$.agent_configuration.agent_ref')
+             FROM sessions s WHERE project_id=?1 AND scope='project'
+             AND EXISTS(SELECT 1 FROM turns t WHERE t.session_id=s.id AND t.project_id=?1 AND t.rowid<=?2)
+             AND json_extract(runtime_binding,'$.agent_configuration.$source')='agent_execution'",
+        )
+        .map_err(storage)?;
+    let references = statement
+        .query_map(params![project, through], |row| row.get::<_, String>(0))
+        .map_err(storage)?;
+    let state = &catalog.state;
+    let mut providers = std::collections::BTreeMap::new();
+    for reference in references {
+        let reference = reference.map_err(storage)?;
+        let agent = state.resolve_agent(&reference)?;
+        let model: ModelDefinition = state.configuration(&agent.model_ref)?.decode()?;
+        let harness = state.configuration(&agent.harness_ref)?;
+        let route = state.model_provider_for_harness(harness, &model.provider)?;
+        providers.insert(reference, route.id);
+    }
+    serde_json::to_string(&providers).map_err(storage)
+}
+
 pub(crate) fn page(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -76,6 +109,7 @@ pub(crate) fn page(
         through,
         filters.map(|key| p[key].as_str()),
     )));
+    let providers = packed_providers(conn, catalog, project, through)?;
     // Restrict request associations to Host-written fields. One Turn remains
     // one row even when an improvement retains multiple references to a run.
     let mut query=conn.prepare_cached(r#"
@@ -89,7 +123,8 @@ pub(crate) fn page(
                          json_extract(s.runtime_binding,'$.agent_configuration.agent_instance_id')) AS agent_instance,
                 json_extract(s.runtime_binding,'$.agent_configuration.model_revision_id') AS model_ref,
                 json_extract(s.runtime_binding,'$.model') AS model,
-                json_extract(s.runtime_binding,'$.agent_configuration.model_provider') AS provider,
+                coalesce(json_extract(s.runtime_binding,'$.agent_configuration.model_provider'),
+                         ?10 ->> json_extract(s.runtime_binding,'$.agent_configuration.agent_ref')) AS provider,
                 json_extract(src.data,'$.instance_id') AS instance,
                 json_extract(src.data,'$.execution_id') AS execution,
                 json_extract(src.data,'$.plan_revision_id') AS plan,
@@ -154,7 +189,8 @@ pub(crate) fn page(
                 p["step_execution_id"].as_str(),
                 p["improvement_request_id"].as_str(),
                 p["agent_instance_id"].as_str(),
-                through
+                through,
+                providers
             ],
             |r| r.get::<_, String>(0),
         )
@@ -170,7 +206,9 @@ pub(crate) fn page(
     let mut replays = conn.prepare_cached(
         "SELECT id FROM (
             SELECT e.id, row_number() OVER (
-                PARTITION BY json_extract(s.runtime_binding,'$.agent_configuration.model_provider'), e.provider_item
+                PARTITION BY coalesce(json_extract(s.runtime_binding,'$.agent_configuration.model_provider'),
+                                      ?3 ->> json_extract(s.runtime_binding,'$.agent_configuration.agent_ref')),
+                             e.provider_item
                 ORDER BY e.time,e.id
             ) AS occurrence
             FROM sessions s JOIN turns t ON t.session_id=s.id AND t.project_id=s.project_id
@@ -182,7 +220,7 @@ pub(crate) fn page(
     ).map_err(storage)?;
     let mut counters = Counters {
         replays: replays
-            .query_map(params![project, through], |row| row.get(0))
+            .query_map(params![project, through, providers], |row| row.get(0))
             .map_err(storage)?
             .collect::<rusqlite::Result<_>>()
             .map_err(storage)?,
@@ -743,3 +781,7 @@ fn timing_restores_large_and_archived_tool_observations() {
         assert_eq!(read(&conn), Value::Null);
     }
 }
+
+#[cfg(test)]
+#[path = "model_usage/packed.rs"]
+mod packed;

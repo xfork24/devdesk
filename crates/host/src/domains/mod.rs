@@ -60,6 +60,13 @@ impl DomainReader for ProjectReader {
         release::build_receipt_key(request)
     }
 
+    fn local_computation_fingerprint(
+        &self,
+        request: &devdesk_core::PlatformToolRequest,
+    ) -> Option<String> {
+        crate::material_processor::recovery_fingerprint(request)
+    }
+
     fn project_service(
         &self,
         engine: &devdesk_core::Engine,
@@ -73,14 +80,7 @@ impl DomainReader for ProjectReader {
                     .ok_or_else(|| err("storage", "发布上下文已关闭"))?;
                 release::service(&workspace, engine, request)
             }
-            "material.process" => {
-                let mut input = request.arguments.clone();
-                input["command_id"] = json!(devdesk_domain::configuration_hash(&(
-                    &request.execution_id,
-                    &request.arguments
-                )));
-                crate::material_processor::process(engine, &request.project_id, &input)
-            }
+            "material.process" => crate::material_processor::workflow_process(engine, request),
             "workflow.delegation.offer" => {
                 devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
                     if ticket["request"]["entry"] != handoff::ENTRY {

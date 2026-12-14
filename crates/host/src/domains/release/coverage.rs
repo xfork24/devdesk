@@ -186,6 +186,80 @@ pub(super) fn check(
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The two review documents are private P5 exports, deliberately not committed.
+    #[test]
+    #[ignore = "set DEVDESK_P5_REVIEW to the P5 export directory"]
+    fn p5_frozen_negative_a11_findings_and_replies() {
+        let root = std::path::PathBuf::from(std::env::var_os("DEVDESK_P5_REVIEW").unwrap());
+        for file in ["j1/h1-before.json", "engineering/review-first-H1.json"] {
+            let snapshot: Value =
+                serde_json::from_slice(&std::fs::read(root.join(file)).unwrap()).unwrap();
+            let row = &snapshot["decisions"][0];
+            let audit = &row["audit"]["findings"];
+            let h1 = &row["data"];
+            assert_eq!(row["audit"]["ready"], true);
+            assert_eq!(h1["complete"], true);
+            assert_eq!(h1["open"], json!([]));
+            validate(audit, h1).unwrap();
+            let mut rejects = 0;
+            let mut reject = |a: &Value, h: &Value| {
+                assert!(validate(a, h).is_err());
+                rejects += 1;
+            };
+            for (index, line) in rows(h1, "coverage").unwrap().iter().enumerate() {
+                let mut edited = h1.clone();
+                edited["coverage"].as_array_mut().unwrap().remove(index);
+                let reason = validate(audit, &edited).unwrap_err();
+                assert!(reason.message.contains(topic(line).unwrap()));
+                reject(audit, &edited);
+                println!("{file} {:?}", reason.message);
+                for (key, value) in [("evidence", "   "), ("resolution", "待确认")] {
+                    let mut edited = h1.clone();
+                    edited["coverage"][index][key] = json!(value);
+                    reject(audit, &edited);
+                }
+                let mut altered = audit.clone();
+                altered["checks"].as_array_mut().unwrap().remove(index);
+                reject(&altered, h1);
+            }
+            let replies = rows(h1, "resolutions").unwrap();
+            assert!(!replies.is_empty());
+            for (index, reply) in replies.iter().enumerate() {
+                let mut missing = h1.clone();
+                missing["resolutions"].as_array_mut().unwrap().remove(index);
+                let reason = validate(audit, &missing).unwrap_err();
+                assert!(reason.message.contains(detail(reply, "id").unwrap()));
+                reject(audit, &missing);
+                let mut moved = h1.clone();
+                moved["resolutions"][index]["topic"] = json!(
+                    TOPICS
+                        .iter()
+                        .find(|t| **t != topic(reply).unwrap())
+                        .unwrap()
+                );
+                reject(audit, &moved);
+                let mut altered = audit.clone();
+                altered["missing"][index]["impact"] = json!(" ");
+                reject(&altered, h1);
+            }
+            let mut unsupported = h1.clone();
+            unsupported["resolutions"] = json!([]);
+            reject(audit, &unsupported);
+            let mut conflict = h1.clone();
+            for answer in conflict["coverage"].as_array_mut().unwrap() {
+                if answer["topic"] == "processing" {
+                    answer["resolution"] =
+                        json!("同一工时列只表示小时，同时只表示分钟，不进行换算。");
+                }
+            }
+            assert_ne!(conflict, *h1);
+            println!(
+                "{file} rejected {rejects}, conflicting free text passed checklist structure = {}",
+                validate(audit, &conflict).is_ok()
+            );
+        }
+    }
+
     #[test]
     fn independent_audit_has_complete_and_unique_responses() {
         let checks=TOPICS.map(|topic|json!({"topic":topic,"evidence":format!("样例 {topic}"),"resolution":"按业务答复办理"}));

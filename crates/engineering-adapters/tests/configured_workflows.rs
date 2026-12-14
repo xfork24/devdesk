@@ -12329,7 +12329,26 @@ fn timely_human_signature_closes_only_human_wait_and_wall_time_still_bounds_acce
         assert!(current["time_budget"]["human_wait_started_at"].is_null());
         assert_eq!(current["time_budget"]["next_deadline_at"], 1_010_000);
         let view = e.query("workflow.inspect", &json!({"id":root}), 1).unwrap();
-        command(&e,"workflow.decision.request",Some(&root),json!({"plan_revision_id":view["runtime"]["active_plan_revision_id"],"operation":"workflow.step.confirm","reason":"Duplicate request cannot reopen a signed gate","arguments":{"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],"execution_id":current["id"],"input_digest":current["input_digest"],"outputs":current["outputs"]}})).unwrap();
+        let duplicate = command(
+            &e,
+            "workflow.decision.request",
+            Some(&root),
+            json!({
+                "plan_revision_id":view["runtime"]["active_plan_revision_id"],
+                "operation":"workflow.step.confirm",
+                "reason":"Duplicate request cannot reopen a signed gate",
+                "arguments":{
+                    "instance_id":root,
+                    "plan_revision_id":view["runtime"]["active_plan_revision_id"],
+                    "execution_id":current["id"],
+                    "input_digest":current["input_digest"],
+                    "outputs":current["outputs"]
+                }
+            }),
+        )
+        .unwrap_err();
+        assert_eq!(duplicate.code, "blocked");
+        assert!(duplicate.message.contains("已有确认"));
         assert_eq!(
             instance(&e, &json!(root))["steps"][0]["time_budget"],
             current["time_budget"]

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import engineering_trial as trial
 from client import Client
+from engineering_host import is_isolated_trial
 from verify_project_regression import read_output
 from workflow_observer import check_human_request, read_workflow_tree
 
@@ -25,10 +26,7 @@ def digest(value):
 
 def context():
     out = trial.OUTPUT
-    if out.resolve() not in [
-        (trial.ROOT / "target/domain-onboarding" / key).resolve()
-        for key in ("engineering-live", "joint-live")
-    ]:
+    if not is_isolated_trial(out.resolve()) or out.name == "change-live":
         raise ValueError("Only isolated trial directories may be reviewed")
     if out.stat().st_mode & 0o077:
         raise ValueError("Private trial directory required")
@@ -85,6 +83,42 @@ def freeze(client, tree, row):
     }
 
 
+def reviewed_risks(evidence, path, expected_candidate=None):
+    packets = [
+        item["value"]["inputs"]
+        for item in evidence.values()
+        if isinstance(item["value"], dict)
+        and "product_acceptance" in item["value"].get("inputs", {})
+    ]
+    (packet,) = packets
+    recommendation = packet["product_acceptance"]
+    candidate = packet["publication"]["revision"]
+    issues = recommendation["open_issues"]
+    if expected_candidate is not None and candidate != expected_candidate:
+        raise ValueError("PR candidate changed after the independent check")
+    if recommendation["recommendation"] not in ("ready", "needs_attention"):
+        raise ValueError("Blocked product acceptance cannot be approved")
+    if not issues and not path:
+        return []
+    items = trial.load(path) if path else None
+    if (
+        not issues
+        or not isinstance(items, list)
+        or len(items) != len(issues)
+        or not all(
+            item.get("candidate") == candidate
+            and item.get("issue") == issue
+            and item.get("decision") == "accept_risk"
+            and len(item.get("reason", "").strip()) >= 18
+            for item, issue in zip(items, issues)
+        )
+    ):
+        raise ValueError(
+            "Acknowledge every reviewed issue against this exact candidate"
+        )
+    return items
+
+
 def run(args):
     out, client, tree, pending = context()
     folder = out / "approvals"
@@ -101,6 +135,16 @@ def run(args):
         )
     if args.task == "review":
         for row in pending:
+            if row["data"]["request"]["operation"] == "workflow.step.input":
+                # The software manager can expose the analyst's question while
+                # the source has an outstanding delegated request. It must be
+                # answered once through delegation.answer, never as a signoff.
+                print(
+                    "Question",
+                    row["id"],
+                    "Use the source delegation and original question ID",
+                )
+                continue
             snapshot = freeze(client, tree, row)
             token = digest(snapshot)
             trial.write(folder / (token + ".json"), snapshot)
@@ -121,37 +165,72 @@ def run(args):
             continue
         if snapshot != trial.load(folder / (args.token + ".json")):
             raise ValueError("Snapshot no longer matches reviewed material")
+        if args.task in ("return-prd", "return-plan"):
+            ticket = trial.current_ticket()["value"]
+            stage = row["data"]["request"]["arguments"]
+            first = args.task == "return-prd"
+            required = "requirements_review" if first else "plan_review"
+            allowed = {"p5-j2-20261214"}
+            if not first:
+                allowed.add("p5-j2-fixed-20261214")
+            if (
+                out.name not in allowed
+                or ticket["request"]["revision"] != (1 if first else 2)
+                or row["data"]["request"]["operation"] != "workflow.step.confirm"
+                or stage["step"] != required
+                or stage["instance_id"] != ticket["target_root"]
+                or getattr(args, "acknowledgements", None)
+                or not any(
+                    s["step"] == required
+                    and s["status"] == "waiting_confirmation"
+                    and s["id"] == stage["execution_id"]
+                    and s["outputs"] == stage["outputs"]
+                    and s["input_digest"] == stage["input_digest"]
+                    for s in tree[ticket["target_root"]]["runtime"]["steps"]
+                )
+            ):
+                raise ValueError("Only the exact reviewed gate can be returned here")
+            reason = "Codex 经授权仅退回隔离合成试点本次审批。" + args.opinion
+            payload = {"approved": False, "reason": reason}
+            command = "synthetic-return-" + digest([args.token, payload])
+            result = client.command(
+                "workflow.decision.resolve",
+                row["id"],
+                row["revision"],
+                payload,
+                command_id=command,
+            )
+            trial.write(
+                folder / (row["id"] + "-return.json"),
+                {
+                    "snapshot": args.token,
+                    "request": payload,
+                    "command_id": command,
+                    "result": result,
+                },
+            )
+            assert result["status"] == "rejected"
+            print("Returned", row["id"], args.token)
+            return
+        if args.task != "approve":
+            raise ValueError("Unexpected approval action")
         reason = "Codex 受用户授权，仅代办隔离合成项目当前审批。" + args.opinion
         payload = {"approved": True, "reason": reason}
         command_basis = [args.token, reason]
-        if getattr(args, "acknowledgements", None):
-            packets = [
-                item["value"]["inputs"]
-                for item in snapshot["outputs"].values()
-                if isinstance(item["value"], dict)
-                and "product_acceptance" in item["value"].get("inputs", {})
-            ]
-            (packet,) = packets
-            recommendation = packet["product_acceptance"]
-            candidate = packet["publication"]["revision"]
-            issues = recommendation["open_issues"]
-            items = trial.load(args.acknowledgements)
-            if (
-                recommendation["recommendation"] not in ("ready", "needs_attention")
-                or not issues
-                or not isinstance(items, list)
-                or len(items) != len(issues)
-                or not all(
-                    item.get("candidate") == candidate
-                    and item.get("issue") == issue
-                    and item.get("decision") == "accept_risk"
-                    and len(item.get("reason", "").strip()) >= 18
-                    for item, issue in zip(items, issues)
-                )
-            ):
-                raise ValueError(
-                    "Acknowledge every reviewed issue against this exact candidate"
-                )
+        risk_path = getattr(args, "acknowledgements", None)
+        final_approval = row["data"]["request"]["arguments"].get("step") == "approval"
+        if final_approval and out.name == "p5-j2-20261214":
+            proof = trial.load(out / "candidate-proof.json")
+            if proof["request"] != row["id"]:
+                raise ValueError("Independent review belongs to a different approval")
+            items = reviewed_risks(
+                snapshot["outputs"], risk_path, proof["instances"][0]["candidate"]
+            )
+        elif risk_path:
+            items = reviewed_risks(snapshot["outputs"], risk_path)
+        else:
+            items = []
+        if items:
             payload["acknowledgements"] = items
             command_basis.append(items)
         command = "synthetic-" + digest(command_basis)

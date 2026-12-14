@@ -4,7 +4,7 @@
 
 ## 发布目录与授权层次
 
-- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 55 个 `builtin-` 工具定义，其中 **49 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
+- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 56 个 `builtin-` 工具定义，其中 **50 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
 - **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **9 个** `engineering-` 工具定义，仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L217)
 - **已注册平台处理器**。默认 Host 共有 64 个，来自 L0 的 48 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。材料检查与处理共用一个处理器。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
@@ -12,7 +12,7 @@
 
 平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
-## 1. 内核平台工具（49 个）
+## 1. 内核平台工具（50 个）
 
 ### 同一 Host 内的 Agent 讨论（1 个）
 
@@ -149,6 +149,7 @@
 |---|---|---|
 | `workflow.delegation.offer` | [委托项目工作](../../../kernel/core/tools/builtin-tool-workflow-delegation-offer-v1.json) | `destination`、`entry`、`request_key`、`revision`、`data` |
 | `query.workflow_delegation` | [查看本次工作委托](../../../kernel/core/tools/builtin-tool-workflow-delegation-inspect-v1.json) | 无。可用 `delegation_id` 读取当前根工作的一次委托 |
+| `workflow.delegation.adopt` | [主管签收本次委托](../../../kernel/core/tools/builtin-tool-workflow-delegation-adopt-v1.json) | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
 | `package.prepare` | [受管构建与试装](../../../kernel/core/tools/builtin-tool-package-prepare-v1.json) | `plan`、`day`、`materials`、`title`、`implementation` |
 | `package.release` | [提交发布](../../../kernel/core/tools/builtin-tool-package-release-v1.json) | `candidate` |
 

@@ -56,20 +56,7 @@ impl RuntimeWorkers {
             return Err(err("cancelled", "启动已停止，未发送轮次输入").technical_not_applied());
         }
         let base = self.location(&r.session)?;
-        require(
-            uuid::Uuid::parse_str(&r.execution.operation_id).is_ok(),
-            "worker 操作身份无效",
-        )?;
-        let fence = base
-            .join("coordinator")
-            .join(format!("{}.stop-fence.json", r.execution.operation_id));
-        reject_symlink(&fence)?;
-        if fence.exists() {
-            return Err(
-                err("worker_revoked", "原 worker 操作已永久撤销，不能再次打开")
-                    .technical_not_applied(),
-            );
-        }
+        stop_fence::allow_open(&base, &r.execution.operation_id)?;
         if let Some(w) = slot.as_ref() {
             require(
                 w.operation == r.execution.operation_id,
@@ -508,6 +495,9 @@ impl RuntimeWorkers {
             &p.sandbox.policy.network,
         )
         .and_then(|routes| {
+            // Cold setup can take longer than the Host shutdown deadline.
+            // Do not start a writer if the stop won during preparation.
+            stop_fence::allow_open(&base, &r.execution.operation_id)?;
             sandbox.create_for(
                 &specification,
                 Some(&self.root),
@@ -769,27 +759,8 @@ impl RuntimeWorkers {
         Ok(())
     }
     pub(super) fn stop(&self, s: &Session, e: &RuntimeExecution) -> Result<WorkerStop> {
-        self.cancel_start(&s.id, &e.operation_id)?;
         let cell = self.cell(&s.id)?;
-        let mut slot = cell.lock().map_err(storage)?;
-        let base = self.location(s)?;
-        require(
-            e.session_id == s.id && uuid::Uuid::parse_str(&e.operation_id).is_ok(),
-            "停止操作身份不符",
-        )?;
-        let coordinator = base.join("coordinator");
-        private_dir(&coordinator)?;
-        // A per-operation physical fence outlives the protocol connection and
-        // prevents an already granted but delayed open from creating a writer
-        // after its stop proof. No database/application writer mutex is held.
-        write_private(
-            &coordinator.join(format!("{}.stop-fence.json", e.operation_id)),
-            &serde_json::to_vec(&json!({"session_id":s.id,"operation_id":e.operation_id}))
-                .map_err(storage)?,
-        )?;
-        std::fs::File::open(&coordinator)
-            .and_then(|file| file.sync_all())
-            .map_err(storage)?;
+        let (base, mut slot) = self.fence_and_lock(s, e, &cell)?;
         let root = base.parent().unwrap().parent().unwrap();
         let sandbox = DockerSandbox::new(root)?;
         let mut mode = "recovery_owned_container_stop".to_string();

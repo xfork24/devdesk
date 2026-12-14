@@ -31,6 +31,7 @@
           "header":{"$ref":"#/$defs/row"},
           "hidden":{"enum":["skip","include","reject"]},
           "subtotal_labels":{"$ref":"#/$defs/columns"},
+          "subtotal_key":{"$ref":"#/$defs/label","description":"只在这一分组列识别小计标记。缺省时沿用任意分组列匹配。"},
           "allow_negative":{"type":"boolean"}
         }
       }
@@ -41,7 +42,12 @@
       "properties":{
         "op":{"enum":["divide","add","subtract","multiply"]},
         "scale":{"type":"integer","minimum":0,"maximum":8},
-        "rounding":{"enum":["half_up","half_even","down"]}
+        "rounding":{"enum":["half_up","half_even","down"]},
+        "settlement":{
+          "description":"两表分别按键汇总后，按各自步长向下或向上取整，展示结算值并用它们计算结果。预览仅作对照，出表须委托实现包内结算处理器。",
+          "type":"object","additionalProperties":false,"required":["left","right"],
+          "properties":{"left":{"$ref":"#/$defs/quantization"},"right":{"$ref":"#/$defs/quantization"}}
+        }
       }
     },
     "output":{
@@ -59,6 +65,10 @@
     "basis":{"type":"array","maxItems":128,"items":{"$ref":"#/$defs/label"}}
   },
   "$defs":{
+    "quantization":{
+      "type":"object","additionalProperties":false,"required":["mode","increment"],
+      "properties":{"mode":{"enum":["floor","ceil"]},"increment":{"enum":["1","0.5"]}}
+    },
     "label":{"type":"string","minLength":1,"maxLength":160,"pattern":"^[^\\s=\\x00-\\x1f][^\\x00-\\x1f]*$"},
     "sheet":{"type":"string","minLength":1,"maxLength":31,"pattern":"^[^\\\\/\\[\\]:*?\\x00-\\x1f]+$"},
     "columns":{"type":"array","minItems":1,"maxItems":32,"uniqueItems":true,"items":{"$ref":"#/$defs/label"}},

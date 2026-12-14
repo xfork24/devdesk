@@ -120,6 +120,7 @@ fn approved(engine: &Engine, root: &str, tag: &str) -> Result<(String, Value)> {
     Ok((text(&proof, "id")?.to_owned(), output.data["value"].clone()))
 }
 
+mod batches;
 mod candidates;
 mod coverage;
 pub(crate) mod decisions;
@@ -521,6 +522,13 @@ fn isolated_trial(
         .args(["-E", "-B"])
         .arg(sdk.join("lib/materials/trial.py"))
         .current_dir(root);
+    // Managed workers may require the same local Docker daemon as this Host.
+    // Do not inherit remote endpoints, contexts or registry credentials.
+    if let Ok(endpoint) = std::env::var("DOCKER_HOST")
+        && endpoint.starts_with("unix:///")
+    {
+        trial.env("DOCKER_HOST", endpoint);
+    }
     let host = std::env::current_exe().map_err(storage)?;
     let mut trial_input = json!({"host":host,"archive":archive,"plan":p["plan"],"materials":files,"day":p["day"],"manifest":build});
     if let Some(expected) = expected {
@@ -530,11 +538,30 @@ fn isolated_trial(
         )?;
         let data = engine.read_material(expected)?;
         trial_input["expected"] = json!({"name":"expected.xlsx","sha256":expected.sha256,"content_base64":STANDARD.encode(data)});
+    } else if batches::supported(&p["plan"]) {
+        trial_input["batch_evidence"] = json!(true);
     }
-    let data = execute(
+    // Only the Host operator can opt into a local browser. Never accept
+    // executables, web paths or launch flags from a package or its inputs.
+    let web_trial =
+        trial_input["batch_evidence"] == true && std::env::var_os("DEVDESK_TRIAL_WEB").is_some();
+    if web_trial {
+        for key in [
+            "DEVDESK_TRIAL_WEB",
+            "DEVDESK_TRIAL_PLAYWRIGHT",
+            "DEVDESK_TRIAL_BROWSER_BIN",
+            "DEVDESK_TRIAL_ROWS",
+        ] {
+            if let Some(value) = std::env::var_os(key) {
+                trial.env(key, value);
+            }
+        }
+    }
+    let data = crate::material_processor::execute_with_timeout(
         trial,
         serde_json::to_vec(&trial_input).map_err(storage)?,
         96 * 1024 * 1024,
+        std::time::Duration::from_secs(if web_trial { 300 } else { 90 }),
     )?;
     let mut reply: Value = serde_json::from_slice(&data).map_err(storage)?;
     if expected.is_some() && reply["ok"] != true {
@@ -547,6 +574,15 @@ fn isolated_trial(
     require(reply["ok"] == true, "隔离环境试装失败")
         .map_err(|e| e.with_context("trial", reply["error"].clone()))?;
     let mut result = reply["result"].take();
+    require(
+        result.get("batch_evidence").is_some()
+            == (expected.is_none() && batches::supported(&p["plan"])),
+        "试装批次证据与所选验证范围不符",
+    )?;
+    require(
+        web_trial == result["batch_evidence"]["resubmitted"]["web"].is_object(),
+        "网页试装回执与启用范围不符",
+    )?;
     let output = STANDARD
         .decode(text(&result, "output_base64")?)
         .map_err(storage)?;
@@ -679,10 +715,23 @@ fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest
         return Ok(record.value);
     }
     let packages = workspace.domain_packages()?;
-    let title = text(p, "title")?;
     let domain = text(&p["plan"]["domain"], "id")?;
+    let linked = feedback::revision_target(workspace, engine, run, domain)?;
+    let title = linked
+        .as_ref()
+        .map_or(text(p, "title")?, |(_, title)| title.as_str());
     let selection = fingerprint(workspace, domain, title)?;
+    if let Some((project, _)) = &linked {
+        require(
+            selection["pilot"].as_str() == Some(project.as_str()),
+            "原试点项目已变更，请重新核对关联修订",
+        )?;
+    }
     let artifact = implementation(engine, request)?;
+    require(
+        p["plan"]["compute"].get("settlement").is_none() || artifact.is_some(),
+        "分组结算须使用已签收的软件团队交付包，不能直接使用未实现的模板",
+    )?;
     let sdk = sdk_root()?;
     let scratch = Scratch::new()?;
     let root = &scratch.0;
@@ -746,7 +795,10 @@ fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest
     impact::validate_preflight(&selection, &build)?;
     impact::check_pilot_driver(workspace, &selection)?;
     let review = packages.review(&bytes)?;
-    let (result, file) = isolated_trial(engine, project, p, &build, &archive, None)?;
+    let (mut result, file) = isolated_trial(engine, project, p, &build, &archive, None)?;
+    if batches::supported(&p["plan"]) {
+        batches::seal(engine, project, &key, &proof, &mut result)?;
+    }
     let package = engine.seal_material(project, "candidate.zip", "package", &bytes)?;
 
     require(
@@ -755,7 +807,7 @@ fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest
     )?;
     let _guard = decisions::guard(run)?;
     decisions::active(engine, &proof)?;
-    let prepared = json!({"build_id":key,"requirements":proof,"domain":domain,"title":text(p,"title")?,"archive":package,
+    let prepared = json!({"build_id":key,"requirements":proof,"domain":domain,"title":title,"archive":package,
         "manifest":build,"review_digest":review["review_digest"],"signature":review["signature"]["status"],
         "baseline":selection,"trial":result,"sample":file,"plan":p["plan"],"implementation":p["implementation"]});
     let value = engine

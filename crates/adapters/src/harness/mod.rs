@@ -23,6 +23,7 @@ mod protocol;
 mod routing;
 mod runtime_workers;
 mod startup;
+mod stop_fence;
 mod worker;
 mod workspace;
 

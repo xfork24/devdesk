@@ -9,6 +9,51 @@ from rsi import Client, read, revision, write
 FIELD = "/steps/0/executor/arguments/target/source/pointer"
 
 
+def verification_cases():
+    def task(event, cached, receipt, fallback):
+        return {
+            "routing": {
+                "event": event,
+                "cached": cached,
+                "receipt": receipt,
+                "fallback": fallback,
+            }
+        }
+
+    cases = []
+    for i, (kind, params) in enumerate(
+        zip(
+            ("original", "holdout", "holdout", "retained", "retained"),
+            (
+                ("duplicate", "crew-A", "crew-B", "crew-A"),
+                ("timeout", "crew-C", "crew-D", "crew-F"),
+                ("supplement", "crew-G", "crew-G", "crew-A"),
+                ("regular", "crew-P", "crew-P", "crew-P"),
+                ("new", "crew-T", "crew-T", "crew-K"),
+            ),
+            strict=True,
+        )
+    ):
+        cases.append(
+            {
+                "key": f"case-{i}",
+                "class": kind,
+                "baseline_passes": i >= 2,
+                "inputs": task(*params),
+                "checks": [
+                    {
+                        "step": "route",
+                        "port": "receipt",
+                        "pointer": "/target",
+                        "equals": params[2],
+                    }
+                ],
+            }
+        )
+
+    return cases
+
+
 def dispatch_trial(base: Path):
     out = base / "dispatch"
     out.mkdir(mode=0o700, exist_ok=True)
@@ -139,46 +184,7 @@ def dispatch_trial(base: Path):
         ),
     )
 
-    def task(event, cached, receipt, fallback):
-        return {
-            "routing": {
-                "event": event,
-                "cached": cached,
-                "receipt": receipt,
-                "fallback": fallback,
-            }
-        }
-
-    cases = []
-    for i, (kind, params) in enumerate(
-        zip(
-            ("original", "holdout", "holdout", "retained", "retained"),
-            (
-                ("duplicate", "crew-A", "crew-B", "crew-A"),
-                ("timeout", "crew-C", "crew-D", "crew-F"),
-                ("supplement", "crew-G", "crew-G", "crew-A"),
-                ("regular", "crew-P", "crew-P", "crew-P"),
-                ("new", "crew-T", "crew-T", "crew-K"),
-            ),
-            strict=True,
-        )
-    ):
-        cases.append(
-            {
-                "key": f"case-{i}",
-                "class": kind,
-                "baseline_passes": i >= 2,
-                "inputs": task(*params),
-                "checks": [
-                    {
-                        "step": "route",
-                        "port": "receipt",
-                        "pointer": "/target",
-                        "equals": params[2],
-                    }
-                ],
-            }
-        )
+    cases = verification_cases()
 
     def execute(config, payload):
         return c.command(

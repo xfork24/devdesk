@@ -476,7 +476,8 @@ impl Engine {
                                                 Ok(parsed) => parsed,
                                                 Err(error) => {
                                                     if error.code == "output_invalid"
-                                                    && self.can_resubmit_proposal(&mut commit, root, &next)?
+                                                    && next.step == "propose"
+                                                    && self.can_resubmit_improvement(&mut commit, root, &next)?
                                                     && self.schedule_workflow_self_repair(
                                                         &mut commit, resources, &mut next,
                                                         "原提案的 JSON 封套未通过解析，未接纳任何候选。",
@@ -488,6 +489,15 @@ impl Engine {
                                                     return Err(error);
                                                 }
                                             };
+                                        if self.repair_unlinked_review(
+                                            &mut commit,
+                                            root,
+                                            resources,
+                                            &mut next,
+                                            &result.value,
+                                        )? {
+                                            return Ok(());
+                                        }
                                         if !result.repairs.is_empty() {
                                             format_repair = Some((
                                                 tid,

@@ -1,6 +1,7 @@
 //! One request owns every reservation. The request revision arbitrates simultaneous
 //! admissions. Recovery reuses the original root and Turn, never a fresh allowance.
 use super::*;
+use crate::workflow_resources::WorkflowResources;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -70,11 +71,44 @@ pub(super) fn reserve(data: &mut Value, root: &str, slot: ImprovementRun) -> Res
     Ok(())
 }
 
+/// Only the missing request link is repairable. Freeze the complete submitted
+/// decision, including a rejection, without inserting an ID on the Agent's behalf.
+fn unlinked_review(result: &Value, feedback: &Value) -> Option<String> {
+    let receipt = &result["outputs"]["receipt"];
+    let fields = receipt.as_object()?;
+    (result["status"] == "completed"
+        && result["summary"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty())
+        && result["outputs"].as_object()?.len() == 1
+        && fields.len() == 4 + usize::from(fields.contains_key("portable"))
+        && !fields.contains_key("request_id")
+        && fields.get("portable").is_none_or(Value::is_boolean)
+        && receipt["approve"].is_boolean()
+        && receipt["reason"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 4000)
+        && ["candidate_digest", "evidence_digest"]
+            .iter()
+            .all(|key| feedback[*key].is_string() && receipt[*key] == feedback[*key]))
+    .then(|| configuration_hash(receipt))
+}
+
+fn check_linked_review(result: &Value, key: &str, expected: &Value) -> Result<()> {
+    let mut receipt = result["outputs"]["receipt"].clone();
+    let id = receipt.as_object_mut().and_then(|r| r.remove("request_id"));
+    require(
+        result["status"] == "completed"
+            && id.as_ref().and_then(Value::as_str) == Some(key)
+            && expected == &configuration_hash(&receipt),
+        "评审补交只能补齐原请求标识，不可更改决定、依据或证据摘要",
+    )
+}
+
 impl Engine {
-    /// Allow the original author to resubmit a malformed JSON envelope once.
-    /// This never selects between duplicate fields, repeats a measured case,
-    /// or asks an independent reviewer to reconsider a decision.
-    pub(crate) fn can_resubmit_proposal(
+    /// Only the original read-only one-step author or reviewer may resubmit.
+    /// Never repeat a measured case or request another independent judgment.
+    pub(crate) fn can_resubmit_improvement(
         &self,
         commit: &mut WorkflowCommit<'_>,
         root: &WorkflowHeaderFacts,
@@ -89,17 +123,18 @@ impl Engine {
             return Ok(false);
         };
         let workflow = &root.instance.workflow_ref;
+        let review = step.step == "review";
         if step.sequence != 1
-            || step.step != "propose"
+            || !(review || step.step == "propose")
             || !step.outputs.is_empty()
             || !workflow.starts_with("rsi-")
-            || !workflow.ends_with(".propose:1")
+            || !workflow.ends_with(&format!(".{}:1", step.step))
             || root.instance.plan.document.steps.len() != 1
             || !root
                 .instance
                 .plan
                 .permission_locks
-                .get(&format!("{workflow}:propose"))
+                .get(&format!("{workflow}:{}", step.step))
                 .is_some_and(|lock| require_read_only_review(lock).is_ok())
         {
             return Ok(false);
@@ -113,12 +148,27 @@ impl Engine {
             &text(data, "policy_ref")?,
         )?;
         commit.witness([version(&row), version(&policy)])?;
-        Ok(request.r#type == REQUEST
+        let current = if review {
+            data["status"] == "verifying"
+                && data["review_execution_id"] == root.record.id
+                && data["policy"]["evaluation"]["review_workflow_ref"] == *workflow
+                && step
+                    .agent_revision_id
+                    .as_deref()
+                    .is_some_and(|id| data["policy"]["evaluation"]["reviewer_ref"] == id)
+                && step
+                    .inputs
+                    .get("feedback")
+                    .is_some_and(|f| f["request_id"] == key)
+        } else {
+            data["status"] == "proposing"
+                && data["proposal_execution_id"] == root.record.id
+                && data["policy"]["proposal_workflow_ref"] == *workflow
+        };
+        Ok(current
+            && request.r#type == REQUEST
             && request.scope == root.record.scope
-            && data["status"] == "proposing"
-            && data["proposal_execution_id"] == root.record.id
             && data["lifecycle"]["observed_execution_id"] == root.record.id
-            && data["policy"]["proposal_workflow_ref"] == *workflow
             && data["policy_revision"] == policy.revision
             && data["policy"]["matching"]["expires_at"]
                 .as_u64()
@@ -130,6 +180,52 @@ impl Engine {
                         .as_u64()
                         .is_some_and(|used| used < limit)
                 }))
+    }
+
+    pub(crate) fn repair_unlinked_review(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+        step: &mut StepExecution,
+        result: &Value,
+    ) -> Result<bool> {
+        let Some(key) = root
+            .record
+            .refs
+            .get("improvement_evaluation")
+            .and_then(Value::as_str)
+            .filter(|_| step.step == "review")
+        else {
+            return Ok(false);
+        };
+        if let Some(digest) = step.runtime_context.get("unlinked_review_digest") {
+            check_linked_review(result, key, digest)?;
+            return Ok(false);
+        }
+        let Some(digest) = step
+            .inputs
+            .get("feedback")
+            .and_then(|f| unlinked_review(result, f))
+        else {
+            return Ok(false);
+        };
+        if !self.can_resubmit_improvement(commit, root, step)? {
+            return Ok(false);
+        }
+        // Render the retry against the same context that the intent will replay.
+        let mut linked = step.clone();
+        linked.runtime_context["unlinked_review_digest"] = json!(digest);
+        if self.schedule_workflow_self_repair(
+                commit, resources, &mut linked,
+                "独立评审回执缺少 request_id，未接纳原交付。",
+                &format!("请在原 outputs.receipt 中仅补齐 request_id，值为 {key}。其他字段原样保留，不重新评审，重交完整 JSON。"),
+            )?.is_none()
+        {
+            *step = linked;
+            return Ok(true);
+        }
+        Ok(false)
     }
 
     // Commit the exact Turn reservation together with its existing open intent.
@@ -304,4 +400,45 @@ fn t08_retry_and_interruption_never_regrant_a_cancelled_or_unknown_attempt() {
         "improvement_budget_exhausted"
     );
     assert_eq!(reopened["allocations"].as_array().unwrap().len(), 2);
+}
+
+#[cfg(test)]
+#[test]
+fn unlinked_review_resubmission_accepts_only_the_missing_identity() {
+    let source = json!({"request_id":"review-id","candidate_digest":"C","evidence_digest":"E"});
+    for approve in [false, true] {
+        let original = json!({"status":"completed","summary":"checked","outputs":{"receipt":{
+            "candidate_digest":"C","evidence_digest":"E","approve":approve,"portable":false,"reason":"reviewed"}}});
+        let digest = json!(unlinked_review(&original, &source).unwrap());
+        assert!(check_linked_review(&original, "review-id", &digest).is_err());
+        let mut fixed = original.clone();
+        fixed["outputs"]["receipt"]["request_id"] = json!("review-id");
+        assert!(unlinked_review(&fixed, &source).is_none());
+        check_linked_review(&fixed, "review-id", &digest).unwrap();
+        for (field, value) in [
+            ("approve", json!(!approve)),
+            ("reason", json!("changed")),
+            ("portable", json!(true)),
+            ("candidate_digest", json!("other")),
+            ("evidence_digest", json!("other")),
+            ("request_id", json!("other")),
+        ] {
+            let mut changed = fixed.clone();
+            changed["outputs"]["receipt"][field] = value;
+            assert!(check_linked_review(&changed, "review-id", &digest).is_err());
+        }
+        for (field, value) in [
+            ("request_id", Value::Null),
+            ("approve", Value::Null),
+            ("reason", json!(" ")),
+            ("portable", json!("true")),
+            ("other", json!(true)),
+            ("candidate_digest", json!("wrong")),
+            ("evidence_digest", json!("wrong")),
+        ] {
+            let mut malformed = original.clone();
+            malformed["outputs"]["receipt"][field] = value;
+            assert!(unlinked_review(&malformed, &source).is_none());
+        }
+    }
 }

@@ -1,6 +1,7 @@
 """Run a compiled report in a disposable loopback Host with a fresh credential."""
 
 import base64
+import datetime as dt
 import http.cookiejar
 import json
 import os
@@ -99,7 +100,7 @@ class Client:
 
 
 @contextmanager
-def isolated_host(binary):
+def isolated_host(binary, *, web=None):
     require(binary.is_absolute() and binary.is_file(), "需要已安装的 Host 可执行文件")
     with tempfile.TemporaryDirectory(prefix="devdesk-trial-") as directory:
         root = Path(directory)
@@ -113,11 +114,15 @@ def isolated_host(binary):
             "DEVDESK_SDK": str(SDK),
             "DEVDESK_PYTHON": sys.executable,
         }
+        endpoint = os.environ.get("DOCKER_HOST", "")
+        if endpoint.startswith("unix:///"):
+            env["DOCKER_HOST"] = endpoint
         log = root / "host.log"
         with log.open("w") as output:
             host = subprocess.Popen(
                 [
                     str(binary),
+                    *(["--web-dir", web] if web else []),
                     "--host",
                     "127.0.0.1",
                     "--port",
@@ -136,7 +141,16 @@ def isolated_host(binary):
                 while host.poll() is None and time.monotonic() < deadline:
                     bound = re.search(r"http://127\.0\.0\.1:[1-9]\d*", log.read_text())
                     if bound:
-                        yield Client(bound[0], token)
+                        # Registration of a packaged worker can use its full
+                        # 45 s description budget on a cold local daemon.
+                        client = Client(bound[0], token, timeout=52)
+                        if web:
+                            from trial_web import probe
+
+                            client.browser_trial = lambda *args: probe(
+                                client, token, root, *args
+                            )
+                        yield client
                         return
                     time.sleep(0.1)
                 raise Invalid("隔离 Host 启动失败", code="trial_unavailable")
@@ -179,6 +193,8 @@ def trial(client, request):
             "report.py",
             "verify.py",
             "trial.py",
+            "trial_web.py",
+            "trial-web.mjs",
             "requirements.txt",
             "plan.schema.json",
         ]:
@@ -231,71 +247,22 @@ def trial(client, request):
         client.upload(scope, item, "input" if i < 2 else "template")
         for i, item in enumerate(request["materials"])
     ]
-    owner = {"epoch": epoch, "project_id": project, "entity_id": str(uuid4())}
-    entity = client.call(
-        "domain.entity.put",
-        **owner,
-        expected_revision=0,
-        type_ref=f"{prefix}.batch:{suffix}",
-        command_id=uuid4().hex,
-        data={"materials": refs, "revision": 1, "day": day},
-    )
-    config = client.call(
-        "query.work_configuration", **scope, owner_id=entity["id"], view="start"
-    )["configuration"]
-    require(
-        config
-        and config["data"]["workflow_ref"] == defaults["workflow_ref"]
-        and config["data"]["standard_ref"] == defaults["standard_ref"],
-        "试装项目未采用目标规范",
-    )
-    receipt = client.call(
-        "domain.workflow.start",
-        **owner,
-        expected_revision=entity["revision"],
-        command_id=uuid4().hex,
-        work_configuration_ref=config["id"],
-    )
-    root = receipt["execution_id"]
-    deadline = time.monotonic() + 35
-    while True:
-        view = client.call(
-            "query.domain.workflow", epoch=epoch, project_id=project, execution_id=root
+    # Only the public build requests this. A trial with an independently
+    # supplied answer runs once and never exports its batch records.
+    capture = request.get("batch_evidence") is True
+    receipts = {}
+    batch = (client, scope, defaults, refs, info)
+    if capture:
+        # Version 1 report sources explicitly bind a required date column.
+        # Keep every workbook byte and change only the requested date.
+        when = dt.date.fromisoformat(day)
+        other = when + dt.timedelta(days=1 if when < dt.date.max else -1)
+        _, receipts["wrong_day"] = run_batch(
+            *batch, other.isoformat(), 1, capture, reject=True
         )
-        instance = view["record"]["data"]
-        if instance["status"] == "completed":
-            break
-        for step in view.get("runtime", {}).get("steps", []):
-            if step["status"] in (
-                "waiting_input",
-                "failed",
-                "needs_input",
-                "cancelled",
-                "needs_reconciliation",
-            ):
-                raise Invalid(
-                    step.get("reason") or "试装步骤未通过", step["step"], "trial_failed"
-                )
-        require(
-            instance["status"] not in ("cancelled", "failed", "blocked")
-            and time.monotonic() < deadline,
-            "试装未按时完成",
-            root,
-            "trial_failed",
-        )
-        time.sleep(0.15)
-    require(instance["workflow_ref"] == defaults["workflow_ref"], "实际启动版本不符")
-    submissions = client.call(
-        "query.domain.entities",
-        project_id=project,
-        epoch=epoch,
-        types=[f"{prefix}.workbook:{suffix}"],
-    )["records"]
-    require(
-        len(submissions) == 1 and submissions[0]["origin"]["root_id"] == root,
-        "缺少原工作流制表结果",
-    )
-    entity = submissions[0]
+
+    entity, original = run_batch(*batch, day, 1, capture)
+    root = entity["origin"]["root_id"]
     result = entity["data"]
     require(
         result["verified"] and result["plan_digest"] == plan_digest,
@@ -326,21 +293,233 @@ def trial(client, request):
         "project_id": project,
         "epoch": epoch,
         "standard_ref": defaults["standard_ref"],
-        "workflow_ref": instance["workflow_ref"],
-        "work_configuration_ref": config["id"],
+        "workflow_ref": original["workflow_ref"],
+        "work_configuration_ref": original["work_configuration_ref"],
         "execution_id": root,
         "origin": entity["origin"],
         "input_digests": [m["sha256"] for m in refs],
         "artifact_sha256": reference["sha256"],
     }
+    if capture:
+        receipts["corrected"] = original
+        successor, receipts["resubmitted"] = run_batch(*batch, day, 2, capture)
+        # Identical bytes can share a sealed material, but both business
+        # records must remain separately addressable after resubmission.
+        new = successor["data"]
+        previous = client.call(
+            "query.domain.entity",
+            epoch=epoch,
+            project_id=project,
+            entity_id=entity["id"],
+        )
+        require(
+            new["verified"]
+            and new["plan_digest"] == plan_digest
+            and new["sha256"] == reference["sha256"]
+            and successor["id"] != previous["id"]
+            and previous["origin"] == entity["origin"]
+            and previous["data"]["output"] == reference,
+            "重交结果、规则或成品身份不符",
+        )
+        for label, book in [("current", successor), ("previous", previous)]:
+            ref = book["data"]["output"]
+            payload = client.post("/materials/content", {**scope, "reference": ref})
+            require(
+                digest(payload) == ref["sha256"] == result["sha256"],
+                "重交后取回内容不符",
+            )
+            receipts["resubmitted"][label + "_download"] = {
+                "workbook_id": book["id"],
+                "material_id": ref["material_id"],
+                "sha256": digest(payload),
+            }
+        for key, receipt in receipts.items():
+            receipt.update(
+                source="isolated_host_rpc",
+                case=key,
+                archive_sha256=digest(archive),
+                project_id=project,
+                plan_digest=plan_digest,
+                input_digests=result["trial"]["input_digests"],
+            )
+        if hasattr(client, "browser_trial"):
+            receipts["resubmitted"]["web"] = client.browser_trial(
+                project, request, refs, reference
+            )
+        result["batch_evidence"] = receipts
     return result
+
+
+def run_batch(
+    client, scope, defaults, refs, info, day, revision, capture, *, reject=False
+):
+    """Retain the actual RPC records needed after the isolated Host exits."""
+    epoch = scope["domain_epoch"]
+    project = scope["project_id"]
+    owner = {"epoch": epoch, "project_id": project, "entity_id": str(uuid4())}
+    data = {"materials": refs, "revision": revision, "day": day}
+    entity = client.call(
+        "domain.entity.put",
+        **owner,
+        expected_revision=0,
+        type_ref=f"{info['id']}.batch:{info['revision']}",
+        command_id="report-put-" + owner["entity_id"],
+        data=data,
+    )
+    config = client.call(
+        "query.work_configuration", **scope, owner_id=entity["id"], view="start"
+    )["configuration"]
+    require(
+        config
+        and config["data"]["workflow_ref"] == defaults["workflow_ref"]
+        and config["data"]["standard_ref"] == defaults["standard_ref"],
+        "试装项目未采用目标规范",
+    )
+    launch = dict(
+        **owner,
+        expected_revision=entity["revision"],
+        command_id="report-run-" + entity["id"],
+        work_configuration_ref=config["id"],
+    )
+    starts = [
+        client.call("domain.workflow.start", **launch)
+        for _ in range(2 if capture else 1)
+    ]
+    root = starts[0]["execution_id"]
+    require(all(s["execution_id"] == root for s in starts), "重复启动产生不同执行")
+    deadline = time.monotonic() + 35
+    while True:
+        view = client.call(
+            "query.domain.workflow", epoch=epoch, project_id=project, execution_id=root
+        )
+        instance = view["runtime"]
+        if instance["status"] in ("completed", "failed", "cancelled", "blocked"):
+            break
+        # Child failure is visible before the next scheduler tick closes
+        # the parent. Never freeze a still-running root as rejection proof.
+        if any(
+            step["status"] in ("waiting_input", "needs_input", "needs_reconciliation")
+            for step in instance["steps"]
+        ) and instance["status"] != "running":
+            break
+        require(time.monotonic() < deadline, "试装未按时完成", root, "trial_failed")
+        time.sleep(0.15)
+    require(
+        instance["workflow_ref"] == defaults["workflow_ref"]
+        and instance["root_instance_id"] == root
+        and instance["owner_id"] == entity["id"]
+        and instance["inputs"]["request"] == data,
+        "试装实际版本、批次或原件不符",
+    )
+    steps = instance["steps"]
+    # A rejected aggregate can leave later steps unstarted. Inspect the
+    # actual rejecting step, not the final position in the frozen plan.
+    last = next(
+        (
+            step
+            for step in steps
+            if step["status"] in ("failed", "needs_input", "waiting_input")
+        ),
+        steps[-1] if steps else {},
+    )
+    if instance["status"] != "completed" and not reject:
+        raise Invalid(
+            last.get("reason") or "试装步骤未通过",
+            last.get("step", root),
+            "trial_failed",
+        )
+    submissions = client.call(
+        "query.domain.entities",
+        project_id=project,
+        epoch=epoch,
+        types=[f"{info['id']}.workbook:{info['revision']}"],
+    )["records"]
+    matches = [s for s in submissions if s["origin"]["root_id"] == root]
+    if reject:
+        reason = "业务日期与报表日不一致" if reject is True else reject
+        require(
+            instance["status"] in ("failed", "blocked", "needs_input", "waiting_input")
+            and last.get("status") in ("failed", "needs_input", "waiting_input")
+            and reason in (last.get("reason") or "")
+            and (not submissions if reject is True else not matches)
+            and not any(s["outputs"] for s in steps),
+            "异常批次未按约定拒收或产生了结果",
+            last.get("reason", root),
+            "trial_failed",
+        )
+    else:
+        require(
+            len(matches) == 1
+            and len(submissions) == revision
+            and matches[0]["origin"]["owner_id"] == entity["id"],
+            "缺少批次的唯一制表结果",
+        )
+    record = {
+        "workflow_ref": instance["workflow_ref"],
+        "work_configuration_ref": config["id"],
+    }
+    if capture:
+        history = client.call(
+            "query.work_configuration", **scope, owner_id=entity["id"]
+        )["history"]
+        require(
+            {r["data"]["instance_id"] for r in history} == {root}
+            and all(
+                r["data"]["standard_ref"] == defaults["standard_ref"] for r in history
+            ),
+            "冻结工单与唯一执行不一致",
+        )
+        record.update(
+            day=day,
+            revision=revision,
+            owner_id=entity["id"],
+            execution_id=root,
+            status=instance["status"],
+            command_id=launch["command_id"],
+            starts=starts,
+            standard_ref=defaults["standard_ref"],
+            history=[
+                {key: r[key] for key in ("id", "revision", "content_hash")}
+                | {"instance_id": r["data"]["instance_id"]}
+                for r in history
+            ],
+            steps=[
+                {
+                    key: step[key]
+                    for key in (
+                        "id",
+                        "step",
+                        "status",
+                        "reason",
+                        "outputs",
+                        "tool_call_id",
+                    )
+                }
+                for step in steps
+            ],
+            workbooks=[
+                {
+                    "id": s["id"],
+                    "origin": s["origin"],
+                    "sha256": s["data"]["sha256"],
+                    "material_id": s["data"]["output"]["material_id"],
+                }
+                for s in matches
+            ],
+        )
+    return (matches[0] if matches else None), record
 
 
 def main():
     try:
         request = json.load(sys.stdin)
         expected = request.pop("expected", None)
-        with isolated_host(Path(request["host"])) as client:
+        require(
+            expected is None or not request.get("batch_evidence"),
+            "留验试装不得导出批次",
+        )
+        web = os.environ.get("DEVDESK_TRIAL_WEB") if request.get("batch_evidence") else None
+        with isolated_host(Path(request["host"]), web=web) as client:
             result = trial(client, request)
         # Only after the isolated Host and all its workers have exited is
         # the independent answer read by the verifier.

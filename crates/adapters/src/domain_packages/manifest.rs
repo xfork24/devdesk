@@ -274,6 +274,76 @@ pub(super) fn decode_contract<T: serde::de::DeserializeOwned>(
     serde_json::from_value(value).map_err(|_| invalid("领域文件无法解码"))
 }
 
+fn contract_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 128
+        && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+
+// Follow *schema* segments only. In particular, instance paths can contain
+// arbitrary customer identifiers and validation messages can contain values.
+fn exchange_detail(schema: &Value, error: &jsonschema::ValidationError<'_>) -> Option<String> {
+    use jsonschema::error::ValidationErrorKind;
+    let (parent, _) = error.schema_path().as_str().rsplit_once('/')?;
+    let mut location = String::from("$");
+    let mut parts = parent.split('/').skip(1);
+    while let Some(part) = parts.next() {
+        match part {
+            "properties" => {
+                let key = parts.next().filter(|s| contract_key(s))?;
+                location.push('.');
+                location.push_str(key);
+            }
+            "items" => location.push_str("[]"),
+            _ => return None,
+        }
+        if location.len() > 256 {
+            return None;
+        }
+    }
+    let detail = match error.kind() {
+        ValidationErrorKind::Required { .. } => {
+            let object = error.instance().as_object()?;
+            let missing: Vec<_> = schema
+                .pointer(parent)?
+                .get("required")?
+                .as_array()?
+                .iter()
+                .filter_map(Value::as_str)
+                .filter(|key| contract_key(key) && !object.contains_key(*key))
+                .take(8)
+                .collect();
+            if missing.is_empty() {
+                return None;
+            }
+            format!("，{location} 缺少必填字段 {}", missing.join("、"))
+        }
+        ValidationErrorKind::MaxLength { limit } => {
+            format!("，{location} 最多 {limit} 个字符")
+        }
+        ValidationErrorKind::MinLength { limit } => {
+            format!("，{location} 至少 {limit} 个字符")
+        }
+        ValidationErrorKind::MaxItems { limit } => format!("，{location} 最多 {limit} 项"),
+        ValidationErrorKind::MinItems { limit } => format!("，{location} 至少 {limit} 项"),
+        ValidationErrorKind::AdditionalProperties { .. } => {
+            format!("，{location} 包含契约未声明的字段")
+        }
+        ValidationErrorKind::Type { .. } => {
+            let expected = schema.pointer(parent)?.get("type")?.as_str()?;
+            if !matches!(
+                expected,
+                "string" | "integer" | "number" | "array" | "object" | "boolean" | "null"
+            ) {
+                return None;
+            }
+            format!("，{location} 的类型必须为 {expected}")
+        }
+        _ => return None,
+    };
+    Some(detail)
+}
+
 pub(super) fn validate_exchange(schema: Option<&Value>, value: &Value) -> Result<()> {
     if let Some(schema) = schema {
         let validator = jsonschema::options()
@@ -282,21 +352,7 @@ pub(super) fn validate_exchange(schema: Option<&Value>, value: &Value) -> Result
             .build(schema)
             .map_err(|_| invalid("领域处理器 Schema 不可用"))?;
         if let Err(error) = validator.validate(value) {
-            // Report the contract key, never echo user data, a schema, or a
-            // validation error that includes the offending object.
-            let detail = match error.kind() {
-                jsonschema::error::ValidationErrorKind::Required { property } => {
-                    let key = property.as_str().unwrap_or("");
-                    if key.len() <= 128
-                        && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
-                    {
-                        format!("，缺少必填字段 {key}")
-                    } else {
-                        String::new()
-                    }
-                }
-                _ => String::new(),
-            };
+            let detail = exchange_detail(schema, &error).unwrap_or_default();
             return Err(err(
                 "domain_contract",
                 format!("调用输入或结果与领域处理器合同不符{detail}"),
@@ -304,4 +360,56 @@ pub(super) fn validate_exchange(schema: Option<&Value>, value: &Value) -> Result
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exchange_lists_missing_reference_fields_and_caps_without_customer_data() {
+        let schema = json!({"properties":{
+            "materials":{"type":"array","maxItems":2,"items":{
+                "required":["material_id","project_id","revision","name","size","media_type","purpose"]
+            }},
+            "model_ref":{"type":"string","maxLength":512}
+        }});
+        let message = |input: Value| {
+            validate_exchange(Some(&schema), &input)
+                .unwrap_err()
+                .message
+        };
+        let missing = message(json!({"materials":[{"material_id":"customer-private"}]}));
+        assert!(missing.contains(
+            "$.materials[] 缺少必填字段 project_id、revision、name、size、media_type、purpose"
+        ));
+        assert!(!missing.contains("customer-private"));
+        let too_long = message(json!({"model_ref":"私".repeat(514)}));
+        assert!(too_long.contains("$.model_ref 最多 512 个字符"));
+        assert!(!too_long.contains('私'));
+        assert!(
+            message(json!({"model_ref":["private"]})).contains("$.model_ref 的类型必须为 string")
+        );
+        assert!(validate_exchange(Some(&schema), &json!({"model_ref":"合".repeat(512)})).is_ok());
+        assert!(message(json!({"materials":[1,2,3]})).contains("$.materials 最多 2 项"));
+    }
+
+    #[test]
+    fn exchange_keeps_arbitrary_instance_keys_and_unsafe_schema_keys_private() {
+        for schema in [
+            json!({"additionalProperties":{"maxLength":1}}),
+            json!({"additionalProperties":false}),
+            json!({"properties":{"private-key":{"maxLength":1}}}),
+            json!({"required":["private-key"]}),
+        ] {
+            let input = if schema.get("required").is_some() {
+                json!({})
+            } else {
+                json!({"private-key":"private-value"})
+            };
+            let failure = validate_exchange(Some(&schema), &input).unwrap_err();
+            assert_eq!(failure.code, "domain_contract");
+            assert!(!failure.message.contains("private"));
+        }
+    }
 }
