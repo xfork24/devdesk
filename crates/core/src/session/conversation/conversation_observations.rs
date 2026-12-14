@@ -143,15 +143,18 @@ impl Engine {
             },
         ];
         if terminal {
-            if let Some(execution) = turn["client_message_id"]
+            if let Some(assessment_key) = turn["client_message_id"]
                 .as_str()
                 .and_then(|id| id.strip_prefix("delivery-assessment:"))
             {
                 let selected = crate::platform_facts::one(
                     self.store.as_ref(),
                     "governance",
-                    &format!("delivery-architect-assessment:{execution}"),
+                    &format!("delivery-architect-assessment:{assessment_key}"),
                 )?;
+                let execution = assessment_key
+                    .split_once(":retry-")
+                    .map_or(assessment_key, |(id, _)| id);
                 if let Some(request) = &selected.value
                     && request["type"] == "workflow_delivery_architect_assessment"
                     && request["immutable"] == true

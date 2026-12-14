@@ -1,0 +1,133 @@
+"""Start a private software Host and a synthetic, loopback-only pull request target."""
+
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from local_engineering_git import REPO, URL, install
+from rsi_host import ROOT, start, write
+
+__all__ = ["OUTPUT", "REPO", "ROOT", "run", "seed", "write"]
+
+OUTPUT = ROOT / "target/domain-onboarding/engineering-live"
+ARCHIVE = ROOT / "target/domain-onboarding/packages/software-development-0.6.61.zip"
+HARNESSES = {
+    "builtin-harness-" + key
+    for key in [
+        "codex-managed:2",
+        "dsh-multi-provider:3",
+        "pi-managed:2",
+        "opencode-managed:2",
+        "zcode-managed:3",
+    ]
+}
+
+
+def seed(root):
+    directory = root / "seed"
+    if not directory.exists():
+        subprocess.run(
+            [
+                "node",
+                ROOT / "sdk/domain/cli/devdesk-domain.mjs",
+                "build-report",
+                ROOT / "tests/fixtures/domain-models/report-plan.json",
+                "--out",
+                root / "seed.zip",
+                "--source-dir",
+                directory,
+            ],
+            check=True,
+            env={**os.environ, "DEVDESK_PYTHON": sys.executable},
+        )
+    if (directory / ".git").exists():
+        return directory
+    web = directory / "ui/web"
+    entry = web / "reports.mjs"
+    entry.write_text(
+        'import { quantityHint } from "./quantity.mjs";\nimport { labourHint } from "./labour.mjs";\n'
+        + entry.read_text().replace(
+            "h(MaterialPicker, {",
+            """i < 2 && h("p", null, [quantityHint, labourHint][i](files[i]?.[0]?.name)),
+            h(MaterialPicker, {""",
+        )
+    )
+    for label, key in [("工程量", "quantity"), ("人工", "labour")]:
+        (web / (key + ".mjs")).write_text(
+            f'export function {key}Hint(filename) {{ return "{label}"; }}\n'
+        )
+    config = directory / ".devdesk/tests.json"
+    config.parent.mkdir(exist_ok=True)
+    write(
+        config,
+        {
+            "language": "JavaScript",
+            "independent_runner": "node_test",
+            "regression": {
+                "runner": "node_test",
+                "files": ["tests/contract.test.mjs", "tests/report.test.mjs"],
+                "timeout_seconds": 60,
+            },
+        },
+    )
+    return directory
+
+
+def run(args):
+    root = args.output.resolve()
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if root.stat().st_mode & 0o077 or root not in (
+        OUTPUT.resolve(),
+        OUTPUT.with_name("joint-live").resolve(),
+        OUTPUT.with_name("change-live").resolve(),
+    ):
+        raise ValueError("Use a private, dedicated trial directory")
+    directory = seed(root)
+    daemon = install(root, directory)
+    try:
+        env = {
+            "PATH": str(root / "bin") + os.pathsep + os.environ["PATH"],
+            "DEVDESK_GITHUB_LOCAL_AUTH": "cli",
+        }
+        query = subprocess.check_output(
+            ["git", "ls-remote", "--heads", URL, "main"],
+            text=True,
+            env={**os.environ, **env},
+        )
+        if not query.endswith("refs/heads/main\n"):
+            raise RuntimeError("Isolated git endpoint did not answer")
+        with tempfile.TemporaryDirectory(dir=root) as temp:
+            path = Path(temp) / "model.env"
+            prefixes = {"GLM_API_KEY", "ZAI_CODING_CN_API_KEY", "ZHIPU_API_KEY"}
+            filtered = [
+                row
+                for row in args.credentials.read_text().splitlines()
+                if row.partition("=")[0].strip().replace("-", "_").upper() in prefixes
+            ]
+            if not filtered:
+                raise ValueError("Missing model credential")
+            path.write_text("\n".join(filtered) + "\n")
+            path.chmod(0o600)
+            args.credentials = path
+            args.publish_sample = True
+            start(root / "host", args, extra_env=env, harness_ids=HARNESSES)
+    finally:
+        daemon.terminate()
+        daemon.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", type=Path, default=ROOT / "target/debug/devdesk-host")
+    parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--archive", type=Path, default=ARCHIVE)
+    parser.add_argument("--credentials", type=Path, default=ROOT / ".env")
+    parser.add_argument("--auth", type=Path, default=Path.home() / ".codex/auth.json")
+    parser.add_argument("--seconds", type=int, default=5400)
+    parser.add_argument("--resume", action="store_true")
+    os.umask(0o077)
+    run(parser.parse_args())

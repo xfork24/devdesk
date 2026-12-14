@@ -1217,6 +1217,17 @@ impl CliGit {
             }
             Err(error) => return Err(storage(error)),
         };
+        // Do not start Git's non-atomic directory removal while the host still
+        // has protected session mounts or other pending archive cleanup. Keep
+        // this check in the same transaction as the workspace selection.
+        if only_archived
+            && tx.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='feature_archive_cleanup'")
+                .map_err(storage)?.exists([]).map_err(storage)?
+            && tx.prepare("SELECT 1 FROM feature_archive_cleanup JOIN feature_cuts USING(feature_id) LIMIT 1")
+                .map_err(storage)?.exists([]).map_err(storage)?
+        {
+            return Ok(0);
+        }
         let idle = only_archived && devdesk_adapters::project_storage_idle(&tx)?;
         let extension = devdesk_engineering::STORAGE_EXTENSION;
         let resource = devdesk_engineering::WORKSPACE_RESOURCE;

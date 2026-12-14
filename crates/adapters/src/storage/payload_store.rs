@@ -1020,8 +1020,11 @@ pub(super) fn stage_feature_objects(
             objects.entry(artifact.sha256.clone())
         {
             let path = stage.join(entry.key());
-            fs::write(&path, FileArtifacts::new(root.to_owned()).read(&artifact)?)
-                .map_err(storage)?;
+            fs::write(
+                &path,
+                FileArtifacts::new(root.to_owned()).read_checked(&artifact)?,
+            )
+            .map_err(storage)?;
             entry.insert(path);
         }
     }
@@ -1246,6 +1249,44 @@ pub(super) fn purge_unreferenced<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packed_binary_material_restores_by_exact_identity_and_rejects_corruption() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let bytes = b"\x89PNG\r\n\x1a\nzero\0and\xff";
+        let files = FileArtifacts::new(root.clone());
+        let seal = ArtifactSeal::binary(
+            id(),
+            &MaterialOwner::Global,
+            "image/png",
+            bytes,
+            Origin::Human,
+        )
+        .unwrap();
+        let artifact = files.seal_binary(&seal, bytes).unwrap();
+        let pack = id();
+        fs::create_dir_all(root.join("payloads/packs")).unwrap();
+        let path = pack_path(&root, &pack).unwrap();
+        fs::write(&path, bytes).unwrap();
+        let conn = Connection::open(root.join("project.sqlite3")).unwrap();
+        conn.execute("INSERT INTO artifacts(id,relative_path,sha256,media_type,origin) VALUES(?1,?2,?3,?4,'human')",params![artifact.id,artifact.relative_path,artifact.sha256,artifact.media_type]).unwrap();
+        conn.execute(
+            "INSERT INTO payload_pack_objects(sha256,pack,offset,bytes) VALUES(?1,?2,0,?3)",
+            params![artifact.sha256, pack, bytes.len()],
+        )
+        .unwrap();
+        drop(conn);
+        fs::remove_file(root.join(&artifact.relative_path)).unwrap();
+        assert_eq!(files.read_binary(&artifact).unwrap(), bytes);
+        assert!(files.read(&artifact).is_err());
+        let mut bad = artifact.clone();
+        bad.id = id();
+        assert!(files.read_binary(&bad).is_err());
+        fs::write(&path, vec![0; bytes.len()]).unwrap();
+        assert!(files.read_binary(&artifact).is_err());
+    }
 
     #[test]
     fn online_cleanup_keeps_live_payloads_and_inlines_small_receipts() {

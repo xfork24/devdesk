@@ -353,6 +353,12 @@ impl WorkflowCommit<'_> {
             }
             self.witness(dependent.reads.versions().iter().cloned())?;
         }
+        if step.tags.iter().any(|tag| tag == "delegation-join") {
+            self.witness(crate::workflow_delegation::report_guard(
+                self.engine,
+                &instance.root_instance_id,
+            )?)?;
+        }
         let capacity = one(
             self.engine.store.as_ref(),
             "workflow_capacity",

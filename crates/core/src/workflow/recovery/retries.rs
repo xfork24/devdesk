@@ -112,7 +112,7 @@ impl Engine {
                 .execution
                 .failure
                 .as_ref()
-                .is_some_and(|f| f.code == "stale_target" && f.automatic_retry_safe())
+                .is_some_and(WorkflowFailure::requires_delivery_refresh)
         {
             return self.prepare_delivery_refresh(commit, root, resources);
         }
@@ -947,7 +947,8 @@ impl Engine {
             == "inspect"
             && commit.command.payload["execution_id"] == execution.id
             && !root.instance.cancel_requested
-            && crate::workflow_recovery::rejected_agent_output(execution);
+            && (crate::workflow_recovery::rejected_agent_output(execution)
+                || self.unsettled_negative_call(commit, execution)?);
         require(
             execution.status == StepExecutionStatus::NeedsReconciliation || recheck_output,
             "原执行无需核对",

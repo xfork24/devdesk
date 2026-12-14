@@ -1,5 +1,7 @@
 use super::*;
 
+mod model_entry;
+
 pub(super) struct Package {
     pub(super) digest: String,
     pub(super) manifest: Manifest,
@@ -435,6 +437,13 @@ impl Package {
                 })?;
                 check_extension_references(&bundle.entries, &manifest.requires.extensions)?;
                 let provided = provided_sources(&manifest)?;
+                model_entry::validate(
+                    &bundle.defaults,
+                    &bundle.entries,
+                    &entity_types,
+                    &provided,
+                    &manifest,
+                )?;
                 let configuration = match devdesk_core::validate_domain_configuration(
                     &prefix, &bundle, &provided, None,
                 ) {

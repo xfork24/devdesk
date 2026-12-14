@@ -1,0 +1,1126 @@
+import {
+  createElement as h,
+  useDomain,
+  useState,
+  useEffect,
+} from "/assets/devdesk-ui.mjs";
+import {
+  MaterialPicker,
+  MaterialDownload,
+  WorkflowDelegations,
+  WorkflowInstanceView,
+  WorkflowStepInput,
+  PlanningProgress,
+  ProjectImprovement,
+  RoleConversation,
+} from "/assets/devdesk-kit.mjs";
+
+import { Holdout } from "./holdout.mjs";
+
+// prettier-ignore
+const selection=/*DEFAULTS*/null;
+const phases = [
+  "我的接入",
+  "业务讨论",
+  "业务说明与样例",
+  "开发与验收",
+  "上线与运行",
+  "团队改进",
+];
+const status = {
+  approved: "等待安装",
+  installed: "已安装",
+  activating: "已核对影响范围，正在切换",
+  activated: "已激活",
+  created: "正在配置项目",
+  awaiting_first: "等候首单制表和下载",
+  handed_over: "首单已核验，交接完成",
+  blocked: "需要处理",
+  rolling_back: "正在恢复上线前的版本",
+  rolled_back: "已恢复上线前的版本，保留既有数据",
+};
+const fresh = { fresh: true };
+const panel = {
+  border: "1px solid #8994a650",
+  borderRadius: 10,
+  padding: 16,
+  margin: "12px 0",
+};
+const row = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: 10,
+  alignItems: "center",
+};
+const control = {
+  display: "block",
+  width: "100%",
+  padding: 8,
+  boxSizing: "border-box",
+  margin: "6px 0 14px",
+};
+const show = (name, value) =>
+  h(
+    "details",
+    null,
+    h("summary", null, name),
+    h(
+      "pre",
+      { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } },
+      JSON.stringify(value, null, 2),
+    ),
+  );
+const download = (material) =>
+  h(MaterialDownload, { key: material.material_id, material });
+function RevisionSource({ previous }) {
+  if (!previous) return null;
+  try {
+    const record = JSON.parse(previous);
+    if (!record.workbook || !record.release_id || !record.sha256)
+      throw new Error();
+    return h(
+      "section",
+      { style: { overflowWrap: "anywhere" } },
+      h(
+        "p",
+        null,
+        "关联原成品 " + record.workbook + " · 摘要 " + record.sha256,
+      ),
+      show("查看原事项与发布依据", record),
+    );
+  } catch {
+    return h("p", null, "原事项说明 " + previous);
+  }
+}
+
+function NewMatter({ request, scope, open, busy, draft, close }) {
+  const [id, setId] = useState(() => crypto.randomUUID());
+  const [form, setForm] = useState(
+    draft?.data ?? {
+      title: "",
+      request: "",
+      day: "",
+      destination: "",
+      previous: "",
+    },
+  );
+  const [files, setFiles] = useState(() =>
+    draft
+      ? [
+          ...[0, 1, 2].map((i) => draft.data.materials.slice(i, i + 1)),
+          draft.data.references,
+        ]
+      : [[], [], [], []],
+  );
+  const [uploads, setUploads] = useState({});
+  const [region, setRegion] = useState();
+  const [inspection, inspect] = useState(null);
+  const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
+  const disabled = busy || checking || Object.values(uploads).some(Boolean);
+  const input = (field, label, type = "text", placeholder = "") =>
+    h(
+      "label",
+      null,
+      label,
+      h(type === "textarea" ? "textarea" : "input", {
+        type,
+        style: control,
+        rows: 4,
+        required: field !== "destination",
+        value: form[field],
+        placeholder,
+        onChange: (e) => {
+          setForm({ ...form, [field]: e.target.value });
+          setId(crypto.randomUUID());
+        },
+      }),
+    );
+  const materials = files.slice(0, 3).flat();
+  async function peek() {
+    setError("");
+    setChecking(true);
+    try {
+      inspect(
+        await request("material.process", {
+          project_id: scope.project_id,
+          domain_epoch: scope.epoch,
+          command_id: crypto.randomUUID(),
+          operation: "inspect",
+          materials: files.flat(),
+        }),
+      );
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setChecking(false);
+    }
+  }
+  return h(
+    "form",
+    {
+      style: panel,
+      onSubmit: (e) => {
+        e.preventDefault();
+        if (!disabled)
+          open(
+            {
+              id: draft?.id ?? id,
+              ...(draft && { draft, editCommand: id }),
+              data: {
+                ...form,
+                materials,
+                references: files[3],
+                request:
+                  form.request +
+                  (region ? "\n请核对图片区域 " + JSON.stringify(region) : ""),
+              },
+            },
+            true,
+          );
+      },
+    },
+    h("h3", null, draft ? "核对关联修订" : "发起接入"),
+    draft && h(RevisionSource, { previous: draft.data.previous }),
+    h(
+      "p",
+      null,
+      draft
+        ? "请补充当前样例和修订要求。提交后重新讨论并分别签署，原交接记录不变。"
+        : "用一次实际工作说明怎样从原件得到成品。材料不齐也可以先和分析师讨论。",
+    ),
+    input("title", "事项名称", "text", "例如 施工日报汇总"),
+    input("day", "示例业务日", "date"),
+    input(
+      "request",
+      "平时怎么做，怎样算做对了？",
+      "textarea",
+      "可以举例说说核对哪几列、发现错误怎么处理、谁来取件。",
+    ),
+    h(
+      "div",
+      { style: row },
+      ...[
+        "第一份输入",
+        "第二份输入",
+        "空白模板（可选）",
+        "成品样例、图片和说明",
+      ].map((label, i) =>
+        h(MaterialPicker, {
+          key: i,
+          label,
+          projectId: scope.project_id,
+          disabled: busy,
+          value: files[i],
+          purpose: ["input", "input", "template", "reference"][i],
+          multiple: i === 3,
+          accept: i === 3 ? undefined : ".xlsx",
+          onRegion:
+            i === 3
+              ? (value) => {
+                  setRegion(value);
+                  setId(crypto.randomUUID());
+                }
+              : undefined,
+          onBusyChange: (v) => setUploads((old) => ({ ...old, [i]: v })),
+          onChange: (next) => {
+            setFiles((old) => old.map((v, n) => (i === n ? next : v)));
+            setRegion(null);
+            inspect(null);
+            setId(crypto.randomUUID());
+          },
+        }),
+      ),
+    ),
+    h(
+      "p",
+      null,
+      h(
+        "button",
+        {
+          type: "button",
+          onClick: peek,
+          disabled: disabled || !files.flat().length,
+        },
+        "检查材料",
+      ),
+    ),
+    error && h("p", { role: "alert" }, error),
+    inspection && show("查看识别的内容和位置", inspection),
+    h(
+      "details",
+      null,
+      h("summary", null, "开发协作（可选）"),
+      input("destination", "受托项目编号"),
+    ),
+    h(
+      "button",
+      {
+        disabled:
+          disabled ||
+          (!files[0].length && materials.length > 0) ||
+          (!files[1].length && files[2].length > 0),
+      },
+      draft ? "确认提交关联修订" : "提交给业务分析师",
+    ),
+    draft &&
+      h("button", { type: "button", disabled, onClick: close }, "取消编辑"),
+  );
+}
+function Decision({ request, scope, decision, builds, holdout, refresh }) {
+  const [view, showResult] = useState(null);
+  const [failure, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const { name, kind, data, status, output } = decision;
+  const [approvalId] = useState(() => crypto.randomUUID());
+  const [withdrawId] = useState(() => crypto.randomUUID());
+  const [reason, setReason] = useState("");
+  const withdrawn = decision.withdrawn || decision.invalidated;
+  async function withdraw() {
+    wait(true);
+    fail("");
+    try {
+      await request("workflow.release.withdraw", {
+        project_id: scope.project_id,
+        domain_epoch: scope.epoch,
+        root: decision.instance_id,
+        command_id: withdrawId,
+        confirmation_id: decision.confirmation_id,
+        output,
+        reason: reason.trim(),
+      });
+      await refresh();
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  const [sent, markSent] = useState(false);
+  const candidate = builds?.find(
+    ({ value }) =>
+      value.archive.sha256 === data.archive_sha256 &&
+      (kind === "acceptance"
+        ? value.sample.sha256 === data.sample_sha256
+        : value.review_digest === data.review_digest),
+  )?.value;
+  const label = {
+    requirements: "确认本版完整需求",
+    acceptance: "确认本次业务验收结果",
+    release: "批准此版本上线",
+  }[kind];
+  async function confirm() {
+    wait(true);
+    fail("");
+    try {
+      await request("workflow.step.confirm", {
+        project_id: scope.project_id,
+        target: decision.instance_id,
+        command_id: approvalId,
+        expected_revision: decision.revision,
+        payload: {
+          step: decision.step,
+          execution_id: decision.execution_id,
+          input_digest: decision.input_digest,
+          outputs: decision.outputs,
+          accept_result: decision.accept_result,
+          reason: label,
+        },
+      });
+      markSent(true);
+      await refresh();
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  async function preview() {
+    wait(true);
+    fail("");
+    try {
+      showResult(
+        await request("material.process", {
+          project_id: scope.project_id,
+          domain_epoch: scope.epoch,
+          command_id: "preview-" + output,
+          operation: "preview",
+          plan: data.plan,
+          day: data.day,
+          materials: data.materials,
+        }),
+      );
+    } catch (e) {
+      fail(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return h(
+    "article",
+    { style: panel },
+    h(
+      "h3",
+      null,
+      name,
+      " · ",
+      decision.withdrawn
+        ? "已撤回"
+        : decision.invalidated
+          ? "上游签署已撤回"
+          : status === "completed"
+            ? "已确认"
+            : decision.signed
+              ? "已签署，等待接纳"
+              : "待核对",
+    ),
+    h("p", { style: { whiteSpace: "pre-wrap" } }, data.summary),
+    kind === "requirements" &&
+      h(
+        "div",
+        null,
+        h("h4", null, "用于试算的样本 · " + data.day),
+        ...data.materials.map(download),
+        h("button", { disabled: busy, onClick: preview }, "按本版业务说明试算"),
+        view &&
+          h(
+            "section",
+            null,
+            h(
+              "p",
+              null,
+              "共 " +
+                view.row_count +
+                " 组" +
+                (view.partial ? "，下方列出部分结果。" : "。"),
+            ),
+            ...view.samples.map((sample) =>
+              h(
+                "p",
+                { key: sample.row },
+                "第 " +
+                  sample.row +
+                  " 行　" +
+                  sample.values.join(" / ") +
+                  "　依据 " +
+                  sample.cells.map((s) => s.join("、")).join(" / "),
+              ),
+            ),
+            show("查看排除行与计算依据", view.sources),
+          ),
+      ),
+    candidate &&
+      h(
+        "section",
+        null,
+        h(
+          "p",
+          null,
+          candidate.title +
+            " · " +
+            candidate.domain +
+            " · " +
+            candidate.manifest.domain.version,
+        ),
+        download(candidate.sample),
+        h("p", null, "上线包 SHA-256 " + candidate.archive.sha256),
+        kind === "release" &&
+          h(
+            "p",
+            null,
+            candidate.baseline.pilot
+              ? "更新已有试点 · 目标项目 " + candidate.baseline.pilot
+              : "新建试点 · 签署后由平台分配项目编号",
+            " · 现有项目 ",
+            candidate.baseline.projects?.length ?? 0,
+            " 个",
+            ...(candidate.baseline.impacts ?? []).map((x) =>
+              h("span", { key: x.project }, " · " + x.title),
+            ),
+          ),
+      ),
+    decision.audit &&
+      h(
+        "section",
+        null,
+        h("h4", null, "独立评审与处理结果"),
+        decision.audit.reason &&
+          h("p", { role: "alert" }, decision.audit.reason),
+        ...(decision.audit.findings?.missing ?? []).map((x, index) => {
+          const reply = data.resolutions?.find(
+            (r) => r.id === x.id && r.topic === x.topic,
+          );
+          return h(
+            "div",
+            { key: index },
+            h("strong", null, x.id + " · " + x.issue),
+            h("p", null, "影响 " + x.impact),
+            h(
+              "p",
+              null,
+              reply
+                ? reply.resolution + " · 依据 " + reply.evidence
+                : "尚未回应",
+            ),
+          );
+        }),
+        show("独立复核与反例", decision.audit.findings),
+      ),
+    show("逐项检查与记录", data.coverage ?? data.checks ?? data.baseline),
+    kind === "release" &&
+      data.requirements_confirmation &&
+      h("p", null, "依据的需求签署凭证 " + data.requirements_confirmation),
+    kind === "release" &&
+      data.open?.length > 0 &&
+      h(
+        "section",
+        { role: "alert" },
+        "以下上线条件仍未满足。请运营复核后重新提交。",
+        show("未决事项", data.open),
+      ),
+    decision.confirmation_id &&
+      h("p", null, "签署凭证 " + decision.confirmation_id),
+    decision.withdrawn &&
+      h(
+        "p",
+        null,
+        "撤回原因 " +
+          decision.withdrawal.reason +
+          "。已签版本保留供追溯。请发起关联修订，已激活的试点请从上线记录核对后回退。",
+      ),
+    decision.invalidated &&
+      h("p", null, "原签署仅供追溯，继续办理请发起关联修订。"),
+    decision.withdrawable &&
+      !withdrawn &&
+      h(
+        "details",
+        null,
+        h("summary", null, "撤回本次签署"),
+        h(
+          "p",
+          null,
+          "撤回后不能继续使用本次签署。试运行将停止接收新业务，已经生效的变更须单独回退。",
+        ),
+        h(
+          "label",
+          null,
+          "撤回原因",
+          h("textarea", {
+            value: reason,
+            maxLength: 2048,
+            disabled: busy,
+            onChange: (e) => setReason(e.target.value),
+          }),
+        ),
+        h(
+          "button",
+          {
+            type: "button",
+            disabled: busy || !reason.trim(),
+            onClick: withdraw,
+          },
+          "确认撤回本次签署",
+        ),
+      ),
+
+    status === "waiting_confirmation" &&
+      !decision.signed &&
+      !withdrawn &&
+      typeof decision.accept_result === "boolean" &&
+      label &&
+      decision.execution_id &&
+      h(
+        "button",
+        {
+          type: "button",
+          disabled:
+            busy ||
+            sent ||
+            (kind === "release" && data.open?.length > 0) ||
+            decision.audit?.ready === false ||
+            (kind === "acceptance" &&
+              holdout?.required &&
+              holdout.state !== "passed") ||
+            (kind === "requirements" ? !view : !candidate),
+          onClick: confirm,
+        },
+        sent ? "确认已提交" : label,
+      ),
+    status === "waiting_confirmation" &&
+      kind === "requirements" &&
+      !decision.signed &&
+      !withdrawn &&
+      !view &&
+      h("p", null, "请先试算并核对本版样本。"),
+    failure && h("p", { role: "alert" }, failure),
+  );
+}
+function Team({ request, projectId, epoch, refresh }) {
+  const [selected, setProject] = useState(null);
+  const [error, fail] = useState("");
+  useEffect(() => {
+    let active = true;
+    request(
+      "query.workspace",
+      { project_id: projectId, domain_epoch: epoch },
+      fresh,
+    )
+      .then((v) => {
+        if (active) setProject(v.active_project);
+      })
+      .catch((e) => {
+        if (active) fail(e.message);
+      });
+    return () => {
+      active = false;
+    };
+  }, [projectId, epoch, request]);
+  return h(
+    "section",
+    null,
+    h(
+      "p",
+      null,
+      "这里讨论岗位经验和改进建议。当前事项的补充信息请在业务讨论中答复。",
+    ),
+    error && h("p", { role: "alert" }, error),
+    selected &&
+      h(RoleConversation, {
+        project: selected,
+        initialOwner: projectId,
+        request,
+        refresh,
+        preferredAgentId: "domain-onboarding.agent.role.analyst",
+      }),
+    h(ProjectImprovement, { request, projectId }),
+  );
+}
+function Recovery({ request, projectId, record, refresh }) {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, wait] = useState(false);
+  const job = record.value;
+  const prior = job.candidate.baseline?.active?.digest ?? null;
+  const resume =
+    job.state === "blocked" && job.error?.code !== "decision_withdrawn";
+  const canUndo =
+    job.epoch != null &&
+    ["blocked", "awaiting_first", "handed_over"].includes(job.state);
+  if (!resume && !canUndo) return null;
+  async function apply(action) {
+    wait(true);
+    setError("");
+    try {
+      await request("workflow.release.reconcile", {
+        project_id: projectId,
+        command_id: crypto.randomUUID(),
+        action,
+        archive_sha256: job.candidate.archive.sha256,
+        release_id: job.release_id,
+        previous_digest: prior,
+        reason: reason.trim(),
+        expected_revision: record.revision,
+      });
+      setReason("");
+      await refresh();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return h(
+    "details",
+    null,
+    h("summary", null, "恢复操作"),
+    h("p", null, job.error?.message),
+    h(
+      "p",
+      null,
+      "当前包 " +
+        job.candidate.archive.sha256 +
+        "。" +
+        (prior ? "回退目标 " + prior : "首次上线回退会停用该领域。") +
+        "已有项目及业务数据将保留。",
+    ),
+    h(
+      "label",
+      null,
+      "核对记录与操作理由",
+      h("textarea", {
+        value: reason,
+        style: control,
+        onChange: (e) => setReason(e.target.value),
+      }),
+    ),
+    resume &&
+      h(
+        "button",
+        { disabled: busy || !reason.trim(), onClick: () => apply("resume") },
+        "按原审批版本恢复",
+      ),
+    canUndo &&
+      h(
+        "button",
+        { disabled: busy || !reason.trim(), onClick: () => apply("rollback") },
+        "申请恢复上线前版本",
+      ),
+    error && h("p", { role: "alert" }, error),
+  );
+}
+function Case({ request, scope }) {
+  const projectId = scope.project_id;
+  const [tab, change] = useState(0);
+  const [history, setHistory] = useState([]);
+  const [draft, setDraft] = useState();
+  const [active, setActive] = useState();
+  const [release, setRelease] = useState({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [rev, refresh] = useState(0);
+  const poll = async () => refresh((v) => v + 1);
+  useEffect(() => {
+    let alive = true;
+    let timer;
+    async function read() {
+      try {
+        if (tab === 0) {
+          const items = [];
+          let after;
+          do {
+            const page = await request(
+              "query.domain.entities",
+              {
+                ...scope,
+                types: [
+                  "domain-onboarding.matter:1",
+                  "domain-onboarding.tracking:1",
+                ],
+                limit: 100,
+                after,
+              },
+              fresh,
+            );
+            if (!alive) return;
+            items.push(...page.records);
+            after = page.next_after ?? undefined;
+          } while (after);
+          const links = new Map(
+            items
+              .filter((x) => x.type_ref === "domain-onboarding.tracking:1")
+              .map((x) => [x.data.matter, x.data.execution]),
+          );
+          if (alive)
+            setHistory(
+              items
+                .filter((x) => x.type_ref === "domain-onboarding.matter:1")
+                .map((x) => ({ ...x, execution: links.get(x.id) })),
+            );
+        } else if (active?.execution) {
+          const result = await request(
+            "query.workflow_release",
+            { project_id: projectId, root: active.execution },
+            fresh,
+          );
+          if (alive) setRelease(result);
+        }
+      } catch (e) {
+        if (alive) setError(e.message);
+      }
+      if (alive && tab >= 1 && tab <= 4) timer = setTimeout(read, 4500);
+    }
+    read();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [tab, active?.execution, rev, projectId, scope.epoch, request]);
+  async function open(item, create = false) {
+    setError("");
+    setBusy(true);
+    setRelease({});
+    try {
+      if (!item.execution) {
+        const entity_id = item.id;
+        const owner =
+          item.draft &&
+          Object.keys(item.data).every(
+            (key) =>
+              JSON.stringify(item.data[key]) ===
+              JSON.stringify(item.draft.data[key]),
+          )
+            ? item.draft
+            : create
+              ? await request("domain.entity.put", {
+                  ...scope,
+                  entity_id,
+                  expected_revision: item.draft?.revision ?? 0,
+                  command_id: item.draft
+                    ? "revision-" + item.editCommand
+                    : "put-" + entity_id,
+                  ...(item.draft && { require_unstarted: true }),
+                  type_ref: "domain-onboarding.matter:1",
+                  data: item.data,
+                })
+              : item;
+        const config = async () =>
+          (
+            await request(
+              "query.work_configuration",
+              {
+                project_id: projectId,
+                domain_epoch: scope.epoch,
+                owner_id: entity_id,
+                view: "start",
+              },
+              fresh,
+            )
+          ).configuration;
+        let current = await config();
+        if (!current) {
+          const project = (
+            await request(
+              "query.workspace",
+              { project_id: projectId, domain_epoch: scope.epoch },
+              fresh,
+            )
+          ).active_project;
+          if (!(await config()))
+            await request("project.configuration.update", {
+              project_id: projectId,
+              domain_epoch: scope.epoch,
+              target: projectId,
+              expected_revision: project.revision,
+              payload: selection,
+              command_id: "intake-config-" + entity_id,
+            });
+          current = await config();
+        }
+        if (!current) throw Error("请先为项目选择接入规范。");
+        // The launch may have committed even if the client never received
+        // its response or persisted the navigation record. Recover by owner.
+        const existing =
+          create && !item.draft
+            ? {}
+            : await request(
+                "query.orchestration",
+                {
+                  project_id: projectId,
+                  domain_epoch: scope.epoch,
+                  owner_id: entity_id,
+                  view: "current",
+                  workspace_only: false,
+                },
+                fresh,
+              );
+        let execution =
+          existing.record?.data?.root_instance_id ??
+          existing.record?.data?.planning_instance_id;
+        if (!execution && current.type === "work_configuration") {
+          const saved = await request(
+            "query.work_configuration",
+            {
+              project_id: projectId,
+              domain_epoch: scope.epoch,
+              owner_id: entity_id,
+            },
+            fresh,
+          );
+          const roots = [
+            ...new Set(
+              saved.history.map((r) => r.data.instance_id).filter(Boolean),
+            ),
+          ];
+          if (roots.length > 1)
+            throw Error("此事项已有多次执行，请先核对当前工作。");
+          execution = roots[0];
+        }
+        const started = execution
+          ? { execution_id: execution }
+          : await request("domain.workflow.start", {
+              ...scope,
+              entity_id,
+              expected_revision: owner.revision,
+              command_id: "intake-" + entity_id,
+              work_configuration_ref: current.id,
+            });
+        const data = { matter: entity_id, execution: started.execution_id };
+        await request("domain.entity.put", {
+          ...scope,
+          entity_id: started.execution_id,
+          command_id: "link-" + entity_id,
+          expected_revision: 0,
+          type_ref: "domain-onboarding.tracking:1",
+          data,
+        });
+        item = { ...owner, ...data };
+      }
+      setDraft(undefined);
+      setActive(item);
+      change(1);
+    } catch (e) {
+      setError(e.message);
+      await poll();
+    } finally {
+      setBusy(false);
+    }
+  }
+  const job = release.items?.[0]?.value;
+  return h(
+    "main",
+    { style: { maxWidth: 1100, padding: 20, margin: "0 auto" } },
+    h("h2", null, active?.data.title ?? "领域接入"),
+    h(
+      "nav",
+      { style: row },
+      ...phases.map((name, i) =>
+        h(
+          "button",
+          {
+            key: name,
+            disabled: busy || (!active && i > 0 && i < 5),
+            "aria-pressed": tab === i,
+            onClick: () => {
+              change(i);
+              setError("");
+            },
+          },
+          name,
+        ),
+      ),
+    ),
+    error && h("p", { role: "alert" }, error),
+    tab === 0 &&
+      h(
+        "section",
+        null,
+        ...history.map((item) =>
+          h(
+            "div",
+            { style: { ...panel, ...row }, key: item.id },
+            item.data.title,
+            " · ",
+            item.data.day,
+            h(
+              "button",
+              {
+                disabled: busy,
+                onClick: () =>
+                  !item.execution && item.data.previous
+                    ? setDraft(item)
+                    : open(item),
+              },
+              item.execution
+                ? "继续办理"
+                : item.data.previous
+                  ? "核对关联修订"
+                  : "继续提交",
+            ),
+          ),
+        ),
+        h(NewMatter, {
+          key: draft?.id ?? "new",
+          request,
+          scope,
+          open,
+          busy,
+          draft,
+          close: () => setDraft(undefined),
+        }),
+      ),
+    tab === 1 &&
+      h(
+        "section",
+        null,
+        h(
+          "p",
+          null,
+          "在等待补充的环节答复或补件。完整需求、业务验收结果和上线范围需要您分别确认。",
+        ),
+        h(WorkflowDelegations, {
+          request,
+          projectId,
+          root: active.execution,
+          questionsOnly: true,
+        }),
+        ...(release.questions ?? []).map((item) =>
+          h(
+            "article",
+            { style: panel, key: item.turn_id || item.execution_id },
+            h(
+              "h3",
+              null,
+              ["interview", "requirements"].includes(item.step)
+                ? "业务分析师请您确认"
+                : "需要补充信息",
+            ),
+            h("p", { style: { whiteSpace: "pre-wrap" } }, item.text),
+            h(WorkflowStepInput, { request, projectId, item, refresh: poll }),
+          ),
+        ),
+        release.decisions?.some((x) => x.status === "waiting_confirmation") &&
+          h(
+            "button",
+            { type: "button", onClick: () => change(2) },
+            "查看待确认的材料",
+          ),
+      ),
+    tab === 2 &&
+      h(
+        "section",
+        { style: panel },
+        h("h3", null, active.data.day),
+        h(RevisionSource, { previous: active.data.previous }),
+        h("p", null, active.data.request),
+        ...active.data.materials.map(download),
+        ...active.data.references.map(download),
+        (release.holdout?.required || release.holdout?.can_opt_in) &&
+          h(Holdout, {
+            projectId,
+            epoch: scope.epoch,
+            root: active.execution,
+            request,
+            release,
+            onChange: poll,
+          }),
+        ...(release.decisions ?? []).map((decision) =>
+          h(Decision, {
+            key: decision.output,
+            request,
+            scope,
+            decision,
+            builds: release.builds,
+            holdout: release.holdout,
+            refresh: poll,
+          }),
+        ),
+        !(release.decisions ?? []).length &&
+          h("p", null, "分析师提交业务说明后，可在此核对依据和试算。"),
+      ),
+    tab === 3 &&
+      h(
+        "section",
+        null,
+        h(WorkflowDelegations, { request, projectId, root: active.execution }),
+        ...(release.builds ?? []).map(({ value: v }) =>
+          h(
+            "article",
+            { key: v.build_id, style: panel },
+            h("h3", null, "试装成品 · " + v.domain),
+            download(v.sample),
+            show("试算与核验依据", v.trial),
+            show("本次上线影响", v.baseline),
+            h("p", null, "签名状态 " + v.signature),
+            download(v.archive),
+          ),
+        ),
+      ),
+    tab === 4 &&
+      h(
+        "article",
+        { style: panel },
+        h("h3", null, job ? (status[job.state] ?? job.state) : "尚未提交上线"),
+        job &&
+          h(
+            "p",
+            null,
+            "目标领域 " + job.candidate.domain + " · " + job.candidate.title,
+          ),
+        job?.project &&
+          h(
+            "p",
+            null,
+            "在目标领域选择项目 " + job.project + "，上传首单并下载成品。",
+          ),
+        job && show("签署和执行记录", job),
+        job &&
+          h(Recovery, {
+            request,
+            projectId,
+            record: release.items[0],
+            refresh: poll,
+          }),
+      ),
+    tab > 0 &&
+      tab < 5 &&
+      active &&
+      h(
+        PlanningProgress,
+        {
+          key: active.id,
+          request,
+          projectId,
+          ownerId: active.id,
+          onAdmitted: poll,
+          waitForPlanningStatus: true,
+        },
+        h(WorkflowInstanceView, {
+          request,
+          projectId,
+          ownerId: active.id,
+          record: { id: active.execution, data: { owner_id: active.id } },
+          refresh: poll,
+        }),
+      ),
+    tab === 5 &&
+      h(Team, { request, projectId, epoch: scope.epoch, refresh: poll }),
+  );
+}
+export function Onboarding() {
+  const { request, project, epoch } = useDomain();
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState("");
+  const [command, setCommand] = useState(() => crypto.randomUUID());
+  const [busy, setBusy] = useState(false);
+  if (project.id)
+    return h(Case, {
+      key: project.id,
+      request,
+      scope: { project_id: project.id, epoch },
+    });
+  return h(
+    "form",
+    {
+      onSubmit: async (event) => {
+        event.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+          const result = await request("domain.project.create", {
+            epoch,
+            title: title.trim(),
+            command_id: command,
+            rsi: {
+              provide: true,
+              receive: true,
+              auto_reflect: true,
+              auto_adopt: false,
+            },
+          });
+          project.select(result.id);
+        } catch (e) {
+          setError(e.message);
+        } finally {
+          setBusy(false);
+        }
+      },
+    },
+    h("h2", null, "领域接入"),
+    h("p", null, "选择既有项目，或为本次接入创建项目。"),
+    h(
+      "label",
+      null,
+      "项目名称 ",
+      h("input", {
+        value: title,
+        required: true,
+        onChange: (e) => {
+          setTitle(e.target.value);
+          setCommand(crypto.randomUUID());
+        },
+      }),
+    ),
+    h("button", { disabled: busy || !title.trim() }, "新建接入项目"),
+    error && h("p", { role: "alert" }, error),
+  );
+}

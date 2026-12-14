@@ -1,6 +1,8 @@
 // The reverse-reference index of a configuration bundle: for every published spec, skill,
 // tool and delivery type, where it is used. This is the one implementation; the kernel's
 // catalog checks compare their stored index with it, and a package's build writes it.
+import { lowerPhases } from "./phase-workflow.mjs";
+
 export function usageIndex(sources) {
   const index = {};
   for (const source of sources)
@@ -36,7 +38,7 @@ export function usageIndex(sources) {
       for (const field of fields)
         (source[field] ?? []).forEach((target, i) => add(source, target, `/${field}/${i}`));
     } else if (source.type === "workflow") {
-      const data = source.data;
+      const data = lowerPhases(source).data;
       if (data.orchestrator_role_ref)
         add(source, data.orchestrator_role_ref, "/data/orchestrator_role_ref");
       const inputs = data.inputs ?? {};

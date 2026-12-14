@@ -1,7 +1,7 @@
 use super::*;
 
 impl DomainPackages {
-    pub(super) fn projects(&self, domain: &str) -> Result<Vec<String>> {
+    pub fn projects(&self, domain: &str) -> Result<Vec<String>> {
         let db = self.registry_connection()?;
         let mut query = db
             .prepare("SELECT d.project FROM domain_projects d
@@ -435,6 +435,7 @@ impl DomainPackages {
         let clock_epoch = self.read_clock()?.epoch;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let package = entry.package.as_ref();
+        self.require_admission(&domain, None, None)?;
         require(
             parent != child
                 && package.entity_types.contains_key(parent)

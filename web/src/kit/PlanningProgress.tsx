@@ -9,12 +9,14 @@ export function PlanningProgress({
   projectId,
   ownerId,
   onAdmitted,
+  waitForPlanningStatus = false,
   children,
 }: {
   request: Request;
   projectId: string;
   ownerId: string;
   onAdmitted: () => void;
+  waitForPlanningStatus?: boolean;
   children?: ReactNode;
 }) {
   const [snapshot, setSnapshot] = useState<Row>();
@@ -76,6 +78,8 @@ export function PlanningProgress({
       </ActionButton>
     </p>
   );
+  if (waitForPlanningStatus && !snapshot)
+    return error ? retry : <p role="status">正在读取规划进度…</p>;
   if (!data?.planning_instance_id || data.status === "closed")
     return (
       <>

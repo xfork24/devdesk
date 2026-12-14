@@ -39,7 +39,10 @@ impl Engine {
         let input =
             self.observed_workflow_intent(resources, "conversation.send", execution.sequence)?;
         if !input.value.as_ref().is_some_and(|raw| {
-            raw["data"]["status"] == "prepared" && raw["data"]["result"].is_null()
+            raw["data"]["result"].is_null()
+                && (raw["data"]["status"] == "prepared"
+                    || (raw["data"]["status"] == "failed"
+                        && raw["data"]["error"]["code"] == "blocked"))
         }) {
             return Ok(None);
         }
@@ -63,6 +66,31 @@ impl Engine {
                 && command.payload["client_message_id"] == client,
             "待核对输入不属于原执行、会话或冻结合同",
         )?;
+        // A worker may have fetched the intent just before timeout and
+        // recorded rejection after revocation. Require the immutable observation
+        // as well as the same negative seal, admission and live-worker proofs.
+        let mut guards = Vec::new();
+        if intent.data["status"] == "failed" {
+            let id = text(&intent.data, "observation_id")?;
+            let row = one(self.store.as_ref(), "governance", &id)?;
+            let rejected = restored(self, &row)?;
+            if rejected.r#type != "workflow_intent_observation"
+                || !rejected.immutable
+                || rejected.scope != intent.scope
+                || rejected.definition_id != intent.id
+                || rejected.data["intent_id"] != intent.id
+                || rejected.data["intent_revision"]
+                    .as_u64()
+                    .and_then(|r| r.checked_add(1))
+                    != Some(intent.revision)
+                || rejected.data["original_command_id"] != command.command_id
+                || rejected.data["value"]["status"] != "failed"
+                || rejected.data["value"]["error"] != intent.data["error"]
+            {
+                return Ok(None);
+            }
+            guards.push(version(&row));
+        }
         let seal = self.sealed_command_snapshot(&command.command_id)?;
         if seal.revision != 0 || seal.value.is_some() {
             return Ok(None);
@@ -121,19 +149,17 @@ impl Engine {
             "待核对输入缺少原执行的停止资格",
         )?;
         let proof = version(&input);
-        Ok(Some((
+        guards.extend([
             proof.clone(),
-            ReadSet::new(vec![
-                proof,
-                version(&resources.step),
-                version(&seal),
-                version(&admitted),
-                version(&turn),
-                version(&workers),
-                version(&state),
-                version(&calls),
-                version(&stop),
-            ])?,
-        )))
+            version(&resources.step),
+            version(&seal),
+            version(&admitted),
+            version(&turn),
+            version(&workers),
+            version(&state),
+            version(&calls),
+            version(&stop),
+        ]);
+        Ok(Some((proof, ReadSet::new(guards)?)))
     }
 }

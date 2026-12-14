@@ -19,7 +19,7 @@ from p5a_repository_delivery import Client, ROOT, digest, read, save, source
 from p5c_platform_improvement import ENTITY, NS, PROPOSER, ROLE, WORKFLOW, object_schema, package
 
 
-PROPOSAL = "software-development.workflow-platform-improvement-proposal:2"
+PROPOSAL = "software-development.workflow-platform-improvement-proposal:3"
 FEEDBACK = "software-development.workflow-platform-improvement-feedback:2"
 DELIVERY = NS + ".feedback-closure:1"
 LOCAL_RECEIPT = {"mode": "local_feedback_fixture", "published": False}
@@ -32,7 +32,7 @@ def fixture(receipt):
     seal["executor"]["output_mapping"] = {"result": "/inputs"}
     workflow = source("workflow", DELIVERY.removesuffix(":1"), 1, "Local feedback closure delivery", {
         "schema_version": 6, "stages": [{"key": "verify", "name": "Seal local closure receipt"}],
-        "inputs": {"feature": {"delivery_ref": "software-development.delivery-feature-request:1"}},
+        "inputs": {"feature": {"delivery_ref": "software-development.delivery-feature-request:2"}},
         "steps": [seal],
         "outputs": {"result": {"step": "seal", "port": "result", "pointer": ""}},
     })

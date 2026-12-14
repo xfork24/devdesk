@@ -1,3 +1,4 @@
+import { connectMaterialBridge } from "./materials";
 import {
   READING_NAVIGATION,
   type Data,
@@ -141,6 +142,7 @@ export function connectSandbox(
       send({ type: "request", id, method, params });
     });
 
+  connectMaterialBridge(transport);
   const request = createRequest(transport);
   port.onmessage = ({ data }) => {
     if (data?.type === "context") onState(data.state);

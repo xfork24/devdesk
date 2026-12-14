@@ -1,5 +1,17 @@
 use super::*;
 
+pub(super) fn kernel_observed_not_applied(call: &Value, observation: &str, error: &Error) -> bool {
+    call["issuer"] == "kernel_platform"
+        && call["status"] == "needs_reconciliation"
+        && call["remote_effect"] == "not_applied"
+        && call["observation_id"] == observation
+        && call["error"] == json!(error)
+        && error.execution_failure.is_some_and(|failure| {
+            failure.kind == ExecutionFailureKind::Technical
+                && failure.effect == ExecutionFailureEffect::NotApplied
+        })
+}
+
 pub(super) fn proved_unapplied_platform_action(action: &PlatformAction, error: &Error) -> bool {
     let PlatformAction::EngineExtension {
         extension_id,
@@ -32,6 +44,7 @@ pub(super) fn agent_calls_can_be_retried(binding: &RuntimeBinding, allow_externa
                             .as_str()
                             .and_then(crate::handler_registry::handler_semantics)
                             .is_some_and(|semantics| semantics.read_only_agent_call)
+                            || crate::platform_tools::inspection_only_tool(&tool.data)
                     })
             })
 }

@@ -228,6 +228,22 @@ fn archive_cleanup_preserves_required_worktrees_and_restores_a_clean_mainline() 
     );
     assert!(path.join("uncommitted.txt").is_file());
     fs::remove_file(path.join("uncommitted.txt")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS feature_archive_cleanup(feature_id TEXT PRIMARY KEY);",
+    )
+    .unwrap();
+    db.execute("INSERT INTO feature_archive_cleanup VALUES(?1)", [&feature])
+        .unwrap();
+    assert_eq!(
+        adapter.retire_feature_worktrees(&context.project).unwrap(),
+        0
+    );
+    assert!(path.join(".git").is_file());
+    db.execute(
+        "DELETE FROM feature_archive_cleanup WHERE feature_id=?1",
+        [&feature],
+    )
+    .unwrap();
     assert_eq!(
         adapter.retire_feature_worktrees(&context.project).unwrap(),
         1

@@ -9,6 +9,78 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "bound_operations.rs"]
+mod bound_operations;
+
+// A duration amendment is deliberately narrower than a structural grant.
+// In particular, tools and read permissions must match the fully compiled step.
+fn stopped_agent_timeout(
+    prior: &StepDefinition,
+    next: &StepDefinition,
+    run: &StepExecution,
+) -> bool {
+    let mut allowed = prior.clone();
+    allowed.budget.timeout_seconds = next.budget.timeout_seconds;
+    allowed == *next
+        && next.budget.timeout_seconds > prior.budget.timeout_seconds
+        && next.budget.timeout_seconds <= 86400
+        && prior
+            .budget
+            .time_limits
+            .as_ref()
+            .is_none_or(|limits| next.budget.timeout_seconds <= limits.wall_seconds)
+        && matches!(prior.executor, StepExecutor::Agent { role_ref: Some(_) })
+        && prior.confirmation == ConfirmationPolicy::Automatic
+        && !prior
+            .tags
+            .iter()
+            .any(|tag| tag.starts_with("required-decision:"))
+        && run.node_id == prior.node_id
+        && run.step == prior.key
+        && matches!(
+            run.status,
+            StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
+        )
+        && run.outputs.is_empty()
+        && run.budget_wait_started.is_none()
+        && run.failure.as_ref().is_some_and(|f| {
+            f.kind == ExecutionFailureKind::Technical
+                && f.effect == ExecutionFailureEffect::NotApplied
+        })
+        && run
+            .started
+            .zip(run.finished)
+            .is_some_and(|(start, finish)| {
+                finish
+                    .saturating_sub(start)
+                    .saturating_sub(run.budget_waited_ms)
+                    > prior.budget.timeout_seconds.saturating_mul(1000)
+            })
+}
+
+// A decision is part of the admitted contract. Replanning may change the
+// work feeding it, but may never erase or replace the decision itself.
+fn preserve_decisions(
+    before: &[devdesk_domain::StepDefinition],
+    after: &[devdesk_domain::StepDefinition],
+    bypassed: &BTreeSet<String>,
+    waivers: &[(String, String)],
+) -> Result<()> {
+    for prior in before.iter().filter(|step| {
+        step.tags
+            .iter()
+            .any(|t| t.starts_with("required-decision:") || t == "delegation-join")
+    }) {
+        require(
+            after.iter().any(|step| step == prior)
+                && !bypassed.contains(&prior.key)
+                && !waivers.iter().any(|(node, _)| node == &prior.node_id),
+            "强制人工决定不可删除、替换、跳过或豁免",
+        )?;
+    }
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct NativePreview {
     pub plan: ConfiguredWorkflowPlan,
@@ -374,13 +446,14 @@ impl Engine {
         let receipt_id = format!("workflow-plan-admission:{}", instance.root_instance_id);
         let admission = facts.row(self, "governance", &receipt_id)?;
         let mut preview = self.native_change_preview_in(&facts, &root.record, change)?;
+        bound_operations::preserve(self, &mut facts, root, &preview)?;
         if let Some(proof) = admission {
             crate::discussion_rules::validate_revision(
                 &instance.plan.document,
                 &preview.plan.document,
                 &proof.data["request"]["rules"],
             )?;
-            let basis = self.revision_basis(root, change, &mut facts, &proof)?;
+            let basis = self.revision_basis(root, change, &mut facts, &proof, &preview.affected)?;
             require(
                 preview.bindings == instance.role_agent_bindings
                     && preview.inputs == instance.inputs
@@ -411,6 +484,7 @@ impl Engine {
         change: &WorkflowChangeSet,
         facts: &mut ChangeFacts,
         admission: &ConfigurationRecord,
+        affected: &BTreeSet<String>,
     ) -> Result<Value> {
         let instance = &root.instance;
         require(
@@ -447,15 +521,71 @@ impl Engine {
             count < 8 && added <= 8,
             "自动修订达到上限，请交由项目负责人决定",
         )?;
-        let summary = StructuralGrant::runtime_revision(
-            &instance.plan.document,
-            &instance.plan.workflow_revision_id,
-            change,
-            (8 - added) as usize,
-        )?;
+        let extension = if let [WorkflowChangeOperation::UpsertStep { step }] =
+            change.operations.as_slice()
+            && let Some(prior) = instance
+                .plan
+                .document
+                .steps
+                .iter()
+                .find(|s| s.key == step.key)
+            && let Some(run) = instance.steps.iter().find(|s| s.node_id == prior.node_id)
+            && stopped_agent_timeout(prior, step, run)
+        {
+            let stopped = facts
+                .row(self, "workflow_stop_source", &run.id)?
+                .ok_or_else(|| err("blocked", "延期缺少原执行的超时停止记录"))?;
+            let resources = root.step(self, &run.id)?;
+            self.require_execution_time(&resources)?;
+            let (attempts, used) = self.logical_retries(&resources)?;
+            facts.reads = facts.reads.merge([version(&attempts)])?;
+            require(
+                stopped.immutable
+                    && stopped.r#type == "workflow_stop"
+                    && stopped.scope == root.record.scope
+                    && stopped.definition_id == run.id
+                    && stopped.data["origin"]["kind"] == "runtime_coordinator"
+                    && stopped.data["origin"]["execution_id"] == run.id
+                    && stopped.data["origin"]["workflow_instance_id"] == root.record.id
+                    && used < prior.budget.retry_limit
+                    && affected.contains(&step.key)
+                    && instance.steps.iter().all(|s| {
+                        !affected.contains(&s.step)
+                            || s.id == run.id
+                            || (s.status == StepExecutionStatus::Queued
+                                && s.started.is_none()
+                                && s.outputs.is_empty())
+                    }),
+                "仅可延长已核对未生效的超时 Agent，且不能替换下游已启动的执行",
+            )?;
+            Some(run)
+        } else {
+            None
+        };
+        let summary = if let Some(run) = extension {
+            let gates = instance
+                .plan
+                .document
+                .steps
+                .iter()
+                .filter(|s| {
+                    affected.contains(&s.key) && s.confirmation == ConfirmationPolicy::Human
+                })
+                .map(|s| &s.node_id)
+                .collect::<Vec<_>>();
+            json!({"added":[],"changed":[run.step],"human_gates":gates})
+        } else {
+            StructuralGrant::runtime_revision(
+                &instance.plan.document,
+                &instance.plan.workflow_revision_id,
+                change,
+                (8 - added) as usize,
+            )?
+        };
         let mut evidence = BTreeMap::new();
         for step in &instance.steps {
             if step.status == StepExecutionStatus::Completed && !step.outputs.is_empty()
+                || extension.is_some_and(|timed_out| timed_out.id == step.id)
                 || step.status == StepExecutionStatus::Failed
                     && step
                         .failure
@@ -662,7 +792,14 @@ impl Engine {
             _ => None,
         }) {
             require(changes.operations.len() == 1, "回退必须单独预演和应用")?;
-            return self.revert_native_preview(facts, row, &old, changes, change_id);
+            let restored = self.revert_native_preview(facts, row, &old, changes, change_id)?;
+            preserve_decisions(
+                &old.plan.document.steps,
+                &restored.plan.document.steps,
+                &restored.bypassed,
+                &restored.waivers,
+            )?;
+            return Ok(restored);
         }
         let mut document = old.plan.document.clone();
         let mut bindings = old.role_agent_bindings.clone();
@@ -1000,6 +1137,12 @@ impl Engine {
                 seeds.insert(step.key.clone());
             }
         }
+        preserve_decisions(
+            &old.plan.document.steps,
+            &document.steps,
+            &bypassed,
+            &waivers,
+        )?;
         seeds.extend(bypassed.iter().cloned());
         let mut affected = old.plan.document.impacted_nodes(&seeds);
         affected.extend(document.impacted_nodes(&seeds));
@@ -1322,5 +1465,89 @@ impl Engine {
             restored_executions: vec![],
             reverted_change_id: None,
         })
+    }
+}
+#[cfg(test)]
+mod decision_tests {
+    use super::*;
+
+    #[test]
+    fn stopped_agent_may_only_extend_elapsed_timeout_with_exact_frozen_contract() {
+        let prior: StepDefinition = serde_json::from_value(json!({
+            "key":"review","node_id":"review-1","stage":"review","name":"Review",
+            "executor":{"type":"agent","role_ref":"reviewer:1"},
+            "access":{"delivery_input_references":true}
+        }))
+        .unwrap();
+        let mut run: StepExecution = serde_json::from_value(json!({
+            "step":"review","node_id":"review-1","id":"run","workflow_instance_id":"w",
+            "workflow_revision_id":"v","path":"review","round":1,"sequence":1,
+            "status":"cancelled","input_digest":"input","inputs":{},"outputs":{},
+            "started":10,"finished":310010,"reason":"deadline",
+            "failure":{"kind":"technical","effect":"not_applied","code":"agent_failed_not_applied","message":"stopped","source_ref":"sealed"}
+        })).unwrap();
+        let mut next = prior.clone();
+        next.budget.timeout_seconds = 1800;
+        assert!(stopped_agent_timeout(&prior, &next, &run));
+        assert!(!stopped_agent_timeout(&prior, &prior, &run));
+        let mut changed = next.clone();
+        changed.access.delivery_input_references = false;
+        assert!(!stopped_agent_timeout(&prior, &changed, &run));
+        changed = next.clone();
+        changed.budget.retry_limit += 1;
+        assert!(!stopped_agent_timeout(&prior, &changed, &run));
+        changed = next.clone();
+        changed.budget.timeout_seconds = 86401;
+        assert!(!stopped_agent_timeout(&prior, &changed, &run));
+        let mut human = prior.clone();
+        human.confirmation = ConfirmationPolicy::Human;
+        changed = next.clone();
+        changed.confirmation = ConfirmationPolicy::Human;
+        assert!(!stopped_agent_timeout(&human, &changed, &run));
+        run.budget_waited_ms = 11000;
+        assert!(!stopped_agent_timeout(&prior, &next, &run));
+        run.budget_waited_ms = 0;
+        run.status = StepExecutionStatus::Running;
+        assert!(!stopped_agent_timeout(&prior, &next, &run));
+        run.status = StepExecutionStatus::Failed;
+        run.outputs.insert("result".into(), "sealed".into());
+        assert!(!stopped_agent_timeout(&prior, &next, &run));
+        run.outputs.clear();
+        run.failure.as_mut().unwrap().effect = ExecutionFailureEffect::Unknown;
+        assert!(!stopped_agent_timeout(&prior, &next, &run));
+    }
+
+    #[test]
+    fn required_decision_survives_replanning_and_cannot_be_waived() {
+        let original: devdesk_domain::StepDefinition = serde_json::from_value(json!({
+            "key":"review","node_id":"review-1","stage":"review","name":"Review",
+            "executor":{"type":"agent","role_ref":"reviewer:1"},
+            "tags":["required-decision:approval"],"confirmation":"human"
+        }))
+        .unwrap();
+        let before = std::slice::from_ref(&original);
+        let bypass = BTreeSet::new();
+        assert!(preserve_decisions(before, before, &bypass, &[]).is_ok());
+        assert!(preserve_decisions(before, &[], &bypass, &[]).is_err());
+        assert!(
+            preserve_decisions(before, before, &BTreeSet::from(["review".to_owned()]), &[])
+                .is_err()
+        );
+        assert!(
+            preserve_decisions(
+                before,
+                before,
+                &bypass,
+                &[("review-1".into(), "confirmation".into())]
+            )
+            .is_err()
+        );
+        let mut override_step = original.clone();
+        override_step.allow_completion_override = true;
+        assert!(preserve_decisions(before, &[override_step], &bypass, &[]).is_err());
+        let mut ordinary = original.clone();
+        ordinary.tags.clear();
+        assert!(preserve_decisions(before, std::slice::from_ref(&ordinary), &bypass, &[]).is_err());
+        assert!(preserve_decisions(&[ordinary], &[], &bypass, &[]).is_ok());
     }
 }

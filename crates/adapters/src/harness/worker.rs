@@ -22,6 +22,21 @@ fn dsh_usage(data: &Value) -> Option<ModelUsage> {
     (last.valid() && total > 0).then_some(ModelUsage { last, total: None })
 }
 
+// DSH's dynamic tool transport expects code and message directly on
+// error. Keep the durable receipt and its issuer intact for reconciliation.
+fn dsh_tool_reply(receipt: &ToolReceipt) -> Value {
+    let mut reply = json!(receipt);
+    if !receipt.success && reply["error"]["issuer"] == "kernel_platform" {
+        let detail = reply["error"]["error"].clone();
+        for name in ["code", "message"] {
+            if detail[name].is_string() {
+                reply["error"][name] = detail[name].clone();
+            }
+        }
+    }
+    reply
+}
+
 impl Worker {
     pub(super) fn receipt(&self) -> SessionReceipt {
         SessionReceipt {
@@ -96,8 +111,11 @@ impl Worker {
                 }),
             ),
         };
-        if let Some(acp) = &self.acp {
+        if let Some(acp) = &mut self.acp {
             acp.bridge.arm(&r.turn.id)?;
+            if self.provider == HarnessProvider::Zcode {
+                acp.journal = acp_usage::ZcodeJournal::checkpoint(&acp.state, &self.session);
+            }
         }
         let request = self.wire.submit(method, params)?;
         self.activity.as_mut().unwrap().request = request;
@@ -698,7 +716,7 @@ impl Worker {
             return Ok(());
         }
         if self.provider == HarnessProvider::Dsh {
-            self.wire.respond(request, json!(receipt))?;
+            self.wire.respond(request, dsh_tool_reply(receipt))?;
             entry.answered = true;
             return Ok(());
         }
@@ -801,4 +819,27 @@ fn dsh_metering_requires_exact_delta_and_cache_split() {
     assert!(dsh_usage(&data).is_some());
     data["message"]["id"] = Value::Null;
     assert!(dsh_usage(&data).is_none());
+}
+
+#[cfg(test)]
+mod dsh_diagnostics {
+    use super::*;
+    #[test]
+    fn dsh_sees_missing_field_without_changing_the_recorded_failure() {
+        let error = json!({"issuer":"kernel_platform","error":{"code":"domain_contract","message":"缺少必填字段 acceptance"}});
+        let receipt = ToolReceipt {
+            invocation_id: "validation".into(),
+            success: false,
+            content: vec![],
+            structured_content: None,
+            remote_effect: "not_applied".into(),
+            error: Some(error.clone()),
+            origin: Origin::External,
+        };
+        let result = dsh_tool_reply(&receipt);
+        assert_eq!(result["error"]["message"], "缺少必填字段 acceptance");
+        assert_eq!(result["error"]["code"], "domain_contract");
+        assert_eq!(result["error"]["error"], error["error"]);
+        assert_eq!(receipt.error, Some(error));
+    }
 }

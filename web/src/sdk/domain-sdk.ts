@@ -84,3 +84,11 @@ export {
 } from "./slots";
 
 export type Data = Record<string, unknown>;
+export {
+  uploadMaterial,
+  readMaterial,
+  readMaterialRange,
+  downloadMaterial,
+  type MaterialRef,
+  type MaterialUploadOptions,
+} from "./materials";

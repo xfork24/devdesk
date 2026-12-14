@@ -15,6 +15,7 @@ patterns = (
     'devdesk-domain-sdk-*.tar.gz',
     'software-development-*.zip',
     'ecommerce-outbound-*.zip',
+    'domain-onboarding-*.zip',
 )
 artifacts = {}
 for pattern in patterns:

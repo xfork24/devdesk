@@ -45,11 +45,10 @@ pub fn template_permission_defaults(
     for (kind, id, profile) in targets
         .into_iter()
         .map(|id| {
-            (
-                PermissionTargetKind::Harness,
-                id,
-                defaults["harness_permission_ref"].as_str().unwrap(),
-            )
+            let profile = defaults["harness_permission_bindings"][&id]
+                .as_str()
+                .unwrap_or_else(|| defaults["harness_permission_ref"].as_str().unwrap());
+            (PermissionTargetKind::Harness, id, profile)
         })
         .chain(sandboxes.into_iter().map(|sandbox| {
             (

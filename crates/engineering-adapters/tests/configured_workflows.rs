@@ -4606,7 +4606,13 @@ fn platform_material_forwarding_legacy() {
 
 #[test]
 fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_relayed() {
-    for (approved, altered) in [(true, false), (false, false), (true, true)] {
+    for (approved, altered, direct) in [
+        (true, false, None),
+        (false, false, None),
+        (true, true, None),
+        (false, false, Some("workflow.step.input")),
+        (false, false, Some("workflow.cancel")),
+    ] {
         let directory = tempfile::tempdir().unwrap();
         let mut e = engine(directory.path());
         let recorder = Arc::new(RecordingAgent::default());
@@ -4661,6 +4667,50 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
                 .iter()
                 .any(|d| d["id"] == pending["id"] && d["current"] == true)
         );
+        if let Some(method) = direct {
+            let payload = if method == "workflow.cancel" {
+                json!({"reason":"取消本次过期需求"})
+            } else {
+                json!({"step":"repair","input":"只核对现场图片，不批准转交报告"})
+            };
+            command(&e, method, Some(&root), payload).unwrap();
+            if method == "workflow.cancel" {
+                drive(&e, 6);
+            }
+            let state = e.store.snapshot().unwrap();
+            let record = state
+                .governance
+                .iter()
+                .find(|r| r.id == pending["id"])
+                .unwrap();
+            assert_eq!(record.data["status"], "withdrawn");
+            assert_eq!(record.data["request"]["arguments"], arguments);
+            assert_eq!(
+                record.data["resolution"]["execution_id"],
+                waiting["execution_id"]
+            );
+            assert_eq!(
+                record.data["resolution"]["step_revision"],
+                waiting["step_revision"]
+            );
+            assert!(record.data["decision_ref"].is_null());
+            assert!(
+                !state
+                    .governance
+                    .iter()
+                    .any(|r| r.r#type == "workflow_human_decision" && r.definition_id == record.id)
+            );
+            assert!(
+                command(
+                    &e,
+                    "workflow.decision.resolve",
+                    pending["id"].as_str(),
+                    json!({"approved":true,"reason":"过期的转交建议不可补签"})
+                )
+                .is_err()
+            );
+            continue;
+        }
         let decision = command(
             &e,
             "workflow.decision.resolve",
@@ -9939,27 +9989,75 @@ fn two_managers_cannot_consume_the_last_rework_twice() {
 }
 
 #[test]
+fn archived_standard_retains_unphased_workflows_and_original_agent_revisions() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = engine(dir.path());
+    let state = engine.store.snapshot().unwrap();
+    let standard = state
+        .configuration("software-development.standard-engineering-delivery:19")
+        .unwrap();
+    let bindings = serde_json::from_value(json!({
+       "software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:8",
+       "software-development.role-architect:2":"software-development.agent-glm-architect:14",
+       "software-development.role-team-manager:2":"software-development.agent-gpt-6-2-sol-team-manager:11",
+       "software-development.role-developer:2":"software-development.agent-gpt-6-2-sol-developer:7",
+       "software-development.role-tester:2":"software-development.agent-gpt-6-2-sol-tester:8",
+       "software-development.role-reviewer:2":"software-development.agent-gpt-6-2-sol-reviewer:9",
+       "software-development.role-product-project-manager:1":"software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+       "builtin-devdesk-role-administrator:1":"builtin-devdesk-agent-administrator:2"
+    })).unwrap();
+    let feature = "software-development.workflow-feature-development:19";
+    let task = "software-development.workflow-task-development:16";
+    assert_eq!(standard.refs["root_workflow_refs"], json!([feature, task]));
+    for (id, operations) in [(feature, 20), (task, 14)] {
+        let plan = engine
+            .compile_configured_workflow(
+                &state,
+                state.configuration(id).unwrap(),
+                &Scope::global(),
+                Some(&bindings),
+            )
+            .unwrap();
+        assert!(!plan.document.has_phases());
+        assert_eq!(plan.document.planning_units().len(), operations);
+        assert_eq!(plan.document.steps.len(), operations);
+        assert_eq!(
+            plan.document
+                .require_delivery_evidence_step("source_regression")
+                .unwrap(),
+            "regression"
+        );
+        assert_eq!(
+            plan.document
+                .require_delivery_evidence_step("candidate_regression")
+                .unwrap(),
+            "merge_regression"
+        );
+    }
+}
+
+#[test]
 fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:19"
+        "software-development.workflow-feature-development:20"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
-        "software-development.workflow-task-development:16"
+        "software-development.workflow-task-development:17"
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:19"
+        "software-development.standard-engineering-delivery:20"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
     for (reference, count) in [
-        (&defaults["workflow_ref"], 20),
-        (&defaults["task_workflow_ref"], 14),
+        (&defaults["workflow_ref"], 4),
+        (&defaults["task_workflow_ref"], 2),
     ] {
         let plan = e
             .compile_configured_workflow(
@@ -9973,8 +10071,40 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
             plan.document.orchestrator_role_ref.as_deref(),
             Some("software-development.role-team-manager:2")
         );
-        assert_eq!(plan.document.stages.len(), 5);
-        assert_eq!(plan.document.steps.len(), count);
+        assert_eq!(plan.document.planning_units().len(), count);
+        let keys = plan.document.stages.iter().map(|s| s.key.clone()).collect();
+        assert_eq!(
+            plan.document.dispatch_operations(keys).unwrap(),
+            plan.document
+                .steps
+                .iter()
+                .map(|s| s.key.clone())
+                .collect::<Vec<_>>()
+        );
+        let advisory = plan
+            .document
+            .require_delivery_evidence_step("candidate_advisory")
+            .unwrap();
+        let step = plan
+            .document
+            .steps
+            .iter()
+            .find(|s| s.key == advisory)
+            .unwrap();
+        assert!(
+            plan.can_refresh_delivery_step(step),
+            "{:?}",
+            step.access.tool_refs
+        );
+        for agent in plan
+            .document
+            .steps
+            .iter()
+            .filter(|s| matches!(s.executor, StepExecutor::Agent { .. }))
+        {
+            assert!(agent.inputs.contains_key("feature"), "{}", agent.key);
+            assert!(agent.access.tool_refs.iter().any(|tool| plan.definitions[tool].data["qualified_name"]=="material.process"),"{} {:?}",agent.key,agent.access.tool_refs);
+        }
         assert!(!plan.document.operation_evidence.is_empty());
         if reference == &defaults["workflow_ref"] {
             let product_acceptance = plan
@@ -10053,9 +10183,21 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
                     &state, lock, None,
                 )
                 .unwrap();
-                assert_eq!(actual.isolation.credential_boundary, "confined-tools");
-                assert!(actual.isolation.read_only_root && actual.isolation.nested_sandbox);
-                assert_eq!(actual.harness.policy.network, NetworkPermission::Disabled);
+                assert!(actual.isolation.read_only_root);
+                let role = plan.document.role(step).unwrap();
+                if matches!(
+                    role,
+                    "software-development.role-reviewer:2"
+                        | "software-development.role-tester:2"
+                        | "software-development.role-product-project-manager:1"
+                ) {
+                    assert_eq!(actual.harness.policy.network, NetworkPermission::Enabled);
+                    assert_eq!(actual.isolation.credential_boundary, "container-trust");
+                } else {
+                    assert_eq!(actual.isolation.credential_boundary, "confined-tools");
+                    assert!(actual.isolation.nested_sandbox);
+                    assert_eq!(actual.harness.policy.network, NetworkPermission::Disabled);
+                }
                 let writes = reference == &defaults["task_workflow_ref"]
                     && matches!(step.key.as_str(), "implementation" | "tests");
                 if writes {
@@ -10216,7 +10358,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         .unwrap();
     assert!(
         matches!(&tasks.executor,StepExecutor::Workflow{workflow_ref,foreach:Some(collection),..}
-        if workflow_ref=="software-development.workflow-task-development:16" && collection.max_concurrency==4)
+        if workflow_ref=="software-development.workflow-task-development:17" && collection.max_concurrency==4)
     );
     assert_eq!(
         tasks.inputs.get("requirements"),
@@ -10514,6 +10656,49 @@ fn delivery_conflict_requires_an_actual_frozen_architect_round_before_rework() {
     )
     .unwrap();
     assert_ne!(admitted["effective_session_id"], sid);
+    // Two cancelled launches are preserved, and neither is an assessment.
+    for _ in 0..2 {
+        let turn = e
+            .store
+            .snapshot()
+            .unwrap()
+            .turns
+            .into_iter()
+            .find(|t| {
+                t.status == TurnStatus::Queued
+                    && t.client_message_id.starts_with("delivery-assessment:")
+            })
+            .unwrap();
+        e.execute(
+            "conversation.cancel",
+            Command {
+                command_id: id(),
+                target: Some(turn.id),
+                expected_revision: Some(turn.revision),
+                payload: json!({}),
+            },
+        )
+        .unwrap();
+        let restarted = command(
+            &e,
+            "workflow.step.rework",
+            Some(&root),
+            json!({"step":"publication","reason":"Resume after cancelled prelaunch"}),
+        )
+        .unwrap();
+        assert_ne!(restarted["effective_session_id"], turn.session_id);
+    }
+    assert_eq!(
+        e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "workflow_delivery_architect_assessment"
+                && r.definition_id == execution)
+            .count(),
+        3
+    );
     assert!(
         command(
             &e,
@@ -10663,6 +10848,7 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
                 let mut instance: ConfiguredWorkflowInstance = row.decode()?;
                 // A protocol fixture models the already-observed NotApplied failure;
                 // production never synthesizes platform evidence through this path.
+                let mut preflight = None;
                 for step in &mut instance.steps {
                     step.status = StepExecutionStatus::Completed;
                     if step.step == "review" {
@@ -10683,6 +10869,40 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
                             "fixture-observation".into(),
                             ExecutionFailureKind::Technical,
                         ));
+                        // Older Hosts flattened technical preflight rejections to
+                        // business/not_applied. There is no physical effect or fence.
+                        if round==0 {
+                            let failure = step.failure.as_mut().unwrap();
+                            failure.kind = ExecutionFailureKind::Business;
+                            failure.source_ref = step.id.clone();
+                            step.tool_call_id = Some(step.id.clone());
+                            let mut call = row.clone();
+                            call.id = step.id.clone();
+                            call.definition_id = step.id.clone();
+                            call.r#type = "platform_call".into();
+                            call.refs.clear();
+                            call.revision = 1;
+                            let tool = instance.plan.definitions.values()
+                                .find(|row| row.data["qualified_name"] == "git.delivery.merge")
+                                .unwrap();
+                            let request = PlatformToolRequest {
+                                definition_ref: Some(tool.id.clone()),
+                                execution_id: step.id.clone(),
+                                instance_id: root_id.clone(),
+                                owner_id: instance.owner_id.clone(),
+                                project_id: pid.into(),
+                                definition: tool.decode().unwrap(),
+                                arguments: json!({}),
+                                runtime: None,
+                                permissions: None,
+                                caller: None,
+                            };
+                            call.data = json!({"issuer":"kernel_platform","status":"failed","handler":"git.delivery.merge",
+                                "remote_effect":"not_applied","request":request,
+                                "error":{"code":"stale_target","execution_failure":{"kind":"business","effect":"not_applied"}}});
+                            call.content_hash = content_digest(&call.refs, &call.data);
+                            preflight = Some(call);
+                        }
                     }
                 }
                 row.data = serde_json::to_value(instance).unwrap();
@@ -10698,6 +10918,7 @@ fn stale_target_refresh_preserves_source_evidence_and_has_a_durable_source_budge
                     approval.content_hash = content_digest(&approval.refs, &approval.data);
                     approval.immutable = true;
                     approval.revision = 1;
+                    state.governance.push(preflight.unwrap());
                     state.governance.push(approval);
                 }
                 Ok(Value::Null)
@@ -13707,6 +13928,15 @@ fn a_stopped_agents_frozen_read_can_be_explicitly_reconciled_without_reexecuting
 
 #[test]
 fn a_supplemental_input_timed_out_before_admission_can_be_reconciled_without_inventing_a_turn() {
+    check_unadmitted_supplement(false);
+}
+
+#[test]
+fn a_supplemental_input_rejected_after_revocation_keeps_its_negative_proof() {
+    check_unadmitted_supplement(true);
+}
+
+fn check_unadmitted_supplement(rejected: bool) {
     let clock = Arc::new(BudgetClock::new("unadmitted-supplement", 1_000_000));
     with_application_environment(clock.clone(), || {
         let directory = tempfile::tempdir().unwrap();
@@ -13725,7 +13955,14 @@ fn a_supplemental_input_timed_out_before_admission_can_be_reconciled_without_inv
         let original = instance(&e, &run["id"])["steps"][0].clone();
         assert_eq!(original["status"], "failed");
         assert_eq!(harness.calls.lock().unwrap().len(), 1);
+        // Waiting for manager review or delegated development must not
+        // exhaust the original Agent budget, even across a long idle period.
+        clock.advance(10_000);
         command(&e, "workflow.step.input", run["id"].as_str(), json!({"step":"study","input":"The original read was inspected; continue the exact frozen task"})).unwrap();
+        e.evaluate_workflows().unwrap();
+        let resumed = instance(&e, &run["id"])["steps"][0].clone();
+        assert_eq!(resumed["status"], "running");
+        assert_eq!(resumed["started"], original["started"]);
         let send = e
             .pending_workflow_intents()
             .unwrap()
@@ -13739,8 +13976,20 @@ fn a_supplemental_input_timed_out_before_admission_can_be_reconciled_without_inv
         assert_eq!(timed_out["id"], original["id"]);
         assert_eq!(timed_out["status"], "needs_reconciliation");
         assert!(timed_out["turn_id"].is_null());
+        // Accounting is persisted on the first state change after dispatch.
+        assert_eq!(timed_out["budget_waited_ms"], 10_000);
         assert_eq!(timed_out["sequence"], 2);
         assert_eq!(harness.calls.lock().unwrap().len(), 1);
+        if rejected {
+            e.observe_workflow_intent(
+                &send,
+                &Err(devdesk_domain::err(
+                    "blocked",
+                    "原步骤或祖先执行资格已经变化",
+                )),
+            )
+            .unwrap();
+        }
         command(&e, "workflow.execution.reconcile", run["id"].as_str(), json!({"step":"study","execution_id":original["id"],"resolution":"inspect","reason":"Inspect the exact prepared supplemental input, admission and stopped writer facts; never infer a provider result"})).unwrap();
         drive(&e, 4);
         let reconciled = instance(&e, &run["id"])["steps"][0].clone();

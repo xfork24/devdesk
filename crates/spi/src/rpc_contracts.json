@@ -507,51 +507,6 @@
       ]
     },
     {
-      "method": "domain.review",
-      "access": "read",
-      "scope": "global",
-      "precondition": "none",
-      "sites": [
-        "crates/host/src/domains.rs"
-      ]
-    },
-    {
-      "method": "domain.sandbox.release",
-      "access": "mutation",
-      "scope": "global",
-      "precondition": "sandbox_bridge_lease",
-      "sites": [
-        "crates/host/src/domains.rs"
-      ]
-    },
-    {
-      "method": "domain.trust.add",
-      "access": "mutation",
-      "scope": "global",
-      "precondition": "key_id",
-      "sites": [
-        "crates/host/src/domains.rs"
-      ]
-    },
-    {
-      "method": "domain.trust.list",
-      "access": "read",
-      "scope": "global",
-      "precondition": "none",
-      "sites": [
-        "crates/host/src/domains.rs"
-      ]
-    },
-    {
-      "method": "domain.trust.remove",
-      "access": "mutation",
-      "scope": "global",
-      "precondition": "key_id",
-      "sites": [
-        "crates/host/src/domains.rs"
-      ]
-    },
-    {
       "method": "domain.integration.instantiate",
       "access": "mutation",
       "scope": "explicit",
@@ -579,10 +534,55 @@
       ]
     },
     {
+      "method": "domain.review",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "domain.sandbox.release",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "sandbox_bridge_lease",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
       "method": "domain.storage.configure",
       "access": "mutation",
       "scope": "global",
       "precondition": "active_epoch_and_expected_revision",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "domain.trust.add",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "key_id",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "domain.trust.list",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "domain.trust.remove",
+      "access": "mutation",
+      "scope": "global",
+      "precondition": "key_id",
       "sites": [
         "crates/host/src/domains.rs"
       ]
@@ -644,6 +644,15 @@
       ]
     },
     {
+      "method": "experience.restore",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/governance.rs"
+      ]
+    },
+    {
       "method": "extension.external.list",
       "access": "read",
       "scope": "global",
@@ -686,15 +695,6 @@
       "precondition": "approved_review_digest",
       "sites": [
         "crates/host/src/domains.rs"
-      ]
-    },
-    {
-      "method": "experience.restore",
-      "access": "mutation",
-      "scope": "explicit",
-      "precondition": "resource_read_set",
-      "sites": [
-        "crates/host/src/governance.rs"
       ]
     },
     {
@@ -923,6 +923,78 @@
       ]
     },
     {
+      "method": "material.begin",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/transport/materials.rs"
+      ]
+    },
+    {
+      "method": "material.cancel",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/transport/materials.rs"
+      ]
+    },
+    {
+      "method": "material.commit",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/transport/materials.rs"
+      ]
+    },
+    {
+      "method": "material.describe",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/transport/materials.rs"
+      ]
+    },
+    {
+      "method": "material.grant",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/transport/materials.rs"
+      ]
+    },
+    {
+      "method": "material.process",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/transport/materials.rs"
+      ]
+    },
+    {
+      "method": "material.received",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/transport/materials.rs"
+      ]
+    },
+    {
+      "method": "material.revoke",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/transport/materials.rs"
+      ]
+    },
+    {
       "method": "materials.capture",
       "access": "platform_mutation",
       "scope": "explicit",
@@ -1037,6 +1109,24 @@
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/workflow/controller_lifecycle.rs"
+      ]
+    },
+    {
+      "method": "package.prepare",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/host/src/domains/release.rs"
+      ]
+    },
+    {
+      "method": "package.release",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/host/src/domains/release.rs"
       ]
     },
     {
@@ -1418,6 +1508,16 @@
       ]
     },
     {
+      "method": "query.discussion_rules",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/core/src/session/conversation/conversations.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
+      ]
+    },
+    {
       "method": "query.domain.active",
       "access": "read",
       "scope": "global",
@@ -1436,7 +1536,7 @@
       ]
     },
     {
-      "method": "query.domain.entity",
+      "method": "query.domain.entities",
       "access": "read",
       "scope": "explicit",
       "precondition": "active_epoch",
@@ -1445,7 +1545,7 @@
       ]
     },
     {
-      "method": "query.domain.entities",
+      "method": "query.domain.entity",
       "access": "read",
       "scope": "explicit",
       "precondition": "active_epoch",
@@ -1472,19 +1572,19 @@
       ]
     },
     {
-      "method": "query.domain.storage",
+      "method": "query.domain.sandbox",
       "access": "read",
-      "scope": "global",
-      "precondition": "active_epoch",
+      "scope": "explicit",
+      "precondition": "active_domain_digest_and_contribution",
       "sites": [
         "crates/host/src/domains.rs"
       ]
     },
     {
-      "method": "query.domain.sandbox",
+      "method": "query.domain.storage",
       "access": "read",
-      "scope": "explicit",
-      "precondition": "active_domain_digest_and_contribution",
+      "scope": "global",
+      "precondition": "active_epoch",
       "sites": [
         "crates/host/src/domains.rs"
       ]
@@ -1725,16 +1825,6 @@
       ]
     },
     {
-      "method": "query.discussion_rules",
-      "access": "read",
-      "scope": "explicit",
-      "precondition": "none",
-      "sites": [
-        "crates/core/src/session/conversation/conversations.rs",
-        "crates/host/src/workspace/rpc_commands.rs"
-      ]
-    },
-    {
       "method": "query.sessions",
       "access": "read",
       "scope": "explicit",
@@ -1935,6 +2025,15 @@
       ]
     },
     {
+      "method": "query.workflow_delegation",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains/delegation.rs"
+      ]
+    },
+    {
       "method": "query.workflow_draft",
       "access": "read",
       "scope": "explicit",
@@ -1965,48 +2064,12 @@
       ]
     },
     {
-      "method": "workflow.improvement.configure",
-      "access": "mutation",
+      "method": "query.workflow_executions",
+      "access": "read",
       "scope": "explicit",
-      "precondition": "resource_read_set",
+      "precondition": "none",
       "sites": [
-        "crates/core/src/workflow/improvement/intake.rs"
-      ]
-    },
-    {
-      "method": "workflow.improvement.release",
-      "access": "mutation",
-      "scope": "explicit",
-      "precondition": "resource_read_set",
-      "sites": [
-        "crates/core/src/workflow/improvement/release.rs"
-      ]
-    },
-    {
-      "method": "workflow.improvement.decide",
-      "access": "mutation",
-      "scope": "explicit",
-      "precondition": "resource_read_set",
-      "sites": [
-        "crates/core/src/workflow/improvement/adoption.rs"
-      ]
-    },
-    {
-      "method": "workflow.improvement.experience",
-      "access": "mutation",
-      "scope": "explicit",
-      "precondition": "resource_read_set",
-      "sites": [
-        "crates/core/src/workflow/improvement/experience.rs"
-      ]
-    },
-    {
-      "method": "workflow.improvement.rollback",
-      "access": "mutation",
-      "scope": "explicit",
-      "precondition": "resource_read_set",
-      "sites": [
-        "crates/core/src/workflow/improvement/adoption.rs"
+        "crates/core/src/lib.rs"
       ]
     },
     {
@@ -2016,15 +2079,6 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/workflow/improvement/intake.rs"
-      ]
-    },
-    {
-      "method": "query.workflow_executions",
-      "access": "read",
-      "scope": "explicit",
-      "precondition": "none",
-      "sites": [
-        "crates/core/src/lib.rs"
       ]
     },
     {
@@ -2082,6 +2136,15 @@
       "precondition": "none",
       "sites": [
         "crates/core/src/lib.rs"
+      ]
+    },
+    {
+      "method": "query.workflow_release",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains/release.rs"
       ]
     },
     {
@@ -2277,22 +2340,22 @@
       ]
     },
     {
-      "method": "session.list",
-      "access": "read",
-      "scope": "explicit",
-      "precondition": "none",
-      "sites": [
-        "crates/host/src/workspace/global_discussion.rs",
-        "crates/host/src/workspace/rpc_commands.rs"
-      ]
-    },
-    {
       "method": "session.delete",
       "access": "mutation",
       "scope": "explicit",
       "precondition": "resource_read_set",
       "sites": [
         "crates/core/src/session/session_commands.rs",
+        "crates/host/src/workspace/rpc_commands.rs"
+      ]
+    },
+    {
+      "method": "session.list",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/workspace/global_discussion.rs",
         "crates/host/src/workspace/rpc_commands.rs"
       ]
     },
@@ -2658,6 +2721,78 @@
       ]
     },
     {
+      "method": "workflow.delegation.accept",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/delegation.rs"
+      ]
+    },
+    {
+      "method": "workflow.delegation.answer",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/delegation.rs"
+      ]
+    },
+    {
+      "method": "workflow.delegation.cancel",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/delegation.rs"
+      ]
+    },
+    {
+      "method": "workflow.delegation.offer",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/workflow/delegation/mod.rs"
+      ]
+    },
+    {
+      "method": "workflow.delegation.publish",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/delegation.rs"
+      ]
+    },
+    {
+      "method": "workflow.delegation.reject",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/delegation.rs"
+      ]
+    },
+    {
+      "method": "workflow.delegation.resume",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/delegation.rs"
+      ]
+    },
+    {
+      "method": "workflow.delegation.review",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/delegation.rs"
+      ]
+    },
+    {
       "method": "workflow.delete",
       "access": "mutation",
       "scope": "explicit",
@@ -2748,6 +2883,51 @@
       ]
     },
     {
+      "method": "workflow.improvement.configure",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/improvement/intake.rs"
+      ]
+    },
+    {
+      "method": "workflow.improvement.decide",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/improvement/adoption.rs"
+      ]
+    },
+    {
+      "method": "workflow.improvement.experience",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/improvement/experience.rs"
+      ]
+    },
+    {
+      "method": "workflow.improvement.release",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/improvement/release.rs"
+      ]
+    },
+    {
+      "method": "workflow.improvement.rollback",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/core/src/workflow/improvement/adoption.rs"
+      ]
+    },
+    {
       "method": "workflow.inspect",
       "access": "read",
       "scope": "explicit",
@@ -2801,6 +2981,42 @@
         "crates/core/src/command_catalog.rs",
         "crates/core/src/workflow/configured_workflows.rs",
         "crates/host/src/governance.rs"
+      ]
+    },
+    {
+      "method": "workflow.release.feedback",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/release/feedback.rs"
+      ]
+    },
+    {
+      "method": "workflow.release.holdout",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/release/holdout.rs"
+      ]
+    },
+    {
+      "method": "workflow.release.reconcile",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/release.rs"
+      ]
+    },
+    {
+      "method": "workflow.release.withdraw",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/domains/release/decisions.rs"
       ]
     },
     {
@@ -2945,8 +3161,10 @@
     }
   ],
   "non_methods": [
+    "candidate.zip",
     "catalog.compose",
     "catalog.filter_and_project",
+    "catalog.json",
     "catalog.memo_hit",
     "catalog.memo_miss",
     "catalog.query",
@@ -2963,18 +3181,28 @@
     "context.revised",
     "controller.wait.attempt",
     "decision.changed",
+    "delegation.accepted",
+    "delegation.v1",
     "delivery_assessment.finished",
+    "devdesk.material.process.v1",
+    "devdesk.material.received.v1",
+    "devdesk.release.holdout.v1",
+    "devdesk.release.v1",
+    "devdesk.workflow.delegation.v1",
     "domain.entities",
+    "domain.json",
     "domain.work.purged",
     "events.shared_read",
     "execution.cleanup_retry_requested",
     "execution.output_repair_available",
     "execution.reconciled",
     "execution.stopped",
+    "expected.xlsx",
     "experience.imported",
     "experience.lookup",
     "global.sqlite3",
     "harness.native",
+    "holdout.xlsx",
     "human.confirmed",
     "identity.authorize",
     "identity.login",
@@ -2983,6 +3211,7 @@
     "index.html",
     "manifest.json",
     "material.available",
+    "model.json",
     "native.manager.action",
     "native.manager.delivery",
     "native.manager.read",
@@ -2992,7 +3221,9 @@
     "native.platform.external",
     "native.platform.prepare",
     "orchestration.history_body",
+    "package.zip",
     "platform.improvement.delivery",
+    "previous.zip",
     "project.open",
     "project.read",
     "project.reserve",
@@ -3041,11 +3272,13 @@
     "stream.ready",
     "stream.reset",
     "template.reset.active",
+    "trial.xlsx",
     "ui.bootstrap",
     "worker.queue_wait",
     "workflow.changed",
     "workflow.compile",
     "workflow.decision",
+    "workflow.delegation",
     "workflow.driver.recovery_handoff",
     "workflow.driver.retire_controller",
     "workflow.driver.selected",
@@ -3082,6 +3315,18 @@
       "path": "/rpc",
       "access": "dispatch",
       "precondition": "per_method_contract"
+    },
+    {
+      "method": "POST",
+      "path": "/materials/chunk",
+      "access": "lifecycle",
+      "precondition": "session_project_upload_offset_and_chunk_digest"
+    },
+    {
+      "method": "POST",
+      "path": "/materials/content",
+      "access": "read",
+      "precondition": "session_project_and_sealed_material"
     },
     {
       "method": "GET",

@@ -93,7 +93,7 @@ pub(crate) fn put(
     let updated_at = now_ms();
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(storage)?;
+        .map_err(crate::resource_commits::sqlite_error)?;
     verify_revision(&tx, extension_id, key, expected_revision)?;
     let next_rev = write(&tx, extension_id, key, value, updated_at)?;
     tx.commit().map_err(storage)?;
@@ -115,7 +115,7 @@ pub(crate) fn delete(
     validate_key(extension_id, key)?;
     let tx = conn
         .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(storage)?;
+        .map_err(crate::resource_commits::sqlite_error)?;
     verify_revision(&tx, extension_id, key, expected_revision)?;
     let deleted = remove(&tx, extension_id, key)?;
     tx.commit().map_err(storage)?;
@@ -236,6 +236,31 @@ pub(crate) fn list(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn extension_state_competing_writers_only_retry_admission() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.sqlite");
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch(include_str!("../../../../sql/project/schema.sql"))
+            .unwrap();
+        let mut next = Connection::open(&path).unwrap();
+        next.busy_timeout(std::time::Duration::ZERO).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let busy = put(&mut next, "trial", "output", Some(0), &json!({"n":1})).unwrap_err();
+        assert!(busy.is(ErrorCode::StorageBusy) && busy.retryable_conflict());
+        writer.execute_batch("ROLLBACK").unwrap();
+        assert!(get(&next, "trial", "output").unwrap().is_none());
+        assert_eq!(
+            put(&mut next, "trial", "output", Some(0), &json!({"n":1}))
+                .unwrap()
+                .revision,
+            1
+        );
+        let conflict = put(&mut next, "trial", "output", Some(0), &json!({"n":2})).unwrap_err();
+        assert!(conflict.is(ErrorCode::RevisionConflict));
+    }
 
     #[test]
     fn extension_state_supports_occ_crud_and_namespace_isolation() {

@@ -964,10 +964,15 @@ impl Eng<'_> {
                 Ok(match self.tests().inspect_test(request)? {
                     ports::TestExecutionObservation::Completed { result } => Ok(Some(result)),
                     ports::TestExecutionObservation::Running { .. } => Ok(None),
-                    _ => Err(err(
-                        "needs_reconciliation",
-                        "原测试缺少实际完成回执；核对不重新启动测试",
-                    )),
+                    _ => self
+                        .sealed_test_observation(effect, request)?
+                        .map(Some)
+                        .ok_or_else(|| {
+                            err(
+                                "needs_reconciliation",
+                                "原测试缺少实际完成回执；核对不重新启动测试",
+                            )
+                        }),
                 })
             }
             EngineeringPlatformAction::Publish { .. } => {

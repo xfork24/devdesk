@@ -63,6 +63,11 @@ export function incrementalRepair(runtime: Row | undefined, reason: string) {
   const operations: Row[] = keys.map((key) => {
     const step = copy(node(key)!);
     step.node_id = "";
+    // Keep the remedial plan within the integration phase. Returning to the
+    // original planning phase would introduce a cycle after the first merge.
+    if (document.stages?.some((stage: Row) => stage.dispatch)) {
+      step.stage = node("implementation")!.stage;
+    }
     step.key = prefix + key;
     step.name = `增量修复 ${round} · ${step.name}`;
     step.dependencies =

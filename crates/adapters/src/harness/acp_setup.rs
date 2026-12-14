@@ -292,7 +292,7 @@ pub(super) fn prepare(
         profile,
         profile_target,
         marker,
-        acp: acp::Acp::new(bridge, private),
+        acp: acp::Acp::new(bridge, private, state.to_owned()),
     })
 }
 

@@ -1,0 +1,529 @@
+import { useContext, useEffect, useState } from "react";
+import { DomainProvider } from "../sdk/context";
+import type { Request, Row } from "../sdk/rpc-types";
+import type { MaterialRef } from "../sdk/materials";
+import { standaloneRequest } from "../sdk/workbench-request";
+import { MaterialPicker } from "./MaterialPicker";
+
+const labels: Record<string, string> = {
+  offered: "已提出",
+  received: "待受理",
+  ready: "待启动",
+  running: "执行中",
+  blocked: "受阻",
+  waiting_input: "待补充",
+  answer_pending: "答复待应用",
+  reported: "待签收",
+  accepted: "已签收",
+  cancelling: "取消中",
+  cancelled: "已取消",
+  rejected: "已拒绝",
+  failed: "失败",
+  expired: "已过期",
+};
+type Entry = {
+  name: string;
+  type_ref: string;
+  workflow_ref: string;
+  sources: string[];
+  automatic: boolean;
+  origin_field?: string | null;
+  result_ports: string[];
+};
+type RecordRow = {
+  key: string;
+  revision: number;
+  value: Row;
+  updated_at: number;
+};
+type Lists = { entries: RecordRow[]; received: RecordRow[]; sent: RecordRow[] };
+type Submit = (action: string, params: Row) => Promise<boolean>;
+function words(input: string) {
+  return [...new Set(input.split(/[,，\s]+/).filter(Boolean))];
+}
+
+function Register({
+  rows,
+  submit,
+  busy,
+}: {
+  rows: RecordRow[];
+  submit: Submit;
+  busy: boolean;
+}) {
+  const [editing, setEditing] = useState<RecordRow>();
+  const initial = editing?.value as Entry | undefined;
+  return (
+    <details>
+      <summary>接单入口（{rows.length}）</summary>
+      {rows.map((row) => (
+        <p key={row.key}>
+          {row.value.name} · {row.value.automatic ? "自动受理" : "人工受理"} ·{" "}
+          {row.value.workflow_ref}
+          <button type="button" disabled={busy} onClick={() => setEditing(row)}>
+            编辑
+          </button>
+        </p>
+      ))}
+      <form
+        key={editing?.key ?? "new"}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const data = new FormData(event.currentTarget);
+          const text = (key: string) => String(data.get(key) ?? "").trim();
+          const entry: Entry = {
+            name: text("name"),
+            type_ref: text("type_ref"),
+            workflow_ref: text("workflow_ref"),
+            sources: words(text("sources")),
+            automatic: data.has("automatic"),
+            result_ports: words(text("ports")),
+            origin_field: text("origin_field") || null,
+          };
+          const form = event.currentTarget;
+          void submit("publish", {
+            entry,
+            expected_revision: editing?.revision ?? 0,
+          }).then((ok) => {
+            if (ok) {
+              form.reset();
+              setEditing(undefined);
+            }
+          });
+        }}
+      >
+        <fieldset disabled={busy}>
+          <legend>{initial ? "修改接单入口" : "登记接单入口"}</legend>
+          <label>
+            入口名称
+            <input
+              name="name"
+              defaultValue={initial?.name}
+              readOnly={!!editing}
+              required
+              maxLength={128}
+            />
+          </label>
+          <label>
+            工作类型引用
+            <input name="type_ref" defaultValue={initial?.type_ref} required />
+          </label>
+          <label>
+            工作流引用
+            <input
+              name="workflow_ref"
+              defaultValue={initial?.workflow_ref}
+              required
+            />
+          </label>
+          <label>
+            允许的来源项目 ID（逗号分隔）
+            <input
+              name="sources"
+              defaultValue={initial?.sources.join(", ")}
+              required
+            />
+          </label>
+          <label>
+            返回端口（逗号分隔）
+            <input
+              name="ports"
+              defaultValue={initial?.result_ports?.join(", ") ?? "result"}
+            />
+          </label>
+          <label>
+            来源字段（可选）
+            <input
+              name="origin_field"
+              defaultValue={initial?.origin_field ?? ""}
+            />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              name="automatic"
+              defaultChecked={initial?.automatic}
+            />
+            自动受理授权来源
+          </label>
+          <button type="submit">保存入口</button>
+          {editing && (
+            <button type="button" onClick={() => setEditing(undefined)}>
+              取消编辑
+            </button>
+          )}
+        </fieldset>
+      </form>
+    </details>
+  );
+}
+
+function Ticket({
+  row,
+  incoming,
+  projectId,
+  submit,
+  busy,
+}: {
+  row: RecordRow;
+  incoming: boolean;
+  projectId: string;
+  submit: Submit;
+  busy: boolean;
+}) {
+  const [reason, setReason] = useState("");
+  const [input, setInput] = useState("");
+  const [intent, setIntent] = useState("");
+  const signed = !!row.value.source_basis?.confirmation_id;
+  const change = signed && intent === "change_requirements";
+  const [files, setFiles] = useState<MaterialRef[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const value = row.value;
+  const canCancel =
+    !incoming &&
+    ["offered", "received", "blocked", "running", "waiting_input"].includes(
+      value.status,
+    );
+  const canAccept = incoming && value.status === "received";
+  const canResume =
+    !incoming && value.status === "failed" && value.report?.status === "failed";
+  const details = { delegation_id: value.id, expected_revision: row.revision };
+  return (
+    <article>
+      <h4>
+        {value.request?.entry} · {labels[value.status] ?? value.status}
+      </h4>
+      <p>
+        {incoming ? "委托方" : "接收方"}{" "}
+        {incoming ? value.source : value.request?.destination} ·{" "}
+        {value.request?.request_key}
+      </p>
+      {value.deadline && (
+        <p>截止 {new Date(value.deadline).toLocaleString()}</p>
+      )}
+      {(value.diagnostic || value.reason) && (
+        <p role="status">
+          {value.diagnostic === "target_failed"
+            ? "受托步骤失败，正在等待原团队恢复或取消。"
+            : value.diagnostic || value.reason}
+        </p>
+      )}
+      {value.report && (
+        <details open={value.status === "reported"}>
+          <summary>执行回报</summary>
+          <pre>{JSON.stringify(value.report, null, 2)}</pre>
+        </details>
+      )}
+      <details>
+        <summary>原始委托与记录</summary>
+        <pre>{JSON.stringify(value, null, 2)}</pre>
+      </details>
+      {canAccept && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void submit("accept", details)}
+        >
+          受理委托
+        </button>
+      )}
+      {!incoming && value.status === "waiting_input" && value.question && (
+        <>
+          <p>{value.question.text}</p>
+          {signed && (
+            <label>
+              本次答复的影响
+              <select
+                value={intent}
+                onChange={(event) => setIntent(event.target.value)}
+              >
+                <option value="">请选择</option>
+                <option value="supplement">补充事实，已确认的规则不变</option>
+                <option value="change_requirements">
+                  修改规则，停止原委托并重新确认需求
+                </option>
+              </select>
+            </label>
+          )}
+          {change && (
+            <p>
+              本次答复留在接入项目，原受托工作将停止。由分析师复核新口径并重新提交需求确认后，才能重新委托。
+            </p>
+          )}
+          <label>
+            补充答复
+            <textarea
+              value={input}
+              maxLength={8192}
+              onChange={(e) => setInput(e.target.value)}
+            />
+          </label>
+          <MaterialPicker
+            projectId={projectId}
+            value={files}
+            purpose="delegation-answer"
+            onChange={setFiles}
+            onBusyChange={setUploading}
+            disabled={busy}
+          />
+          <button
+            type="button"
+            disabled={busy || uploading || !input.trim() || (signed && !intent)}
+            onClick={() =>
+              void submit("answer", {
+                ...details,
+                question_id: value.question.id,
+                intent: signed ? intent : "supplement",
+                input,
+                materials: files,
+              })
+            }
+          >
+            {change ? "停止旧委托并申请变更" : "提交答复"}
+          </button>
+        </>
+      )}
+      {!incoming && value.change_request && (
+        <div>
+          <p>业务变更已登记，原委托不能继续交付。</p>
+          <p>{value.change_request.input}</p>
+          {value.superseded_report && (
+            <p>旧工作已完成，结果已留档，请核对可能已生效的操作。</p>
+          )}
+        </div>
+      )}
+      {!incoming && value.status === "reported" && (
+        <button
+          type="button"
+          disabled={busy || !value.report_digest}
+          onClick={() =>
+            void submit("review", {
+              ...details,
+              report_digest: value.report_digest,
+            })
+          }
+        >
+          签收本次结果
+        </button>
+      )}
+      {canResume && (
+        <details>
+          <summary>续接原委托</summary>
+          <p>
+            受托项目恢复同一次执行后，可继续接收回报。不会重建任务或重复发送资料。
+          </p>
+          <label>
+            核对依据
+            <input
+              value={reason}
+              maxLength={1024}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy || !reason.trim()}
+            onClick={() => void submit("resume", { ...details, reason })}
+          >
+            恢复接收回报
+          </button>
+        </details>
+      )}
+      {(canAccept || canCancel) && (
+        <details>
+          <summary>{canCancel ? "取消委托" : "拒绝委托"}</summary>
+          <label>
+            原因
+            <input
+              value={reason}
+              maxLength={1024}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy || uploading || !reason.trim()}
+            onClick={() =>
+              void submit(canCancel ? "cancel" : "reject", {
+                ...details,
+                reason,
+              })
+            }
+          >
+            {canCancel ? "确认取消委托" : "确认拒绝委托"}
+          </button>
+        </details>
+      )}
+    </article>
+  );
+}
+
+function Panel({
+  projectId,
+  request,
+  root,
+  questionsOnly,
+}: {
+  projectId: string;
+  request: Request;
+  root?: string;
+  questionsOnly?: boolean;
+}) {
+  const [rows, setRows] = useState<Lists>();
+  const [version, refresh] = useState(0);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    const lifetime = new AbortController();
+    let timer: number;
+    async function load() {
+      try {
+        const read = async (view: string) =>
+          (
+            await request(
+              "query.workflow_delegation",
+              { project_id: projectId, view, ...(root ? { root } : {}) },
+              { fresh: true, signal: lifetime.signal },
+            )
+          ).items as RecordRow[];
+        const [entries, received, sent] = await Promise.all([
+          root ? [] : read("entries"),
+          root ? [] : read("received"),
+          read("sent"),
+        ]);
+        if (!lifetime.signal.aborted)
+          setRows({
+            entries,
+            received,
+            sent: questionsOnly
+              ? sent.filter((r) =>
+                  ["waiting_input", "answer_pending"].includes(r.value.status),
+                )
+              : sent,
+          });
+      } catch (error) {
+        if (!lifetime.signal.aborted) setError(String(error));
+      }
+      if (!lifetime.signal.aborted)
+        timer = window.setTimeout(() => void load(), 15000);
+    }
+    void load();
+    return () => {
+      lifetime.abort();
+      window.clearTimeout(timer);
+    };
+  }, [projectId, request, version, root, questionsOnly]);
+  const submit: Submit = async (action, params) => {
+    setError("");
+    setNotice("");
+    setBusy(true);
+    try {
+      await request("workflow.delegation." + action, {
+        project_id: projectId,
+        command_id: crypto.randomUUID(),
+        ...params,
+      });
+      setNotice(
+        action === "answer"
+          ? params.intent === "change_requirements"
+            ? "已请求停止旧委托，请在原事项重新确认业务需求"
+            : "答复已收件，等待接收方应用"
+          : "已提交，正在刷新委托状态",
+      );
+      refresh((n) => n + 1);
+      return true;
+    } catch (e) {
+      setError(String(e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (questionsOnly && !rows?.sent.length && !error && !notice) return null;
+  const views: ("received" | "sent")[] = root ? ["sent"] : ["received", "sent"];
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => {
+          setError("");
+          setNotice("");
+          refresh((n) => n + 1);
+        }}
+      >
+        刷新委托
+      </button>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {rows ? (
+        <>
+          {!root && (
+            <Register rows={rows.entries} submit={submit} busy={busy} />
+          )}
+          {views.map((view) => (
+            <section key={view}>
+              <h3>
+                {questionsOnly
+                  ? "研发需要补充的资料"
+                  : view === "received"
+                    ? "收到的委托"
+                    : "发出的委托"}
+                （{rows[view].length}）
+              </h3>
+              {rows[view].map((row) => (
+                <Ticket
+                  key={row.key + ":" + (row.value.question?.id ?? "")}
+                  row={row}
+                  incoming={view === "received"}
+                  projectId={projectId}
+                  submit={submit}
+                  busy={busy}
+                />
+              ))}
+            </section>
+          ))}
+        </>
+      ) : (
+        !error && <p role="status">正在读取委托…</p>
+      )}
+    </>
+  );
+}
+
+/** Lazy so an unrelated workbench view does not poll every project. */
+export function WorkflowDelegations({
+  projectId,
+  request,
+  root,
+  questionsOnly,
+}: {
+  projectId: string;
+  request?: Request;
+  root?: string;
+  questionsOnly?: boolean;
+}) {
+  const context = useContext(DomainProvider);
+  const [open, setOpen] = useState(false);
+  if (!projectId) return null;
+  const panel = (
+    <Panel
+      key={root ?? projectId}
+      projectId={projectId}
+      request={request ?? context?.request ?? standaloneRequest}
+      root={root}
+      questionsOnly={questionsOnly}
+    />
+  );
+  if (questionsOnly) return root ? panel : null;
+  return (
+    <details
+      className="workflow-delegations"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>跨项目委托与待办</summary>
+      {open && panel}
+    </details>
+  );
+}

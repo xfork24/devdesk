@@ -213,6 +213,8 @@
     "builtin-tool-dsh-native:2": [],
     "builtin-tool-entities-create:1": [],
     "builtin-tool-entities-patch:1": [],
+    "builtin-tool-material-inspect:1": [],
+    "builtin-tool-material-process:1": [],
     "builtin-tool-materials-capture:2": [
       {
         "reference": "builtin-devdesk-workflow-smoke:1",
@@ -234,6 +236,8 @@
     ],
     "builtin-tool-mcode-native:2": [],
     "builtin-tool-opencode-native:2": [],
+    "builtin-tool-package-prepare:1": [],
+    "builtin-tool-package-release:1": [],
     "builtin-tool-pi-native:2": [],
     "builtin-tool-project-artifact-read:2": [],
     "builtin-tool-project-overview:2": [
@@ -278,6 +282,8 @@
     "builtin-tool-workflow-controller-notify:2": [],
     "builtin-tool-workflow-controller-wait:2": [],
     "builtin-tool-workflow-decision-request:5": [],
+    "builtin-tool-workflow-delegation-inspect:1": [],
+    "builtin-tool-workflow-delegation-offer:1": [],
     "builtin-tool-workflow-events-read:2": [],
     "builtin-tool-workflow-execution-inspect:2": [],
     "builtin-tool-workflow-execution-reconcile:3": [],

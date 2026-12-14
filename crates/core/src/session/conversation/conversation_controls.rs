@@ -200,6 +200,40 @@ pub(crate) fn control(
         let answer: InteractionAnswer = serde_json::from_value(c.payload["answer"].clone())
             .map_err(|_| err("invalid_params", "无效交互回答"))?;
         interaction.validate_answer(&answer)?;
+        let (files, file_guards) = engine.input_files(&c.payload, Some(&sid))?;
+        if !files.is_empty() {
+            require(
+                matches!(&answer,InteractionAnswer::UserQuestions{answers,cancelled:false} if !answers.is_empty()),
+                "审批或取消不能夹带文件",
+            )?;
+            // Keep the original answer byte-for-byte. A file view is added only
+            // to the provider copy when the worker delivers this exact reply.
+            let mut evidence = crate::governance::record(
+                "interaction_files",
+                target.into(),
+                if global {
+                    Scope::global()
+                } else {
+                    Scope::project(&project)
+                },
+                "问题补件".into(),
+                1,
+                None,
+                json!({"session_id":sid,"turn_id":tid,"question_revision":root.revision,"materials":files}),
+                true,
+            );
+            evidence.id = format!("interaction-files:{target}");
+            let key = ResourceKey::new("governance", &evidence.id);
+            guards.push(ResourceVersion {
+                resource: key.clone(),
+                revision: 0,
+            });
+            changes.push(ResourceChange {
+                resource: key,
+                value: store.encode_runtime_record(&evidence)?,
+            });
+            guards.extend(file_guards);
+        }
         interaction.answer = Some(answer);
         interaction.status = InteractionStatus::Answered;
         interaction.answered_at = Some(now());

@@ -13,6 +13,67 @@ use crate::{
 const WAIT_TARGET_HINT: &str = "waiting_for 接受流程 instance_id、步骤 execution_id、人工决定回执的 id，或委托派发回执的 id。不加类型前缀，也不填事件名称。可省略 waiting_for 等待当前根事件。";
 
 impl Engine {
+    pub(crate) fn controller_service_reader(
+        controller: &WorkflowController,
+        session: Option<&Session>,
+    ) -> bool {
+        if controller.workspace_only
+            || controller.planning.is_some()
+            || controller.policy.permits("inspect").is_err()
+        {
+            return false;
+        }
+        let Some(binding) = session.and_then(|s| s.runtime_binding.as_ref()) else {
+            return false;
+        };
+        let Some(permissions) = &binding.permissions else {
+            return false;
+        };
+        binding
+            .agent_configuration
+            .as_ref()
+            .and_then(|a| a.integration_lock.as_ref())
+            .is_some_and(|l| {
+                l.platform_tools.iter().any(|tool| {
+                    tool.data["qualified_name"] == "workflow.inspect"
+                        && permissions.binding_lock.as_ref().is_none_or(|lock| {
+                            crate::configured_workflows::permission_lock_allows_tool(lock, tool)
+                        })
+                        && [
+                            &permissions.harness.policy.tools,
+                            &permissions.sandbox.policy.tools,
+                        ]
+                        .into_iter()
+                        .all(|policy| match policy {
+                            ToolPermission::AllAvailable => true,
+                            ToolPermission::Restricted { allow, deny } => {
+                                !deny.contains(&tool.id)
+                                    && (allow.is_empty() || allow.contains(&tool.id))
+                            }
+                        })
+                })
+            })
+    }
+
+    pub(crate) fn controller_service_status(
+        &self,
+        controller: &WorkflowController,
+        root: &WorkflowHeaderFacts,
+    ) -> Result<Option<Value>> {
+        require(
+            !controller.workspace_only
+                && controller.root_instance_id.as_deref() == Some(root.record.id.as_str())
+                && root.instance.root_instance_id == root.record.id
+                && controller.project_id == root.instance.project_id
+                && controller.owner_id == root.instance.owner_id,
+            "服务状态查询超出主管原工作范围",
+        )?;
+        controller.policy.permits("inspect")?;
+        self.domain_reader
+            .as_ref()
+            .map_or(Ok(None), |d| d.workflow_service_status(self, root))
+    }
+
     fn execute_controller_notice(
         &self,
         selected: &ResourceSnapshot,
@@ -57,7 +118,7 @@ impl Engine {
         if let Some(receipt) = self.store.replay_commit(&action, &fingerprint)? {
             return Ok(receipt.result);
         }
-        let (mut controller, authority) = self.controller_call_guards(call)?;
+        let (mut controller, authority, service_reader) = self.controller_call_guards(call)?;
         require(!controller.workspace_only, "讨论工作台没有根流程控制权")?;
         controller.policy.permits("inspect")?;
         let original = one(self.store.as_ref(), "governance", &call.definition_id)?;
@@ -295,9 +356,23 @@ impl Engine {
             controller.source_cursor = consumed;
             pending = remaining.len();
         }
+        let (reads, watches) = crate::workflow_delegation::watch(self, root)?;
+        commit.witness(reads)?;
         let pending_dispatch = if pending == 0 {
-            let (actionable, exhausted) =
+            let (mut actionable, exhausted) =
                 self.workflow_recovery_attention(&mut commit, &workflow, false)?;
+            actionable.retain(|(id, _)| {
+                // A diagnosed handoff may wait for its own live recipient.
+                // Never hide another operation, an unknown effect or a decision.
+                !(workflow.instance.steps.iter().any(|s| {
+                    s.id == *id
+                        && s.status == StepExecutionStatus::Failed
+                        && s.failure.as_ref().is_some_and(|f| {
+                            f.code == "needs_manager"
+                                && f.effect == ExecutionFailureEffect::NotApplied
+                        })
+                }) && crate::workflow_delegation::waiting_for_recipient(&watches, id))
+            });
             if !actionable.is_empty() {
                 return Err(err(
                     "technical_recovery_pending",
@@ -331,6 +406,9 @@ impl Engine {
         .into();
         controller.checkpoint =
             json!({"summary":summary,"waiting_for":waiting,"turn_id":call.data["turn_id"]});
+        if !watches.is_empty() && status == "waiting" {
+            controller.checkpoint["delegations"] = json!(watches);
+        }
         controller.wait_deadline = if pending_dispatch.is_empty() {
             seconds.map(|s| now() + s * 1000)
         } else {
@@ -343,6 +421,16 @@ impl Engine {
         };
         let mut result =
             json!({"status":status,"pending":pending,"cursor":controller.source_cursor});
+        if status == "waiting"
+            && service_reader
+            && let Some(current) = self.controller_service_status(&controller, &workflow)?
+        {
+            if current["awaiting_update"] == true {
+                controller.checkpoint["service_watch"] = current.clone();
+            }
+            // The operation may have completed between inspection and wait.
+            result["service_status"] = current;
+        }
         if !pending_dispatch.is_empty() {
             result["pending_dispatch"] = json!(pending_dispatch);
             result["guidance"] = json!(
@@ -396,7 +484,7 @@ impl Engine {
     fn controller_call_guards(
         &self,
         call: &ConfigurationRecord,
-    ) -> Result<(WorkflowController, ReadSet)> {
+    ) -> Result<(WorkflowController, ReadSet, bool)> {
         let selected = one(self.store.as_ref(), "governance", &call.definition_id)?;
         let row = restored(self, &selected)?;
         let controller: WorkflowController = row.decode()?;
@@ -426,7 +514,8 @@ impl Engine {
                 .is_some_and(|row| row["data"]["retiring_controller_id"] == call.definition_id),
             "原经理的根调度权已撤销",
         )?;
-        let (current, instance) = self.controller_instance_current(&controller)?;
+        let (current, instance, session) = self.controller_instance_session(&controller)?;
+        let service_reader = Self::controller_service_reader(&controller, session.as_ref());
         require(current, "原经理 Agent 实例已停用或换绑")?;
         let native = self.native_worker_guards(
             &text(&call.data, "session_id")?,
@@ -438,6 +527,7 @@ impl Engine {
             native
                 .merge([version(&selected), version(&lease)])?
                 .merge(instance.versions().iter().cloned())?,
+            service_reader,
         ))
     }
     pub(crate) fn drive_native_controller_calls(&self) -> Result<()> {
@@ -688,7 +778,7 @@ impl Engine {
                 "原工具授权不能换参数",
             )?;
         }
-        let (controller, authority) = self.controller_call_guards(call)?;
+        let (controller, authority, service_reader) = self.controller_call_guards(call)?;
         if controller.planning.is_some() {
             let calls = one(
                 self.store.as_ref(),
@@ -712,6 +802,21 @@ impl Engine {
         }
         if MANAGER_TOOLS.contains(&method.as_str()) {
             return self.manager_tool(&controller, call, &method, args);
+        }
+        // A read-only platform tool shared with step agents. It alone must
+        // never qualify a composition for the workflow-controller role.
+        if !controller.workspace_only && method == "query.workflow_delegation" {
+            controller.policy.permits("inspect")?;
+            return crate::workflow_delegation::inspect_bound(
+                self,
+                &controller.project_id,
+                &controller.owner_id,
+                controller
+                    .root_instance_id
+                    .as_deref()
+                    .ok_or_else(|| err("not_found", "尚未启动流程"))?,
+                args,
+            );
         }
         require(
             !controller.workspace_only && CONTROL_TOOLS.contains(&method.as_str()),
@@ -770,6 +875,15 @@ impl Engine {
                     step["execution"].as_object_mut().unwrap().remove("inputs");
                 }
                 result["input_parts"] = json!("workflow.execution.inspect: part=inputs");
+                if service_reader
+                    && Some(target) == root
+                    && let Some(status) = self.controller_service_status(
+                        &controller,
+                        &WorkflowHeaderFacts::read(self, target)?,
+                    )?
+                {
+                    result["service_status"] = status;
+                }
                 let request = configuration_hash(&params);
                 let projection = configuration_hash(&result);
                 let key = json!([

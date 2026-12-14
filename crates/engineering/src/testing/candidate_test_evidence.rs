@@ -9,6 +9,17 @@ pub(crate) fn evidence_index_id(execution_id: &str) -> String {
     format!("{RECEIPT_PREFIX}{execution_id}:index")
 }
 
+fn verify_leaf_tests(task: &Value, red: &str, green: &str, source: &str) -> Result<()> {
+    require(
+        task["red"]["execution_id"] == red
+            && task["green"]["execution_id"] == green
+            && task["green"]["candidate"] == source
+            && task["same_frozen_recipe_source"] == true
+            && task["same_recipe"] == true,
+        "本轮独立测试、冻结配方或源提交与候选不匹配",
+    )
+}
+
 fn source_input(manifest: &ConfigurationRecord, section: &str, name: &str) -> Result<Id> {
     manifest.data[section]
         .as_array()
@@ -196,6 +207,37 @@ impl Eng<'_> {
                 && context.source.owner == instance.owner_id,
             "候选 Git 意图跨项目或流程",
         )?;
+        let mut index = json!({
+            "candidate_revision":candidate,
+            "source_revision":published.source_revision,
+            "target_revision":published.target_revision,
+            "publication_receipt_id":publication_call.id,
+            "candidate_regression_receipt_id":regression_call.id,
+            "validation_paths_excluded":published.projection.as_ref().map(|p| &p.validation_paths),
+        });
+        if document.delivery_evidence_step("children").is_none()
+            && !document
+                .steps
+                .iter()
+                .any(|s| matches!(s.executor, StepExecutor::Workflow { .. }))
+        {
+            // A leaf is reviewing the proposed merge. It has no merged child
+            // receipts yet. Bind its own independent tests to the published SHA.
+            let green = parent.step(self, document.require_delivery_evidence_step("green")?)?;
+            *reads = reads.merge(green.reads.versions().iter().cloned())?;
+            let mut task = self.independent_test_evidence(parent, &green, execution, reads)?;
+            let red = parent.step(self, document.require_delivery_evidence_step("red")?)?;
+            *reads = reads.merge(red.reads.versions().iter().cloned())?;
+            verify_leaf_tests(
+                &task,
+                &red.execution.id,
+                &green.execution.id,
+                &published.source_revision,
+            )?;
+            task["green_matches_source"] = json!(true);
+            index["current"] = task;
+            return Ok(Some(index));
+        }
         let members = self.delivery_members(parent, reads, Some(&plan.basis))?;
         let excluded_paths = published
             .projection
@@ -234,18 +276,11 @@ impl Eng<'_> {
             }
             tasks.push(task);
         }
-        Ok(Some(json!({
-            "candidate_revision":candidate,
-            "source_revision":published.source_revision,
-            "target_revision":published.target_revision,
-            "publication_receipt_id":publication_call.id,
-            "candidate_regression_receipt_id":regression_call.id,
-            "validation_paths_excluded":published.projection.as_ref().map(|p| &p.validation_paths),
-            "children":tasks
-        })))
+        index["children"] = json!(tasks);
+        Ok(Some(index))
     }
 
-    fn candidate_task_test_evidence(
+    fn independent_test_evidence(
         &self,
         child: &WorkflowHeaderFacts,
         green: &WorkflowResources,
@@ -347,6 +382,19 @@ impl Eng<'_> {
         } else {
             task["missing_evidence"] = json!(["independent_red"]);
         }
+        Ok(task)
+    }
+
+    fn candidate_task_test_evidence(
+        &self,
+        child: &WorkflowHeaderFacts,
+        green: &WorkflowResources,
+        advisory: &StepExecution,
+        reads: &mut ReadSet,
+    ) -> Result<Value> {
+        let mut task = self.independent_test_evidence(child, green, advisory, reads)?;
+        let instance = &child.instance;
+        let document = &instance.plan.document;
         let delivery_step = document.require_delivery_evidence_step("delivery_receipt")?;
         let delivery = child.step(self, delivery_step)?;
         *reads = reads.merge(delivery.reads.versions().iter().cloned())?;
@@ -375,7 +423,7 @@ impl Eng<'_> {
         task["merged_revision"] = json!(text(receipt, "revision")?);
         task["merge_target_revision"] = json!(text(publication, "target_revision")?);
         task["green_matches_child_source"] =
-            json!(green_receipt["candidate"] == publication["source_revision"]);
+            json!(task["green"]["candidate"] == publication["source_revision"]);
         Ok(task)
     }
 
@@ -399,6 +447,7 @@ impl Eng<'_> {
             .as_array()
             .into_iter()
             .flatten()
+            .chain(evidence.get("current"))
             .find_map(|task| {
                 ["red", "green"]
                     .into_iter()
@@ -431,4 +480,27 @@ fn test_ref(advisory: &StepExecution, call: &ConfigurationRecord, receipt: &Valu
     json!({"id":format!("{RECEIPT_PREFIX}{}:{}",advisory.id,call.id),"receipt_id":call.id,
         "execution_id":call.data["request"]["execution_id"],"candidate":receipt["candidate"],
         "value_digest":call.data["receipt_digest"]})
+}
+
+#[test]
+fn leaf_review_requires_both_current_receipts_and_published_source() {
+    let task = json!({
+        "red":{"execution_id":"red"},
+        "green":{"execution_id":"green","candidate":"source"},
+        "same_frozen_recipe_source":true,
+        "same_recipe":true
+    });
+    verify_leaf_tests(&task, "red", "green", "source").unwrap();
+    for (red, green, sha) in [
+        ("prior", "green", "source"),
+        ("red", "prior", "source"),
+        ("red", "green", "candidate"),
+    ] {
+        assert!(verify_leaf_tests(&task, red, green, sha).is_err());
+    }
+    for field in ["red", "green", "same_frozen_recipe_source", "same_recipe"] {
+        let mut changed = task.clone();
+        changed[field] = Value::Null;
+        assert!(verify_leaf_tests(&changed, "red", "green", "source").is_err());
+    }
 }

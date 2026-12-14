@@ -9,7 +9,39 @@ pub struct SqliteStore {
     pub(super) _lock: File,
     pub(super) project_id: Option<String>,
     pub(super) work_purge_cleanup: Mutex<()>,
-    pub(super) history_cursor: Mutex<Option<u64>>,
+    pub(super) history_cursor: Mutex<HistoryCursor>,
+}
+
+#[derive(Default)]
+pub(super) struct HistoryCursor {
+    pub(super) completed: Option<u64>,
+    pub(super) retry: Option<(u64, std::time::Instant)>,
+}
+
+impl HistoryCursor {
+    pub(super) fn due(&self, cursor: u64, now: std::time::Instant) -> bool {
+        self.completed != Some(cursor)
+            && !self
+                .retry
+                .is_some_and(|(at, until)| at == cursor && now < until)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn deferred_removal_is_not_completed_history() {
+    let now = std::time::Instant::now();
+    let until = now + std::time::Duration::from_secs(300);
+    let mut progress = HistoryCursor::default();
+    assert!(progress.due(9, now));
+    progress.retry = Some((9, until));
+    assert!(!progress.due(9, now));
+    assert!(progress.due(9, until));
+    assert!(progress.due(10, now));
+    assert!(HistoryCursor::default().due(9, now));
+    progress.completed = Some(9);
+    assert!(!progress.due(9, until));
+    assert!(progress.due(10, until));
 }
 impl Drop for SqliteStore {
     fn drop(&mut self) {
@@ -60,7 +92,7 @@ impl SqliteStore {
             _lock: lock,
             project_id: None,
             work_purge_cleanup: Mutex::new(()),
-            history_cursor: Mutex::new(None),
+            history_cursor: Mutex::default(),
         })
     }
     /// Flat, isolated project root for offline legacy fixtures. Production must

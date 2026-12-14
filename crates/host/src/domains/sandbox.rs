@@ -135,6 +135,14 @@ fn method_allowed(method: &str, requested: &[String]) -> bool {
                     || method.starts_with("domain.workflow.")
                     || method.starts_with("workflow.")
                     || method.starts_with("session.")
+                    || matches!(
+                        method,
+                        "material.begin"
+                            | "material.commit"
+                            | "material.cancel"
+                            | "material.process"
+                            | "material.received"
+                    )
                     || method == "domain.project.remove"
                     || method == "project.configuration.update")
         }
@@ -351,6 +359,28 @@ pub(super) fn authorize_rpc(
         .map(str::to_owned);
     let global_discussion =
         project.is_none() && params["scope"] == "global" && DISCUSSION_CALLS.contains(&method);
+    let global_material = project.as_deref() == Some(devdesk_domain::GLOBAL_DISCUSSION_NAMESPACE)
+        && matches!(
+            method,
+            "material.begin"
+                | "material.commit"
+                | "material.cancel"
+                | "material.describe"
+                | "material.received"
+        );
+    if global_material {
+        // A detached discussion never grants authority over the whole global
+        // namespace. Revalidate the owning session against the package role.
+        if !method_allowed("query.session", &binding.rpc) {
+            return Err(permission());
+        }
+        workspace.authorize_domain_discussion(
+            &claims.domain,
+            claims.epoch,
+            "query.session",
+            &mut json!({"id":params["discussion_id"]}),
+        )?;
+    }
     if params["scope"] == "global"
         && (method == "query.history"
             || (DISCUSSION_CALLS.contains(&method) && !global_discussion)
@@ -367,7 +397,9 @@ pub(super) fn authorize_rpc(
         return Err(permission());
     }
     validate_projects(params, |project| {
-        if global_discussion && project == devdesk_domain::GLOBAL_DISCUSSION_NAMESPACE {
+        if (global_discussion || global_material)
+            && project == devdesk_domain::GLOBAL_DISCUSSION_NAMESPACE
+        {
             Ok(true)
         } else {
             packages.sandbox_project_matches(&claims.domain, project)
@@ -704,6 +736,15 @@ mod tests {
         assert!(method_allowed("query.domain.entities", &declared));
         assert!(method_allowed("domain.entity.put", &declared));
         assert!(!method_allowed("domain.entity.put", &[]));
+        for method in [
+            "workflow.improvement.configure",
+            "workflow.improvement.decide",
+            "workflow.improvement.experience",
+            "workflow.improvement.rollback",
+        ] {
+            assert!(!method_allowed(method, &[]));
+            assert!(method_allowed(method, &[method.to_owned()]));
+        }
         assert!(!method_allowed("query.domain.installed", &[]));
         let administration = ["domain.trust.add", "extension.external.register"];
         let declared = administration.map(str::to_owned);

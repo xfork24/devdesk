@@ -684,6 +684,11 @@ impl RuntimeWorkers {
             Err(e) => {
                 drop(wire);
                 let stopped = stop_before_turn(&sandbox, &r.execution.operation_id, cancelled);
+                if e.code == "policy_not_enforced" && stopped.is_ok() {
+                    // Fail closed. A refusal before dispatch is neither a
+                    // completed turn nor an unresolved external write.
+                    return Err(e.technical_not_applied());
+                }
                 if e.code == "needs_reconciliation" && stopped.is_ok() {
                     // Only the core dispatches the reserved Turn after admitting
                     // the startup receipt. No Turn was sent by this worker.

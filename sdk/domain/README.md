@@ -31,3 +31,9 @@ node sdk/domain/cli/devdesk-domain.mjs compile-rules "$SESSION" --global --diges
 ```
 
 项目内讨论将 `--global` 替换为 `--project "$PROJECT"`。命令向 Host 查询当前确认，核对作用域、摘要、依赖顺序后，复用模型编译器输出对象、规范与交付类型。原文、约束、正反例、决定人及来源保留在 `discussion-rules.json`，应按原材料权限保管。输出仅供设计和审阅，不生成授权、执行器或工作流。派工前必须在原 Host 重新核对当前确认，跨项目传递另需授权。
+
+## 再生成时保留项目改进
+
+`compile-model` 携带 `--base-model`、`--url` 和 `--project` 时读取已保存的项目选择，以共同基线核对当前采用和新需求。固定流程通过 Host 核实 Standard 快照与覆盖项，将可精确表达的工具来源字段映射回模型。遇到同一字段双改、无法解释的结构变化或包含项目常量的改动时停止，避免覆盖现有规则。固定流程的上线继续使用对应的规范采用与发布流程。
+
+对无固定流程的目标团队，项目内的个人 Skill 保留原引用。生成包只记录这组引用的摘要。若岗位职责、运行授权或对应的生成技能冲突，需要先在当前项目核对。执行 `select-model` 查看预演时，`project_methods` 会列出待保留的引用。批准确切预演后，SDK 在项目内绑定新岗位和原 Skill，再切换项目选择。原选择可通过采用回执回退。具体演练见[改进与再生成试验](../../tests/live/domain_onboarding/RSI.md)。

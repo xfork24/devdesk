@@ -1,3 +1,5 @@
+import { DISCUSSION_NAMESPACE, type MaterialRef } from "../sdk/materials";
+import { MaterialPicker, MaterialDownload } from "./MaterialPicker";
 import { DomainProvider } from "../sdk/context";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { useActionFeedback } from "../sdk/action-feedback";
@@ -225,6 +227,10 @@ export function RoleConversation({
   );
 
   const [experienceRefs, setExperienceRefs] = useState<Row[]>([]);
+  const [filesByDraft, setFilesByDraft] = useState<
+    Record<string, MaterialRef[]>
+  >({});
+  const [uploadDraft, setUploadDraft] = useState("");
   const [busy, setBusy] = useState(false);
 
   const [proposalJson, setProposalJson] = useState("");
@@ -502,6 +508,10 @@ export function RoleConversation({
   const canDeleteHistory = acceptsExperience && !active && !switchingTurn;
   const anchoredTurn = sessionId === initialSession ? initialTurn : undefined;
   const messageKey = `${project.id}:${owner}:${sessionId}`;
+  const fileOwner = global ? DISCUSSION_NAMESPACE : project.id;
+  const purpose = global ? "discussion:" + sessionId : "discussion";
+  const files = acceptsExperience ? (filesByDraft[messageKey] ?? []) : [];
+  const uploading = uploadDraft === messageKey;
   useEffect(() => {
     setInput(messageDrafts.current.get(messageKey)?.input ?? "");
   }, [messageKey]);
@@ -847,7 +857,7 @@ export function RoleConversation({
     captureFeedback();
 
     event.preventDefault();
-    if (!detail || !input.trim()) return;
+    if (!detail || uploading || !input.trim()) return;
     const basis = messageDrafts.current.get(messageKey) ?? {
       input,
       revision: controller?.revision ?? detail.session.revision,
@@ -871,11 +881,14 @@ export function RoleConversation({
       !!handoff || submitter?.value === "workflow-improvement";
     if (
       improvement &&
-      ((!handoff && !isImprovementSession) || !references.length)
+      ((!handoff && !isImprovementSession) ||
+        !references.length ||
+        files.length > 0)
     )
       return;
     const fingerprint = JSON.stringify({
       input,
+      files,
       references,
       improvement,
       handoff,
@@ -917,6 +930,7 @@ export function RoleConversation({
         {
           client_message_id: basis.clientId,
           input,
+          ...(files.length ? { materials: files } : {}),
           ...(improvement ? { workflow_improvement: true } : {}),
           ...(handoff ? { improvement_handoff: handoff } : {}),
           ...(references.length
@@ -940,6 +954,11 @@ export function RoleConversation({
       }
       messageDrafts.current.delete(messageKey);
       setInput("");
+      setFilesByDraft((old) => {
+        const next = { ...old };
+        delete next[messageKey];
+        return next;
+      });
       if (result.workflow_improvement_id) {
         const id = result.workflow_improvement_id;
         const session = JSON.stringify([
@@ -1648,6 +1667,17 @@ export function RoleConversation({
                   : undefined;
               const result = turn && (
                 <>
+                  {turn.materials?.length > 0 && (
+                    <details open>
+                      <summary>本轮材料（{turn.materials.length}）</summary>
+                      {turn.materials.map((file: MaterialRef) => (
+                        <MaterialDownload
+                          key={file.material_id}
+                          material={file}
+                        />
+                      ))}
+                    </details>
+                  )}
                   {turn.general_experience?.length > 0 && (
                     <details className="muted">
                       <summary>
@@ -1761,11 +1791,14 @@ export function RoleConversation({
                 {i.kind === "agent_question" && (
                   <InteractionQuestions
                     interaction={i}
-                    onAnswer={async (answer) => {
+                    projectId={fileOwner}
+                    purpose={purpose}
+                    onAnswer={async (answer, materials) => {
                       await command("interaction.answer", i.id, i.revision, {
                         session_id: sessionId,
                         turn_id: i.turn_id,
                         answer,
+                        ...(materials?.length ? { materials } : {}),
                       });
                     }}
                   />
@@ -1825,10 +1858,30 @@ export function RoleConversation({
               maxLength={65536}
               rows={5}
             />
+            {acceptsExperience && sessionId && (
+              <MaterialPicker
+                key={messageKey}
+                projectId={fileOwner}
+                purpose={purpose}
+                label="添加讨论材料"
+                disabled={busy || !!active || requiresContinuation}
+                value={files}
+                onChange={(next) =>
+                  setFilesByDraft((old) => ({ ...old, [messageKey]: next }))
+                }
+                onBusyChange={(v) => {
+                  if (v) changeInput(input);
+                  setUploadDraft((prev) =>
+                    v ? messageKey : prev === messageKey ? "" : prev,
+                  );
+                }}
+              />
+            )}
             <ActionButton
               className="primary"
               disabled={
                 busy ||
+                uploading ||
                 (controller
                   ? !["active", "budget_exhausted"].includes(
                       controller.data.status,
@@ -1846,6 +1899,8 @@ export function RoleConversation({
                   value={"handoff-" + kind}
                   disabled={
                     busy ||
+                    uploading ||
+                    files.length > 0 ||
                     !!active ||
                     requiresContinuation ||
                     experienceRefs.length > 5 ||
@@ -1864,6 +1919,8 @@ export function RoleConversation({
                 value="workflow-improvement"
                 disabled={
                   busy ||
+                  uploading ||
+                  files.length > 0 ||
                   !!active ||
                   requiresContinuation ||
                   experienceRefs.length > 5 ||

@@ -1,0 +1,38 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-material-inspect",
+  "revision": 1,
+  "name": "检查已授权材料",
+  "scope": "global",
+  "data": {
+    "qualified_name": "material.process",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "enum": [
+            "inspect"
+          ]
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation",
+        "materials"
+      ]
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

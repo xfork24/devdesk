@@ -209,13 +209,20 @@ impl Engine {
         &self,
         controller: &WorkflowController,
     ) -> Result<(bool, ReadSet)> {
+        let (current, reads, _) = self.controller_instance_session(controller)?;
+        Ok((current, reads))
+    }
+    pub(crate) fn controller_instance_session(
+        &self,
+        controller: &WorkflowController,
+    ) -> Result<(bool, ReadSet, Option<Session>)> {
         let catalog = self.store.configuration_snapshot()?;
         let mut reads = ReadSet::new(vec![ResourceVersion {
             resource: ResourceKey::new("catalog_clock", "configuration"),
             revision: catalog.revision,
         }])?;
         let Some(sid) = &controller.session_id else {
-            return Ok((true, reads));
+            return Ok((true, reads, None));
         };
         let selected = one(self.store.as_ref(), "session", sid)?;
         reads = reads.merge([version(&selected)])?;
@@ -234,11 +241,12 @@ impl Engine {
             .and_then(|b| b.agent_configuration.as_ref())
             .and_then(|a| catalog.record(&a.agent_instance_id))
         else {
-            return Ok((false, reads));
+            return Ok((false, reads, None));
         };
         Ok((
             !configuration_retired(&catalog.state, instance) && catalog.is_head(instance),
             reads,
+            Some(session),
         ))
     }
     fn prepare_controller_handoff(

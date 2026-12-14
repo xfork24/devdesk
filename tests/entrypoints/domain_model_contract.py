@@ -210,8 +210,8 @@ def main():
     current = next(catalog / path for path in json.loads((catalog / "manifest.json").read_text())["types"]["workflow"]
                    if (source := json.loads((catalog / path).read_text()))
                    and f"{source['identity']}:{source['revision']}" == feature_ref)
-    original = next(step for step in json.loads(current.read_text())["data"]["steps"]
-                    if step["key"] == "approval")
+    original = next(step for stage in json.loads(current.read_text())["data"]["steps"]
+                    for step in stage["executor"].get("operations", [stage]) if step["key"] == "approval")
     workflow = json.loads((software / "catalog/workflow/approval-v1.json").read_text())["data"]
     projected = workflow["steps"][0]
     assert projected["confirmation"] == original["confirmation"] == "human"

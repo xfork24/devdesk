@@ -16,6 +16,15 @@ impl WorkflowCommit<'_> {
         node: &str,
         requirement: &str,
     ) -> Result<bool> {
+        if instance.plan.document.steps.iter().any(|step| {
+            step.node_id == node
+                && step
+                    .tags
+                    .iter()
+                    .any(|tag| tag.starts_with("required-decision:"))
+        }) {
+            return Ok(false);
+        }
         let row = one(
             self.engine.store.as_ref(),
             "workflow_waiver",

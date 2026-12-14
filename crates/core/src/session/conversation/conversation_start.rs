@@ -322,6 +322,7 @@ impl Engine {
         let mut input = ConversationInput {
             allow_experience,
             request: TurnDispatch {
+                material_inspection: None,
                 session: native,
                 turn: turn.clone(),
                 configured_task: source.configured_task.clone(),
@@ -1011,6 +1012,7 @@ impl Engine {
             .and_then(|v| v.get("specifications").cloned())
             .unwrap_or(json!([]));
         let dispatch = TurnDispatch {
+            material_inspection: None,
             session: start.request.session.clone(),
             turn: start.turn.clone(),
             configured_task: start.request.configured_task.clone(),
@@ -1129,6 +1131,15 @@ impl Engine {
             .request
             .context_references
             .extend(references.iter().cloned());
+        let mut authority = authority;
+        if input.request.configured_task.is_none() {
+            let (files, guards) =
+                self.discussion_files(&input.request.turn.id, &input.request.session.id)?;
+            if !files.is_empty() {
+                authority.extend(guards);
+                input.request.material_inspection = Some(self.inspect_input_files(&files)?);
+            }
+        }
         let dispatch = &input.request;
         let key = ResourceKey::new(
             "governance",

@@ -231,8 +231,14 @@ pub struct SessionReceipt {
     pub image_digest: String,
     pub operation_id: Id,
 }
+/// Optional bounded inspection service for detached discussions. The engine
+/// supplies authenticated project references and an idempotent command id.
+pub struct MaterialInspector(pub fn(&crate::Engine, &str, &Value) -> Result<Value>);
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TurnDispatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub material_inspection: Option<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub context_references: Vec<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -314,6 +320,58 @@ pub struct DomainEntityTypeSpec {
 /// names no capability of its own: a package binds handlers to the hooks of an extension
 /// group, and publishes files in the collections that group declares.
 pub trait DomainReader: Send + Sync {
+    /// Bounded, read-only status of a managed operation on the authorized
+    /// workflow. The caller cannot supply a service identifier or a project.
+    fn workflow_service_status(
+        &self,
+        _engine: &crate::Engine,
+        _root: &crate::extension_runtime::WorkflowHeaderFacts,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
+
+    /// Observe only the durable receipt pinned by a controller wait. Wake
+    /// for a meaningful transition, never for routine service progress.
+    fn workflow_service_update(
+        &self,
+        _engine: &crate::Engine,
+        _root: &str,
+        _observed: &Value,
+    ) -> Result<Option<crate::concurrency::ResourceVersion>> {
+        Ok(None)
+    }
+
+    /// Common validation for direct, requested, and conversational signatures.
+    /// Return any additional records that must still match when the signer commits.
+    fn confirmation_reads(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+        _payload: &Value,
+    ) -> Result<Vec<crate::concurrency::ResourceVersion>> {
+        Ok(Vec::new())
+    }
+
+    /// Only synchronous, single-record services can opt in. The record must
+    /// be immutable once written and contain the exact service receipt.
+    fn project_service_receipt_key(
+        &self,
+        _request: &crate::PlatformToolRequest,
+    ) -> Option<crate::concurrency::ResourceKey> {
+        None
+    }
+
+    fn project_service(
+        &self,
+        _engine: &crate::Engine,
+        _request: &crate::PlatformToolRequest,
+    ) -> Result<serde_json::Value> {
+        Err(devdesk_domain::err(
+            "extension_unavailable",
+            "当前运行端未配置项目服务",
+        ))
+    }
+
     fn read(
         &self,
         project: &str,
@@ -1039,6 +1097,17 @@ pub trait ArtifactStore: Send + Sync {
     /// Authenticate detached evidence against a public key frozen by the operator.
     fn verify_signature(&self, _key: &str, _message: &[u8], _signature: &str) -> Result<()> {
         Err(err("unsupported", "产物存储没有签名核验能力"))
+    }
+    /// Authenticate the bytes against their actual container and return a canonical media type.
+    fn material_type(&self, _name: &str, _bytes: &[u8]) -> Result<String> {
+        Err(err("unsupported", "存储未提供材料类型检查"))
+    }
+    /// Only Engine::read_material may call this after checking the current grant.
+    fn read_binary(&self, _artifact: &Artifact) -> Result<Vec<u8>> {
+        Err(err("unsupported", "存储未提供二进制材料读取"))
+    }
+    fn seal_binary(&self, _seal: &devdesk_domain::ArtifactSeal, _bytes: &[u8]) -> Result<Artifact> {
+        Err(err("unsupported", "存储未提供二进制封存"))
     }
     fn seal_prepared(&self, _seal: &devdesk_domain::ArtifactSeal, _body: &str) -> Result<Artifact> {
         Err(err("unsupported", "产物存储未提供预分配身份封存"))

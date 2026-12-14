@@ -59,6 +59,23 @@ class PrivateCredentialsTests(unittest.TestCase):
             self.assertEqual(self.source.read_bytes(), self.auth('initial'))
             self.assertEqual(other.read_bytes(), self.auth('untouched', 'another'))
 
+    def test_resume_restores_only_matching_frozen_account_before_session_start(self):
+        copy = self.copy_for()
+        copy.parent.chmod(0o700)
+        other = self.copy_for('another')
+        cleanup = install_probe_auth(self.dataset, self.source, resume=True)
+        self.assertEqual(copy.read_bytes(), self.source.read_bytes())
+        self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
+        self.assertFalse(copy.samefile(self.primary))
+        self.assertFalse(other.exists())
+        cleanup()
+        self.assertFalse(copy.exists())
+        self.assertFalse(self.primary.exists())
+        copy.parent.chmod(0o755)
+        with self.assertRaisesRegex(ValueError, "private frozen account"):
+            install_probe_auth(self.dataset, self.source, resume=True)
+        self.assertFalse(self.primary.exists())
+
     def test_existing_and_redirected_files_are_never_owned(self):
         copy = self.copy_for()
         for path in (copy, copy.with_suffix('.pending'), self.primary):

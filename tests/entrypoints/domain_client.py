@@ -17,8 +17,9 @@ from host_session import access_payload
 
 
 class Client:
-    def __init__(self, origin):
+    def __init__(self, origin, *, timeout=25):
         self.origin = origin
+        self.timeout = timeout
         self.http = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         cookie = os.environ.get("DEVDESK_TEST_SESSION_COOKIE")
@@ -30,7 +31,7 @@ class Client:
     def request(self, path, data=None):
         return self.http.open(urllib.request.Request(
             self.origin + path, data=json.dumps(data).encode() if data is not None else None,
-            headers={"content-type": "application/json"}), timeout=25)
+            headers={"content-type": "application/json"}), timeout=self.timeout)
 
     def call(self, method, **params):
         with self.request("/rpc", {"jsonrpc": "2.0", "id": 1,
@@ -399,7 +400,9 @@ def run(origin, action, args):
         assert {defaults["workflow_ref"], defaults["task_workflow_ref"]} <= set(active["agent_workflows"])
         feature = defaults["workflow_ref"]
         task = defaults["task_workflow_ref"]
-        assert [row["id"] for row in active["sources"] if row["type"] == "standard"] == [defaults["standard_ref"]]
+        standards = {row["id"] for row in active["sources"] if row["type"] == "standard"}
+        assert defaults["standard_ref"] in standards
+        assert all(ref.split(":")[0] == defaults["standard_ref"].split(":")[0] for ref in standards)
         for row in active["sources"]:
             if row["id"] in (defaults["workflow_ref"], defaults["task_workflow_ref"]):
                 assert "delivery_policy" not in row["data"]
@@ -414,7 +417,13 @@ def run(origin, action, args):
                     if ref == feature and step["key"] == "plan_review":
                         assert not step.get("access", {}).get("workspace_input")
                     writable = ref == task and step["key"] in ("tests", "implementation")
-                    assert step["harness_permission_ref"] == (workspace if writable else read_only)
+                    harness = workspace if writable else read_only
+                    if step["key"] == "tests":
+                        harness = "builtin-permission-harness-network-workspace:1"
+                    elif step["executor"]["role_ref"] in ("software-development.role-reviewer:2",
+                                                         "software-development.role-product-project-manager:1"):
+                        harness = "builtin-permission-harness-read-only:2"
+                    assert step["harness_permission_ref"] == harness
                     assert step["sandbox_permission_ref"] == (
                         "builtin-permission-sandbox-workspace:1" if writable
                         else "builtin-permission-sandbox-read-only:1"

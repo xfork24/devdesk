@@ -58,6 +58,8 @@ mod interaction_delivery;
 mod manager_publication;
 #[path = "entity/material_commands.rs"]
 mod material_commands;
+#[path = "entity/materials.rs"]
+mod materials;
 #[path = "session/native_context_calls.rs"]
 mod native_context_calls;
 #[path = "entity/proposal_commands.rs"]
@@ -70,6 +72,8 @@ mod sealed_commands;
 mod session_commands;
 #[path = "entity/work_owners.rs"]
 mod work_owners;
+#[path = "workflow/delegation/mod.rs"]
+pub mod workflow_delegation;
 #[path = "entity/workspace_commands.rs"]
 mod workspace_commands;
 pub use conversation_captures::ConversationCaptureFacts;

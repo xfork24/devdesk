@@ -522,6 +522,19 @@ impl Workspace {
             let engine = if local {
                 let e = self.project_engine(params["project_id"].as_str())?;
                 self.sync_configuration(&e)?;
+                // Rebinding a project-only method to a newly activated Role
+                // needs the same immutable source catalog as selection preview.
+                // Staging sources does not change the saved project selection.
+                if matches!(method, "capability.create" | "agent.create")
+                    && let Some(epoch) = domain_epoch
+                    && let Some(project) = params["project_id"].as_str()
+                    && explicit_scope.and_then(Value::as_str) == Some(&format!("project:{project}"))
+                    && let (_, Some(sources)) = self
+                        .domain_packages()?
+                        .configuration_scope(None, Some(epoch))?
+                {
+                    e.adopt_domain_sources(&sources.records)?;
+                }
                 e
             } else {
                 self.configuration.clone()

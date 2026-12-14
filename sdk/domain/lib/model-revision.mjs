@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 import { entries, object } from "./model-types.mjs";
 import { Failure } from "./sdk.mjs";
+import {
+  projectMethods,
+  checkMethodChanges,
+  methodPreview,
+  bindMethods,
+  workflowSelection,
+} from "./project-methods.mjs";
 
 const record = (value) =>
   value != null && typeof value === "object" && !Array.isArray(value);
@@ -55,6 +62,9 @@ export function reconcile(base, team, incoming, decisions = {}) {
     }
     const risk =
       path.startsWith("/bindings/") ||
+      path.startsWith("/role_profiles") ||
+      path.startsWith("/entry") ||
+      path.includes("/submissions") ||
       (path.startsWith("/bindings") && !record(old)) ||
       (path.startsWith("/workers/") && !old) ||
       (path.startsWith("/roles/") && !old) ||
@@ -128,7 +138,7 @@ async function context(call, id, project_id) {
 
 // Read exact selected revisions, including adopted skills. Unknown assets and
 // changed tool grants need a separate explicit change in their native editor.
-export async function readSelection(call, project, base) {
+export async function readSelection(call, project, base, incoming = base) {
   const { active, scope, configuration } = await context(
     call,
     base.domain.id,
@@ -136,19 +146,32 @@ export async function readSelection(call, project, base) {
   );
   if (active.defaults.authoring.model_sha256 !== digest(base) || !configuration)
     throw new Failure("基线与活动包或当前项目选择不符");
+  const cache = new Map();
   const read = async (ref) => {
+    if (cache.has(ref)) return cache.get(ref);
     const { records } = await call("query.configuration_records", {
       ...scope,
       refs: [ref],
     });
     if (records[0]?.id !== ref) throw new Failure("无法读取已采用修订 " + ref);
+    cache.set(ref, records[0]);
     return records[0];
   };
   const team = structuredClone(base);
-  const selected = configuration.data.role_agent_bindings;
-  const generated = active.defaults.role_agent_bindings;
+  const selected = configuration.data.role_agent_bindings ?? {};
+  const generated = active.defaults.role_agent_bindings ?? {};
+  const workflow = await workflowSelection(
+    call,
+    scope,
+    active,
+    configuration,
+    team,
+    read,
+    digest,
+  );
   const source = (id) => active.sources.find((s) => s.id === id);
   const assets = [];
+  const methods = [];
   if (!same(Object.keys(selected).sort(), Object.keys(generated).sort()))
     throw new Failure("已采用岗位集合变化，请先核对岗位版本");
   for (const [role, agent] of entries(selected)) {
@@ -168,11 +191,21 @@ export async function readSelection(call, project, base) {
       ].every((k) => same(cap[k], original[k]))
     )
       throw new Failure("已采用的岗位权限或模型发生变化，需要先裁决 " + role);
-    const identifiers = (refs) =>
-      (refs ?? []).map((ref) => ref.split(":")[0]).sort();
-    if (!same(identifiers(cap.skills), identifiers(original.skills)))
+    const local = await projectMethods(read, project, role, actual, cap);
+    if (local) methods.push(local);
+    const retained = new Set(local?.items.map((item) => item.index));
+    const generatedSkills = original.skills ?? [];
+    if (
+      (cap.skills ?? []).length < generatedSkills.length ||
+      (cap.skills ?? []).some(
+        (ref, index) =>
+          !retained.has(index) &&
+          ref.split(":")[0] !== generatedSkills[index]?.split(":")[0],
+      )
+    )
       throw new Failure("已采用 Skill 集合变化 " + role);
-    for (const ref of cap.skills ?? []) {
+    for (const [index, ref] of (cap.skills ?? []).entries()) {
+      if (retained.has(index)) continue;
       const skill = await read(ref);
       const key = skill.definition_id.slice(
         (base.domain.id + ".skill.").length,
@@ -183,12 +216,15 @@ export async function readSelection(call, project, base) {
       assets.push({ ref, hash: skill.content_hash });
     }
   }
+  checkMethodChanges(base, incoming, methods, digest);
   return {
     team,
     selection: {
       project,
       configuration_id: configuration.id,
       assets,
+      ...(workflow ? { workflow } : {}),
+      ...(methods.length ? { methods } : {}),
       package_digest: active.active.digest,
     },
   };
@@ -280,6 +316,9 @@ export async function selectModel(
         orchestrator_role_ref: prior.orchestrator_role_ref,
       }
     : null;
+  const plans = rollback
+    ? []
+    : await methodPreview(call, scope, prior, active, digest);
   const preview = {
     action: rollback ? "rollback" : "adopt",
     project_id: project,
@@ -289,6 +328,7 @@ export async function selectModel(
     package_digest: active.active.digest,
     authoring,
     previous,
+    ...(plans.length ? { project_methods: plans } : {}),
     role_agent_bindings: roles,
     orchestrator_role_ref: planner,
     role_runtime_bindings: runtime,
@@ -297,6 +337,8 @@ export async function selectModel(
   if (!approval) return { preview, preview_digest };
   if (approval !== preview_digest)
     throw new Failure("采用预演已过期，请核对当前项目和包版本");
+  const selectedRoles = { ...roles };
+  await bindMethods(call, scope, preview_digest, plans, selectedRoles);
   const applied = await call("project.configuration.update", {
     ...scope,
     target: project,
@@ -306,14 +348,14 @@ export async function selectModel(
       ...prior,
       orchestration: { mode: "agent_auto" },
       orchestrator_role_ref: planner,
-      role_agent_bindings: roles,
+      role_agent_bindings: selectedRoles,
       role_runtime_bindings: runtime,
       source_configuration_id: configuration?.id,
     },
   });
   const current = await call("query.project_configuration", scope);
   if (
-    !same(current.configuration?.data.role_agent_bindings, roles) ||
+    !same(current.configuration?.data.role_agent_bindings, selectedRoles) ||
     current.configuration?.id !== applied.id
   )
     throw new Failure("提交后选择已变化，请读回项目记录核对 " + applied.id);

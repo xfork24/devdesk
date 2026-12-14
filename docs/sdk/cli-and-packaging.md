@@ -22,10 +22,16 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 | `verify` | `devdesk-domain verify [DIR\|ZIP] [--url HOST] [--public-key B64]` | 核对 ZIP 签名或对照目标 Host 检查包的格式、协议与依赖 |
 | `discover` | `devdesk-domain discover [--url HOST \| --catalog FILE] [--sdk DIR]` | 输出 Host 能力、可用工具及其输入输出契约的 JSON |
 | `compile-model` | `devdesk-domain compile-model MODEL --out DIR [--sdk DIR]` | 校验领域模型并将配置源写到新的领域包源码目录 |
+| `process-materials` | `devdesk-domain process-materials REQUEST.json` | 本地分析材料、编译、试算或制表。支持路径的模式只供本机调试 |
+| `build-report` | `devdesk-domain build-report PLAN.json --out FILE.zip [--manifest FILE.json] [--source-dir DIR] [--sign-key PEM] [--previous-archive ZIP]` | 校验[双表日报规则](grouped-reports.md)、生成可启动的领域包、执行契约测试并构建归档。增量构建可保留项目所用的旧版规范和流程 |
 | `compile-rules` | `devdesk-domain compile-rules SESSION --project ID --digest HASH --url HOST --out DIR` | 读取同范围内最新已确认的规则。全局讨论用 `--global` 取代 `--project ID` |
 | `select-model` | `devdesk-domain select-model DIR --project ID --url HOST [--approve HASH] [--rollback FILE]` | 预演或按摘要采用目标团队。回退使用上次采用回执 |
 
 ### 能力发现与领域模型
+
+可以把 `discover` 的 JSON 保存到文件，并在 `compile-model`、`compile-rules`、`build-report`、`build`、`check` 或 `test` 后加 `--capabilities FILE --capabilities-sha256 HASH`。传入由目标环境另行确认的 `capabilities_sha256`。导入会核对来源、格式、协议、扩展版本、已登记的处理器和工具契约。未启用或未发布的修订不会自动回退到本机工具。摘要证明内容与批准版本一致，项目授权、运行依赖和实际是否可执行还需通过 Host 启动和试装验证。
+
+生成器通过 `entry.workflow`、`entry.mode` 和实体上的 `workflows` 产生 Standard 及默认启动配置。实体的 `submissions` 把结果端口映射到输出实体及归属关系。`role_profiles` 选择岗位模型与 Harness，并以 `tools` 引用 `bindings` 中已有的确切 Tool。定制源码目录时，在最终写出前调用 `refreshCatalogDigest(files)` 以同步来源摘要和生成测试。目录摘要将无序枚举排序，`--describe` 的额外诊断仅进入能力快照摘要。
 
 `discover` 默认读取 SDK 自带的快照。使用 `--url` 可对照目标 Host，使用 `--catalog` 可固定离线输入。新 Host 在 `/capabilities?detail=1` 与 `capabilities --describe` 上提供版本化的详情，包含处理器所属层、扩展、运行前置条件和 RPC 的访问类型、作用域及版本前置条件。SDK 增加已发布工具修订的输入输出 Schema，并以所选 Host 的实际处理器登记标记可用性。旧快照仍可使用，详情标为 `null`。安装、包声明、项目启用和会话权限仍由各自的 Host 接口判定。 [能力协商](kernel-sdk.md#3-capabilities-能力快照与协商规则)
 

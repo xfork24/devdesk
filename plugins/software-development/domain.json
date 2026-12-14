@@ -1,6 +1,6 @@
 {
   "id": "software-development",
-  "version": "0.6.60",
+  "version": "0.6.61",
   "requires": {
     "rpc": [
       "context.update",
@@ -17,6 +17,11 @@
       "integration.project.bind",
       "interaction.answer",
       "manager.open",
+      "material.begin",
+      "material.cancel",
+      "material.commit",
+      "material.describe",
+      "material.received",
       "orchestration.input",
       "orchestration.open",
       "orchestration.resume",
@@ -60,6 +65,7 @@
       "query.workflow",
       "query.workflow_change_preview",
       "query.workflow_contexts",
+      "query.workflow_delegation",
       "query.workflow_driver",
       "query.workflow_executions",
       "query.workflow_improvement",
@@ -87,6 +93,13 @@
       "workflow.create",
       "workflow.decision.request",
       "workflow.decision.resolve",
+      "workflow.delegation.accept",
+      "workflow.delegation.answer",
+      "workflow.delegation.cancel",
+      "workflow.delegation.publish",
+      "workflow.delegation.reject",
+      "workflow.delegation.resume",
+      "workflow.delegation.review",
       "workflow.delete",
       "workflow.draft.create",
       "workflow.draft.update",
@@ -209,7 +222,9 @@
       "software-development.branches.list": {
         "core": "domain.entities",
         "entities": {
-          "types": ["software-development.task:1"],
+          "types": [
+            "software-development.task:1"
+          ],
           "max_items": 50,
           "scope": {
             "key": "/feature_id",

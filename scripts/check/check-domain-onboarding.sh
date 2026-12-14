@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Synthetic inputs and isolated loopback Hosts only. Paid Agent tests have separate entry points.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+export DEVDESK_PYTHON="${DEVDESK_PYTHON:-$(command -v python3)}"
+host=target/debug/devdesk-host
+out=target/web/domain-onboarding.zip
+mkdir -p target/web
+node --test tests/entrypoints/report_sdk.mjs
+"$DEVDESK_PYTHON" -B tests/entrypoints/report_materials.py
+"$DEVDESK_PYTHON" -B tests/entrypoints/report_samples.py Samples.test_holdout_comparison Samples.test_independent_errors
+"$DEVDESK_PYTHON" -B plugins/domain-onboarding/build.py "$out"
+"$DEVDESK_PYTHON" -B tests/entrypoints/domain_onboarding.py --host "$host" --archive "$out"
+"$DEVDESK_PYTHON" -B tests/entrypoints/delegation_smoke.py --host "$host" --nested
+"$DEVDESK_PYTHON" -B tests/entrypoints/software_intake.py --archive target/web/software-development.zip
+"$DEVDESK_PYTHON" -B tests/entrypoints/report_trial.py --host "$host"
+"$DEVDESK_PYTHON" -B tests/entrypoints/report_trial.py --host "$host" --discrepancies
+"$DEVDESK_PYTHON" -B tests/entrypoints/report_trial.py --host "$host" --large-web web/dist/core
+run_onboarding_web_case() {
+  local test="$1"
+  shift
+  "$DEVDESK_PYTHON" -B "tests/entrypoints/$test.py" --host "$host" --web web/dist/core "$@"
+}
+run_onboarding_web_case release_smoke
+run_onboarding_web_case release_smoke --withdraw
+run_onboarding_web_case release_smoke --holdout mismatch
+run_onboarding_web_case release_smoke --holdout opt_in
+run_onboarding_web_case onboarding_web --withdraw
+run_onboarding_web_case onboarding_web --interrupt
+run_onboarding_web_case report_template_upgrade
+run_onboarding_web_case upgrade_smoke
+run_onboarding_web_case upgrade_smoke --drift
+run_onboarding_web_case upgrade_smoke --permission-probe

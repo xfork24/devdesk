@@ -434,6 +434,16 @@ impl DomainPackages {
         prepare: impl FnOnce(Vec<String>) -> Result<()>,
         quiescent: impl FnOnce(Vec<String>) -> Result<()>,
     ) -> Result<u64> {
+        self.activate_for_release(digest, expected, None, prepare, quiescent)
+    }
+    pub fn activate_for_release(
+        &self,
+        digest: &str,
+        expected: u64,
+        release: Option<&str>,
+        prepare: impl FnOnce(Vec<String>) -> Result<()>,
+        quiescent: impl FnOnce(Vec<String>) -> Result<()>,
+    ) -> Result<u64> {
         let archive: Vec<u8> = self
             .registry_connection()?
             .query_row(
@@ -474,6 +484,7 @@ impl DomainPackages {
         prepare(self.projects(&domain_id)?)?;
         // Only lock this domain's slot: other enabled domains keep executing concurrently.
         let mut slot_guard = self.write_slot(&slot)?;
+        self.require_admission(&domain_id, None, release)?;
         let clock_epoch = self.read_clock()?.epoch;
         if let Some(existing) = slot_guard.as_ref() {
             Self::verify_domain_epoch(expected, existing.epoch, clock_epoch)?;
@@ -581,6 +592,16 @@ impl DomainPackages {
         uninstall: bool,
         quiescent: impl FnOnce(Vec<String>) -> Result<()>,
     ) -> Result<u64> {
+        self.deactivate_for_release(digest, expected, uninstall, None, quiescent)
+    }
+    pub fn deactivate_for_release(
+        &self,
+        digest: &str,
+        expected: u64,
+        uninstall: bool,
+        release: Option<&str>,
+        quiescent: impl FnOnce(Vec<String>) -> Result<()>,
+    ) -> Result<u64> {
         // Identify which domain owns `digest` without taking any other domain's write lock.
         let target_domain: Option<String> = {
             let mut found = None;
@@ -614,6 +635,7 @@ impl DomainPackages {
         };
         let slot = self.slot(&domain_id);
         let mut slot_guard = self.write_slot(&slot)?;
+        self.require_admission(&domain_id, None, release)?;
         let clock_epoch = self.read_clock()?.epoch;
         let stopping = slot_guard
             .as_ref()

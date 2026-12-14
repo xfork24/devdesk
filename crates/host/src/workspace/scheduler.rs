@@ -68,7 +68,15 @@ impl Workspace {
             1000
         })
     }
+    #[cfg(test)]
     pub fn tick(self: &Arc<Self>, should_stop: impl Fn() -> bool) -> Result<()> {
+        self.tick_on_host(None, should_stop)
+    }
+    pub(crate) fn tick_on_host(
+        self: &Arc<Self>,
+        app: Option<Arc<crate::App>>,
+        should_stop: impl Fn() -> bool,
+    ) -> Result<()> {
         if should_stop() {
             self.background.stopped.store(true, Ordering::Release);
             return Ok(());
@@ -113,6 +121,36 @@ impl Workspace {
                 None,
                 || {
                     devdesk_adapters::domain_packages::worker::reap_idle_workers();
+                    Ok(())
+                },
+            )?;
+        }
+        if maintain && !should_stop() && !opened.is_empty() {
+            let workspace = self.clone();
+            let engines = opened.clone();
+            self.background.spawn(
+                "global:stage:workflow_delegation".into(),
+                "global".into(),
+                None,
+                move || {
+                    for engine in engines {
+                        if engine.store.project_id().is_some() {
+                            crate::domains::delegation::deliver_pending(&workspace, &engine)?;
+                            if let Some(app) = &app {
+                                crate::domains::release::tick(app, &engine)?;
+                                if crate::domains::release::holdout::pending(&engine)?
+                                    && let Some(project) = engine.store.project_id()
+                                {
+                                    workspace.background.spawn(
+                                        format!("{project}:stage:release_holdout"),
+                                        project,
+                                        None,
+                                        move || crate::domains::release::holdout::tick(&engine),
+                                    )?;
+                                }
+                            }
+                        }
+                    }
                     Ok(())
                 },
             )?;

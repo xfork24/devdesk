@@ -1,26 +1,27 @@
 # 内置领域插件总览
 
-DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确定性处理器与工作台界面通过独立的**领域包（Domain Package）**交付。仓库的 `plugins/` 目录下维护两个随仓演进的正式领域插件：
+DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确定性处理器与工作台界面通过独立的**领域包（Domain Package）**交付。仓库的 `plugins/` 目录下维护三个独立构建的领域插件：
 
+- **[领域接入包（`domain-onboarding`）](domain-onboarding.md)** 通过 SDK 生成七个岗位和接入工作台，支持业务复盘、建模、委托和试装发布。已有[分项记录](../plans/domain-onboarding/COVERAGE.md)，[P5 整体验收](../plans/domain-onboarding/P5.md)待执行。
 - **[软件开发领域（`software-development`）](software-development.md)** 使用 L1 工程扩展 `engineering.git/1`、`engineering.tests/1` 和受控删除 RPC `domain.entity.purge`，支持 Git 仓库、独立 Red/Green 测试、项目回归与 Pull Request 交付。
 - **[电商出库领域（`ecommerce-outbound`）](ecommerce-outbound.md)** 是仅使用 L0 通用能力的 L2 包，覆盖订单审核、库房拣配质检与物流配送签收。
 
 ---
 
-## 核心指标对比
+## 软件开发与电商出库的核心指标对比
 
 | 维度 | `software-development` | `ecommerce-outbound` |
 | --- | --- | --- |
-| 包版本（`domain.json`） | `0.6.59` | `0.1.21` |
-| 出厂目录版本（`bundle_version`） | `software-development-19` | `ecommerce-outbound-3` |
+| 包版本（`domain.json`） | `0.6.61` | `0.1.21` |
+| 出厂目录版本（`bundle_version`） | `software-development-21` | `ecommerce-outbound-3` |
 | 平台层级定位 | 采用 L1 工程能力的 L2 领域包 | 仅采用 L0 通用能力的 L2 领域包 |
 | 依赖扩展组（`requires.extensions`） | `engineering.git/1`、`engineering.tests/1` | 无 |
-| 隔离页面 RPC 示例（`requires.rpc`） | 项目配置、流程与角色讨论、Feature 永久清理及归档缓存 | 领域项目与实体、履约流程与角色讨论 |
-| 标准（Standard） | `Engineering Standard` (`v19`) | `电商出库履约规范` (`v4`) |
-| 工作流（Workflow） | Feature `v19`、Task `v16`、Repository Preflight `v1`、Project Test Preflight `v1` 和 6 个改进工作流 | 3 个：下单 `v3`、库房操作 `v4`、物流配送 `v4` |
+| 隔离页面 RPC 示例（`requires.rpc`） | 项目配置、材料收发、委托接单、流程与角色讨论、Feature 永久清理及归档缓存 | 领域项目与实体、履约流程与角色讨论 |
+| 标准（Standard） | `Engineering Standard` (`v20`) | `电商出库履约规范` (`v4`) |
+| 工作流（Workflow） | Feature `v20`（4 阶段）、Task `v17`（2 阶段）、Repository Preflight `v1`、Project Test Preflight `v1` 和 6 个改进工作流 | 3 个：下单 `v3`、库房操作 `v4`、物流配送 `v4` |
 | 对象类型（Entity Types） | 4 种：`repository:1`、`test-configuration:1`、`feature:1`、`task:1` | 7 种：`order:1`、`sales-order:1`、`shipment:1`、`delivery-receipt:1`、`warehouse:1`、`carrier:1`、`stock-item:1` |
-| 角色 / 能力 / Agent | 7 角色、7 Capability、7 Agent | 6 角色、6 Capability、6 Agent |
-| 技能 / 规范 / 交付类型 | 15 Skill、17 Spec、24 Delivery Type | 7 Skill、19 Spec、19 Delivery Type |
+| 角色 / 能力 / Agent | 7 角色、195 条 Capability 修订、172 条 Agent 修订 | 6 角色、6 Capability、6 Agent |
+| 技能 / 规范 / 交付类型 | 18 条 Skill 修订、21 条 Spec 修订、36 条 Delivery Type 修订 | 7 Skill、19 Spec、19 Delivery Type |
 | 领域工具 / 自定义权限配置 | 1 个领域 Tool、使用内核内置权限配置 | 10 个领域 Tool、3 个自定义 Permission Profile |
 | Worker 处理器（`runtime/worker.mjs`） | 6 个（连接、探测、分支、PR、列表、交付验签） | 13 个（10 个领域工具 + 3 个证据验证器） |
 | Web UI 贡献（`ui/contributions.json`） | 3 个（`branches` 首页、`delivery`、`engineering-settings`） | 4 个（`fulfillment` 首页、`orders`、`settings`、`workbench`） |
@@ -44,7 +45,7 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 仓库根目录的 `scripts/release/package.sh` 支持按插件目录名独立打包，并将带版本号的 `.zip` 与 `.sha256` 校验文件输出到 `dist/`（可通过 `DEVDESK_RELEASE_OUT` 指定目录）：
 
 ```bash
-# 打包软件开发领域插件 -> dist/software-development-0.6.59.zip
+# 打包软件开发领域插件 -> dist/software-development-0.6.61.zip
 ./scripts/release/package.sh software-development
 
 # 打包电商出库领域插件 -> dist/ecommerce-outbound-0.1.21.zip

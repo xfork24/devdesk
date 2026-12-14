@@ -671,11 +671,15 @@ pub fn template_catalog_has_custom_history(s: &ProjectState) -> Result<bool> {
             || (row.r#type == "permission_binding"
                 && (row.version > 1
                     || row.data["permission_revision_id"]
-                        != factory.defaults[if row.data["target"]["kind"] == "harness" {
-                            "harness_permission_ref"
+                        != if row.data["target"]["kind"] == "harness" {
+                            let target = row.data["target"]["revision_id"].as_str().unwrap_or("");
+                            factory.defaults["harness_permission_bindings"]
+                                .get(target)
+                                .unwrap_or(&factory.defaults["harness_permission_ref"])
+                                .clone()
                         } else {
-                            "sandbox_permission_ref"
-                        }]))
+                            factory.defaults["sandbox_permission_ref"].clone()
+                        }))
     }))
 }
 pub fn template_catalog_counts(s: &ProjectState) -> BTreeMap<String, usize> {

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "DevDesk grouped report plan (version 1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "domain", "sources", "compute", "output"],
+  "properties": {
+    "version": {"const": 1},
+    "domain": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "name", "revision", "version"],
+      "properties": {
+        "id": {"type":"string","pattern":"^[a-z][a-z0-9-]{1,47}$"},
+        "version": {"type":"string","pattern":"^[0-9]+\\.[0-9]+\\.[0-9]+$","maxLength":40},
+        "name": {"$ref":"#/$defs/label"},
+        "revision": {"type":"integer","minimum":1,"maximum":1000000}
+      }
+    },
+    "sources": {
+      "type":"array", "minItems":2, "maxItems":2,
+      "items": {
+        "type":"object", "additionalProperties":false,
+        "required":["sheet", "keys", "value", "date", "unit"],
+        "properties":{
+          "sheet":{"$ref":"#/$defs/sheet"},
+          "keys":{"$ref":"#/$defs/columns"},
+          "value":{"$ref":"#/$defs/label"},
+          "unit":{"$ref":"#/$defs/label"},
+          "unit_column":{"$ref":"#/$defs/label"},
+          "date":{"$ref":"#/$defs/label"},
+          "header":{"$ref":"#/$defs/row"},
+          "hidden":{"enum":["skip","include","reject"]},
+          "subtotal_labels":{"$ref":"#/$defs/columns"},
+          "allow_negative":{"type":"boolean"}
+        }
+      }
+    },
+    "compute":{
+      "type":"object","additionalProperties":false,
+      "required":["op","scale"],
+      "properties":{
+        "op":{"enum":["divide","add","subtract","multiply"]},
+        "scale":{"type":"integer","minimum":0,"maximum":8},
+        "rounding":{"enum":["half_up","half_even","down"]}
+      }
+    },
+    "output":{
+      "type":"object","additionalProperties":false,
+      "required":["sheet","columns","header"],
+      "properties":{
+        "sheet":{"$ref":"#/$defs/sheet"},
+        "header":{"$ref":"#/$defs/row"},
+        "columns":{"$ref":"#/$defs/columns"},
+        "date_cell":{"type":"string","pattern":"^[A-Z]{1,3}[1-9][0-9]{0,5}$"},
+        "capacity":{"type":"integer","minimum":1,"maximum":50000},
+        "template_sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"}
+      }
+    },
+    "basis":{"type":"array","maxItems":128,"items":{"$ref":"#/$defs/label"}}
+  },
+  "$defs":{
+    "label":{"type":"string","minLength":1,"maxLength":160,"pattern":"^[^\\s=\\x00-\\x1f][^\\x00-\\x1f]*$"},
+    "sheet":{"type":"string","minLength":1,"maxLength":31,"pattern":"^[^\\\\/\\[\\]:*?\\x00-\\x1f]+$"},
+    "columns":{"type":"array","minItems":1,"maxItems":32,"uniqueItems":true,"items":{"$ref":"#/$defs/label"}},
+    "row":{"type":"integer","minimum":1,"maximum":512}
+  }
+}

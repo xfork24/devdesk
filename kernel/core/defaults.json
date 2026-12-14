@@ -10,5 +10,10 @@
       "timeout_seconds": 300,
       "retry_limit": 5
     }
+  },
+  "harness_permission_bindings": {
+    "builtin-harness-opencode-managed:2": "builtin-permission-harness-network-workspace:1",
+    "builtin-harness-pi-managed:2": "builtin-permission-harness-network-workspace:1",
+    "builtin-harness-zcode-managed:3": "builtin-permission-harness-network-workspace:1"
   }
 }

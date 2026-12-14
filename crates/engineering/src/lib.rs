@@ -413,6 +413,7 @@ impl EngineExtension for EngineeringEngineExtension {
         if let Some(evidence) = execution.runtime_context["candidate_test_evidence"].as_object() {
             let mut index = evidence.clone();
             index.remove("children");
+            let leaf = index.remove("current").is_some();
             let id = candidate_test_evidence::evidence_index_id(&execution.id);
             index.insert("id".into(), json!(id));
             input["runtime_context"]["candidate_test_evidence"] = json!(index);
@@ -421,6 +422,11 @@ impl EngineExtension for EngineeringEngineExtension {
                 "arguments": {"instance_id": execution.workflow_instance_id, "ids": [id], "max_bytes": 65536},
                 "instructions": "Read the evidence index using this call, then the red.id and green.id for each child workflow listed. Read one ID at a time and continue with offset set to the returned next_offset until it is null. Verify each receipt's value_digest against the index. Cite the original receipt IDs and tested SHAs. Verify Red shows the expected assertion failure and Green passes with the same frozen recipe. Check whether the tested source matches the child publication, the child merge is included in the parent source, and the candidate preserves the merged changes outside validation paths. Use the frozen candidate regression to assess the final SHA. Report missing evidence, failures, skipped tests or unverified links precisely. Do not ask a human to retrieve a receipt listed here."
             });
+            if leaf {
+                input["candidate_test_instructions"]["instructions"] = json!(
+                    "Read this evidence index, then current.red.id and current.green.id, one ID at a time, following next_offset until null. Verify each value_digest, the expected Red assertion failure, passing Green on the published source with the same frozen recipe, and the candidate regression on the proposed merge. Cite the original receipt IDs and tested SHAs. This is a pre-merge Task review. Report any missing evidence or skipped tests precisely."
+                );
+            }
         }
     }
 
@@ -558,7 +564,8 @@ impl EngineExtension for EngineeringEngineExtension {
             .delivery_conflict(commit, resources)?
             .ok_or_else(|| err("delivery_conflict_scope", "缺少与本轮匹配的 Host 冲突回执"))?;
         if Eng(engine)
-            .conflict_assessment_source(resources)?
+            .conflict_assessment(commit, resources, &conflict)?
+            .0
             .value
             .is_none()
         {

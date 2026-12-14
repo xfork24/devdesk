@@ -414,7 +414,7 @@ impl Engine {
                 configuration_hash(&json!({}))
             }
         };
-        let required=base.as_ref().map(|b|b.steps.iter().map(|s|json!({"key":s.key,"name":s.name,"dependencies":s.dependencies,"agent":matches!(s.executor,StepExecutor::Agent{..}),"confirmation":s.confirmation})).collect::<Vec<_>>());
+        let required = base.as_ref().map(WorkflowDefinition::planning_units);
         controller.planning = Some(
             json!({"instance_id":instance,"request_id":stored.id,"request_digest":stored.content_hash,
             "expected_revision":owner.owner.revision,"goal":goal,"materials_digest":materials_digest,

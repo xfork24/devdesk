@@ -10,7 +10,7 @@
   - [领域插件上手指南](docs/onboard/README.md)（`docs/onboard/`）：从初始化到构建、调试、发布的领域开发实战。
   - [内核目录与权限资产](docs/kernel/README.md)（`docs/kernel/`）：`kernel/core`、`kernel/engineering` 与 `permissions/backends/`。
   - [领域开发 SDK](docs/sdk/README.md)（`docs/sdk/`）：`@devdesk/domain-sdk`、内核 SDK 契约、CLI、Worker 运行时与前端构建工具链。
-  - [内置领域插件](docs/plugins/README.md)（`docs/plugins/`）：`software-development` 与 `ecommerce-outbound`。
+  - [内置领域插件](docs/plugins/README.md)（`docs/plugins/`）：`software-development`、`ecommerce-outbound` 与 `domain-onboarding`。
   - [Web 工作台与前端套件](docs/web/README.md)（`docs/web/`）：`web/src/{core,sdk,kit}`、构建打包、边界守卫与前端规范。
   - 历史计划、合同与性能记录归档在 [docs/plans/](docs/plans/README.md) 和 [docs/benchmarks/](docs/benchmarks/README.md)。
 
@@ -24,17 +24,18 @@
 | `crates/engineering` | 零 I/O 的工程扩展组描述符（`engineering.git/1`、`engineering.tests/1`）、平台处理器语义与 `.git` 保护路径声明 |
 | `crates/adapters` | SQLite 存储与分层归档、产物封存、Docker、六种 Harness 协议、凭据、权限后端、外部集成、经验投影及领域包运行端；`build.rs` 编译嵌入 `kernel/core` 与 `kernel/engineering` |
 | `crates/engineering-adapters` | 工程扩展实现：`CliGit`、`CommandTests`（生产执行器位于 `src/execution/command_tests.rs`）、`GitHubPullRequests`、`CoreInputProvider`/`WorkspaceViewProvider` 及 `execution_adapters(root)` 装配入口 |
-| `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：16 条 HTTP/SSE 路由（14 个路径）、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配 |
+| `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：18 条 HTTP/SSE 路由（16 个路径，含材料分块上传与取回）、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配 |
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
-| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v10`，15 类共 110 条源定义，包含默认配置、领域业务分析师、空领域管理员与自检流程、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、7 权限预设、49 工具） |
-| `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，8 条平台工具），仅向声明对应扩展组的领域包开放 |
+| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v10`，15 类共 117 条源定义，包含默认配置、领域业务分析师、空领域管理员与自检流程、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、8 权限预设、55 工具） |
+| `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，9 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.60`，Engineering Standard v19，Feature v19 / Task v16，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/software-development` | 软件开发领域包（`0.6.61`，Engineering Standard v20，Feature v20 / Task v17，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/domain-onboarding` | 领域接入包（`0.1.0`），从 SDK 编译主管、六个专业岗位、三个人工决定及网页。构建与试装依赖目标 SDK 的材料处理器 |
 | `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.21`，Standard v4，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
-| `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
-| `schemas/`、`sql/` | 33 个离线 Draft 2020-12 JSON Schema 契约；SQLite 全局库（v25）与项目库（v65）结构及 v24→v25 迁移脚本 |
+| `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
+| `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v65）结构及全局库 v24→v25 迁移脚本 |
 
 内核编译期依赖严格遵循 `domain ← spi ← core ← engineering / adapters ← engineering-adapters ← host`（由 `scripts/check/check-architecture.sh` 守护，内核生产代码零领域包引用、零工程专有词泄漏）。Host 可独立于 Node、Web 产物与领域源码构建，并支持从空领域启动。
 
@@ -56,14 +57,16 @@
 - 配置源按不可变 `identity:revision` 引用，摘要覆盖根引用与正文；`source_definitions` 是唯一配置存储，不维护展开投影表。启动时冻结源闭包、模型配置摘要与包绑定，历史恢复继续读取原修订。
 - Role 声明职责，Skill 记录方法，Step 指定任务与端口，Spec 校验内容，Delivery 约定产物结构与来源，Standard 固定规范闭包。
 - Agent 组合 Role 与 Capability；Permission Profile 与 Binding 分别约束 Harness 和 Sandbox 两层边界，任一层无法落实即返回 `permission_unsupported` 并阻止启动。配方组合器生成 Dockerfile，按镜像、驱动与权限资产核验安装。
-- `manual`、`rust`、`agent` 三种驱动共享派发、接纳与完成规则；人工决定必须带真实人工来源校验。所有业务写入口以冻结输入校验操作与证明。
+- `manual`、`rust`、`agent`、`agent_auto` 四种驱动共享派发、接纳与完成规则。简单且固定的业务采用 `rust`，需要动态规划和反复修订的业务采用 `agent_auto`。人工决定须核验真实人工来源，所有业务写入口以冻结输入校验操作与证明。
 - 外部操作遵循**先记录意图（Intent-First）**协议：先持久化意图，再在事务外执行并核对回执；未知结果必须先核对，取消需要停止或撤销写权限的证据。
 - 领域包可通过 `operation_evidence` 定义通用交付门禁（验证器纯函数执行、禁止声明 `core` 输入）；软件开发包结合工程扩展的 Git/托管/测试端口执行确切提交、独立 Red/Green、项目回归与同步核对。Feature 和 Task 是软件开发包的领域对象，通过领域对象 RPC 或已授权的 `entities.create` 创建。
+- 同一 Host 的跨项目、跨领域工作流与嵌套流程可通过 `workflow.delegation.offer` 委托。由目标项目发布入口并选择保存的配置。源项目核对精确结果摘要后签收，待签收期间根工作不能完成。
+- 双表制表的规则、外部运行依赖和验证样例见[接入指南](docs/sdk/grouped-reports.md)。受管构建与试装核对需求签署，发布还要核对验收和上线两份签署、可信候选及受影响项目。首单交接须有真实执行、客户端接收和独立复算。
 - 计划变更走 `preview → quiesce → apply`，保留旧执行、拒绝记录与迟到回执。调整业务路径时必须核对冻结历史的读取与恢复。
 
 ## Harness 与运行准备
 
-- Codex（`0.167.0`）、DSH（`0.2.2-rc.1`）、Pi（`1.6.0`）、OpenCode（`2.4.1`）、MiniMax Code / mcode（`0.7.9`）和 ZCode（`3.18.2`）均支持根经理编排、角色讨论和有授权的步骤执行。软件开发包的 Engineering Standard v19 为 7 个通用岗位提供默认 Agent 绑定，支持按项目或工作覆盖。见 [岗位与 Agent](docs/plugins/software-development.md#岗位与-agent)。
+- Codex（`0.167.0`）、DSH（`0.2.2-rc.1`）、Pi（`1.6.0`）、OpenCode（`2.4.1`）、MiniMax Code / mcode（`0.7.9`）和 ZCode（`3.18.2`）均支持根经理编排、角色讨论和有授权的步骤执行。软件开发包的 Engineering Standard v20 为 7 个通用岗位提供默认 Agent 绑定，支持按项目或工作覆盖。见 [岗位与 Agent](docs/plugins/software-development.md#岗位与-agent)。
 - 驱动能力、配方、出厂源和权限后端必须保持一致：Pi 使用受管扩展，OpenCode / mcode / ZCode 的宿主 MCP 桥按当前轮次和冻结工具锁准入，ZCode 随 Host 发布固定官方源码的本地构建配方。见 [协议与工具回执](docs/crates/devdesk-adapters/harness-and-protocols.md) · [模型与运行准备](docs/design/run-binary.md#模型与运行准备)。
 - 凭据按数据集、Harness、服务商隔离。macOS 由证书签名的 `devdesk-host` 直接访问钥匙串（无独立助手进程）；Linux 使用 `secret-tool` 与 Secret Service；Codex OAuth 使用数据集内私有认证文件。运行绑定固定凭据引用、安装与权限；修改受管驱动时须核对会话接纳、工具回执、权限、取消和恢复。
 
@@ -89,9 +92,9 @@ python3 scripts/check/check-docs.py
 ```
 
 - 运行完整 `./scripts/check/check.sh` 前，在 Python 3.12 虚拟环境安装 `scripts/check/requirements.txt`，执行 `npm --prefix web ci` 并安装 Chromium（`npx playwright install chromium`）。
-- 正式制品通过 `./scripts/release/package.sh` 按 `host`、`web`、`sdk`、`software-development`、`ecommerce-outbound` 五个目标独立构建，产出及 `.sha256` 写入 `dist/`。
+- 正式制品通过 `./scripts/release/package.sh` 按 `host`、`web`、`sdk`、`software-development`、`ecommerce-outbound`、`domain-onboarding` 六个目标独立构建，产出及 `.sha256` 写入 `dist/`。
 - 浏览器与 HTTP 合同回归统一运行正式 `devdesk-host`、`web/dist/core` 与 `target/web/` 中的领域 ZIP；用例与夹具位于 `tests/`，生成物写入被忽略的 `target/web/`。跨端验收以正式制品为输入，见 [测试索引](tests/README.md)。
 - Rust 遵循 rustfmt、clippy `-D warnings` 与 [Rust 规范](docs/crates/standards/rust.md)；Web 遵循 ESLint（`--max-warnings 0`）、TypeScript strict、Prettier 与 [Web 构建与规范](docs/web/build-and-standards.md)。
 - 调整行为时同步更新 Schema 合同和对应文档。移动 Rust 文件时核对公开模块路径、`include_*`、架构守卫和源码指纹的引用。增删或移动 `crates/` 源码后运行 `python3 scripts/check/check-docs.py --write` 刷新 `docs/crates/devdesk-*/files.md` 索引。
-- 修改领域边界时核对架构守卫、Web 边界守卫及两个领域 ZIP 的独立构建与安装；修改 Harness 时按协议夹具、正式镜像、实际模型与交付分别记录验证结果，见 [测试与扩展](docs/crates/testing-and-extension.md)。
+- 修改领域边界时核对架构守卫、Web 边界守卫及三个领域 ZIP 的独立构建与安装。修改 Harness 时按协议夹具、正式镜像、实际模型与交付分别记录验证结果，见 [测试与扩展](docs/crates/testing-and-extension.md)。
 - 默认回归使用隔离数据集和显式测试端口；真实模型与 GitHub 仅在已授权的专用账号、仓库与数据集中验收。验收报告须写明命令、制品版本、实际结果与未验证范围。

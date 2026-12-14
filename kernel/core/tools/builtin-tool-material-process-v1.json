@@ -1,0 +1,47 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-material-process",
+  "revision": 1,
+  "name": "处理项目材料",
+  "scope": "global",
+  "data": {
+    "qualified_name": "material.process",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "type": "string",
+          "enum": [
+            "inspect",
+            "preview",
+            "render"
+          ]
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "plan": {
+          "type": "object"
+        },
+        "day": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation",
+        "materials"
+      ]
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

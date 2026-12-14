@@ -554,7 +554,7 @@ impl Engine {
             policy.selection_ref = Some(current.id.clone());
             let mut effective =
                 adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
-            publication = self.prepare_personal_method(
+            publication = self.prepare_improvement_contracts(
                 &mut policy,
                 &project,
                 &snapshot,

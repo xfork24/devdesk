@@ -1,3 +1,4 @@
+import { DISCUSSION_NAMESPACE, transferMaterial } from "../sdk/materials";
 import {
   useCallback,
   useEffect,
@@ -63,6 +64,30 @@ async function bridgeRpc(
   signal: AbortSignal,
   operatorConfirmed = false,
 ): Promise<Data> {
+  if (method.startsWith("bridge.material.")) {
+    const action = method.slice("bridge.material.".length);
+    const required =
+      action === "upload"
+        ? ["material.begin", "material.commit", "material.cancel"]
+        : action === "download"
+          ? ["material.describe", "material.received"]
+          : ["material.describe"];
+    if (!required.every((name) => lease.methods.includes(name)))
+      throw new RpcError("permission_denied", "该页面未声明材料传输权限");
+    return transferMaterial(
+      action,
+      params,
+      (name, args = {}) =>
+        bridgeRpc(
+          lease,
+          name,
+          args,
+          name === "material.cancel" ? AbortSignal.timeout(5000) : signal,
+        ),
+      signal,
+      lease.bridge_token,
+    );
+  }
   if (!lease.methods.includes(method))
     throw new RpcError("permission_denied", "领域页面未声明此 RPC 权限");
   const response = await fetch("/rpc", {
@@ -236,13 +261,33 @@ export function DomainSandboxHost({
             });
             return;
           }
+          const binary = data.method.startsWith("bridge.material.");
+          if (
+            binary &&
+            data.params?.project_id !== DISCUSSION_NAMESPACE &&
+            (!initial.current.project ||
+              data.params?.project_id !== initial.current.project)
+          ) {
+            post({
+              type: "reply",
+              id,
+              error: {
+                code: "permission_denied",
+                message: "材料传输必须属于当前项目",
+              },
+            });
+            return;
+          }
           const controller = new AbortController();
           inFlight.set(id, controller);
           void bridgeRpc(
             lease,
             data.method,
             data.params,
-            AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
+            AbortSignal.any([
+              controller.signal,
+              AbortSignal.timeout(binary ? 180_000 : 30_000),
+            ]),
           )
             .then(
               (value) => post({ type: "reply", id, value }),

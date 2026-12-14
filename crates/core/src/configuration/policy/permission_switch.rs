@@ -131,6 +131,7 @@ impl Engine {
             .target
             .as_deref()
             .ok_or_else(|| err("invalid_params", "需要 Session"))?;
+        self.input_files(&c.payload, Some(sid))?;
         let intent_key = ResourceKey::new("governance", permission_switch_id(&c.command_id));
         let mut intent_row = self
             .store
@@ -701,6 +702,11 @@ impl Engine {
             let value = self.store.restore_runtime_value(original)?;
             require(value["input"] == supplied, "客户端消息 ID 被不同输入复用")?;
         }
+        let (files, _) = self.discussion_files(&turn, next)?;
+        require(
+            json!(files) == c.payload.get("materials").cloned().unwrap_or(json!([])),
+            "客户端消息 ID 被不同文件复用",
+        )?;
         let references = self
             .store
             .restore_runtime_value(&original["experience_refs"])?;

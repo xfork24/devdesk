@@ -1,0 +1,203 @@
+//! Verify terminal delivery provenance before exporting a clean tree for the SDK.
+use super::*;
+use crate::git::ExportBudget;
+use devdesk_adapters::domain_packages::is_digest;
+use devdesk_core::extension_runtime::{WorkflowHeaderFacts, one, restored};
+
+fn value<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
+    obj[key]
+        .as_str()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| err("invalid_params", format!("交付缺少 {key}")))
+}
+
+pub(super) fn preflight(config: &Value) -> Result<()> {
+    let tests = &config["data"]["extension_configurations"]["test_configuration"];
+    let tests = if tests.is_object() {
+        tests
+    } else {
+        &config["data"]["test_configuration"]
+    };
+    let regression = &tests["regression"];
+    require(
+        tests["independent_runner"]
+            .as_str()
+            .is_some_and(|s| !s.trim().is_empty())
+            && regression.is_object()
+            && tests["waiver"].is_null()
+            // Repository discovery deliberately drops requested image names.
+            // tests.project freezes the actual Sandbox image before execution.
+            && regression.get("image").is_none_or(|image|
+                image.as_str().and_then(|v|v.strip_prefix("sha256:")).is_some_and(is_digest)),
+        "受管构建需要明确独立测试运行器、冻结测试镜像和项目回归，不能使用探索豁免",
+    )
+}
+
+fn receipt(target: &Engine, pin: &Value, tool: &str) -> Result<Value> {
+    let output = restored(
+        target,
+        &one(
+            target.store.as_ref(),
+            "governance",
+            value(pin, "output_id")?,
+        )?,
+    )?;
+    let data = output.data;
+    require(
+        output.immutable
+            && output.r#type == "workflow_output"
+            && data["execution_id"] == pin["execution_id"]
+            && data["input_digest"] == pin["input_digest"]
+            && data["provenance"]["kind"] == "platform"
+            && data["provenance"]["tool"] == tool
+            && data["provenance"]["pointer"] == "",
+        "制品必须来自原执行确切的平台回执",
+    )?;
+    Ok(data["value"].clone())
+}
+
+fn validate_merge(merge: &Value) -> Result<&str> {
+    let commit = value(merge, "revision")?;
+    require(
+        matches!(commit.len(), 40 | 64)
+            && commit.bytes().all(|b| b.is_ascii_hexdigit())
+            && merge["pull_request"]["merged"] == true
+            && merge["pull_request"]["merge_commit"] == commit
+            && merge["synchronized"] == true
+            && merge["sync"]["synchronized"] == true
+            && merge["sync"]["revision"] == commit,
+        "合入与同步回执未锁定同一提交",
+    )?;
+    Ok(commit)
+}
+
+fn validate_regression(test: &Value, revision: &str) -> Result<()> {
+    require(
+        test["status"] == "succeeded"
+            && test["origin"] == "external"
+            && test["candidate"] == revision
+            && test["skipped"] != true
+            && test["waived"] != true
+            && test["exit_code"] == 0
+            && test["counts"]["tests"].as_u64().is_some_and(|n| n > 0)
+            && test["counts"]["tests"] == test["counts"]["passed"]
+            && test["writer_revoked"] == true
+            && test["image_digest"] == test["recipe"]["image"]
+            && test["image_digest"]
+                .as_str()
+                .and_then(|s| s.strip_prefix("sha256:"))
+                .is_some_and(is_digest)
+            && test["execution"]["recipe_digest"]
+                .as_str()
+                .is_some_and(is_digest),
+        "受管制品要求源版本和合入候选均实际执行并通过回归",
+    )?;
+    Ok(())
+}
+
+fn evidence(target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
+    let h = WorkflowHeaderFacts::read(target, value(report, "root")?)?;
+    let runtime = &h.instance;
+    require(
+        runtime.status == StepExecutionStatus::Completed
+            && ticket["target_owner"] == runtime.owner_id
+            && report["revision"] == h.record.revision,
+        "委托与已完成交付版本不符",
+    )?;
+    let merge = receipt(target, &report["outputs"]["result"], "git.delivery.merge")?;
+    let commit = validate_merge(&merge)?;
+    let regression = |kind: &str, revision: &str| -> Result<Value> {
+        let key = runtime.plan.document.require_delivery_evidence_step(kind)?;
+        let run = runtime
+            .steps
+            .iter()
+            .find(|s| s.step == key && s.status == StepExecutionStatus::Completed)
+            .ok_or_else(|| err("storage", "缺少已完成回归"))?;
+        let mut pin = json!({"execution_id":run.id,"input_digest":run.input_digest,"output_id":run.outputs.get("result")});
+        let test = receipt(target, &pin, "tests.project")?;
+        validate_regression(&test, revision)?;
+        pin["candidate"] = json!(revision);
+        pin["operation_id"] = json!(value(&test, "operation_id")?);
+        pin["counts"] = test["counts"].clone();
+        pin["recipe_digest"] = test["execution"]["recipe_digest"].clone();
+        pin["image_digest"] = test["image_digest"].clone();
+        Ok(pin)
+    };
+    let publication = &merge["publication"];
+    let source = regression("source_regression", value(publication, "source_revision")?)?;
+    let candidate = regression("candidate_regression", value(publication, "revision")?)?;
+    require(
+        source["operation_id"] != candidate["operation_id"]
+            && source["recipe_digest"] == candidate["recipe_digest"]
+            && source["image_digest"] == candidate["image_digest"],
+        "两个回归必须使用同一配方，且分别执行",
+    )?;
+    Ok(
+        json!({"commit":commit,"source_regression":source,"candidate_regression":candidate,
+        "request_revision":ticket["request"]["revision"],"repair_of":ticket["request"]["data"]["repair_of"]}),
+    )
+}
+
+pub(super) fn export(
+    root: &Path,
+    engine: &Engine,
+    ticket: &Value,
+    report: &Value,
+    directory: &str,
+    destination: &Path,
+) -> Result<Value> {
+    let mut proof = evidence(engine, ticket, report)?;
+    let project = value(&ticket["request"], "destination")?;
+    let scope = if directory == "." {
+        vec![]
+    } else {
+        vec![directory.to_owned()]
+    };
+    let commit = value(&proof, "commit")?;
+    let export = CliGit::new(root)?.export_project_tree(
+        project,
+        commit,
+        destination,
+        &scope,
+        ExportBudget::default(),
+    )?;
+    require(
+        export["report"]["manifest_digest"]
+            .as_str()
+            .is_some_and(is_digest),
+        "导出缺少确切来源清单",
+    )?;
+    proof["source_manifest_digest"] = export["report"]["manifest_digest"].clone();
+    Ok(proof)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn repository_discovery_may_defer_image_pin_to_the_execution_sandbox() {
+        let mut config = json!({"data":{"test_configuration":{"independent_runner":"node_test","regression":{"runner":"node_test","files":["test.mjs"],"timeout_seconds":60}}}});
+        preflight(&config).unwrap();
+        config["data"]["test_configuration"]["regression"]["image"] = json!("node:latest");
+        assert!(preflight(&config).is_err());
+    }
+    #[test]
+    fn delivery_requires_synchronized_sha_and_unwaived_regression() {
+        let rev = "a".repeat(40);
+        let mut merge = json!({"revision":rev,"synchronized":true,"sync":{"revision":rev,"synchronized":true},"pull_request":{"merged":true,"merge_commit":rev}});
+        assert_eq!(validate_merge(&merge).unwrap(), rev);
+        merge["sync"]["revision"] = json!("b".repeat(40));
+        assert!(validate_merge(&merge).is_err());
+        let mut run = json!({"origin":"external","candidate":rev,"status":"succeeded","exit_code":0,"writer_revoked":true,
+            "counts":{"tests":2,"passed":2},"execution":{"recipe_digest":"1".repeat(64)}});
+        let image = format!("sha256:{}", "b".repeat(64));
+        run["image_digest"] = json!(image);
+        run["recipe"] = json!({"image":image});
+        validate_regression(&run, &rev).unwrap();
+        run["recipe"]["image"] = json!("changed");
+        assert!(validate_regression(&run, &rev).is_err());
+        run["recipe"]["image"] = json!(image);
+        run["waived"] = json!(true);
+        assert!(validate_regression(&run, &rev).is_err());
+    }
+}

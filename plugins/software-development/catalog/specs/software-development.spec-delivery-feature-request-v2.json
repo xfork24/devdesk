@@ -1,0 +1,28 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-delivery-feature-request",
+  "revision": 2,
+  "name": "Feature Request Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-feature-request-completeness",
+        "name": "需求输入完整性",
+        "instructions": "核对功能需求标题及已填写字段清晰完整，与用户实际提交的原始需求一致。"
+      },
+      {
+        "key": "material-origin",
+        "name": "来源与材料范围",
+        "instructions": "逐项核实原请求版本、材料项目和用途。受托请求必须有正式委托、需求摘要、验收判据和返回要求。材料不足或授权失效须补问。"
+      },
+      {
+        "key": "decision-coverage",
+        "name": "业务与工程决策",
+        "instructions": "核对目标、范围、约束和公开示例。未知条件不能作为已确认结论，需明确影响和责任人。"
+      }
+    ],
+    "body_file": "delivery-feature-request-v2.md"
+  }
+}

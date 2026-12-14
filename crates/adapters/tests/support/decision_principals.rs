@@ -1,5 +1,7 @@
 //! D13 exercises real workflow writes and durable SQLite receipts.
 use super::*;
+#[path = "feature_intake.rs"]
+mod feature_intake;
 #[path = "platform_release.rs"]
 mod platform_release;
 
@@ -208,7 +210,13 @@ fn d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_op
 
 // Only the model replies are fixtures. Proposal, 30 measurements, independent
 // review, publication and first use go through the production engine.
-struct Acknowledgement(String, std::sync::Mutex<Option<(Id, Value)>>);
+#[derive(Default)]
+struct ReplyState {
+    pending: std::sync::Mutex<Option<(Id, Value)>>,
+    malformed_proposal: bool,
+}
+
+struct Acknowledgement(String, ReplyState);
 impl ports::Harness for Acknowledgement {
     fn stop_session(&self, _: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
         Ok(ports::WorkerStop {
@@ -230,10 +238,17 @@ impl ports::Harness for Acknowledgement {
     }
     fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
         let Some(configured) = &r.configured_task else {
-            *self.1.lock().unwrap() = Some((r.turn.id.clone(), json!({})));
+            *self.1.pending.lock().unwrap() = Some((r.turn.id.clone(), json!({})));
             return Ok(());
         };
         let task = &configured.task;
+        if self.1.malformed_proposal
+            && task["source"]["step"] == "propose"
+            && task["source"]["sequence"] == 1
+        {
+            *self.1.pending.lock().unwrap() = Some((r.turn.id.clone(), Value::Null));
+            return Ok(());
+        }
         let feedback = &task["inputs"]["feedback"];
         let outputs = match task["source"]["step"].as_str().unwrap() {
             "propose" if task["inputs"]["request"]["origin"]["structure"].is_object() => {
@@ -328,12 +343,12 @@ impl ports::Harness for Acknowledgement {
             "acknowledge" => json!({"receipt":{"request_id":self.0,"summary":"Checked receipts"}}),
             _ => panic!("unexpected review task"),
         };
-        *self.1.lock().unwrap() = Some((r.turn.id.clone(), outputs));
+        *self.1.pending.lock().unwrap() = Some((r.turn.id.clone(), outputs));
         Ok(())
     }
     fn poll_session(&self, _: &Session) -> Result<Vec<ports::ConversationObservation>> {
         use ports::ConversationObservation as O;
-        let Some((turn, outputs)) = self.1.lock().unwrap().take() else {
+        let Some((turn, outputs)) = self.1.pending.lock().unwrap().take() else {
             return Ok(vec![]);
         };
         // A real Codex report is keyed by its counter payload. One call must
@@ -342,7 +357,7 @@ impl ports::Harness for Acknowledgement {
             O::Admitted {
                 turn: turn.clone(),
                 message: None,
-                external_turn: Some("fixture-ack".into()),
+                external_turn: Some(format!("fixture-ack-{turn}")),
             },
             O::Consumed {
                 turn: turn.clone(),
@@ -350,12 +365,16 @@ impl ports::Harness for Acknowledgement {
             },
             O::Message {
                 turn: turn.clone(),
-                key: "answer".into(),
+                key: format!("answer-{turn}"),
                 kind: ConversationEventKind::Assistant,
                 mode: MessageMode::Full,
-                item: "answer".into(),
-                content: json!({"status":"completed","summary":"Received","outputs":outputs})
-                    .to_string(),
+                item: format!("answer-{turn}"),
+                content: if outputs.is_null() {
+                    r#"{"status":"completed","summary":"first","outputs":{},"summary":"second"}}"#
+                        .into()
+                } else {
+                    json!({"status":"completed","summary":"Received","outputs":outputs}).to_string()
+                },
             },
             O::Message {
                 turn: turn.clone(),
@@ -1730,7 +1749,13 @@ fn run_method_cycle(
         .publish_project(&e.store.snapshot().unwrap().projects[0])
         .unwrap();
     let key = format!("workflow_improvement_request:{}", id());
-    e.harness = Arc::new(Acknowledgement(key.clone(), Default::default()));
+    e.harness = Arc::new(Acknowledgement(
+        key.clone(),
+        ReplyState {
+            malformed_proposal: personal && import.is_none(),
+            ..ReplyState::default()
+        },
+    ));
     let principal = InvocationContext::project_principal(
         "operator".into(),
         ProjectGrant {
@@ -1883,6 +1908,12 @@ fn run_method_cycle(
             "{} {} {}",
             facts["reason"], facts["last_feedback"], facts["evaluation_report"]
         );
+        if import.is_none() {
+            let first = &facts["allocations"][0];
+            assert_eq!(first["turns"].as_array().unwrap().len(), 2);
+            assert_ne!(first["turns"][0], first["turns"][1]);
+            assert_eq!(first["state"], "settled");
+        }
         assert_eq!(
             facts["proposal_output"]["model_ref"],
             runtime[role]["model_ref"]

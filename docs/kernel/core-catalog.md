@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v10"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、110 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v10"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、117 条源定义**，全部使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,7 +15,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 110 条）
+## 2. 分类总览（15 类 / 117 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -32,9 +32,9 @@
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
-| `permission_profile` | 7 | v2 不可变权限预设（Harness 4 条 + Sandbox 3 条） |
-| `tool` | 49 | 6 条 `harness.native` 原生工具 + 43 条通用 `platform` 平台工具 |
-| **合计** | **110** | |
+| `permission_profile` | 8 | v2 不可变权限预设（Harness 5 条 + Sandbox 3 条） |
+| `tool` | 55 | 6 条 `harness.native` 原生工具 + 49 条通用 `platform` 平台工具 |
+| **合计** | **117** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
@@ -99,7 +99,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 
 容器镜像构建时由选定的 Harness 与 Sandbox 源定义组合生成 Dockerfile，并在独立临时构建目录中执行，不复制仓库根目录上下文。
 
-## 7. 模型服务（`model_provider`，15 条）与模型目录（`model_catalog`，5 条）
+## 7. 模型服务（`model_provider`，15 条）与模型目录（`model_catalog`，6 条）
 
 ### 7.1 `model_provider`（15 条）
 
@@ -129,19 +129,21 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 
 | 源标识与修订 | 名称 | 涵盖服务与固定模型 |
 |---|---|---|
+| `builtin-model-catalog-dsh:1` | DSH 已验证模型目录 | 为历史 DSH 配方保留的目录修订 |
 | `builtin-model-catalog-dsh:2` | DSH v3 模型目录 | `deepseek`（动态）、`zai-coding-cn`（`glm-4.6v`、`glm-5.3`、`glm-5.3-flash`、`glm-5.3-highspeed`）、`minimax-cn`（`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`、`MiniMax-M3`、`MiniMax-M3.1-Flash`）、`ollama`（动态） |
 | `builtin-model-catalog-zcode:2` | ZCode Model Catalog | `zcode-zai-coding-cn`（`glm-5.3`、`glm-5.3-flash`） |
 | `builtin-model-catalog-mcode:2` | MCode Model Catalog | `mcode-minimax-cn`（`MiniMax-M2.7`、`MiniMax-M2.7-highspeed`、`MiniMax-M3`、`MiniMax-M3.1-Flash`） |
 | `builtin-model-catalog-opencode:2` | OpenCode Model Catalog | `opencode-deepseek`（`deepseek-flash`、`deepseek-v4-pro`）、`opencode-zai-coding-cn`（4 款 GLM）、`opencode-minimax-cn`（4 款 MiniMax）、`opencode-ollama`（动态） |
 | `builtin-model-catalog-pi:2` | Pi 固定模型目录 | `pi-deepseek`（`deepseek-flash`、`deepseek-v4-pro`）、`pi-zai-coding-cn`（4 款 GLM）、`pi-minimax-cn`（4 款 MiniMax）、`pi-ollama`（动态） |
 
-## 8. 权限预设（`permission_profile`，7 条）
+## 8. 权限预设（`permission_profile`，8 条）
 
 全部内置权限预设均使用 `schema_version: 2`，详见[权限预设与执行后端](permissions-and-backends.md)：
 
 | 源标识与修订 | 名称 | `target_kind` | 核心策略 |
 |---|---|---|---|
 | `builtin-permission-harness-workspace:1` | Harness Workspace | `harness` | 仅工作区可写，普通工具禁网，保留平台编排授权 |
+| `builtin-permission-harness-network-workspace:1` | Harness Networked Workspace | `harness` | 工作区可写，允许联网。默认绑定 Pi、OpenCode 和 ZCode |
 | `builtin-permission-harness-confined-read:1` | Harness Confined Read | `harness` | 只读，普通工具禁网 |
 | `builtin-permission-sandbox-workspace:1` | Sandbox Workspace | `sandbox` | 容器根只读，限定工作区写入，受管模型通道 |
 | `builtin-permission-harness-full-access:2` | Harness Full Access | `harness` | `filesystem: full_access`、`network: enabled`、`tools: all_available`、`approval: never`；`platform` 允许 22 类编排/配置操作（其中 `apply` 为人工操作，`allow_task_revision: true`） |
@@ -149,9 +151,9 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，49 条）
+## 9. 工具定义（`tool`，55 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 43 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 49 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -164,7 +166,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，43 条）
+### 9.2 通用平台工具（`implementation: "platform"`，49 条）
 
 #### 同一 Host 内的讨论通信（1 条）
 
@@ -186,7 +188,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `configuration.transfer.cancel` | `builtin-tool-configuration-transfer-cancel:3` | Cancel Configuration Transfer |
 | `configuration.transfer.status` | `builtin-tool-configuration-transfer-status:2` | Check Configuration Transfer Status |
 
-#### 项目、领域对象、输入材料与规范（8 条）
+#### 项目、领域对象、输入材料与规范（9 条）
 
 | `qualified_name` | 源标识与修订 | 名称 |
 |---|---|---|
@@ -199,6 +201,19 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `entities.patch` | `builtin-tool-entities-patch:1` | Patch Entities |
 | `materials.capture` | `builtin-tool-materials-capture:2` | Capture Input Artifacts |
 | `spec.lint` | `builtin-tool-spec-lint:2` | Validate Specification |
+
+#### 材料处理、工作流委托与领域发布（6 条）
+
+| `qualified_name` | 源标识与修订 | 能力边界 |
+|---|---|---|
+| `material.process` | `builtin-tool-material-inspect:1` | 只允许分析，最多 8 项已授权材料 |
+| `material.process` | `builtin-tool-material-process:1` | 分析、试算和生成制品，按项目核对材料摘要 |
+| `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:1` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
+| `query.workflow_delegation` | `builtin-tool-workflow-delegation-inspect:1` | 读取本次根工作所属的委托、追问和结果摘要 |
+| `package.prepare` | `builtin-tool-package-prepare:1` | 根据确认过的需求进行受管构建与独立试装 |
+| `package.release` | `builtin-tool-package-release:1` | 核对三份人工签署、可信签名和候选身份，提交发布意图 |
+
+两种材料工具共享处理器，授权取决于冻结的 Tool 引用及其输入契约。仅授权分析时使用 `builtin-tool-material-inspect:1`。发布工具只接受具名工作流操作。详细约束见[双表日报接入指南](../sdk/grouped-reports.md)。
 
 #### 工作流执行与编排控制（24 条）
 

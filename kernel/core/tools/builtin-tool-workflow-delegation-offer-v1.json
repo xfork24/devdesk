@@ -1,0 +1,50 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-delegation-offer",
+  "revision": 1,
+  "name": "委托项目工作",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.delegation.offer",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "destination": {
+          "type": "string"
+        },
+        "entry": {
+          "type": "string"
+        },
+        "request_key": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "data": {
+          "type": "object"
+        },
+        "deadline": {
+          "type": "integer"
+        },
+        "budget": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "destination",
+        "entry",
+        "request_key",
+        "revision",
+        "data"
+      ]
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

@@ -32,13 +32,23 @@ fn destination(root: &Path, seal: &ArtifactSeal) -> Result<PathBuf> {
         "Artifact 路径不属于封存目录",
     )?;
     let owner = material_owner(seal.artifact.project_id.as_deref())?;
-    let expected = ArtifactSeal::prepare(
-        seal.artifact.id.clone(),
-        &owner,
-        parts[3],
-        "",
-        seal.artifact.origin,
-    )?;
+    let expected = if parts[3] == "materials" && parts[4].ends_with(".bin") {
+        ArtifactSeal::binary(
+            seal.artifact.id.clone(),
+            &owner,
+            &seal.artifact.media_type,
+            &[],
+            seal.artifact.origin,
+        )?
+    } else {
+        ArtifactSeal::prepare(
+            seal.artifact.id.clone(),
+            &owner,
+            parts[3],
+            "",
+            seal.artifact.origin,
+        )?
+    };
     require(
         expected.artifact.relative_path
             == format!(
@@ -96,6 +106,15 @@ pub(super) fn inspect(root: &Path, seal: &ArtifactSeal) -> Result<Option<Artifac
 }
 pub(super) fn seal(root: &Path, seal: &ArtifactSeal, body: &str) -> Result<Artifact> {
     seal.validate_body(body)?;
+    publish(root, seal, body.as_bytes())
+}
+
+pub(super) fn publish(root: &Path, seal: &ArtifactSeal, body: &[u8]) -> Result<Artifact> {
+    require(
+        body.len() as u64 == seal.bytes
+            && devdesk_domain::MaterialRef::digest(body) == seal.artifact.sha256,
+        "文件内容和原身份不一致",
+    )?;
     if let Some(existing) = inspect(root, seal)? {
         return Ok(existing);
     }
@@ -122,7 +141,7 @@ pub(super) fn seal(root: &Path, seal: &ArtifactSeal, body: &str) -> Result<Artif
             options.mode(0o600);
         }
         let mut file = options.open(&temporary).map_err(storage)?;
-        file.write_all(body.as_bytes()).map_err(storage)?;
+        file.write_all(body).map_err(storage)?;
         file.sync_all().map_err(storage)?;
         drop(file);
         match fs::hard_link(&temporary, &destination) {

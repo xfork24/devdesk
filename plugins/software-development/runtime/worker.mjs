@@ -335,6 +335,10 @@ export function authorizeDelivery({ operation, context, facts }) {
     || merged.execution?.recipe_digest !== original.execution?.recipe_digest) {
     return deny("合入候选需要同一冻结配方的独立回归回执或探索授权");
   }
+  if (destination === "parent_work" && Object.hasOwn(facts, "candidate_advisory")
+      && facts.candidate_advisory?.result?.approve !== true) {
+    return deny("本次 Task 合入候选尚未通过独立验收");
+  }
   if (destination === "mainline") {
     const approval = facts.approval;
     const packet = approval?.result?.inputs;

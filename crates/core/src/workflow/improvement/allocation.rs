@@ -71,6 +71,67 @@ pub(super) fn reserve(data: &mut Value, root: &str, slot: ImprovementRun) -> Res
 }
 
 impl Engine {
+    /// Allow the original author to resubmit a malformed JSON envelope once.
+    /// This never selects between duplicate fields, repeats a measured case,
+    /// or asks an independent reviewer to reconsider a decision.
+    pub(crate) fn can_resubmit_proposal(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        step: &StepExecution,
+    ) -> Result<bool> {
+        let Some(key) = root
+            .record
+            .refs
+            .get("improvement_evaluation")
+            .and_then(Value::as_str)
+        else {
+            return Ok(false);
+        };
+        let workflow = &root.instance.workflow_ref;
+        if step.sequence != 1
+            || step.step != "propose"
+            || !step.outputs.is_empty()
+            || !workflow.starts_with("rsi-")
+            || !workflow.ends_with(".propose:1")
+            || root.instance.plan.document.steps.len() != 1
+            || !root
+                .instance
+                .plan
+                .permission_locks
+                .get(&format!("{workflow}:propose"))
+                .is_some_and(|lock| require_read_only_review(lock).is_ok())
+        {
+            return Ok(false);
+        }
+        let row = one(self.store.as_ref(), "governance", key)?;
+        let request = restored(self, &row)?;
+        let data = &request.data;
+        let policy = one(
+            self.store.as_ref(),
+            "governance",
+            &text(data, "policy_ref")?,
+        )?;
+        commit.witness([version(&row), version(&policy)])?;
+        Ok(request.r#type == REQUEST
+            && request.scope == root.record.scope
+            && data["status"] == "proposing"
+            && data["proposal_execution_id"] == root.record.id
+            && data["lifecycle"]["observed_execution_id"] == root.record.id
+            && data["policy"]["proposal_workflow_ref"] == *workflow
+            && data["policy_revision"] == policy.revision
+            && data["policy"]["matching"]["expires_at"]
+                .as_u64()
+                .is_none_or(|until| now() < until)
+            && data["policy"]["budget"]["max_turns"]
+                .as_u64()
+                .is_none_or(|limit| {
+                    data["reserved_turns"]
+                        .as_u64()
+                        .is_some_and(|used| used < limit)
+                }))
+    }
+
     // Commit the exact Turn reservation together with its existing open intent.
     pub(crate) fn reserve_improvement_turn(
         &self,

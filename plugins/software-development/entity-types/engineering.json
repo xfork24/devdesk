@@ -234,11 +234,241 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 256
+        },
+        "request_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "origin": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind"
+              ],
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "manual",
+                    "improvement"
+                  ]
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "delegation_id",
+                "source_project",
+                "requirement_digest"
+              ],
+              "properties": {
+                "kind": {
+                  "const": "delegated"
+                },
+                "delegation_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "source_project": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "requirement_digest": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              }
+            }
+          ]
+        },
+        "materials": {
+          "type": "array",
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "project_id",
+              "material_id",
+              "revision",
+              "sha256",
+              "name",
+              "size",
+              "media_type",
+              "purpose"
+            ],
+            "properties": {
+              "project_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "material_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 67108864
+              },
+              "media_type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "purpose": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              }
+            }
+          }
+        },
+        "model_ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "objectives": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "constraints": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "decisions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "examples": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "acceptance": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "deliverables": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        },
+        "implementation_context": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "package_path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "instructions": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              },
+              "required": [
+                "package_path"
+              ]
+            }
+          ]
+        },
+        "repair_of": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "delegation_id",
+            "report_digest",
+            "defect"
+          ],
+          "properties": {
+            "delegation_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "report_digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "defect": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          }
         }
-      }
+      },
+      "if": {
+        "required": [
+          "origin"
+        ],
+        "properties": {
+          "origin": {
+            "properties": {
+              "kind": {
+                "const": "delegated"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "request_revision",
+          "materials",
+          "acceptance",
+          "deliverables"
+        ]
+      },
+      "x-devdesk-delegated-origin": true,
+      "x-devdesk-material-list": "materials"
     },
     "workflows": {
       "software-development.workflow-feature-development:19": {
+        "input": "feature",
+        "outputs": {}
+      },
+      "software-development.workflow-feature-development:20": {
         "input": "feature",
         "outputs": {}
       }
@@ -357,6 +587,10 @@
     },
     "workflows": {
       "software-development.workflow-task-development:16": {
+        "input": "item",
+        "outputs": {}
+      },
+      "software-development.workflow-task-development:17": {
         "input": "item",
         "outputs": {}
       }

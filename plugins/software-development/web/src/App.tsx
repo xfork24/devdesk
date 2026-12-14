@@ -1,5 +1,6 @@
 import {
   type DomainContext,
+  type MaterialRef,
   ActionTarget,
   ResourceVersion,
   RpcError,
@@ -30,6 +31,8 @@ import {
 } from "@devdesk/web-sdk";
 import {
   RawJsonReader,
+  MaterialPicker,
+  WorkflowDelegations,
   readingKeys,
   navigateReading,
   TemplateSettings,
@@ -43,6 +46,8 @@ import {
   KernelConnection,
 } from "@devdesk/web-kit";
 
+import { FeatureRequest } from "./FeatureRequest";
+import { requestFields, updateRequest } from "./featureRequestData";
 import { FeatureStart } from "./FeatureStart";
 import { WorkflowExecutionRecords } from "./workflow/records/WorkflowExecutionRecords";
 import { executionDirectoryParams } from "./workflow/records/workflow-record-data";
@@ -188,6 +193,7 @@ type DialogSpec = {
   target?: string;
   payload?: Row;
   fields: Field[];
+  requestV2?: boolean;
   revision?: number;
   preconditions?: ResourceVersion[];
   commandId?: string;
@@ -306,6 +312,7 @@ function entityWorkflowStatus(record: Row): string {
 
 function isUnstartedFeature(feature?: Row): boolean {
   return (
+    feature?.data?.origin?.kind !== "delegated" &&
     feature?.status === "draft" &&
     !feature.workflow?.active &&
     !feature.workflow?.last
@@ -1694,8 +1701,16 @@ function App({
         throw new Error("此 Feature 已启动流程或已被移除。");
       }
       const { title, initial_requirement, ...featureData } = draft?.data || {};
+      const requestV2 =
+        workflow?.data?.inputs?.feature?.delivery_ref ===
+        "software-development.delivery-feature-request:2";
+      if (!requestV2 && featureData.request_revision)
+        throw new Error(
+          "请先为此工作选择支持 Feature Request v2 的 Standard。",
+        );
       show({
         title: draft ? "编辑 Feature" : "创建 Feature",
+        requestV2,
         method: "domain.entity.put",
         target: draft?.id,
         revision: draft?.revision,
@@ -1719,6 +1734,16 @@ function App({
             description:
               "用自然语言描述你想解决的问题和期望结果。Agent 会按 Spec 判断是否需要进一步澄清。",
           },
+          ...(requestV2
+            ? requestFields.map(([key, label]) => ({
+                key,
+                label,
+                type: "textarea" as const,
+                value: featureData[key],
+                optional: true,
+                advanced: true,
+              }))
+            : []),
           ...(declaredInputs.length || draft?.workflow_inputs
             ? [
                 {
@@ -2098,6 +2123,9 @@ function App({
               )}
             </div>
           </div>
+          {projectId && tab === "overview" && (
+            <WorkflowDelegations key={projectId} projectId={projectId} />
+          )}
           {!data && !workspaceError && (
             <section className="panel">
               <Empty>
@@ -2377,6 +2405,11 @@ function App({
                   {featureId ? "正在读取 Feature…" : "请选择 Feature"}
                 </p>
               )}
+              {f &&
+                (executionTab === "documents" ||
+                  executionTab === "manager") && (
+                  <FeatureRequest data={f.data} />
+                )}
               {featureMayStart && executionTab === "manager" && (
                 <PlanningProgress
                   key={`${projectId}:${f.id}:${workflowStartNonce}`}
@@ -2796,6 +2829,10 @@ function CommandDialog({
     endFeedback,
   } = useActionFeedback();
   const formRef = useRef<HTMLFormElement>(null);
+  const [materials, setMaterials] = useState<MaterialRef[]>(
+    () => spec.payload?.featureData?.materials ?? [],
+  );
+  const [uploading, setUploading] = useState(false);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       spec.fields.map((f) => [f.key, f.value ?? f.options?.[0]?.value ?? ""]),
@@ -2809,8 +2846,17 @@ function CommandDialog({
     beginFeedback();
     setLocalError("");
     try {
+      if (uploading) throw new Error("请等待材料上传完成。");
       const payload: Row = { ...spec.payload };
+      if (spec.requestV2)
+        payload.featureData = updateRequest(
+          payload.featureData,
+          values,
+          materials,
+        );
       for (const field of spec.fields) {
+        if (spec.requestV2 && requestFields.some(([key]) => key === field.key))
+          continue;
         const value = values[field.key];
         if (field.optional && !value.trim()) continue;
         if (field.type === "markdown" && !field.optional && !value.trim())
@@ -2818,6 +2864,17 @@ function CommandDialog({
         if (field.type === "json") payload[field.key] = JSON.parse(value);
         else if (field.type === "number") payload[field.key] = Number(value);
         else if (value || !field.optional) payload[field.key] = value;
+      }
+      if (spec.requestV2) {
+        const data = {
+          ...payload.featureData,
+          title: payload.title,
+          initial_requirement: payload.initial_requirement,
+        };
+        if (new TextEncoder().encode(JSON.stringify(data)).length > 16 * 1024)
+          throw new Error(
+            "需求摘要和材料引用超过 16 KiB。请将长说明另存为附件并缩短摘要。",
+          );
       }
       await submit(payload);
     } catch (error) {
@@ -2912,6 +2969,17 @@ function CommandDialog({
           <p className="muted">确认执行此领域操作。结果将保存到工程历史。</p>
         )}
         {spec.fields.filter((f) => !f.advanced).map(renderField)}
+        {spec.requestV2 && (
+          <MaterialPicker
+            projectId={String(spec.payload?.project_id || "")}
+            purpose="feature-request"
+            value={materials}
+            onChange={setMaterials}
+            onBusyChange={setUploading}
+            disabled={busy}
+            label="需求文档、样例或图片"
+          />
+        )}
         {spec.fields.some((f) => f.advanced) && (
           <details>
             <summary>高级选项</summary>
@@ -2922,8 +2990,8 @@ function CommandDialog({
           <ActionButton type="button" disabled={busy} onClick={close}>
             取消
           </ActionButton>
-          <ActionButton className="primary" disabled={busy}>
-            {displayText(busy ? "保存中…" : "确认")}
+          <ActionButton className="primary" disabled={busy || uploading}>
+            {displayText(uploading ? "上传材料中…" : busy ? "保存中…" : "确认")}
           </ActionButton>
         </div>
       </ActionForm>

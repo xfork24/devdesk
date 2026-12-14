@@ -986,7 +986,11 @@ pub(super) fn remove_path(root: &Path, relative: &Path, directory: bool) -> Resu
         reject_symlink(&path)?;
     }
     match fs::symlink_metadata(&path) {
-        Ok(meta) if directory && meta.is_dir() => fs::remove_dir_all(path).map_err(storage),
+        Ok(meta) if directory && meta.is_dir() => fs::remove_dir_all(path).map_err(|error| {
+            let denied = error.kind() == std::io::ErrorKind::PermissionDenied;
+            storage(error)
+                .with_context("remove work directory", json!({"permission_denied":denied}))
+        }),
         Ok(meta) if !directory && meta.is_file() => fs::remove_file(path).map_err(storage),
         Ok(_) => Err(err("storage", "删除记录包含不受支持的文件类型")),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),

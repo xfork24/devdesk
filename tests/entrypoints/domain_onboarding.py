@@ -1,0 +1,233 @@
+"""Isolated onboarding package smoke. Never contacts a real model or a live project."""
+
+import argparse
+import base64
+import sys
+from pathlib import Path
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
+from trial import isolated_host
+
+
+def check(client, archive):
+    import json
+    import zipfile
+
+    with zipfile.ZipFile(archive) as package:
+
+        def definitions(kind):
+            return [
+                json.loads(package.read(file))
+                for file in package.namelist()
+                if file.startswith("configurations/" + kind + "/")
+                and file.endswith(".json")
+            ]
+
+        (workflow,) = definitions("workflow")
+        required = [
+            s for s in workflow["data"]["steps"] if s.get("confirmation") == "human"
+        ]
+        assert [s["key"] for s in required] == ["requirements", "acceptance", "release"]
+        steps = {s["key"]: s for s in workflow["data"]["steps"]}
+        assert "delegation-join" in steps["build"]["tags"]
+        assert "decision-holdout:material.process" in steps["acceptance"]["tags"]
+        assert "decision-preview:material.process" in steps["requirements"]["tags"]
+        assert "decision-audit:findings" in steps["requirements"]["tags"]
+        assert "decision-requirements:requirements" in steps["release"]["tags"]
+        for name in ("implement", "acceptance", "release"):
+            assert steps[name]["inputs"]["requirements"]["source"] == {
+                "step": "requirements",
+                "port": "result",
+                "pointer": "",
+            }
+        findings = steps["requirements"]["inputs"]["findings"]
+        assert findings["type"] == "source" and findings["source"] == {
+            "step": "audit",
+            "port": "result",
+            "pointer": "",
+        }
+        for key in ("design", "audit", "requirements"):
+            assert "understanding" in json.dumps(steps[key])
+        for step in required:
+            assert "required-decision:" + step["key"] in step["tags"]
+            assert step["allow_completion_override"] is False
+        deliveries = {
+            source["identity"]: source["data"]["content_schema"]
+            for source in definitions("delivery_type")
+        }
+        from jsonschema import Draft202012Validator
+
+        fields = deliveries["domain-onboarding.requirements"]["properties"]
+        assert not Draft202012Validator(fields["open"]).is_valid(["unanswered"])
+        topics = [
+            "sources",
+            "processing",
+            "delivery",
+            "exceptions",
+            "engineering",
+            "validation",
+        ]
+        checks = [{"topic": t, "evidence": "case file " + t} for t in topics]
+        review = Draft202012Validator(deliveries["domain-onboarding.audit"])
+        finding = {
+            "topic": "processing",
+            "id": "M1",
+            "issue": "Unit mismatch",
+            "impact": "Computation",
+        }
+        valid = {
+            "checks": checks,
+            "counterexamples": ["Lost unit"],
+            "missing": [finding],
+        }
+        review.validate(valid)
+        for key, invalid in [
+            ("checks", checks[:-1]),
+            ("counterexamples", []),
+            ("missing", ["Unstructured"]),
+        ]:
+            assert not review.is_valid({**valid, key: invalid})
+        response = Draft202012Validator(fields["resolutions"])
+        valid_response = {
+            "topic": "processing",
+            "id": "M1",
+            "resolution": "Kilograms",
+            "evidence": "Sheet 1, C4",
+        }
+        response.validate([valid_response])
+        assert not response.is_valid([{**valid_response, "evidence": ""}])
+        coverage = Draft202012Validator(fields["coverage"])
+        resolved = [{**row, "resolution": "Confirmed"} for row in checks]
+        coverage.validate(resolved)
+        for invalid in (resolved[:-1], ["Complete"], checks):
+            assert not coverage.is_valid(invalid)
+        assert "resolutions" in deliveries["domain-onboarding.requirements"]["required"]
+        print(
+            "PASS audit and requirements use typed per-topic evidence and an independent source"
+        )
+        for key, field in (
+            ("requirements", "coverage"),
+            ("requirements", "materials"),
+            ("acceptance", "checks"),
+            ("implementation", "evidence"),
+        ):
+            assert not Draft202012Validator(
+                deliveries["domain-onboarding." + key]["properties"][field]
+            ).is_valid([])
+        roles = definitions("capability")
+        assert len(roles) == 7
+        for role in roles:
+            lead = role["identity"].split(".")[-1] in {
+                "coordinator",
+                "analyst",
+                "architect",
+            }
+            assert ("gpt-6-2-sol-high" if lead else "glm-5-3-flash") in role[
+                "model_ref"
+            ]
+            assert ("codex" in role["harness_ref"]) == lead
+            assert role["skills"] and set(role["data"]["improvement"]["targets"]) == {
+                "skill",
+                "workflow",
+            }
+        assert len({role["harness_ref"] for role in roles}) == 5
+    binary = base64.b64encode(archive.read_bytes()).decode()
+    review = client.call("domain.review", archive=binary)
+    installed = client.call(
+        "domain.install", archive=binary, approved_review_digest=review["review_digest"]
+    )
+    current = client.call("query.domain.active")
+    epoch = client.call(
+        "domain.activate", digest=installed["digest"], epoch=current["epoch"]
+    )["epoch"]
+    defaults = client.call("query.domain.active")["defaults"]
+    assert defaults["orchestration"]["mode"] == "agent_auto"
+    assert len(defaults["role_agent_bindings"]) == 7
+    project = client.call(
+        "domain.project.create", epoch=epoch, title="接入初检", command_id=uuid4().hex
+    )["id"]
+    scope = {"project_id": project, "domain_epoch": epoch}
+    active = client.call("query.workspace", **scope)["active_project"]
+    selection = {
+        k: defaults[k]
+        for k in (
+            "standard_ref",
+            "workflow_ref",
+            "role_agent_bindings",
+            "orchestration",
+            "orchestrator_role_ref",
+        )
+    }
+    client.call(
+        "project.configuration.update",
+        **scope,
+        target=project,
+        expected_revision=active["revision"],
+        command_id=uuid4().hex,
+        payload=selection,
+    )
+    case = {"project_id": project, "epoch": epoch, "entity_id": str(uuid4())}
+    owner = client.call(
+        "domain.entity.put",
+        **case,
+        expected_revision=0,
+        command_id=uuid4().hex,
+        type_ref="domain-onboarding.matter:1",
+        data={
+            "title": "日报",
+            "day": "2026-12-14",
+            "request": "用两个工作簿汇总，缺少的材料请先问我。",
+            "materials": [],
+            "references": [],
+            "previous": "",
+            "destination": "",
+        },
+    )
+    cfg = client.call(
+        "query.work_configuration", **scope, owner_id=owner["id"], view="start"
+    )["configuration"]
+    assert cfg["data"]["orchestration"]["mode"] == "agent_auto"
+    start = dict(
+        **case,
+        command_id=uuid4().hex,
+        expected_revision=owner["revision"],
+        work_configuration_ref=cfg["id"],
+    )
+    run = client.call("domain.workflow.start", **start)
+    assert client.call("domain.workflow.start", **start) == run
+    execution = run["execution_id"]
+    record = client.call(
+        "query.orchestration",
+        **scope,
+        owner_id=owner["id"],
+        view="current",
+        workspace_only=False,
+    )["record"]
+    assert execution in (
+        record["data"].get("planning_instance_id"),
+        record["data"].get("root_instance_id"),
+    ), record
+    assert not client.call("query.workflow_release", **scope, root=execution)["items"]
+    link = client.call(
+        "domain.entity.put",
+        project_id=project,
+        epoch=epoch,
+        entity_id=execution,
+        command_id=uuid4().hex,
+        expected_revision=0,
+        type_ref="domain-onboarding.tracking:1",
+        data={"matter": owner["id"], "execution": execution},
+    )
+    assert link["data"]["execution"] == execution
+    print("PASS", project, execution, record["data"].get("status"))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--host", type=Path, required=True)
+    parser.add_argument("--archive", type=Path, required=True)
+    args = parser.parse_args()
+    with isolated_host(args.host.resolve()) as client:
+        check(client, args.archive)

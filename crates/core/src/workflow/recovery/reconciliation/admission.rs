@@ -107,10 +107,35 @@ impl Engine {
                         && effect.definition_id == call.id
                         && call.r#type == "platform_call"
                         && call.data["request"]["instance_id"] == resources.record.id
-                        && call.data["request"]["execution_id"] == resources.execution.id
-                        && proved_unapplied_platform_action(&plan.action, &error),
+                        && call.data["request"]["execution_id"] == resources.execution.id,
                     "未应用观察不属于原平台请求",
                 )?;
+                if let PlatformAction::ProjectService { request: frozen } = &plan.action {
+                    require(
+                        call.data["request"] == json!(frozen),
+                        "项目服务请求与原调用不同",
+                    )?;
+                    let Some((
+                        ReconciliationFact::PlatformNotApplied {
+                            source: id,
+                            error: original_error,
+                        },
+                        reads,
+                    )) = self.project_service_outcome(&effect, &plan.action)?
+                    else {
+                        return Err(err("revision_conflict", "项目服务原回执已变化"));
+                    };
+                    require(
+                        id == source && json!(original_error) == json!(error),
+                        "项目服务核对依据已变化",
+                    )?;
+                    commit.witness(reads)?;
+                } else {
+                    require(
+                        proved_unapplied_platform_action(&plan.action, &error),
+                        "未应用观察不属于原平台操作",
+                    )?;
+                }
                 if let PlatformAction::EngineExtension {
                     extension_id,
                     handler,
@@ -543,6 +568,33 @@ impl Engine {
                 ));
             }
             ReconciliationFact::NotApplied { source } => {
+                if attempt.data["call_id"] == source {
+                    let selected = one(self.store.as_ref(), "governance", &source)?;
+                    let call = restored(self, &selected)?;
+                    if call.r#type == "platform_call"
+                        && call.data["status"] == "needs_reconciliation"
+                    {
+                        // The attempt pins this call revision and the kernel
+                        // verified the original, immutable rejection. Settle
+                        // both records together so retry still checks activity.
+                        let error: Error = serde_json::from_value(call.data["error"].clone())
+                            .map_err(|e| err("storage", e.to_string()))?;
+                        require(
+                            kernel_observed_not_applied(
+                                &call.data,
+                                &text(&call.data, "observation_id")?,
+                                &error,
+                            ) && call.data["request"]["instance_id"] == root.record.id
+                                && call.data["request"]["execution_id"] == resources.execution.id,
+                            "未应用核对不属于原平台调用",
+                        )?;
+                        let mut data = call.data.clone();
+                        data["status"] = json!("failed");
+                        data["reconciliation_id"] = json!(request.id);
+                        data["reconciliation_observation_id"] = json!(observed.resource.id);
+                        commit.replace_record(&selected, call, data)?;
+                    }
+                }
                 next.status = if stopped {
                     StepExecutionStatus::Cancelled
                 } else {

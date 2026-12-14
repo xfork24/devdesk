@@ -16,6 +16,37 @@ fn row(kind: &str, id: &str, data: Value) -> ConfigurationRecord {
     r.id = id.into();
     r
 }
+
+#[test]
+fn only_declared_delegation_readers_get_receipt_lookup_guidance() {
+    let mut snapshot = json!({"workflow_tool_guidance":{"wait":"keep"},"delegation_update":[]});
+    let original = snapshot.clone();
+    let mut tools = vec![row(
+        "tool",
+        "inspect",
+        json!({"qualified_name":"workflow.inspect"}),
+    )];
+    crate::workflow_delegation::guide_controller(&mut snapshot, &tools);
+    assert_eq!(snapshot, original);
+    tools.push(row(
+        "tool",
+        "track",
+        json!({"qualified_name":"query.workflow_delegation"}),
+    ));
+    crate::workflow_delegation::guide_controller(&mut snapshot, &tools);
+    let guide = &snapshot["workflow_tool_guidance"];
+    assert_eq!(guide["wait"], "keep");
+    for name in [
+        "devdesk_query_workflow_delegation",
+        "latest_by_key",
+        "delegation_id",
+        "accepted",
+        "reported",
+        "workflow.controller.wait",
+    ] {
+        assert!(guide["delegations"].as_str().unwrap().contains(name));
+    }
+}
 fn state() -> ProjectState {
     let mut s = ProjectState::default();
     s.governance.push(row("workflow_instance","root",json!({"root_instance_id":"root","steps":[{"id":"execution","step":"work","status":"queued","outputs":{}}]})));

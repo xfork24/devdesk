@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.60`，出厂目录版本 `software-development-20`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.61`，出厂目录版本 `software-development-21`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[三层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -12,7 +12,7 @@
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.60"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.61"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
   - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。隔离页面通过 `query.repository` 读取当前项目的仓库接入状态。
@@ -35,8 +35,16 @@
 | --- | --- | --- | --- |
 | `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:1`（只读发现）与 `project-test-preflight:1`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:19`（输入 `feature`） |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance` | `workflow-task-development:16`（输入 `item`） |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:20`（输入 `feature`） |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance` | `workflow-task-development:17`（输入 `item`） |
+
+### Feature Request v2 与委托接单
+
+业务方可以在分支队列创建或编辑 Feature，填写标题、原始需求、目标、范围、决定、约束、样例、验收要求、交付物与工程上下文，并上传文件或图片。项目中的材料按项目、ID、版本和 SHA-256 引用。修改请求时递增 `request_revision`。启动后各岗位和子任务共享冻结的请求与材料，测试工程师还会收到已确认的 PRD 和设计文档。只读角色通过 `material.process` 检查材料。缺失和矛盾信息需通过工作流追问解决。
+
+在软件项目发布 `sdk.domain-package.v1` 入口时，指定授权来源、Feature 对象、Feature v20、来源字段 `origin` 和结果端口 `result`。接单前须配置独立测试运行器和实际回归配方。仓库发现返回的配方可以不含镜像字段，执行时由 Sandbox 冻结镜像。回报须证明源版本与合入候选分别执行了同一配方，且镜像摘要一致。Host 写入委托来源并校验材料，手工提交不能自称受托、改进或关联修复。委托方只转交可公开的样例与验收规则。字段示例见[接入包的委托约定](../../plugins/domain-onboarding/DELEGATION.md)。
+
+交付完成后，工程扩展核验合入与同步提交、真实源和候选回归，从确切提交导出 `implementation_context.package_path` 指定的 SDK 工程。Host 执行 SDK 构建与审阅，配置 `DEVDESK_DOMAIN_SIGN_KEY` 时独立签名。回报含源项目可读的 ZIP 材料、摘要、构建版本、来源清单与回归证据。受信签名及上线确认仍须满足发布条件。修复委托使用同一请求键，递增修订并引用上一版委托、回报摘要及问题。旧版回报不能替代当前修订。
 
 ### 永久删除 Feature（`domain.entity.purge`）
 
@@ -46,21 +54,21 @@
 
 ## 岗位与 Agent
 
-出厂目录（`catalog/manifest.json`）提供 7 个 Role、188 条 Capability 修订、165 条 Agent 修订、17 条 Skill、19 条 Spec 和 30 条 Delivery Type。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
+出厂目录（`catalog/manifest.json`）提供 7 个 Role、195 条 Capability 修订、172 条 Agent 修订、18 条 Skill 修订、21 条 Spec 修订和 36 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
 
 ### 7 个核心岗位与出厂默认绑定
 
-项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v19`**（`software-development.standard-engineering-delivery:19`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
+项目按「岗位（Role）→ Agent → Capability」绑定。Capability 引用默认 Harness、Model、Tools 与 Spec。新项目默认启用 **Engineering Standard `v20`**（`software-development.standard-engineering-delivery:20`），出厂岗位绑定见 `catalog/defaults.json`。工作流启动时冻结本次采用的 Agent 修订和运行时。
 
 | 岗位（Role） | 核心职责 | 出厂默认绑定 Agent | 默认 Harness + 模型 |
 | --- | --- | --- | --- |
-| `role-analyst:2`（Requirements Analyst） | 需求澄清与 PRD 起草 | `agent-gpt-6-2-sol-analyst:8` | Codex · GPT-6.2 Sol High |
-| `role-architect:2`（Software Architect） | 架构/接口设计、任务 DAG 规划、冲突影响评估 | `agent-glm-architect:14` | DSH · GLM 5.3 |
-| `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | `agent-gpt-6-2-sol-developer:7` | Codex · GPT-6.2 Sol High |
-| `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | `agent-gpt-6-2-sol-tester:8` | Codex · GPT-6.2 Sol High |
-| `role-reviewer:2`（Independent Reviewer） | 需求/设计/计划/Task/Feature 独立只读评审 | `agent-gpt-6-2-sol-reviewer:9` | Codex · GPT-6.2 Sol High |
-| `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-gpt-6-2-sol-team-manager:11` | Codex · GPT-6.2 Sol High |
-| `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | `agent-product-project-manager-codex-gpt-6-2-sol-high:1` | Codex · GPT-6.2 Sol High |
+| `role-analyst:2`（Requirements Analyst） | 需求澄清与 PRD 起草 | `agent-gpt-6-2-sol-analyst:9` | Codex · GPT-6.2 Sol High |
+| `role-architect:2`（Software Architect） | 架构/接口设计、任务 DAG 规划、冲突影响评估 | `agent-gpt-6-2-sol-architect:11` | Codex · GPT-6.2 Sol High |
+| `role-developer:2`（Software Developer） | 按 Red 基线实现代码、维护正式回归测试 | `agent-developer-dsh-glm-5-3-flash:6` | DSH · GLM 5.3 Flash |
+| `role-tester:2`（Test Engineer） | 编写独立行为测试、自检有效 Red | `agent-tester-pi-glm-5-3-flash:4` | Pi · GLM 5.3 Flash |
+| `role-reviewer:2`（Independent Reviewer） | 需求/设计/计划/Task/Feature 独立只读评审 | `agent-reviewer-opencode-glm-5-3-flash:5` | OpenCode · GLM 5.3 Flash |
+| `role-team-manager:2`（Team Manager） | 根工作流与子工作流调度者（`orchestrator_role_ref`） | `agent-gpt-6-2-sol-team-manager:12` | Codex · GPT-6.2 Sol High |
+| `role-product-project-manager:1`（Project Manager） | 合并前产品验收与发布意见（`ready` / `needs_attention` / `hold`） | `agent-product-project-manager-zcode-glm-5-3-flash:2` | ZCode · GLM 5.3 Flash |
 
 ### 岗位职责与运行时选择
 
@@ -68,59 +76,43 @@
 
 ### 权限分级与角色讨论/经验
 
-- **最小权限隔离**：分析、设计、规划、各类评审与产品验收步骤均强制只读权限（`builtin-permission-harness-confined-read:1` + `builtin-permission-sandbox-read-only:1`）；仅在独立测试编写（`tests`）与代码实现（`implementation`）步骤授予工作区写权限（`builtin-permission-harness-workspace:1` + `builtin-permission-sandbox-workspace:1`），并且所有 Agent 严禁绕过平台自行执行 Git 或代签人工确认。
+- **工作区权限**。分析、设计、规划、评审与产品验收均使用只读 Sandbox。仅独立测试编写与代码实现可写工作区。Codex、DSH 的工程操作沿用受限配置。Pi、OpenCode、ZCode 需要联网的 Harness，出厂权限上限为 `builtin-permission-harness-network-workspace:1`，评审与产品验收在执行时收窄为 `builtin-permission-harness-read-only:2`。Git 操作与人工签署仍走平台门禁。已有项目和已保存的权限绑定不会被静默覆盖，切换岗位组合时应一起核对项目与全局 Harness 授权。
+
 - **角色讨论与经验沉淀**：工作台中的角色讨论（`RoleConversation`）按 Role 筛选并绑定对应 Agent（兼容旧 `builtin-role-*` 别名映射），并通过内核的 `query.role_experience` 检索和引用历史沉淀的岗位经验快照。
 
 ---
 
 ## 交付与仓库预检工作流
 
-Engineering Standard `v19` 将 `workflow-feature-development:19` 与 `workflow-task-development:16` 注册为根工作流（默认启动 Feature `v19`）。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+Engineering Standard `v20` 将 `workflow-feature-development:20` 与 `workflow-task-development:17` 注册为根工作流（默认启动 Feature `v20`）。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
-### 1. Feature Development `v19`（5 阶段 / 20 步骤）
+### 1. Feature Development v20
 
-新项目默认使用 `agent_auto`。保存 Standard 后，主管会依据 Feature 需求和已授权的工作流约束生成计划。启动时的显式调度方式优先，其次采用已保存的工作配置、项目配置，最后采用发行包默认值。可明确选择 `manual`、`rust` 或工作流式 `agent`。全自动模式缺少主管、规划工具或自主权限时会提示补齐，不会切换到其他模式。修改默认值只影响新选择，进行中的工作和重启恢复保留已有计划和驱动。
+新项目默认启用 `agent_auto`。主管按授权阶段规划、并行派发与返工，默认并发上限为 4。显式启动方式优先，其次采用已保存的工作配置、项目配置及发行包默认值。也可选择 `manual`、`rust` 或工作流式 `agent`。全自动模式缺主管、规划工具或自主权限时会提示补齐。
 
-调度者为 `role-team-manager:2`，默认并行上限 `max_concurrency: 4`：
+SDK 把 `executor.type = phase` 编译为阶段派发契约和可核对的内部操作。主管按 4 个 Feature 阶段和 2 个 Task 阶段调度。Host 保留 20 和 15 个内部操作的依赖、权限、重试、回执及确认点。审批、补件或外部结果不明会中止连续推进。原 Standard v19、Feature v19 和 Task v16 仍可供历史工作读取与恢复。
 
-| 阶段 | 步骤（Key） | 执行方式 / 角色 | 关键门禁与产物 |
-| --- | --- | --- | --- |
-| **1. 需求 (`requirements`)** | `requirements` | Agent (`analyst`) | 产出 `delivery-prd:7`（信息缺失时可 `needs_input`） |
-| | `requirements_review` | Agent (`reviewer`) | `approve == true` + `independent(requirements, requirements_review)` + **人工确认 (`human`)** |
-| **2. 设计 (`design`)** | `source_workspace` | Tool (`workspace-current:2`) | 采集源分支只读基线 `workspace-snapshot:3` |
-| | `design` | Agent (`architect`) | 结合 PRD、基线与 `test_configuration` 产出 `design-document:4` |
-| | `design_review` | Agent (`reviewer`) | 核查测试环境可行性、`approve == true` + `independent(design, design_review)` + **人工确认** |
-| **3. 任务规划 (`planning`)** | `planning` | Agent (`architect`) | 产出无环任务 DAG `task-plan:4` |
-| | `plan_review` | Agent (`reviewer`) | `approve == true` + `independent(planning, plan_review)` + **人工确认** |
-| | `tasks` | Tool (`builtin-tool-entities-create:1`) | 将已批准任务注册为正式 `software-development.task:1` 实体（绑定 `feature: [$owner]`） |
-| **4. 实施 (`implementation`)** | `implementation` | 子工作流 (`workflow-task-development:16`) | 按任务 DAG 并行 `foreach` 调度（`max_concurrency: 4`），产出 `task-merge-receipts:2` |
-| **5. Feature 交付 (`delivery`)** | `workspace_current` | Tool (`workspace-current:2`) | 读取汇合全部 Task 后的 Feature 工作区 |
-| | `workspace` | Tool (`checkpoint:2`) | 封存代码检查点 `code-checkpoint:2` 与相对于基线的 `diff`/`scope_diff` |
-| | `review` | Agent (`reviewer`) | Feature 级整体只读代码评审，`approve == true` + `independent(design, review)` |
-| | `regression` | Tool (`project-tests:3`) | Feature 源分支项目回归测试 |
-| | `source_publish` | Tool (`source-publish:2`) | 提交并推送 Feature 源分支 |
-| | `target` | Tool (`target:2`) | 解析目标主干（如 `main`）最新基线 |
-| | `publication` | Tool (`delivery-open:3`) | 剔除 `validation_paths: ["tests/.devdesk", "evidence/.devdesk"]` 生成纯代码交付投影并开 PR |
-| | `merge_regression` | Tool (`project-tests:3`) | 对 PR 合并候选版本运行项目回归测试 |
-| | `product_acceptance` | Agent (`product-project-manager`) | 对照 PRD、评审与双份回归回执提交产品验收意见（`ready`/`needs_attention`/`hold`） |
-| | `approval` | Tool (`materials-capture:2`) | 汇总 PR、评审、源/候选回归与产品验收意见为审批包，**必须人工确认 (`human`)** |
-| | `merge` | Tool (`delivery-merge:2`) | 合并 PR 至主干并同步本地工作区，工作流完成条件要求 `synchronized == true` 且 `pull_request.merged == true` |
+| 调度阶段 | 工作内容 | 验收和门禁 |
+| --- | --- | --- |
+| `phase_requirements` 需求 | 分析师检查 Feature Request v2 与公开材料，必要时通过 `needs_input` 补件并提交 PRD | 独立评审 `requirements_review` 后人工确认 |
+| `phase_design` 设计与计划 | 取得只读基线，架构师结合 PRD 与测试配置提交设计和无环任务计划 | `design_review` 和 `plan_review` 各自独立评审与人工确认 |
+| `phase_integration` 实施与汇合 | 注册任务，按依赖并行运行 Task v17，汇合后封存工作区与差异 | `review` 独立评审并执行源分支回归 |
+| `phase_delivery` PR 合入 | 发布源分支、核对目标、剔除临时验证目录、开 PR 并运行候选回归 | 产品经理出具 `product_acceptance`，人工确认当前候选一次，平台合入并同步 |
 
-### 2. Task Development `v16`（5 阶段 / 14 步骤）
+需求、设计和计划由软件团队分别签署。最终 PR 同一候选只需一次人工确认。新候选必须重新提交回归与确认。工程审批独立于业务方的需求、业务验收和上线确认。
 
-每个 Task 实体在独立 worktree 中运行 14 步（4 + 3 + 2 + 3 + 2）：
+### 2. Task Development v17
 
-1. **独立测试 (`tests`)**：`workspace`（拉取 Task 基线）→ `tests`（Tester 编写独立用例到 `tests/.devdesk/<Task UUID>/`）→ `tests_snapshot`（`checkpoint:2` 封存测试与接口声明）→ `red`（`tests-run:3`，要求 `status == "succeeded"` 且 `expected_failure == true`）。
-2. **实施 (`implementation`)**：`implementation`（Developer 基于 Red 报告实现代码，临时验收证据仅可写 `evidence/.devdesk/<Task UUID>/`）→ `implementation_snapshot`（`checkpoint:2`，强制 `protected_paths: ["tests/.devdesk"]` 禁止篡改独立测试）→ `green`（`tests-run:3`，使用同一份封存 `recipe` 验证 `status == "succeeded"` 且 `expected_failure == false`）。
-3. **验收 (`acceptance`)**：`review`（Reviewer 独立评审 diff 与 Red/Green 回执，`independent(implementation, review)`）→ `regression`（`project-tests:3` 源分支项目回归）。
-4. **提交 (`submission`)**：`source_publish`（提交并推送 Task 分支）→ `target`（解析所属 Feature 分支基线）→ `publication`（`delivery-open:3` 创建试合并候选与 Task PR）。
-5. **合入 (`integration`)**：`merge_regression`（对合并候选运行项目回归）→ `merge`（`delivery-merge:2` 合入 Feature 分支并同步）。
+每个 Task 在独立 worktree 内运行。验收角色独立于作者，测试作者与实现者也必须分离。
 
-Task 完成条件（`completion`）由内核强制校验 5 条规则：
-- `before("red", "implementation")`：有效 Red 必须严格先于代码实现发生；
-- `independent("tests", "implementation")`：独立测试作者与实现者不可同一角色/上下文混同；
-- `independent("implementation", "review")`：实现者与代码评审者必须独立；
-- `merge.synchronized == true` 且 `merge.pull_request.merged == true`。
+| 调度阶段 | 工作内容 | 验收和门禁 |
+| --- | --- | --- |
+| `phase_tdd` 测试驱动开发 | 独立测试、封存测试、确认有效 Red、代码实现、保护测试并封存实现、同配方 Green | `review` 核对实现、差异及 Red/Green 回执 |
+| `phase_integrate` 合入 Feature | 源分支回归、发布源、读取目标、创建 PR 与候选、执行候选回归 | `delivery_review` 独立验收两份回归与候选，通过后合入并同步 |
+
+内核检查 Red 严格先于实现、测试与实现独立、实现与评审独立、远端已合入并且本地已同步。工程授权器在合入前另核对两份测试的操作身份及候选验收证据。
+
+Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.current` 索引读取自己的独立 Red 和 Green 回执，核对执行 ID、冻结配方、已发布的源提交与候选回归。Feature 的产品验收在各 Task 合入后执行，通过 `candidate_test_evidence.children` 追溯已合入子任务的原始测试回执，核对源提交是否包含每次合入，以及最终候选是否保留这些改动。两种索引都只允许当前验收轮次读取其授权范围内的原始回执。
 
 ### 3. Repository Preflight `v1`（1 阶段 / 1 步骤）
 
@@ -189,14 +181,14 @@ cargo test --locked -p devdesk-engineering-adapters --features test-fixtures --t
 
 ## 交付证据链与受保护分支合并
 
-Feature `v19` 与 Task `v16` 均在工作流中声明 `operation_evidence["git.delivery"]`，将关键 Git/交付操作的放行权交由领域验证器 **`software-development.delivery.authorize`**（纯函数，读取内核封存的 `context` 与 `facts`）：
+Feature `v20` 与 Task `v17` 均在工作流中声明 `operation_evidence["git.delivery"]`，将关键 Git/交付操作的放行权交由领域验证器 **`software-development.delivery.authorize`**（纯函数，读取内核封存的 `context` 与 `facts`）：
 
-| 受控操作 | Feature `v19` 必需证据 | Task `v16` 必需证据 | 验证器校验要点 |
+| 受控操作 | Feature `v20` 必需证据 | Task `v17` 必需证据 | 验证器校验要点 |
 | --- | --- | --- | --- |
 | `workspace.target` | `review` | `review` | 独立评审结果存在且 `facts.review.workspace_revision === source_revision` |
 | `git.source.publish` | `review`、`source_regression` | `review`、`source_regression`、`red`、`green` | 源版本具有真实、已停止（`writer_revoked: true`）且 `candidate === source_revision` 的 `tests.project` 通过回执 |
 | `git.delivery.open` | `review`、`source_publication`、`source_regression`、`children` | `review`、`source_publication`、`source_regression`、`red`、`green` | 源分支与提交精确匹配 `git.source.publish` 回执；主干交付（`destination: "mainline"`）还要求所有子 Task 汇合回执 `children` |
-| `git.delivery.merge` | 上述全部 + `candidate_regression` + `candidate_advisory` + `approval` | 上述全部 + `candidate_regression` | 候选版本具备 `tests.project` 回归通过回执；主干合入必须有针对确切候选的真实人工确认（`facts.approval.human_confirmation`）；Task 自动合入则要求同一源版本的独立 `green`（`tests.run`）回执 |
+| `git.delivery.merge` | 上述全部 + `candidate_regression` + `candidate_advisory` + `approval` | 上述全部 + `candidate_regression` + `candidate_advisory` | 候选版本具备 `tests.project` 回归通过回执；主干合入必须有针对确切候选的真实人工确认（`facts.approval.human_confirmation`）；Task 自动合入则要求同一源版本的独立 `green`（`tests.run`）回执 |
 | `$completion` | `delivery_receipt` | `delivery_receipt` | 内核已见证真实的 `git.delivery.merge` 合并同步回执 |
 
 `hold` 必须先处理和复评。对 `needs_attention` 以及任何未解决风险，签署人逐条填写接受理由并确认当前候选。产品意见、回归回执或候选变化后旧签署失效。例外不能代替独立评审、必需测试或人工签核。
@@ -209,12 +201,12 @@ Feature `v19` 与 Task `v16` 均在工作流中声明 `operation_evidence["git.d
 
 ### 评审拒绝与返工策略（`rework_policies` & `review_policies`）
 
-Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策略，统一上限 **`max_reworks: 5`**，并允许在确需人工裁决时启用 `allow_human_approval: true`：
+Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策略，统一上限 **`max_reworks: 5`**。常规评审可请求人工裁决。Task 的候选验收 `delivery_review` 必须由验收者通过。
 
-- **Feature `v19`**：
+- **Feature `v20`**：
   - `feature_requirements`（入口 `requirements`）、`feature_design`（入口 `design`）、`feature_planning`（入口 `planning`）：允许回退至 `producer_step` 或 `after_confirmed_checkpoint`；
   - `feature_delivery`（入口 `workspace`）：额外允许定位到 `child_workflow`（将缺陷下发至具体 Task 子工作流返工）。
-- **Task `v16`**：
+- **Task `v17`**：
   - `task_implementation`（入口 `implementation`）：允许回退至 `producer_step`、`after_confirmed_checkpoint` 或 `child_workflow`。
 - **增量修订约束**：返工轮次的 Agent 必须先通过 `workflow.outputs.read` 完整读取上一轮被拒输出与评审报告，在保留已通过部分的基础上做增量修复，严禁重写丢弃已有共识。
 
@@ -228,6 +220,7 @@ Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策
 
 1. **禁止盲目重试**：控制循环严格禁止对未修改的冲突直接重试，也不允许绕过冲突回执强行覆盖。
 2. **原冻结架构师只读诊断**：Team Manager 对失败的 PR 步骤调用 `workflow.step.rework`（不带 `rework` 对象），触发原冻结的 **Software Architect** 开启独立会话进行只读影响评估（`delivery_conflict_assessment`）。评估上下文自动挂载冲突证据（`delivery_conflict_evidence`：源/目标分支与冻结 SHA、共同祖先、冲突文件路径与双方 diff，以及 PRD、设计、测试设计与已有测试回执的只读入口）。
+   当原评估已明确取消，且没有外部会话、外部轮次、外部消息和输入消费记录时，可重新请求原架构师。每次保留独立会话、输入和评估记录。同一冲突最多发起三次，已消费或待核对的请求不能走此恢复路径。
 3. **按诊断方案受控返工**：评估完成后，`workflow.inspect` 返回 `architect_assessment.verdict.plan`（策略、负责岗位、入口步骤与必跑测试范围）及授权的返工操作。执行返工并在隔离 worktree 中完成 Git rebase / 冲突消解后，仍须重新走完对应的代码评审、源/候选回归测试与批准门禁，绝不复用冲突前的旧审批或旧测试回执。
 
 ### 目标分支推进（`delivery_target_refresh`）
@@ -288,12 +281,14 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.60.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.61.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试
+python3 tests/entrypoints/software_intake.py --archive target/web/software-development.zip
 node --test tests/entrypoints/domain_delivery_evidence.mjs
-node --test tests/entrypoints/domain_packages.mjs
+# 下列独立领域包检查还需提供 Core Host、Core Web 路径和 Docker
+node tests/entrypoints/domain_packages.mjs "$CORE_HOST" "$CORE_WEB" target/web/software-development.zip
 
 # 5. 运行软件开发工作台浏览器 E2E 回归（需先构建 devdesk-host、web/dist/core 与 ZIP）
 DEVDESK_E2E_PORT=4329 npm --prefix web run test:e2e -- tests/browser/software-development/

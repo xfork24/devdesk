@@ -201,9 +201,11 @@ impl Workspace {
         devdesk_adapters::register_core_extensions();
         #[cfg(feature = "builtin-engineering")]
         devdesk_engineering_adapters::register();
-        let workspace = Arc::new(Self {
+        let codex_auth = codex_auth::CodexAuthentication::new(root)?;
+        let workspace = Arc::new_cyclic(|this| Self {
+            this: this.clone(),
             data_parent: data_parent.to_owned(),
-            codex_auth: codex_auth::CodexAuthentication::new(root)?,
+            codex_auth,
             global,
             domains: Default::default(),
             configuration,
@@ -657,6 +659,7 @@ impl Workspace {
             });
         if let Some(packages) = self.domains.get() {
             e.domain_reader = Some(Arc::new(crate::domains::ProjectReader {
+                workspace: self.this.clone(),
                 packages: packages.as_ref().map_err(Clone::clone)?.clone(),
                 store: e.store.clone(),
             }));

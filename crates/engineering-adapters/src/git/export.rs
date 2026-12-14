@@ -441,9 +441,23 @@ impl CliGit {
         scope: &[String],
         budget: ExportBudget,
     ) -> Result<Value> {
+        self.context(c)?;
+        self.export_project_tree(&c.project, revision, destination, scope, budget)
+    }
+
+    /// For post-delivery consumers with a verified project and immutable commit.
+    /// The repository is resolved by the adapter, never supplied by the producer.
+    pub fn export_project_tree(
+        &self,
+        project: &str,
+        revision: &str,
+        destination: &Path,
+        scope: &[String],
+        budget: ExportBudget,
+    ) -> Result<Value> {
         let started = Instant::now();
-        let repo = self.context(c)?;
-        let root = self.project(&c.project)?.join("execution");
+        let repo = self.repository(project)?;
+        let root = self.project(project)?.join("execution");
         let parent = destination
             .parent()
             .ok_or_else(|| err("blocked", "导出目录无父目录"))?;
@@ -458,7 +472,7 @@ impl CliGit {
             "代码只能导出到所属项目的受控执行目录",
         )?;
         let _lease = GitLease::acquire(&parent.join("export-lock"), "原导出仍持有执行租约")?;
-        let mut plan = self.export_plan(&repo, &c.project, revision, scope, budget)?;
+        let mut plan = self.export_plan(&repo, project, revision, scope, budget)?;
         plan.report.available_bytes = fs2::available_space(parent).map_err(storage)?;
         budget.check(
             plan.report.files,
@@ -468,7 +482,7 @@ impl CliGit {
             plan.report.estimated_ms,
         )?;
         let request = json!({
-            "format":"revision-export/v1","project_id":c.project,"revision":revision,
+            "format":"revision-export/v1","project_id":project,"revision":revision,
             "destination":name,"scope":scope,"budget":budget,"budget_digest":plan.report.budget_digest,
             "manifest_digest":plan.report.manifest_digest
         });

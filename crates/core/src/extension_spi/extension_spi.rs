@@ -106,6 +106,26 @@ pub trait PlatformExtension: Send + Sync {
         None
     }
 
+    /// A delegated delivery may promise versioned source for a managed SDK build.
+    /// Only the owning extension verifies its platform receipts and exports bytes.
+    fn provides_package_source(&self, _entry: &str) -> bool {
+        false
+    }
+    fn check_package_source(&self, _configuration: &Value) -> Result<()> {
+        Err(err_code(ErrorCode::ExtensionUnavailable, "未配置制品来源"))
+    }
+    fn export_package_source(
+        &self,
+        _root: &Path,
+        _engine: &crate::Engine,
+        _ticket: &Value,
+        _report: &Value,
+        _directory: &str,
+        _destination: &Path,
+    ) -> Result<Value> {
+        Err(err_code(ErrorCode::ExtensionUnavailable, "未配置制品来源"))
+    }
+
     /// RPC names advertised by a dynamically installed extension.
     fn declared_rpc_methods(&self) -> &[String] {
         &[]

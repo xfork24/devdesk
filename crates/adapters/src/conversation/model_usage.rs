@@ -176,7 +176,8 @@ pub(crate) fn page(
             FROM sessions s JOIN turns t ON t.session_id=s.id AND t.project_id=s.project_id
             JOIN conversation_events e ON e.turn_id=t.id AND e.session_id=s.id
             WHERE s.project_id=?1 AND s.scope='project' AND t.rowid<=?2
-              AND e.kind='usage' AND (e.provider_item GLOB 'pi:usage:*' OR e.provider_item GLOB 'dsh:usage:*')
+              AND e.kind='usage' AND (e.provider_item GLOB 'pi:usage:*' OR e.provider_item GLOB 'dsh:usage:*'
+                OR e.provider_item GLOB 'opencode:usage:*' OR e.provider_item GLOB 'zcode:usage:*')
         ) WHERE occurrence>1"
     ).map_err(storage)?;
     let mut counters = Counters {
@@ -348,9 +349,14 @@ fn project_turn(
     let mut unpriced = pricing.is_none();
     for (event, time, key, sample) in samples {
         let mut cost = None;
-        let delta = key
-            .as_deref()
-            .is_some_and(|v| v.starts_with("pi:usage:") || v.starts_with("dsh:usage:"));
+        let delta_source = key.as_deref().and_then(|v| match v.split_once(":usage:")? {
+            ("pi", _) => Some("pi.message_end"),
+            ("dsh", _) => Some("dsh.assistant/message"),
+            ("opencode", _) => Some("opencode.session/prompt"),
+            ("zcode", _) => Some("zcode.model_io"),
+            _ => None,
+        });
+        let delta = delta_source.is_some();
         let unique = key.as_ref().is_some_and(|k| {
             if delta {
                 !counters.replays.contains(&event)
@@ -412,13 +418,7 @@ fn project_turn(
             });
         }
         unpriced |= cost.is_none();
-        let source = if key.as_deref().is_some_and(|v| v.starts_with("dsh:usage:")) {
-            "dsh.assistant/message"
-        } else if delta {
-            "pi.message_end"
-        } else {
-            "thread/tokenUsage/updated"
-        };
+        let source = delta_source.unwrap_or("thread/tokenUsage/updated");
         calls.push(
             json!({"event_id":event,"observed_at":time,"call_id":key,"usage":sample,
             "source":source,"cost_micros":cost,"valid":valid}),
@@ -440,6 +440,45 @@ fn checked_add(value: &mut u64, n: u64) -> Result<()> {
         .checked_add(n)
         .ok_or_else(|| err("usage_overflow", "用量或费用合计超限"))?;
     Ok(())
+}
+
+#[test]
+fn acp_terminal_and_journal_counts_are_metered_once() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE conversation_events(id TEXT,time INTEGER,provider_item TEXT,content TEXT,
+            session_id TEXT,turn_id TEXT,kind TEXT,sequence INTEGER);",
+    )
+    .unwrap();
+    let raw=json!({"last":{"inputTokens":15,"cachedInputTokens":3,"cacheWriteInputTokens":0,"outputTokens":5,"totalTokens":20},"total":null}).to_string();
+    for (index, key) in [
+        "opencode:usage:prompt",
+        "zcode:usage:a",
+        "zcode:usage:b",
+        "zcode:usage:a",
+    ]
+    .iter()
+    .enumerate()
+    {
+        conn.execute(
+            "INSERT INTO conversation_events VALUES(?1,10,?2,?3,'s','t','usage',?4)",
+            params![format!("e{index}"), key, raw, index],
+        )
+        .unwrap();
+    }
+    let mut row = json!({"turn_id":"t","session_id":"s","status":"completed"});
+    let mut totals = Totals::default();
+    let mut counters = Counters {
+        replays: ["e3".to_owned()].into_iter().collect(),
+        previous: None,
+    };
+    project_turn(&conn, &mut row, None, &mut totals, &mut counters).unwrap();
+    assert_eq!(totals.observed_calls, 3);
+    assert_eq!(totals.known_tokens, 60);
+    assert_eq!(totals.unknown_usage_turns, 1);
+    assert_eq!(row["calls"][0]["source"], "opencode.session/prompt");
+    assert_eq!(row["calls"][1]["source"], "zcode.model_io");
+    assert_eq!(row["unknown_reason"], "duplicate_provider_response");
 }
 
 #[test]

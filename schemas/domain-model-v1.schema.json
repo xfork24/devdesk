@@ -7,6 +7,29 @@
   "properties": {
     "schema_version": { "const": 1 },
     "goal": { "type": "boolean" },
+    "entry": {
+      "type": "object", "additionalProperties": false,
+      "required": ["workflow", "mode"],
+      "properties": {
+        "workflow": {"$ref":"#/$defs/key"},
+        "mode": {"enum":["rust","agent","agent_auto"]}
+      }
+    },
+    "role_profiles": {
+      "type": "object", "maxProperties": 64,
+      "propertyNames": {"$ref":"#/$defs/key"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "required": ["profile"],
+        "properties": {
+          "profile": {"enum":["lead","author","test","review","operations"]},
+          "tools": {
+            "type":"array", "maxItems": 64, "uniqueItems":true,
+            "items":{"$ref":"#/$defs/key"}
+          }
+        }
+      }
+    },
     "skills": {
       "type": "object", "maxProperties": 64,
       "propertyNames": { "$ref": "#/$defs/key" },
@@ -95,6 +118,18 @@
             "type": "object",
             "propertyNames": { "$ref": "#/$defs/key" },
             "additionalProperties": { "$ref": "#/$defs/key" }
+          },
+          "submissions": {
+            "type": "object", "maxProperties": 32,
+            "propertyNames": { "$ref": "#/$defs/key" },
+            "additionalProperties": {
+              "type":"object","additionalProperties":false,
+              "required":["entity"],
+              "properties":{
+                "entity":{"$ref":"#/$defs/key"},
+                "owner_relation":{"$ref":"#/$defs/key"}
+              }
+            }
           }
         }
       }

@@ -408,6 +408,17 @@ impl InvocationContext {
         matches!(
             method,
             "credentials.configure"
+                | "workflow.delegation.answer"
+                | "workflow.delegation.cancel"
+                | "workflow.delegation.resume"
+                | "workflow.delegation.review"
+                | "workflow.release.feedback"
+                | "workflow.release.holdout"
+                | "workflow.release.reconcile"
+                | "workflow.release.withdraw"
+                | "workflow.delegation.accept"
+                | "workflow.delegation.reject"
+                | "workflow.delegation.publish"
                 | "settings.update"
                 | "interaction.answer"
                 | "tool.call.approve"

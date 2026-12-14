@@ -1,0 +1,899 @@
+//! Project-scoped delegation API and same-Host transport. The source keeps the
+//! outbox, while only the destination can admit a contract and create its work.
+use super::*;
+use devdesk_core::{
+    Engine, ExtensionRecord,
+    extension_runtime::{WorkflowHeaderFacts, WorkflowResources, now},
+    workflow_delegation as ledger,
+};
+use devdesk_domain::{MaterialRef, Result, StepExecutionStatus, configuration_hash, require};
+use uuid::Uuid;
+
+fn field<'a>(input: &'a Value, key: &str) -> Result<&'a str> {
+    input[key]
+        .as_str()
+        .filter(|v| !v.trim().is_empty())
+        .ok_or_else(|| err("invalid_params", format!("缺少 {key}")))
+}
+fn id(input: &Value) -> Result<&str> {
+    let id = field(input, "delegation_id")?;
+    require(
+        id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+        "委托标识无效",
+    )?;
+    Ok(id)
+}
+/// An Agent sees only the handoffs belonging to its own workflow root.
+pub(super) fn inspect(
+    engine: &Engine,
+    request: &devdesk_core::PlatformToolRequest,
+) -> Result<Value> {
+    ledger::inspect_bound(
+        engine,
+        &request.project_id,
+        &request.owner_id,
+        &request.instance_id,
+        &request.arguments,
+    )
+}
+
+pub(super) fn dispatch(
+    workspace: &Workspace,
+    method: &str,
+    p: &Value,
+    origin: workspace::RequestOrigin<'_>,
+) -> Result<Value> {
+    let project = field(p, "project_id")?;
+    let engine = workspace.project_engine(Some(project))?;
+    if method == "query.workflow_delegation" {
+        let prefix = match p["view"].as_str() {
+            Some("entries") => "entry:",
+            Some("received") => "in:",
+            _ => "out:",
+        };
+        if p.get("delegation_id").is_some() {
+            return Ok(json!(ledger::item(
+                &engine,
+                &format!("{prefix}{}", id(p)?)
+            )?));
+        }
+        let mut rows = ledger::list(&engine, prefix)?;
+        if let Some(root) = p["root"].as_str() {
+            rows.retain(|r| r.value["root"] == root)
+        }
+        return Ok(json!({"items":rows}));
+    }
+    let context = origin.context(Some(project.to_owned()))?;
+    let operator = context
+        .operator_identity()
+        .filter(|o| o.grant.is_none())
+        .ok_or_else(|| err("permission_denied", "委托管理需要经授权的工作台操作员"))?;
+    let subject = &operator.subject_id;
+    let expected = p["expected_revision"]
+        .as_u64()
+        .ok_or_else(|| err("invalid_params", "需要当前委托记录修订"))?;
+    if method == "workflow.delegation.publish" {
+        let entry: ledger::Entry = serde_json::from_value(p["entry"].clone())
+            .map_err(|e| err("invalid_params", e.to_string()))?;
+        let packages = workspace.domain_packages()?;
+        require(
+            packages
+                .workflow_binding(project, &entry.type_ref, &entry.workflow_ref)?
+                .is_some(),
+            "工作类型与入口没有绑定",
+        )?;
+        return ledger::publish(&engine, entry, expected);
+    }
+    let id = id(p)?;
+    if method == "workflow.delegation.review" {
+        return ledger::review(&engine, id, expected, subject, field(p, "report_digest")?);
+    }
+    let incoming = matches!(
+        method,
+        "workflow.delegation.accept" | "workflow.delegation.reject"
+    );
+    let prefix = if incoming { "in" } else { "out" };
+    let row = ledger::item(&engine, &format!("{prefix}:{id}"))?;
+    let command = field(p, "command_id")?;
+    let receipt = json!({"id":command,"digest":configuration_hash(&(method,p,subject))});
+    if row.value["operator_command"]["id"] == command {
+        require(
+            row.value["operator_command"] == receipt,
+            "同一命令不能提交不同的委托决定",
+        )?;
+        return Ok(json!(row));
+    }
+    require(row.revision == expected, "委托状态已变化，请刷新")?;
+    let state = field(&row.value, "status")?;
+    if method == "workflow.delegation.resume" {
+        require(
+            state == "failed" && row.value["report"]["status"] == "failed",
+            "只能续接原工作已恢复的失败回报",
+        )?;
+        let destination = field(&row.value["request"], "destination")?;
+        workspace.require_listed_project(destination)?;
+        let target = workspace.project_engine(Some(destination))?;
+        let prior = ledger::item(&target, &format!("in:{id}"))?;
+        let entry = ledger::item(
+            &target,
+            &format!("entry:{}", field(&row.value["request"], "entry")?),
+        )?;
+        let root = field(&row.value, "target_root")?;
+        let child = WorkflowHeaderFacts::read(&target, root)?;
+        require(
+            prior.value["target_root"] == root
+                && prior.value["digest"] == row.value["digest"]
+                && prior.value["target_owner"] == child.instance.owner_id
+                && prior.value["entry_version"] == entry.revision
+                && entry.value["sources"]
+                    .as_array()
+                    .is_some_and(|items| items.contains(&row.value["source"]))
+                && matches!(prior.value["status"].as_str(), Some("running" | "failed"))
+                && !child.instance.cancel_requested
+                && !matches!(
+                    child.instance.status,
+                    StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
+                ),
+            "原受托工作尚未恢复或接单授权已变化",
+        )?;
+        return ledger::resume_observation(&engine, &row, subject, receipt, field(p, "reason")?);
+    }
+    let next = match method {
+        "workflow.delegation.accept" | "workflow.delegation.reject" if state == "received" => {
+            let accepted = method.ends_with(".accept");
+            ledger::update(
+                &engine,
+                &row,
+                if accepted { "ready" } else { "rejected" },
+                json!({"operator_command":receipt,"operator":subject,"reason":p["reason"]}),
+            )?
+        }
+        "workflow.delegation.answer" if state == "waiting_input" => {
+            let question = &row.value["question"];
+            require(
+                question["id"] == field(p, "question_id")? && field(p, "input")?.len() <= 8192,
+                "问题已变化或答复超出限制",
+            )?;
+            let basis = &row.value["source_basis"];
+            let purpose = match p.get("intent") {
+                None if basis.is_null() => "supplement",
+                Some(Value::String(intent))
+                    if matches!(intent.as_str(), "supplement" | "change_requirements") =>
+                {
+                    intent
+                }
+                _ => return Err(err("invalid_params", "请区分补充事实与变更已签业务需求")),
+            };
+            let materials: Vec<MaterialRef> =
+                serde_json::from_value(p.get("materials").cloned().unwrap_or(json!([])))
+                    .map_err(|_| err("invalid_params", "补件引用无效"))?;
+            for material in &materials {
+                require(
+                    material.project_id == project && !material.purpose.starts_with("holdout:"),
+                    "补件不得跨项目或包含留验材料",
+                )?;
+                engine.validate_material(material)?;
+            }
+            let answer = json!({"question_id":question["id"],"subject":subject,"input":p["input"],"materials":materials,"intent":purpose});
+            if purpose == "change_requirements" {
+                require(
+                    basis["confirmation_id"].is_string() && basis["output_id"].is_string(),
+                    "本委托没有可追溯的原需求签署，请撤销后在来源事项重新申请",
+                )?;
+                // One ledger write fences any concurrent delivery before
+                // cancellation. No changed business input goes to the old run.
+                return Ok(json!(ledger::update(
+                    &engine,
+                    &row,
+                    "cancelling",
+                    json!({"operator_command":receipt,"operator":subject,"reason":"用户变更已签业务需求，停止旧委托并重新确认",
+                    "change_request":answer,"answer":null})
+                )?));
+            }
+            ledger::update(
+                &engine,
+                &row,
+                "answer_pending",
+                json!({"operator_command":receipt,"answer":answer}),
+            )?
+        }
+        "workflow.delegation.cancel"
+            if matches!(
+                state,
+                "offered" | "received" | "blocked" | "running" | "waiting_input"
+            ) =>
+        {
+            ledger::update(
+                &engine,
+                &row,
+                "cancelling",
+                json!({"operator_command":receipt,"operator":subject,"reason":field(p,"reason")?}),
+            )?
+        }
+        _ => return Err(err("invalid_params", "当前委托状态不允许此操作")),
+    };
+    Ok(json!(next))
+}
+
+fn handoff(engine: &Engine, target: &Engine, materials: &Value, id: &str) -> Result<Value> {
+    let list: Vec<MaterialRef> = serde_json::from_value(materials.clone())
+        .map_err(|_| err("invalid_params", "材料清单无效"))?;
+    require(list.len() <= 32, "委托材料超过上限")?;
+    let mut copies = vec![];
+    for (i, item) in list.iter().enumerate() {
+        copies.push(engine.share_material(
+            target,
+            item,
+            &format!("handoff:{id}:{i}"),
+            "workflow.delegation",
+        )?);
+    }
+    Ok(json!(copies))
+}
+fn request_data(o: &Value, entry: &Value) -> Result<Value> {
+    let mut data = o["request"]["data"].clone();
+    if let Some(key) = entry["origin_field"].as_str() {
+        require(data.get(key).is_none(), "不能指定委托签发来源")?;
+        data[key] = json!({"kind":"delegated","delegation_id":o["id"],"source_project":o["source"],"requirement_digest":o["digest"]});
+    }
+    Ok(data)
+}
+
+/// Validate the destination's active contract before consuming a revision,
+/// copying any files or reserving a Feature. Admission validates it again.
+pub(super) fn validate_package_request(
+    w: &Workspace,
+    source: &Engine,
+    ticket: &Value,
+) -> Result<()> {
+    let project = field(&ticket["request"], "destination")?;
+    w.require_listed_project(project)?;
+    let target = w.project_engine(Some(project))?;
+    let entry = ledger::item(&target, &format!("entry:{}", super::handoff::ENTRY))?.value;
+    require(
+        entry["sources"]
+            .as_array()
+            .is_some_and(|s| s.contains(&ticket["source"])),
+        "当前来源未获接单入口授权",
+    )?;
+    super::handoff::validate(source, ticket, &entry)?;
+    let packages = w.domain_packages()?;
+    let (_, epoch) = packages
+        .project_binding(project)?
+        .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
+    let data = request_data(ticket, &entry)?;
+    packages.validate_entity(
+        project,
+        epoch,
+        (field(&entry, "type_ref")?, &data),
+        |_, _, _, _, _| Ok(Value::Null),
+    )?;
+    if let Some(items) = data["materials"].as_array() {
+        for item in items {
+            let material: MaterialRef = serde_json::from_value(item.clone())
+                .map_err(|_| err("invalid_params", "公开材料引用不完整"))?;
+            require(
+                !material.purpose.starts_with("holdout:")
+                    && material.project_id == ticket["source"],
+                "仅可委托本项目的公开材料",
+            )?;
+            source.validate_material(&material)?;
+        }
+    }
+    Ok(())
+}
+
+fn begin(
+    workspace: &Workspace,
+    source: &Engine,
+    target: &Engine,
+    row: &ExtensionRecord,
+    entry: &Value,
+) -> Result<Value> {
+    let o = &row.value;
+    let id = field(o, "id")?;
+    let request = &o["request"];
+    let project = field(request, "destination")?;
+    let owner = field(o, "target_owner")?;
+    let packages = workspace.domain_packages()?;
+    let (domain, epoch) = packages
+        .project_binding(project)?
+        .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
+    let kind = field(entry, "type_ref")?;
+    let workflow = field(entry, "workflow_ref")?;
+    super::handoff::validate(source, o, entry)?;
+    let mut data = request_data(o, entry)?;
+    if data.get("materials").is_some() {
+        data["materials"] = handoff(source, target, &data["materials"], id)?;
+    }
+    let context = InvocationContext::domain_frame(Some(project.to_owned()), domain.clone());
+    let saved=packages.validate_entity(project,epoch,(kind,&data),|digest,relations,index,artifacts,schema|{
+        let mut payload=json!({"type_ref":kind,"data":data,"relations":{},"index":index,"artifact_fields":artifacts,"require_unstarted":true});
+        if let Some(lifecycle)=schema.get("x-devdesk-lifecycle"){payload["lifecycle"]=lifecycle.clone()}
+        if let Some(field)=schema.get("x-devdesk-material-list"){payload["material_list"]=field.clone()}
+        target.write_domain_entity(digest,relations,&Command{command_id:format!("delegation-entity:{id}"),target:Some(owner.to_owned()),expected_revision:Some(0),payload},&context)
+    })?;
+    let selection = target.query(
+        "query.work_configuration",
+        &json!({"owner_id":owner,"view":"start"}),
+        1,
+    )?;
+    let config = &selection["configuration"];
+    require(
+        config["data"]["workflow_ref"] == workflow
+            || config["data"]["base_workflow_ref"] == workflow,
+        "目标项目当前选择与委托入口不匹配",
+    )?;
+    super::handoff::preflight(entry, config)?;
+    // The start command freezes a different configuration ID. Persist the
+    // original selection first, so a crash after commit replays the exact receipt.
+    let selected = field(config, "id")?;
+    let revision = saved["revision"]
+        .as_u64()
+        .ok_or_else(|| err("storage", "工作未返回修订"))?;
+    Ok(
+        json!({"selection":selected,"target_epoch":epoch,"target_domain":domain,"owner_revision":revision}),
+    )
+}
+fn start_reserved(workspace: &Workspace, row: &ExtensionRecord) -> Result<Value> {
+    let ticket = &row.value;
+    let id = field(ticket, "id")?;
+    let project = field(&ticket["request"], "destination")?;
+    let owner = field(ticket, "target_owner")?;
+    let packages = workspace.domain_packages()?;
+    let domain = field(ticket, "target_domain")?;
+    let epoch = ticket["target_epoch"]
+        .as_u64()
+        .ok_or_else(|| err("storage", "缺少委托代次"))?;
+    let selected = field(ticket, "selection")?;
+    let revision = ticket["owner_revision"]
+        .as_u64()
+        .ok_or_else(|| err("storage", "缺少目标工作修订"))?;
+    let context = InvocationContext::domain_frame(Some(project.to_owned()), domain.to_owned());
+    let started = start_configured_domain_work(
+        workspace,
+        packages,
+        (Some(domain), epoch),
+        (project, owner, revision),
+        (&format!("delegation-start:{id}"), context),
+        (Some(selected), None),
+        (json!({}), None),
+    )?;
+    Ok(
+        json!({"target_root":field(&started,"execution_id")?,"target_domain":domain,"target_epoch":epoch,"selection":selected}),
+    )
+}
+
+fn relay_answer(ticket: &Value) -> Result<Value> {
+    let question = &ticket["question"];
+    let answer = &ticket["answer"];
+    require(question["id"] == answer["question_id"], "原答复问题不一致")?;
+    Ok(
+        json!({"input":field(answer,"input")?,"subject":field(answer,"subject")?,"question_id":field(question,"downstream")?,
+        "materials":answer["materials"],"origin":field(question,"id")?}),
+    )
+}
+
+fn require_link(parent: &Value, child: &Value) -> Result<()> {
+    require(
+        parent["question"]["via"] == child["id"]
+            && parent["question"]["instance"] == child["root"]
+            && parent["target_root"] == child["root"]
+            && parent["id"] == child["parent"]
+            && parent["request"]["destination"] == child["source"],
+        "跨项目追问链已改变",
+    )
+}
+
+// Intermediate projects have no right to grant their received copies again.
+// Follow the live, immutable question chain to the operator's own project
+// and grant the attachment directly to the original waiting execution.
+fn answer_origin(w: &Workspace, ticket: &Value) -> Result<Arc<Engine>> {
+    let mut project = w.project_engine(Some(field(ticket, "source")?))?;
+    let mut child = ticket.clone();
+    for _ in 0..=8 {
+        if child["answer"]["origin"].is_null() {
+            return Ok(project);
+        }
+        let id = field(&child, "parent")?;
+        let received = ledger::item(&project, &format!("in:{id}"))?.value;
+        let from = field(&received, "source")?;
+        w.require_listed_project(from)?;
+        let origin = w.project_engine(Some(from))?;
+        let parent = ledger::item(&origin, &format!("out:{id}"))?.value;
+        require_link(&parent, &child)?;
+        require(
+            parent["status"] == "answer_pending"
+                && received["digest"] == parent["digest"]
+                && received["target_root"] == parent["target_root"]
+                && received["status"] == "running"
+                && parent["deadline"].as_u64().is_some_and(|d| d > now())
+                && relay_answer(&parent)? == child["answer"],
+            "上游补件授权已失效",
+        )?;
+        let header = WorkflowHeaderFacts::read(&origin, field(&parent, "root")?)?;
+        require(
+            !header.instance.cancel_requested && !header.instance.paused,
+            "上游工作已停止",
+        )?;
+        project = origin;
+        child = parent;
+    }
+    Err(err("invalid_scope", "追问链过深"))
+}
+
+fn deliver_answer(
+    w: &Workspace,
+    source: &Engine,
+    target: &Engine,
+    ticket: &ExtensionRecord,
+) -> Result<()> {
+    let q = &ticket.value["question"];
+    let answer = &ticket.value["answer"];
+    let subject = field(answer, "subject")?;
+    let question_id = field(q, "id")?;
+    require(answer["question_id"] == question_id, "问题与人答不符")?;
+    if let Some(next) = q["via"].as_str() {
+        let linked = ledger::item(target, &format!("out:{next}"))?;
+        require_link(&ticket.value, &linked.value)?;
+        let relay = relay_answer(&ticket.value)?;
+        if linked.value["last_answer"] != relay {
+            if linked.value["answer"] == relay && linked.value["status"] == "answer_pending" {
+                return Ok(());
+            }
+            require(linked.value["rejected_answer"] != relay, "下游已拒绝原答复")?;
+            require(
+                linked.value["status"] == "waiting_input"
+                    && linked.value["question"]["id"] == q["downstream"],
+                "下游追问已改变",
+            )?;
+            ledger::update(target, &linked, "answer_pending", json!({"answer":relay}))?;
+            // Keep the upstream ticket pending until its downstream confirms.
+            return Ok(());
+        }
+        ledger::update(
+            source,
+            ticket,
+            "running",
+            json!({"question":null,"last_answer":answer,"answer":null}),
+        )?;
+        return Ok(());
+    }
+    let mut payload = q["binding"].clone();
+    // A pause may change the control version without changing the question.
+    // Refresh that version only for the exact same waiting execution and turn.
+    let current = WorkflowHeaderFacts::read(target, field(q, "instance")?)?;
+    let mut revision = q["revision"].as_u64();
+    if let Some(waiter) =
+        current.instance.steps.iter().find(|s| {
+            s.id == payload["execution_id"] && s.status == StepExecutionStatus::WaitingInput
+        })
+    {
+        if current.instance.paused {
+            return Ok(());
+        }
+        require(
+            current.instance.root_instance_id == ticket.value["target_root"]
+                && current.instance.active_plan_revision_id == payload["plan_revision_id"]
+                && !current.instance.cancel_requested
+                && waiter.reason == q["text"]
+                && (q.get("turn_id").is_none() || q["turn_id"] == json!(waiter.turn_id)),
+            "等待对象或问题已经改变",
+        )?;
+        let actual =
+            WorkflowResources::read(target.store.as_ref(), field(q, "instance")?, &waiter.id)?;
+        payload["expected_step_revision"] = json!(actual.step.revision);
+        payload["control_version"] = json!(current.instance.control_version);
+        revision = Some(current.record.revision);
+    }
+    let original = answer_origin(w, &ticket.value)?;
+    let transfer = configuration_hash(&(question_id, answer));
+    let files = handoff(&original, target, &answer["materials"], &transfer)?;
+    let text = field(answer, "input")?;
+    payload["input"] = json!(text);
+    if files.as_array().is_some_and(|v| !v.is_empty()) {
+        payload["materials"] = files;
+    }
+    let command = Command {
+        command_id: format!("delegation-answer:{question_id}"),
+        target: Some(field(q, "instance")?.to_owned()),
+        expected_revision: revision,
+        payload,
+    };
+    let context = InvocationContext::operator(
+        target.store.project_id(),
+        subject.into(),
+        "delegated_answer",
+    );
+    target.execute_in_context("workflow.step.input", command, &context)?;
+    ledger::update(
+        source,
+        ticket,
+        "running",
+        json!({"question":null,"last_answer":answer,"answer":null}),
+    )?;
+    Ok(())
+}
+fn find_question(
+    target: &Engine,
+    h: &WorkflowHeaderFacts,
+    root: &str,
+    remaining: &mut usize,
+) -> Result<Option<Value>> {
+    let runtime = &h.instance;
+    require(
+        *remaining > 0 && runtime.root_instance_id == root,
+        "跨层等待不属于原根或超出检查范围",
+    )?;
+    *remaining -= 1;
+    for s in &runtime.steps {
+        if !matches!(
+            s.status,
+            StepExecutionStatus::Running | StepExecutionStatus::WaitingInput
+        ) || !runtime.plan.document.steps.iter().any(|d| {
+            d.key == s.step && matches!(d.executor, devdesk_domain::StepExecutor::Workflow { .. })
+        }) {
+            continue;
+        }
+        let children = devdesk_core::extension_runtime::one(
+            target.store.as_ref(),
+            "workflow_children_source",
+            &s.id,
+        )?;
+        if let Some(group) = children.value {
+            require(
+                group["immutable"] == true && group["type"] == "workflow_children",
+                "无效的子工作流关联",
+            )?;
+            for child in group["data"]["children"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                let child = WorkflowHeaderFacts::read(target, child)?;
+                require(
+                    child.instance.parent_execution_id.as_ref() == Some(&s.id),
+                    "子流程已被替换",
+                )?;
+                if let Some(q) = find_question(target, &child, root, remaining)? {
+                    return Ok(Some(q));
+                }
+            }
+        }
+    }
+    if let Some(s) = runtime.steps.iter().find(|s| {
+        s.status == StepExecutionStatus::WaitingInput
+            && !s
+                .failure
+                .as_ref()
+                .is_some_and(|failure| failure.code == "platform_material_needed")
+    }) {
+        let id = &h.record.id;
+        let r = WorkflowResources::read(target.store.as_ref(), id, &s.id)?;
+        let binding = json!({"plan_revision_id":runtime.active_plan_revision_id,"control_version":runtime.control_version,
+            "expected_step_revision":r.step.revision,"execution_id":s.id,"step":s.step});
+        let qid = configuration_hash(&(
+            root,
+            id,
+            &s.id,
+            &s.turn_id,
+            &s.input_digest,
+            &s.reason,
+            &runtime.active_plan_revision_id,
+        ));
+        return Ok(Some(
+            json!({"id":qid,"instance":id,"revision":h.record.revision,"binding":binding,"text":s.reason,"turn_id":s.turn_id}),
+        ));
+    }
+    Ok(None)
+}
+
+fn observe(target: &Engine, root: &str, ports: &Value) -> Result<Value> {
+    let h = WorkflowHeaderFacts::read(target, root)?;
+    let runtime = &h.instance;
+    let mut report = json!({"root":root,"status":runtime.status,"revision":h.record.revision,"plan_revision":runtime.active_plan_revision_id});
+    if runtime.status == StepExecutionStatus::Completed {
+        let mut outputs = serde_json::Map::new();
+        for (port, binding) in &runtime.plan.document.outputs {
+            if !ports
+                .as_array()
+                .is_some_and(|list| list.iter().any(|p| p == port))
+            {
+                continue;
+            }
+            let execution = runtime
+                .steps
+                .iter()
+                .find(|s| s.step == binding.step && s.status == StepExecutionStatus::Completed)
+                .ok_or_else(|| err("storage", "委托输出没有已完成来源"))?;
+            let output = execution
+                .outputs
+                .get(&binding.port)
+                .ok_or_else(|| err("storage", "委托结果缺少输出"))?;
+            outputs.insert(port.clone(),json!({"execution_id":execution.id,"output_id":output,"input_digest":execution.input_digest}));
+        }
+        require(
+            outputs.len() == ports.as_array().map_or(0, Vec::len),
+            "受托工作未交付约定端口",
+        )?;
+        report["outputs"] = Value::Object(outputs);
+    } else {
+        // A nested handoff keeps its own approval boundaries. Only data questions
+        // from this precise ancestry may travel back to the originating operator.
+        if let Some(gate) = ledger::get(target, &format!("root:{root}"))? {
+            for id in gate.value["pending"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                let next = ledger::item(target, &format!("out:{id}"))?;
+                if next.value["status"] == "waiting_input" && next.value["parent"].is_string() {
+                    let child = &next.value["question"];
+                    let qid = configuration_hash(&(root, id, &child["id"]));
+                    report["question"] = json!({"id":qid,"instance":root,"via":id,"downstream":child["id"],"text":child["text"]});
+                    return Ok(report);
+                }
+            }
+        }
+        if let Some(question) = find_question(target, &h, root, &mut 256)? {
+            report["question"] = question;
+        }
+    }
+    Ok(report)
+}
+
+pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
+    let out = ledger::item(source, &format!("out:{id}"))?;
+    let o = &out.value;
+    let status = field(o, "status")?;
+    if matches!(
+        status,
+        "accepted" | "reported" | "rejected" | "cancelled" | "expired" | "failed"
+    ) {
+        if matches!(status, "accepted" | "reported" | "failed") {
+            let destination = field(&o["request"], "destination")?;
+            let target = w.project_engine(Some(destination))?;
+            let receiver = ledger::item(&target, &format!("in:{id}"))?;
+            require(
+                receiver.value["digest"] == o["digest"]
+                    && receiver.value["target_root"] == o["target_root"],
+                "收发双方委托不一致",
+            )?;
+            if receiver.value["status"] != status {
+                ledger::update(
+                    &target,
+                    &receiver,
+                    status,
+                    json!({"report_digest":o["report_digest"],"accepted_at":o["accepted_at"]}),
+                )?;
+            }
+        }
+        // A review atomically renews this job. Compare its version before
+        // removing it so that a concurrent review cannot lose its notification.
+        if let Some(job) = ledger::get(source, &format!("job:{id}"))?
+            && ledger::item(source, &out.key)?.revision == out.revision
+        {
+            source
+                .store
+                .extension_state_delete(ledger::NAMESPACE, &job.key, Some(job.revision))?;
+        }
+        return Ok(());
+    }
+    if status != "cancelling" && now() >= o["deadline"].as_u64().unwrap_or_default() {
+        ledger::update(
+            source,
+            &out,
+            "expired",
+            json!({"reason":"委托过期，核对在途效果"}),
+        )?;
+        return Ok(());
+    }
+    let destination = field(&o["request"], "destination")?;
+    w.require_listed_project(destination)?;
+    let target = w.project_engine(Some(destination))?;
+    if status == "cancelling" {
+        // Revoking admission must not prevent stopping an existing child.
+        // Never create a new receiver or grant access while cancelling.
+        let Some(local) = ledger::get(&target, &format!("in:{id}"))? else {
+            require(
+                o["target_root"].is_null() && o["target_owner"].is_null(),
+                "已送达的委托缺少收件记录",
+            )?;
+            ledger::update(
+                source,
+                &out,
+                "cancelled",
+                json!({"delivery":"not_received"}),
+            )?;
+            return Ok(());
+        };
+        let value = &local.value;
+        require(
+            value["source"] == o["source"]
+                && value["digest"] == o["digest"]
+                && value["root"] == o["root"],
+            "原委托来源与收件不符",
+        )?;
+        if value["status"] == "starting" {
+            // An interrupted start may already have admitted the target.
+            // Do not issue a new start just to discover its identity.
+            let selection = target.query(
+                "query.orchestration",
+                &json!({"owner_id":value["target_owner"],"view":"current","workspace_only":false}),
+                1,
+            )?;
+            let controller = &selection["record"]["data"];
+            let Some(root) = controller["root_instance_id"]
+                .as_str()
+                .or_else(|| controller["planning_instance_id"].as_str())
+            else {
+                return Err(err(
+                    "needs_reconciliation",
+                    "启动结果待核对，不能断言已停止",
+                ));
+            };
+            ledger::update(&target, &local, "running", json!({"target_root":root}))?;
+            return Ok(());
+        }
+        if let Some(root) = value["target_root"].as_str() {
+            let h = WorkflowHeaderFacts::read(&target, root)?;
+            if !matches!(
+                h.instance.status,
+                StepExecutionStatus::Cancelled | StepExecutionStatus::Completed
+            ) {
+                if !h.instance.cancel_requested {
+                    target.execute_in_context("workflow.cancel",Command{command_id:format!("delegation-cancel:{id}"),target:Some(root.into()),expected_revision:Some(h.record.revision),payload:json!({"plan_revision_id":h.instance.active_plan_revision_id,"control_version":h.instance.control_version,"reason":o["reason"]})},&InvocationContext::operator(Some(destination.into()),field(o,"operator")?.into(),"delegated_cancel"))?;
+                }
+                return Ok(());
+            }
+            if h.instance.status == StepExecutionStatus::Completed
+                && o["change_request"].is_object()
+            {
+                // A concurrent finish remains visible to the original project.
+                // Do not grant access to or sign for the stale deliverable.
+                let late = json!({"root":root,"revision":h.record.revision,"status":"completed","plan_revision":h.instance.active_plan_revision_id});
+                if value["status"] != "cancelled" {
+                    ledger::update(
+                        &target,
+                        &local,
+                        "cancelled",
+                        json!({"superseded_report":late}),
+                    )?;
+                }
+                ledger::update(source, &out, "cancelled", json!({"superseded_report":late}))?;
+                return Ok(());
+            }
+            require(
+                h.instance.status == StepExecutionStatus::Cancelled,
+                "目标已完成，需核对已生效操作",
+            )?;
+        }
+        if value["status"] != "cancelled" {
+            ledger::update(&target, &local, "cancelled", json!({}))?;
+        }
+        ledger::update(source, &out, "cancelled", json!({}))?;
+        return Ok(());
+    }
+    let entry = ledger::item(
+        &target,
+        &format!("entry:{}", field(&o["request"], "entry")?),
+    )?;
+    let local = ledger::receive(&target, o, &entry, &Uuid::new_v4().to_string())?;
+    let value = &local.value;
+    let patch =
+        json!({"target_owner":value["target_owner"],"entry_version":value["entry_version"]});
+    match field(value, "status")? {
+        "received" | "rejected" | "cancelled" => {
+            ledger::update(source, &out, field(value, "status")?, patch)?;
+        }
+        "ready" => {
+            let reserved = begin(w, source, &target, &local, &entry.value)?;
+            ledger::update(&target, &local, "starting", reserved)?;
+        }
+        "starting" => {
+            let started = start_reserved(w, &local)?;
+            ledger::update(&target, &local, "running", started)?;
+        }
+        "failed"
+            if o["status"] == "running"
+                && o["operator_command"].is_object()
+                && o["target_root"] == value["target_root"]
+                && o["target_owner"] == value["target_owner"] =>
+        {
+            ledger::update(
+                &target,
+                &local,
+                "running",
+                json!({"resumed_by":o["operator_command"]["id"]}),
+            )?;
+        }
+        "running" => {
+            if o["status"] == "answer_pending" {
+                if WorkflowHeaderFacts::read(source, field(o, "root")?)?
+                    .instance
+                    .paused
+                    || WorkflowHeaderFacts::read(&target, field(value, "target_root")?)?
+                        .instance
+                        .paused
+                {
+                    return Ok(());
+                }
+                match deliver_answer(w, source, &target, &out) {
+                    Ok(()) => return Ok(()),
+                    Err(e) if e.code == "storage_busy" => return Err(e),
+                    Err(e) => {
+                        ledger::update(
+                            source,
+                            &out,
+                            "waiting_input",
+                            json!({"diagnostic":e.code,"rejected_answer":o["answer"],"answer":null}),
+                        )?;
+                        return Ok(());
+                    }
+                }
+            }
+            let root = field(value, "target_root")?;
+            let mut report = match observe(&target, root, &entry.value["result_ports"]) {
+                Err(error) if error.code == "not_found" => {
+                    ledger::update(
+                        source,
+                        &out,
+                        "running",
+                        json!({"target_root":root,"target_owner":value["target_owner"],"planning":true}),
+                    )?;
+                    return Ok(());
+                }
+                other => other?,
+            };
+            if report["status"] == "completed" && entry.value["name"] == super::handoff::ENTRY {
+                super::handoff::attach(w, source, &target, value, &mut report)?;
+            }
+            let status = match report["status"].as_str() {
+                Some("completed") => "reported",
+                // A supervisor can retry failed children on the very same
+                // root. Keep the observation job through that transition.
+                Some("failed") => "blocked",
+                Some("cancelled") => "failed",
+                _ if report["question"].is_object() => "waiting_input",
+                _ => "running",
+            };
+            let summary = json!({"target_root":root,"target_owner":value["target_owner"],"target_domain":value["target_domain"],"selection":value["selection"],
+                "question":report["question"],"diagnostic":(status=="blocked").then_some("target_failed"),"planning":false,"report_digest":configuration_hash(&report),"report":report});
+            ledger::update(source, &out, status, summary)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+pub(crate) fn deliver_pending(w: &Workspace, source: &Engine) -> Result<()> {
+    for job in ledger::list(source, "job:")? {
+        let Some(id) = job.value.as_str() else {
+            continue;
+        };
+        if let Err(error) = advance(w, source, id) {
+            if error.retryable_conflict() {
+                continue;
+            }
+            let row = ledger::item(source, &format!("out:{id}"))?;
+            if !matches!(
+                row.value["status"].as_str(),
+                Some(
+                    "cancelling"
+                        | "answer_pending"
+                        | "reported"
+                        | "accepted"
+                        | "failed"
+                        | "rejected"
+                        | "cancelled"
+                        | "expired"
+                )
+            ) {
+                ledger::update(source, &row, "blocked", json!({"diagnostic":error.code}))?;
+            }
+        }
+    }
+    Ok(())
+}

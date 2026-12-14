@@ -1,0 +1,244 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-platform-improvement-proposal",
+  "revision": 2,
+  "name": "Platform Improvement Proposal",
+  "scope": "global",
+  "data": {
+    "format": "json",
+    "producer": {
+      "kind": "agent"
+    },
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "diagnosis",
+        "layer",
+        "items"
+      ],
+      "properties": {
+        "diagnosis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "layer": {
+          "enum": [
+            "L0",
+            "L1",
+            "L2"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "initial_requirement"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "initial_requirement": {
+                "type": "string",
+                "maxLength": 8192,
+                "minLength": 1
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "target_branch": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "repository_ref": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "request_revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "origin": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "const": "improvement"
+                  }
+                }
+              },
+              "materials": {
+                "type": "array",
+                "maxItems": 32,
+                "uniqueItems": true,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "project_id",
+                    "material_id",
+                    "revision",
+                    "sha256",
+                    "name",
+                    "size",
+                    "media_type",
+                    "purpose"
+                  ],
+                  "properties": {
+                    "project_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "material_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 67108864
+                    },
+                    "media_type": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    },
+                    "purpose": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 256
+                    }
+                  }
+                }
+              },
+              "model_ref": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "objectives": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "scope": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "constraints": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "decisions": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "examples": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "acceptance": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "deliverables": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4096
+              },
+              "implementation_context": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "package_path": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      },
+                      "instructions": {
+                        "type": "string",
+                        "maxLength": 4096
+                      }
+                    },
+                    "required": [
+                      "package_path"
+                    ]
+                  }
+                ]
+              },
+              "repair_of": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "delegation_id",
+                  "report_digest",
+                  "defect"
+                ],
+                "properties": {
+                  "delegation_id": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "report_digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "defect": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "spec_refs": [
+    "software-development.spec-platform-improvement:1"
+  ]
+}

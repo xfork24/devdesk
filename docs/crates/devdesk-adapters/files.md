@@ -38,9 +38,11 @@
 | [src/domain_packages/lifecycle.rs](../../../crates/adapters/src/domain_packages/lifecycle.rs) | `slot`、`slot_if_present`、`snapshot_slots` |
 | [src/domain_packages/manifest.rs](../../../crates/adapters/src/domain_packages/manifest.rs) | `Manifest`、`Runtime`、`Extension` |
 | [src/domain_packages/mod.rs](../../../crates/adapters/src/domain_packages/mod.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`DomainPackages` 安装与活动代次管理） |
+| [src/domain_packages/package/model_entry.rs](../../../crates/adapters/src/domain_packages/package/model_entry.rs) | The SDK's explicit workflow entry is a linked Standard, entity and workflow. A plain catalog, a goal and a package from another authoring format need not supply that entry. |
 | [src/domain_packages/package.rs](../../../crates/adapters/src/domain_packages/package.rs) | `Package`、`execution_sources`、`retains_active_contract` |
 | [src/domain_packages/project_scope.rs](../../../crates/adapters/src/domain_packages/project_scope.rs) | `projects`、`project_visibility`、`configuration_scope` |
 | [src/domain_packages/registry.rs](../../../crates/adapters/src/domain_packages/registry.rs) | `registry_exists`、`open`、`installed` |
+| [src/domain_packages/release_gate.rs](../../../crates/adapters/src/domain_packages/release_gate.rs) | Durable admission control for a managed package switch. All mutating checks run under the domain lease, so installing a fence drains callers that already checked the old state before the snapshot is compared. |
 | [src/domain_packages/release_trust.rs](../../../crates/adapters/src/domain_packages/release_trust.rs) | Operator-provisioned publisher keys for specific domain IDs. |
 | [src/domain_packages/signature.rs](../../../crates/adapters/src/domain_packages/signature.rs) | Offline RFC 8032 Ed25519 signature verification for domain packages. |
 | [src/domain_packages/storage.rs](../../../crates/adapters/src/domain_packages/storage.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（可选外部项目存储绑定与恢复） |
@@ -61,6 +63,7 @@
 | [src/extensions/workspace_read.rs](../../../crates/adapters/src/extensions/workspace_read.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（有界工作区视图读取） |
 | [src/harness/acp.rs](../../../crates/adapters/src/harness/acp.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（共享 ACP v1 客户端） |
 | [src/harness/acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode/mcode/ZCode ACP 会话配置） |
+| [src/harness/acp_usage.rs](../../../crates/adapters/src/harness/acp_usage.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（OpenCode 终态用量、ZCode 当前轮次的原生用量记录及完整性检查） |
 | [src/harness/bridge.rs](../../../crates/adapters/src/harness/bridge.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（单轮认证宿主 MCP 工具桥） |
 | [src/harness/contract.rs](../../../crates/adapters/src/harness/contract.rs) | `managed_adapter_contract`、`managed_adapter_identity`、`validate_managed_adapter` |
 | [src/harness/docker.rs](../../../crates/adapters/src/harness/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
@@ -198,10 +201,12 @@
 | [tests/support/control_modes.rs](../../../crates/adapters/tests/support/control_modes.rs) | V17. Compare identical public control requests without ticking the selected driver. |
 | [tests/support/decision_principals.rs](../../../crates/adapters/tests/support/decision_principals.rs) | D13 exercises real workflow writes and durable SQLite receipts. |
 | [tests/support/diagnosis.rs](../../../crates/adapters/tests/support/diagnosis.rs) | Real project configuration, authority, source commands and Agent receipts. The deterministic reader supplies only a proposed diagnosis, never a grant. |
+| [tests/support/feature_intake.rs](../../../crates/adapters/tests/support/feature_intake.rs) | A09. The model asks for evidence and echoes only the files actually supplied in its continuation. The policy, published proposal, registration tool, Feature schema, storage and delivery launch are the production paths. |
 | [tests/support/improvement_matching.rs](../../../crates/adapters/tests/support/improvement_matching.rs) | T01/T02. Real project grants, publication, admission, replay and scoped SQLite reads. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
 | [tests/support/native_context_recovery.rs](../../../crates/adapters/tests/support/native_context_recovery.rs) | Real context admission and SQLite, with only reader/provider I/O substituted. |
 | [tests/support/peer_learning.rs](../../../crates/adapters/tests/support/peer_learning.rs) | Cross-project approval and paired-evaluation policy admission against two real stores. |
+| [tests/support/phase_gate.rs](../../../crates/adapters/tests/support/phase_gate.rs) | Generic phase with two independently named results and a post-approval tool. The reviewer is a scripted native Harness. The test exercises the Host's dispatch, typed deliveries and human decisions, not model quality. |
 | [tests/support/platform_release.rs](../../../crates/adapters/tests/support/platform_release.rs) | Local V08/V09/V16. The package and external observations are deterministic. Request, registration, delivery, review, feedback and cold read use the real engine. |
 | [tests/support/remote_messages.rs](../../../crates/adapters/tests/support/remote_messages.rs) | Two independent databases, keys, listeners and native harnesses. The fault shim drops only a successful reply after the remote transaction is durable. |
 | [tests/support/scoped_segments.rs](../../../crates/adapters/tests/support/scoped_segments.rs) | Real bilateral Agent turns, durable grants, original commands and SQLite. |

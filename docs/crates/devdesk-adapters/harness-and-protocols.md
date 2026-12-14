@@ -15,11 +15,16 @@
 | [jsonl.rs](../../../crates/adapters/src/harness/jsonl.rs) | `JsonlProcess`：管理通过 `docker start --attach --interactive` 建立的标准输入输出 JSONL 帧通道、请求 ID 关联与超时等待 |
 | [pi.rs](../../../crates/adapters/src/harness/pi.rs) | Pi 驱动的 RPC 帧协议：启动时核对冻结权限扩展装载确认，把输入接纳、消息增量、工具调用与 `agent_settled` 映射为 `ConversationObservation` |
 | [acp.rs](../../../crates/adapters/src/harness/acp.rs)、[acp_setup.rs](../../../crates/adapters/src/harness/acp_setup.rs) | 共享 ACP v1 客户端与提供方配置装配（服务 OpenCode、mcode 与经容器内 `permissions/backends/zcode/bridge.mjs` 桥接的 ZCode）：握手、模型核对、`session/new`/`session/load`、`session/prompt`、流式更新与审批 |
+| [acp_usage.rs](../../../crates/adapters/src/harness/acp_usage.rs) | 从 OpenCode 终态用量合并缓存和推理计数。ZCode 仅核算派发后由本会话同一原生轮次新增的模型调用，每个请求只计一次。缺失或不一致时保留未知用量，阻止 RSI 据此采用 |
 | [bridge.rs](../../../crates/adapters/src/harness/bridge.rs) | 独立于主 HTTP API 的单轮认证 MCP 桥：在轮次派发前将临时令牌绑定到唯一进程与唯一 Turn，调用入队即唤醒调度器，由 `core` 按冻结工具锁执行并回传回执；换参、迟到或在取消/终态后的调用立即拒绝 |
 | [runtime/mcode-tool-transport.mjs](../../../crates/adapters/runtime/mcode-tool-transport.mjs) | MiniMax Code（mcode）容器内工具权限守卫：读取冻结策略 `/run/devdesk/tool-policy.mjs`，并对只读 Skill 挂载目录执行 `realpath` 规范化校验 |
 | [native_command_output.rs](../../../crates/adapters/src/harness/native_command_output.rs) | 从原 worker 协议日志提取有界、脱敏的命令输出投影（仅用于展示，绝不充当平台测试回执） |
 
 同一运行轮次内，MCP 客户端可以在空闲断线后重新初始化传输会话。新会话继续使用该轮冻结的工具权限，并拥有独立的客户端请求 ID 空间。旧会话中已交给内核且结果未知的调用保留原始回执通道，桥接同时拦截后续工具调用，防止重连触发重复副作用。
+
+首次启动可能涉及冷镜像和扩展装载。Codex 的 `initialize` 最多等 120 秒，Pi 的首次 `get_state` 最多等 90 秒。超时后仍由运行时核对原操作，只有确认尚未发出输入且原 worker 已经停止才能记为未执行。普通协议请求和已派发任务沿用各自期限。
+
+Pi 在同一轮内自动重试时，Z.AI 的限流拒绝会产生无响应编号的空帧。仅在 HTTP 429、业务码 1302、错误终态、空内容和各项用量均明确为零时，适配器才将该帧排除在模型用量之外。非零推理或费用同样不能排除。重试成功须另有完整响应与用量。若没有后继成功，原失败终态保留。无法辨明的调用照常标记未知，不能用于通过 RSI 评价。
 
 ### 协议操作映射一览
 
@@ -31,6 +36,8 @@
 | `answer_tool_call` | 回复 Codex / DSH 原生工具请求、Pi 扩展回调或 OpenCode / mcode / ZCode 的 MCP 请求 |
 
 ## 3. Docker 与宿主机子进程原语
+
+- [egress.rs](../../../crates/adapters/src/harness/egress.rs) 为每次操作创建独立内网和限定目的地的代理。代理启动后核对隔离接口，在同一次 `exec` 中独占写入路由并等待代理自己的就绪标记。网络和容器的创建、连接、启动及初始化命令单次最多等待 60 秒，查询与回收单次最多等待 15 秒。核对失败时按原操作的所有权标签清理资源。
 
 - **[docker.rs](../../../crates/adapters/src/harness/docker.rs)**：`ContainerSpec`、`ContainerReceipt`、`DockerSandbox`。使用 `operation_id` 标记容器，提供 `create`/`inspect`/`start`/`attach`/`logs_split`/`stop`/`remove`。`stop` 与 `remove` 必须核验实际状态，绝不仅凭“已发送停止信号”返回成功；Agent 容器绝不获得 Docker socket。
 - **[process.rs](../../../crates/adapters/src/runtime/process.rs)**：协调器侧有界子进程封装，禁止 shell 字符串插值并截断/脱敏外部错误输出。

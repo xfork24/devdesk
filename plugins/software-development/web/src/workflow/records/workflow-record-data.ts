@@ -50,3 +50,44 @@ export function executionAttempt(record: Row) {
       ? "重试"
       : "";
 }
+
+const legacyStages = [
+  ["requirements", "需求"],
+  ["design", "设计"],
+  ["planning", "任务规划"],
+  ["implementation", "实施"],
+  ["delivery", "Feature 交付"],
+] as const;
+const featurePhases = [
+  ["phase_requirements", "需求分析"],
+  ["phase_design", "设计与任务规划"],
+  ["phase_integration", "开发与集成"],
+  ["phase_delivery", "PR 合入"],
+] as const;
+const taskPhases = [
+  ["phase_tdd", "TDD 开发"],
+  ["phase_integrate", "交付到 Feature"],
+] as const;
+
+export function executionGroups(records: Row[], nested = false) {
+  const key = (row: Row) => (!nested && row.root_stage) || row.stage;
+  const keys = new Set(records.map(key));
+  const stages = featurePhases.some(([id]) => keys.has(id))
+    ? featurePhases
+    : taskPhases.some(([id]) => keys.has(id))
+      ? taskPhases
+      : nested
+        ? []
+        : legacyStages;
+  const groups = stages.map(([id, name]) => ({
+    id,
+    name,
+    entries: records.filter((row) => key(row) === id),
+  }));
+  const other = records.filter(
+    (row) => !stages.some(([id]) => key(row) === id),
+  );
+  return other.length
+    ? [...groups, { id: "other", name: "其他执行", entries: other }]
+    : groups;
+}

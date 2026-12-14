@@ -94,6 +94,10 @@ impl Engine {
             .as_ref()
             .ok_or_else(|| err("storage", "输入准入谓词缺失"))?;
         if state["configured"] == true || state["controller"] == true {
+            require(
+                c.payload.get("materials").is_none(),
+                "正式任务请从等待输入的原步骤补件",
+            )?;
             require(!improvement, "请从 Agent 经验打开改进 Agent 的普通会话")?;
             return self
                 .native_formal_conversation_submission(c, fingerprint, context, session, &rows)
@@ -164,6 +168,11 @@ impl Engine {
                 "客户端消息 ID 被不同输入或经验引用复用",
             )?;
             let tid = text(&previous, "id")?;
+            let (original_files, _) = self.discussion_files(&tid, sid)?;
+            require(
+                json!(original_files) == c.payload.get("materials").cloned().unwrap_or(json!([])),
+                "客户端消息 ID 被不同文件复用",
+            )?;
             let receipt = self.feedback_receipt(project, &tid)?;
             require(
                 receipt.is_some() == improvement

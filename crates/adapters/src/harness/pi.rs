@@ -34,14 +34,11 @@ pub(super) fn command(session: &str, connection: &ModelConnection, model: &str) 
     .collect()
 }
 
-pub(super) fn initialize(
-    wire: &mut JsonlProcess,
-    session: &str,
-    connection: &ModelConnection,
-    model: &str,
-) -> Result<String> {
+fn initial_state(wire: &mut JsonlProcess) -> Result<Value> {
     wire.pi_rpc();
-    let state = wire.request("get_state", json!({}))?;
+    // Pi sends the policy notification before get_state replies. Keep these
+    // frames for validation, unlike ACP session/load's replay-only history.
+    let state = wire.request_for("get_state", json!({}), std::time::Duration::from_secs(90))?;
     let loaded = wire.drain()?.iter().any(|frame| {
         frame["type"] == "extension_ui_request"
             && frame["method"] == "notify"
@@ -50,6 +47,16 @@ pub(super) fn initialize(
     if !loaded {
         return Err(err("policy_not_enforced", "pi 未确认已装载冻结权限"));
     }
+    Ok(state)
+}
+
+pub(super) fn initialize(
+    wire: &mut JsonlProcess,
+    session: &str,
+    connection: &ModelConnection,
+    model: &str,
+) -> Result<String> {
+    let state = initial_state(wire)?;
     require(
         state["sessionId"] == session,
         "pi 恢复的会话身份与原绑定不符",
@@ -198,7 +205,7 @@ pub(super) fn project(
             }
             "message_end" if frame["message"]["role"] == "assistant" => {
                 let message = &frame["message"];
-                if message["usage"].is_object() {
+                if message["usage"].is_object() && !rejected_before_inference(message) {
                     // Pi reports separate read/write/input counters. Its catalog
                     // cost is not authoritative. Ignore it and retain the split.
                     let sample = pi_usage(message);
@@ -268,6 +275,32 @@ pub(super) fn project(
         }
     }
     Ok(output)
+}
+
+// Z.AI can reject the request before assigning a response id. Pi emits an
+// empty assistant message with zero counters and retries within the same turn.
+// Keep its failed terminal state until a later message actually succeeds. Only
+// omit this exact rejection from the usage ledger, never an ambiguous call.
+fn rejected_before_inference(message: &Value) -> bool {
+    let Some(detail) = message["errorMessage"]
+        .as_str()
+        .and_then(|text| text.strip_prefix("429:"))
+    else {
+        return false;
+    };
+    let usage = &message["usage"];
+    message["stopReason"] == "error"
+        && message["responseId"].is_null()
+        && message["content"].as_array().is_some_and(Vec::is_empty)
+        && ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]
+            .iter()
+            .all(|k| usage[*k].as_u64() == Some(0))
+        && usage.get("reasoning").is_none_or(|n| n.as_u64() == Some(0))
+        && usage.get("cost").is_none_or(|cost| {
+            cost.as_object()
+                .is_some_and(|c| c.values().all(|n| n.as_f64() == Some(0.0)))
+        })
+        && serde_json::from_str::<Value>(detail).is_ok_and(|error| error["code"] == "1302")
 }
 
 fn pi_usage(message: &Value) -> Option<ModelUsage> {
@@ -452,6 +485,60 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn policy_notification_before_state_is_required_and_preserved() {
+        for (notice, allowed) in [(POLICY_NOTIFICATION, true), ("unrelated", false)] {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            let mut command = std::process::Command::new("node");
+            command.args(["-e",r#"
+                require("node:readline").createInterface({input:process.stdin}).on("line",line=>{
+                    const request=JSON.parse(line);
+                    console.log(JSON.stringify({type:"extension_ui_request",method:"notify",message:process.argv[1]}));
+                    console.log(JSON.stringify({type:"response",id:request.id,success:true,data:{sessionId:"test"}}));
+                });
+            "#, notice]);
+            let mut wire = JsonlProcess::managed(command, file.path(), vec![]).unwrap();
+            let result = initial_state(&mut wire);
+            if allowed {
+                assert_eq!(result.unwrap()["sessionId"], "test");
+            } else {
+                assert_eq!(result.unwrap_err().code, "policy_not_enforced");
+            }
+        }
+    }
+
+    fn rate_limit_frame() -> Value {
+        json!({"type":"message_end","message":{
+            "role":"assistant","stopReason":"error","content":[],"responseId":null,
+            "errorMessage":r#"429: {"code":"1302","message":"rate limit"}"#,
+            "usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,
+                "totalTokens":0,"cost":{"input":0,"output":0,"total":0}}
+        }})
+    }
+
+    #[test]
+    fn pi_rate_limit_does_not_mask_unidentified_or_billable_calls() {
+        let rejection = &rate_limit_frame()["message"];
+        assert!(rejected_before_inference(rejection));
+        for (key, value) in [
+            ("/responseId", json!("some-response")),
+            ("/stopReason", json!("stop")),
+            ("/content", json!([{"type":"text","text":"fragment"}])),
+            ("/errorMessage", json!("429: {}")),
+            ("/errorMessage", json!(r#"500: {"code":"1302"}"#)),
+            ("/usage/input", json!(1)),
+            ("/usage/output", json!(1)),
+            ("/usage/cacheRead", json!(1)),
+            ("/usage/cacheWrite", json!(1)),
+            ("/usage/totalTokens", Value::Null),
+            ("/usage/cost/total", json!(0.01)),
+        ] {
+            let mut frame = rejection.clone();
+            *frame.pointer_mut(key).unwrap() = value;
+            assert!(!rejected_before_inference(&frame), "{key}");
+        }
+    }
+
+    #[test]
     fn project_pi_turn_preserves_tool_identity_and_full_message() {
         let mut command = std::process::Command::new("/bin/cat");
         command.arg("-u");
@@ -488,6 +575,12 @@ mod tests {
         ))
         .unwrap();
         let mut frames = fixture["frames"].as_array().unwrap().clone();
+        let admitted = frames
+            .iter()
+            .position(|f| f["type"] == "message_end" && f["message"]["role"] == "user")
+            .unwrap();
+        frames.insert(admitted + 1, rate_limit_frame());
+        frames.insert(admitted + 1, rate_limit_frame());
         let tool = frames
             .iter()
             .find(|frame| frame["id"] == "fixture-dialog")
@@ -510,6 +603,19 @@ mod tests {
             &facts[..2],
             [Obs::Admitted { .. }, Obs::Consumed { .. }]
         ));
+        assert_eq!(
+            facts
+                .iter()
+                .filter(|event| matches!(
+                    event,
+                    Obs::Message {
+                        kind: ConversationEventKind::Usage,
+                        ..
+                    }
+                ))
+                .count(),
+            1
+        );
         let usage = facts
             .iter()
             .find_map(|o| match o {

@@ -74,7 +74,15 @@ DevDesk 受管运行 **Codex (`0.167.0`)、DSH (`0.2.2-rc.1`)、Pi (`1.6.0`)、O
 
 ### 在 Docker 中识别执行容器
 
-新建容器使用 `devdesk-{领域缩写}-{项目短 ID}-{角色}-{短 UUID}`。例如软件开发的 `software-development` 缩为 `sd`，电商出库的 `ecommerce-outbound` 缩为 `eo`。项目和末段均直接使用对应 UUID 的前 8 位十六进制字符。角色保留冻结 Role ID 在 `role-` 后的完整部分，短横线及 Docker 容器名不支持的字符换成下划线，例如 `software-development.role-team-manager` 得到 `team_manager`。全局讨论使用 `core-global`，同一领域共用的处理器 Worker 使用 `shared-worker`，例如 `devdesk-eo-shared-worker-01234567`。
+新建 Agent 执行容器使用 `devdesk-{领域缩写}-{项目短 ID}-{角色}-{短 UUID}`。例如软件开发的 `software-development` 缩为 `sd`，电商出库的 `ecommerce-outbound` 缩为 `eo`。项目和末段均直接使用对应 UUID 的前 8 位十六进制字符。角色保留冻结 Role ID 在 `role-` 后的完整部分，短横线及 Docker 容器名不支持的字符换成下划线，例如 `software-development.role-team-manager` 得到 `team_manager`。全局讨论使用 `core-global`，同一领域共用的处理器 Worker 使用 `shared-worker`，例如 `devdesk-eo-shared-worker-01234567`。
+
+当角色标识以 `.role.` 分隔时，现有实现保留完整标识。例如领域接入包的 `domain-onboarding.role.analyst` 显示为 `domain_onboarding.role.analyst`。同一角色出现不同末段表示不同执行，具体任务需结合会话记录核实。
+
+| Docker 中的名称 | 用途与核对方法 |
+|---|---|
+| `devdesk-egress-{完整执行 UUID 去掉连字符}-{序号}` | 为一次受控执行临时创建的 Node 出站代理。按目标主机名分组排序，同一主机多个端口共用代理，序号从 0 开始。代理会先于主容器启动，执行结束后随网络回收。比较代理 UUID 的前 8 位与主容器末段，再核对完整的 `devdesk.egress` 与 `devdesk.operation` 标签。 |
+| Docker 自动分配的短名称 | 临时的工作区写入探测等 `docker run --rm` 也可能出现。仅凭随机名称无法推断归属，应结合镜像、命令与创建时间判断。 |
+| `devdesk/managed-{提供方}:{构建配方摘要前24位}` | 受管镜像。不同权限脚本和运行时文件会生成不同摘要。即使工具版本一致，不同配方也可以并存，创建时间不代表 Harness 的修订顺序。 |
 
 Host 结合完整的 `devdesk.operation` 标签和执行根目录核对容器归属。已有的 `devdesk-{旧 UUID}` 容器仍能通过原有名称被核对和清理。
 

@@ -27,7 +27,7 @@ def _codex_account(home, data):
         raise ValueError('Invalid Codex account credentials') from None
 
 
-def install_probe_auth(dataset, source):
+def install_probe_auth(dataset, source, *, resume=False):
     """Install one private copy. Return its cleanup to call after the Host exits."""
     home = dataset / 'core/credentials/codex'
     require(home.resolve() == home and home.is_dir(), 'Expected a private Codex home')
@@ -64,10 +64,23 @@ def install_probe_auth(dataset, source):
         require(not conflict, 'Could not safely clean private Codex credentials')
 
     # Publish only complete bytes, exclusively, with the temporary file's 0600 mode.
-    with tempfile.NamedTemporaryFile(dir=home) as pending:
-        pending.write(data)
-        pending.flush()
-        os.link(pending.name, primary)
+    def publish(path):
+        with tempfile.NamedTemporaryFile(dir=path.parent) as pending:
+            pending.write(data)
+            pending.flush()
+            os.link(pending.name, path)
+
+    publish(primary)
+    # A frozen session can launch before any new binding archives the account.
+    # Only restore this exact identity in its existing private account directory.
+    if resume and directory.is_dir():
+        try:
+            require(directory.resolve() == directory and not directory.stat().st_mode & 0o077,
+                    'Expected a private frozen account directory')
+            publish(directory / 'auth.json')
+        except BaseException:
+            primary.unlink()
+            raise
     return cleanup
 
 

@@ -23,6 +23,8 @@ mod control_modes;
 mod decision_principals;
 #[path = "support/improvement_matching.rs"]
 mod improvement_matching;
+#[path = "support/phase_gate.rs"]
+mod phase_gate;
 #[path = "support/segment_actions.rs"]
 mod segment_actions;
 
@@ -4632,6 +4634,88 @@ fn human_input_follows_the_controller_epoch_across_background_revision_updates()
 }
 
 #[test]
+fn signing_a_delegation_wakes_an_idle_manager_without_a_registered_watch_once() {
+    use devdesk_core::workflow_delegation::{self as ledger, NAMESPACE};
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let harness = Arc::new(NativeManager::default());
+    e.harness = harness.clone();
+    let mut doc = document();
+    doc["steps"][0]["confirmation"] = json!("human");
+    let root = start(&e, doc);
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11","policy":WorkflowControlPolicy::default()})).unwrap();
+    for _ in 0..20 {
+        drive_manager(&e);
+    }
+    let before = e.store.snapshot().unwrap();
+    assert_eq!(before.orchestration_wakeups.len(), 1);
+    assert!(
+        before
+            .turns
+            .iter()
+            .all(|t| t.status == TurnStatus::Completed)
+    );
+    let run = runtime(&e, &root);
+    let execution = &run["runtime"]["steps"][0]["id"];
+    let ticket = "test-handoff";
+    let report = json!({"status":"completed","outputs":{"private":"held by the receiver"}});
+    let digest = configuration_hash(&report);
+    let row = e
+        .store
+        .extension_state_put(
+            NAMESPACE,
+            &format!("out:{ticket}"),
+            Some(0),
+            &json!({"id":ticket,"root":root,"member":root,"execution":execution,
+            "plan_revision":run["runtime"]["active_plan_revision_id"],"status":"reported",
+            "report":report,"report_digest":digest,"deadline":u64::MAX}),
+        )
+        .unwrap();
+    e.store
+        .extension_state_put(
+            NAMESPACE,
+            &format!("root:{root}"),
+            Some(0),
+            &json!({"pending":[ticket]}),
+        )
+        .unwrap();
+    let sign = || ledger::review(&e, ticket, row.revision, "test-reviewer", &digest).unwrap();
+    let accepted = sign();
+    for _ in 0..12 {
+        drive_manager(&e);
+    }
+    assert_eq!(accepted, sign());
+    for _ in 0..8 {
+        drive_manager(&e);
+    }
+    let after = e.store.snapshot().unwrap();
+    assert_eq!(after.orchestration_wakeups.len(), 2);
+    let deliveries = harness.deliveries.lock().unwrap();
+    let latest = deliveries.values().next().unwrap();
+    assert!(
+        latest["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|event| event["source"]["change"]
+                == json!({"kind":"delegation.accepted","execution_id":execution,
+            "delegation_id":ticket,"report_digest":digest}))
+    );
+    assert!(!latest.to_string().contains("held by the receiver"));
+    assert_eq!(
+        runtime(&e, &root)["runtime"]["steps"][0]["status"],
+        "waiting_confirmation"
+    );
+}
+
+#[test]
 fn signing_an_unchanged_waiting_gate_wakes_the_idle_manager() {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
@@ -5067,6 +5151,60 @@ fn pending_business_gate(e: &Engine, root: &str) -> Value {
         "arguments":{"instance_id":root,"plan_revision_id":current["runtime"]["active_plan_revision_id"],"step":"one","execution_id":execution["id"],"input_digest":execution["input_digest"],"outputs":execution["outputs"]},
         "interaction":{"title":"确认PRD","background":"当前需求已整理","requested_action":"确认当前版本","completed_work":"已产生当前结果","review_summary":"当前检查通过","materials":[],"evidence":[{"label":"当前执行","purpose":"核对执行结果","instance_id":root,"execution_id":execution["id"]}]}
     })).unwrap()
+}
+
+#[test]
+fn manager_chat_cannot_sign_required_decisions_even_with_exact_observed_gate() {
+    for kind in ["requirements", "acceptance", "release"] {
+        let directory = tempfile::tempdir().unwrap();
+        let e = engine(directory.path());
+        let mut doc = document();
+        doc["steps"][0]["confirmation"] = json!("human");
+        doc["steps"][0]["tags"] = json!([format!("required-decision:{kind}")]);
+        let root = start(&e, doc);
+        cmd(
+            &e,
+            "workflow.step.dispatch",
+            Some(&root),
+            json!({"step":"one"}),
+        )
+        .unwrap();
+        let opened = cmd(
+            &e,
+            "orchestration.open",
+            Some(&root),
+            json!({
+                "role_ref":"software-development.role-team-manager:2",
+                "agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11",
+                "policy":WorkflowControlPolicy::default()
+            }),
+        )
+        .unwrap();
+        let pending = pending_business_gate(&e, &root);
+        let rejected = cmd(
+            &e,
+            "orchestration.input",
+            opened["id"].as_str(),
+            json!({
+                "epoch":1, "input":"确认PRD，继续执行后续步骤",
+                "approval_context":[{"id":pending["id"],"revision":1}]
+            }),
+        )
+        .unwrap_err();
+        assert!(rejected.message.contains("聊天内容不能替代人工签署"));
+        assert_eq!(
+            runtime(&e, &root)["runtime"]["steps"][0]["status"],
+            "waiting_confirmation"
+        );
+        assert!(
+            !e.store
+                .snapshot()
+                .unwrap()
+                .governance
+                .iter()
+                .any(|r| r.r#type == "workflow_confirmation")
+        );
+    }
 }
 
 #[test]

@@ -18,6 +18,7 @@
 | [src/github/delivery.rs](../../../crates/engineering-adapters/src/github/delivery.rs) | PR publication observes existing repository rules without installing policy. Unprotected targets use an exact remote CAS; protected targets use PR gates. |
 | [src/github/mod.rs](../../../crates/engineering-adapters/src/github/mod.rs) | GitHub PR publication and observed merges; existing rules are never changed or bypassed. |
 | [src/github/publication.rs](../../../crates/engineering-adapters/src/github/publication.rs) | Rule and actor verification for remote GitHub publication writes. |
+| [src/handoff.rs](../../../crates/engineering-adapters/src/handoff.rs) | Verify terminal delivery provenance before exporting a clean tree for the SDK. |
 | [src/lib.rs](../../../crates/engineering-adapters/src/lib.rs) | [engineering-adapters 概览](overview.md)（`register()`、`execution_adapters(root)` 与扩展提供者注册） |
 | [src/storage/migration.rs](../../../crates/engineering-adapters/src/storage/migration.rs) | The v64 engineering rows and the v65 engineering extension use the same domain types. Keep the legacy encodings at this boundary. |
 | [tests/command_tests.rs](../../../crates/engineering-adapters/tests/command_tests.rs) | [受管 Docker 测试执行器](test-runner.md)（`CommandTests` 集成测试） |

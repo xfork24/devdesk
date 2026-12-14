@@ -33,7 +33,31 @@ pub struct AgentPlatformCaller {
     pub call_id: String,
     pub tool_ref: Id,
 }
+/// The same processor may be used by read-only reviewers and by producers.
+/// Tool-call authorization uses the actual operation. Recovery of a whole
+/// Agent session needs the stronger guarantee that *all* calls are reads.
+pub(crate) fn inspection_only_tool(tool: &Value) -> bool {
+    let schema = &tool["input_schema"];
+    tool["implementation"] == "platform"
+        && tool["qualified_name"] == "material.process"
+        && schema["properties"]["operation"]["enum"] == json!(["inspect"])
+        && schema["required"]
+            .as_array()
+            .is_some_and(|keys| keys.contains(&json!("operation")))
+}
+
 impl PlatformToolRequest {
+    pub(crate) fn read_only_call(&self) -> bool {
+        let name = &self.definition.qualified_name;
+        handler_semantics(name).is_some_and(|semantics| semantics.read_only_agent_call)
+            || (self.definition.implementation == "platform"
+                && name == "material.process"
+                && matches!(
+                    self.arguments["operation"].as_str(),
+                    Some("inspect" | "preview")
+                ))
+    }
+
     pub fn step_execution_id(&self) -> &str {
         self.caller
             .as_ref()

@@ -112,6 +112,14 @@ impl FileArtifacts {
         )?;
         Ok(Some(bytes))
     }
+    pub(super) fn read_checked(&self, artifact: &Artifact) -> Result<Vec<u8>> {
+        self.read_body(
+            Some(&artifact.id),
+            &artifact.relative_path,
+            &artifact.sha256,
+        )?
+        .ok_or_else(|| err("storage", "封存产物及其归档正文均缺失"))
+    }
 }
 impl ArtifactStore for FileArtifacts {
     fn verify_signature(&self, key: &str, message: &[u8], signature: &str) -> Result<()> {
@@ -131,6 +139,13 @@ impl ArtifactStore for FileArtifacts {
             ),
             "签名与授权公钥或原件不一致",
         )
+    }
+    fn material_type(&self, name: &str, bytes: &[u8]) -> Result<String> {
+        identify_material(name, bytes).map(str::to_owned)
+    }
+    fn seal_binary(&self, seal: &ArtifactSeal, bytes: &[u8]) -> Result<Artifact> {
+        let _directory_guard = ARTIFACT_DIRECTORIES.read().map_err(storage)?;
+        named_artifacts::publish(&self.root, seal, bytes)
     }
     fn seal_prepared(&self, seal: &ArtifactSeal, body: &str) -> Result<Artifact> {
         let _directory_guard = ARTIFACT_DIRECTORIES.read().map_err(storage)?;
@@ -202,12 +217,17 @@ impl ArtifactStore for FileArtifacts {
         })
     }
     fn read(&self, artifact: &Artifact) -> Result<Vec<u8>> {
-        self.read_body(
-            Some(&artifact.id),
-            &artifact.relative_path,
-            &artifact.sha256,
-        )?
-        .ok_or_else(|| err("storage", "封存产物及其归档正文均缺失"))
+        // Standard artifact readers have no grant witness. They cannot read
+        // material content even if a user knows the internal artifact id.
+        require(
+            !artifact.relative_path.ends_with(".bin"),
+            "文件材料请通过材料引用读取",
+        )?;
+        self.read_checked(artifact)
+    }
+    fn read_binary(&self, artifact: &Artifact) -> Result<Vec<u8>> {
+        require(artifact.relative_path.ends_with(".bin"), "不是文件材料")?;
+        self.read_checked(artifact)
     }
     fn retire_protocol_copy(
         &self,
@@ -225,5 +245,61 @@ impl ArtifactStore for FileArtifacts {
             &artifact.relative_path,
             &artifact.sha256,
         )
+    }
+}
+
+/// Recognize the container here. Parsing, expression evaluation and previews
+/// belong to a separate processor. Never execute embedded content.
+fn identify_material(name: &str, bytes: &[u8]) -> Result<&'static str> {
+    let suffix = name
+        .rsplit_once('.')
+        .map(|(_, ext)| ext.to_ascii_lowercase())
+        .unwrap_or_default();
+    let invalid = || err("invalid_material", "文件格式与扩展名不符、已损坏或暂不支持");
+    match suffix.as_str() {
+        "png" if bytes.starts_with(b"\x89PNG\r\n\x1a\n") => Ok("image/png"),
+        "jpg" | "jpeg" if bytes.starts_with(&[0xff, 0xd8, 0xff]) => Ok("image/jpeg"),
+        "pdf" if bytes.starts_with(b"%PDF-") => Ok("application/pdf"),
+        "xlsx" | "docx" | "zip" if bytes.starts_with(b"PK") => {
+            let mut archive =
+                zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|_| invalid())?;
+            require(archive.len() <= 16384, "文件内条目超限")?;
+            let mut total = 0u64;
+            for index in 0..archive.len() {
+                let item = archive.by_index_raw(index).map_err(|_| invalid())?;
+                total = total.saturating_add(item.size());
+                require(
+                    total <= 512 * 1024 * 1024 && item.enclosed_name().is_some(),
+                    "压缩内容超限或路径无效",
+                )?;
+            }
+            let has = |name| archive.index_for_name(name).is_some();
+            if suffix == "zip" {
+                return Ok("application/zip");
+            }
+            if !has("[Content_Types].xml") {
+                return Err(invalid());
+            }
+            match suffix.as_str() {
+                "xlsx" if has("xl/workbook.xml") => {
+                    Ok("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+                }
+                "docx" if has("word/document.xml") => {
+                    Ok("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+                }
+                _ => Err(invalid()),
+            }
+        }
+        "txt" | "md" | "markdown" | "csv" | "json"
+            if std::str::from_utf8(bytes).is_ok() && !bytes.contains(&0) =>
+        {
+            Ok(match suffix.as_str() {
+                "csv" => "text/csv",
+                "md" | "markdown" => "text/markdown",
+                "json" => "application/json",
+                _ => "text/plain",
+            })
+        }
+        _ => Err(invalid()),
     }
 }

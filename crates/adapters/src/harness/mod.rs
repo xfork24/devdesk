@@ -13,6 +13,7 @@ use std::{collections::HashMap, sync::Arc};
 
 pub(crate) mod acp;
 pub(crate) mod acp_setup;
+mod acp_usage;
 mod bridge;
 mod contract;
 pub(crate) mod egress;

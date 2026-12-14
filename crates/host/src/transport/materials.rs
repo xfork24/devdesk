@@ -1,0 +1,777 @@
+//! Control messages carry only claims. Binary requests revalidate the session,
+//! project, contribution and domain lease on every chunk.
+use super::*;
+use axum::body::Bytes;
+use devdesk_core::{Engine, extension_runtime::now};
+use devdesk_domain::{
+    GLOBAL_DISCUSSION_NAMESPACE, MaterialRef, Result, configuration_hash, require,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::{Read, Seek, SeekFrom, Write},
+    path::Path as FsPath,
+    sync::Mutex,
+};
+use uuid::Uuid;
+
+const CHUNK: usize = 1024 * 1024;
+const TTL: u64 = 60 * 60 * 1000;
+const MAX_PENDING: usize = 64;
+fn staging_lock(project: &str) -> Result<std::sync::MutexGuard<'static, ()>> {
+    // Isolate concurrent projects without retaining an unbounded lock map.
+    static STAGING: [Mutex<()>; 64] = [const { Mutex::new(()) }; 64];
+    let bucket = configuration_hash(&project).as_bytes()[..8]
+        .iter()
+        .fold(0usize, |n, byte| {
+            n.wrapping_mul(31).wrapping_add(*byte as usize)
+        });
+    STAGING[bucket % STAGING.len()].lock().map_err(storage)
+}
+
+fn invalid() -> Error {
+    err("invalid_params", "材料请求缺少必要字段或类型不正确")
+}
+fn denied() -> Error {
+    err("permission_denied", "当前身份或项目无法使用此材料")
+}
+fn storage(e: impl std::fmt::Display) -> Error {
+    err("storage", format!("材料暂存失败 {e}"))
+}
+fn text<'a>(value: &'a Value, field: &str) -> Result<&'a str> {
+    value[field]
+        .as_str()
+        .filter(|s| !s.trim().is_empty() && s.len() <= 256)
+        .ok_or_else(invalid)
+}
+
+#[derive(Serialize, Deserialize)]
+struct Upload {
+    owner: String,
+    reference: MaterialRef,
+    parent: Option<MaterialRef>,
+    expires_at: u64,
+    committed: Option<MaterialRef>,
+}
+
+fn engine_for(workspace: &Workspace, project: &str) -> Result<Arc<Engine>> {
+    if project == GLOBAL_DISCUSSION_NAMESPACE {
+        workspace.initialize_global_discussion()
+    } else {
+        workspace.open_registered_domain_project(project)
+    }
+}
+fn public_scope(project: &str) -> Option<&str> {
+    (project != GLOBAL_DISCUSSION_NAMESPACE).then_some(project)
+}
+fn verify_discussion(p: &Value, purpose: &str) -> Result<()> {
+    if p.get("discussion_id").is_some()
+        && purpose.strip_prefix("discussion:") != Some(text(p, "discussion_id")?)
+    {
+        return Err(denied());
+    }
+    Ok(())
+}
+fn staging_dir(engine: &Engine) -> Result<PathBuf> {
+    let dir = PathBuf::from(engine.store.root()).join("material-inbox");
+    if let Err(e) = fs::create_dir(&dir)
+        && e.kind() != std::io::ErrorKind::AlreadyExists
+    {
+        return Err(storage(e));
+    }
+    require(
+        fs::symlink_metadata(&dir).map_err(storage)?.is_dir(),
+        "材料暂存目录无效",
+    )?;
+    Ok(dir)
+}
+fn validate_file(path: &FsPath) -> Result<()> {
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        require(meta.is_file(), "暂存文件无效")?;
+    }
+    Ok(())
+}
+fn metadata(dir: &FsPath, id: &str, owner: &str, project: &str) -> Result<Upload> {
+    require(Uuid::parse_str(id).is_ok(), "上传令牌无效")?;
+    let path = dir.join(format!("{id}.json"));
+    validate_file(&path)?;
+    let value: Upload =
+        serde_json::from_slice(&fs::read(path).map_err(|_| denied())?).map_err(storage)?;
+    if value.owner != owner || value.reference.project_id != project || value.expires_at <= now() {
+        return Err(denied());
+    }
+    Ok(value)
+}
+fn save(dir: &FsPath, id: &str, value: &Upload) -> Result<()> {
+    let path = dir.join(format!("{id}.json"));
+    let tmp = dir.join(format!("{}.pending", Uuid::new_v4()));
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .map_err(storage)?;
+    f.write_all(&serde_json::to_vec(value).map_err(storage)?)
+        .map_err(storage)?;
+    f.sync_all().map_err(storage)?;
+    fs::rename(tmp, path).map_err(storage)
+}
+fn forget(dir: &FsPath, id: &str) -> Result<()> {
+    for ext in ["part", "json"] {
+        if let Err(e) = fs::remove_file(dir.join(format!("{id}.{ext}")))
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(storage(e));
+        }
+    }
+    Ok(())
+}
+fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> Result<Value> {
+    let command = text(p, "command_id")?;
+    let name = text(p, "name")?;
+    let purpose = text(p, "purpose")?;
+    verify_discussion(p, purpose)?;
+    MaterialRef::validate_name(name, purpose)?;
+    let size = p["size"].as_u64().ok_or_else(invalid)?;
+    let sha256 = text(p, "sha256")?;
+    require(
+        size <= MaterialRef::MAX_BYTES as u64
+            && sha256.len() == 64
+            && sha256.bytes().all(|b| b.is_ascii_hexdigit()),
+        "单个文件不能超过 64 MiB，须提供 SHA-256",
+    )?;
+    let parent: Option<MaterialRef> =
+        serde_json::from_value(p["parent"].clone()).map_err(|_| invalid())?;
+    if let Some(prior) = &parent {
+        verify_discussion(p, &prior.purpose)?;
+        engine.validate_material(prior)?;
+    }
+    let key = configuration_hash(&("material-upload/v1", project, owner, command));
+    let id = Uuid::parse_str(&key[..32]).map_err(storage)?.to_string();
+    let value = Upload {
+        owner: owner.into(),
+        parent,
+        expires_at: now() + TTL,
+        committed: None,
+        reference: MaterialRef {
+            project_id: project.into(),
+            material_id: id.clone(),
+            revision: 1,
+            sha256: sha256.into(),
+            name: name.into(),
+            size,
+            media_type: String::new(),
+            purpose: purpose.into(),
+        },
+    };
+    let _lock = staging_lock(project)?;
+    let dir = staging_dir(engine)?;
+    let mut count = 0;
+    for entry in fs::read_dir(&dir).map_err(storage)? {
+        let path = entry.map_err(storage)?.path();
+        if path.extension().is_some_and(|s| s == "json") {
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if Uuid::parse_str(stem).is_err() {
+                continue;
+            }
+            validate_file(&path)?;
+            let saved: Upload =
+                serde_json::from_slice(&fs::read(&path).map_err(storage)?).map_err(storage)?;
+            if saved.expires_at <= now() {
+                forget(&dir, stem)?;
+            } else if saved.committed.is_none() {
+                count += 1;
+            }
+        }
+    }
+    let path = dir.join(format!("{id}.part"));
+    validate_file(&path)?;
+    let current = if dir.join(format!("{id}.json")).exists() {
+        let original = metadata(&dir, &id, owner, project)?;
+        require(
+            original.reference == value.reference && original.parent == value.parent,
+            "上传命令不能改用其他内容",
+        )?;
+        original
+    } else {
+        require(count < MAX_PENDING, "未完成上传过多，请取消不再使用的上传")?;
+        save(&dir, &id, &value)?;
+        value
+    };
+    let offset = if current.committed.is_some() {
+        size
+    } else {
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .and_then(|f| f.metadata())
+            .map_err(storage)?
+            .len()
+    };
+    Ok(
+        json!({"upload_id":id,"offset":offset,"max_bytes":MaterialRef::MAX_BYTES,"chunk_size":CHUNK,"expires_at":current.expires_at}),
+    )
+}
+fn append(engine: &Engine, owner: &str, project: &str, p: &Value, bytes: &[u8]) -> Result<Value> {
+    let id = text(p, "upload_id")?;
+    let offset = p["offset"].as_u64().ok_or_else(invalid)?;
+    require(
+        !bytes.is_empty()
+            && bytes.len() <= CHUNK
+            && MaterialRef::digest(bytes) == text(p, "sha256")?,
+        "上传分块大小或摘要不正确",
+    )?;
+    let _lock = staging_lock(project)?;
+    let dir = staging_dir(engine)?;
+    let upload = metadata(&dir, id, owner, project)?;
+    verify_discussion(p, &upload.reference.purpose)?;
+    require(
+        upload.committed.is_none()
+            && offset.saturating_add(bytes.len() as u64) <= upload.reference.size,
+        "超出原始文件大小或上传已完成",
+    )?;
+    let path = dir.join(format!("{id}.part"));
+    validate_file(&path)?;
+    let mut f = OpenOptions::new()
+        .read(true)
+        .append(true)
+        .open(path)
+        .map_err(storage)?;
+    let length = f.metadata().map_err(storage)?.len();
+    if offset == length {
+        f.write_all(bytes)
+            .and_then(|_| f.sync_data())
+            .map_err(storage)?;
+    } else {
+        require(
+            offset + bytes.len() as u64 <= length,
+            "分块偏移错误，请按已收字节继续",
+        )?;
+        let mut current = vec![0u8; bytes.len()];
+        f.seek(SeekFrom::Start(offset))
+            .and_then(|_| f.read_exact(&mut current))
+            .map_err(storage)?;
+        require(current == bytes, "重复分块与已收内容不一致")?;
+    }
+    Ok(json!({"offset":length.max(offset+bytes.len() as u64)}))
+}
+
+fn finish(engine: &Engine, project: &str, owner: &str, p: &Value, cancel: bool) -> Result<Value> {
+    let id = text(p, "upload_id")?;
+    let _lock = staging_lock(project)?;
+    let dir = staging_dir(engine)?;
+    let mut upload = metadata(&dir, id, owner, project)?;
+    verify_discussion(p, &upload.reference.purpose)?;
+    if let Some(reference) = upload.committed {
+        return Ok(json!(reference));
+    }
+    if cancel {
+        forget(&dir, id)?;
+        return Ok(json!({"cancelled":true}));
+    }
+    let path = dir.join(format!("{id}.part"));
+    validate_file(&path)?;
+    let body = File::open(&path).map_err(storage)?;
+    require(
+        body.metadata().map_err(storage)?.len() == upload.reference.size,
+        "文件尚未上传完整",
+    )?;
+    let mut bytes = Vec::new();
+    body.take(upload.reference.size + 1)
+        .read_to_end(&mut bytes)
+        .map_err(storage)?;
+    let material =
+        engine.upload_material(id, owner, &upload.reference, upload.parent.as_ref(), &bytes)?;
+    upload.committed = Some(material);
+    save(&dir, id, &upload)?;
+    fs::remove_file(path).map_err(storage)?;
+    Ok(json!(upload.committed))
+}
+
+const RECEIVED: &str = "devdesk.material.received.v1";
+
+/// Session-bound ticket. An iframe can request the download through the
+/// parent, but cannot forge a receipt from the public material digest.
+fn ticket(session: Uuid, reference: &MaterialRef, expires_at: u64, nonce: &str) -> String {
+    static SECRET: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let key = SECRET.get_or_init(|| Uuid::new_v4().to_string());
+    let mac = configuration_hash(&(
+        "material-download/v1",
+        key,
+        session.to_string(),
+        reference,
+        expires_at,
+        nonce,
+    ));
+    format!("{expires_at}.{nonce}.{mac}")
+}
+fn receive(e: &Engine, subject: &str, session: Uuid, p: &Value) -> Result<Value> {
+    let reference: MaterialRef =
+        serde_json::from_value(p["reference"].clone()).map_err(|_| invalid())?;
+    verify_discussion(p, &reference.purpose)?;
+    e.validate_material(&reference)?;
+    let proof = text(p, "ticket")?;
+    let mut parts = proof.split('.');
+    let expires_at = parts
+        .next()
+        .and_then(|v| v.parse::<u64>().ok())
+        .ok_or_else(denied)?;
+    let nonce = parts.next().ok_or_else(denied)?;
+    if now() >= expires_at || ticket(session, &reference, expires_at, nonce) != proof {
+        return Err(denied());
+    }
+    let prior = e
+        .store
+        .extension_state_get(RECEIVED, &reference.material_id)?;
+    if let Some(prior) = &prior
+        && prior.value["transfer_id"] == nonce
+    {
+        return Ok(prior.value.clone());
+    }
+    let value = json!({"transfer_id":nonce,"material_id":reference.material_id,
+        "project_id":reference.project_id,"sha256":reference.sha256,"size":reference.size,
+        "revision":reference.revision,"subject":subject,"received_at":now()});
+    Ok(e.store
+        .extension_state_put(
+            RECEIVED,
+            &reference.material_id,
+            Some(prior.map_or(0, |r| r.revision)),
+            &value,
+        )?
+        .value)
+}
+
+pub(super) fn dispatch(
+    app: &App,
+    lease: &sessions::Lease,
+    method: &str,
+    p: &Value,
+    bridged: bool,
+) -> Result<Value> {
+    let project = text(p, "project_id")?;
+    let principal = &lease.principal;
+    if !principal.operator
+        || (bridged
+            && project == GLOBAL_DISCUSSION_NAMESPACE
+            && p["discussion_id"].as_str().is_none())
+    {
+        return Err(denied());
+    }
+    let w = app.workspace()?;
+    let epoch = p["domain_epoch"].as_u64();
+    let owner = &principal.subject;
+    if matches!(method, "material.grant" | "material.revoke") {
+        if bridged {
+            return Err(denied());
+        }
+        let target = text(p, "target_project_id")?;
+        let command = text(p, "command_id")?;
+        let reference: MaterialRef =
+            serde_json::from_value(p["reference"].clone()).map_err(|_| invalid())?;
+        let source = w.with_public_project(Some(project), epoch, |_| engine_for(&w, project))?;
+        return w.with_public_project(Some(target), p["target_domain_epoch"].as_u64(), |bound| {
+            if bound.is_some() && method == "material.grant" {
+                w.domain_packages()?
+                    .require_project_admission(target, true)?;
+            }
+            let dest = engine_for(&w, target)?;
+            if method == "material.grant" {
+                Ok(json!(
+                    source.share_material(&dest, &reference, command, owner)?
+                ))
+            } else {
+                dest.revoke_material(&reference, project, command, owner)?;
+                Ok(json!({"revoked":true}))
+            }
+        });
+    }
+    w.with_public_project(public_scope(project), epoch, |bound| {
+        // These commands bypass the general RPC dispatcher. Check the
+        // release gate under the same domain lease as the actual write.
+        if bound.is_some()
+            && public_scope(project).is_some()
+            && matches!(
+                method,
+                "material.begin" | "material.commit" | "material.process" | "material.received"
+            )
+        {
+            w.domain_packages()?
+                .require_project_admission(project, true)?;
+        }
+        let e = engine_for(&w, project)?;
+        match method {
+            "material.begin" => begin(&e, project, owner, p),
+            "material.commit" => finish(&e, project, owner, p, false),
+            "material.cancel" => finish(&e, project, owner, p, true),
+            "material.describe" => {
+                let reference = e.describe_material(project, text(p, "material_id")?)?;
+                verify_discussion(p, &reference.purpose)?;
+                Ok(json!(reference))
+            }
+            "material.received" => receive(&e, owner, lease.id, p),
+            "material.process" => crate::material_processor::process(&e, project, p),
+            _ => Err(err("method_not_found", "材料方法不存在")),
+        }
+    })
+}
+
+fn authorized<T>(
+    app: &App,
+    lease: &sessions::Lease,
+    headers: &HeaderMap,
+    method: &str,
+    p: &mut Value,
+    action: impl FnOnce(&Engine, &str, &str, &Value) -> Result<T>,
+) -> Result<T> {
+    let bridge = headers
+        .get("x-devdesk-domain-bridge")
+        .map(|v| v.to_str().map_err(|_| denied()))
+        .transpose()?;
+    let _admission = app.sessions.admit(lease, method, p, bridge.is_some())?;
+    if !lease.principal.operator {
+        return Err(denied());
+    }
+    if let Some(token) = bridge {
+        domain_sandbox::authorize_rpc(app, &json!(token), method, p)?;
+    }
+    let project = text(p, "project_id")?;
+    let workspace = app.workspace()?;
+    workspace.with_public_project(public_scope(project), p["domain_epoch"].as_u64(), |bound| {
+        if bound.is_some() && method == "material.begin" && public_scope(project).is_some() {
+            workspace
+                .domain_packages()?
+                .require_project_admission(project, true)?;
+        }
+        let engine = engine_for(&workspace, project)?;
+        action(&engine, &lease.principal.subject, project, p)
+    })
+}
+
+fn response(outcome: std::result::Result<Result<Response>, tokio::task::JoinError>) -> Response {
+    match outcome {
+        Ok(Ok(r)) => r,
+        Ok(Err(e)) => (
+            if e.code == "permission_denied" {
+                StatusCode::FORBIDDEN
+            } else {
+                StatusCode::BAD_REQUEST
+            },
+            Json(failure(e)),
+        )
+            .into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+pub(super) async fn chunk(
+    State(app): State<Arc<App>>,
+    Extension(lease): Extension<sessions::Lease>,
+    headers: HeaderMap,
+    Query(mut p): Query<Value>,
+    bytes: Bytes,
+) -> Response {
+    response(
+        tokio::task::spawn_blocking(move || {
+            if let Some(epoch) = p.get("domain_epoch") {
+                p["domain_epoch"] = json!(
+                    epoch
+                        .as_str()
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .ok_or_else(invalid)?
+                );
+            }
+            p["offset"] = json!(text(&p, "offset")?.parse::<u64>().map_err(|_| invalid())?);
+            authorized(
+                &app,
+                &lease,
+                &headers,
+                "material.begin",
+                &mut p,
+                |e, user, project, params| {
+                    Ok(Json(append(e, user, project, params, &bytes)?).into_response())
+                },
+            )
+        })
+        .await,
+    )
+}
+pub(super) async fn content(
+    State(app): State<Arc<App>>,
+    Extension(lease): Extension<sessions::Lease>,
+    headers: HeaderMap,
+    Json(mut p): Json<Value>,
+) -> Response {
+    response(
+        tokio::task::spawn_blocking(move || {
+            authorized(
+                &app,
+                &lease,
+                &headers,
+                "material.describe",
+                &mut p,
+                |e, _, project, params| {
+                    let reference: MaterialRef =
+                        serde_json::from_value(params["reference"].clone())
+                            .map_err(|_| invalid())?;
+                    verify_discussion(params, &reference.purpose)?;
+                    require(reference.project_id == project, "材料归属不符")?;
+                    if let Some(range) = params.get("range") {
+                        let offset = range["offset"].as_u64().ok_or_else(invalid)?;
+                        let length = range["length"].as_u64().ok_or_else(invalid)?;
+                        require(
+                            length > 0
+                                && length <= CHUNK as u64
+                                && offset.saturating_add(length) <= reference.size,
+                            "单次读取最多 1 MiB，范围不能超过材料大小",
+                        )?;
+                        let bytes = e.read_material(&reference)?;
+                        let part = &bytes[offset as usize..(offset + length) as usize];
+                        return Ok((
+                            StatusCode::PARTIAL_CONTENT,
+                            [
+                                (header::CONTENT_TYPE, reference.media_type),
+                                (header::CACHE_CONTROL, "no-store".to_owned()),
+                                (
+                                    header::CONTENT_RANGE,
+                                    format!(
+                                        "bytes {}-{}/{}",
+                                        offset,
+                                        offset + length - 1,
+                                        reference.size
+                                    ),
+                                ),
+                                (header::ETAG, format!("\"{}\"", reference.sha256)),
+                                (
+                                    axum::http::HeaderName::from_static("x-devdesk-slice-sha256"),
+                                    MaterialRef::digest(part),
+                                ),
+                            ],
+                            part.to_vec(),
+                        )
+                            .into_response());
+                    }
+                    let bytes = e.read_material(&reference)?;
+                    let download = ticket(
+                        lease.id,
+                        &reference,
+                        now() + 600_000,
+                        &Uuid::new_v4().to_string(),
+                    );
+                    let filename: String =
+                        url::form_urlencoded::byte_serialize(reference.name.as_bytes()).collect();
+                    Ok((
+                        [
+                            (
+                                axum::http::HeaderName::from_static("x-devdesk-download"),
+                                download,
+                            ),
+                            (header::CONTENT_TYPE, reference.media_type),
+                            (
+                                header::CONTENT_DISPOSITION,
+                                format!(
+                                    "attachment; filename*=UTF-8''{}",
+                                    filename.replace('+', "%20")
+                                ),
+                            ),
+                            (header::CACHE_CONTROL, "no-store".into()),
+                            (header::ETAG, format!("\"{}\"", reference.sha256)),
+                        ],
+                        bytes,
+                    )
+                        .into_response())
+                },
+            )
+        })
+        .await,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn create(w: &Workspace, title: &str) -> String {
+        w.dispatch(
+            "project.create",
+            json!({"command_id":devdesk_core::id(),"payload":{"title":title}}),
+        )
+        .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    fn request(payload: &[u8]) -> Value {
+        json!({"command_id":devdesk_core::id(),"size":payload.len(),"sha256":MaterialRef::digest(payload),"name":"施工日报.csv","purpose":"example"})
+    }
+    fn block(id: &Value, offset: usize, data: &[u8]) -> Value {
+        json!({"upload_id":id["upload_id"],"offset":offset,"sha256":MaterialRef::digest(data)})
+    }
+
+    #[test]
+    fn material_chunks_resume_seal_share_and_revoke() {
+        let root = tempfile::tempdir().unwrap();
+        let w =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let a = create(&w, "first");
+        let b = create(&w, "second");
+        let e = w.project_engine(Some(&a)).unwrap();
+        let dest = w.project_engine(Some(&b)).unwrap();
+        let data = vec![b'x'; CHUNK + 34];
+        let p = request(&data);
+        let lease = begin(&e, &a, "alice", &p).unwrap();
+        let first = block(&lease, 0, &data[..CHUNK]);
+        assert!(append(&e, "bob", &a, &first, &data[..CHUNK]).is_err());
+        assert!(append(&dest, "alice", &b, &first, &data[..CHUNK]).is_err());
+        for _ in 0..2 {
+            let n = append(&e, "alice", &a, &first, &data[..CHUNK]).unwrap();
+            assert_eq!(n["offset"], CHUNK);
+        }
+        assert!(finish(&e, &a, "alice", &lease, false).is_err());
+        assert_eq!(begin(&e, &a, "alice", &p).unwrap()["offset"], CHUNK);
+        let last = block(&lease, CHUNK, &data[CHUNK..]);
+        assert!(append(&e, "alice", &a, &last, b"other").is_err());
+        append(&e, "alice", &a, &last, &data[CHUNK..]).unwrap();
+        let result = finish(&e, &a, "alice", &lease, false).unwrap();
+        assert_eq!(finish(&e, &a, "alice", &lease, false).unwrap(), result);
+        let reference: MaterialRef = serde_json::from_value(result).unwrap();
+        assert_eq!(e.read_material(&reference).unwrap(), data);
+        assert_eq!(
+            e.describe_material(&a, &reference.material_id).unwrap(),
+            reference
+        );
+        let mut wrong = reference.clone();
+        wrong.purpose = "production".into();
+        assert!(e.read_material(&wrong).is_err());
+        assert!(dest.read_material(&reference).is_err());
+        let holdout = e
+            .seal_material(&a, "private.txt", "holdout:expected", b"for acceptance")
+            .unwrap();
+        assert!(
+            e.share_material(&dest, &holdout, "transfer-private", "alice")
+                .is_err()
+        );
+        let shared = e
+            .share_material(&dest, &reference, "transfer", "alice")
+            .unwrap();
+        assert_ne!(shared.material_id, reference.material_id);
+        assert_eq!(
+            shared,
+            e.share_material(&dest, &reference, "transfer", "alice")
+                .unwrap()
+        );
+        assert_eq!(dest.read_material(&shared).unwrap(), data);
+        assert!(dest.share_material(&e, &shared, "onward", "alice").is_err());
+        dest.revoke_material(&shared, &a, "revoke", "alice")
+            .unwrap();
+        assert!(dest.read_material(&shared).is_err());
+        assert!(
+            e.share_material(&dest, &reference, "transfer", "alice")
+                .is_err()
+        );
+        assert_eq!(e.read_material(&reference).unwrap(), data);
+
+        let mut new = request(b"revised");
+        new["parent"] = json!(reference);
+        let revised = begin(&e, &a, "alice", &new).unwrap();
+        append(&e, "alice", &a, &block(&revised, 0, b"revised"), b"revised").unwrap();
+        let revision = finish(&e, &a, "alice", &revised, false).unwrap();
+        assert_eq!(revision["revision"], 2);
+        assert_ne!(revision["material_id"], reference.material_id);
+        assert_eq!(e.read_material(&reference).unwrap(), data);
+    }
+
+    #[test]
+    fn material_receipt_requires_a_fresh_ticket_for_that_session_and_exact_file() {
+        let root = tempfile::tempdir().unwrap();
+        let w =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let e = w.initialize_global_discussion().unwrap();
+        let id = GLOBAL_DISCUSSION_NAMESPACE;
+        let a = e.seal_material(id, "a.md", "example", b"# A").unwrap();
+        let b = e.seal_material(id, "b.md", "example", b"# B").unwrap();
+        assert_eq!(e.read_material(&a).unwrap(), b"# A");
+        let artifact = serde_json::from_value(
+            e.query("query.artifact", &json!({"id":a.material_id}), 4)
+                .unwrap(),
+        )
+        .unwrap();
+        assert!(e.artifacts.read(&artifact).is_err());
+        let session = Uuid::new_v4();
+        let nonce = Uuid::new_v4().to_string();
+        let mut proof = json!({"reference":a,"ticket":ticket(session,&a,now()+60_000,&nonce)});
+        assert!(receive(&e, "alice", Uuid::new_v4(), &proof).is_err());
+        proof["reference"] = json!(b);
+        assert!(receive(&e, "alice", session, &proof).is_err());
+        proof["reference"] = json!(a);
+        proof["ticket"] = json!(ticket(session, &a, now(), &nonce));
+        assert!(receive(&e, "alice", session, &proof).is_err());
+        assert!(
+            e.store
+                .extension_state_get(RECEIVED, &a.material_id)
+                .unwrap()
+                .is_none()
+        );
+        proof["ticket"] = json!(ticket(session, &a, now() + 60_000, &nonce));
+        let result = receive(&e, "alice", session, &proof).unwrap();
+        assert_eq!(result["subject"], "alice");
+        assert_eq!(result["sha256"], a.sha256);
+        assert_eq!(receive(&e, "alice", session, &proof).unwrap(), result);
+    }
+
+    #[test]
+    fn material_staging_expires_and_restart_preserves_the_exact_pin() {
+        let root = tempfile::tempdir().unwrap();
+        let (project, file) = {
+            let workspace =
+                Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters())
+                    .unwrap();
+            let project = create(&workspace, "restart");
+            let engine = workspace.project_engine(Some(&project)).unwrap();
+            let data = b"contract";
+            let upload = begin(&engine, &project, "alice", &request(data)).unwrap();
+            let first = block(&upload, 0, data);
+            let id = text(&upload, "upload_id").unwrap();
+            let dir = staging_dir(&engine).unwrap();
+            let mut pending = metadata(&dir, id, "alice", &project).unwrap();
+            pending.expires_at = now();
+            save(&dir, id, &pending).unwrap();
+            assert!(append(&engine, "alice", &project, &first, data).is_err());
+            assert!(finish(&engine, &project, "alice", &upload, false).is_err());
+            let next = begin(&engine, &project, "alice", &request(data)).unwrap();
+            assert!(!dir.join(format!("{id}.json")).exists());
+            assert!(!dir.join(format!("{id}.part")).exists());
+            append(&engine, "alice", &project, &block(&next, 0, data), data).unwrap();
+            let reference: MaterialRef =
+                serde_json::from_value(finish(&engine, &project, "alice", &next, false).unwrap())
+                    .unwrap();
+            (project, reference)
+        };
+        let workspace =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let engine = workspace.project_engine(Some(&project)).unwrap();
+        assert_eq!(engine.read_material(&file).unwrap(), b"contract");
+    }
+
+    #[test]
+    fn material_rejects_disguised_files_and_cancelled_uploads() {
+        let root = tempfile::tempdir().unwrap();
+        let w =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let id = create(&w, "test");
+        let e = w.project_engine(Some(&id)).unwrap();
+        for name in ["../x.txt", "sample.pdf", "x.xlsx", "x.png"] {
+            assert!(e.seal_material(&id, name, "source", b"broken").is_err());
+        }
+        let data = b"# Hi";
+        let lease = begin(&e, &id, "alice", &request(data)).unwrap();
+        finish(&e, &id, "alice", &lease, true).unwrap();
+        assert!(append(&e, "alice", &id, &block(&lease, 0, data), data).is_err());
+        let a = e.seal_material(&id, "a.md", "example", data).unwrap();
+        let b = e.seal_material(&id, "a.md", "example", data).unwrap();
+        assert_eq!(a, b);
+        assert_eq!(a.media_type, "text/markdown");
+        assert_eq!(e.read_material(&a).unwrap(), data);
+    }
+}

@@ -40,10 +40,15 @@ function PolicyEditor({
   const dailyAgent =
     saved?.skill?.agent_ref || saved?.delegation?.manager?.agent_ref;
   const [personal, setPersonal] = useState(Boolean(saved?.skill?.personal));
-  const [paired, setPaired] = useState(Boolean(rule));
+  const [pairedChoice, setPaired] = useState(Boolean(rule));
+  const [kernelWorkflow, setKernelWorkflow] = useState(false);
   const [target, setTarget] = useState(
     saved?.platform ? "platform" : saved?.skill ? "skill" : "workflow",
   );
+  const requiresPairs =
+    (personal && target === "skill") ||
+    (target === "workflow" && kernelWorkflow);
+  const paired = requiresPairs || pairedChoice;
   const [lookup, setLookup] = useState<string>(
     saved?.skill?.agent_ref || saved?.proposer_ref || "",
   );
@@ -182,6 +187,10 @@ function PolicyEditor({
                   throw new Error();
                 for (const key of Object.keys(fields))
                   payload[key] = source(key);
+                if (target === "workflow" && kernelWorkflow) {
+                  payload.proposal_workflow_ref = "@kernel";
+                  payload.feedback_workflow_ref = "@kernel";
+                }
                 for (const key of ["skill", "platform", "editable_fields"])
                   delete payload[key];
                 payload[target === "workflow" ? "editable_fields" : target] =
@@ -222,7 +231,10 @@ function PolicyEditor({
                   }
                   payload.evaluation = {
                     reviewer_ref: source("reviewer"),
-                    review_workflow_ref: source("reviewFlow") || "@kernel",
+                    review_workflow_ref:
+                      target === "workflow" && kernelWorkflow
+                        ? "@kernel"
+                        : source("reviewFlow") || "@kernel",
                     repetitions: Number(source("repeats")),
                     max_elapsed_ms: Number(source("elapsed")),
                     max_tokens: Number(source("tokens")),
@@ -265,6 +277,22 @@ function PolicyEditor({
                 <option value="platform">平台能力</option>
               </ActionSelect>
             </label>
+            {target === "workflow" && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={kernelWorkflow}
+                  onChange={(e) => {
+                    setKernelWorkflow(e.target.checked);
+                    if (e.target.checked) setPaired(true);
+                  }}
+                />
+                使用内核的流程参数提案、独立评审和反馈流程
+                <small>
+                  只允许在已列出的参数值中选择。配对验收和独立评审通过后，按本次授权采用，可在改进回执中回退。
+                </small>
+              </label>
+            )}
             {target === "skill" && (
               <label>
                 <input
@@ -458,8 +486,7 @@ function PolicyEditor({
               .filter(
                 ([name]) =>
                   !(
-                    target === "skill" &&
-                    personal &&
+                    requiresPairs &&
                     ["feedback_workflow_ref", "proposal_workflow_ref"].includes(
                       name,
                     )
@@ -565,7 +592,7 @@ function PolicyEditor({
                   <input
                     name="paired"
                     type="checkbox"
-                    disabled={personal && target === "skill"}
+                    disabled={requiresPairs}
                     checked={paired}
                     onChange={(e) => setPaired(e.target.checked)}
                   />
@@ -605,19 +632,21 @@ function PolicyEditor({
                         </datalist>
                       )}
                     </label>
-                    <label>
-                      只读评审流程修订
-                      <input
-                        name="reviewFlow"
-                        required={!(target === "skill" && personal)}
-                        placeholder={
-                          target === "skill" && personal
-                            ? "留空使用内核只读评审流程"
-                            : undefined
-                        }
-                        defaultValue={rule?.review_workflow_ref}
-                      />
-                    </label>
+                    {!(target === "workflow" && kernelWorkflow) && (
+                      <label>
+                        只读评审流程修订
+                        <input
+                          name="reviewFlow"
+                          required={!(target === "skill" && personal)}
+                          placeholder={
+                            target === "skill" && personal
+                              ? "留空使用内核只读评审流程"
+                              : undefined
+                          }
+                          defaultValue={rule?.review_workflow_ref}
+                        />
+                      </label>
+                    )}
                     <label>
                       每例每版重复次数
                       <input

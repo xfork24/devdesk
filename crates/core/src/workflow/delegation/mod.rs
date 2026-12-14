@@ -1,0 +1,938 @@
+//! Durable same-Host handoff. Each commit touches only the local project DB.
+//! The stable receiver identity and command keys allow the sender to redeliver.
+use crate::{
+    Engine, ExtensionRecord, PlatformToolRequest, concurrency::*, now,
+    workflow_commits::WorkflowHeaderFacts, workflow_resources::version,
+};
+use devdesk_domain::{Result, StepExecutionStatus, configuration_hash, err, require};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+pub const NAMESPACE: &str = "devdesk.workflow.delegation.v1";
+const MAX_DEPTH: usize = 8;
+const MAX_BUDGET: u64 = 64;
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Offer {
+    pub destination: String,
+    pub entry: String,
+    pub request_key: String,
+    pub revision: u64,
+    pub data: Value,
+    #[serde(default)]
+    pub deadline: Option<u64>,
+    #[serde(default)]
+    pub budget: Option<u64>,
+    #[serde(default)]
+    pub target_host: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    pub name: String,
+    pub type_ref: String,
+    pub workflow_ref: String,
+    pub sources: Vec<String>,
+    pub automatic: bool,
+    /// A declared mapping for an entity whose request carries origin metadata.
+    #[serde(default)]
+    pub origin_field: Option<String>,
+    #[serde(default)]
+    pub result_ports: Vec<String>,
+}
+fn identifier(value: &str) -> bool {
+    !value.trim().is_empty() && value.len() <= 128 && !value.chars().any(char::is_control)
+}
+pub fn publish(engine: &Engine, entry: Entry, expected: u64) -> Result<Value> {
+    require(
+        identifier(&entry.name)
+            && identifier(&entry.type_ref)
+            && identifier(&entry.workflow_ref)
+            && entry.sources.len() <= 64
+            && entry.sources.iter().all(|s| identifier(s))
+            && entry.origin_field.as_deref().is_none_or(identifier)
+            && entry.result_ports.iter().all(|s| identifier(s)),
+        "委托入口定义无效",
+    )?;
+    let key = format!("entry:{}", entry.name);
+    let value = json!(entry);
+    if let Some(row) = get(engine, &key)?
+        && row.value == value
+    {
+        return Ok(json!(row));
+    }
+    Ok(json!(engine.store.extension_state_put(
+        NAMESPACE,
+        &key,
+        Some(expected),
+        &value
+    )?))
+}
+pub fn get(engine: &Engine, key: &str) -> Result<Option<ExtensionRecord>> {
+    engine.store.extension_state_get(NAMESPACE, key)
+}
+pub fn list(engine: &Engine, prefix: &str) -> Result<Vec<ExtensionRecord>> {
+    engine
+        .store
+        .extension_state_list(NAMESPACE, Some(prefix), 500)
+}
+pub fn item(engine: &Engine, key: &str) -> Result<ExtensionRecord> {
+    get(engine, key)?.ok_or_else(|| err("not_found", "找不到委托或接单入口"))
+}
+
+/// A recipient may already have reported and been accepted before the
+/// controller first waits. In this case the pending list no longer has its ID.
+pub(crate) fn guide_controller(snapshot: &mut Value, tools: &[crate::ConfigurationRecord]) {
+    if tools
+        .iter()
+        .any(|t| t.data["qualified_name"] == "query.workflow_delegation")
+    {
+        snapshot["workflow_tool_guidance"]["delegations"] = json!(
+            "对已发出的委托，在首次等待前、收到 delegation_update 或其他通知后、接管恢复时，先调用 query.workflow_delegation（devdesk_query_workflow_delegation）。用原回执的 delegation_id 查详情；编号未知时传 {}，按 latest_by_key 找最新修订，再传 {delegation_id}。pending 为空或没有新事件不代表已签收。核对 status、report_digest 和 report。accepted 才表示已签收，按原计划接纳结果并继续；reported 仍待授权方核对，勿代签。追问、失败或退回按原请求处理。在途时登记 workflow.controller.wait，禁止循环轮询或重复发件。"
+        );
+    }
+}
+
+/// Tool calls never have the operator's project-wide delegation view. Resolve
+/// the root from the bound step or controller, never from the model's input.
+pub fn inspect_bound(
+    engine: &Engine,
+    project: &str,
+    owner: &str,
+    instance: &str,
+    arguments: &Value,
+) -> Result<Value> {
+    let member = WorkflowHeaderFacts::read(engine, instance)?;
+    let root = &member.instance.root_instance_id;
+    require(
+        member.instance.project_id == project && member.instance.owner_id == owner,
+        "委托查询超出工作范围",
+    )?;
+    if let Some(id) = arguments.get("delegation_id") {
+        let id = id
+            .as_str()
+            .filter(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+            .ok_or_else(|| err("invalid_params", "委托标识无效"))?;
+        let row = item(engine, &format!("out:{id}"))?;
+        return inspect_projection(root, &row);
+    }
+    Ok(get(engine, &format!("root:{root}"))?
+        .map(|r| r.value)
+        .unwrap_or_else(|| json!({"pending":[],"latest_by_key":{}})))
+}
+fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
+    require(row.value["root"] == root, "不能查询其他工作委托")?;
+    Ok(json!({
+        "revision":row.revision, "status":row.value["status"], "question":row.value["question"],
+        "report_digest":row.value["report_digest"], "report":row.value["report"],
+        "diagnostic":row.value["diagnostic"], "source_basis":row.value["source_basis"],
+        "change_request":row.value["change_request"], "request_key":row.value["request"]["request_key"],
+        "request_revision":row.value["request"]["revision"]
+    }))
+}
+fn order_id(source: &str, root: &str, spec: &Offer) -> String {
+    configuration_hash(&(
+        "delegation.v1",
+        source,
+        root,
+        &spec.request_key,
+        spec.revision,
+    ))
+}
+fn validate(
+    spec: &Offer,
+    chain: &[String],
+    available: u64,
+    at: u64,
+    expiry: u64,
+) -> Result<(u64, u64)> {
+    require(
+        spec.target_host.as_deref().is_none_or(|h| h == "local"),
+        "本版本不支持跨 Host 委托",
+    )?;
+    require(
+        identifier(&spec.destination)
+            && identifier(&spec.entry)
+            && identifier(&spec.request_key)
+            && spec.revision > 0
+            && spec.data.is_object()
+            && spec.data.to_string().len() <= 64 * 1024,
+        "委托请求缺少目标、修订或有界输入",
+    )?;
+    require(
+        chain.len() <= MAX_DEPTH && !chain.contains(&spec.destination),
+        "委托超过嵌套上限或产生等待环",
+    )?;
+    let deadline = spec.deadline.unwrap_or(expiry);
+    require(
+        at < deadline && deadline <= expiry,
+        "委托已超时或超过上级期限",
+    )?;
+    let budget = spec.budget.unwrap_or(1);
+    require(budget > 0 && budget <= available, "委托剩余额度不足")?;
+    Ok((budget, deadline))
+}
+fn key(id: &str) -> ResourceKey {
+    ResourceKey::extension_state(NAMESPACE, id)
+}
+fn value(row: &ResourceSnapshot) -> Value {
+    row.value
+        .as_ref()
+        .map(|v| v["value"].clone())
+        .unwrap_or(Value::Null)
+}
+fn put(row: &ResourceSnapshot, v: Value) -> ResourceChange {
+    ResourceChange {
+        resource: row.resource.clone(),
+        value: json!({"value":v}),
+    }
+}
+fn project(engine: &Engine) -> Result<String> {
+    engine
+        .store
+        .project_id()
+        .ok_or_else(|| err("project_required", "工作流委托需要项目"))
+}
+/// The durable ticket and its command receipt are committed in one transaction.
+/// A stopped caller can only have published this exact payload if its immutable
+/// digest occupies the derived key. Pin that key even when it is absent.
+pub(crate) fn inspect_offer(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    root: &str,
+) -> Result<(ResourceVersion, Option<Value>)> {
+    let source = project(engine)?;
+    require(
+        source == request.project_id
+            && request.definition.qualified_name == "workflow.delegation.offer",
+        "非本项目委托",
+    )?;
+    let spec: Offer = serde_json::from_value(request.arguments.clone())
+        .map_err(|e| err("invalid_params", e.to_string()))?;
+    let id = order_id(&source, root, &spec);
+    let digest = configuration_hash(&(&spec, &request.instance_id, request.step_execution_id()));
+    let snapshot = engine
+        .store
+        .read_resources(&[key(&format!("out:{id}"))])?
+        .remove(0);
+    let ticket = value(&snapshot);
+    if snapshot.value.is_some() {
+        require(
+            ticket["id"] == id
+                && ticket["root"] == root
+                && ticket["source"] == source
+                && ticket["digest"].is_string(),
+            "委托登记与原执行不一致",
+        )?;
+    }
+    let receipt = if ticket["digest"] == digest {
+        let receipt = engine
+            .store
+            .replay_commit(&format!("offer:{id}"), &digest)?
+            .ok_or_else(|| err("needs_reconciliation", "缺少原子发件凭证"))?;
+        require(
+            receipt.result["digest"] == digest && receipt.result["delegation_id"] == id,
+            "原发件凭证不匹配",
+        )?;
+        Some(receipt.result)
+    } else {
+        None
+    };
+    Ok((version(&snapshot), receipt))
+}
+
+/// Optional evidence supplied by the source package, checked atomically with the offer.
+pub struct OfferBasis {
+    pub value: Value,
+    pub guard: ResourceVersion,
+}
+
+enum PreparedOffer {
+    Replay(Value),
+    Commit(Box<PreparedChangeSet>),
+}
+
+/// L1 callers use the same entry as the workflow handler. The origin is derived
+/// from the admitted execution and cannot be supplied by the request data.
+pub fn offer(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    validate_request: impl Fn(&Value) -> Result<Option<OfferBasis>>,
+) -> Result<Value> {
+    // The coordinator may attach a tool receipt while the destination is
+    // validating the request. Re-read every witness and revalidate the same
+    // execution, including its signed input. Never reuse an old write set.
+    retry_offer(|| {
+        let prepared = prepare_offer(engine, request, &validate_request)
+            .map_err(|e| e.technical_not_applied())?;
+        match prepared {
+            PreparedOffer::Replay(result) => Ok(result),
+            PreparedOffer::Commit(commit) => Ok(engine.store.commit_changes(&commit)?.result),
+        }
+    })
+}
+
+fn retry_offer(mut attempt: impl FnMut() -> Result<Value>) -> Result<Value> {
+    let mut retries = 0;
+    loop {
+        match attempt() {
+            Err(error) if error.retryable_conflict() && retries < 3 => retries += 1,
+            result => return result,
+        }
+    }
+}
+
+fn prepare_offer(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+    validate_request: impl FnOnce(&Value) -> Result<Option<OfferBasis>>,
+) -> Result<PreparedOffer> {
+    let source = project(engine)?;
+    let spec: Offer = serde_json::from_value(request.arguments.clone())
+        .map_err(|e| err("invalid_params", e.to_string()))?;
+    let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
+    let root = &member.instance.root_instance_id;
+    let parent = WorkflowHeaderFacts::read(engine, root)?;
+    let step = member
+        .instance
+        .steps
+        .iter()
+        .find(|s| s.id == request.step_execution_id())
+        .ok_or_else(|| err("invalid_scope", "委托须绑定原步骤"))?;
+    require(
+        source == request.project_id
+            && member.instance.project_id == source
+            && member.instance.owner_id == request.owner_id
+            && request.definition.qualified_name == "workflow.delegation.offer",
+        "委托项目或执行身份不符",
+    )?;
+    let id = order_id(&source, root, &spec);
+    let digest = configuration_hash(&(&spec, &request.instance_id, &step.id));
+    let result = json!({"delegation_id":id,"digest":digest,"status":"offered"});
+    let command_id = format!("offer:{id}");
+    if let Some(receipt) = engine.store.replay_commit(&command_id, &digest)? {
+        return Ok(PreparedOffer::Replay(receipt.result));
+    }
+    require(
+        !parent.instance.paused
+            && !parent.instance.cancel_requested
+            && step.status == StepExecutionStatus::Running,
+        "原工作已不允许委托",
+    )?;
+    let rows = engine.store.read_resources(&[
+        key(&format!("root:{root}")),
+        key(&format!("out:{id}")),
+        key(&format!("job:{id}")),
+        key(&format!("parent:{}", parent.instance.owner_id)),
+    ])?;
+    let prior = value(&rows[0]);
+    let ancestor = value(&rows[3]);
+    let mut chain: Vec<String> =
+        serde_json::from_value(ancestor["chain"].clone()).unwrap_or_default();
+    chain.push(source.clone());
+    let at = now();
+    let remaining = prior["remaining"]
+        .as_u64()
+        .or_else(|| ancestor["remaining"].as_u64())
+        .unwrap_or(MAX_BUDGET);
+    let expiry = ancestor["deadline"].as_u64().unwrap_or(at + 7 * 86400000);
+    let (cost, deadline) = validate(&spec, &chain, remaining, at, expiry)?;
+    let mut ticket = json!({"id":id,"source_host":"local","target_host":"local","source":source,"root":root,"member":request.instance_id,
+        "execution":step.id,"plan_revision":member.instance.active_plan_revision_id,"owner":request.owner_id,
+        "parent":ancestor["id"],"chain":chain,"remaining":cost-1,"deadline":deadline,"digest":digest,"request":spec,
+        "status":"offered","created_at":at,"events":[{"status":"offered","at":at}]});
+    // Check only a new offer. Replaying an admitted request must not require
+    // the receiver to be online or its package to remain at the same version.
+    let mut reads = rows.iter().map(version).collect::<Vec<_>>();
+    if let Some(basis) = validate_request(&ticket)? {
+        // This field comes only from the Host's source authority, never from
+        // the delegated input. A replay keeps the original approval.
+        ticket["source_basis"] = basis.value;
+        reads.push(basis.guard);
+    }
+    // Bounded by the root's budget. A consumer can check freshness without
+    // scanning a project-wide inbox or trusting a caller-provided sequence.
+    let mut latest = prior["latest_by_key"]
+        .as_object()
+        .cloned()
+        .unwrap_or_default();
+    let mut pending = prior["pending"].as_array().cloned().unwrap_or_default();
+    if let Some(previous) = latest.get(&spec.request_key) {
+        require(
+            previous["entry"] == spec.entry
+                && previous["revision"]
+                    .as_u64()
+                    .is_some_and(|v| v < spec.revision),
+            "同一请求不得更换入口或覆盖更高修订",
+        )?;
+        let previous_id = previous["id"]
+            .as_str()
+            .ok_or_else(|| err("storage", "前一委托标识不完整"))?;
+        if pending.contains(&previous["id"]) {
+            let previous_row = engine
+                .store
+                .read_resources(&[key(&format!("out:{previous_id}"))])?
+                .remove(0);
+            let previous_ticket = value(&previous_row);
+            let defect = &spec.data["repair_of"];
+            require(
+                previous_ticket["request"]["destination"] == spec.destination
+                    && previous["entry"] == spec.entry
+                    && (matches!(
+                        previous_ticket["status"].as_str(),
+                        Some("cancelled" | "rejected" | "failed")
+                    ) || (previous_ticket["status"] == "reported"
+                        && defect["delegation_id"] == previous_id
+                        && defect["report_digest"] == previous_ticket["report_digest"])),
+                "前一委托仍在执行或缺少明确的退修依据",
+            )?;
+            reads.push(version(&previous_row));
+            pending.retain(|t| t != &previous["id"]);
+        }
+    }
+    latest.insert(
+        spec.request_key.clone(),
+        json!({"id":id,"revision":spec.revision,"entry":spec.entry}),
+    );
+    pending.push(json!(id));
+    reads.push(version(&parent.header));
+    if root != &request.instance_id {
+        reads.push(version(&member.header))
+    }
+    let step_row = crate::workflow_resources::WorkflowResources::read(
+        engine.store.as_ref(),
+        &request.instance_id,
+        request.step_execution_id(),
+    )?;
+    if configuration_hash(&step_row.execution) != configuration_hash(step) {
+        return Err(err("revision_conflict", "原执行版本发生变化"));
+    }
+    reads.push(version(&step_row.step));
+    let commit = PreparedChangeSet {
+        command_id,
+        fingerprint: digest,
+        read_set: ReadSet::new(reads)?,
+        changes: vec![
+            put(
+                &rows[0],
+                json!({"pending":pending,"remaining":remaining-cost,"latest_by_key":latest}),
+            ),
+            put(&rows[1], ticket),
+            put(&rows[2], json!(id)),
+        ],
+        result,
+        time: at as i64,
+    };
+    Ok(PreparedOffer::Commit(Box::new(commit)))
+}
+
+/// Observe exactly the pending set of this root, including new offers racing
+/// a wait. A project-wide inbox would let unrelated tickets wake the manager.
+fn pending_tickets(engine: &Engine, root: &str) -> Result<(Vec<ResourceVersion>, Vec<Value>)> {
+    let row = engine
+        .store
+        .read_resources(&[key(&format!("root:{root}"))])?
+        .remove(0);
+    let mut reads = vec![version(&row)];
+    let data = value(&row);
+    let keys = data["pending"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|id| {
+            let id = id
+                .as_str()
+                .ok_or_else(|| err("storage", "委托等待标识损坏"))?;
+            Ok(key(&format!("out:{id}")))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let mut tickets = Vec::new();
+    if !keys.is_empty() {
+        for ticket in engine.store.read_resources(&keys)? {
+            let data = value(&ticket);
+            require(data["root"] == root, "委托等待不属于当前根工作")?;
+            tickets.push(data);
+            reads.push(version(&ticket));
+        }
+    }
+    Ok((reads, tickets))
+}
+
+/// An opted-in join and its dispatch commit must agree on every report.
+pub(crate) fn report_guard(engine: &Engine, root: &str) -> Result<Vec<ResourceVersion>> {
+    let (reads, tickets) = pending_tickets(engine, root)?;
+    for ticket in tickets {
+        require_report(&ticket, root, now())?;
+    }
+    Ok(reads)
+}
+
+/// Observe only changes that require a manager decision. In particular,
+/// routine progress inside a delegated workflow must not launch model turns.
+pub(crate) fn watch(engine: &Engine, root: &str) -> Result<(Vec<ResourceVersion>, Vec<Value>)> {
+    let (reads, tickets) = pending_tickets(engine, root)?;
+    Ok((reads, tickets.iter().map(wait_state).collect()))
+}
+
+fn wait_state(ticket: &Value) -> Value {
+    let status = match ticket["status"].as_str() {
+        Some("offered" | "received" | "admitted" | "starting" | "running" | "answer_pending") => {
+            "in_flight"
+        }
+        Some(other) => other,
+        None => "unknown",
+    };
+    json!({"id":ticket["id"],"execution":ticket["execution"],"status":status,
+        "question":ticket["question"]["id"],"report":(status=="reported").then_some(&ticket["report_digest"])})
+}
+
+pub(crate) fn waiting_for_recipient(watches: &[Value], id: &str) -> bool {
+    let mut matching = watches
+        .iter()
+        .filter(|item| item["execution"] == id)
+        .peekable();
+    matching.peek().is_some() && matching.all(|item| item["status"] == "in_flight")
+}
+
+fn require_report(ticket: &Value, root: &str, at: u64) -> Result<()> {
+    require(ticket["root"] == root, "委托等待不属于当前根工作")?;
+    let status = ticket["status"].as_str().unwrap_or("unknown");
+    if status != "reported" || ticket["deadline"].as_u64().is_none_or(|d| d <= at) {
+        let id = ticket["id"].as_str().unwrap_or_default();
+        return Err(err(
+            "delegation_pending",
+            format!("委托 {id} 状态 {status}，需等待有效回报或处理异常后再派发"),
+        ));
+    }
+    require(
+        ticket["report"]["status"] == "completed"
+            && ticket["report_digest"] == configuration_hash(&ticket["report"]),
+        "委托回报未完成或摘要不一致",
+    )
+}
+
+pub fn require_settled(engine: &Engine, root: &str) -> Result<()> {
+    completion_guard(engine, root).map(|_| ())
+}
+
+pub(crate) fn completion_guard(engine: &Engine, root: &str) -> Result<ResourceVersion> {
+    let row = engine
+        .store
+        .read_resources(&[key(&format!("root:{root}"))])?
+        .remove(0);
+    require(
+        value(&row)["pending"].as_array().is_none_or(Vec::is_empty),
+        "受托工作尚未签收，不能完成",
+    )?;
+    Ok(version(&row))
+}
+
+pub fn update(
+    engine: &Engine,
+    record: &ExtensionRecord,
+    status: &str,
+    patch: Value,
+) -> Result<ExtensionRecord> {
+    let mut next = record.value.clone();
+    require(
+        !matches!(
+            next["status"].as_str(),
+            Some("accepted" | "cancelled" | "rejected")
+        ),
+        "已终结的委托不可修改",
+    )?;
+    let map = next
+        .as_object_mut()
+        .ok_or_else(|| err("storage", "委托损坏"))?;
+    for (k, v) in patch
+        .as_object()
+        .ok_or_else(|| err("invalid_params", "缺少变更"))?
+    {
+        require(
+            !matches!(
+                k.as_str(),
+                "id" | "chain"
+                    | "source"
+                    | "source_basis"
+                    | "request"
+                    | "digest"
+                    | "root"
+                    | "execution"
+                    | "events"
+            ),
+            "不可更改委托来源",
+        )?;
+        map.insert(k.clone(), v.clone());
+    }
+    if next == record.value && next["status"] == status {
+        return Ok(record.clone());
+    }
+    next["status"] = json!(status);
+    let events = next["events"]
+        .as_array_mut()
+        .ok_or_else(|| err("storage", "缺少委托事件"))?;
+    require(events.len() < 512, "委托历史超出预算")?;
+    events.push(json!({"status":status,"at":now(),"prior_revision":record.revision,"patch_digest":configuration_hash(&patch)}));
+    engine
+        .store
+        .extension_state_put(NAMESPACE, &record.key, Some(record.revision), &next)
+}
+
+pub fn receive(
+    engine: &Engine,
+    offer: &Value,
+    entry: &ExtensionRecord,
+    owner: &str,
+) -> Result<ExtensionRecord> {
+    let id = offer["id"]
+        .as_str()
+        .ok_or_else(|| err("invalid_params", "缺少委托编号"))?;
+    require(
+        offer["request"]["destination"] == project(engine)?
+            && offer["request"]["entry"] == entry.value["name"]
+            && entry.value["sources"]
+                .as_array()
+                .is_some_and(|s| s.contains(&offer["source"])),
+        "入口或来源未授权",
+    )?;
+    let local = format!("in:{id}");
+    if let Some(prior) = get(engine, &local)? {
+        require(
+            prior.value["digest"] == offer["digest"]
+                && prior.value["entry_version"] == entry.revision,
+            "受理版本或输入冲突",
+        )?;
+        return Ok(prior);
+    }
+    let rows = engine.store.read_resources(&[
+        key(&local),
+        key(&format!("parent:{owner}")),
+        key(&entry.key),
+    ])?;
+    require(
+        rows[2].revision == entry.revision && rows[1].value.is_none(),
+        "委托入口版本或工作归属冲突",
+    )?;
+    let mut next = offer.clone();
+    next["target_owner"] = json!(owner);
+    next["entry_version"] = json!(entry.revision);
+    next["status"] = if entry.value["automatic"] == true {
+        json!("ready")
+    } else {
+        json!("received")
+    };
+    let commit = PreparedChangeSet {
+        command_id: format!("receive:{id}"),
+        fingerprint: configuration_hash(&(&offer["digest"], entry.revision)),
+        changes: vec![
+            put(&rows[0], next),
+            put(
+                &rows[1],
+                json!({"id":id,"chain":offer["chain"],"deadline":offer["deadline"],"remaining":offer["remaining"]}),
+            ),
+        ],
+        read_set: ReadSet::new(rows.iter().map(version).collect())?,
+        result: json!({"id":id}),
+        time: now() as i64,
+    };
+    engine.store.commit_changes(&commit)?;
+    item(engine, &local)
+}
+
+/// Reattach observation to a recovered execution on an older Host. No new
+/// request, budget, owner, material handoff or workflow launch is permitted.
+pub fn resume_observation(
+    engine: &Engine,
+    record: &ExtensionRecord,
+    subject: &str,
+    receipt: Value,
+    reason: &str,
+) -> Result<Value> {
+    let original = &record.value;
+    let field = |k: &str| {
+        original[k]
+            .as_str()
+            .ok_or_else(|| err("storage", "缺少委托来源"))
+    };
+    let id = field("id")?;
+    let root = field("root")?;
+    let rows = engine.store.read_resources(&[
+        key(&format!("out:{id}")),
+        key(&format!("root:{root}")),
+        key(&format!("job:{id}")),
+    ])?;
+    let active = WorkflowHeaderFacts::read(engine, field("member")?)?;
+    let at = now();
+    require(
+        rows[0].revision == record.revision
+            && value(&rows[0]) == *original
+            && original["status"] == "failed"
+            && original["report"]["status"] == "failed"
+            && original["source"] == project(engine)?
+            && original["deadline"].as_u64().is_some_and(|d| d > at)
+            && reason.len() <= 4096
+            && value(&rows[1])["pending"]
+                .as_array()
+                .is_some_and(|items| items.contains(&original["id"]))
+            && active.instance.root_instance_id == root
+            && active.instance.active_plan_revision_id == original["plan_revision"]
+            && !active.instance.paused
+            && !active.instance.cancel_requested
+            && active
+                .instance
+                .steps
+                .iter()
+                .any(|s| s.id == original["execution"]),
+        "委托已过期、被取代或原工作状态不允许续接",
+    )?;
+    let mut next = original.clone();
+    next["status"] = json!("running");
+    next["operator_command"] = receipt;
+    next["diagnostic"] = Value::Null;
+    let events = next["events"]
+        .as_array_mut()
+        .ok_or_else(|| err("storage", "缺少委托事件"))?;
+    require(events.len() < 512, "委托历史超出预算")?;
+    events.push(json!({"status":"running","at":at,"prior_revision":record.revision,"prior_digest":original["report_digest"],"resumed_by":subject,"reason":reason}));
+    let mut reads = rows.iter().map(version).collect::<Vec<_>>();
+    reads.push(version(&active.header));
+    let change = PreparedChangeSet {
+        command_id: format!("observe:{id}:{}", record.revision),
+        fingerprint: configuration_hash(&next["operator_command"]),
+        read_set: ReadSet::new(reads)?,
+        changes: vec![put(&rows[0], next), put(&rows[2], json!(id))],
+        result: json!({"id":id}),
+        time: at as i64,
+    };
+    engine.store.commit_changes(&change)?;
+    Ok(json!(item(engine, &record.key)?))
+}
+
+pub fn review(
+    engine: &Engine,
+    id: &str,
+    expected: u64,
+    subject: &str,
+    report_digest: &str,
+) -> Result<Value> {
+    let record = item(engine, &format!("out:{id}"))?;
+    let original = &record.value;
+    let root = original["root"]
+        .as_str()
+        .ok_or_else(|| err("storage", "委托根缺失"))?;
+    let rows = engine.store.read_resources(&[
+        key(&record.key),
+        key(&format!("root:{root}")),
+        key(&format!("job:{id}")),
+    ])?;
+    let command_id = format!("review:{id}:{expected}");
+    let fingerprint = configuration_hash(&(subject, report_digest));
+    if let Some(receipt) = engine.store.replay_commit(&command_id, &fingerprint)? {
+        return Ok(receipt.result);
+    }
+    require(
+        record.revision == expected
+            && rows[0].revision == expected
+            && original["status"] == "reported"
+            && original["report"]["status"] == "completed"
+            && original["report_digest"] == report_digest
+            && original["deadline"].as_u64().is_some_and(|d| d > now()),
+        "回报版本、时限或执行状态不允许签收",
+    )?;
+    let active = WorkflowHeaderFacts::read(engine, original["member"].as_str().unwrap_or(""))?;
+    require(
+        active.instance.active_plan_revision_id == original["plan_revision"]
+            && !active.instance.cancel_requested
+            && !active.instance.paused
+            && active
+                .instance
+                .steps
+                .iter()
+                .any(|s| s.id == original["execution"]),
+        "原工作已修订或暂停，不能采用",
+    )?;
+    let mut next = original.clone();
+    next["status"] = json!("accepted");
+    next["reviewer"] = json!(subject);
+    next["accepted_at"] = json!(now());
+    let mut gate = value(&rows[1]);
+    require(
+        gate["pending"]
+            .as_array()
+            .is_some_and(|items| items.contains(&json!(id))),
+        "委托已被后继修订取代",
+    )?;
+    gate["pending"]
+        .as_array_mut()
+        .ok_or_else(|| err("storage", "缺少委托等待"))?
+        .retain(|k| k != id);
+    let mut guards = rows.iter().map(version).collect::<Vec<_>>();
+    guards.push(version(&active.header));
+    // A manager can finish its Turn before registering a ticket watch. Publish
+    // the transition in the source root's durable stream in the very same commit.
+    let event = ResourceKey::new("event_entry", format!("delegation-accepted:{id}"));
+    guards.push(ResourceVersion {
+        resource: event.clone(),
+        revision: 0,
+    });
+    let detail = json!({
+        "root_instance_id":root, "instance_id":active.record.id,
+        "change":{"kind":"delegation.accepted","delegation_id":id,
+            "execution_id":original["execution"],"report_digest":report_digest}
+    });
+    let commit = PreparedChangeSet {
+        command_id,
+        fingerprint,
+        read_set: ReadSet::new(guards)?,
+        changes: vec![
+            put(&rows[0], next.clone()),
+            put(&rows[1], gate),
+            ResourceChange {
+                resource: event,
+                value: json!({"target":active.record.id,"kind":"workflow.runtime",
+                    "time":next["accepted_at"],"detail":detail.to_string()}),
+            },
+            // Keep the delivery job until the receiver acknowledges adoption.
+            put(&rows[2], json!(id)),
+        ],
+        result: next,
+        time: now() as i64,
+    };
+    Ok(engine.store.commit_changes(&commit)?.result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn offer_rechecks_conflicts_without_reissuing_ambiguous_effects() {
+        let mut reads = 0;
+        let value = retry_offer(|| {
+            reads += 1;
+            if reads == 1 {
+                return Err(err("revision_conflict", "step changed").technical_not_applied());
+            }
+            Ok(json!({"delegation_id":"same"}))
+        })
+        .unwrap();
+        assert_eq!(reads, 2);
+        assert_eq!(value["delegation_id"], "same");
+
+        for (error, expected) in [
+            (err("revision_conflict", "persistent contention"), 4),
+            (
+                err("revision_conflict", "uncertain commit").technical_unknown(),
+                1,
+            ),
+            (err("invalid_scope", "replaced execution"), 1),
+        ] {
+            let mut reads = 0;
+            let returned = retry_offer(|| {
+                reads += 1;
+                Err(error.clone())
+            })
+            .unwrap_err();
+            assert_eq!(reads, expected);
+            assert_eq!(returned.code, error.code);
+        }
+    }
+
+    #[test]
+    fn controller_and_step_share_only_their_root_projection() {
+        let row = ExtensionRecord {
+            extension_id: NAMESPACE.into(),
+            key: "out:a".into(),
+            value: json!({"root":"root1","request":{"request_key":"a","revision":2,
+                "data":{"private":"private"}}, "status":"accepted", "report_digest":"hash"}),
+            revision: 4,
+            updated_at: 0,
+        };
+        assert!(inspect_projection("root2", &row).is_err());
+        let view = inspect_projection("root1", &row).unwrap();
+        assert_eq!(view["status"], "accepted");
+        assert_eq!(view["report_digest"], "hash");
+        assert_eq!(view["request_revision"], 2);
+        assert!(!view.to_string().contains("private"));
+    }
+    #[test]
+    fn only_unfinished_tickets_of_the_same_execution_defer_recovery() {
+        let mut row = json!({"id":"a","execution":"work","status":"offered"});
+        let first = wait_state(&row);
+        row["status"] = json!("running");
+        row["report_digest"] = json!("routine_progress");
+        assert_eq!(first, wait_state(&row));
+        assert!(waiting_for_recipient(std::slice::from_ref(&first), "work"));
+        assert!(!waiting_for_recipient(
+            std::slice::from_ref(&first),
+            "other"
+        ));
+        assert!(!waiting_for_recipient(&[], "work"));
+        for status in [
+            "blocked",
+            "failed",
+            "waiting_input",
+            "reported",
+            "rejected",
+            "expired",
+        ] {
+            row["status"] = json!(status);
+            assert_ne!(first, wait_state(&row));
+            assert!(!waiting_for_recipient(
+                &[first.clone(), wait_state(&row)],
+                "work"
+            ));
+        }
+    }
+    #[test]
+    fn join_requires_current_completed_report() {
+        let report = json!({"status":"completed","root":"child"});
+        let mut row = json!({"id":"ticket","root":"parent","status":"reported","deadline":15,"report_digest":configuration_hash(&report),"report":report});
+        assert!(require_report(&row, "parent", 14).is_ok());
+        assert!(require_report(&row, "parent", 15).is_err());
+        assert!(require_report(&row, "other", 14).is_err());
+        for state in [
+            "waiting_input",
+            "answer_pending",
+            "blocked",
+            "failed",
+            "cancelled",
+            "running",
+        ] {
+            row["status"] = json!(state);
+            assert!(require_report(&row, "parent", 14).is_err());
+        }
+        row["status"] = json!("reported");
+        row["report"]["root"] = json!("substitute");
+        assert!(require_report(&row, "parent", 14).is_err());
+    }
+
+    fn request() -> Offer {
+        serde_json::from_value(json!({"destination":"b","entry":"work","request_key":"key","revision":1,"data":{"title":"example"}})).unwrap()
+    }
+    #[test]
+    fn stable_key_never_aliases_revision_or_ancestor() {
+        let mut r = request();
+        let a = order_id("a", "r", &r);
+        r.data["title"] = json!("new");
+        assert_eq!(a, order_id("a", "r", &r));
+        r.revision += 1;
+        assert_ne!(a, order_id("a", "r", &r));
+        assert_ne!(order_id("a", "s", &r), order_id("a", "r", &r));
+    }
+    #[test]
+    fn delegation_caps_depth_budget_deadline_and_scope() {
+        let mut r = request();
+        assert_eq!(validate(&r, &["a".into()], 1, 1, 10).unwrap(), (1, 10));
+        assert!(validate(&r, &["b".into()], 1, 1, 10).is_err());
+        assert!(validate(&r, &vec!["a".into(); 9], 1, 1, 10).is_err());
+        r.budget = Some(3);
+        assert!(validate(&r, &[], 2, 1, 10).is_err());
+        r.deadline = Some(11);
+        assert!(validate(&r, &[], 3, 1, 10).is_err());
+        r.deadline = Some(1);
+        assert!(validate(&r, &[], 3, 1, 10).is_err());
+        r.deadline = None;
+        r.target_host = Some("remote".into());
+        assert!(validate(&r, &[], 3, 1, 10).is_err());
+    }
+}

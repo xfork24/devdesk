@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { bindMaterialScope } from "../sdk/materials";
+import { WorkflowDelegations } from "./WorkflowDelegations";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import type { DomainRoute } from "../sdk/context";
 import { RpcError, type Row, type Request } from "../sdk/rpc-types";
@@ -652,6 +660,12 @@ export function OperationsPage({
   const selected = project ? identity?.domain_id : domainId;
   const scope = domains.find((d) => d.id === selected);
   const epoch = project ? identity?.domain_epoch : scope?.epoch;
+  useLayoutEffect(() => {
+    if (!project || epoch == null) return;
+    const lifetime = new AbortController();
+    bindMaterialScope(project, epoch, lifetime.signal);
+    return () => lifetime.abort();
+  }, [project, epoch]);
   const scoped = useCallback<Request>(
     (method, params, options) =>
       request(
@@ -750,6 +764,13 @@ export function OperationsPage({
           {identity.membership?.position_id || identity.grant?.role} · 项目{" "}
           {project}
         </p>
+      )}
+      {project && identity.operator && (
+        <WorkflowDelegations
+          key={project}
+          request={scoped}
+          projectId={project}
+        />
       )}
       {project && (
         <ProjectOperations

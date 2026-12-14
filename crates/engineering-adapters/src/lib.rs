@@ -5,6 +5,7 @@ pub mod git;
 pub mod github;
 #[path = "github/delivery.rs"]
 pub mod github_delivery;
+mod handoff;
 #[path = "storage/migration.rs"]
 mod storage_migration;
 #[path = "execution/command_tests.rs"]
@@ -212,6 +213,24 @@ pub fn normalize_repository_name(value: &str) -> Result<String> {
 struct EngineeringPlatformExtension;
 
 impl PlatformExtension for EngineeringPlatformExtension {
+    fn provides_package_source(&self, entry: &str) -> bool {
+        entry == "sdk.domain-package.v1"
+    }
+    fn check_package_source(&self, configuration: &Value) -> Result<()> {
+        handoff::preflight(configuration)
+    }
+    fn export_package_source(
+        &self,
+        root: &Path,
+        engine: &Engine,
+        ticket: &Value,
+        report: &Value,
+        directory: &str,
+        destination: &Path,
+    ) -> Result<Value> {
+        handoff::export(root, engine, ticket, report, directory, destination)
+    }
+
     fn id(&self) -> &str {
         "engineering"
     }

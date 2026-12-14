@@ -96,8 +96,24 @@ impl Engine {
                     }
                 }
                 if !steps.is_empty() {
-                    pending.push(json!({"instance_id":id,"expected_revision":member.record.revision,
-                        "plan_revision_id":workflow.active_plan_revision_id,"control_version":workflow.control_version,"steps":steps}));
+                    let mut item = json!({"instance_id":id,"expected_revision":member.record.revision,
+                        "plan_revision_id":workflow.active_plan_revision_id,"control_version":workflow.control_version,"steps":steps});
+                    let document = &workflow.plan.document;
+                    if document.has_phases() {
+                        let phases = document
+                            .stages
+                            .iter()
+                            .filter(|phase| {
+                                document.steps.iter().any(|op| {
+                                    op.stage == phase.key
+                                        && steps.iter().any(|s| s["step"] == op.key)
+                                })
+                            })
+                            .map(|stage| &stage.key)
+                            .collect::<Vec<_>>();
+                        item["dispatch_phases"] = json!(phases);
+                    }
+                    pending.push(item);
                     if pending.len() == 16 {
                         return Ok(pending);
                     }
@@ -326,6 +342,14 @@ impl Engine {
             !keys.is_empty() && keys.len() <= 32,
             "委托需要 1 至 32 个确切节点",
         )?;
+        let document = &root.instance.plan.document;
+        let phases = document
+            .stages
+            .iter()
+            .filter(|stage| stage.dispatch.is_some() && keys.contains(&stage.key))
+            .map(|stage| &stage.key)
+            .collect::<Vec<_>>();
+        let keys = document.dispatch_operations(keys)?;
         let mut nodes = std::collections::BTreeSet::new();
         let mut needed_operations = 0u64;
         for key in keys {
@@ -413,10 +437,17 @@ impl Engine {
         )?;
         commit.witness([version(&driver)])?;
         let mut data = json!({"status":"active","plan_revision_id":root.instance.active_plan_revision_id,"node_ids":nodes,"include_human":c.payload["include_human"]==true,"prepare_human_requests":prepare_human,"complete_instance":complete_instance,"actor":context.actor(),"driver_id":actual.map(|d|&d["id"]),"driver_epoch":actual.map(|d|&d["data"]["epoch"]),"driver_mode":actual.map(|d|&d["data"]["mode"]),"max_operations":64,"operations":0});
+        if !phases.is_empty() {
+            data["phases"] = json!(phases);
+        }
         if let Some(released) = scoped_segments::assign(&mut commit, &root, &nodes, &mut data)? {
             return commit.finish(fingerprint, released);
         }
         let mut result = json!({"status":"active"});
+        if !phases.is_empty() {
+            result["phases"] = json!(phases);
+            result["operation_count"] = json!(nodes.len());
+        }
         if let Some(scope) = data.get("scope") {
             result["invitation"] = scope["invitation"].clone();
         }

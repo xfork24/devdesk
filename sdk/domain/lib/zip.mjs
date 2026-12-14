@@ -58,7 +58,7 @@ export function zip(entries) {
 }
 
 // Reads the entries of an archive written by this writer or by any other ZIP tool.
-export function unzip(bytes) {
+export function unzip(bytes, maxBytes = Infinity) {
   let end = -1;
   for (let at = bytes.length - 22; at >= Math.max(0, bytes.length - 65557); at--)
     if (bytes.readUInt32LE(at) === 0x06054b50) {
@@ -80,8 +80,15 @@ export function unzip(bytes) {
     const name = bytes.subarray(at + 46, at + 46 + nameLength).toString("utf8");
     const start = local + 30 + bytes.readUInt16LE(local + 26) + bytes.readUInt16LE(local + 28);
     const data = bytes.subarray(start, start + size);
-    entries[name] = method === 0 ? data : method === 8 ? inflateRawSync(data) : null;
+    if (Object.hasOwn(entries, name) || name === "__proto__")
+      throw new Error("ZIP 条目名称重复或无效");
+    const bound = Number.isFinite(maxBytes)
+      ? { maxOutputLength: Math.max(1, maxBytes) }
+      : undefined;
+    entries[name] = method === 0 ? data : method === 8 ? inflateRawSync(data,bound) : null;
     if (entries[name] === null) throw new Error(`ZIP 条目 ${name} 使用了不支持的压缩方式`);
+    maxBytes -= entries[name].length;
+    if (maxBytes < 0) throw new Error("ZIP 展开后超过大小限制");
     at += 46 + nameLength + extraLength + commentLength;
   }
   return entries;

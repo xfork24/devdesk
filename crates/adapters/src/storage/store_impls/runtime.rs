@@ -252,6 +252,21 @@ impl RuntimeQueueStore for SqliteStore {
     }
 }
 
+// Only retry admission to BEGIN IMMEDIATE. A version conflict, failed
+// commit, or unknown effect must reach the caller. Release the connection
+// between attempts and never repeat the operation producing the receipt.
+fn extension_write<T>(mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
+    for delay in [5, 15, 40, 80, 160] {
+        match attempt() {
+            Err(e) if e.code == "storage_busy" && e.retryable_conflict() => {
+                std::thread::sleep(std::time::Duration::from_millis(delay));
+            }
+            outcome => return outcome,
+        }
+    }
+    attempt()
+}
+
 impl ExtensionStateStore for SqliteStore {
     fn extension_state_get(
         &self,
@@ -268,8 +283,10 @@ impl ExtensionStateStore for SqliteStore {
         value: &Value,
     ) -> Result<devdesk_core::ExtensionRecord> {
         resource_read_scope::invalidate(&self.connection);
-        let mut conn = self.connection.lock()?;
-        extension_state::put(&mut conn, extension_id, key, expected_revision, value)
+        extension_write(|| {
+            let mut conn = self.connection.lock()?;
+            extension_state::put(&mut conn, extension_id, key, expected_revision, value)
+        })
     }
     fn extension_state_delete(
         &self,
@@ -278,8 +295,10 @@ impl ExtensionStateStore for SqliteStore {
         expected_revision: Option<u64>,
     ) -> Result<bool> {
         resource_read_scope::invalidate(&self.connection);
-        let mut conn = self.connection.lock()?;
-        extension_state::delete(&mut conn, extension_id, key, expected_revision)
+        extension_write(|| {
+            let mut conn = self.connection.lock()?;
+            extension_state::delete(&mut conn, extension_id, key, expected_revision)
+        })
     }
     fn extension_state_list(
         &self,

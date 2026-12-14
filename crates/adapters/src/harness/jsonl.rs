@@ -706,9 +706,12 @@ impl JsonlProcess {
         Ok(id)
     }
     pub fn initialize_codex(&mut self) -> Result<()> {
-        self.request(
+        // Cold boots under concurrent project dispatch can exceed the normal
+        // command timeout. No Turn is submitted until this handshake succeeds.
+        self.request_at_startup(
             "initialize",
             json!({"clientInfo":{"name":"devdesk","title":"DevDesk","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}}),
+            Duration::from_secs(120),
         )?;
         self.send(&json!({"method":"initialized","params":{}}))
     }

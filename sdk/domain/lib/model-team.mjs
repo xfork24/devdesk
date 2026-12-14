@@ -18,14 +18,34 @@ const planTools = [
   "complete:3",
 ].map((t) => "builtin-tool-workflow-" + t);
 
-export function team(model, sdk, source) {
+const profiles = {
+  lead: "builtin-harness-codex-managed:2",
+  author: "builtin-harness-dsh-multi-provider:3",
+  test: "builtin-harness-pi-managed:2",
+  review: "builtin-harness-opencode-managed:2",
+  operations: "builtin-harness-zcode-managed:3",
+};
+
+function defaultProfile(role) {
+  if (/(analyst|architect|coordinator|manager|planner|lead)/.test(role))
+    return "lead";
+  if (/(tester|acceptance|inspect)/.test(role)) return "test";
+  if (/(review|quality)/.test(role)) return "review";
+  if (/(operation|deploy|release)/.test(role)) return "operations";
+  return "author";
+}
+
+export function team(model, sdk, source, operation) {
   const enabled =
     model.goal ||
+    model.role_profiles ||
+    (model.entry && model.entry.mode !== "rust") ||
     Object.values(model.workflows ?? {}).some((w) =>
       w.steps.some((s) => s.role),
     );
   const defaults = {};
   const roles = new Map(),
+    selectedProfiles = new Map(),
     skills = new Map();
   for (const [id, skill] of entries(model.skills)) {
     if (!enabled) throw new Failure("技能需要可执行团队");
@@ -36,7 +56,9 @@ export function team(model, sdk, source) {
       .get(key)
       .push(source("skill", "skill." + id, id, { body: skill.body }));
   }
-  function create(key, title, instructions, tools) {
+  for (const [id] of entries(model.role_profiles))
+    lookup(model.roles, id, "role_profiles/" + id);
+  function create(key, title, instructions, tools, profile = "lead") {
     const role = source("role", key, title, { instructions });
     if (enabled) {
       const capability = source(
@@ -46,8 +68,11 @@ export function team(model, sdk, source) {
         {},
         {
           role_refs: [role],
-          model_ref: "builtin-model-gpt-6-2-sol-high:1",
-          harness_ref: "builtin-harness-codex-managed:2",
+          model_ref:
+            profile === "lead"
+              ? "builtin-model-gpt-6-2-sol-high:1"
+              : "builtin-model-glm-5-3-flash:1",
+          harness_ref: lookup(profiles, profile, "role_profiles/" + title),
           skills: skills.get(key) ?? [],
           tools,
         },
@@ -83,8 +108,18 @@ export function team(model, sdk, source) {
       planTools,
     );
   }
-  for (const [id, instructions] of entries(model.roles))
-    roles.set(id, create(enabled ? "role." + id : id, id, instructions, []));
+  for (const [id, instructions] of entries(model.roles)) {
+    const binding = model.role_profiles?.[id];
+    const profile = binding?.profile ?? defaultProfile(id);
+    selectedProfiles.set(id, profile);
+    const tools = (binding?.tools ?? []).map(
+      (name) => operation(name, "role_profiles/" + id + "/tools").reference,
+    );
+    roles.set(
+      id,
+      create(enabled ? "role." + id : id, id, instructions, tools, profile),
+    );
+  }
   return {
     defaults,
     compile(key, path) {
@@ -92,7 +127,12 @@ export function team(model, sdk, source) {
       if (!role) throw new Failure(path + " 角色未绑定 " + key);
       return {
         executor: { type: "agent", role_ref: role },
-        harness_permission_ref: "builtin-permission-harness-confined-read:1",
+        // External providers need network-enabled read access to serve their models.
+        harness_permission_ref: ["test", "review", "operations"].includes(
+          selectedProfiles.get(key),
+        )
+          ? "builtin-permission-harness-read-only:2"
+          : "builtin-permission-harness-confined-read:1",
         sandbox_permission_ref: "builtin-permission-sandbox-read-only:1",
       };
     },

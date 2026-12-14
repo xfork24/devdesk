@@ -63,10 +63,12 @@ def build(output):
     records = []
     for version in (1, 2):
         document = deepcopy(feature)
-        test = next(step for step in document["steps"] if step["key"] == "merge_regression")
+        operations = {op["key"]: op for step in document["steps"]
+                      for op in step["executor"].get("operations", [step])}
+        test = operations["merge_regression"]
         if version == 1:
             # The prior source checkout is not the candidate. The existing merge gate stays in force.
-            source_test = next(step for step in document["steps"] if step["key"] == "regression")
+            source_test = operations["regression"]
             test["executor"]["arguments"] = deepcopy(source_test["executor"]["arguments"])
             test["name"] = "Re-use the source revision for the final regression test"
         else:

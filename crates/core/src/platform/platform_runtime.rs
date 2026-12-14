@@ -15,6 +15,7 @@ fn needs_read_journal(action: &PlatformAction) -> bool {
     matches!(
         action,
         PlatformAction::DomainRead { .. }
+            | PlatformAction::ProjectService { .. }
             | PlatformAction::EngineExtension {
                 read_only: true,
                 staged: false,
@@ -159,10 +160,26 @@ impl PlatformCall {
                 // Preserve this trusted boundary in the workflow failure;
                 // callers must not invent an unknown Docker/Git outcome for
                 // a rejected input or scope check, nor automatically retry it.
-                error.execution_failure = Some(ExecutionFailureDisposition {
-                    kind: ExecutionFailureKind::Business,
-                    effect: ExecutionFailureEffect::NotApplied,
-                });
+                // A delivery merge can lose its target before an intent exists.
+                // Preserve the extension's explicit classification in that case
+                // so retry rebuilds the candidate instead of replaying the merge.
+                let refresh = error.code == "stale_target"
+                    && error.execution_failure.is_some_and(|d| {
+                        d.kind == ExecutionFailureKind::Technical
+                            && d.effect == ExecutionFailureEffect::NotApplied
+                    })
+                    && self.row.data["handler"]
+                        .as_str()
+                        .and_then(crate::handler_registry::handler_semantics)
+                        .is_some_and(|s| {
+                            s.reconciliation == crate::ReconciliationKind::DeliveryMerge
+                        });
+                if !refresh {
+                    error.execution_failure = Some(ExecutionFailureDisposition {
+                        kind: ExecutionFailureKind::Business,
+                        effect: ExecutionFailureEffect::NotApplied,
+                    });
+                }
                 let mut data = self.row.data.clone();
                 data["status"] = json!("failed");
                 data["error"] = json!(error);
@@ -406,6 +423,8 @@ impl PlatformCall {
                             ..
                         }
                 );
+                let read_only = read_only
+                    || matches!(&plan.action, PlatformAction::ProjectService {request} if request.read_only_call());
                 let physical_unknown = !read_only && !not_applied;
                 data["status"] = json!(
                     if physical_unknown || error.code == "needs_reconciliation" {
@@ -730,6 +749,14 @@ impl Engine {
             result,
         };
         match action {
+            PlatformAction::ProjectService { request } => terminal(if !fresh || !active {
+                Err(err("needs_reconciliation", "项目服务需核对原调用回执"))
+            } else {
+                self.domain_reader
+                    .as_ref()
+                    .ok_or_else(|| err("domain_inactive", "项目服务未启用"))
+                    .and_then(|port| port.project_service(self, request).map(Some))
+            }),
             PlatformAction::DomainRead {
                 project,
                 handler,

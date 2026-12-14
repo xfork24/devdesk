@@ -47,7 +47,8 @@ impl ConfiguredWorkflowPlan {
                             tool.r#type == "tool"
                                 && (tool.data["implementation"] == "harness.native"
                                     || (tool.data["implementation"] == "platform"
-                                        && tool.data["qualified_name"] == "workflow.outputs.read"))
+                                        && tool.data["qualified_name"] == "workflow.outputs.read")
+                                    || crate::platform_tools::inspection_only_tool(&tool.data))
                         })
                     })
                     && step.inputs.values().any(|binding| {

@@ -159,12 +159,22 @@ impl Engine {
         } = &plan.action
             && let Some(ext) = crate::engine_extension_by_id(extension_id)
         {
+            // A workflow observation is indexed by reconciliation attempt, not
+            // by physical effect. Keep its witness above, and journal the same
+            // verified result against the original intent for extension cleanup.
+            // Replaying this write never starts a second physical operation.
+            let proof = self.platform_observe(
+                &effect,
+                "workflow-reconciliation",
+                &Ok(Some(receipt.clone())),
+            )?;
+            commit.witness([proof.clone()])?;
             for change in ext.on_platform_result_admitted(
                 self,
                 &effect,
                 handler,
                 action_plan,
-                observed,
+                &proof,
                 receipt,
             )? {
                 commit.change(change)?;
@@ -226,7 +236,7 @@ fn frozen_local_read(plan: &PlatformPlan) -> Result<&Value> {
 
 impl Engine {
     /// An operator can inspect a stopped native caller's already frozen local
-    /// value. This performs no external action, admits no agent output and never
+    /// value or an atomic delegation outbox entry. This performs no external action and never
     /// substitutes a supplied receipt or current business/source version.
     pub(crate) fn reconcile_frozen_platform_read(
         &self,
@@ -298,9 +308,9 @@ impl Engine {
             request.execution_id == call.id
                 && request.project_id == call.scope.project_id().unwrap_or("")
                 && request.definition_ref.as_deref() == Some(caller.tool_ref.as_str())
-                && crate::handler_registry::handler_semantics(&request.definition.qualified_name)
-                    .is_some_and(|semantics| semantics.read_only_agent_call),
-            "原调用不是有确切来源的只读平台工具",
+                && (request.read_only_call()
+                    || request.definition.qualified_name == "workflow.delegation.offer"),
+            "仅可检查原只读调用或原子发件登记",
         )?;
         let effect_snapshot = one(
             self.store.as_ref(),
@@ -318,11 +328,6 @@ impl Engine {
         )?;
         let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
             .map_err(|error| err("storage", error.to_string()))?;
-        let value = frozen_local_read(&plan)?.clone();
-        self.tool_executor
-            .as_ref()
-            .ok_or_else(|| err("unsupported", "缺少输出校验器"))?
-            .validate_arguments(&request.definition.output_schema, &value)?;
         let resources = crate::workflow_resources::WorkflowResources::read(
             self.store.as_ref(),
             &request.instance_id,
@@ -413,6 +418,32 @@ impl Engine {
             version(&session),
             version(&turn),
         ])?;
+        let is_offer = request.definition.qualified_name == "workflow.delegation.offer";
+        let (reads, result) = if is_offer {
+            require(
+                matches!(&plan.action,PlatformAction::ProjectService{request:frozen} if configuration_hash(frozen)==configuration_hash(&request))
+                    && plan.changes.is_empty()
+                    && plan.fence.is_none()
+                    && plan.head.is_none()
+                    && plan.permit.is_none()
+                    && plan.domain_checks.is_empty(),
+                "原委托意图或写入边界不符",
+            )?;
+            let (guard, value) = crate::workflow_delegation::inspect_offer(
+                self,
+                &request,
+                &resources.instance.root_instance_id,
+            )?;
+            (reads.merge([guard])?, value)
+        } else {
+            (reads, Some(frozen_local_read(&plan)?.clone()))
+        };
+        if let Some(value) = &result {
+            self.tool_executor
+                .as_ref()
+                .ok_or_else(|| err("unsupported", "缺少输出校验器"))?
+                .validate_arguments(&request.definition.output_schema, value)?;
+        }
         let provenance = context.prepare_record(method, command);
         let digest = configuration_hash(&(self.store.namespace(), &command.command_id));
         let mut inspection = crate::governance::record(
@@ -430,10 +461,15 @@ impl Engine {
             "platform_effect_observation",
             inspection.id.clone(),
             call.scope.clone(),
-            "原冻结本地读取的显式核对".into(),
+            if is_offer {
+                "原子发件凭证的显式核对"
+            } else {
+                "原冻结本地读取的显式核对"
+            }
+            .into(),
             1,
             None,
-            json!({"issuer":"kernel_platform","phase":"result","effect_id":inspection.id,"effect_digest":configuration_hash(&inspection.data),"original_effect_id":effect.id,"result":Result::<Option<Value>>::Ok(Some(value.clone()))}),
+            json!({"issuer":"kernel_platform","phase":"result","effect_id":inspection.id,"effect_digest":configuration_hash(&inspection.data),"original_effect_id":effect.id,"result":Result::<Option<Value>>::Ok(result.clone()),"remote_effect":if result.is_some(){"applied"}else{"not_applied"}}),
             true,
         );
         proof.id = format!("platform-read-observation:{digest}");
@@ -441,9 +477,23 @@ impl Engine {
             resource: ResourceKey::new("governance", &proof.id),
             revision: 1,
         };
-        let mut next = self.reconciled_platform_record(&call, &inspection, &proof_version, &value);
+        let mut next = if let Some(value) = result {
+            let mut row =
+                self.reconciled_platform_record(&call, &inspection, &proof_version, &value);
+            row.data.as_object_mut().unwrap().remove("error");
+            row
+        } else {
+            let mut row = call.clone();
+            let mut data = row.data.clone();
+            data["status"] = json!("failed");
+            data["remote_effect"] = json!("not_applied");
+            data["reconciliation_id"] = json!(inspection.id);
+            data["reconciliation_observation_id"] = json!(proof.id);
+            data["finished"] = json!(now());
+            update_record(&mut row, data);
+            row
+        };
         next.data["previous_error"] = call.data["error"].clone();
-        next.data.as_object_mut().unwrap().remove("error");
         next.data["reconciliation_reply_sent"] = json!(false);
         next.content_hash = content_digest(&next.refs, &next.data);
         let changes = vec![

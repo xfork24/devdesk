@@ -1,6 +1,25 @@
 use super::*;
 
 #[test]
+fn kernel_negative_observation_needs_matching_call_and_explicit_disposition() {
+    let error = err("needs_reconciliation", "worker timeout").technical_not_applied();
+    let mut call = json!({
+        "issuer":"kernel_platform","status":"needs_reconciliation",
+        "remote_effect":"not_applied","observation_id":"receipt","error":error
+    });
+    assert!(kernel_observed_not_applied(&call, "receipt", &error));
+    assert!(!kernel_observed_not_applied(&call, "other", &error));
+    for key in ["issuer", "status", "remote_effect", "error"] {
+        let mut changed = call.clone();
+        changed[key] = json!("unknown");
+        assert!(!kernel_observed_not_applied(&changed, "receipt", &error));
+    }
+    let unknown = err("needs_reconciliation", "worker timeout");
+    call["error"] = json!(unknown);
+    assert!(!kernel_observed_not_applied(&call, "receipt", &unknown));
+}
+
+#[test]
 fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
     let mut session: Session = serde_json::from_value(json!({
         "id": "session", "owner_id": "owner", "agent": "reviewer",

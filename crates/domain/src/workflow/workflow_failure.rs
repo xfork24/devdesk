@@ -46,6 +46,18 @@ impl WorkflowFailure {
             effect: disposition.effect,
         }
     }
+    /// Historical preflight errors were normalized to business failures.
+    /// A requested retry must still rebuild the stale candidate. This predicate
+    /// does not authorize automatic retries of business failures.
+    pub fn requires_delivery_refresh(&self) -> bool {
+        self.code == "stale_target"
+            && self.effect == ExecutionFailureEffect::NotApplied
+            && matches!(
+                self.kind,
+                ExecutionFailureKind::Technical | ExecutionFailureKind::Business
+            )
+    }
+
     pub fn automatic_retry_safe(&self) -> bool {
         self.kind == ExecutionFailureKind::Technical
             && self.effect == ExecutionFailureEffect::NotApplied

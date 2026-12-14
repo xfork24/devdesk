@@ -1,5 +1,7 @@
 //! Configuration-owned work, independent of business stages and role names.
 use crate::*;
+mod phases;
+pub use phases::PhaseDispatch;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -162,6 +164,8 @@ pub struct ReviewPolicy {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StageDefinition {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dispatch: Option<PhaseDispatch>,
     #[serde(default)]
     pub node_id: Id,
     pub key: String,
@@ -1009,6 +1013,7 @@ impl WorkflowDefinition {
             self.source(port, &keys)?;
         }
         self.completion.validate(self, &keys, 0)?;
+        self.validate_phases()?;
         Ok(order)
     }
 }

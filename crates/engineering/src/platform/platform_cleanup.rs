@@ -2,6 +2,65 @@
 //! read-only inspection and never trigger another cleanup operation.
 use crate::runtime_support::*;
 impl Eng<'_> {
+    // Shutdown may have disposed of a stopped container between inspection and
+    // admission. Only a previous immutable kernel observation can recover it.
+    // The ordinary result and business-version guards still apply at admission.
+    pub(crate) fn sealed_test_observation(
+        &self,
+        effect: &ConfigurationRecord,
+        test: &ports::TestRequest,
+    ) -> Result<Option<Value>> {
+        let store = self.store.as_ref();
+        let cleanup = one(
+            store,
+            "governance",
+            &format!("platform-test-cleanup:{}", effect.id),
+        )?;
+        if cleanup.value.is_none() {
+            return Ok(None);
+        }
+        let cleanup = restored(self.0, &cleanup)?;
+        require(
+            cleanup.r#type == "platform_test_cleanup"
+                && cleanup.definition_id == effect.id
+                && cleanup.scope == effect.scope
+                && cleanup.data["issuer"] == "kernel_platform"
+                && cleanup.data["request"] == json!(test)
+                && test.operation_id == effect.definition_id,
+            "清理凭证不属于原测试",
+        )?;
+        if cleanup.data["status"] != "completed" {
+            return Ok(None);
+        }
+        let call = restored(self.0, &one(store, "governance", &effect.definition_id)?)?;
+        let rows = one(
+            store,
+            "workflow_inspection_observations",
+            &effect.definition_id,
+        )?;
+        let ids: Vec<String> = serde_json::from_value(rows.value.unwrap_or_else(|| json!([])))
+            .map_err(|e| err("storage", e.to_string()))?;
+        let mut sealed = None;
+        for id in ids {
+            let observation = restored(self.0, &one(store, "governance", &id)?)?;
+            let result = &observation.data["value"]["result"];
+            let Some(receipt) = result.pointer("/Ok/Platform/receipt") else {
+                continue;
+            };
+            let attempt = restored(
+                self.0,
+                &one(store, "governance", &observation.definition_id)?,
+            )?;
+            verify_test_observation(effect, &call, &attempt, &observation)?;
+            require(
+                sealed.as_ref().is_none_or(|old| old == receipt),
+                "原测试有冲突的完成回执",
+            )?;
+            sealed = Some(receipt.clone());
+        }
+        Ok(sealed)
+    }
+
     pub(crate) fn prepare_platform_test_cleanup(
         &self,
         effect: &ConfigurationRecord,
@@ -190,5 +249,109 @@ impl Eng<'_> {
             }
         }
         Ok(())
+    }
+}
+
+fn verify_test_observation(
+    effect: &ConfigurationRecord,
+    call: &ConfigurationRecord,
+    attempt: &ConfigurationRecord,
+    observation: &ConfigurationRecord,
+) -> Result<()> {
+    let result = &observation.data["value"]["result"];
+    let digest = configuration_hash(&(
+        "workflow-reconciliation-observation/v1",
+        &attempt.id,
+        result,
+    ));
+    require(
+        call.r#type == "platform_call"
+            && call.id == effect.definition_id
+            && call.scope == effect.scope
+            && call.data["effect_id"] == effect.id
+            && attempt.r#type == "workflow_reconciliation_attempt"
+            && attempt.scope == effect.scope
+            && attempt.immutable
+            && attempt.data["issuer"] == "kernel_reconciliation"
+            && attempt.data["resolution"] == "inspect"
+            && attempt.data["call_id"] == call.id
+            && attempt.data["instance_id"] == call.data["request"]["instance_id"]
+            && attempt.data["execution_id"] == effect.definition_id
+            && observation.r#type == "workflow_reconciliation_observation"
+            && observation.definition_id == attempt.id
+            && observation.immutable
+            && observation.scope == effect.scope
+            && observation.data["issuer"] == "kernel_reconciliation"
+            && observation.data["attempt_id"] == attempt.id
+            && observation.id == format!("workflow-reconciliation-observation:{digest}"),
+        "历史测试观察与原执行不一致",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn sealed_test_observation_checks_origin_and_exact_contents() {
+        let row = |kind: &str, id: &str, definition: &str, data: Value| {
+            let mut row = devdesk_core::extension_runtime::record(
+                kind,
+                definition.into(),
+                Scope::project("project"),
+                id.into(),
+                1,
+                None,
+                data,
+                true,
+            );
+            row.id = id.into();
+            row
+        };
+        let effect = row("platform_effect_intent", "effect", "call", json!({}));
+        let call = row(
+            "platform_call",
+            "call",
+            "task",
+            json!({"effect_id":"effect","request":{"instance_id":"task"}}),
+        );
+        let attempt = row(
+            "workflow_reconciliation_attempt",
+            "attempt",
+            "request",
+            json!({"call_id":"call","execution_id":"call","instance_id":"task","issuer":"kernel_reconciliation","resolution":"inspect"}),
+        );
+        let result = json!({"Ok":{"Platform":{"receipt":{"operation_id":"call","passed":false}}}});
+        let digest =
+            configuration_hash(&("workflow-reconciliation-observation/v1", "attempt", &result));
+        let observation = row(
+            "workflow_reconciliation_observation",
+            &format!("workflow-reconciliation-observation:{digest}"),
+            "attempt",
+            json!({"attempt_id":"attempt","issuer":"kernel_reconciliation","value":{"result":result}}),
+        );
+        let check = |a: &ConfigurationRecord, o: &ConfigurationRecord| {
+            verify_test_observation(&effect, &call, a, o)
+        };
+        check(&attempt, &observation).unwrap();
+        for field in [
+            "issuer",
+            "call_id",
+            "instance_id",
+            "execution_id",
+            "resolution",
+        ] {
+            let mut foreign = attempt.clone();
+            foreign.data[field] = json!("different");
+            assert!(check(&foreign, &observation).is_err());
+        }
+        let mut changed = observation.clone();
+        changed.data["value"]["result"]["Ok"]["Platform"]["receipt"]["passed"] = json!(true);
+        assert!(check(&attempt, &changed).is_err());
+        let mut other = observation.clone();
+        other.scope = Scope::project("other");
+        assert!(check(&attempt, &other).is_err());
+        let mut mutable = observation.clone();
+        mutable.immutable = false;
+        assert!(check(&attempt, &mutable).is_err());
     }
 }

@@ -197,7 +197,7 @@ impl WorkflowReadStore for SqliteStore {
         self.connection.maintain_feature_cache()?;
         let mut last = self.history_cursor.lock().map_err(storage)?;
         let cursor = store_changes::cursor(&*self.connection.read()?)?;
-        if *last == Some(cursor) {
+        if !last.due(cursor, std::time::Instant::now()) {
             return Ok(());
         }
         let execution = self.root.join("execution");
@@ -207,7 +207,31 @@ impl WorkflowReadStore for SqliteStore {
                 .dataset_containers_absent()
                 .unwrap_or(false);
         let mut conn = self.connection.lock()?;
-        let (features, deferred) = feature_pack::archive_ready(&mut conn, self, runtime_idle)?;
+        let (features, deferred) = match feature_pack::archive_ready(&mut conn, self, runtime_idle)
+        {
+            Ok(result) => result,
+            Err(error)
+                if error.context.iter().any(|context| {
+                    context.operation == "remove work directory"
+                        && context.details["permission_denied"] == true
+                }) =>
+            {
+                // A protected scratch directory cannot invalidate an already
+                // published archive. Keep the cleanup row, respect the ACL,
+                // and retry on a new cursor, reopen or after the delay.
+                last.retry = Some((
+                    cursor,
+                    std::time::Instant::now() + std::time::Duration::from_secs(300),
+                ));
+                eprintln!(
+                    "DevDesk archive cleanup pending for project {}: {}. Retrying in 5 minutes or on project change.",
+                    self.project_id.as_deref().unwrap_or_default(),
+                    error.message
+                );
+                return Ok(());
+            }
+            Err(error) => return Err(error),
+        };
         let moved = if deferred {
             0
         } else {
@@ -219,7 +243,8 @@ impl WorkflowReadStore for SqliteStore {
         if features > 0 || moved > 0 || free_pages >= 64 {
             history_archive::reclaim_pages(&conn, false)?;
         }
-        *last = (!deferred).then_some(cursor);
+        last.retry = None;
+        last.completed = (!deferred).then_some(cursor);
         Ok(())
     }
     fn archived_work_cache(

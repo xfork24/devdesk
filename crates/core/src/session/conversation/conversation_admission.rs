@@ -312,15 +312,21 @@ impl Engine {
                 value: self.store.encode_runtime_record(&workspace)?,
             });
         }
-        if c.payload.get("experience_refs").is_some() {
+        if c.payload.get("experience_refs").is_some() || c.payload.get("materials").is_some() {
+            let (files, guards) = self.input_files(&c.payload, Some(&captured_session.id))?;
+            require(
+                files.is_empty() || (!formal && c.payload["workflow_improvement"] != true),
+                "正式工作请从原步骤补件，改进反馈不能附带业务原件",
+            )?;
+            prepared.read_set = prepared.read_set.merge(guards)?;
             let mut context = record(
                 "conversation_context",
                 tid.clone(),
                 scope.clone(),
-                "讨论引用的 Agent 经验".into(),
+                "讨论引用的经验与材料".into(),
                 1,
                 None,
-                json!({"session_id":sid,"experience_refs":prepared.references}),
+                json!({"session_id":sid,"experience_refs":prepared.references,"materials":files,"material_source":captured_session.id}),
                 true,
             );
             context.id = format!("conversation-context:{tid}");

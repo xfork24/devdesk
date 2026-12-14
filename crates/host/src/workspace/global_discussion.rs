@@ -176,7 +176,7 @@ impl Workspace {
     pub(crate) fn performance_discussion_fixture(&self) -> Result<Arc<Engine>> {
         self.initialize_global_discussion()
     }
-    pub(super) fn initialize_global_discussion(&self) -> Result<Arc<Engine>> {
+    pub(crate) fn initialize_global_discussion(&self) -> Result<Arc<Engine>> {
         let cell = self
             .loading
             .lock()

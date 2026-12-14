@@ -60,7 +60,9 @@ def node_findings():
 def python_findings():
     data, status = report([
         'pip-audit', '--disable-pip', '--no-deps', '--require-hashes',
-        '--requirement', 'scripts/check/requirements.txt', '--format', 'json',
+        '--requirement', 'scripts/check/requirements.txt',
+        # The no-pip parser does not traverse nested -r constraints.
+        '--requirement', 'sdk/domain/lib/materials/requirements.txt', '--format', 'json',
     ])
     findings = []
     for package in data['dependencies']:

@@ -171,7 +171,20 @@ pub(crate) fn model_worker_endpoint(model: &ModelConnection) -> Result<String> {
 }
 
 fn cli(args: &[String]) -> Result<Output> {
-    capture_split("docker", args, Duration::from_secs(15))
+    // Cold starts and the first exec contend for the daemon when several
+    // isolated workers boot together. Keep lookup and teardown deadlines short.
+    let seconds = match args.first().map(String::as_str) {
+        Some("exec" | "start" | "create") => 60,
+        Some("network")
+            if args
+                .get(1)
+                .is_some_and(|op| matches!(op.as_str(), "create" | "connect")) =>
+        {
+            60
+        }
+        _ => 15,
+    };
+    capture_split("docker", args, Duration::from_secs(seconds))
 }
 
 fn required(args: Vec<String>, explanation: &str) -> Result<String> {
@@ -346,23 +359,21 @@ impl Network {
                 address.parse::<std::net::Ipv4Addr>().is_ok(),
                 "出站代理缺少隔离接口",
             )?;
-            required(
+            // Only arm the proxy once. Read its readiness marker from the same
+            // exec so the worker need not wait for a second cold Node process.
+            let ready = required(
                 vec![
                     "exec".into(),
                     name.clone(),
                     "node".into(),
                     "-e".into(),
-                    "require('node:fs').writeFileSync('/tmp/routes', process.argv[1], {flag:'wx'})"
+                    "const f=require('node:fs');f.writeFileSync('/tmp/routes.pending',process.argv[1],{flag:'wx'});f.linkSync('/tmp/routes.pending','/tmp/routes');let n=1000;const t=setInterval(()=>{if(f.existsSync('/tmp/ready')){clearInterval(t);console.log('ready')}else if(--n===0)process.exit(1)},20)"
                         .into(),
                     serde_json::to_string(&(address.as_str(), ports.values().collect::<Vec<_>>()))
                         .map_err(storage)?,
                 ],
                 "无法启用受控出站规则",
             )?;
-            let ready = required(vec![
-                "exec".into(), name, "node".into(), "-e".into(),
-                "const f=require('node:fs');let n=100;const t=setInterval(()=>{if(f.existsSync('/tmp/ready')){clearInterval(t);console.log('ready')}else if(--n===0)process.exit(1)},20)".into(),
-            ], "出站代理未绑定隔离接口")?;
             require(ready == "ready", "出站代理没有返回启动回执")?;
             network.hosts.push(format!("{host}:{address}"));
         }

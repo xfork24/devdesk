@@ -421,8 +421,16 @@ impl Eng<'_> {
                         "crates/adapters/src/jsonl.rs" | "crates/adapters/src/harness/jsonl.rs"
                     )
                 });
+            // Older Pi workers discarded the session_start notification.
+            // Recover only a recorded local refusal, never a later tool error.
+            let pi_start_refusal = error.code == "policy_not_enforced"
+                && error.message == "pi 未确认已装载冻结权限"
+                && error
+                    .location
+                    .as_ref()
+                    .is_some_and(|l| l.file == "crates/adapters/src/harness/pi.rs");
             if error.execution_failure.is_some()
-                || (!legacy_cache && !legacy_workspace && !legacy_handshake)
+                || (!legacy_cache && !legacy_workspace && !legacy_handshake && !pi_start_refusal)
             {
                 return Ok(None);
             }
@@ -436,6 +444,8 @@ impl Eng<'_> {
             if !session.value.as_ref().is_some_and(|row| {
                 (!legacy_cache
                     || row["runtime_binding"]["installation"]["key"]["provider"] == "codex")
+                    && (!pi_start_refusal
+                        || row["runtime_binding"]["installation"]["key"]["provider"] == "pi")
                     && row["external_session"].is_null()
             }) || !worker.value.as_ref().is_some_and(|row| {
                 row["session_id"] == session_id
@@ -452,7 +462,9 @@ impl Eng<'_> {
                 return Ok(None);
             }
             versions.extend([version(&session), version(&worker)]);
-            error.message = if legacy_handshake {
+            error.message = if pi_start_refusal {
+                "原 Pi 权限加载未确认，已核对容器停止且未派发输入"
+            } else if legacy_handshake {
                 "原 Harness 握手失败，已撤销原容器写权限，轮次输入未发送"
             } else if legacy_workspace {
                 "旧版工作区挂载误将产物引用当作授权，原轮次输入未发送"

@@ -29,6 +29,7 @@ mod manifest;
 mod package;
 mod project_scope;
 mod registry;
+mod release_gate;
 mod release_trust;
 
 use lifecycle::next_epoch;

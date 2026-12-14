@@ -1,5 +1,8 @@
 //! Client-neutral domain directory, commands, and update notifications.
 use super::*;
+pub(crate) mod delegation;
+mod handoff;
+pub(crate) mod release;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_adapters::domain_packages::{DomainPackages, MAX_ARCHIVE, is_digest};
 use devdesk_core::{
@@ -7,12 +10,95 @@ use devdesk_core::{
 };
 
 pub(super) struct ProjectReader {
+    pub workspace: std::sync::Weak<Workspace>,
     pub packages: Arc<DomainPackages>,
     /// The store of the project this reader serves, for the kernel input `domain.entities`.
     pub store: Arc<dyn devdesk_core::ProjectStore>,
 }
 
 impl DomainReader for ProjectReader {
+    fn workflow_service_status(
+        &self,
+        engine: &devdesk_core::Engine,
+        root: &devdesk_core::extension_runtime::WorkflowHeaderFacts,
+    ) -> devdesk_domain::Result<Option<Value>> {
+        release::controller_status(engine, root)
+    }
+
+    fn workflow_service_update(
+        &self,
+        engine: &devdesk_core::Engine,
+        root: &str,
+        observed: &Value,
+    ) -> devdesk_domain::Result<Option<ResourceVersion>> {
+        release::controller_update(engine, root, observed)
+    }
+
+    fn confirmation_reads(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+        payload: &Value,
+    ) -> devdesk_domain::Result<Vec<ResourceVersion>> {
+        if !resources.instance.plan.document.steps.iter().any(|s| {
+            s.key == resources.execution.step
+                && s.tags.iter().any(|t| t.starts_with("required-decision:"))
+        }) {
+            return Ok(Vec::new());
+        }
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "发布上下文已关闭"))?;
+        release::preconfirm(&workspace, engine, resources, payload)
+    }
+
+    fn project_service_receipt_key(
+        &self,
+        request: &devdesk_core::PlatformToolRequest,
+    ) -> Option<ResourceKey> {
+        release::build_receipt_key(request)
+    }
+
+    fn project_service(
+        &self,
+        engine: &devdesk_core::Engine,
+        request: &devdesk_core::PlatformToolRequest,
+    ) -> devdesk_domain::Result<Value> {
+        match request.definition.qualified_name.as_str() {
+            "package.prepare" | "package.release" => {
+                let workspace = self
+                    .workspace
+                    .upgrade()
+                    .ok_or_else(|| err("storage", "发布上下文已关闭"))?;
+                release::service(&workspace, engine, request)
+            }
+            "material.process" => {
+                let mut input = request.arguments.clone();
+                input["command_id"] = json!(devdesk_domain::configuration_hash(&(
+                    &request.execution_id,
+                    &request.arguments
+                )));
+                crate::material_processor::process(engine, &request.project_id, &input)
+            }
+            "workflow.delegation.offer" => {
+                devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
+                    if ticket["request"]["entry"] != handoff::ENTRY {
+                        return Ok(None);
+                    }
+                    let approval = release::require_implementation_approval(engine, request)?;
+                    let workspace = self
+                        .workspace
+                        .upgrade()
+                        .ok_or_else(|| err("storage", "项目已关闭"))?;
+                    delegation::validate_package_request(&workspace, engine, ticket)?;
+                    Ok(approval)
+                })
+            }
+            "query.workflow_delegation" => delegation::inspect(engine, request),
+            _ => Err(err("unsupported", "项目服务未注册")),
+        }
+    }
     fn read(&self, project: &str, handler: &str, input: Value) -> devdesk_domain::Result<Value> {
         self.packages
             .read_for_project(project, handler, input, &self.store)
@@ -94,6 +180,13 @@ pub(super) fn adopt_extension_tools(
 
 pub(super) fn method(name: &str) -> bool {
     name.starts_with("domain.")
+        || name.starts_with("workflow.delegation.")
+        || name == "query.workflow_release"
+        || name == "workflow.release.feedback"
+        || name == "workflow.release.holdout"
+        || name == "workflow.release.reconcile"
+        || name == "workflow.release.withdraw"
+        || name == "query.workflow_delegation"
         || name.starts_with("query.domain.")
         || name.starts_with("extension.external.")
         || devdesk_core::extension_owns_rpc(name)
@@ -269,11 +362,64 @@ pub(super) fn dispatch(
     params: Value,
     origin: workspace::RequestOrigin<'_>,
 ) -> devdesk_domain::Result<Value> {
+    dispatch_inner(app, name, params, origin, None)
+}
+
+fn dispatch_inner(
+    app: &App,
+    name: &str,
+    params: Value,
+    origin: workspace::RequestOrigin<'_>,
+    release: Option<&str>,
+) -> devdesk_domain::Result<Value> {
     let workspace = app.workspace()?;
     if name != "domain.project.remove"
         && let Some(project) = params["project_id"].as_str()
     {
         workspace.require_listed_project(project)?;
+    }
+    if name == "query.workflow_release" {
+        return release::query(&workspace, &params);
+    }
+    if name == "workflow.release.feedback" {
+        return release::feedback::submit(app, &workspace, &params, origin);
+    }
+    if name == "workflow.release.holdout" {
+        let project = params["project_id"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "留验需要明确接入项目"))?;
+        let epoch = params["domain_epoch"].as_u64();
+        return workspace.with_public_project(Some(project), epoch, |_| {
+            workspace
+                .domain_packages()?
+                .require_project_admission(project, false)?;
+            release::holdout::submit(&workspace, &params, origin)
+        });
+    }
+    if name == "workflow.release.withdraw" {
+        let project = params["project_id"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "撤回签署需要明确项目"))?;
+        let root = params["root"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "撤回需要指定原执行"))?;
+        let _guard = release::decisions::guard(root)?;
+        return workspace.with_public_project(
+            Some(project),
+            params["domain_epoch"].as_u64(),
+            |_| {
+                workspace
+                    .domain_packages()?
+                    .require_project_admission(project, false)?;
+                release::decisions::withdraw(&workspace, &params, origin)
+            },
+        );
+    }
+    if name == "workflow.release.reconcile" {
+        return release::reconcile(&workspace, &params, origin);
+    }
+    if name.starts_with("workflow.delegation.") || name == "query.workflow_delegation" {
+        return delegation::dispatch(&workspace, name, &params, origin);
     }
     let run = |method: &str, payload: Value| {
         workspace
@@ -488,6 +634,7 @@ pub(super) fn dispatch(
                 expected_epoch,
                 params.get("connection"),
                 |resolved_domain, digest, sources, required_extensions, plan| {
+                    packages.require_admission(resolved_domain, None, release)?;
                     let mut payload = json!({"title":title});
                     if let Some(input) = params.get("rsi") {
                         let prefs: devdesk_domain::RsiPreferences =
@@ -616,6 +763,7 @@ pub(super) fn dispatch(
             let project = text("project_id")?;
             let command = command_identity(&params)?;
             packages.with_project(project, epoch()?, |digest| {
+                packages.require_project_admission(project, false)?;
                 let _open = workspace
                     .domain_project_open
                     .lock()
@@ -833,6 +981,7 @@ pub(super) fn dispatch(
                 epoch()?,
                 (reference, data),
                 |digest, relations, index, artifact_fields, schema| {
+                    packages.require_project_admission(project, true)?;
                     let mut payload = json!({
                         "type_ref":reference, "data":data,
                         "relations":params.get("relations").cloned().unwrap_or_else(|| json!({})),
@@ -841,6 +990,13 @@ pub(super) fn dispatch(
                     });
                     if let Some(lifecycle) = schema.get("x-devdesk-lifecycle") {
                         payload["lifecycle"] = lifecycle.clone();
+                    }
+                    if let Some(field) = schema.get("x-devdesk-material-list") {
+                        payload["material_list"] = field.clone();
+                    }
+                    if schema["x-devdesk-delegated-origin"] == true {
+                        // Only the receiver's trusted hand-off path may supply this origin.
+                        payload["public_origin"] = Value::Bool(true);
                     }
                     for field in [
                         "require_unstarted",
@@ -898,6 +1054,7 @@ pub(super) fn dispatch(
                     .unwrap_or(Value::Null),
             };
             packages.with_project(project, epoch()?, |digest| {
+                packages.require_project_admission(project, false)?;
                 workspace
                     .project_engine(Some(project))?
                     .delete_domain_entity(digest, &command, &origin.context(Some(project.into()))?)
@@ -1224,3 +1381,6 @@ mod tests;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod multi_domain_tests;
+
+#[cfg(test)]
+mod report_dispatch_tests;

@@ -15,7 +15,9 @@ use std::{
 };
 use tokio::sync::{Semaphore, oneshot, watch};
 
-const MAX_PENDING: usize = 8;
+// Independent review can request the complete frozen evidence set and
+// prior review together. Keep each turn bounded below the global HTTP pool.
+const MAX_PENDING: usize = 16;
 static REQUESTS: Semaphore = Semaphore::const_new(64);
 const MAX_CALLS: usize = 256;
 const MAX_BODY: usize = 1024 * 1024;
@@ -189,22 +191,7 @@ impl Bridge {
             .find(|entry| entry.call.id == call && entry.handed_off)
             .ok_or_else(|| err("needs_reconciliation", "MCP 回执缺少原始调用"))?;
         if entry.result.borrow().is_none() {
-            let mut content: Vec<_> = receipt
-                .content
-                .iter()
-                .map(|item| match item["type"].as_str() {
-                    Some("text" | "image") => item.clone(),
-                    _ => json!({"type":"text","text":item.to_string()}),
-                })
-                .collect();
-            if let Some(error) = &receipt.error {
-                content.push(json!({"type":"text","text":error}));
-            }
-            let mut result = json!({"content":content,"isError":!receipt.success});
-            if let Some(structured) = &receipt.structured_content {
-                result["structuredContent"] = structured.clone();
-            }
-            entry.result.send_replace(Some(result));
+            entry.result.send_replace(Some(tool_response(receipt)));
         }
         Ok(())
     }
@@ -335,6 +322,34 @@ fn unavailable(handed_off: bool) -> Value {
         "tool_not_authorized: the request was not applied to an active turn"
     };
     tool_error(message)
+}
+
+fn tool_response(receipt: &ToolReceipt) -> Value {
+    // MCP text blocks require a string even for structured platform errors.
+    // Keep code, location and context for the agent's next recovery turn.
+    let text = |value: &Value| json!({"type":"text","text":value.as_str().map_or_else(||value.to_string(),str::to_owned)});
+    let mut content: Vec<_> = receipt
+        .content
+        .iter()
+        .map(|item| match item["type"].as_str() {
+            Some("image") => item.clone(),
+            Some("text") if item["text"].is_string() => item.clone(),
+            Some("text") => text(&item["text"]),
+            _ => text(item),
+        })
+        .collect();
+    if let Some(error) = &receipt.error {
+        content.push(text(error));
+    }
+    let mut result = json!({"content":content,"isError":!receipt.success});
+    if let Some(structured) = &receipt.structured_content {
+        if structured.is_object() {
+            result["structuredContent"] = structured.clone();
+        } else if let Some(items) = result["content"].as_array_mut() {
+            items.push(text(structured));
+        }
+    }
+    result
 }
 
 fn tool_error(message: &str) -> Value {
@@ -876,6 +891,85 @@ mod tests {
                 "original receipt"
             );
         });
+    }
+
+    #[test]
+    fn simultaneous_evidence_reads_preserve_each_original_reply() {
+        let (bridge, client, events) = bridge(Duration::from_secs(4));
+        bridge.arm("review").unwrap();
+        std::thread::scope(|scope| {
+            let pending: Vec<_> = (2..=10)
+                .map(|id| {
+                    let requester = client.clone();
+                    scope.spawn(move || requester.call(id, &format!("evidence-{id}")))
+                })
+                .collect();
+            for _ in &pending {
+                events.recv_timeout(Duration::from_secs(3)).unwrap();
+            }
+            let calls = bridge.drain("review").unwrap();
+            assert_eq!(calls.len(), pending.len());
+            for call in calls.iter().rev() {
+                bridge
+                    .answer(
+                        "review",
+                        &call.id,
+                        &ToolReceipt {
+                            invocation_id: call.id.clone(),
+                            success: true,
+                            content: vec![json!({"type":"text","text":call.arguments.to_string()})],
+                            structured_content: None,
+                            remote_effect: "none".into(),
+                            error: None,
+                            origin: Origin::External,
+                        },
+                    )
+                    .unwrap();
+            }
+            for (i, worker) in pending.into_iter().enumerate() {
+                let (status, response) = worker.join().unwrap();
+                assert_eq!(status, 200);
+                assert!(
+                    response["result"]["content"][0]["text"]
+                        .as_str()
+                        .unwrap()
+                        .contains(&format!("evidence-{}", i + 2))
+                );
+            }
+            assert!(bridge.drain("review").unwrap().is_empty());
+        });
+    }
+
+    #[test]
+    fn mcp_tool_failure_keeps_structured_diagnostics_in_valid_text_blocks() {
+        let error = json!({"code":"invalid_plan","message":"日期错误","location":{"row":3}});
+        let response = tool_response(&ToolReceipt {
+            invocation_id: "preview".into(),
+            success: false,
+            content: vec![
+                json!({"type":"text","text":"source"}),
+                json!({"type":"text","text":{"sheet":"日报"}}),
+            ],
+            error: Some(error.clone()),
+            structured_content: Some(json!(["bad-date"])),
+            remote_effect: "not_applied".into(),
+            origin: Origin::External,
+        });
+        assert_eq!(response["isError"], true);
+        assert!(response.get("structuredContent").is_none());
+        assert!(
+            response["content"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| item["text"].is_string())
+        );
+        assert_eq!(response["content"][0]["text"], "source");
+        assert_eq!(
+            serde_json::from_str::<Value>(response["content"][2]["text"].as_str().unwrap())
+                .unwrap(),
+            error
+        );
     }
 
     #[test]

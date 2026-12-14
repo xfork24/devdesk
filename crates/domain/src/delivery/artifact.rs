@@ -73,3 +73,68 @@ impl ArtifactSeal {
         )
     }
 }
+
+/// Portable pin for one immutable file. A path or an unqualified file ID is
+/// never sufficient to cross a project boundary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MaterialRef {
+    pub project_id: Id,
+    pub material_id: Id,
+    pub revision: u64,
+    pub sha256: String,
+    pub name: String,
+    pub size: u64,
+    pub media_type: String,
+    pub purpose: String,
+}
+
+impl MaterialRef {
+    pub const MAX_BYTES: usize = 64 * 1024 * 1024;
+    pub fn validate_name(name: &str, purpose: &str) -> Result<()> {
+        require(
+            !name.trim().is_empty()
+                && !matches!(name, "." | "..")
+                && name.len() <= 255
+                && !name.contains(['/', '\\'])
+                && !name.chars().any(char::is_control)
+                && !purpose.trim().is_empty()
+                && purpose.len() <= 128
+                && !purpose.chars().any(char::is_control),
+            "请提供有效的文件名和用途",
+        )
+    }
+    pub fn digest(bytes: &[u8]) -> String {
+        format!("{:x}", Sha256::digest(bytes))
+    }
+    pub fn verify(&self, bytes: &[u8]) -> Result<()> {
+        require(
+            self.size == bytes.len() as u64 && self.sha256 == Self::digest(bytes),
+            "封存材料的大小或摘要不匹配",
+        )
+    }
+}
+
+impl ArtifactSeal {
+    pub fn binary(
+        id: Id,
+        owner: &MaterialOwner,
+        media_type: &str,
+        bytes: &[u8],
+        origin: Origin,
+    ) -> Result<Self> {
+        require(
+            bytes.len() <= MaterialRef::MAX_BYTES,
+            "单个文件不能超过 64 MiB",
+        )?;
+        let mut seal = Self::prepare(id, owner, "materials", "", origin)?;
+        seal.artifact
+            .relative_path
+            .truncate(seal.artifact.relative_path.len() - 3);
+        seal.artifact.relative_path.push_str(".bin");
+        seal.artifact.media_type = media_type.into();
+        seal.artifact.sha256 = MaterialRef::digest(bytes);
+        seal.bytes = bytes.len() as u64;
+        Ok(seal)
+    }
+}

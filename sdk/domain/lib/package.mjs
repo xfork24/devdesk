@@ -5,6 +5,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { Failure, readJson } from "./sdk.mjs";
 import { usageIndex } from "./usage-index.mjs";
+import { lowerPhases } from "./phase-workflow.mjs";
 
 // Where a source keeps its references to other sources.
 export const REFERENCE_FIELDS = [
@@ -92,7 +93,7 @@ export function readCatalog(directory, types) {
         throw new Failure(`catalog/${relative} 路径不能越界`);
       const file = path.join(root, relative);
       owned.add(relative);
-      const source = readJson(file);
+      let source = readJson(file);
       // A long body lives next to its source and is inlined from a `*_file` field. A body
       // that is itself JSON is inlined as the parsed value, so a schema keeps its shape.
       for (const [field, value] of Object.entries(source.data)) {
@@ -110,6 +111,7 @@ export function readCatalog(directory, types) {
       const revision = `${source.identity}:${source.revision}`;
       if (!identities.add(revision))
         throw new Failure(`catalog 里有两份 ${revision}`);
+      source = lowerPhases(source);
       sources.push(source);
       const packaged =
         subdir === "."

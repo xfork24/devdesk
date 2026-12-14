@@ -147,6 +147,32 @@ export function discussionModel(view, { id, project_id = null }, digest) {
   };
 }
 
+// --print and --describe advertise the same executable catalog. Descriptions
+// are optional diagnostics. Keep their complete hash on the external
+// capability receipt while hashing only the contract used by the compiler.
+function catalogDigest(catalog) {
+  const { discovery: _details, ...contract } = catalog;
+  for (const key of ["core_inputs", "platform_handlers", "rpc"])
+    if (contract[key]) contract[key] = [...contract[key]].sort();
+  if (contract.extensions)
+    contract.extensions = contract.extensions
+      .map((entry) => {
+        const group = { ...entry };
+        for (const key of [
+          "core_inputs",
+          "provided_inputs",
+          "handlers",
+          "hooks",
+        ])
+          if (Array.isArray(group[key])) group[key] = [...group[key]].sort();
+        return group;
+      })
+      .sort((a, b) =>
+        a.id < b.id ? -1 : a.id > b.id ? 1 : a.version - b.version,
+      );
+  return digest(contract);
+}
+
 // The pilot emits only configuration sources. Executable implementations stay in
 // the regular SDK/Host contracts; the compiler has no model or network calls.
 export function compileDomainModel(model, sdk, proof, report) {
@@ -198,7 +224,7 @@ export function compileDomainModel(model, sdk, proof, report) {
   }
 
   validateNesting(workflows);
-  const agents = team(model, sdk, source);
+  const agents = team(model, sdk, source, operation);
   const worker = workers(model, shapes, files, source, sdk);
   for (const [key, delivery] of entries(deliveries)) {
     const data = { format: "json", content_schema: shapes[key] };
@@ -360,51 +386,130 @@ export function compileDomainModel(model, sdk, proof, report) {
     });
   }
 
-  const entityTypes = object(entities, ([key, definition]) => [
-    ref(key),
-    {
-      name: definition.name,
-      schema: {
-        ...shape(definition.fields, "entities/" + key, definition.lifecycle),
-        additionalProperties: false,
-      },
-      relations: object(definition.relations, ([name, relation]) => {
-        lookup(entities, relation.target, `entities/${key}/relations/${name}`);
-        if (relation.min > relation.max)
-          throw new Failure(
-            "entities/" + key + "/relations/" + name + " 基数下限超过上限",
+  for (const [name, entity] of entries(entities))
+    for (const [workflow] of entries(entity.submissions))
+      lookup(entity.workflows, workflow, "entities/" + name + "/submissions");
+  const entityTypes = object(entities, ([owner, definition]) => {
+    const key = owner;
+    return [
+      ref(key),
+      {
+        name: definition.name,
+        schema: {
+          ...shape(definition.fields, "entities/" + key, definition.lifecycle),
+          additionalProperties: false,
+        },
+        relations: object(definition.relations, ([name, relation]) => {
+          lookup(
+            entities,
+            relation.target,
+            `entities/${key}/relations/${name}`,
           );
-        return [
-          name,
-          {
-            target: ref(relation.target),
-            min_items: relation.min ?? 0,
-            max_items: relation.max,
-          },
-        ];
-      }),
-      workflows: Object.fromEntries(
-        entries(definition.workflows).map(([key, input]) => {
-          const workflow = lookup(byWorkflow, key, `entities/workflows/${key}`);
-          lookup(workflow.inputs, input, "entities/workflows/" + key);
-          const target = shapes[workflows[key].inputs[input]];
-          const provided = shape(definition.fields, "entities/" + key);
-          checkPorts(
-            target,
-            new Map(entries(provided.properties)),
-            "entities/workflows/" + key + "/" + input,
-          );
-          if (
-            target.required.some((field) => !provided.required.includes(field))
-          )
+          if (relation.min > relation.max)
             throw new Failure(
-              "entities/workflows/" + key + "/" + input + " 必填字段无法保证",
+              "entities/" + key + "/relations/" + name + " 基数下限超过上限",
             );
-          return [ref(key), { input, outputs: {} }];
+          return [
+            name,
+            {
+              target: ref(relation.target),
+              min_items: relation.min ?? 0,
+              max_items: relation.max,
+            },
+          ];
         }),
+        workflows: Object.fromEntries(
+          entries(definition.workflows).map(([key, input]) => {
+            const workflow = lookup(
+              byWorkflow,
+              key,
+              `entities/workflows/${key}`,
+            );
+            lookup(workflow.inputs, input, "entities/workflows/" + key);
+            const target = shapes[workflows[key].inputs[input]];
+            const provided = shape(definition.fields, "entities/" + key);
+            checkPorts(
+              target,
+              new Map(entries(provided.properties)),
+              "entities/workflows/" + key + "/" + input,
+            );
+            if (
+              target.required.some(
+                (field) => !provided.required.includes(field),
+              )
+            )
+              throw new Failure(
+                "entities/workflows/" + key + "/" + input + " 必填字段无法保证",
+              );
+            const submission = definition.submissions?.[key];
+            if (!submission) return [ref(key), { input, outputs: {} }];
+            const destination = "entities/" + owner + "/submissions/" + key;
+            const entity = lookup(entities, submission.entity, destination);
+            const result = workflows[key].result;
+            const step = workflows[key].steps.find(
+              (item) => item.id === result,
+            );
+            if (!step) throw new Failure(destination + " 缺少最终交付");
+            const schema = shape(entity.fields, destination);
+            const produced = shapes[step.output];
+            checkPorts(
+              { ...schema, additionalProperties: false },
+              new Map(entries(produced.properties)),
+              destination,
+            );
+            if (
+              schema.required.some(
+                (field) => !produced.required.includes(field),
+              )
+            )
+              throw new Failure(destination + " 缺少必填输出");
+            const relation = submission.owner_relation;
+            if (
+              relation &&
+              lookup(entity.relations, relation, destination).target !== owner
+            )
+              throw new Failure(destination + " 归属关系不符");
+            return [
+              ref(key),
+              {
+                input,
+                outputs: { result: ref(submission.entity) },
+                ...(relation
+                  ? { owner_relations: { result: [relation] } }
+                  : {}),
+              },
+            ];
+          }),
+        ),
+      },
+    ];
+  });
+  if (model.entry) {
+    if (model.goal) throw new Failure("配置入口与纯目标入口不能混用");
+    const { workflow, mode } = model.entry;
+    lookup(byWorkflow, workflow, "entry/workflow");
+    const rootRefs = [
+      ...new Set(
+        Object.values(entityTypes).flatMap((entity) =>
+          Object.keys(entity.workflows),
+        ),
       ),
-    },
-  ]);
+    ].sort();
+    if (!rootRefs.includes(ref(workflow)))
+      throw new Failure("entry/workflow 需要绑定工作对象");
+    const standard = source(
+      "standard",
+      "standard",
+      domain.name,
+      { schema_version: 4 },
+      { root_workflow_refs: rootRefs, default_workflow_ref: ref(workflow) },
+    );
+    Object.assign(agents.defaults, {
+      standard_ref: standard,
+      workflow_ref: ref(workflow),
+      orchestration: { mode },
+    });
+  }
   files.set("catalog/manifest.json", {
     schema_version: 1,
     bundle_version: `domain-model-${domain.id}-${domain.version}`,
@@ -417,7 +522,7 @@ export function compileDomainModel(model, sdk, proof, report) {
       schema_version: 1,
       generator: "devdesk-domain/v1",
       sdk_version: sdk.catalog.host_version ?? sdk.catalog.version,
-      catalog_sha256: digest(sdk.catalog),
+      catalog_sha256: catalogDigest(sdk.catalog),
       model_sha256: digest(model),
       sources_sha256: digest(Object.fromEntries(files)),
       ...(proof ? { confirmation_digest: proof.digest } : {}),
@@ -432,33 +537,23 @@ export function compileDomainModel(model, sdk, proof, report) {
         ? {
             project_sha256: digest(report.selection.project),
             parent_selection_sha256: digest(report.selection.configuration_id),
+            ...(report.selection.methods
+              ? { project_methods_sha256: digest(report.selection.methods) }
+              : {}),
           }
         : {}),
     };
   }
   files.set("catalog/defaults.json", agents.defaults);
-  if (worker.runtime || agents.defaults.orchestration) {
-    files.set(
-      "tests/contract.test.mjs",
-      [
-        'import assert from "node:assert/strict";',
-        'import { readFileSync } from "node:fs";',
-        'const read = path => JSON.parse(readFileSync(new URL("../"+path,import.meta.url)));',
-        'assert.deepEqual(read("catalog/defaults.json"),' +
-          JSON.stringify(agents.defaults) +
-          ");",
-        'assert.deepEqual(read("domain.json").runtime?.handlers??{},' +
-          JSON.stringify(worker.runtime?.handlers ?? {}) +
-          ");",
-        "",
-      ].join("\n"),
-    );
-  }
+  if (worker.runtime || agents.defaults.orchestration)
+    writeContractTest(files, agents.defaults, worker.runtime);
   const templates = "configurations/integration-templates/model.json";
   if (model.integration_templates) {
     for (const key of Object.keys(model.integration_templates))
       if (!key.startsWith(domain.id + "."))
-        throw new Failure("integration_templates/" + key + " 需要使用本包命名空间");
+        throw new Failure(
+          "integration_templates/" + key + " 需要使用本包命名空间",
+        );
     files.set(templates, model.integration_templates);
   }
   files.set("domain.json", {
@@ -488,4 +583,42 @@ export function compileDomainModel(model, sdk, proof, report) {
   if (Object.keys(entityTypes).length)
     files.set("configurations/entity-types/model.json", entityTypes);
   return files;
+}
+
+function writeContractTest(files, defaults, runtime) {
+  files.set(
+    "tests/contract.test.mjs",
+    [
+      'import test from "node:test";',
+      'import assert from "node:assert/strict";',
+      'import { readFileSync } from "node:fs";',
+      'test("generated contract bindings", () => {',
+      'const read = path => JSON.parse(readFileSync(new URL("../"+path,import.meta.url)));',
+      'assert.deepEqual(read("catalog/defaults.json"),' +
+        JSON.stringify(defaults) +
+        ");",
+      'assert.deepEqual(read("domain.json").runtime?.handlers??{},' +
+        JSON.stringify(runtime?.handlers ?? {}) +
+        ");",
+      "});",
+      "",
+    ].join("\n"),
+  );
+}
+
+// Package builders may enrich generated source records before writing the catalog.
+// Recompute the same pre-defaults source set as the compiler, without hashing
+// derived tests or web resources that may themselves embed project defaults.
+export function refreshCatalogDigest(files) {
+  const defaults = files.get("catalog/defaults.json");
+  if (!defaults?.authoring) throw new Failure("缺少可更新的生成来源");
+  const runtime = files.get("domain.json").runtime;
+  const sourceFiles = [...files].filter(
+    ([file]) =>
+      (file.startsWith("catalog/") && file !== "catalog/defaults.json") ||
+      file === runtime?.entry,
+  );
+  defaults.authoring.sources_sha256 = digest(Object.fromEntries(sourceFiles));
+  if (files.has("tests/contract.test.mjs"))
+    writeContractTest(files, defaults, runtime);
 }

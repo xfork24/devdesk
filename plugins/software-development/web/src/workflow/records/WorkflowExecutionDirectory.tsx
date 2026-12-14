@@ -3,16 +3,9 @@ import { useEffect, useRef, type ReactNode } from "react";
 import {
   byStartTime,
   executionAttempt,
+  executionGroups,
   readingTime,
 } from "./workflow-record-data";
-
-const stages = [
-  ["requirements", "需求"],
-  ["design", "设计"],
-  ["planning", "任务规划"],
-  ["implementation", "实施"],
-  ["delivery", "Feature 交付"],
-] as const;
 
 export function ExecutionGroup({
   label,
@@ -169,15 +162,8 @@ export function WorkflowExecutionDirectory({
   ...selection
 }: ExecutionRowsProps & { records: Row[]; ownerId: string }) {
   const { selectedId, linkedId } = selection;
-  const byStage = new Map<string, Row[]>(stages.map(([stage]) => [stage, []]));
-  const other: Row[] = [];
-  for (const record of [...records].sort(byStartTime)) {
-    const group = byStage.get(record.root_stage || record.stage) || other;
-    group.push(record);
-  }
-  const categories = other.length ? [...stages, ["other", "其他执行"]] : stages;
-  return categories.map(([stage, name]) => {
-    const entries = byStage.get(stage) || other;
+  const groups = executionGroups([...records].sort(byStartTime));
+  return groups.map(({ id: stage, name, entries }) => {
     const selected = entries.some((record) => record.id === selectedId);
     const { direct, subtasks } = groupStageTasks(entries, ownerId);
     return (
@@ -202,7 +188,29 @@ export function WorkflowExecutionDirectory({
                 : undefined
             }
           >
-            <ExecutionRows records={task.records} {...selection} />
+            {executionGroups(task.records, true).map((phase) =>
+              phase.id === "other" ? (
+                <ExecutionRows
+                  key={phase.id}
+                  records={phase.entries}
+                  {...selection}
+                />
+              ) : (
+                <ExecutionGroup
+                  key={phase.id}
+                  className="sd-execution-task"
+                  label={phase.name}
+                  count={phase.entries.length}
+                  reveal={
+                    phase.entries.some((record) => record.id === linkedId)
+                      ? linkedId
+                      : undefined
+                  }
+                >
+                  <ExecutionRows records={phase.entries} {...selection} />
+                </ExecutionGroup>
+              ),
+            )}
           </ExecutionGroup>
         ))}
       </ExecutionGroup>

@@ -2510,3 +2510,76 @@ pre {
   padding-inline-start: 0.8rem;
   margin-block: 1rem;
 }
+
+.material-picker,
+.workflow-delegations {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.material-picker {
+  flex: 1 1 240px;
+  padding: var(--devdesk-space-6);
+  border: 1px dashed var(--devdesk-border);
+  border-radius: var(--devdesk-radius-l);
+  background: var(--devdesk-surface);
+}
+.material-picker > label,
+.material-picker > div,
+.material-picker > small {
+  display: grid;
+  gap: var(--devdesk-space-3);
+}
+.material-picker > div {
+  margin-top: var(--devdesk-space-5);
+}
+.material-picker input[type="file"] {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+}
+.material-picker :is(button, pre),
+.workflow-delegations :is(button, pre) {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.material-picker small {
+  color: var(--devdesk-text-muted);
+}
+.material-picker [role="alert"],
+.workflow-delegations [role="alert"] {
+  color: var(--devdesk-status-danger);
+}
+.workflow-delegations {
+  padding: var(--devdesk-space-6) var(--devdesk-space-8);
+  background: var(--devdesk-surface);
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-xl);
+  margin-block: var(--devdesk-space-7);
+}
+.workflow-delegations summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.workflow-delegations[open] > summary {
+  margin-bottom: var(--devdesk-space-6);
+}
+.workflow-delegations fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--devdesk-space-6);
+  align-items: end;
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-m);
+  min-width: 0;
+}
+.workflow-delegations input:not([type="checkbox"]),
+.workflow-delegations textarea {
+  display: block;
+  width: 100%;
+}
+.workflow-delegations article {
+  border-top: 1px solid var(--devdesk-border-soft);
+  padding-block: var(--devdesk-space-5);
+}

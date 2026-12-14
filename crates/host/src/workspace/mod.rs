@@ -43,6 +43,7 @@ enum ProjectOpen {
     AdoptCopy,
 }
 pub struct Workspace {
+    this: std::sync::Weak<Workspace>,
     pub global: Arc<GlobalStore>,
     pub(super) data_parent: PathBuf,
     domains: std::sync::OnceLock<Result<Arc<domain_packages::DomainPackages>>>,
@@ -81,12 +82,19 @@ pub(super) fn engine(
         devdesk_adapters::integrations::NativeTools::for_host(&root, data_root)
             .expect("existing execution root"),
     );
-    Arc::new(
-        Engine::new(store, artifacts, adapters.clone())
-            .with_context_reader(Arc::new(experience::Reader::new(data_root.to_owned())))
-            .with_tool_executor(tools)
-            .with_configuration_backend(Arc::new(devdesk_adapters::ConfigurationBackend)),
-    )
+    let mut engine = Engine::new(store, artifacts, adapters.clone())
+        .with_context_reader(Arc::new(experience::Reader::new(data_root.to_owned())))
+        .with_tool_executor(tools)
+        .with_configuration_backend(Arc::new(devdesk_adapters::ConfigurationBackend));
+    if engine
+        .extension_service::<ports::MaterialInspector>()
+        .is_none()
+    {
+        engine.set_extension_service(Arc::new(ports::MaterialInspector(
+            crate::material_processor::process,
+        )));
+    }
+    Arc::new(engine)
 }
 
 #[cfg(test)]
@@ -148,6 +156,7 @@ impl Workspace {
             );
         }
         Ok(Arc::new(Self {
+            this: Default::default(),
             global,
             data_parent: root.to_owned(),
             domains: Default::default(),

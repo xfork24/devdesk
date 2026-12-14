@@ -395,6 +395,14 @@ impl Engine {
             &plan,
             frozen_entity.as_ref(),
         )?;
+        for (name, port) in &plan.document.inputs {
+            if let (Some(delivery), Some(input)) =
+                (plan.definitions.get(&port.delivery_ref), inputs.get(name))
+            {
+                let field = &delivery.data["content_schema"]["x-devdesk-material-list"];
+                commit.witness(self.material_list_versions(field, input)?)?;
+            }
+        }
         if let Some(submission) = &proposal {
             if let Some(rules) = submission.request["rules"]["draft"]["rules"].as_array() {
                 for rule in rules {

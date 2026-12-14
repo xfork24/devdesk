@@ -281,8 +281,26 @@ pub(super) fn validate_exchange(schema: Option<&Value>, value: &Value) -> Result
             .offline()
             .build(schema)
             .map_err(|_| invalid("领域处理器 Schema 不可用"))?;
-        if !validator.is_valid(value) {
-            return Err(err("domain_contract", "调用输入或结果与领域处理器合同不符"));
+        if let Err(error) = validator.validate(value) {
+            // Report the contract key, never echo user data, a schema, or a
+            // validation error that includes the offending object.
+            let detail = match error.kind() {
+                jsonschema::error::ValidationErrorKind::Required { property } => {
+                    let key = property.as_str().unwrap_or("");
+                    if key.len() <= 128
+                        && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                    {
+                        format!("，缺少必填字段 {key}")
+                    } else {
+                        String::new()
+                    }
+                }
+                _ => String::new(),
+            };
+            return Err(err(
+                "domain_contract",
+                format!("调用输入或结果与领域处理器合同不符{detail}"),
+            ));
         }
     }
     Ok(())

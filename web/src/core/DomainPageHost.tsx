@@ -1,3 +1,4 @@
+import { bindMaterialScope } from "../sdk/materials";
 import { projectEvents, sharedEvents } from "./shared-events";
 import {
   Suspense,
@@ -196,8 +197,9 @@ function DomainPage({
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.signal = controller.signal;
+    bindMaterialScope(lifetime.project, epoch, controller.signal);
     return () => controller.abort();
-  }, [lifetime]);
+  }, [lifetime, epoch]);
   // Share the core's own request boundary and cache, scoped to this domain, epoch and lifetime.
   const request = useCallback<Request>(
     (method, params = {}, options = {}) =>

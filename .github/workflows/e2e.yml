@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.13.11'
-      - run: python3 -m pip install -r scripts/check/requirements.txt
+      - run: python3 -m pip install -r scripts/check/requirements.txt -r sdk/domain/lib/materials/requirements.txt
       - run: npm --prefix web ci
       - run: npm --prefix web run build:core
       - uses: actions-rust-lang/setup-rust-toolchain@166cdcfd11aee3cb47222f9ddb555ce30ddb9659 # v1.17.0
@@ -85,6 +85,8 @@ jobs:
         run: |
           python3 plugins/software-development/build.py target/web/software-development.zip
           python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
+      - name: Verify the isolated intake, delegation, report and release contracts
+        run: bash scripts/check/check-domain-onboarding.sh
       - name: Kernel recovery browser acceptance
         run: npm --prefix web run test:e2e -- --grep @kernel-reliability
       - name: Docker native acceptance (enumerated external tests, no paid models)

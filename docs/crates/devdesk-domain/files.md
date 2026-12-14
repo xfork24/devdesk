@@ -42,6 +42,7 @@
 | [src/workflow/mod.rs](../../../crates/domain/src/workflow/mod.rs) | Configuration-owned work, independent of business stages and role names. |
 | [src/workflow/orchestration.rs](../../../crates/domain/src/workflow/orchestration.rs) | Harness orchestration authority and immutable execution decisions. |
 | [src/workflow/paired_evaluation.rs](../../../crates/domain/src/workflow/paired_evaluation.rs) | Admission is a decision about one sealed suite, never a claim about future work. |
+| [src/workflow/phases.rs](../../../crates/domain/src/workflow/phases.rs) | Planning units are separate from evidence-bearing operations. An authored phase permits one dispatch but never grants a new executor or bypasses a vote. |
 | [src/workflow/structural_improvement.rs](../../../crates/domain/src/workflow/structural_improvement.rs) | A long-lived workflow improvement may refine explicitly delegated hand-offs. Executor rights, delivery contracts and required approvals stay with the source. |
 | [src/workflow/tests.rs](../../../crates/domain/src/workflow/tests.rs) | `workflow`、`arbitrary_business_steps_inherit_roles_without_named_actions`、`ports_dependencies_tasks_and_resource_ranges_are_real_constraints` |
 | [src/workflow/workflow_change.rs](../../../crates/domain/src/workflow/workflow_change.rs) | Typed changes and impact analysis; no external actions or state mutations. |

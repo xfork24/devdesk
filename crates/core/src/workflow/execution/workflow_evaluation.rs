@@ -470,7 +470,24 @@ impl Engine {
                                         let assistant =
                                             observed["assistant"].as_str().unwrap_or("");
                                         let result =
-                                            crate::agent_output::agent_output_envelope(assistant)?;
+                                            match crate::agent_output::agent_output_envelope(
+                                                assistant,
+                                            ) {
+                                                Ok(parsed) => parsed,
+                                                Err(error) => {
+                                                    if error.code == "output_invalid"
+                                                    && self.can_resubmit_proposal(&mut commit, root, &next)?
+                                                    && self.schedule_workflow_self_repair(
+                                                        &mut commit, resources, &mut next,
+                                                        "原提案的 JSON 封套未通过解析，未接纳任何候选。",
+                                                        "仅重交原提案，保留原依据、适用范围与建议，不执行其他操作。只返回一个合法 JSON 对象。顶层 status、summary、outputs 各出现一次，候选放入 outputs.candidate。检查重复键和括号配对。",
+                                                    )?.is_none()
+                                                {
+                                                    return Ok(());
+                                                }
+                                                    return Err(error);
+                                                }
+                                            };
                                         if !result.repairs.is_empty() {
                                             format_repair = Some((
                                                 tid,

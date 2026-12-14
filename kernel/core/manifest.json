@@ -73,7 +73,12 @@
       "tools/builtin-tool-dsh-native-v2.json",
       "tools/builtin-tool-entities-create-v1.json",
       "tools/builtin-tool-entities-patch-v1.json",
+      "tools/builtin-tool-material-inspect-v1.json",
+      "tools/builtin-tool-material-process-v1.json",
       "tools/builtin-tool-materials-capture-v2.json",
+      "tools/builtin-tool-mcode-native-v2.json",
+      "tools/builtin-tool-opencode-native-v2.json",
+      "tools/builtin-tool-pi-native-v2.json",
       "tools/builtin-tool-project-artifact-read-v2.json",
       "tools/builtin-tool-project-overview-v2.json",
       "tools/builtin-tool-project-record-read-v2.json",
@@ -87,6 +92,8 @@
       "tools/builtin-tool-workflow-controller-notify-v2.json",
       "tools/builtin-tool-workflow-controller-wait-v2.json",
       "tools/builtin-tool-workflow-decision-request-v5.json",
+      "tools/builtin-tool-workflow-delegation-inspect-v1.json",
+      "tools/builtin-tool-workflow-delegation-offer-v1.json",
       "tools/builtin-tool-workflow-events-read-v2.json",
       "tools/builtin-tool-workflow-execution-inspect-v2.json",
       "tools/builtin-tool-workflow-execution-reconcile-v3.json",
@@ -104,10 +111,9 @@
       "tools/builtin-tool-workflow-step-input-v3.json",
       "tools/builtin-tool-workflow-step-retry-v3.json",
       "tools/builtin-tool-workflow-step-rework-v4.json",
-      "tools/builtin-tool-mcode-native-v2.json",
-      "tools/builtin-tool-opencode-native-v2.json",
-      "tools/builtin-tool-pi-native-v2.json",
-      "tools/builtin-tool-zcode-native-v2.json"
+      "tools/builtin-tool-zcode-native-v2.json",
+      "tools/builtin-tool-package-prepare-v1.json",
+      "tools/builtin-tool-package-release-v1.json"
     ],
     "permission_profile": [
       "permissions/profiles/builtin-permission-harness-full-access-v2.json",
@@ -115,6 +121,7 @@
       "permissions/profiles/builtin-permission-sandbox-full-access-v2.json",
       "permissions/profiles/builtin-permission-sandbox-read-only-v1.json",
       "permissions/profiles/builtin-permission-harness-workspace-v1.json",
+      "permissions/profiles/builtin-permission-harness-network-workspace-v1.json",
       "permissions/profiles/builtin-permission-harness-confined-read-v1.json",
       "permissions/profiles/builtin-permission-sandbox-workspace-v1.json"
     ],

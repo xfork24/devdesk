@@ -1,3 +1,5 @@
+import { MaterialPicker } from "./MaterialPicker";
+import type { MaterialRef } from "../sdk/materials";
 import { useId, useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { displayText } from "../sdk/display-text";
@@ -20,16 +22,25 @@ type Answer = {
 
 export function InteractionQuestions({
   interaction,
+  projectId,
+  purpose,
   onAnswer,
 }: {
   interaction: Row;
-  onAnswer: (answer: {
-    kind: "user_questions";
-    cancelled: boolean;
-    answers: Answer[];
-  }) => Promise<void>;
+  projectId?: string;
+  purpose?: string;
+  onAnswer: (
+    answer: {
+      kind: "user_questions";
+      cancelled: boolean;
+      answers: Answer[];
+    },
+    materials?: MaterialRef[],
+  ) => Promise<void>;
 }) {
   const name = useId();
+  const [materials, setMaterials] = useState<MaterialRef[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [draft, setDraft] = useState<Record<string, Partial<Answer>>>({});
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -45,15 +56,18 @@ export function InteractionQuestions({
     answers.every(({ selected, custom }) => selected.length > 0 || custom);
 
   async function submit(cancelled: boolean) {
-    if (busy || (!cancelled && !ready)) return;
+    if (busy || uploading || (!cancelled && !ready)) return;
     setBusy(true);
     setError("");
     try {
-      await onAnswer({
-        kind: "user_questions",
-        cancelled,
-        answers: cancelled ? [] : answers,
-      });
+      await onAnswer(
+        {
+          kind: "user_questions",
+          cancelled,
+          answers: cancelled ? [] : answers,
+        },
+        cancelled || materials.length === 0 ? undefined : materials,
+      );
       setSubmitted(true);
     } catch (e) {
       setError(String(e));
@@ -130,13 +144,24 @@ export function InteractionQuestions({
           </fieldset>
         );
       })}
+      {projectId && purpose && (
+        <MaterialPicker
+          projectId={projectId}
+          purpose={purpose}
+          label="附上本次答复的材料"
+          disabled={busy}
+          value={materials}
+          onChange={setMaterials}
+          onBusyChange={setUploading}
+        />
+      )}
       <div className="actions">
-        <ActionButton type="submit" disabled={busy || !ready}>
+        <ActionButton type="submit" disabled={busy || uploading || !ready}>
           提交回答
         </ActionButton>
         <ActionButton
           type="button"
-          disabled={busy}
+          disabled={busy || uploading}
           onClick={() => void submit(true)}
         >
           取消

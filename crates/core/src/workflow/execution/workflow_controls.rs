@@ -13,6 +13,27 @@ use crate::{
 #[path = "countersign.rs"]
 mod countersign;
 
+// Conversation may clarify a decision, but only its dedicated approval
+// action may sign the exact outputs of a required business checkpoint.
+fn require_explicit_decision(method: &str, tags: &[String]) -> Result<()> {
+    require(
+        method != "orchestration.input"
+            || !tags.iter().any(|t| t.starts_with("required-decision:")),
+        "请在原业务签署卡核对并逐项确认，聊天内容不能替代人工签署",
+    )
+}
+
+#[test]
+fn required_decisions_cannot_be_signed_by_chat() {
+    for gate in ["requirements", "acceptance", "release"] {
+        let tags = [format!("required-decision:{gate}")];
+        assert!(require_explicit_decision("orchestration.input", &tags).is_err());
+        assert!(require_explicit_decision("workflow.step.confirm", &tags).is_ok());
+        assert!(require_explicit_decision("workflow.decision.resolve", &tags).is_ok());
+    }
+    assert!(require_explicit_decision("orchestration.input", &["review".into()]).is_ok());
+}
+
 impl Engine {
     pub(crate) fn native_workflow_command(
         &self,
@@ -384,6 +405,31 @@ impl Engine {
         )
     }
 
+    // A direct operator signature can land between the manager's inspection
+    // and request. Witness the same execution index on both write paths so
+    // the losing request cannot leave a permanently pending duplicate.
+    fn require_unsigned_output(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+    ) -> Result<()> {
+        let execution = &resources.execution;
+        let approvals = one(self.store.as_ref(), "workflow_confirmations", &execution.id)?;
+        commit.witness([version(&approvals)])?;
+        require(
+            !approvals
+                .value
+                .as_ref()
+                .and_then(Value::as_array)
+                .is_some_and(|rows| {
+                    rows.iter().any(|r| {
+                        r["data"]["input_digest"] == execution.input_digest
+                            && r["data"]["outputs"] == json!(execution.outputs)
+                    })
+                }),
+            "该确切执行与产物已有确认",
+        )
+    }
     fn prepare_decision_request(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -567,34 +613,15 @@ impl Engine {
                 "此执行已有待处理的补充输入请求",
             )?;
         }
-        if let Some(resources) = time_resources
-            && resources
-                .execution
-                .time_budget
-                .as_ref()
-                .is_some_and(|b| b.human_wait_closed)
-        {
-            let approvals = one(
-                self.store.as_ref(),
-                "workflow_confirmations",
-                &resources.execution.id,
-            )?;
-            commit.witness([version(&approvals)])?;
-            let signed = approvals
-                .value
-                .as_ref()
-                .and_then(Value::as_array)
-                .is_some_and(|rows| {
-                    rows.iter().any(|row| {
-                        row["data"]["input_digest"] == resources.execution.input_digest
-                            && row["data"]["outputs"] == json!(resources.execution.outputs)
-                    })
-                });
-            if !signed {
+        if let Some(resources) = time_resources {
+            self.require_unsigned_output(commit, &resources)?;
+            if let Some(mut budget) = resources.execution.time_budget.clone()
+                && budget.human_wait_closed
+            {
                 let mut next = resources.execution.clone();
-                let budget = next.time_budget.as_mut().unwrap();
                 budget.human_wait_closed = false;
                 budget.human_wait_started_at = None;
+                next.time_budget = Some(budget);
                 commit.step(&resources, &mut next)?;
             }
         }
@@ -627,6 +654,29 @@ impl Engine {
         reason: &str,
     ) -> Result<Value> {
         crate::discussion_rules::require_current(&root.instance.plan.document)?;
+        if root.record.id == root.instance.root_instance_id {
+            commit.witness([crate::workflow_delegation::completion_guard(
+                self,
+                &root.record.id,
+            )?])?;
+        }
+        for decision in root
+            .instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .filter(|s| s.tags.iter().any(|t| t.starts_with("required-decision:")))
+        {
+            require(
+                decision.confirmation == devdesk_domain::ConfirmationPolicy::Human
+                    && !decision.allow_completion_override
+                    && root.instance.steps.iter().any(|s| {
+                        s.step == decision.key && s.status == StepExecutionStatus::Completed
+                    }),
+                "强制人工决定尚未确认",
+            )?;
+        }
         let c = commit.command;
         root.guard_request(c, None)?;
         require(
@@ -878,6 +928,7 @@ impl Engine {
             .iter()
             .find(|s| s.key == execution.step)
             .ok_or_else(|| err("storage", "确认步骤定义缺失"))?;
+        require_explicit_decision(commit.method, &step.tags)?;
         let valid = step.completion.evaluate(facts);
         require(
             valid || self.test_recovery(commit, resources)?.is_none(),
@@ -892,21 +943,7 @@ impl Engine {
                 "完成条件未满足且未授权直接通过",
             )?;
         }
-        let approvals = one(self.store.as_ref(), "workflow_confirmations", &execution.id)?;
-        commit.witness([version(&approvals)])?;
-        require(
-            !approvals
-                .value
-                .as_ref()
-                .and_then(Value::as_array)
-                .is_some_and(|rows| {
-                    rows.iter().any(|r| {
-                        r["data"]["input_digest"] == execution.input_digest
-                            && r["data"]["outputs"] == json!(execution.outputs)
-                    })
-                }),
-            "该确切执行与产物已有确认",
-        )?;
+        self.require_unsigned_output(commit, resources)?;
         let acknowledgements = &commit.command.payload["acknowledgements"];
         if !acknowledgements.is_null() {
             require(
@@ -914,6 +951,9 @@ impl Engine {
                 "附加确认必须是有界的逐项决定",
             )?;
             text(payload, "reason")?;
+        }
+        if let Some(domain) = &self.domain_reader {
+            commit.witness(domain.confirmation_reads(self, resources, payload)?)?;
         }
         self.verify_confirmation(commit, resources, &payload["reason"])?;
         commit.new_record(record("workflow_confirmation",execution.id.clone(),resources.record.scope.clone(),"人工确认".into(),1,None,json!({"execution_id":execution.id,"actor":commit.context.actor(),"operator":commit.context.operator_identity(),"input_digest":execution.input_digest,"outputs":execution.outputs,"reason":payload["reason"],"override_completion":!valid,"manual_approval":manual,"approval_basis":payload["approval_basis"],"exception_scope":payload["exception_scope"],"request_id":payload["request_id"],"acknowledgements":acknowledgements}),true),"workflow-confirmation")?;
@@ -1144,15 +1184,17 @@ impl Engine {
                     "人工例外的评审、候选或输入已经变化",
                 )?;
             }
+            let definition = resources
+                .instance
+                .plan
+                .document
+                .steps
+                .iter()
+                .find(|s| s.key == resources.execution.step)
+                .ok_or_else(|| err("storage", "原决定步骤缺失"))?;
+            // Count no implicit vote, even when additional signers remain.
+            require_explicit_decision(commit.method, &definition.tags)?;
             if approved && !waiting {
-                let definition = resources
-                    .instance
-                    .plan
-                    .document
-                    .steps
-                    .iter()
-                    .find(|s| s.key == resources.execution.step)
-                    .ok_or_else(|| err("storage", "原决定步骤缺失"))?;
                 if matches!(
                     operation.as_str(),
                     "workflow.step.confirm" | "workflow.step.approve"

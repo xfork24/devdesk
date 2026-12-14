@@ -417,23 +417,41 @@ impl Eng<'_> {
         }))
     }
 
-    pub(crate) fn conflict_assessment_source(
+    // Keep each assessment immutable. Only an explicitly cancelled, unconsumed
+    // launch can advance to another slot; every earlier attempt joins the CAS.
+    pub(crate) fn conflict_assessment(
         &self,
+        commit: &mut WorkflowCommit<'_>,
         failed: &WorkflowResources,
-    ) -> Result<ResourceSnapshot> {
-        one(
-            self.store.as_ref(),
-            "governance",
-            &format!("delivery-architect-assessment:{}", failed.execution.id),
-        )
+        conflict: &DeliveryConflict,
+    ) -> Result<(ResourceSnapshot, Value)> {
+        const MAX_ATTEMPTS: usize = 3;
+        let base = format!("delivery-architect-assessment:{}", failed.execution.id);
+        let mut key = base.clone();
+        for attempt in 1..=MAX_ATTEMPTS {
+            let selected = one(self.store.as_ref(), "governance", &key)?;
+            let assessment = self.assessment_attempt(
+                commit,
+                &selected,
+                failed,
+                conflict,
+                attempt < MAX_ATTEMPTS,
+            )?;
+            if assessment["status"] != "cancelled_before_launch" {
+                return Ok((selected, assessment));
+            }
+            key = format!("{base}:retry-{attempt}");
+        }
+        Err(err("storage", "冲突评估重试次数无效"))
     }
 
-    fn conflict_assessment(
+    fn assessment_attempt(
         &self,
         commit: &mut WorkflowCommit<'_>,
         selected: &ResourceSnapshot,
         failed: &WorkflowResources,
         conflict: &DeliveryConflict,
+        allow_retry: bool,
     ) -> Result<Value> {
         commit.witness([version(selected)])?;
         if selected.value.is_none() {
@@ -517,6 +535,17 @@ impl Eng<'_> {
                     );
                 }
             }
+            Some("cancelled")
+                if allow_retry
+                    && actual["cancel_requested"] == true
+                    && actual["consumed"] == false
+                    && actual["finished"].is_number()
+                    && actual["external_message"].is_null()
+                    && actual["external_turn"].is_null()
+                    && session_record.external_session.is_none() =>
+            {
+                result["status"] = json!("cancelled_before_launch");
+            }
             Some("failed" | "cancelled" | "needs_reconciliation" | "waiting_interaction") => {
                 result["status"] = json!("blocked");
                 result["reason"] = json!("架构师评估未交付，请查看原轮次");
@@ -540,12 +569,7 @@ impl Eng<'_> {
                 }
             }
         }
-        let assessment = self.conflict_assessment(
-            commit,
-            &self.conflict_assessment_source(failed)?,
-            failed,
-            conflict,
-        )?;
+        let (_, assessment) = self.conflict_assessment(commit, failed, conflict)?;
         let can_rework = assessment.is_null()
             || assessment["verdict"]["impact"] == "design"
             || (assessment["verdict"]["impact"] == "implementation" && conflict.producer.is_some());
@@ -570,8 +594,7 @@ impl Eng<'_> {
         conflict: &DeliveryConflict,
         fingerprint: &str,
     ) -> Result<Value> {
-        let selected = self.conflict_assessment_source(failed)?;
-        commit.witness([version(&selected)])?;
+        let (selected, _) = self.conflict_assessment(&mut commit, failed, conflict)?;
         require(selected.value.is_none(), "本轮冲突已有架构师评估")?;
         require(
             !commit.execution_active(failed)?,
@@ -818,7 +841,7 @@ impl Eng<'_> {
         ])?;
         self.admit_native_conversation_input(command, fingerprint, NativeConversationInput {
             session, original:session_row, read_set:reads, changes:plan.changes, provenance,
-            input, client:format!("delivery-assessment:{}", failed.execution.id), references:json!([]),
+            input, client:request.id.replacen("delivery-architect-assessment:", "delivery-assessment:", 1), references:json!([]),
             task_source:None, code_view:None, workspace:None, origin:Origin::External,
             capture:Some((architect, ConversationCaptureFacts {read_set:ReadSet::default(),
                 content:json!({"kind":"delivery_conflict_assessment","call_id":conflict.call_id}), documents:document_ids,
@@ -833,19 +856,13 @@ impl Eng<'_> {
         failed: &WorkflowResources,
         conflict: &DeliveryConflict,
     ) -> Result<StepExecution> {
-        let verdict = self.conflict_assessment(
-            commit,
-            &self.conflict_assessment_source(failed)?,
-            failed,
-            conflict,
-        )?;
+        let (selected, verdict) = self.conflict_assessment(commit, failed, conflict)?;
         let plan: Option<ArchitectRecoveryPlan> = verdict["verdict"]["plan"]
             .as_object()
             .map(|_| serde_json::from_value(verdict["verdict"]["plan"].clone()))
             .transpose()
             .map_err(|e| err("storage", e.to_string()))?;
         if verdict["verdict"]["impact"] == "design" {
-            let selected = self.conflict_assessment_source(failed)?;
             let request = restored(self.0, &selected)?;
             let feature = WorkflowHeaderFacts::read(self.0, &failed.instance.root_instance_id)?;
             let design = feature.step(self, &text(&request.data, "architect_execution_id")?)?;
@@ -910,7 +927,7 @@ impl Eng<'_> {
             .as_ref()
             .is_some_and(|p| p.strategy == RecoveryStrategy::Rebase)
         {
-            let request = restored(self.0, &self.conflict_assessment_source(failed)?)?;
+            let request = restored(self.0, &selected)?;
             assessment["private_rebase"] = json!({
                 "source_revision":conflict.details["source_revision"],
                 "target_revision":conflict.details["target_revision"],
@@ -1261,6 +1278,31 @@ impl Eng<'_> {
         };
         let selected = one(self.store.as_ref(), "governance", id)?;
         let call = restored(self.0, &selected)?;
+        if call.data["effect_id"].is_null() {
+            // A rejected local target check never received a workspace fence.
+            // Bind both the original rejection and the absence of a grant.
+            let absent = one(
+                self.store.as_ref(),
+                "governance",
+                &format!("platform-effect:{}", call.id),
+            )?;
+            require(
+                call.r#type == "platform_call"
+                    && call.scope == resources.record.scope
+                    && call.id == resources.execution.id
+                    && call.data["request"]["execution_id"] == resources.execution.id
+                    && call.data["request"]["instance_id"] == resources.record.id
+                    && call.data["issuer"] == "kernel_platform"
+                    && call.data["handler"] == "git.delivery.merge"
+                    && call.data["status"] == "failed"
+                    && call.data["remote_effect"] == "not_applied"
+                    && call.data["error"]["code"] == "stale_target"
+                    && call.data["error"]["execution_failure"]["effect"] == "not_applied"
+                    && absent.value.is_none(),
+                "合入前检查缺少可核对的原目标变化凭证",
+            )?;
+            return commit.witness([version(&selected), version(&absent)]);
+        }
         let original = one(
             self.store.as_ref(),
             "governance",

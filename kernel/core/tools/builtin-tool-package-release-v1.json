@@ -1,0 +1,27 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-package-release",
+  "revision": 1,
+  "scope": "global",
+  "name": "提交已批准的发布",
+  "data": {
+    "qualified_name": "package.release",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "candidate": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "candidate"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

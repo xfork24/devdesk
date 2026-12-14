@@ -1,6 +1,88 @@
 use super::*;
 
 impl Engine {
+    /// Earlier reconciliation could settle the step while leaving its
+    /// negative platform call open. Permit only a fresh inspection of that
+    /// exact failed call. The inspector must verify the original proof again.
+    pub(in crate::workflow_recovery) fn unsettled_negative_call(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        execution: &StepExecution,
+    ) -> Result<bool> {
+        let Some(id) = execution.tool_call_id.as_ref().filter(|id| {
+            execution.status == StepExecutionStatus::Failed
+                && execution.failure.as_ref().is_some_and(|failure| {
+                    failure.kind == ExecutionFailureKind::Technical
+                        && failure.effect == ExecutionFailureEffect::NotApplied
+                        && &failure.source_ref == *id
+                })
+        }) else {
+            return Ok(false);
+        };
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let call = restored(self, &selected)?;
+        commit.witness([version(&selected)])?;
+        Ok(call.r#type == "platform_call"
+            && call.data["issuer"] == "kernel_platform"
+            && call.data["status"] == "needs_reconciliation"
+            && call.data["remote_effect"] == "not_applied"
+            && call.data["request"]["execution_id"] == execution.id
+            && call.data["request"]["instance_id"] == execution.workflow_instance_id)
+    }
+
+    /// Never re-execute a project service to inspect it. Missing records are
+    /// inconclusive until an immutable error from this very invocation exists.
+    pub(super) fn project_service_outcome(
+        &self,
+        effect: &ConfigurationRecord,
+        action: &PlatformAction,
+    ) -> Result<Option<(ReconciliationFact, Vec<ResourceVersion>)>> {
+        let PlatformAction::ProjectService { request } = action else {
+            return Ok(None);
+        };
+        let Some(key) = self
+            .domain_reader
+            .as_ref()
+            .and_then(|port| port.project_service_receipt_key(request))
+        else {
+            return Ok(None);
+        };
+        require(
+            effect.r#type == "platform_effect_intent"
+                && effect.immutable
+                && effect.data["request_digest"] == configuration_hash(request)
+                && effect.scope.project_id() == Some(request.project_id.as_str())
+                && self.store.project_id().as_ref() == Some(&request.project_id)
+                && request.caller.is_none(),
+            "项目服务核对不能替换原执行或项目",
+        )?;
+        let records = self.store.read_resources(&[key])?;
+        let [row] = records.as_slice() else {
+            return Err(err("storage", "项目服务核对缺少原回执位置"));
+        };
+        let mut reads = vec![version(row)];
+        if let Some(record) = &row.value {
+            require(record["value"].is_object(), "项目服务回执无效")?;
+            return Ok(Some((
+                ReconciliationFact::Platform {
+                    receipt: record["value"].clone(),
+                },
+                reads,
+            )));
+        }
+        let Some((observed, Err(error))) = self.platform_observed(effect, "result")? else {
+            return Ok(None);
+        };
+        reads.push(observed);
+        Ok(Some((
+            ReconciliationFact::PlatformNotApplied {
+                source: effect.id.clone(),
+                error: error.technical_not_applied(),
+            },
+            reads,
+        )))
+    }
+
     pub(super) fn inspect_workflow_reconciliation(
         &self,
         root: &WorkflowHeaderFacts,
@@ -166,8 +248,54 @@ impl Engine {
             {
                 return Ok(ReconciliationFact::NotApplied { source: effect.id });
             }
-            if let Some((_, Ok(Some(receipt)))) = self.platform_observed(&effect, "result")? {
-                return Ok(ReconciliationFact::Platform { receipt });
+            match self.platform_observed(&effect, "result")? {
+                Some((_, Ok(Some(receipt)))) => {
+                    return Ok(ReconciliationFact::Platform { receipt });
+                }
+                // A technical preflight can fail before the extension gets a
+                // writer, yet its error code can still request reconciliation.
+                // Only the kernel's exact, sealed negative observation counts.
+                Some((observed, Err(error)))
+                    if matches!(&plan.action, PlatformAction::EngineExtension { .. })
+                        && kernel_observed_not_applied(
+                            &call.data,
+                            &observed.resource.id,
+                            &error,
+                        ) =>
+                {
+                    let request: PlatformToolRequest =
+                        serde_json::from_value(call.data["request"].clone())
+                            .map_err(|e| err("storage", e.to_string()))?;
+                    require(
+                        effect.r#type == "platform_effect_intent"
+                            && effect.immutable
+                            && effect.definition_id == call.id
+                            && effect.scope == call.scope
+                            && effect.data["issuer"] == "kernel_platform"
+                            && effect.data["request_digest"] == configuration_hash(&request)
+                            && request.instance_id == root.record.id
+                            && request.step_execution_id() == resources.execution.id
+                            && request.caller.is_none(),
+                        "未应用回执与原平台执行意图不匹配",
+                    )?;
+                    if let Some(fence) = &plan.fence {
+                        let current =
+                            restored(self, &one(self.store.as_ref(), "governance", &fence.id)?)?;
+                        require(
+                            current.r#type == "platform_workspace_fence"
+                                && current.scope == call.scope
+                                && current.data["call_id"] == call.id
+                                && current.data["status"] == "closed"
+                                && current.data["observation_id"] == observed.resource.id,
+                            "原平台操作的写入资格尚未用同一回执关闭",
+                        )?;
+                    }
+                    return Ok(ReconciliationFact::NotApplied { source: call.id });
+                }
+                _ => {}
+            }
+            if let Some((fact, _)) = self.project_service_outcome(&effect, &plan.action)? {
+                return Ok(fact);
             }
             let inspected = (|| {
                 for ext in crate::registered_engine_extensions() {

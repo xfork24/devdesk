@@ -77,6 +77,31 @@ pub struct DomainRelation {
 type Relations = BTreeMap<String, Vec<Id>>;
 const MAX_RELATION_OBJECTS: usize = 256;
 
+/// A declared delegated origin belongs to a receiver-side submission. Neither
+/// an ordinary edit nor a batch mutation may introduce, replace or strip it.
+fn reject_delegated_origin(previous: Option<&Value>, data: &Value) -> Result<()> {
+    require(
+        data["origin"]["kind"] != "delegated"
+            && data.get("repair_of").is_none()
+            && previous.is_none_or(|old| old["origin"]["kind"] != "delegated"),
+        "受托工作只能通过原委托及其修订入口创建和变更",
+    )?;
+    if data.get("request_revision").is_some()
+        || previous.is_some_and(|v| v.get("request_revision").is_some())
+    {
+        let revision = previous
+            .and_then(|v| v["request_revision"].as_u64())
+            .unwrap_or(0);
+        require(
+            revision
+                .checked_add(1)
+                .is_some_and(|next| data["request_revision"] == next),
+            "请求修订必须按原版本递增",
+        )?;
+    }
+    Ok(())
+}
+
 /// The entities a handler asks the kernel for: every object of these types in its project.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -545,6 +570,29 @@ impl Engine {
         )
     }
 
+    /// Bind registered list fields to the submitting project's immutable
+    /// material identities and OCC versions. Never scan arbitrary user JSON.
+    pub(crate) fn material_list_versions(
+        &self,
+        field: &Value,
+        data: &Value,
+    ) -> Result<Vec<ResourceVersion>> {
+        let Some(list) = field.as_str().and_then(|field| data.get(field)) else {
+            return Ok(Vec::new());
+        };
+        let records: Vec<MaterialRef> = serde_json::from_value(list.clone())
+            .map_err(|e| err("invalid_params", e.to_string()))?;
+        require(records.len() <= 32, "材料引用超过单次上限")?;
+        require(
+            records.iter().all(|m| !m.purpose.starts_with("holdout:")),
+            "留验专用材料不可作为业务实体输入",
+        )?;
+        records
+            .iter()
+            .map(|reference| self.material_witness(reference))
+            .collect()
+    }
+
     pub fn read_domain_entity(&self, id: &str) -> Result<Value> {
         let project = self.domain_entity_project()?;
         let row = one(
@@ -607,6 +655,16 @@ impl Engine {
         }
         let type_ref = text(&command.payload, "type_ref")?;
         let previous = extract(&row, &project)?;
+        if command.payload["public_origin"] == true {
+            require(
+                command.payload["data"]["origin"]["kind"] != "improvement",
+                "自动立项来源只能由工作流签发",
+            )?;
+            reject_delegated_origin(
+                previous.as_ref().map(|e| &e["data"]),
+                &command.payload["data"],
+            )?;
+        }
         if row.value.is_some() && previous.is_none() {
             return Err(err("not_found", "领域对象已删除"));
         }
@@ -629,6 +687,12 @@ impl Engine {
         )?;
         let links = relations(command.payload.get("relations"))?;
         let mut versions = vec![version(&row), version(&live), version(&active)];
+        versions.extend(
+            self.material_list_versions(
+                &command.payload["material_list"],
+                &command.payload["data"],
+            )?,
+        );
         versions.extend(entity_read_version(command, &project)?);
         let require_unstarted = command
             .payload
@@ -897,6 +961,12 @@ impl Engine {
                 .entity_type(&project, &type_ref)?
                 .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
             validator.validate_arguments(&spec.schema, data)?;
+            if spec.schema["x-devdesk-delegated-origin"] == true {
+                reject_delegated_origin(None, data)?;
+            }
+            reads = reads.merge(
+                self.material_list_versions(&spec.schema["x-devdesk-material-list"], data)?,
+            )?;
             transition(&spec.schema["x-devdesk-lifecycle"], None, data)?;
             reads = reads.merge(check_artifact_fields(
                 self.store.as_ref(),
@@ -1072,6 +1142,12 @@ impl Engine {
                 "领域对象数据超出预算",
             )?;
             validator.validate_arguments(&spec.schema, &data)?;
+            if spec.schema["x-devdesk-delegated-origin"] == true {
+                reject_delegated_origin(Some(&entity["data"]), &data)?;
+            }
+            reads = reads.merge(
+                self.material_list_versions(&spec.schema["x-devdesk-material-list"], &data)?,
+            )?;
             transition(
                 &spec.schema["x-devdesk-lifecycle"],
                 Some(&entity["data"]),
@@ -1553,6 +1629,9 @@ impl WorkflowCommit<'_> {
                 .as_ref()
                 .ok_or_else(|| err("configuration_required", "缺少领域交付 Schema 校验器"))?
                 .validate_arguments(&target.schema, value)?;
+            if target.schema["x-devdesk-delegated-origin"] == true {
+                reject_delegated_origin(None, value)?;
+            }
             transition(&target.schema["x-devdesk-lifecycle"], None, value)?;
             let execution = root
                 .steps

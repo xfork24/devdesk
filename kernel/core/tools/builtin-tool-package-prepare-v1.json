@@ -1,0 +1,43 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-package-prepare",
+  "revision": 1,
+  "scope": "global",
+  "name": "受管构建与试装",
+  "data": {
+    "qualified_name": "package.prepare",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "plan": {
+          "type": "object"
+        },
+        "day": {
+          "type": "string"
+        },
+        "materials": {
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "implementation": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "plan",
+        "day",
+        "materials",
+        "title",
+        "implementation"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

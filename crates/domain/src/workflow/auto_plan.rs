@@ -60,6 +60,9 @@ impl AgentPlanProposal {
     /// An installed Standard is an obligation set. A proposal can add ordering and
     /// task context but cannot substitute nodes, change guards or remove edges.
     pub fn refine(&self, mut base: WorkflowDefinition) -> Result<WorkflowDefinition> {
+        if base.has_phases() {
+            return self.refine_phases(base);
+        }
         let keys = self.checked(base.steps.len())?;
         require(
             self.result.is_none() && keys.len() == base.steps.len(),
@@ -101,6 +104,62 @@ impl AgentPlanProposal {
             !has_agent || elaborated,
             "请为本次目标细化至少一个 Agent 任务",
         )?;
+        base.validate()?;
+        Ok(base)
+    }
+
+    fn refine_phases(&self, mut base: WorkflowDefinition) -> Result<WorkflowDefinition> {
+        base.validate()?;
+        let keys = self.checked(base.stages.len())?;
+        require(
+            self.result.is_none() && keys.len() == base.stages.len(),
+            "必须覆盖所有阶段和验收",
+        )?;
+        let mut elaborated = false;
+        let mut has_agent = false;
+        for stage in &base.stages {
+            let contract = stage
+                .dispatch
+                .as_ref()
+                .ok_or_else(|| err("invalid_workflow", "阶段合同缺失"))?;
+            let item = self
+                .nodes
+                .iter()
+                .find(|n| n.key == stage.key)
+                .ok_or_else(|| err("invalid_workflow", format!("遗漏阶段 {}", stage.key)))?;
+            let required = base.phase_dependencies(&stage.key);
+            require(
+                item.role_ref.is_none() && required.iter().all(|k| item.dependencies.contains(k)),
+                "不能替换阶段主责或移除前置条件",
+            )?;
+            // Extra ordering edges bind the entire predecessor phase. Keep
+            // every original operation, provenance link and review untouched.
+            let extra: Vec<_> = base
+                .steps
+                .iter()
+                .filter(|s| !required.contains(&s.stage) && item.dependencies.contains(&s.stage))
+                .map(|s| s.key.clone())
+                .collect();
+            for operation in base.steps.iter_mut().filter(|s| s.stage == stage.key) {
+                operation.dependencies.extend(extra.clone());
+                if operation.key != contract.primary {
+                    continue;
+                }
+                let agent = matches!(operation.executor, StepExecutor::Agent { .. });
+                has_agent |= agent;
+                if let Some(task) = &item.task {
+                    require(agent, "只有主责 Agent 能接受阶段任务补充")?;
+                    let prompt = operation
+                        .task_instructions
+                        .as_mut()
+                        .ok_or_else(|| err("invalid_workflow", "阶段缺少主责任务"))?;
+                    prompt.push_str("\n\n本次阶段任务补充\n");
+                    prompt.push_str(task);
+                    elaborated = true;
+                }
+            }
+        }
+        require(!has_agent || elaborated, "请为本次目标细化至少一个主责阶段")?;
         base.validate()?;
         Ok(base)
     }

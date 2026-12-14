@@ -167,7 +167,7 @@ impl Engine {
         if let Some(source_publication) = document.delivery_evidence_step("source_publication")
             && e.failure
                 .as_ref()
-                .is_some_and(|f| f.code == "stale_target" && f.automatic_retry_safe())
+                .is_some_and(WorkflowFailure::requires_delivery_refresh)
         {
             let published = root.step(self, source_publication)?;
             if published.execution.status == StepExecutionStatus::Completed {

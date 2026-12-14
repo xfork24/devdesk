@@ -8,15 +8,19 @@ const MAX_ASSISTANT: usize = 1024 * 1024;
 pub(super) struct Acp {
     pub bridge: bridge::Bridge,
     pub config: PathBuf,
+    pub state: PathBuf,
+    pub journal: Option<acp_usage::ZcodeJournal>,
     assistant: String,
     allow_once: HashMap<String, String>,
 }
 
 impl Acp {
-    pub(super) fn new(bridge: bridge::Bridge, config: PathBuf) -> Self {
+    pub(super) fn new(bridge: bridge::Bridge, config: PathBuf, state: PathBuf) -> Self {
         Self {
             bridge,
             config,
+            state,
+            journal: None,
             assistant: String::new(),
             allow_once: HashMap::new(),
         }
@@ -161,6 +165,7 @@ pub(super) fn project(
     }
     let acp = worker.acp.as_mut().expect("ACP worker");
     let mut terminal = None;
+    let mut samples = vec![];
     for frame in frames {
         activity.serial += 1;
         if frame["jsonrpc"] != "2.0" {
@@ -176,6 +181,24 @@ pub(super) fn project(
                     return Err(prompt_rejection(error, &worker.log));
                 }
                 let (outcome, reason) = stop_reason(reason, frame.get("error"), &worker.log)?;
+                samples = match worker.provider {
+                    HarnessProvider::Opencode => acp_usage::opencode(&frame["result"]["usage"])
+                        .map(|sample| {
+                            // The ACP prompt response meters the whole turn. The JSON-RPC
+                            // id is local to one worker, so a replay must key on the turn.
+                            let item =
+                                format!("opencode:usage:{}", configuration_hash(&activity.turn));
+                            (item, sample)
+                        })
+                        .into_iter()
+                        .collect(),
+                    HarnessProvider::Zcode => acp
+                        .journal
+                        .take()
+                        .and_then(|j| j.samples(&worker.session))
+                        .unwrap_or_default(),
+                    _ => vec![],
+                };
                 terminal = Some((outcome, reason));
                 break;
             }
@@ -279,6 +302,16 @@ pub(super) fn project(
         acp.bridge.revoke();
         observe_admission(activity, &mut output);
         flush(acp, activity, &mut output);
+        for (item, sample) in samples {
+            output.push(Obs::Message {
+                turn: activity.turn.clone(),
+                key: format!("{}:{item}", activity.turn),
+                content: serde_json::to_string(&sample).map_err(storage)?,
+                kind: ConversationEventKind::Usage,
+                mode: MessageMode::Full,
+                item,
+            });
+        }
         activity.done = true;
         output.push(Obs::Terminal {
             turn: activity.turn.clone(),

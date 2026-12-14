@@ -64,3 +64,5 @@ export { PermissionResources } from "./PermissionResources";
 export { ResourceEditor } from "./AgentCatalog";
 export { StandardManager } from "./StandardManager";
 export { WorkflowManager } from "./WorkflowManager";
+export * from "./MaterialPicker";
+export * from "./WorkflowDelegations";

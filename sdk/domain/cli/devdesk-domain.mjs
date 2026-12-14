@@ -12,6 +12,8 @@
 //   devdesk-domain discover [--url HOST | --catalog FILE]  emit the public capability catalog as JSON
 //   devdesk-domain compile-rules SESSION --global|--project ID --digest HASH --url HOST --out DIR
 //   devdesk-domain compile-model MODEL --out DIR [--base-model FILE --project ID --url HOST]
+//   devdesk-domain process-materials REQUEST.json    run inspect/preview/render on local materials
+//   devdesk-domain build-report PLAN.json --out ZIP [--manifest RECEIPT] [--source-dir DIR] [--previous-archive ZIP]
 //   devdesk-domain select-model DIR --project ID --url HOST [--approve HASH] [--rollback FILE]
 //
 // Build independence: this command needs only the SDK artifact, the package directory, Node >= 24,
@@ -33,10 +35,11 @@ import path from "node:path";
 import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
 import { assemble } from "../lib/package.mjs";
-import { discoverCapabilities } from "../lib/capability-discovery.mjs";
+import { bindCapabilities, discoverCapabilities } from "../lib/capability-discovery.mjs";
 import { startJoint, exportJoint, compareJoint } from "../lib/joint-delivery.mjs";
 import { readSelection, reconcile, selectModel } from "../lib/model-revision.mjs";
 import { compileDomainModel, discussionModel } from "../lib/domain-model.mjs";
+import { processMaterials, reportModel, reportPage, reportReceipt } from "../lib/report-package.mjs";
 import {
   generateKeyPair,
   signEntries,
@@ -80,6 +83,20 @@ const positional = (index = 0) =>
       !argument.startsWith("--") && !(at && rest[at - 1].startsWith("--")),
   )[index];
 const ordered = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
+const targetSdk = () => {
+  const sdk = loadSdk({ flag: option("--sdk") });
+  if (!flag("--capabilities") && !flag("--capabilities-sha256")) return sdk;
+  const file = option("--capabilities");
+  if (!file) throw new Failure("请指定 --capabilities FILE");
+  const snapshot = readJson(file);
+  if (snapshot.discovery) {
+    const [problem] = schemaChecks(sdk, [{
+      schema: "domain-capability-discovery.schema.json", instance: snapshot.discovery,
+    }]);
+    if (problem) throw new Failure(problem);
+  }
+  return bindCapabilities(sdk, snapshot, option("--capabilities-sha256"));
+};
 
 // The schema checks run in one Python process; the SDK carries the same schemas the Host
 // validates a package with at install.
@@ -602,7 +619,7 @@ try {
     }
     console.log(`devdesk-domain: 骨架已写入 ${directory}`);
   } else if (command === "check") {
-    const sdk = loadSdk({ flag: option("--sdk") });
+    const sdk = targetSdk();
     const directory = path.resolve(positional() ?? ".");
     const assembled = checkPackage(directory, sdk, {
       writeUsage: flag("--write"),
@@ -611,11 +628,11 @@ try {
       `devdesk-domain: OK — ${assembled.sources.length} 个源定义，${assembled.manifest.requires.handlers.length} 个平台处理器，${assembled.manifest.requires.extensions.length} 个扩展组`,
     );
   } else if (command === "test") {
-    const sdk = loadSdk({ flag: option("--sdk") });
+    const sdk = targetSdk();
     const directory = path.resolve(positional() ?? ".");
     testPackage(directory, sdk);
   } else if (command === "build") {
-    const sdk = loadSdk({ flag: option("--sdk") });
+    const sdk = targetSdk();
     const directory = path.resolve(positional() ?? ".");
     buildArchive(directory, sdk, {
       outFile: option("--out"),
@@ -705,14 +722,24 @@ try {
       readJson(path.join(dir,"catalog/defaults.json")),option("--approve"),
       flag("--rollback")?readJson(option("--rollback")):undefined);
     console.log(JSON.stringify(receipt, null, 2));
-  } else if (command === "compile-model" || command === "compile-rules") {
+  } else if (command === "process-materials") {
+    if (!positional()) throw new Failure("需要材料请求文件");
+    const sdk = loadSdk({ flag: option("--sdk") });
+    console.log(JSON.stringify(processMaterials(sdk, readJson(positional()), true)));
+  } else if (["compile-model", "compile-rules", "build-report"].includes(command)) {
     const input = positional();
     const output = option("--out");
     if (!input || !output)
       throw new Failure(`${command} 需要输入及 --out 新目录`);
-    const sdk = loadSdk({ flag: option("--sdk") });
-    let model, preview;
-    if (command === "compile-rules") {
+    const sdk = targetSdk();
+    let model, preview, plan, proof;
+    if (command === "build-report") {
+      plan = readJson(input);
+      proof = processMaterials(sdk, {operation:"compile", plan});
+      model = reportModel(plan, option("--mode"));
+      if (flag("--base-model") || flag("--decisions") || flag("--adopted-model"))
+        throw new Failure("报表构建需使用已确认的完整规则");
+    } else if (command === "compile-rules") {
       const url = option("--url");
       const project = option("--project");
       const digest = option("--digest");
@@ -741,7 +768,7 @@ try {
         const url=option("--url"), project=option("--project");
         if (!url || !project) throw new Failure("需要 --url 和 --project 或离线 --adopted-model");
         const call=rpcCall.bind(null,url,await openHostSession(url));
-        ({team,selection}=await readSelection(call,project,base));
+        ({team,selection}=await readSelection(call,project,base,validate(model)));
       }
       ({model,report} = reconcile(base,team,validate(model),
         flag("--decisions") ? readJson(option("--decisions")) : {}));
@@ -750,10 +777,14 @@ try {
       throw new Failure("缺少 --base-model 共同来源");
     }
     const files = compileDomainModel(validate(model), sdk, preview, report);
+    if (plan) reportPage(files, plan, proof,option("--previous-archive"));
     files.set(".model.json",model);
     if(report)files.set(".model-merge.json",report);
     if (preview) files.set(".discussion-rules.json", preview);
-    if (existsSync(output)) throw new Failure("输出目录已存在");
+    const outputs = [output, ...(plan ? [option("--source-dir"),option("--manifest")] : [])]
+      .filter(Boolean).map((file) => path.resolve(file));
+    if (outputs.some((file) => existsSync(file)) || new Set(outputs).size !== outputs.length)
+      throw new Failure("输出目录已存在或输出路径重复");
     const temporary = mkdtempSync(path.resolve(output) + ".tmp-");
     try {
       for (const [file, data] of files) {
@@ -763,7 +794,17 @@ try {
         writeFileSync(destination, contents, { flag: "wx", mode: 0o600 });
       }
       checkPackage(temporary, sdk);
-      renameSync(temporary, output);
+      if (plan) {
+        testPackage(temporary, sdk);
+        const built = buildArchive(temporary, sdk, {
+          outFile: output, signKey: option("--sign-key"),
+          keyId: option("--key-id"), publisher: option("--publisher"),
+        });
+        const manifest = reportReceipt(plan, proof, built, sdk);
+        if (option("--manifest")) writeFileSync(option("--manifest"),
+          JSON.stringify(manifest, null, 2) + "\n", { flag: "wx", mode: 0o600 });
+        if (option("--source-dir")) renameSync(temporary, option("--source-dir"));
+      } else renameSync(temporary, output);
     } finally {
       rmSync(temporary, { recursive: true, force: true });
     }
@@ -781,7 +822,8 @@ try {
       }]);
       if (problem) throw new Failure(problem);
     }
-    console.log(JSON.stringify(discoverCapabilities(sdk, catalog), null, 2));
+    const source = url ? new URL(url).origin : file ? "catalog" : "sdk";
+    console.log(JSON.stringify(discoverCapabilities(sdk, catalog, source), null, 2));
   } else if (command === "verify") {
     const target = path.resolve(positional() ?? ".");
     const url = option("--url");

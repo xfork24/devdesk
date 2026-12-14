@@ -9,6 +9,10 @@ use crate::{
 
 #[derive(Clone, Serialize, Deserialize)]
 pub enum PlatformAction {
+    /// A registered Host operation receives only the already-authorized, frozen request.
+    ProjectService {
+        request: Box<PlatformToolRequest>,
+    },
     Value(Value),
     DomainRead {
         project: Id,
@@ -181,6 +185,13 @@ impl Engine {
             };
         } else {
             plan.action = match request.definition.qualified_name.as_str() {
+                "material.process"
+                | "workflow.delegation.offer"
+                | "query.workflow_delegation"
+                | "package.prepare"
+                | "package.release" => PlatformAction::ProjectService {
+                    request: Box::new(request.clone()),
+                },
                 "materials.capture" => PlatformAction::Value(
                     json!({"inputs":p,"captured_at":now(),"operation_id":request.execution_id}),
                 ),

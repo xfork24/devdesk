@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { executionGroups } from "../../plugins/software-development/web/src/workflow/records/workflow-record-data.ts";
+import { lowerPhases } from "../../sdk/domain/lib/phase-workflow.mjs";
 import { readFileSync } from "node:fs";
 import { authorizeDelivery, connectProject, discoverTests } from "../../plugins/software-development/runtime/worker.mjs";
 
@@ -110,6 +112,17 @@ test("Task requires a real assertion Red and the same frozen file and recipe Gre
       change(input.facts); deny(input);
     }
   }
+});
+
+test("Task merge consumes the current independent phase review while legacy Tasks remain readable", () => {
+  const input = task();
+  assert.equal(authorizeDelivery(input).allowed, true);
+  input.facts.candidate_advisory = {};
+  deny(input);
+  input.facts.candidate_advisory.result = { approve: false };
+  deny(input);
+  input.facts.candidate_advisory.result.approve = true;
+  assert.equal(authorizeDelivery(input).allowed, true);
 });
 
 test("only a signed exploration waiver covers an unexecuted project suite, never independent tests", () => {
@@ -232,7 +245,7 @@ test("P5c baseline and candidate CI failures require additive repairs after a re
   const scope = plan.map(item=>item.title).join("，");
   const defaults = read("../../plugins/software-development/catalog/defaults.json");
   const rev = defaults.workflow_ref.split(":").at(-1);
-  const document = read(`../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v${rev}.json`).data;
+  const document = lowerPhases(read(`../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v${rev}.json`)).data;
   const implementation = document.steps.find(s=>s.key==="implementation");
   const merge = {step:"merge",status:"needs_reconciliation"};
   const runtime = {active_plan_revision_id:"original", plan:{document},
@@ -268,13 +281,57 @@ test("target advances after approval, forcing new candidate evidence and a fresh
   assert.deepEqual(authorizeDelivery(sign(input)),{allowed:true});
 });
 
+test("Engineering Standard retains historical gates while dispatching four Feature and two Task phases", () => {
+  const catalog = new URL("../../plugins/software-development/catalog/", import.meta.url);
+  const read = (file) => JSON.parse(readFileSync(new URL(file, catalog)));
+  const defaults = read("defaults.json");
+  const latest = read("standards/builtin-standard-engineering-delivery-v20.json");
+  assert.equal(defaults.standard_ref, `${latest.identity}:${latest.revision}`);
+  assert.deepEqual(latest.root_workflow_refs, [defaults.workflow_ref, defaults.task_workflow_ref]);
+  for (const [family, oldRevision, phaseKeys] of [
+    ["feature", 19, ["phase_requirements", "phase_design", "phase_integration", "phase_delivery"]],
+    ["task", 16, ["phase_tdd", "phase_integrate"]],
+  ]) {
+    const load = (v) => read(`workflows/builtin-workflow-${family}-development-v${v}.json`);
+    const previous = load(oldRevision);
+    assert.equal(lowerPhases(previous), previous);
+    const source = load(oldRevision + 1);
+    assert.deepEqual(source.data.steps.map(s => s.key), phaseKeys);
+    assert.ok(source.data.steps.every(s => s.executor.type === "phase" && s.executor.reviews.length));
+    const current = lowerPhases(source).data;
+    const keys = current.steps.map(s => s.key);
+    assert.deepEqual(keys.filter(key => key !== "delivery_review"), previous.data.steps.map(s => s.key));
+    const gates = doc => doc.steps.filter(s => s.confirmation === "human").map(s => s.key);
+    assert.deepEqual(gates(current), gates(previous.data));
+    const checks = doc => doc.operation_evidence["git.delivery"].checks["git.delivery.merge"];
+    assert.deepEqual(checks(current), family === "task"
+      ? [...checks(previous.data), "candidate_advisory"] : checks(previous.data));
+    assert.equal(current.inputs.feature.delivery_ref, "software-development.delivery-feature-request:2");
+    const changed = structuredClone(source);
+    changed.data.steps[0].executor.reviews = [];
+    assert.throws(() => lowerPhases(changed), /独立验收/);
+  }
+});
+
+test("execution history keeps old stages and nests Task phases under current Feature integration", () => {
+  const records = ["phase_tdd", "phase_integrate"].map(stage => ({stage, root_stage: "phase_integration"}));
+  const directory = executionGroups(records);
+  assert.equal(directory.length, 4);
+  assert.deepEqual(directory[2].entries, records);
+  assert.deepEqual(executionGroups(records, true).map(group => group.entries), [[records[0]], [records[1]]]);
+  assert.equal(executionGroups([{stage:"planning"}]).length,5);
+  assert.equal(executionGroups([{stage:"custom"}]).at(-1).id,"other");
+});
+
 test("D09 checks the frozen packet before consuming the signature or dispatching a merge", () => {
-  const workflow = JSON.parse(readFileSync(new URL(
-    "../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v19.json",
-    import.meta.url)));
-  const binding = workflow.data.operation_evidence["git.delivery"];
-  assert.deepEqual(binding.checks.$confirmation, ["approval"]);
-  assert.equal(binding.sources.approval.human_confirmation, true);
+  for (const revision of [19, 20]) {
+    const workflow = JSON.parse(readFileSync(new URL(
+      `../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v${revision}.json`,
+      import.meta.url)));
+    const binding = lowerPhases(workflow).data.operation_evidence["git.delivery"];
+    assert.deepEqual(binding.checks.$confirmation, ["approval"]);
+    assert.equal(binding.sources.approval.human_confirmation, true);
+  }
   const { context, facts } = feature();
   const approval = facts.approval;
   delete approval.human_confirmation;

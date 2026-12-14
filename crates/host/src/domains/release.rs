@@ -1,0 +1,1696 @@
+//! Build, trial, promote and verify the hand-off using the same package bytes.
+//! The role initiating the service never gets an administrative browser token.
+use super::*;
+use crate::material_processor::{execute, python, sdk_root};
+use devdesk_core::{
+    Engine, ExtensionRecord, PlatformToolRequest,
+    extension_runtime::{WorkflowHeaderFacts, now, one, restored},
+};
+use devdesk_domain::{MaterialRef, Result, StepExecutionStatus, configuration_hash, require};
+use std::{fs, path::PathBuf, process::Command as Process};
+
+const NS: &str = "devdesk.release.v1";
+
+#[cfg(test)]
+mod controller_tests;
+
+fn text<'a>(value: &'a Value, name: &str) -> Result<&'a str> {
+    value[name]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| err("invalid_params", format!("发布缺少 {name}")))
+}
+fn storage(e: impl std::fmt::Display) -> Error {
+    err("storage", e.to_string())
+}
+
+struct Scratch(PathBuf);
+impl Scratch {
+    fn new() -> Result<Self> {
+        let path = std::env::temp_dir().join(format!("devdesk-build-{}", uuid::Uuid::new_v4()));
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.create(&path).map_err(storage)?;
+        Ok(Self(path))
+    }
+}
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn confirmation(
+    engine: &Engine,
+    step: &devdesk_domain::StepExecution,
+) -> Result<(ResourceVersion, Option<Value>)> {
+    let approvals = one(engine.store.as_ref(), "workflow_confirmations", &step.id)?;
+    let signed = approvals
+        .value
+        .as_ref()
+        .and_then(Value::as_array)
+        .and_then(|rows| {
+            rows.iter()
+                .find(|r| {
+                    r["data"]["actor"]["kind"] == "human"
+                        && r["data"]["input_digest"] == step.input_digest
+                        && r["data"]["outputs"] == json!(step.outputs)
+                        && r["data"]["override_completion"] != true
+                })
+                .cloned()
+        });
+    Ok((devdesk_core::extension_runtime::version(&approvals), signed))
+}
+
+fn approved(engine: &Engine, root: &str, tag: &str) -> Result<(String, Value)> {
+    let h = WorkflowHeaderFacts::read(engine, root)?;
+    require(
+        !h.instance.paused
+            && !h.instance.cancel_requested
+            && !matches!(
+                h.instance.status,
+                StepExecutionStatus::Cancelled | StepExecutionStatus::Failed
+            ),
+        "执行已停止或暂停",
+    )?;
+    let mut selected = h
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .filter(|s| s.tags.iter().any(|t| t == tag));
+    let step = selected
+        .next()
+        .ok_or_else(|| err("permission_denied", "缺少签署节点"))?;
+    require(
+        selected.next().is_none()
+            && step.confirmation == devdesk_domain::ConfirmationPolicy::Human
+            && !step.allow_completion_override,
+        "签署配置不唯一或可覆盖",
+    )?;
+    let execution = h
+        .instance
+        .steps
+        .iter()
+        .find(|s| s.step == step.key && s.status == StepExecutionStatus::Completed)
+        .ok_or_else(|| err("permission_denied", "人审尚未完成"))?;
+    let proof = confirmation(engine, execution)?
+        .1
+        .ok_or_else(|| err("permission_denied", "未找到与输入和完整交付一致的真人签署"))?;
+    decisions::active(engine, text(&proof, "id")?)?;
+    let output = execution
+        .outputs
+        .get("result")
+        .ok_or_else(|| err("storage", "缺少受审输出"))?;
+    let output = restored(engine, &one(engine.store.as_ref(), "governance", output)?)?;
+    require(
+        output.immutable
+            && output.r#type == "workflow_output"
+            && output.data["execution_id"] == execution.id,
+        "签署输出来源不符",
+    )?;
+    if coverage::required(&h, execution) {
+        coverage::check(engine, &h, execution, &output.data["value"])?;
+    }
+    Ok((text(&proof, "id")?.to_owned(), output.data["value"].clone()))
+}
+
+mod candidates;
+mod coverage;
+pub(crate) mod decisions;
+pub(crate) mod feedback;
+pub(crate) mod holdout;
+mod impact;
+use impact::{fingerprint, report_config};
+
+fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value) -> Result<()> {
+    let trial = &result["trial"];
+    let audit = &trial["audit"];
+    let inputs = expected
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|m| m["sha256"].clone())
+        .collect::<Vec<_>>();
+    require(
+        !inputs.is_empty()
+            && audit["verified"] == true
+            && result["verified"] == true
+            && audit["inputs"] == json!(inputs)
+            && trial["input_digests"] == audit["inputs"]
+            && audit["day"] == *day
+            && audit["sha256"] == result["sha256"]
+            && audit["row_count"] == result["row_count"]
+            && trial["artifact_sha256"] == result["sha256"]
+            && trial["archive_sha256"] == manifest["archive_sha256"]
+            && trial["package_digest"] == manifest["archive_sha256"]
+            && trial["origin"]["root_id"] == trial["execution_id"]
+            && trial["execution_id"].is_string()
+            && trial["standard_ref"] == manifest["defaults"]["standard_ref"]
+            && trial["workflow_ref"] == manifest["defaults"]["workflow_ref"]
+            && audit["plan_digest"] == manifest["plan_digest"],
+        "独立核验与获批原件、试装执行或正式候选不符",
+    )
+}
+
+// Check a pending managed decision before accepting a human signature.
+// Completed decisions still use the ordinary command replay path.
+pub(super) fn preconfirm(
+    workspace: &Workspace,
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+    payload: &Value,
+) -> Result<Vec<ResourceVersion>> {
+    let h = WorkflowHeaderFacts {
+        record: resources.record.clone(),
+        instance: resources.instance.clone(),
+        header: resources.header.clone(),
+    };
+    let project = &h.instance.project_id;
+    let root = h.record.id.as_str();
+    let step = &resources.execution;
+    let Some(tag) = h
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .find(|s| s.key == step.step)
+        .and_then(|s| {
+            s.tags
+                .iter()
+                .find_map(|tag| tag.strip_prefix("required-decision:"))
+        })
+    else {
+        return Ok(Vec::new());
+    };
+    let needs_audit = tag == "requirements" && coverage::required(&h, step);
+    let needs_preview = needs_audit
+        || tag == "requirements"
+            && h.instance.plan.document.steps.iter().any(|s| {
+                s.key == step.step
+                    && s.tags
+                        .iter()
+                        .any(|t| t == "decision-preview:material.process")
+            });
+    if !matches!(tag, "acceptance" | "release") && !needs_preview {
+        return Ok(Vec::new());
+    }
+    let out = step
+        .outputs
+        .get("result")
+        .ok_or_else(|| err("storage", "缺少待签署的验收或上线输出"))?;
+    let value = restored(engine, &one(engine.store.as_ref(), "governance", out)?)?;
+    let decision = &value.data["value"];
+    if needs_preview {
+        require(
+            payload["outputs"] == json!(step.outputs)
+                && payload["input_digest"] == step.input_digest
+                && decision["complete"] == true
+                && decision["open"].as_array().is_some_and(Vec::is_empty)
+                && decision["coverage"].as_array().is_some_and(|rows| {
+                    !rows.is_empty()
+                        && rows.iter().all(|row| match row {
+                            Value::String(line) => !line.trim().is_empty(),
+                            Value::Object(item) => !item.is_empty(),
+                            _ => false,
+                        })
+                }),
+            "请核对本次完整需求的依据、未决事项及签署版本",
+        )?;
+        if needs_audit {
+            coverage::check(engine, &h, step, decision)?;
+        }
+        // Use the exact same sealed references and receipt as the business
+        // preview. Never accept a model's own assertion that the run worked.
+        let preview = crate::material_processor::process(
+            engine,
+            project,
+            &json!({
+                "command_id":format!("preview-{out}"),"operation":"preview",
+                "day":decision["day"],"plan":decision["plan"],"materials":decision["materials"]
+            }),
+        )?;
+        require(
+            preview["row_count"].as_u64().is_some_and(|n| n > 0)
+                && preview["plan_digest"].as_str().is_some_and(is_digest),
+            "签署前须通过实际样本试算",
+        )?;
+        return Ok(Vec::new());
+    }
+    if !holdout::managed(&h)
+        && !holdout::required(&h)
+        && engine
+            .store
+            .extension_state_list(NS, Some(&format!("build:{root}:")), 1)?
+            .is_empty()
+    {
+        return Ok(Vec::new());
+    }
+    let (proof, requirements) = approved(engine, root, "required-decision:requirements")?;
+    let build = candidates::bound(engine, &h, step)?;
+    let candidate = &build.value;
+    require(
+        candidate["requirements"] == proof
+            && candidate["archive"]["sha256"] == decision["archive_sha256"]
+            && if tag == "acceptance" {
+                candidate["sample"]["sha256"] == decision["sample_sha256"]
+            } else {
+                candidate["baseline"] == decision["baseline"]
+                    && candidate["review_digest"] == decision["review_digest"]
+                    && candidate["title"] == decision["title"]
+                    && candidate["domain"] == decision["domain"]
+            },
+        "待签内容与受管候选不符，请重新核对",
+    )?;
+    verify_audit(
+        &candidate["trial"],
+        &candidate["manifest"],
+        &requirements["materials"],
+        &requirements["day"],
+    )?;
+    let mut reads = holdout::require_passed(engine, root, &h, &proof, candidate)?;
+    reads.push(decisions::active(engine, &proof)?);
+    reads.push(ResourceVersion {
+        resource: ResourceKey::extension_state(NS, &build.key),
+        revision: build.revision,
+    });
+    reads.extend(candidates::guards(
+        engine,
+        root,
+        &candidate["implementation"],
+    )?);
+    if tag == "acceptance" {
+        require(
+            decision["passed"] == true
+                && decision["checks"].as_array().is_some_and(|c| !c.is_empty()),
+            "未通过独立验收",
+        )?;
+        return Ok(reads);
+    }
+    if h.instance.plan.document.steps.iter().any(|s| {
+        s.key == step.step
+            && s.tags
+                .iter()
+                .any(|t| t == "decision-requirements:requirements")
+    }) {
+        let basis = signed_requirements_input(engine, root, &step.id)?;
+        require(
+            basis["confirmation_id"] == proof
+                && decision["requirements_confirmation"] == proof
+                && decision["open"].as_array().is_some_and(Vec::is_empty),
+            "预演未核对当前需求签署或仍有未决上线条件，请由运营重新核实",
+        )?;
+    }
+    candidates::check_release_summary(engine, project, candidate, decision)?;
+    impact::check_pilot_driver(workspace, &candidate["baseline"])?;
+    let (h2, accepted) = approved(engine, root, "required-decision:acceptance")?;
+    candidates::accepted(engine, &h, "required-decision:acceptance", candidate)?;
+    reads.push(decisions::active(engine, &h2)?);
+    require(
+        candidate["signature"] == "trusted"
+            && accepted["passed"] == true
+            && accepted["archive_sha256"] == candidate["archive"]["sha256"]
+            && accepted["sample_sha256"] == candidate["sample"]["sha256"],
+        "已验收候选与上线版本不同或签名不可信",
+    )?;
+    require(
+        fingerprint(
+            workspace,
+            text(candidate, "domain")?,
+            text(candidate, "title")?,
+        )? == candidate["baseline"],
+        "项目范围、活动版本或所选配置在预演后已变化，请重新预演再签署",
+    )?;
+    Ok(reads)
+}
+
+pub(super) fn require_implementation_approval(
+    engine: &Engine,
+    request: &PlatformToolRequest,
+) -> Result<Option<devdesk_core::workflow_delegation::OfferBasis>> {
+    let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
+    let root = WorkflowHeaderFacts::read(engine, &member.instance.root_instance_id)?;
+    if root
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .any(|s| s.tags.iter().any(|t| t == "required-decision:requirements"))
+    {
+        let basis =
+            signed_requirements_input(engine, &root.record.id, request.step_execution_id())?;
+        super::handoff::require_new_revision(engine, &root.record.id, &request.arguments, &basis)?;
+        let guard = decisions::active(engine, text(&basis, "confirmation_id")?)?;
+        return Ok(Some(devdesk_core::workflow_delegation::OfferBasis {
+            value: basis,
+            guard,
+        }));
+    }
+    Ok(None)
+}
+
+/// Tie a dependent step to the exact signed output that the execution
+/// actually received, including for older tickets without a cached basis.
+pub(super) fn signed_requirements_input(
+    engine: &Engine,
+    root: &str,
+    execution: &str,
+) -> Result<Value> {
+    let (confirmation_id, h1) = approved(engine, root, "required-decision:requirements")?;
+    require(
+        h1["complete"] == true && h1["open"].as_array().is_some_and(Vec::is_empty),
+        "已签需求存在未决事项",
+    )?;
+    let confirmation = restored(
+        engine,
+        &one(engine.store.as_ref(), "governance", &confirmation_id)?,
+    )?;
+    let output = text(&confirmation.data["outputs"], "result")?;
+    let manifest = restored(
+        engine,
+        &one(
+            engine.store.as_ref(),
+            "governance",
+            &format!("workflow-inputs:{execution}"),
+        )?,
+    )?;
+    let digest = configuration_hash(&h1);
+    require(
+        confirmation.immutable
+            && confirmation.r#type == "workflow_confirmation"
+            && manifest.immutable
+            && manifest.r#type == "workflow_input_manifest"
+            && manifest.data["execution_id"] == execution
+            && receives_signed_value(&manifest.data, output, &digest),
+        "原执行未收到本版完整签署需求，请复核后重新派发",
+    )?;
+    Ok(
+        json!({"confirmation_id":confirmation_id,"output_id":output,"digest":configuration_hash(&h1)}),
+    )
+}
+
+// Agent inputs store the materialized digest. Tool arguments refer directly
+// to the immutable output checked by approved(), without a second value copy.
+fn receives_signed_value(manifest: &Value, output: &str, digest: &str) -> bool {
+    let entire = |source: &Value| source["port"] == "result" && source["pointer"] == "";
+    manifest["targets"].as_array().is_some_and(|targets| {
+        targets.iter().any(|t| {
+            t["origin_ref"] == output
+                && t["binding"]["type"] == "source"
+                && entire(&t["binding"]["source"])
+                && t["value_digest"] == digest
+        })
+    }) || manifest["executor_inputs"].as_array().is_some_and(|args| {
+        args.iter()
+            .any(|a| a["origin_ref"] == output && entire(&a["binding"]))
+    })
+}
+
+#[test]
+fn signed_inputs_require_the_full_current_immutable_output() {
+    let source = json!({"port":"result","pointer":"","step":"requirements"});
+    let mut agent = json!({"targets":[{"origin_ref":"current","binding":{"type":"source","source":source},"value_digest":"right"}]});
+    let mut worker = json!({"executor_inputs":[{"origin_ref":"current","binding":source}]});
+    for manifest in [&agent, &worker] {
+        assert!(receives_signed_value(manifest, "current", "right"));
+        assert!(!receives_signed_value(manifest, "stale", "right"));
+    }
+    assert!(!receives_signed_value(&agent, "current", "stale"));
+    agent["targets"][0]["binding"]["source"]["pointer"] = json!("/plan");
+    worker["executor_inputs"][0]["binding"]["pointer"] = json!("/plan");
+    for manifest in [&agent, &worker] {
+        assert!(!receives_signed_value(manifest, "current", "right"));
+    }
+}
+
+fn implementation(engine: &Engine, request: &PlatformToolRequest) -> Result<Option<Value>> {
+    use devdesk_core::workflow_delegation as ledger;
+    let route = &request.arguments["implementation"];
+    let root = &request.instance_id;
+    require(
+        route["evidence"].as_array().is_some_and(|a| !a.is_empty()),
+        "缺少实现依据",
+    )?;
+    super::handoff::require_current(engine, root, route)?;
+    match text(route, "route")? {
+        "direct" => {
+            ledger::require_settled(engine, root)?;
+            Ok(None)
+        }
+        "delegated" => {
+            let id = text(route, "delegation_id")?;
+            let row = ledger::item(engine, &format!("out:{id}"))?;
+            let ticket = &row.value;
+            let report = &ticket["report"];
+            let artifact = &report["package"];
+            require(
+                ticket["root"] == *root
+                    && ticket["source"] == request.project_id
+                    && ticket["request"]["entry"] == super::handoff::ENTRY
+                    && ticket["report_digest"] == configuration_hash(report)
+                    && report["status"] == "completed"
+                    && artifact["archive_sha256"] == artifact["archive"]["sha256"]
+                    && artifact["request_revision"] == ticket["request"]["revision"]
+                    && artifact["commit"].is_string(),
+                "受托制品、原请求或工程证据不一致",
+            )?;
+            if ticket["status"] == "reported" {
+                ledger::review(
+                    engine,
+                    id,
+                    row.revision,
+                    "package.prepare",
+                    text(ticket, "report_digest")?,
+                )?;
+            } else {
+                require(ticket["status"] == "accepted", "受托制品尚未交付")?;
+            }
+            ledger::require_settled(engine, root)?;
+            Ok(Some(artifact.clone()))
+        }
+        _ => Err(err("invalid_params", "未知实现路径")),
+    }
+}
+
+fn isolated_trial(
+    engine: &Engine,
+    project: &str,
+    p: &Value,
+    build: &Value,
+    archive: &std::path::Path,
+    expected: Option<&MaterialRef>,
+) -> Result<(Value, MaterialRef)> {
+    let refs: Vec<MaterialRef> = serde_json::from_value(p["materials"].clone()).map_err(storage)?;
+    require(
+        (2..=3).contains(&refs.len())
+            && refs.iter().map(|m| m.size as u128).sum::<u128>() <= MaterialRef::MAX_BYTES as u128,
+        "试装需要两份样本，可附带模板，总大小不超过 64 MiB",
+    )?;
+    let mut files = vec![];
+    for file in refs {
+        require(
+            file.project_id == project
+                && (expected.is_some() || !file.purpose.starts_with("holdout:")),
+            "样本不属于当前项目",
+        )?;
+        let data = engine.read_material(&file)?;
+        files.push(
+            json!({"name":file.name,"sha256":file.sha256,"content_base64":STANDARD.encode(data)}),
+        )
+    }
+    let sdk = sdk_root()?;
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let root = archive
+        .parent()
+        .ok_or_else(|| err("storage", "缺少试装目录"))?;
+    let mut trial = Process::new(python(&sdk));
+    trial
+        .env_clear()
+        .env("PATH", path)
+        .env("LANG", "en_US.UTF-8")
+        .env("DEVDESK_SDK", &sdk)
+        .env("DEVDESK_PYTHON", python(&sdk))
+        .env("HOME", root)
+        .args(["-E", "-B"])
+        .arg(sdk.join("lib/materials/trial.py"))
+        .current_dir(root);
+    let host = std::env::current_exe().map_err(storage)?;
+    let mut trial_input = json!({"host":host,"archive":archive,"plan":p["plan"],"materials":files,"day":p["day"],"manifest":build});
+    if let Some(expected) = expected {
+        require(
+            expected.project_id == project && expected.purpose == "holdout:expected",
+            "留验预期用途不正确",
+        )?;
+        let data = engine.read_material(expected)?;
+        trial_input["expected"] = json!({"name":"expected.xlsx","sha256":expected.sha256,"content_base64":STANDARD.encode(data)});
+    }
+    let data = execute(
+        trial,
+        serde_json::to_vec(&trial_input).map_err(storage)?,
+        96 * 1024 * 1024,
+    )?;
+    let mut reply: Value = serde_json::from_slice(&data).map_err(storage)?;
+    if expected.is_some() && reply["ok"] != true {
+        if reply["error"]["code"] == "holdout_difference" {
+            return Err(err("holdout_difference", "与独立预期不一致")
+                .with_context("location", reply["error"]["location"].clone()));
+        }
+        return Err(err("holdout_invalid", "留验文件或隔离试装未通过核验"));
+    }
+    require(reply["ok"] == true, "隔离环境试装失败")
+        .map_err(|e| e.with_context("trial", reply["error"].clone()))?;
+    let mut result = reply["result"].take();
+    let output = STANDARD
+        .decode(text(&result, "output_base64")?)
+        .map_err(storage)?;
+    require(
+        result["verified"] == true
+            && result["sha256"] == MaterialRef::digest(&output)
+            && result["plan_digest"] == build["plan_digest"],
+        "试装结果与构建物不一致",
+    )?;
+    result.as_object_mut().unwrap().remove("output_base64");
+    verify_audit(&result, build, &p["materials"], &p["day"])?;
+    let (name, purpose) = if expected.is_some() {
+        ("holdout.xlsx", "holdout:result")
+    } else {
+        ("trial.xlsx", "trial")
+    };
+    let file = engine.seal_material(project, name, purpose, &output)?;
+    Ok((result, file))
+}
+
+fn build_key(request: &PlatformToolRequest) -> String {
+    format!("build:{}:{}", request.instance_id, request.execution_id)
+}
+
+pub(super) fn build_receipt_key(request: &PlatformToolRequest) -> Option<ResourceKey> {
+    // A build is complete only at the immutable local commit. Neither a
+    // scratch archive nor a trial installation is a deployable candidate.
+    (request.definition.qualified_name == "package.prepare" && request.caller.is_none())
+        .then(|| ResourceKey::extension_state(NS, &build_key(request)))
+}
+
+// The local SDK build establishes the expected model and runtime. Archive
+// metadata, however, must describe the actual reviewed engineering delivery.
+fn bind_delegated_archive(
+    build: &mut Value,
+    package: &Value,
+    bytes: &[u8],
+    review: &Value,
+) -> Result<()> {
+    let digest = MaterialRef::digest(bytes);
+    let size = json!(bytes.len());
+    require(
+        package["archive"]["size"] == size
+            && package["archive"]["sha256"] == digest
+            && package["archive_sha256"] == digest
+            && package.get("archive_bytes").is_none_or(|n| *n == size)
+            && review["package"]["digest"] == digest
+            && review["package"]["id"] == build["domain"]["id"]
+            && review["package"]["version"] == build["domain"]["version"]
+            && review["review_digest"] == package["review_digest"]
+            && package
+                .get("signature")
+                .is_none_or(|s| *s == review["signature"]),
+        "委托制品的大小、摘要、版本或审阅凭证不符",
+    )?;
+    build["archive_sha256"] = json!(digest);
+    build["archive_bytes"] = size;
+    build["signed"] = json!(matches!(
+        review["signature"]["status"].as_str(),
+        Some("trusted" | "self_signed")
+    ));
+    build["handoff"] = package.clone();
+    Ok(())
+}
+
+#[test]
+fn delegated_archive_uses_the_receipted_bytes_and_preserves_the_contract() {
+    let bytes = b"sealed engineering archive with extra files";
+    let digest = MaterialRef::digest(bytes);
+    let contract = json!({"domain":{"id":"example","version":"1.0.0"},"runtime_files":{"report":"expected"},
+        "archive_sha256":MaterialRef::digest(b"local"),"archive_bytes":5,"signed":false});
+    let review = json!({"package":{"id":"example","version":"1.0.0","digest":digest},
+        "signature":{"status":"trusted"},"review_digest":"reviewed"});
+    let package = json!({"archive":{"size":bytes.len(),"sha256":digest},"archive_sha256":digest,
+        "review_digest":"reviewed","signature":review["signature"],"commit":"merged"});
+    let mut result = contract.clone();
+    bind_delegated_archive(&mut result, &package, bytes, &review).unwrap();
+    assert_eq!(result["archive_bytes"], package["archive"]["size"]);
+    assert_eq!(result["archive_sha256"], digest);
+    assert_eq!(result["signed"], true);
+    assert_eq!(result["handoff"], package);
+    assert_eq!(result["runtime_files"], contract["runtime_files"]);
+    for (field, replacement) in [
+        ("/archive/size", json!(5)),
+        ("/archive/sha256", contract["archive_sha256"].clone()),
+        ("/archive_sha256", contract["archive_sha256"].clone()),
+        ("/review_digest", json!("different")),
+        ("/signature/status", json!("unsigned")),
+    ] {
+        let mut bad = package.clone();
+        *bad.pointer_mut(field).unwrap() = replacement;
+        let mut unchanged = contract.clone();
+        assert!(bind_delegated_archive(&mut unchanged, &bad, bytes, &review).is_err());
+        assert_eq!(unchanged, contract);
+    }
+    let mut other = review.clone();
+    other["package"]["version"] = json!("2.0.0");
+    assert!(bind_delegated_archive(&mut result, &package, bytes, &other).is_err());
+}
+
+fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest) -> Result<Value> {
+    let p = &request.arguments;
+    let (proof, confirmed) = approved(
+        engine,
+        &request.instance_id,
+        "required-decision:requirements",
+    )?;
+    require(
+        confirmed["plan"] == p["plan"]
+            && confirmed["complete"] == true
+            && confirmed["materials"] == p["materials"]
+            && confirmed["day"] == p["day"]
+            && confirmed["coverage"]
+                .as_array()
+                .is_some_and(|a| !a.is_empty())
+            && confirmed["open"].as_array().is_some_and(Vec::is_empty),
+        "待构建模型与已签需求不符或仍有未决项",
+    )?;
+    let project = &request.project_id;
+    let run = &request.instance_id;
+    let key = build_key(request);
+    if let Some(record) = engine.store.extension_state_get(NS, &key)? {
+        require(record.value["requirements"] == proof, "签署已经变化")?;
+        require(
+            record.value["implementation"] == p["implementation"],
+            "恢复构建不能更换实现来源",
+        )?;
+        super::handoff::require_current(engine, run, &record.value["implementation"])?;
+        holdout::enqueue(engine, run, &proof)?;
+        return Ok(record.value);
+    }
+    let packages = workspace.domain_packages()?;
+    let title = text(p, "title")?;
+    let domain = text(&p["plan"]["domain"], "id")?;
+    let selection = fingerprint(workspace, domain, title)?;
+    let artifact = implementation(engine, request)?;
+    let sdk = sdk_root()?;
+    let scratch = Scratch::new()?;
+    let root = &scratch.0;
+    let plan = root.join("model.json");
+    fs::write(&plan, serde_json::to_vec(&p["plan"]).map_err(storage)?).map_err(storage)?;
+    let archive = root.join("candidate.zip");
+    let manifest = root.join("manifest.json");
+    let mut command = Process::new("node");
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    command
+        .env_clear()
+        .env("PATH", &path)
+        .env("DEVDESK_PYTHON", python(&sdk))
+        .current_dir(root)
+        .arg(sdk.join("cli/devdesk-domain.mjs"))
+        .arg("build-report")
+        .arg(&plan)
+        .arg("--out")
+        .arg(&archive)
+        .arg("--manifest")
+        .arg(&manifest);
+    if let Some(digest) = selection["active"]["digest"].as_str() {
+        let previous = root.join("previous.zip");
+        fs::write(&previous, packages.release_source(domain, digest)?).map_err(storage)?;
+        command.arg("--previous-archive").arg(previous);
+    }
+    if let Some(sign) = std::env::var_os("DEVDESK_DOMAIN_SIGN_KEY") {
+        command
+            .arg("--sign-key")
+            .arg(fs::canonicalize(sign).map_err(storage)?);
+    }
+    execute(command, vec![], 128 * 1024)?;
+    let mut build: Value =
+        serde_json::from_slice(&fs::read(&manifest).map_err(storage)?).map_err(storage)?;
+    // The SDK supplies the expected contract and runtime hashes for both paths.
+    // Only bytes sealed from the merged source may be trialled for delegated work.
+    if let Some(package) = &artifact {
+        let reference: MaterialRef =
+            serde_json::from_value(package["archive"].clone()).map_err(storage)?;
+        require(
+            reference.project_id == *project && reference.size <= MAX_ARCHIVE as u64,
+            "委托制品超界",
+        )?;
+        let bytes = engine.read_material(&reference)?;
+        reference.verify(&bytes)?;
+        bind_delegated_archive(&mut build, package, &bytes, &packages.review(&bytes)?)?;
+        fs::write(&archive, bytes).map_err(storage)?;
+    }
+    let bytes = fs::read(&archive).map_err(storage)?;
+    let domain = text(&build["domain"], "id")?;
+    require(
+        bytes.len() <= MAX_ARCHIVE
+            && build["archive_sha256"] == MaterialRef::digest(&bytes)
+            && build["archive_bytes"] == json!(bytes.len())
+            && build["domain"] == p["plan"]["domain"],
+        "实际包与构建清单不符",
+    )?;
+    if let Some(digest) = selection["active"]["digest"].as_str() {
+        packages.check_release_successor(domain, digest, &bytes)?;
+    }
+    impact::validate_preflight(&selection, &build)?;
+    impact::check_pilot_driver(workspace, &selection)?;
+    let review = packages.review(&bytes)?;
+    let (result, file) = isolated_trial(engine, project, p, &build, &archive, None)?;
+    let package = engine.seal_material(project, "candidate.zip", "package", &bytes)?;
+
+    require(
+        fingerprint(workspace, domain, title)? == selection,
+        "试装期间项目范围或选择已变化，请重新预演",
+    )?;
+    let _guard = decisions::guard(run)?;
+    decisions::active(engine, &proof)?;
+    let prepared = json!({"build_id":key,"requirements":proof,"domain":domain,"title":text(p,"title")?,"archive":package,
+        "manifest":build,"review_digest":review["review_digest"],"signature":review["signature"]["status"],
+        "baseline":selection,"trial":result,"sample":file,"plan":p["plan"],"implementation":p["implementation"]});
+    let value = engine
+        .store
+        .extension_state_put(NS, &key, Some(0), &prepared)?
+        .value;
+    holdout::enqueue(engine, run, &proof)?;
+    Ok(value)
+}
+
+fn verified(engine: &Engine, root: &str, candidate: &Value) -> Result<Value> {
+    let stored = engine
+        .store
+        .extension_state_get(NS, text(candidate, "build_id")?)?
+        .ok_or_else(|| err("storage", "缺少已试装候选"))?;
+    devdesk_core::workflow_delegation::require_settled(engine, root)?;
+    require(
+        stored.value == *candidate
+            && text(candidate, "build_id")?.starts_with(&format!("build:{root}:")),
+        "候选已被替换",
+    )?;
+    super::handoff::require_current(engine, root, &candidate["implementation"])?;
+    let (h1, requirements) = approved(engine, root, "required-decision:requirements")?;
+    let (h2, acceptance) = approved(engine, root, "required-decision:acceptance")?;
+    let (h3, release) = approved(engine, root, "required-decision:release")?;
+    let h = WorkflowHeaderFacts::read(engine, root)?;
+    for tag in ["required-decision:acceptance", "required-decision:release"] {
+        candidates::accepted(engine, &h, tag, candidate)?;
+    }
+    verify_audit(
+        &candidate["trial"],
+        &candidate["manifest"],
+        &requirements["materials"],
+        &requirements["day"],
+    )?;
+    holdout::require_passed(engine, root, &h, &h1, candidate)?;
+    let sha = &candidate["archive"]["sha256"];
+    require(
+        [&h1, &h2, &h3]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+            == 3
+            && candidate["requirements"] == h1
+            && requirements["complete"] == true
+            && requirements["plan"] == candidate["plan"]
+            && acceptance["passed"] == true
+            && acceptance["checks"]
+                .as_array()
+                .is_some_and(|v| !v.is_empty())
+            && acceptance["archive_sha256"] == *sha
+            && acceptance["sample_sha256"] == candidate["sample"]["sha256"]
+            && release["archive_sha256"] == *sha
+            && release["review_digest"] == candidate["review_digest"]
+            && release["domain"] == candidate["domain"]
+            && release["title"] == candidate["title"]
+            && release["baseline"] == candidate["baseline"],
+        "三次签署与受测版本、成品、项目或影响范围不匹配",
+    )?;
+    let decision = restored(engine, &one(engine.store.as_ref(), "governance", &h3)?)?;
+    let operator = &decision.data["operator"];
+    require(
+        decision.r#type == "workflow_confirmation"
+            && decision.immutable
+            && operator["grant"].is_null()
+            && operator["subject_id"]
+                .as_str()
+                .is_some_and(|v| !v.trim().is_empty()),
+        "实际激活与项目初始化必须由有权跨项目操作的上线签署人授权",
+    )?;
+    Ok(json!([h1, h2, h3]))
+}
+
+pub(super) fn service(
+    workspace: &Workspace,
+    engine: &Engine,
+    request: &PlatformToolRequest,
+) -> Result<Value> {
+    require(
+        request.caller.is_none(),
+        "受管构建和发布必须使用具名工作流操作",
+    )?;
+    if request.definition.qualified_name == "package.prepare" {
+        return prepare(workspace, engine, request);
+    }
+    let root = &request.instance_id;
+    let _guard = decisions::guard(root)?;
+    let candidate = &request.arguments["candidate"];
+    let approvals = verified(engine, root, candidate)?;
+    require(
+        candidate["signature"] == "trusted",
+        "请配置受信发布签名，重新构建并核对候选",
+    )?;
+    let release = configuration_hash(&(root, &approvals, candidate));
+    let key = format!("job:{release}");
+    if engine.store.extension_state_get(NS, &key)?.is_none() {
+        engine.store.extension_state_put(
+            NS,
+            &key,
+            Some(0),
+            &json!({"release_id":release,"root":root,"approvals":approvals,
+            "candidate":candidate,"state":"approved","at":now()}),
+        )?;
+    }
+    Ok(json!({"release_id":release,"state":"approved","domain":candidate["domain"]}))
+}
+
+pub(super) fn controller_status(
+    engine: &Engine,
+    root: &WorkflowHeaderFacts,
+) -> Result<Option<Value>> {
+    for def in &root.instance.plan.document.steps {
+        if !matches!(&def.executor, devdesk_domain::StepExecutor::Tool { tool_ref, .. }
+            if tool_ref == "builtin-tool-package-release:1")
+        {
+            continue;
+        }
+        let Some(step) = root
+            .instance
+            .steps
+            .iter()
+            .find(|s| s.step == def.key && s.outputs.contains_key("result"))
+        else {
+            continue;
+        };
+        let output = &step.outputs["result"];
+        let doc = restored(engine, &one(engine.store.as_ref(), "governance", output)?)?;
+        require(
+            doc.immutable && doc.r#type == "workflow_output" && doc.data["execution_id"] == step.id,
+            "发布回执来源不符",
+        )?;
+        let id = text(&doc.data["value"], "release_id")?;
+        let Some(row) = engine.store.extension_state_get(NS, &format!("job:{id}"))? else {
+            return Ok(None);
+        };
+        let mut view = controller_projection(&root.record.id, id, &row.value)?;
+        view["execution_id"] = json!(step.id);
+        view["output_id"] = json!(output);
+        view["revision"] = json!(row.revision);
+        return Ok(Some(view));
+    }
+    Ok(None)
+}
+
+pub(super) fn controller_update(
+    engine: &Engine,
+    root: &str,
+    observed: &Value,
+) -> Result<Option<ResourceVersion>> {
+    if observed["kind"] != "package.release" {
+        return Ok(None);
+    }
+    let id = text(observed, "release_id")?;
+    require(is_digest(id), "发布等待标识无效")?;
+    let key = format!("job:{id}");
+    let Some(row) = engine.store.extension_state_get(NS, &key)? else {
+        return Ok(None);
+    };
+    Ok(
+        controller_attention(root, observed, &row).then(|| ResourceVersion {
+            resource: ResourceKey::extension_state(NS, &key),
+            revision: row.revision,
+        }),
+    )
+}
+
+fn controller_attention(root: &str, observed: &Value, row: &ExtensionRecord) -> bool {
+    let job = &row.value;
+    job["root"] == root
+        && job["release_id"] == observed["release_id"]
+        && observed["revision"]
+            .as_u64()
+            .is_some_and(|rev| rev < row.revision)
+        && job["state"] != observed["state"]
+        && matches!(
+            job["state"].as_str(),
+            Some("awaiting_first" | "blocked" | "rolled_back" | "handed_over")
+        )
+}
+
+fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value> {
+    require(
+        job["root"] == root && job["release_id"] == release,
+        "发布状态不属于主管原工作",
+    )?;
+    let mut view = json!({"kind":"package.release", "release_id":release,
+        "state":job["state"], "domain":job["candidate"]["domain"], "project":job["project"],
+        "epoch":job["epoch"], "awaiting_update": !matches!(job["state"].as_str(),Some("handed_over"|"rolled_back"))});
+    view["guidance"] = match job["state"].as_str() {
+        Some("handed_over") => {
+            let first = &job["first"];
+            require(
+                first["root"].is_string()
+                    && first["entity"].is_string()
+                    && first["sha256"].as_str().is_some_and(is_digest)
+                    && first["received_at"].is_u64()
+                    && first["verified_at"].is_u64(),
+                "首单交接证据缺失",
+            )?;
+            view["first"] = json!({"root":first["root"], "entity":first["entity"], "sha256":first["sha256"],
+                "received_at":first["received_at"],"verified_at":first["verified_at"]});
+            json!(
+                "首单已核验并完成客户端取件交接。原不可变发布意图仍为 approved，以本条同一 release_id 的 handed_over 为交接凭证。核对原输出后接纳尚待验收的发布步骤并按原计划完成流程。不得重复发布或再次索取取件确认。"
+            )
+        }
+        Some("blocked" | "rolled_back") => {
+            json!("发布受阻或已回退，勿宣称交接完成。请告知用户在发布页核对并处理。")
+        }
+        Some("awaiting_first") => json!(
+            "发布已生效，首单尚待核验与客户端取件。请告知用户在投产项目办理首单，登记 workflow.controller.wait 等待交接状态变更。不要重复发布或轮询。"
+        ),
+        _ => json!(
+            "发布意图 approved 不代表交接。用 workflow.controller.wait 等待状态变更。仅在 workflow.inspect 返回同一 release_id 的 service_status.state 为 handed_over 后报告首单交接完成。勿重复发布。"
+        ),
+    };
+    Ok(view)
+}
+
+pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
+    let project = text(p, "project_id")?;
+    let engine = workspace.project_engine(Some(project))?;
+    let mut items = decisions::jobs(&engine)?;
+    if let Some(root) = p["root"].as_str() {
+        items.retain(|r| r.value["root"] == root)
+    }
+    let mut decisions = vec![];
+    let mut questions = vec![];
+    let mut holdout_view = Value::Null;
+    let builds = if let Some(root) = p["root"].as_str() {
+        require(uuid::Uuid::parse_str(root).is_ok(), "无效的运行标识")?;
+        let mut builds =
+            engine
+                .store
+                .extension_state_list(NS, Some(&format!("build:{root}:")), 100)?;
+        match WorkflowHeaderFacts::read(&engine, root) {
+            Ok(h) => {
+                for step in &h.instance.steps {
+                    if step.status != StepExecutionStatus::WaitingInput
+                        || step
+                            .failure
+                            .as_ref()
+                            .is_some_and(|f| f.code == "platform_material_needed")
+                    {
+                        continue;
+                    }
+                    let r = devdesk_core::extension_runtime::WorkflowResources::read(
+                        engine.store.as_ref(),
+                        root,
+                        &step.id,
+                    )?;
+                    if r.step.revision == 0
+                        || r.execution.status != StepExecutionStatus::WaitingInput
+                        || r.execution.turn_id != step.turn_id
+                    {
+                        continue;
+                    }
+                    questions.push(json!({"instance_id":root,"revision":h.record.revision,
+                        "plan_revision_id":h.instance.active_plan_revision_id, "control_version":h.instance.control_version,
+                        "step_revision":r.step.revision,"execution_id":step.id,"step":step.step,"text":step.reason,"turn_id":step.turn_id}));
+                }
+                let driver = one(
+                    engine.store.as_ref(),
+                    "workflow_driver_root",
+                    &h.instance.root_instance_id,
+                )?;
+                let accept_result = driver
+                    .value
+                    .as_ref()
+                    .is_none_or(|row| !devdesk_domain::agent_driver(&row["data"]["mode"]));
+                for definition in &h.instance.plan.document.steps {
+                    let Some(tag) = definition
+                        .tags
+                        .iter()
+                        .find_map(|t| t.strip_prefix("required-decision:"))
+                    else {
+                        continue;
+                    };
+                    let Some(step) = h.instance.steps.iter().find(|s| s.step == definition.key)
+                    else {
+                        continue;
+                    };
+                    let Some(output) = step.outputs.get("result") else {
+                        continue;
+                    };
+                    // Existing clients choose the first matching archive. Put
+                    // the bound receipt before any byte-identical older trial.
+                    if tag == "acceptance"
+                        && builds.len() > 1
+                        && let Ok(active) = candidates::bound(&engine, &h, step)
+                    {
+                        builds.retain(|b| b.key != active.key);
+                        builds.insert(0, active);
+                        builds.truncate(100);
+                    }
+                    let doc =
+                        restored(&engine, &one(engine.store.as_ref(), "governance", output)?)?;
+                    require(
+                        doc.r#type == "workflow_output"
+                            && doc.immutable
+                            && doc.data["execution_id"] == step.id,
+                        "审批材料与执行版本不一致",
+                    )?;
+                    let proof = confirmation(&engine, step)?.1;
+                    let id = proof.as_ref().map(|row| text(row, "id")).transpose()?;
+                    let withdrawal = id
+                        .map(|id| decisions::withdrawal(&engine, id))
+                        .transpose()?
+                        .flatten();
+                    let signed = id.is_some() && withdrawal.is_none();
+                    let audit = if coverage::required(&h, step) {
+                        let check = coverage::check(&engine, &h, step, &doc.data["value"]);
+                        json!({"findings":step.inputs.get("findings"),"ready":check.is_ok(),"reason":check.err().map(|e|e.message)})
+                    } else {
+                        Value::Null
+                    };
+                    let withdrawable =
+                        signed && !items.iter().any(|r| r.value["state"] == "handed_over");
+                    decisions.push(json!({"signed":signed,"confirmation_id":id,"withdrawable":withdrawable,"withdrawn":withdrawal.is_some(),"withdrawal":withdrawal,"audit":audit,"accept_result":accept_result,"kind":tag,"name":definition.name,"output":output,"status":step.status,"data":doc.data["value"],
+                        "instance_id":root,"revision":h.record.revision,"execution_id":step.id,
+                        "step":step.step,"input_digest":step.input_digest,"outputs":step.outputs}));
+                }
+                let withdrawn = decisions
+                    .iter()
+                    .filter(|d| d["withdrawn"] == true)
+                    .map(|d| d["kind"].clone())
+                    .collect::<Vec<_>>();
+                for d in &mut decisions {
+                    let upstream = match d["kind"].as_str() {
+                        Some("acceptance") => &["requirements"][..],
+                        Some("release") => &["requirements", "acceptance"][..],
+                        _ => &[][..],
+                    };
+                    d["invalidated"] = json!(
+                        withdrawn
+                            .iter()
+                            .any(|x| upstream.iter().any(|tag| x == *tag))
+                    );
+                }
+                holdout_view = holdout::view(&engine, root, &h, &builds, &decisions)?;
+            }
+            // agent_auto reserves the root ID before it admits the plan.
+            Err(e) if e.code == "not_found" => {}
+            Err(e) => return Err(e),
+        }
+        builds
+    } else {
+        Vec::new()
+    };
+    Ok(
+        json!({"items":items,"builds":builds,"decisions":decisions,"questions":questions,"holdout":holdout_view}),
+    )
+}
+
+/// Record the decision before changing a package slot. Only the trusted
+/// operator channel can choose an exact blocked attempt or a known baseline.
+pub(super) fn reconcile(
+    workspace: &Workspace,
+    p: &Value,
+    origin: workspace::RequestOrigin<'_>,
+) -> Result<Value> {
+    let project = text(p, "project_id")?;
+    let context = origin.context(Some(project.into()))?;
+    let operator = context
+        .operator_identity()
+        .filter(|o| o.grant.is_none())
+        .ok_or_else(|| err("permission_denied", "恢复发布须由主工作台操作员确认"))?;
+    let engine = workspace.project_engine(Some(project))?;
+    let id = text(p, "release_id")?;
+    require(is_digest(id), "发布编号无效")?;
+    let key = format!("job:{id}");
+    let row = engine
+        .store
+        .extension_state_get(NS, &key)?
+        .ok_or_else(|| err("not_found", "没有发布任务"))?;
+    let _guard = decisions::guard(text(&row.value, "root")?)?;
+    let row = engine
+        .store
+        .extension_state_get(NS, &key)?
+        .ok_or_else(|| err("not_found", "没有发布任务"))?;
+    let job = &row.value;
+    let command = text(p, "command_id")?;
+    let action = text(p, "action")?;
+    let reason = text(p, "reason")?;
+    let fingerprint = configuration_hash(&(p, &operator.subject_id));
+    if job["recovery"]["command_id"] == command {
+        require(
+            job["recovery"]["fingerprint"] == fingerprint,
+            "恢复命令重复且输入不一致",
+        )?;
+        return Ok(json!(row));
+    }
+    require(
+        p["expected_revision"] == row.revision
+            && p["archive_sha256"] == job["candidate"]["archive"]["sha256"]
+            && reason.len() <= 2048
+            && command.len() <= 256,
+        "发布任务版本已变化或决定缺少依据",
+    )?;
+    let state = match action {
+        "resume" if job["state"] == "blocked" => {
+            decisions::check_job(&engine, job)?;
+            job["resume_at"].as_str().unwrap_or(text(job, "failed_at")?)
+        }
+        "rollback"
+            if matches!(
+                job["state"].as_str(),
+                Some("blocked" | "handed_over" | "awaiting_first")
+            ) =>
+        {
+            require(
+                job["installed_digest"].is_string()
+                    && job["epoch"].is_u64()
+                    && p.get("previous_digest")
+                        == Some(&job["candidate"]["baseline"]["active"]["digest"]),
+                "请核对已激活版本和原版本",
+            )?;
+            "rolling_back"
+        }
+        _ => return Err(err("invalid_params", "当前发布阶段不允许此操作")),
+    };
+    let recovery = json!({"command_id":command,"fingerprint":fingerprint,"actor":operator.subject_id,
+          "action":action,"reason":reason,"at":now(),"prior_error":job["error"]});
+    save(
+        &engine,
+        &row,
+        state,
+        json!({"recovery":recovery,"error":null}),
+    )?;
+    Ok(json!(engine.store.extension_state_get(NS, &key)?))
+}
+
+fn save(engine: &Engine, row: &ExtensionRecord, state: &str, patch: Value) -> Result<()> {
+    let mut value = row.value.clone();
+    value
+        .as_object_mut()
+        .unwrap()
+        .extend(patch.as_object().unwrap().clone());
+    let events = value
+        .as_object_mut()
+        .unwrap()
+        .entry("history")
+        .or_insert_with(|| json!([]))
+        .as_array_mut()
+        .ok_or_else(|| err("storage", "损坏的发布历史"))?;
+    events.push(
+        json!({"from":row.value["state"],"to":state,"revision":row.revision,"at":now(),
+        "recovery":patch["recovery"],"error":patch["error"]}),
+    );
+    value["state"] = json!(state);
+    value["updated_at"] = json!(now());
+    engine
+        .store
+        .extension_state_put(NS, &row.key, Some(row.revision), &value)?;
+    Ok(())
+}
+fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
+    let job = &row.value;
+    let candidate = &job["candidate"];
+    let workspace = app.workspace()?;
+    let packages = workspace.domain_packages()?;
+    let root = text(job, "root")?;
+    let domain = text(candidate, "domain")?;
+    let release = text(job, "release_id")?;
+    let sha = text(&candidate["archive"], "sha256")?;
+    let state = text(job, "state")?;
+    let title = text(candidate, "title")?;
+    if matches!(state, "handed_over" | "rolled_back") {
+        // Recover a crash after committing a terminal decision but before
+        // reopening the slot. A newer release owns a different token.
+        return packages.finish_release(domain, release);
+    }
+    if state == "blocked" {
+        return Ok(());
+    }
+    let baseline = &candidate["baseline"];
+    if state == "rolling_back" {
+        let previous = &candidate["baseline"]["active"]["digest"];
+        let current = fingerprint(&workspace, domain, title)?;
+        if current["active"]["digest"] != *previous {
+            require(
+                current["active"]["digest"] == job["installed_digest"]
+                    && current["active"]["epoch"] == job["epoch"],
+                "当前活动版本已变化，不能回退",
+            )?;
+            packages.release_gate(domain, release, None)?;
+            let fenced = fingerprint(&workspace, domain, title)?;
+            if current["active"] != fenced["active"] {
+                packages.finish_release(domain, release)?;
+                return Err(err("revision_conflict", "回退锁定时活动版本已变化"));
+            }
+            let current = fenced;
+            let prior = impact::pilot(baseline);
+            let prior_data = prior.map(|p| &p["selection"]);
+            let restored = prior_data.is_some_and(|prior| {
+                impact::pilot(&current).is_some_and(|p| p["selection"]["digest"] == prior["digest"])
+            });
+            if let Some(target) = job["project"]
+                .as_str()
+                .or_else(|| baseline["pilot"].as_str())
+            {
+                impact::check_scope(
+                    &current,
+                    baseline,
+                    target,
+                    if restored {
+                        &Value::Null
+                    } else {
+                        &job["adopted"]
+                    },
+                )?;
+            } else {
+                require(
+                    current["projects"] == baseline["projects"],
+                    "目标创建途中出现未知项目，请先核对",
+                )?;
+            }
+            let check = |projects: Vec<String>| {
+                require(json!(projects) == current["projects"], "回退影响项目已变化")?;
+                for id in &projects {
+                    require(
+                        !workspace.domain_project_package_change_blocked(id)?,
+                        "回退前仍有在途运行",
+                    )?;
+                }
+                Ok(())
+            };
+            check(packages.projects(domain)?)?;
+            if let Some(prior) = prior_data
+                && !restored
+            {
+                let selection = impact::adopt(
+                    &workspace,
+                    engine,
+                    job,
+                    &report_config(prior),
+                    job["configured_revision"]
+                        .as_u64()
+                        .ok_or_else(|| err("storage", "缺少已生效选择的修订"))?,
+                    true,
+                )?;
+                require(
+                    selection["digest"] == prior["digest"],
+                    "配置未恢复到原选择，请核对绑定",
+                )?;
+            }
+            let epoch = job["epoch"]
+                .as_u64()
+                .ok_or_else(|| err("storage", "缺少待回退版本代次"))?;
+            let epoch = if let Some(prior) = previous.as_str() {
+                packages.activate_for_release(
+                    prior,
+                    epoch,
+                    Some(release),
+                    |projects| {
+                        check(projects.clone())?;
+                        workspace.reopen_available_domain_projects(projects)
+                    },
+                    check,
+                )?
+            } else {
+                packages.deactivate_for_release(
+                    text(job, "installed_digest")?,
+                    epoch,
+                    false,
+                    Some(release),
+                    check,
+                )?
+            };
+            publish(app, epoch);
+        }
+        let result = fingerprint(&workspace, domain, title)?;
+        require(
+            result["active"]["digest"] == *previous,
+            "未恢复到请求的活动版本",
+        )?;
+        if let Some(prior) = impact::pilot(baseline) {
+            require(
+                impact::pilot(&result)
+                    .is_some_and(|p| p["selection"]["digest"] == prior["selection"]["digest"]),
+                "回退后项目选择不一致",
+            )?;
+        }
+        save(engine, row, "rolled_back", json!({"restored":result}))?;
+        return packages.finish_release(domain, release);
+    }
+    let who = workspace::RequestOrigin::DomainFrame(domain);
+    if state == "awaiting_first" {
+        decisions::check_job(engine, job)?;
+    } else {
+        require(
+            verified(engine, root, candidate)? == job["approvals"],
+            "上线凭证已变化",
+        )?;
+    }
+    match state {
+        "approved" => {
+            require(
+                fingerprint(&workspace, domain, title)? == candidate["baseline"],
+                "目标域或项目范围已变化，请重新预演",
+            )?;
+            let reference: MaterialRef =
+                serde_json::from_value(candidate["archive"].clone()).map_err(storage)?;
+            let bytes = engine.read_material(&reference)?;
+            require(MaterialRef::digest(&bytes) == sha, "归档摘要与批准对象不符")?;
+            let result = packages.install_with_options(
+                &bytes,
+                Some(text(candidate, "review_digest")?),
+                true,
+            )?;
+            save(
+                engine,
+                row,
+                "installed",
+                json!({"installed_digest":result["digest"]}),
+            )
+        }
+        "installed" => {
+            packages.release_gate(domain, release, None)?;
+            require(
+                fingerprint(&workspace, domain, title)? == *baseline,
+                "激活前发现项目或版本漂移",
+            )?;
+            save(engine, row, "activating", json!({"locked_at":now()}))
+        }
+        "activating" => {
+            // Only a job with a recorded, exact pre-switch snapshot may
+            // recover an already-applied activation after a Host restart.
+            packages.require_admission(domain, None, Some(release))?;
+            let current = fingerprint(&workspace, domain, title)?;
+            let digest = text(job, "installed_digest")?;
+            let epoch = if current["active"]["digest"] == digest {
+                current["active"]["epoch"]
+                    .as_u64()
+                    .ok_or_else(|| err("storage", "缺少活动代次"))?
+            } else {
+                require(current == candidate["baseline"], "激活前发现项目或版本漂移")?;
+                let projects = packages.projects(domain)?;
+                for project in &projects {
+                    require(
+                        !workspace.domain_project_package_change_blocked(project)?,
+                        "目标项目仍有在途运行",
+                    )?;
+                }
+                let epoch = packages.events_snapshot()?["epoch"]
+                    .as_u64()
+                    .ok_or_else(|| err("storage", "缺少目标代次"))?;
+                packages.activate_for_release(
+                    digest,
+                    epoch,
+                    Some(release),
+                    |ids| {
+                        let mut ids = ids;
+                        ids.sort();
+                        require(json!(ids) == current["projects"], "影响项目集合已变化")?;
+                        workspace.reopen_available_domain_projects(ids)
+                    },
+                    |ids| {
+                        require(
+                            baseline["active"]["digest"].is_string()
+                                && json!(ids) == baseline["projects"],
+                            "缺少已验证的兼容迁移",
+                        )
+                    },
+                )?
+            };
+            publish(app, epoch);
+            save(engine, row, "activated", json!({"epoch":epoch}))
+        }
+        "activated" => {
+            let epoch = job["epoch"].clone();
+            let project = if let Some(pilot) = impact::pilot(baseline) {
+                let current = fingerprint(&workspace, domain, title)?;
+                require(
+                    current["active"]["digest"] == job["installed_digest"]
+                        && current["impacts"] == baseline["impacts"],
+                    "激活后项目配置发生变化",
+                )?;
+                json!({"id":pilot["project"]})
+            } else {
+                dispatch_inner(
+                    app,
+                    "domain.project.create",
+                    json!({"domain_id":domain,"epoch":epoch,"command_id":format!("adopt-{release}"),"title":candidate["title"]}),
+                    who,
+                    Some(release),
+                )?
+            };
+            let current = workspace.dispatch_http_rpc(
+                "query.workspace",
+                json!({"project_id":project["id"],"domain_epoch":epoch}),
+                who,
+            )?;
+            let revision = current.value["active_project"]["revision"]
+                .as_u64()
+                .ok_or_else(|| err("storage", "新项目缺少配置修订"))?;
+            save(
+                engine,
+                row,
+                "created",
+                json!({"project":project["id"],"revision":revision}),
+            )
+        }
+        "created" => {
+            let target = text(job, "project")?;
+            let defaults = &candidate["manifest"]["defaults"];
+            let config = report_config(defaults);
+            let revision = job["revision"]
+                .as_u64()
+                .ok_or_else(|| err("storage", "缺少试点项目修订"))?;
+            let adopted = impact::adopt(&workspace, engine, job, &config, revision, false)?;
+            let configured_revision = workspace
+                .project_engine(Some(target))?
+                .store
+                .project_metadata()?
+                .revision;
+            let current = fingerprint(&workspace, domain, title)?;
+            impact::check_scope(&current, baseline, target, &adopted)?;
+            save(
+                engine,
+                row,
+                "awaiting_first",
+                json!({"configuration":config,"adopted":adopted,"configured_revision":configured_revision,"opened_at":now()}),
+            )?;
+            packages.release_gate(domain, release, Some(target))
+        }
+        "awaiting_first" => {
+            let project = text(job, "project")?;
+            let target = workspace.project_engine(Some(project))?;
+            require(
+                impact::selection(&target, project)? == job["adopted"],
+                "首单核验前项目配置已变化",
+            )?;
+            packages.release_gate(domain, release, Some(project))?;
+            let revision = candidate["manifest"]["domain"]["revision"]
+                .as_u64()
+                .ok_or_else(|| err("storage", "缺少对象版本"))?;
+            let mut after = Value::Null;
+            loop {
+                let page = dispatch(
+                    app,
+                    "query.domain.entities",
+                    json!({"project_id":project,"epoch":job["epoch"],"types":[format!("{domain}.workbook:{revision}")],"limit":50,"after":after}),
+                    who,
+                );
+                let outputs = match page {
+                    Err(e) if e.code == "entity_cursor_stale" => return Ok(()),
+                    result => result?,
+                };
+                for result in outputs["records"].as_array().into_iter().flatten() {
+                    let data = &result["data"];
+                    if data["verified"] != true
+                        || data["plan_digest"] != candidate["manifest"]["plan_digest"]
+                        || !result["origin"]["root_id"].is_string()
+                    {
+                        continue;
+                    }
+                    let reference: MaterialRef =
+                        serde_json::from_value(data["output"].clone()).map_err(storage)?;
+                    let Some(receipt) = target.store.extension_state_get(
+                        "devdesk.material.received.v1",
+                        &reference.material_id,
+                    )?
+                    else {
+                        continue;
+                    };
+                    let first =
+                        WorkflowHeaderFacts::read(&target, text(&result["origin"], "root_id")?)?;
+                    let received = receipt.value["received_at"].as_u64().unwrap_or(0);
+                    // A prior same-byte download, or a transfer that raced
+                    // workflow completion, cannot settle this launch.
+                    if first.record.created_at < job["opened_at"].as_u64().unwrap_or(0)
+                        || received < first.record.created_at
+                        || first.instance.status != StepExecutionStatus::Completed
+                    {
+                        continue;
+                    }
+                    require(
+                        receipt.value["sha256"] == reference.sha256
+                            && receipt.value["material_id"] == reference.material_id
+                            && receipt.value["revision"] == reference.revision
+                            && receipt.value["size"] == reference.size
+                            && receipt.value["project_id"] == project
+                            && receipt.value["transfer_id"]
+                                .as_str()
+                                .is_some_and(|id| !id.is_empty())
+                            && receipt.value["subject"]
+                                .as_str()
+                                .is_some_and(|id| !id.is_empty())
+                            && data["sha256"] == reference.sha256
+                            && first.instance.workflow_ref == job["configuration"]["workflow_ref"]
+                            && json!(first.instance.plan.standard_ref)
+                                == job["configuration"]["standard_ref"],
+                        "首单实际配置或下载凭证不匹配",
+                    )?;
+                    let output = target.read_material(&reference)?;
+                    reference.verify(&output)?;
+                    let batch = target.read_domain_entity(&first.instance.owner_id)?;
+                    let audit =
+                        verify_first(&target, &batch["data"], candidate, &reference, &output)?;
+                    // An operator may have stopped the intake while the pilot
+                    // was awaiting a receipt. Recheck once at hand-off, not
+                    // on every empty poll.
+                    require(
+                        verified(engine, root, candidate)? == job["approvals"],
+                        "首单交接前上线凭证已变化",
+                    )?;
+                    let current = fingerprint(&workspace, domain, title)?;
+                    impact::check_scope(&current, baseline, project, &job["adopted"])?;
+                    feedback::register(engine, &target, job)?;
+                    save(
+                        engine,
+                        row,
+                        "handed_over",
+                        json!({"first":{"audit":audit,"root":first.record.id,"batch":first.instance.owner_id,"entity":result["id"],
+                            "standard_ref":first.instance.plan.standard_ref,"workflow_ref":first.instance.workflow_ref,
+                            "work_configuration_ref":first.instance.plan.work_configuration_ref,
+                            "project_configuration_id":job["adopted"]["id"],"output":reference.material_id,"sha256":reference.sha256,
+                            "transfer_id":receipt.value["transfer_id"],"recipient_digest":configuration_hash(&receipt.value["subject"]),
+                            "received_at":received,"verified_at":now()}}),
+                    )?;
+                    return packages.finish_release(domain, release);
+                }
+                let Some(next) = outputs["next_after"].as_str() else {
+                    break;
+                };
+                require(after != next, "首单查询游标没有前进")?;
+                after = json!(next);
+            }
+            Ok(())
+        }
+        _ => Err(err("storage", "无法识别发布状态")),
+    }
+}
+
+fn verify_first(
+    target: &Engine,
+    batch: &Value,
+    candidate: &Value,
+    reference: &MaterialRef,
+    bytes: &[u8],
+) -> Result<Value> {
+    let sdk = sdk_root()?;
+    let mut verify = Process::new(python(&sdk));
+    verify
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .args(["-E", "-B"])
+        .arg(sdk.join("lib/materials/verify.py"))
+        .current_dir(&sdk);
+    let refs: Vec<MaterialRef> =
+        serde_json::from_value(batch["materials"].clone()).map_err(storage)?;
+    require(
+        (2..=3).contains(&refs.len())
+            && refs.iter().map(|m| m.size as u128).sum::<u128>() <= MaterialRef::MAX_BYTES as u128,
+        "首单原件超界",
+    )?;
+    let mut inputs = vec![];
+    for m in refs {
+        let content = target.read_material(&m)?;
+        m.verify(&content)?;
+        inputs.push(
+            json!({"name":m.name,"sha256":m.sha256,"content_base64":STANDARD.encode(content)}),
+        );
+    }
+    let payload = json!({"plan":candidate["plan"],"day":batch["day"],"materials":inputs,
+        "output":{"name":reference.name,"sha256":reference.sha256,"content_base64":STANDARD.encode(bytes)}});
+    let data = execute(
+        verify,
+        serde_json::to_vec(&payload).map_err(storage)?,
+        256 * 1024,
+    )?;
+    let reply: Value = serde_json::from_slice(&data).map_err(storage)?;
+    let audit = &reply["result"];
+    require(
+        reply["ok"] == true
+            && audit["verified"] == true
+            && audit["sha256"] == reference.sha256
+            && audit["plan_digest"] == candidate["manifest"]["plan_digest"]
+            && audit["day"] == batch["day"],
+        "首单复算与已验收规则不一致",
+    )
+    .map_err(|e| e.with_context("audit", reply["error"].clone()))?;
+    Ok(audit.clone())
+}
+
+pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
+    for row in decisions::jobs(engine)? {
+        if row.value["state"] == "blocked" {
+            continue;
+        }
+        let _guard = decisions::guard(text(&row.value, "root")?)?;
+        let Some(row) = engine.store.extension_state_get(NS, &row.key)? else {
+            continue;
+        };
+        if let Err(error) = advance(app, engine, &row)
+            && !error.retryable_conflict()
+        {
+            let workspace = app.workspace()?;
+            let packages = workspace.domain_packages()?;
+            let domain = text(&row.value["candidate"], "domain")?;
+            let release = text(&row.value, "release_id")?;
+            let mut resume_at = row.value["state"].clone();
+            let mut epoch = row.value["epoch"].clone();
+            // A Host interruption can happen after the package switch but
+            // before recording its epoch. Recover only this exact fenced
+            // activation, so withdrawal still permits explicit rollback.
+            if row.value["state"] == "activating" {
+                let snapshot = packages.events_snapshot()?;
+                if let Some(active) = snapshot["domains"].as_array().and_then(|domains| {
+                    domains
+                        .iter()
+                        .find(|d| d["id"] == domain && d["digest"] == row.value["installed_digest"])
+                }) {
+                    packages.require_admission(domain, None, Some(release))?;
+                    epoch = active["epoch"].clone();
+                }
+            }
+            if epoch.is_u64() {
+                packages.suspend_release(domain, release)?;
+            } else if matches!(
+                row.value["state"].as_str(),
+                Some("installed" | "activating")
+            ) {
+                // No activation happened. A resume must recheck the signed
+                // baseline and acquire a new fence before changing the slot.
+                resume_at = json!("installed");
+                packages.finish_release(domain, release)?;
+            }
+            save(
+                engine,
+                &row,
+                "blocked",
+                json!({"failed_at":row.value["state"],"resume_at":resume_at,"epoch":epoch,"error":error}),
+            )?;
+        }
+    }
+    Ok(())
+}

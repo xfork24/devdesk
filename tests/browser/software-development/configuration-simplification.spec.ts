@@ -1184,7 +1184,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const panel = page.getByRole("region", { name: "项目配置", exact: true });
   const mode = panel.getByLabel("默认调度模式", { exact: true });
   const profile = panel.getByLabel("Harness Profile", { exact: true });
-  const workspaceAccess = "builtin-permission-harness-workspace:1";
+  const workspaceAccess = "builtin-permission-harness-network-workspace:1";
   const defaultNotice = page.locator(".notice").filter({
     hasText: "默认配置已准备好",
   });
@@ -1205,7 +1205,8 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     include_archived: true,
     include_history: true,
   });
-  expect(standardHistory.records.map((row: any) => row.id)).toEqual([
+  expect(standardHistory.records.map((row: any) => row.id).sort()).toEqual([
+    "software-development.standard-engineering-delivery:19",
     defaults.standard_ref,
   ]);
   await standard.focus();
@@ -1217,7 +1218,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
       "software-development.role-product-project-manager:1"
     ],
   ).toBe(
-    "software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
+    "software-development.agent-product-project-manager-zcode-glm-5-3-flash:2",
   );
   const { ["builtin-devdesk-role-administrator:1"]: administrator, ...roles } =
     defaults.role_agent_bindings;
@@ -1245,7 +1246,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await expect(mode).toHaveValue("agent_auto");
   await expect(profile).toHaveValue(workspaceAccess);
   await expect(profile.locator("option:checked")).toContainText(
-    "Harness Workspace",
+    "Harness Networked Workspace",
   );
   await expect(
     panel.getByLabel("Harness Profile（留空采用默认）", { exact: true }),

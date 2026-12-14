@@ -23,9 +23,9 @@ use std::{
 pub const IMAGE: &str = "sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f";
 /// The Node major of that image.
 pub const RUNTIME: &str = "node-24";
-/// The Host-side bound of one call, container start included.
+/// The Host-side bound of one invocation after the worker is ready.
 pub const TIMEOUT: Duration = Duration::from_secs(15);
-/// Activation only loads the read-only worker and checks its advertised handlers.
+/// Activation and cold workers load the module and check its handlers first.
 const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(45);
 /// The protocol the bootstrap speaks; a handshake names it.
 pub const API: u64 = 2;
@@ -286,7 +286,6 @@ impl PooledWorker {
         }
         match self.responses.recv_timeout(timeout) {
             Ok(Ok(line)) => {
-                self.calls_served += 1;
                 self.last_used = Instant::now();
                 serde_json::from_str(&line)
                     .map_err(|_| err("domain_worker_failed", "领域 worker 响应不是 JSON-RPC"))
@@ -642,9 +641,37 @@ impl DomainWorkerPool {
         // If a warm pooled worker died while idle (e.g., Docker daemon restart), retry once on a fresh worker.
         for attempt in 0..2 {
             let (mut worker, was_reused) = self.checkout(key, entry_bytes)?;
+            if !was_reused && method == "invoke" {
+                // A long-running Agent can outlive the pool's idle TTL. Reserve
+                // the same cold-start budget as activation without sending any
+                // handler input until the isolated worker actually responds.
+                let hello = Uuid::new_v4().to_string();
+                let probe = json!({"jsonrpc":"2.0","id":hello,"method":"describe","params":{}});
+                let ready = worker
+                    .call(
+                        probe.to_string().as_bytes(),
+                        DESCRIBE_TIMEOUT,
+                        self.config.backend,
+                    )
+                    .and_then(|response| answer(response, &hello, None))
+                    .and_then(|reply| {
+                        require(
+                            reply["api"] == API
+                                && reply["handlers"]
+                                    .as_array()
+                                    .is_some_and(|names| names.contains(&params["handler"])),
+                            "领域 worker 握手缺少请求处理器",
+                        )
+                    });
+                if let Err(error) = ready {
+                    self.checkin(key, worker, false);
+                    return Err(handshake_error(error).technical_not_applied());
+                }
+            }
             let call_result = worker.call(&payload, timeout, self.config.backend);
             match call_result {
                 Ok(response) => {
+                    worker.calls_served += 1;
                     self.calls_served.fetch_add(1, Ordering::Relaxed);
                     let decoded = answer(response, &id, params["handler"].as_str());
                     // Business handler refusals leave the JS runtime healthy; worker failures taint it.
@@ -784,18 +811,20 @@ fn is_handler_code(code: &str) -> bool {
         && bytes.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
 }
 
+fn handshake_error(error: Error) -> Error {
+    if error.code == "needs_reconciliation" {
+        err(
+            "domain_worker_unavailable",
+            "领域 worker 启动握手超时，请检查 Docker 是否就绪",
+        )
+        .technical_not_applied()
+    } else {
+        error
+    }
+}
+
 pub(super) fn describe(package: &Package, runtime: &Runtime) -> Result<()> {
-    let response = request(package, runtime, "describe", json!({})).map_err(|error| {
-        if error.code == "needs_reconciliation" {
-            err(
-                "domain_worker_unavailable",
-                "领域 worker 启动握手超时，请检查 Docker 是否就绪",
-            )
-            .technical_not_applied()
-        } else {
-            error
-        }
-    })?;
+    let response = request(package, runtime, "describe", json!({})).map_err(handshake_error)?;
     let expected = runtime.handlers.keys().collect::<Vec<_>>();
     require(
         response["api"] == API && response["handlers"] == json!(expected),
@@ -1003,5 +1032,47 @@ export const handlers = {
         .unwrap();
         assert_eq!(pool.stats()["idle_workers"], 2);
         assert!(pool.stats()["evictions"].as_u64().unwrap() >= 2);
+    }
+
+    #[test]
+    fn cold_load_and_handler_have_independent_deadlines() {
+        let pool = DomainWorkerPool::new(WorkerPoolConfig {
+            backend: WorkerBackend::LocalNode,
+            max_calls_per_worker: 2,
+            ..WorkerPoolConfig::default()
+        });
+        let key = WorkerKey {
+            domain: "trial".into(),
+            digest: "cold".into(),
+            entry: "worker.mjs".into(),
+        };
+        let module = br#"
+await new Promise(resolve => setTimeout(resolve, 700));
+let n = 0;
+export const handlers = {
+  "trial.next": () => ++n,
+  "trial.slow": () => new Promise(resolve => setTimeout(resolve, 600))
+};
+"#;
+        let invoke = |name: &str| {
+            pool.request_raw(
+                &key,
+                module,
+                "invoke",
+                json!({"handler":name,"input":{}}),
+                Duration::from_millis(350),
+            )
+        };
+        assert_eq!(invoke("trial.next").unwrap(), 1);
+        assert_eq!(invoke("trial.next").unwrap(), 2);
+        assert_eq!(pool.stats()["spawns"], 1);
+        assert_eq!(pool.stats()["calls_served"], 2);
+        assert_eq!(pool.stats()["idle_workers"], 0);
+        assert_eq!(
+            invoke("trial.slow").unwrap_err().code,
+            "needs_reconciliation"
+        );
+        assert_eq!(pool.stats()["active_workers"], 0);
+        assert_eq!(pool.stats()["idle_workers"], 0);
     }
 }

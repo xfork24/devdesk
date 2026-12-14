@@ -896,13 +896,17 @@ impl Iteration<'_> {
                     }
                     reads = reads.merge(guards.versions().iter().cloned())?;
                     passed &= matched;
-                    observations.push(json!({"output":output,"step":check.step,"port":check.port,"matched":matched}));
+                    // Independent review needs the tested field, not only a port-level
+                    // pass flag. Keep the case inputs and expected values sealed.
+                    observations.push(json!({"output":output,"step":check.step,"port":check.port,
+                        "pointer":check.pointer,"matched":matched}));
                 }
                 Err(error)
                     if error.code == "output_missing" && self.policy.evaluation.is_none() =>
                 {
                     passed = false;
-                    observations.push(json!({"step":check.step,"port":check.port,"matched":false,"reason":error.message}));
+                    observations.push(json!({"step":check.step,"port":check.port,
+                        "pointer":check.pointer,"matched":false,"reason":error.message}));
                 }
                 Err(error) => return Err(error),
             }

@@ -26,9 +26,12 @@ def delivery():
     feature = read(FEATURE_FILE)
     feature.update({"identity": RELEASE, "revision": 1, "name": "P5c Feature engineering delivery and Host adoption"})
     document = feature["data"]
-    document["stages"].append({"key": "adoption", "name": "独立候选验证与采用"})
-    document["steps"].append({
-        "key": RELEASE_STEP, "name": "核对签名 Host 的验证与采用回执", "stage": "adoption",
+    # Preserve the factory PR phase and all its original approvals. The trial's
+    # post-merge verification consumes both outputs in that same phase.
+    phase = next(step["executor"] for step in document["steps"] if step["key"] == "phase_delivery")
+    phase["reviews"].append(RELEASE_STEP)
+    phase["operations"].append({
+        "key": RELEASE_STEP, "name": "核对签名 Host 的验证与采用回执",
         "dependencies": ["merge"], "executor": {"type": "agent", "role_ref": ROLE},
         "inputs": {"merge": src("merge"), "candidate_regression": src("merge_regression")},
         "access": {"delivery_input_references": True},

@@ -1,0 +1,24 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-delegation-inspect",
+  "revision": 1,
+  "name": "查看本次工作的委托与跨层追问",
+  "scope": "global",
+  "data": {
+    "qualified_name": "query.workflow_delegation",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "delegation_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

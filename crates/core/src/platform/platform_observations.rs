@@ -185,6 +185,7 @@ impl Engine {
                             MANAGER_TOOLS.contains(&parsed.qualified_name.as_str())
                         } else {
                             CONTROL_TOOLS.contains(&parsed.qualified_name.as_str())
+                                || parsed.qualified_name == "query.workflow_delegation"
                                 || MANAGER_TOOLS.contains(&parsed.qualified_name.as_str())
                         },
                         "原 Controller 未声明此工具",
@@ -353,7 +354,7 @@ impl Engine {
                         let semantics =
                             handler_semantics(&parsed.qualified_name).unwrap_or_default();
                         for policy in [&permissions.harness.policy, &permissions.sandbox.policy] {
-                            if !semantics.read_only_agent_call {
+                            if !platform.read_only_call() {
                                 require(
                                     policy.filesystem != FilesystemPermission::ReadOnly
                                         && permissions.approval == ApprovalPolicy::Never,

@@ -346,6 +346,23 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT o.id FROM governance_records o JOIN governance_records c ON c.id=json_extract(o.data,'$.provenance.call_id') AND c.type='platform_call' WHERE o.type='workflow_output' AND o.immutable=1 AND json_extract(o.data,'$.value.owner_id')=?2 AND json_extract(o.data,'$.value.workspace_id')=?3 AND json_extract(o.data,'$.value.revision')=?4 AND json_extract(o.data,'$.provenance.kind')='platform' AND json_extract(o.data,'$.provenance.tool') IN (SELECT value FROM json_each(?5)) AND json_extract(c.data,'$.request.instance_id')=?1 AND json_extract(c.data,'$.status')='succeeded' ORDER BY o.rowid DESC LIMIT 1)",&[&instance,&owner,&workspace,&revision,&handlers])?.into_iter().next())
         }
         "workflow_reconciliation_active"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_reconciliation' AND definition_id=?1 AND json_extract(data,'$.status') IN ('prepared','inspecting') ORDER BY id LIMIT 1)",&[&key.id])?.into_iter().next()),
+        "workflow_inspection_observations"=>{
+            // Only inspect immutable attempts for one physical operation. Their
+            // payloads are restored and verified by the reader, not in SQLite.
+            let mut q=conn.prepare_cached(r#"
+                SELECT o.id FROM governance_records r
+                JOIN governance_records a ON a.id='workflow-reconciliation-attempt:'||r.id
+                  AND a.type='workflow_reconciliation_attempt'
+                JOIN governance_records o ON o.type='workflow_reconciliation_observation'
+                  AND o.definition_id=a.id AND o.owner_project=r.owner_project
+                WHERE r.type='workflow_reconciliation' AND r.definition_id=?1
+                  AND json_extract(a.data,'$.resolution')='inspect'
+                ORDER BY o.id LIMIT 65
+            "#).map_err(storage)?;
+            let ids=q.query_map([&key.id],|r|r.get::<_,String>(0)).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
+            require(ids.len()<=64,"原操作的核对记录超出读取预算")?;
+            Ok(Some(json!(ids)))
+        }
         "workflow_reconciliation_latest"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT id FROM governance_records WHERE type='workflow_reconciliation' AND definition_id=?1 ORDER BY rowid DESC LIMIT 1)",&[&key.id])?.into_iter().next()),
         "workflow_stop_source"=>Ok(load_table_filtered_params::<Value>(conn,"governance_records","id=(SELECT s.id FROM governance_records s WHERE s.type IN ('workflow_stop','workflow_stop_reassertion') AND s.definition_id=?1 AND NOT EXISTS(SELECT 1 FROM governance_records r WHERE r.type='workflow_stop_reconciliation' AND r.definition_id=s.id AND r.immutable=1 AND json_extract(r.data,'$.issuer')='kernel_workspace_reconciliation') ORDER BY s.rowid DESC LIMIT 1)",&[&key.id])?.into_iter().next()),
         "session_active_turns"=>{

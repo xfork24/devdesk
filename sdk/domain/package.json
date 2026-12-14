@@ -29,6 +29,7 @@
     "vite.mjs",
     "eslint.mjs",
     "tsconfig.web.json",
-    "catalog.json"
+    "catalog.json",
+    "requirements.txt"
   ]
 }

@@ -12,6 +12,10 @@ mod event_admission;
 mod event_hub;
 #[path = "lifecycle/authority.rs"]
 mod lifecycle;
+#[path = "transport/material_processor.rs"]
+mod material_processor;
+#[path = "transport/materials.rs"]
+mod materials;
 #[path = "transport/sessions.rs"]
 mod sessions;
 #[cfg(test)]
@@ -136,6 +140,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         || path == "/setup"
         || path == "/shutdown"
         || path == "/capabilities"
+        || path.starts_with("/materials/")
         || path.starts_with("/artifacts/");
     let is_page = !protected
         && !sandbox_asset
@@ -520,6 +525,9 @@ async fn rpc(
             };
             let mut outcome = if read && cancelled.load(Ordering::Relaxed) {
                 Err(devdesk_domain::err("cancelled", "读取已取消"))
+            } else if method.starts_with("material.") {
+                materials::dispatch(&app, &lease, &method, &params, claims.is_some())
+                    .map(|value| workspace::RpcOutcome { value, commit: None })
             } else if domains::method(&method) {
                 domains::dispatch(&app, &method, params, invocation).map(|value| workspace::RpcOutcome { value, commit: None })
             } else {
@@ -942,7 +950,7 @@ async fn scheduler_loop(scheduler: Arc<App>) {
                     );
                 }
                 let result = if let Ok(w) = a.workspace() {
-                    w.tick(|| a.stopping.load(Ordering::Relaxed))
+                    w.tick_on_host(Some(a.clone()),|| a.stopping.load(Ordering::Relaxed))
                 } else { Ok(()) };
                 if let Some(trace) = trace {
                     eprintln!("{}", json!({"type":"performance","context":"workflow_tick","trigger":trigger,"wake_delay_ms":wake_delay,"started_at_ms":started_at_ms,"success":result.is_ok(),"measurement":trace.finish()}));
@@ -1441,6 +1449,8 @@ fn router(app: Arc<App>) -> Router {
             "/sandbox-assets/{asset_token}/{*path}",
             get(domain_sandbox::asset),
         )
+        .route("/materials/chunk", post(materials::chunk))
+        .route("/materials/content", post(materials::content))
         .route("/artifacts/{id}", get(artifact))
         .fallback(static_file)
         .layer(middleware::from_fn_with_state(app.clone(), guard))

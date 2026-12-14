@@ -372,6 +372,26 @@ pub const KERNEL_HANDLERS: &[RegisteredHandler] = &[
         semantics: ToolSemantics::standard(),
     },
     RegisteredHandler {
+        name: Cow::Borrowed("package.prepare"),
+        semantics: ToolSemantics::standard(),
+    },
+    RegisteredHandler {
+        name: Cow::Borrowed("package.release"),
+        semantics: ToolSemantics::standard(),
+    },
+    RegisteredHandler {
+        name: Cow::Borrowed("material.process"),
+        semantics: ToolSemantics::standard(),
+    },
+    RegisteredHandler {
+        name: Cow::Borrowed("query.workflow_delegation"),
+        semantics: ToolSemantics::read_only(),
+    },
+    RegisteredHandler {
+        name: Cow::Borrowed("workflow.delegation.offer"),
+        semantics: ToolSemantics::standard(),
+    },
+    RegisteredHandler {
         name: Cow::Borrowed("materials.capture"),
         semantics: ToolSemantics::read_only(),
     },

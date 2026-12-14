@@ -118,7 +118,10 @@ package_target() {
          schemas/orchestration.schema.json schemas/source-reference.schema.json \
          schemas/template-manifest.schema.json \
          schemas/source-definition.schema.json "$stage/$name/schemas/"
-      cp scripts/check/requirements.txt "$stage/$name/"
+      # Keep the same hash-pinned lock in source and in a standalone SDK.
+      sed 's|^-r ../../sdk/domain/|-r |' scripts/check/requirements.txt > "$stage/$name/requirements.txt"
+      find "$stage/$name/lib" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
+      find "$stage/$name/lib" -type d -name __pycache__ -empty -delete
       cp -R kernel/core kernel/engineering "$stage/$name/kernel/"
       "$host" capabilities --describe > "$stage/$name/catalog.json"
       artifact="$name.tar.gz"
@@ -128,7 +131,9 @@ package_target() {
       if [[ -L "plugins/$target/web/node_modules" ]]; then
         unlink "plugins/$target/web/node_modules"
       fi
-      npm --prefix "plugins/$target/web" ci --no-audit
+      if [[ -f "plugins/$target/web/package.json" ]]; then
+        npm --prefix "plugins/$target/web" ci --no-audit
+      fi
       builder="plugins/$target/build.py"
       version=$(python3 "$builder" --version)
       artifact="$target-$version.zip"

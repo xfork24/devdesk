@@ -287,7 +287,7 @@ impl Engine {
             json!({"kind":"runtime_coordinator","controller_id":row.id,"epoch":controller.epoch}),
         );
         commit.witness([version(selected)])?;
-        let (current, instance) = self.controller_instance_current(&controller)?;
+        let (current, instance, session) = self.controller_instance_session(&controller)?;
         commit.witness(instance.versions().iter().cloned())?;
         if !current || controller.plan_exhausted() {
             controller.epoch += 1;
@@ -476,7 +476,32 @@ impl Engine {
                     let deadline = controller.wait_deadline.is_some_and(|d| d <= now());
                     let review_feedback =
                         self.prepare_controller_review_feedback(&mut commit, &row)?;
-                    let no_wakeup = !bootstrap
+                    let mut changed_delegations = None;
+                    if let Some(root) = controller.root_instance_id.as_deref()
+                        && let Some(previous) = controller.checkpoint["delegations"].as_array()
+                    {
+                        let (versions, current) = crate::workflow_delegation::watch(self, root)?;
+                        if current != *previous {
+                            commit.witness(versions)?;
+                            changed_delegations = Some(current);
+                        }
+                    }
+                    let service_update = if let Some(root) = controller.root_instance_id.as_deref()
+                        && controller.checkpoint["service_watch"].is_object()
+                        && Self::controller_service_reader(&controller, session.as_ref())
+                        && let Some(reader) = &self.domain_reader
+                    {
+                        reader.workflow_service_update(
+                            self,
+                            root,
+                            &controller.checkpoint["service_watch"],
+                        )?
+                    } else {
+                        None
+                    };
+                    let no_wakeup = service_update.is_none()
+                        && changed_delegations.is_none()
+                        && !bootstrap
                         && events.is_empty()
                         && users.is_empty()
                         && review_feedback.is_empty()
@@ -595,6 +620,14 @@ impl Engine {
                                         .collect::<Vec<_>>()
                                 );
                             }
+                            if let Some(current) = changed_delegations {
+                                snapshot["delegation_update"] = json!(current);
+                                controller.checkpoint["delegations"] = Value::Null;
+                            }
+                            if let Some(version) = service_update {
+                                commit.witness([version])?;
+                                controller.checkpoint["service_watch"] = Value::Null;
+                            }
                             if !review_feedback.is_empty() {
                                 snapshot["signed_review_feedback"] = json!(review_feedback);
                                 snapshot["review_feedback_read"] = json!(
@@ -607,6 +640,12 @@ impl Engine {
                             if let Some(workflow) = root.as_ref() {
                                 let root = &workflow.record.id;
                                 snapshot["human_gates"] = self.controller_human_gates(root)?;
+                                if Self::controller_service_reader(&controller, session.as_ref())
+                                    && let Some(status) =
+                                        self.controller_service_status(&controller, workflow)?
+                                {
+                                    snapshot["service_status"] = status;
+                                }
                                 if workflow.instance.plan.document_override
                                     && one(
                                         self.store.as_ref(),
@@ -644,7 +683,7 @@ impl Engine {
                                 snapshot["workflow_tool_guidance"] = json!({
                                     "inspect": "workflow.inspect returns a bounded first page by default. Copy page.next_arguments to read the next page, or children_page.next_arguments to page children. Do not repeat the same page without a relevant workflow change. For exact step evidence or its input/contract, use workflow.execution.inspect.",
                                     "handoff": "When bootstrap is true, review workflow_tree and the latest pending_dispatch, pending_recovery and human_gates across all branches. Recovery references are exact execution IDs. Diagnose every recoverable branch in the same round using its current receipt and authorized recovery action. Completed, paused, cancelled or already covered work does not need a new dispatch. For a blocker requiring human input or external proof, report the exact receipt and advance the other branches.",
-                                    "dispatch": "Process every instance in pending_dispatch before waiting. Grant new segments for ready siblings in the same round and let the platform enforce dependency and concurrency limits. Segments from a previous controller epoch do not authorize new dispatches. Preserve existing work and Human gates. For a partial delegation, omit complete_instance.",
+                                    "dispatch": "Process every instance in pending_dispatch before waiting. For phase workflows, pass dispatch_phases as steps to workflow.segment.dispatch. Only use execution_id for inspection or targeted recovery. Grant new segments for ready siblings in the same round and let the platform enforce dependency and concurrency limits. Segments from a previous controller epoch do not authorize new dispatches. Preserve existing work and Human gates. For a partial delegation, omit complete_instance.",
                                     "wait": {
                                         "required": ["plan_revision_id", "delivery_id", "summary"],
                                         "instance_id": root,
@@ -653,6 +692,20 @@ impl Engine {
                                     },
                                     "decision_request": "Use workflow.inspect to copy instance_id, record.revision as expected_revision, plan_revision_id and control_version. Supply operation, reason, arguments and interaction. arguments.plan_revision_id is required even with the outer plan_revision_id. For workflow.step.input first read workflow.execution.inspect for the exact execution and supply arguments.execution_id, expected_step_revision, control_version and the exact input the human is being asked to authorize. Use human_gates for approval arguments and evidence. Use the producing execution_id for each material output_id. Evidence for the approval target uses its own instance_id and execution_id; for execution-only evidence omit output_id or use an empty string. A pending request must still be signed by a human."
                                 });
+                                if !controller.workspace_only
+                                    && controller.planning.is_none()
+                                    && controller.policy.permits("inspect").is_ok()
+                                    && let Some(lock) = session
+                                        .as_ref()
+                                        .and_then(|s| s.runtime_binding.as_ref())
+                                        .and_then(|b| b.agent_configuration.as_ref())
+                                        .and_then(|a| a.integration_lock.as_ref())
+                                {
+                                    crate::workflow_delegation::guide_controller(
+                                        &mut snapshot,
+                                        &lock.platform_tools,
+                                    );
+                                }
                                 snapshot["technical_recovery"] = json!(
                                     "For the deepest affected step, use workflow.inspect and the exact failure receipt. With recovery.status=needs_manager, diagnose it and act in this turn: call recovery.operation using this failed step's execution_id, step, expected_step_revision, plan_revision_id, control_version and expected_revision. For workflow.step.rework omit rework/preview_hash: the kernel chooses the producer based on the exact test report and the frozen graph. Dispatch the returned producer and affected steps normally, then wait for the independent receipt. For recovery.kind=red_coverage, the baseline tests all passed. Delegate a frozen-scope coverage audit to the independent test author. Require evidence of a real missing behavior before adding an assertion. If no genuine Red can be established, preserve the passing evidence and bring the unresolved acceptance question to the human only after bounded recovery. If recovery.fixture_repair is present and the implementation diagnosis is grounded in a reproducible fixture fault, use workflow.step.rework on that failed implementation instead of repeating the same implementation. The kernel selects the independent test author and retains the verified Red baseline. When recovery.continue_operation is available and you can resolve the diagnosed blocker, use workflow.step.input on the exact same execution and provide the verified technical guidance in input. This preserves unfinished working files. When recovery.kind=platform_material, read it first and pass only the exact returned input_ref. A material.available event gives the exact new output_id and digest. Read that output with workflow.outputs.read before deciding whether it matches the blocker. Reopen the deepest step's current version before forwarding. After a user confirms restored external access, verify the original failed step and retry only if its effect is not_applied and the current retry action is allowed. Treat history as part of every proposal; a retry reason must name a concrete different action. A retry receipt with dispatch_required=true created a queued successor. Inspect its exact version, then dispatch it or authorize a new segment that covers it before waiting for results. Technical notices are admitted only after the applicable retry budget is exhausted or the original receipts establish an external blocker. An ordinary human-input step still requires actual Human input or an exact platform material reference. Never request workflow.change.apply, a waiver, or approval for this repair. For recovery.status=exhausted, report the failure receipt, attempted repairs and actual retry counts once for that execution and wait for the human. Automatic retry budgets only constrain autonomous retries; if the human explicitly instructs you in user_messages to retry or rework after exhaustion, you may call workflow.step.input (for agent_output_repair or continuing an execution with verified unsealed workspace edits), workflow.step.retry, or workflow.step.rework directly in that turn. Ask the human for decisions changing frozen business requirements, test expectations, scope, permissions or explicit human gates. Do not retry an unknown side effect without reconciliation."
                                 );
@@ -713,6 +766,11 @@ impl Engine {
                             if bootstrap {
                                 snapshot["root"]=root.as_ref().map(|r|json!({"id":r.record.id,"revision":r.record.revision,"plan_revision_id":r.instance.active_plan_revision_id,"control_version":r.instance.control_version,"status":r.instance.status,"human_governance":r.instance.human_governance,"user_request":r.instance.user_request})).unwrap_or(Value::Null);
                                 snapshot["checkpoint"] = controller.checkpoint.clone();
+                                // Internal watch state must not be forwarded to a
+                                // successor. The current binding receives its own view.
+                                if let Some(checkpoint) = snapshot["checkpoint"].as_object_mut() {
+                                    checkpoint.remove("service_watch");
+                                }
                                 snapshot["instances"] = json!(instances);
                                 snapshot["project_tools"] = json!(MANAGER_TOOLS);
 
@@ -1065,6 +1123,40 @@ impl Engine {
                     json!({"id":e.id,"step":e.step,"confirmation_policy":policy})
                 })
                 .collect::<Vec<_>>();
+            // A phase dispatch uses the same frozen segment authorization.
+            // Keep exact execution IDs on attention items for local recovery.
+            let document = &instance.instance.plan.document;
+            let delegable_steps = if document.has_phases() {
+                document
+                    .stages
+                    .iter()
+                    .filter_map(|stage| {
+                        let members = document.steps.iter().filter(|op| op.stage == stage.key);
+                        let human = members
+                            .clone()
+                            .any(|op| op.confirmation == ConfirmationPolicy::Human);
+                        let pending = members
+                            .clone()
+                            .any(|op| delegable_steps.iter().any(|e| e["step"] == op.key));
+                        pending.then(|| json!({
+                        "id":stage.key, "step":stage.key, "name":stage.name, "dispatch":"phase",
+                        "operation_count":members.count(),
+                        "confirmation_policy":if human {"human"} else {"automatic"}
+                    }))
+                    })
+                    .collect()
+            } else {
+                delegable_steps
+            };
+            let automatic_steps = if document.has_phases() {
+                delegable_steps
+                    .iter()
+                    .filter(|step| step["confirmation_policy"] == "automatic")
+                    .cloned()
+                    .collect()
+            } else {
+                automatic_steps
+            };
             let delivery_reworked = instance.instance.steps.iter().any(|step| {
                 step.rework.as_ref().is_some_and(|rework| {
                     rework.assessment["kind"].as_str().is_some_and(|code| {

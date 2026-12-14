@@ -434,7 +434,28 @@ fn reference_receipts(conn: &Connection, sid: &str, turns: &mut [Value]) -> Resu
         .map_err(storage)?
         .collect::<rusqlite::Result<BTreeMap<_, _>>>()
         .map_err(storage)?;
+    let mut attachments = conn
+        .prepare_cached(
+            r#"
+        SELECT definition_id, json_extract(data,'$.materials')
+        FROM governance_records
+        WHERE type='conversation_context' AND immutable=1
+          AND definition_id IN (SELECT value FROM json_each(?1))
+          AND json_extract(data,'$.session_id')=?2
+          AND json_array_length(data,'$.materials')>0
+    "#,
+        )
+        .map_err(storage)?
+        .query_map(params![json!(ids).to_string(), sid], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(storage)?
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()
+        .map_err(storage)?;
     for turn in turns {
+        if let Some(raw) = attachments.remove(turn["id"].as_str().unwrap_or_default()) {
+            turn["materials"] = serde_json::from_str(&raw).map_err(storage)?;
+        }
         if let Some(raw) = receipts.remove(turn["id"].as_str().unwrap_or_default()) {
             let items: Vec<Value> = serde_json::from_str(&raw).map_err(storage)?;
             let mut references = Vec::new();

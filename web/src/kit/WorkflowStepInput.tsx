@@ -1,3 +1,5 @@
+import { MaterialPicker } from "./MaterialPicker";
+import type { MaterialRef } from "../sdk/materials";
 import { useRef, useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { type Request, type Row } from "../sdk/rpc-types";
@@ -14,6 +16,8 @@ export function WorkflowStepInput({
   refresh: () => Promise<void>;
 }) {
   const [input, setInput] = useState("");
+  const [materials, setMaterials] = useState<MaterialRef[]>([]);
+  const [uploading, setUploading] = useState(false);
   const [original, setOriginal] = useState<Row>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -49,6 +53,7 @@ export function WorkflowStepInput({
           execution_id: selected.execution_id,
           step: selected.step,
           input,
+          ...(materials.length ? { materials } : {}),
         },
       };
       const fingerprint = JSON.stringify(params);
@@ -59,6 +64,7 @@ export function WorkflowStepInput({
         command_id: attempt.current.id,
       });
       setInput("");
+      setMaterials([]);
       setOriginal(undefined);
       attempt.current = undefined;
       await refresh();
@@ -73,7 +79,8 @@ export function WorkflowStepInput({
       className="workflow-step-inline-input"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy && !stale && ready && input.trim()) void submit();
+        if (!busy && !uploading && !stale && ready && input.trim())
+          void submit();
       }}
     >
       <label>
@@ -87,6 +94,19 @@ export function WorkflowStepInput({
           }}
         />
       </label>
+      <MaterialPicker
+        projectId={projectId}
+        purpose="step-supplement"
+        value={materials}
+        label="本次补件"
+        disabled={busy || stale || !ready}
+        onBusyChange={(active) => {
+          if (active)
+            setOriginal((previous) => previous || structuredClone(item));
+          setUploading(active);
+        }}
+        onChange={setMaterials}
+      />
       {stale && (
         <p role="status">
           步骤或计划已变化，原输入已保留。
@@ -98,7 +118,7 @@ export function WorkflowStepInput({
       {error && <p role="alert">{error}</p>}
       <ActionButton
         type="submit"
-        disabled={busy || stale || !ready || !input.trim()}
+        disabled={busy || uploading || stale || !ready || !input.trim()}
       >
         提交补充输入
       </ActionButton>
