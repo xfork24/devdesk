@@ -1,5 +1,41 @@
 import { test, expect } from "../support/kernel";
 
+test("领域管理、工作与待办的同排控件对齐，窄屏可以换行", async ({
+  page,
+  kernel,
+}) => {
+  const project = await kernel.rpc("project.create", {
+    command_id: crypto.randomUUID(),
+    payload: { title: "对齐检查" },
+  });
+  const aligned = async (selector: string) => {
+    const elements = page.locator(selector);
+    await expect(elements.first()).toBeVisible();
+    const centers = await elements.evaluateAll((items) =>
+      items.map((item) => {
+        const box = item.getBoundingClientRect();
+        return box.y + box.height / 2;
+      }),
+    );
+    expect(centers.length).toBeGreaterThan(1);
+    expect(Math.max(...centers) - Math.min(...centers)).toBeLessThan(1);
+  };
+  await page.goto("/?view=packages");
+  await aligned(".publisher-fields :is(input, button)");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const panel = page.locator(".publisher-fields");
+  await panel.getByRole("button").scrollIntoViewIfNeeded();
+  await expect(panel.getByRole("button")).toBeInViewport();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`/?view=operations&project_id=${project.result!.id}`);
+  await expect(page.getByLabel("本页筛选")).toBeVisible();
+  await aligned(".operations-controls:has(a) :is(select, a)");
+  await aligned(".operations-board .operations-controls :is(select, button)");
+});
+
 test("可在编辑器和列表删除草稿，已发布流程保留精确修订并保护在用引用", async ({
   page,
   kernel,
@@ -191,6 +227,32 @@ test("空领域默认提供共享页面，管理员基础流程生成回执并�
   });
   await expect(confirm).toBeEnabled();
   await workflow.getByLabel("确认说明").fill("核对当前基础测试回执");
+  for (const [name, type] of [
+    ["原始派发回执", "workflow_dispatch"],
+    ["原始执行回执", "platform_call"],
+  ]) {
+    const opened = page.waitForEvent("popup");
+    await workflow.getByRole("link", { name, exact: true }).click();
+    const reader = await opened;
+    await expect(reader.getByLabel("完整原始 JSON")).toContainText(type);
+    await reader.close();
+  }
+  await workflow
+    .getByRole("link", { name: "输出：DevDesk 基础测试回执" })
+    .click();
+  const receipt = page.getByRole("article", { name: "测试回执" });
+  await expect(receipt.getByLabel("交付内容")).toContainText("devdesk-smoke");
+  await receipt.getByRole("link", { name: "返回流程步骤" }).click();
+  await workflow.getByRole("link", { name: "查看执行记录" }).click();
+  const records = page.getByRole("article", { name: "执行记录" });
+  await expect(records.getByRole("log")).toContainText("生成并确认测试回执");
+  await expect(
+    records.getByRole("link", { name: "原始执行回执" }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(workflow.getByLabel("确认说明")).toHaveValue(
+    "核对当前基础测试回执",
+  );
   await confirm.click();
   await expect
     .poll(() =>

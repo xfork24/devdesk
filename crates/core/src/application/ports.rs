@@ -1102,6 +1102,7 @@ pub trait SessionResources {
         provider: devdesk_domain::HarnessProvider,
         connection: &devdesk_domain::ModelConnection,
         model: &str,
+        credential_ref: Option<&str>,
     ) -> Result<String>;
     fn runtime_digest(
         &self,

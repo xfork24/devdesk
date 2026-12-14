@@ -529,7 +529,12 @@ export function AppRoot() {
     [project, selectProject, route, navigate, shutdown],
   );
   const home = workbenchEntry(activeDirectory);
-  const coreTab = route.params.tab;
+  const coreTab =
+    route.params.tab === "execution" &&
+    route.params.smoke_project &&
+    route.params.smoke_instance
+      ? "workflows"
+      : route.params.tab;
   const corePage =
     selected === "history" || selected === "settings"
       ? selected

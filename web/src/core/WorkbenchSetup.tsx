@@ -28,6 +28,7 @@ export function DatasetSetup({
         <h2>打开数据集</h2>
       </div>
       <ActionForm
+        className="actions setting-row"
         onSubmit={async (event) => {
           event.preventDefault();
           if (busy || initializing) return;
@@ -141,6 +142,7 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
             沿用项目中已授权的角色和规范。未指定工作流的项目可以直接生成文档交付计划。
           </p>
           <form
+            className="actions"
             onSubmit={(event) => {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
@@ -204,6 +206,7 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
       )}
       {workflows.length > 0 && (
         <form
+          className="actions"
           onSubmit={(event) => {
             event.preventDefault();
             const owner = new FormData(event.currentTarget);
@@ -313,6 +316,7 @@ export function WorkflowLookup({ directory }: { directory: Directory }) {
         </form>
       )}
       <form
+        className="actions"
         onSubmit={(event) => {
           event.preventDefault();
           void submit(async () =>

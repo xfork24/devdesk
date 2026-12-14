@@ -3,6 +3,46 @@
 //! frozen snapshot only re-validates itself (content, never runtime version strings).
 use super::*;
 
+// Keep the source connection immutable. Only a frozen credential reference can
+// switch the worker profile to authenticated Ollama, including during replay.
+fn worker_connection(
+    source: &ModelConnection,
+    credential_ref: Option<&str>,
+) -> Result<ModelConnection> {
+    let mut connection = source.clone();
+    if source.credential_account.is_empty()
+        && let Some(reference) = credential_ref
+    {
+        let account = credentials::ollama_account(
+            source.kind,
+            &source.provider,
+            &source.route,
+            &source.endpoint,
+        )
+        .ok_or_else(|| err("invalid_configuration", "此免密连接不能使用默认凭据"))?;
+        require(
+            reference.starts_with("dotenv:") && reference.ends_with(&format!(":{account}")),
+            "Ollama 默认凭据引用不匹配",
+        )?;
+        connection.credential_account = account.to_owned();
+        connection.api_key_env = "OLLAMA_API_KEY".to_owned();
+    }
+    Ok(connection)
+}
+
+pub fn bound_profile_digest(
+    provider: HarnessProvider,
+    connection: &ModelConnection,
+    model: &str,
+    credential_ref: Option<&str>,
+) -> Result<String> {
+    model_profile_digest(
+        provider,
+        &worker_connection(connection, credential_ref)?,
+        model,
+    )
+}
+
 pub fn binding_model_connection(binding: &RuntimeBinding) -> Result<ModelConnection> {
     let provider = binding.installation.key.provider;
     require(
@@ -17,9 +57,10 @@ pub fn binding_model_connection(binding: &RuntimeBinding) -> Result<ModelConnect
         ));
     };
     connection.validate(&binding.model, parameters)?;
+    let connection = worker_connection(connection, binding.credential_ref.as_deref())?;
     require(
         binding.model_profile_digest.as_deref()
-            == Some(model_profile_digest(provider, connection, &binding.model)?.as_str()),
+            == Some(model_profile_digest(provider, &connection, &binding.model)?.as_str()),
         "冻结模型 profile 摘要不一致",
     )?;
     require(
@@ -29,7 +70,7 @@ pub fn binding_model_connection(binding: &RuntimeBinding) -> Result<ModelConnect
             .is_none_or(|a| a.model_provider == connection.provider),
         "Agent 服务商与模型连接不一致",
     )?;
-    Ok(connection.clone())
+    Ok(connection)
 }
 
 pub fn model_profile_digest(
@@ -120,28 +161,54 @@ pub(crate) fn dsh_model_patch_at(
     ))
 }
 
+/// Read the configured connector, applying the same endpoint policy as new sessions.
+pub fn discover_ollama_catalog(
+    vault: &credentials::CredentialVault,
+    facts: &ProviderFacts,
+) -> Result<Value> {
+    require(
+        facts.kind == ProviderKind::LocalServer,
+        "模型目录要求本地服务商",
+    )?;
+    let status = vault.status_model_reference(facts, None)?;
+    if status.storage != "dotenv" {
+        return discover_ollama_models(&facts.endpoint);
+    }
+    let mut key = vault.read_model_reference(facts, &status.reference)?;
+    let mut header = b"Authorization: Bearer ".to_vec();
+    header.extend_from_slice(&key);
+    key.fill(0);
+    header.push(b'\n');
+    read_ollama_models(&facts.endpoint, Some(header))
+}
+
 /// Read the local Ollama server without starting a model or requesting inference.
 pub fn discover_ollama_models(endpoint: &str) -> Result<Value> {
+    read_ollama_models(endpoint, None)
+}
+
+fn read_ollama_models(endpoint: &str, header: Option<Vec<u8>>) -> Result<Value> {
     let (url, _, _) = ollama_endpoint(endpoint)?;
-    let result = process::capture(
-        "curl",
-        &[
-            "--silent".into(),
-            "--show-error".into(),
-            "--fail".into(),
-            "--max-time".into(),
-            "10".into(),
-            "--max-redirs".into(),
-            "0".into(),
-            "--proto".into(),
-            "=http,https".into(),
-            "--noproxy".into(),
-            "*".into(),
-            "--url".into(),
-            format!("{url}/models"),
-        ],
-        std::time::Duration::from_secs(12),
-    )?;
+    let mut command = std::process::Command::new("curl");
+    command.args([
+        "--disable",
+        "--silent",
+        "--show-error",
+        "--fail",
+        "--max-time",
+        "10",
+        "--max-redirs",
+        "0",
+        "--proto",
+        "=http,https",
+        "--noproxy",
+        "*",
+    ]);
+    if header.is_some() {
+        command.args(["--header", "@-"]);
+    }
+    command.args(["--url", &format!("{url}/models")]);
+    let result = process::capture_command(command, std::time::Duration::from_secs(12), header)?;
     require(
         result.code == 0 && !result.truncated,
         "Ollama 模型目录不可达，请检查服务地址；此检查未验证容器访问或推理",

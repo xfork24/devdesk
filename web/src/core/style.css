@@ -363,6 +363,18 @@ main {
 }
 .actions:has(> label) {
   align-items: flex-end;
+  gap: var(--devdesk-space-6) var(--devdesk-space-8);
+}
+.actions:has(> label > :is(input, select)) > :is(button, a),
+.actions:has(> label > :is(input, select)) > .action-control > button {
+  min-height: 41px;
+}
+.actions:has(> label) > a {
+  display: inline-flex;
+  align-items: center;
+}
+.operations-controls {
+  margin-bottom: var(--devdesk-space-8);
 }
 .panel {
   border: 1px solid #e3e7ef;
@@ -393,6 +405,9 @@ main {
 .panel > pre,
 .panel > p {
   margin: 18px 21px;
+}
+.panel:is(.smoke-reading, .domain-management-panel) > p {
+  margin-inline: 0;
 }
 .muted {
   font-size: var(--devdesk-font-s);
@@ -483,6 +498,16 @@ main {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.setting-row.actions {
+  flex-direction: row;
+  justify-content: flex-start;
+}
+.setting-row > div:only-child {
+  width: 100%;
+}
+.setting-row .actions {
+  margin-top: var(--devdesk-space-6);
+}
 .runtime-settings > .setting-row:last-of-type {
   border-bottom: 0;
 }
@@ -519,19 +544,16 @@ main {
   padding: 22px;
   border-bottom: 1px solid var(--devdesk-surface-sunken);
 }
+.kernel-auth {
+  padding: clamp(16px, 4vw, 48px);
+  overflow-wrap: anywhere;
+}
 .kernel-connection form {
-  display: flex;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  gap: var(--devdesk-space-7);
   margin: var(--devdesk-space-7) 0;
 }
-.kernel-connection label {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-.kernel-connection button {
-  min-height: 42px;
+.runtime-settings progress {
+  accent-color: var(--devdesk-accent);
+  max-width: 100%;
 }
 .empty {
   display: flex;
@@ -1445,6 +1467,16 @@ pre {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.smoke-reading {
+  padding: var(--devdesk-space-9);
+}
+.smoke-reading header,
+.raw-reader header {
+  height: auto;
+  flex-wrap: wrap;
+  gap: var(--devdesk-space-6);
+  padding: var(--devdesk-space-6) 0;
+}
 .reading-body h3 {
   margin-top: 0;
 }
@@ -1609,6 +1641,32 @@ pre {
   min-width: 0;
   gap: var(--devdesk-space-4);
   margin: var(--devdesk-space-5) 16px 8px 0;
+}
+/* Flex rows own their spacing. An inline field's bottom margin offsets its neighbors. */
+:root .actions > label:has(> :is(input, select)) {
+  margin: 0;
+}
+:root .operations-controls > label:has(> select) {
+  min-width: min(100%, 14rem);
+}
+:root .operations-controls > label > select:not([multiple]) {
+  width: 100%;
+}
+:root .actions.kernel-auth-form > label {
+  flex: 0 1 30rem;
+}
+:root .actions.kernel-auth-form > label > input,
+:root .runtime-settings form.actions > label > input,
+:root .actions.publisher-fields > label > input {
+  width: 100%;
+  field-sizing: fixed;
+}
+:root .actions.publisher-fields > label {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+:root .actions.publisher-fields > label > input {
+  min-width: 0;
 }
 /* Keep field captions and controls on shared horizontal lines in wrapped rows. */
 :root .form-grid label {
@@ -2406,8 +2464,14 @@ pre {
   overflow: auto;
 }
 
+.domain-management-panel {
+  padding: clamp(12px, 2vw, 22px);
+  overflow-wrap: anywhere;
+}
+.domain-management-panel > .actions {
+  margin-top: var(--devdesk-space-7);
+}
 .domain-management-summary,
-.domain-package-filters,
 .domain-package-row {
   display: flex;
   align-items: center;

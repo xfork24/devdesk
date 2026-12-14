@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { ActionButton, ActionForm } from "./ActionFeedback";
 import { standaloneRequest } from "./workbench-request";
 import type { Request } from "./rpc-types";
@@ -20,7 +20,6 @@ export function DomainStorageSettings({
   epoch: number;
   request?: Request;
 }) {
-  const formId = useId();
   const [settings, setSettings] = useState<StorageSettings>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -47,7 +46,6 @@ export function DomainStorageSettings({
         {settings && <code>{settings.package_id}</code>}
         {settings ? (
           <ActionForm
-            id={formId}
             key={settings.revision}
             onSubmit={async (event) => {
               event.preventDefault();
@@ -72,15 +70,20 @@ export function DomainStorageSettings({
               }
             }}
           >
-            <label>
-              数据父目录
-              <input
-                name="data_root"
-                defaultValue={settings.configured_root ?? ""}
-                placeholder={settings.data_parent}
-                spellCheck={false}
-              />
-            </label>
+            <div className="actions">
+              <label>
+                数据父目录
+                <input
+                  name="data_root"
+                  defaultValue={settings.configured_root ?? ""}
+                  placeholder={settings.data_parent}
+                  spellCheck={false}
+                />
+              </label>
+              <ActionButton type="submit" disabled={busy}>
+                保存领域数据目录
+              </ActionButton>
+            </div>
             <p className="muted">
               输入 Host 所在机器上的绝对路径，留空使用 Host 数据父目录。
               新项目写入该父目录下以领域 ID 命名的子目录。Host
@@ -111,11 +114,6 @@ export function DomainStorageSettings({
         {error && <p role="alert">{error}</p>}
         {saved && <p role="status">领域数据目录已保存</p>}
       </div>
-      {settings && (
-        <ActionButton type="submit" form={formId} disabled={busy}>
-          保存领域数据目录
-        </ActionButton>
-      )}
     </section>
   );
 }

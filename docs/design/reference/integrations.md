@@ -25,6 +25,7 @@
 ### 本机 Ollama 与容器路由注意
 
 - Ollama 默认根地址按 Harness 保存，单个 `Model` 可声明覆盖地址；既有会话沿用冻结端点。
+- 调试版 Host 从私有 `.env` 读取可选的 `Ollama-API-Key`（或 `OLLAMA_API_KEY`）。DSH、Pi 和 OpenCode 查询模型目录及新建会话时，只有本机默认 HTTP 服务（`127.0.0.1`、`localhost` 或 `[::1]` 的 11434 端口）和显式选择的 [Ollama 官方服务](https://docs.ollama.com/api/authentication)（`https://ollama.com`）的 `/v1` 接口会收到该密钥。其他地址不会携带默认密钥。未设置密钥时仍可使用本地免密服务。会话按数据集和连接器冻结凭据引用，历史免密会话保持免密。
 - 宿主机 loopback 地址会在容器连接中自动转换为 `host.docker.internal`。在 **Linux** 上，`host-gateway` 仅解决容器内 DNS 解析，**不会**让仅监听 `127.0.0.1` 的 Ollama 进程对 Docker bridge 自动开放；必须调整服务监听地址或经可达代理转发。使用远程 Docker daemon 时也不能假定网关指向 Host 所在宿主机。
 - DevDesk 不复制 Ollama 账号文件、不自动拉取模型；目录读取成功不代表容器已具备网络推理权限（Sandbox 禁网时推理会被阻止）。
 

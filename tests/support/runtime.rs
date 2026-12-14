@@ -424,8 +424,14 @@ impl<const IMAGE: bool, const CREDENTIAL: bool> ports::SessionResources
         provider: HarnessProvider,
         connection: &ModelConnection,
         model: &str,
+        credential_ref: Option<&str>,
     ) -> Result<String> {
-        devdesk_adapters::model_providers::model_profile_digest(provider, connection, model)
+        devdesk_adapters::model_providers::bound_profile_digest(
+            provider,
+            connection,
+            model,
+            credential_ref,
+        )
     }
     fn runtime_digest(&self, a: &Definition, b: &RuntimeBinding) -> Result<String> {
         devdesk_adapters::runtime_digest(a, b)

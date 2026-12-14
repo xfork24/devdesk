@@ -121,6 +121,8 @@ SDK 主版本和 Kit 版本由 `workbench-domain.ts` 声明。
 当未激活任何领域包（`directory.active === null`）时，工作台不会空白，而是完整开放 Core 级能力：
 - **导航视图**：角色讨论（默认 `builtin-devdesk-agent-administrator`）、流程与规范（含基础测试）、角色与代理（`AgentCatalog`）、基础组件（`ConfigurationPage`）、历史记录（`CallHistory`）、设置（`WorkbenchSettings`）。
 - **内建冒烟测试（`CoreSmokeWorkflow`）**：在「流程与规范」页提供「运行基础测试」按钮，自动创建独立测试项目（`project.create`）并启动内置工作流 **`builtin-devdesk-workflow-smoke:1`**（标准 `builtin-devdesk-standard-maintenance:1`，`orchestration.mode: "rust"`），通过 `/events?project_id=...&tail=true` 实时驱动 `<WorkflowInstanceView />` 展示回执并交由人工确认，用于快速核验内核、事件流与存储链路。
+- **基础测试的步骤链接**保留 `smoke_project` 和 `smoke_instance`，通过 `query.workflow_materials` 展示指定输出，通过 `query.workflow_executions` 展示指定轮次的执行记录。返回步骤后可继续填写确认说明。原始派发和执行回执在独立标签页按 `record_id` 读取，无需激活领域包。
+- **执行镜像准备**期间，设置页在准备按钮旁显示动态进度条，并从 `runtime.preparation_status` 读取所选 Harness 的阶段和已用时间。
 
 ### 项目改进
 

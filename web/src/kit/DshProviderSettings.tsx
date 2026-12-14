@@ -175,7 +175,7 @@ export function HarnessProviderSettings({
     };
   }, [activeProvider, localProvider, ollamaReference, request, setMessage]);
   useEffect(() => {
-    if (!activeProvider || activeProvider === localProvider) return;
+    if (!activeProvider) return;
     let active = true;
     setStatusError(false);
     request("credentials.status", {
@@ -198,7 +198,6 @@ export function HarnessProviderSettings({
     request,
     activeHarness,
     activeProvider,
-    localProvider,
     setMessage,
     modelEpoch,
     statusSelection,
@@ -360,11 +359,16 @@ export function HarnessProviderSettings({
         {activeProvider === localProvider ? (
           <>
             <p className="muted">
-              本地服务无需 API key。在 Model
-              中选择模型并填写容量。订阅云模型使用本地 Ollama
-              的登录；容器连通与推理结果分别验证。
+              {statusError
+                ? "无法读取 Ollama 凭据状态。"
+                : !status
+                  ? "正在读取 Ollama 凭据状态…"
+                  : status.storage === "dotenv"
+                    ? "已自动使用 Host .env 中的 Ollama 密钥。"
+                    : "当前地址未使用默认密钥。本地服务无需 API key。"}
+              自定义服务器不会收到默认密钥。
             </p>
-            <ActionForm onSubmit={saveEndpoint}>
+            <ActionForm className="actions" onSubmit={saveEndpoint}>
               <label>
                 Ollama 协议地址
                 <input
@@ -379,9 +383,6 @@ export function HarnessProviderSettings({
                   }}
                 />
               </label>
-              <p className="muted">
-                填写服务根地址，无需包含 /v1。Model 中可单独指定服务地址。
-              </p>
               <ActionButton
                 type="submit"
                 disabled={busy || !endpointDraft.current || !endpoint}
@@ -389,6 +390,9 @@ export function HarnessProviderSettings({
                 保存 Ollama 地址
               </ActionButton>
             </ActionForm>
+            <p className="muted">
+              填写服务根地址，无需包含 /v1。Model 中可单独指定服务地址。
+            </p>
           </>
         ) : (
           <>
@@ -446,43 +450,45 @@ export function HarnessProviderSettings({
                 )}
               </div>
             )}
-            <ActionForm onSubmit={save}>
-              <label htmlFor={keyInput}>配置或更换 API key</label>
-              <input
-                id={keyInput}
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={secret}
-                onChange={(event) => {
-                  captureFeedback();
-                  const value = event.target.value;
-                  if (!value) draft.current = undefined;
-                  else {
-                    const version =
-                      activeDraft?.version || status?.credential_version;
-                    const providerRef =
-                      activeDraft?.providerRef || status?.provider_ref;
-                    if (version && providerRef)
-                      draft.current = {
-                        harness: activeHarness,
-                        provider: activeProvider,
-                        version,
-                        providerRef,
-                        commandId: crypto.randomUUID(),
-                      };
+            <ActionForm className="actions" onSubmit={save}>
+              <label htmlFor={keyInput}>
+                配置或更换 API key
+                <input
+                  id={keyInput}
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={secret}
+                  onChange={(event) => {
+                    captureFeedback();
+                    const value = event.target.value;
+                    if (!value) draft.current = undefined;
+                    else {
+                      const version =
+                        activeDraft?.version || status?.credential_version;
+                      const providerRef =
+                        activeDraft?.providerRef || status?.provider_ref;
+                      if (version && providerRef)
+                        draft.current = {
+                          harness: activeHarness,
+                          provider: activeProvider,
+                          version,
+                          providerRef,
+                          commandId: crypto.randomUUID(),
+                        };
+                    }
+                    setSecret(value);
+                  }}
+                  disabled={
+                    busy ||
+                    (!activeDraft &&
+                      (!status?.credential_version || !status?.provider_ref))
                   }
-                  setSecret(value);
-                }}
-                disabled={
-                  busy ||
-                  (!activeDraft &&
-                    (!status?.credential_version || !status?.provider_ref))
-                }
-                minLength={8}
-                maxLength={4096}
-                required
-              />
+                  minLength={8}
+                  maxLength={4096}
+                  required
+                />
+              </label>
               <ActionButton
                 type="submit"
                 disabled={busy || secret.length < 8 || !activeDraft}

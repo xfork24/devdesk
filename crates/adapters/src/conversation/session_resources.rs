@@ -208,16 +208,18 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
             | HarnessProvider::Mcode
             | HarnessProvider::Zcode => {
                 let c = connection.ok_or_else(|| err("invalid_configuration", "缺少模型连接"))?;
-                let facts = state.provider_facts_any(&c.provider)?;
+                let mut facts = state.provider_facts_any(&c.provider)?;
                 require(facts.harness == provider.as_str(), "服务商归属其他 Harness")?;
-                if !facts.requires_key {
-                    return Ok(None);
-                }
+                // The model can override the provider's default endpoint.
+                facts.endpoint.clone_from(&c.endpoint);
                 let vault = credentials::CredentialVault::new(Path::new(&self.global.root()))?;
                 let status = vault.status_model_reference(
                     &facts,
                     self.global.model_credential_reference(&facts)?.as_deref(),
                 )?;
+                if status.auth_kind == "none" {
+                    return Ok(None);
+                }
                 if !status.available {
                     return Err(err(
                         "credential_store_unavailable",
@@ -255,8 +257,9 @@ impl ports::SessionResources for SessionResourceAdapter<'_> {
         provider: HarnessProvider,
         c: &ModelConnection,
         m: &str,
+        credential_ref: Option<&str>,
     ) -> Result<String> {
-        model_providers::model_profile_digest(provider, c, m)
+        model_providers::bound_profile_digest(provider, c, m, credential_ref)
     }
     fn runtime_digest(&self, a: &Definition, b: &RuntimeBinding) -> Result<String> {
         runtime_digest(a, b)

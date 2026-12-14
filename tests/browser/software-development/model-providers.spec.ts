@@ -111,10 +111,11 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
             revision: configured.includes(provider) ? 1 : 0,
           },
           provider_ref: `fixture-provider-${provider}:1`,
-          configured: configured.includes(provider),
+          configured:
+            configured.includes(provider) || provider === "opencode-ollama",
           available: true,
-          storage: "fixture_vault",
-          auth_kind: provider.endsWith("ollama") ? "none" : "api_key",
+          storage: provider === "opencode-ollama" ? "dotenv" : "fixture_vault",
+          auth_kind: provider === "ollama" ? "none" : "api_key",
         },
       },
     });
@@ -187,6 +188,9 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
     }
     if (harness === "opencode") {
       await select.selectOption("opencode-ollama");
+      await expect(
+        credentials.getByText(/自动使用 Host .env 中的 Ollama 密钥/),
+      ).toBeVisible();
       await expect(credentials.getByLabel("配置或更换 API key")).toHaveCount(0);
     }
     await select.selectOption(connector);
@@ -238,10 +242,19 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
   await expect(page.getByText(/本地服务无需 API key/)).toBeVisible();
   const address = credentials.getByLabel("Ollama 协议地址", { exact: true });
   await expect(address).toHaveValue("http://127.0.0.1:11434");
+  const saveAddress = credentials.getByRole("button", {
+    name: "保存 Ollama 地址",
+    exact: true,
+  });
+  const field = await address.boundingBox();
+  const submit = await saveAddress.boundingBox();
+  expect(submit!.x).toBeGreaterThan(field!.x + field!.width);
+  expect(submit!.y + submit!.height / 2).toBeCloseTo(
+    field!.y + field!.height / 2,
+    0,
+  );
   await address.fill("http://127.0.0.1:11435/v1");
-  await credentials
-    .getByRole("button", { name: "保存 Ollama 地址", exact: true })
-    .click();
+  await saveAddress.click();
   await expect(address).toHaveValue("http://127.0.0.1:11435");
   await expect(page.getByText(/Ollama 默认服务地址已保存/)).toBeVisible();
   await page.reload();

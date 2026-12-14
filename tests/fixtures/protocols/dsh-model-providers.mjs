@@ -23,7 +23,8 @@ for (const test of cases) {
       assert.equal(body.max_tokens ?? body.max_completion_tokens, 2048);
       const anthropic = test.provider === "minimax-cn";
       assert.equal(new URL(request.url, "http://fixture").pathname, anthropic ? "/anthropic/v1/messages" : "/v1/chat/completions");
-      assert.equal(anthropic ? request.headers["x-api-key"] : request.headers.authorization, anthropic ? "FAKE_DSH_TEST_VALUE" : `Bearer ${test.provider === "ollama" ? "ollama" : "FAKE_DSH_TEST_VALUE"}`);
+      const keyless = test.provider === "ollama" && !test.env;
+      assert.equal(anthropic ? request.headers["x-api-key"] : request.headers.authorization, anthropic ? "FAKE_DSH_TEST_VALUE" : `Bearer ${keyless ? "ollama" : "FAKE_DSH_TEST_VALUE"}`);
       calls++;
       const history = JSON.stringify(body.messages);
       if (test.task_payload) {
@@ -72,7 +73,7 @@ for (const test of cases) {
     }
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  const home = `/tmp/devdesk-provider-${test.provider}`;
+  const home = `/tmp/devdesk-provider-${test.provider}-${test.env || "keyless"}`;
   await mkdir(home, { recursive: true });
   const endpoint = `http://127.0.0.1:${server.address().port}${test.provider === "minimax-cn" ? "/anthropic" : "/v1"}`;
   const patch = test.patch.replaceAll(test.endpoint, endpoint) + "\n- id: sandbox-policy\n  config:\n    mode: danger-full-access\n    workspaceRoot: /tmp\n- id: approval\n  config:\n    policy: never\n- id: session-telemetry-otel\n  disabled: true\n- id: session-log-deepseek\n  disabled: true\n- id: agent-instructions\n  disabled: true\n";

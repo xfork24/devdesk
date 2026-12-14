@@ -119,10 +119,20 @@ impl Workspace {
             Some(Value::String(p)) => p,
             _ => return Err(err("invalid_params", "model_provider 必须为服务商标识")),
         };
-        self.model_provider_facts()?
+        let (reference, mut facts) = self
+            .model_provider_facts()?
             .into_iter()
             .find(|(_, p)| p.id == id)
-            .ok_or_else(|| err("unsupported_model_provider", "未知模型服务商"))
+            .ok_or_else(|| err("unsupported_model_provider", "未知模型服务商"))?;
+        if facts.kind == ProviderKind::LocalServer
+            && let Some(endpoint) = params.get("endpoint")
+        {
+            let endpoint = endpoint
+                .as_str()
+                .ok_or_else(|| err("invalid_params", "endpoint 必须为服务地址字符串"))?;
+            facts.endpoint = ollama_endpoint(endpoint)?.0;
+        }
+        Ok((reference, facts))
     }
 
     fn model_catalog_credential(
@@ -188,7 +198,9 @@ impl Workspace {
                     (json!(account), account.is_some(), Value::Null)
                 } else {
                     let p = self.selected_provider(params)?;
-                    if dsh_catalog_route(&p) == Some("deepseek-official") {
+                    if p.kind == ProviderKind::LocalServer
+                        || dsh_catalog_route(&p) == Some("deepseek-official")
+                    {
                         let status = self.model_catalog_credential(&p)?;
                         (
                             json!(status.reference),
@@ -229,15 +241,9 @@ impl Workspace {
             let (provider_ref, p) = self.selected_provider_record(params)?;
             if method == "models.list" {
                 return if p.kind == ProviderKind::LocalServer {
-                    let mut catalog = devdesk_adapters::model_providers::discover_ollama_models(
-                        match params.get("endpoint") {
-                            None => p.endpoint.as_str(),
-                            Some(Value::String(s)) => s,
-                            _ => {
-                                return Err(err("invalid_params", "endpoint 必须为服务地址字符串"));
-                            }
-                        },
-                    )?;
+                    let vault = credentials::CredentialVault::new(Path::new(&self.global.root()))?;
+                    let mut catalog =
+                        devdesk_adapters::model_providers::discover_ollama_catalog(&vault, &p)?;
                     catalog["provider"] = json!(p.id);
                     Ok(catalog)
                 } else {
@@ -292,7 +298,7 @@ impl Workspace {
                 return Ok(result);
             }
             require(
-                p.requires_key,
+                status.auth_kind == "api_key",
                 "Ollama 免密连接请检查模型服务，无需授权凭据",
             )?;
             require(status.configured, "请先保存所选服务商凭据")?;
@@ -426,6 +432,97 @@ mod tests {
             current.provider_facts(harness, "openai").unwrap().label,
             old.data["label"].as_str().unwrap()
         );
+    }
+
+    #[test]
+    #[cfg(all(debug_assertions, unix))]
+    fn ollama_defaults_are_bound_per_connector_and_only_for_trusted_model_endpoints() {
+        use devdesk_core::ports::SessionResources;
+        use std::os::unix::fs::PermissionsExt;
+        // A child process keeps the synthetic dotenv isolated from concurrent tests.
+        const CHILD: &str = "DEVDESK_OLLAMA_FIXTURE_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let file = tempfile::NamedTempFile::new().unwrap();
+            std::fs::set_permissions(file.path(), std::fs::Permissions::from_mode(0o600)).unwrap();
+            std::fs::write(file.path(), "Ollama-API-Key=fixture-ollama-key\n").unwrap();
+            let status = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env(CHILD, "1")
+                .env("DEVDESK_ENV_FILE", file.path())
+                .status()
+                .unwrap();
+            assert!(status.success());
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let workspace = Workspace::open(root.path()).unwrap();
+        let resources = workspace.session_resources();
+        let vault = credentials::CredentialVault::new(Path::new(&workspace.global.root())).unwrap();
+        let snapshot = workspace
+            .configuration
+            .store
+            .configuration_snapshot()
+            .unwrap();
+        let mut refs = std::collections::BTreeSet::new();
+        for (harness, provider) in [
+            (HarnessProvider::Dsh, "ollama"),
+            (HarnessProvider::Pi, "pi-ollama"),
+            (HarnessProvider::Opencode, "opencode-ollama"),
+        ] {
+            let facts = snapshot.state.provider_facts_any(provider).unwrap();
+            let model: ModelDefinition = serde_json::from_value(json!({
+                "provider":"ollama", "model":"fixture-local", "context_window":32768, "max_output_tokens":4096
+            })).unwrap();
+            let source = resolve_model_connection(&model, &facts).unwrap().unwrap();
+            let reference = resources
+                .credential_reference(harness, Some(&source), &snapshot.state)
+                .unwrap()
+                .unwrap();
+            assert!(refs.insert(reference.clone()));
+            let digest = resources
+                .model_profile_digest(harness, &source, &model.model, Some(&reference))
+                .unwrap();
+            assert_ne!(
+                digest,
+                resources
+                    .model_profile_digest(harness, &source, &model.model, None)
+                    .unwrap()
+            );
+            let mut binding: RuntimeBinding = serde_json::from_value(json!({
+                "installation":{"id":id(),"key":{"provider":harness,"version":"fixture","os":"linux","arch":"aarch64"},
+                    "artifact":{"kind":"docker_image","image_id":format!("sha256:{}", "a".repeat(64))},"source":"fixture","license":"MIT"},
+                "adapter_version":"fixture","model":model.model,"tool_policy":"read_only","work_type":"discussion",
+                "configuration_digest":"fixture","model_connection":source,"model_profile_digest":digest,"credential_ref":reference
+            })).unwrap();
+            let mut worker =
+                devdesk_adapters::model_providers::binding_model_connection(&binding).unwrap();
+            assert_eq!(worker.api_key_env, "OLLAMA_API_KEY");
+            assert_eq!(
+                vault
+                    .read_connection_reference(&worker, &reference)
+                    .unwrap(),
+                b"fixture-ollama-key"
+            );
+            binding.credential_ref = None;
+            assert!(devdesk_adapters::model_providers::binding_model_connection(&binding).is_err());
+            worker.worker_endpoint = "https://other.invalid/v1".into();
+            assert!(
+                vault
+                    .read_connection_reference(&worker, &reference)
+                    .is_err()
+            );
+            let other = ModelDefinition {
+                endpoint: Some("http://192.168.1.10:11434".into()),
+                ..model
+            };
+            let custom = resolve_model_connection(&other, &facts).unwrap().unwrap();
+            assert_eq!(
+                resources
+                    .credential_reference(harness, Some(&custom), &snapshot.state)
+                    .unwrap(),
+                None
+            );
+        }
     }
 
     #[test]

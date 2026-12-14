@@ -71,6 +71,19 @@ else:
     print(json.dumps({'data':{'repository':{'id':'fixture-repository','nameWithOwner':'fixture/repository','viewerPermission':'WRITE','ref':{'target':{'oid':os.environ['DEVDESK_GIT_HEAD']}},'branchProtectionRules':{'totalCount':0,'pageInfo':{'hasNextPage':False}},'rulesets':{'nodes':[],'pageInfo':{'hasNextPage':False}}}}}))
 ''')
     gh.chmod(0o755)
+    curl = root / 'curl'
+    curl.write_text('#!' + sys.executable + '\n' + r'''
+import json,sys
+args = sys.argv[1:]
+assert args[0] == '--disable' and args[args.index('--max-redirs') + 1] == '0'
+assert all('fixture-ollama-key' not in arg for arg in args)
+header = sys.stdin.read()
+if header:
+    assert args[args.index('--header') + 1] == '@-'
+    assert header == 'Authorization: Bearer fixture-ollama-key\n'
+print(json.dumps({'data': [{'id': 'authenticated' if header else 'anonymous'}]}))
+''')
+    curl.chmod(0o755)
     if sys.platform.startswith('linux'):
         secret_tool = root / 'secret-tool'
         secret_tool.write_text('#!' + sys.executable + '\n' + r'''
@@ -412,6 +425,7 @@ sys.exit(3)
         dotenv = file_data / '.env'
         dotenv.touch(mode=0o600)
         fixture_dotenv = ('github-access-token=fixture-valid-token\nminimax-api-key="fixture-minimax-key"\n'
+                          'Ollama-API-Key=fixture-ollama-key\n'
                           'GLM_API_KEY=fixture-glm-key\nDEEPSEEK_API_KEY=fixture-deepseek-key\n')
         dotenv.write_text(fixture_dotenv)
         if DEVELOPMENT_DOTENV:
@@ -441,6 +455,19 @@ sys.exit(3)
             assert (credential['result']['storage'] == 'dotenv') == DEVELOPMENT_DOTENV, credential
             assert credential['result']['configured'] == DEVELOPMENT_DOTENV, credential
             assert 'fixture-minimax-key' not in json.dumps(credential)
+        for provider in ('ollama', 'pi-ollama', 'opencode-ollama'):
+            params = {'model_provider': provider}
+            status = rpc('credentials.status', params)['result']
+            assert status['storage'] == ('dotenv' if DEVELOPMENT_DOTENV else 'none'), status
+            assert 'fixture-ollama-key' not in json.dumps(status)
+            if DEVELOPMENT_DOTENV:
+                assert rpc('credentials.check', params)['result']['authorized']
+            for address, allowed in [(None, True), ('https://ollama.com', True),
+                                     ('http://127.0.0.1:11435', False), ('https://ollama.com.example.org', False)]:
+                query = {**params, **({'endpoint': address} if address else {})}
+                catalog = rpc('models.list', query)['result']
+                expected = 'authenticated' if allowed and DEVELOPMENT_DOTENV else 'anonymous'
+                assert catalog['models'] == [{'id': expected}], catalog
         for provider in ('deepseek', 'pi-deepseek', 'opencode-deepseek'):
             identity = rpc('query.model_catalog_identity', {'model_provider':provider})['result']
             assert identity['available'] == DEVELOPMENT_DOTENV, identity

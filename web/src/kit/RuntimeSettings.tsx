@@ -79,26 +79,36 @@ export function RuntimeSettings({
   useEffect(() => {
     if (!preparing && !runtimePreparing) return;
     let active = true;
+    let timer: number | undefined;
     const poll = async () => {
       try {
-        const status = await request("codex.auth.preparation_status");
-        const auth = status.preparations?.find(
-          (r: { provider: string; message: string; started?: number }) =>
-            r.provider === (preparing ? "codex-auth" : provider),
+        const status = await request(
+          preparing
+            ? "codex.auth.preparation_status"
+            : "runtime.preparation_status",
         );
-        if (active && auth)
+        const preparation = status.preparations?.find(
+          (r: { provider: string; status: string }) =>
+            r.provider === (preparing ? "codex-auth" : provider) &&
+            (preparing || r.status === "preparing"),
+        );
+        if (active && preparation)
           setPhase(
-            `${auth.message}${auth.started ? ` · 已用 ${Math.max(0, Math.floor((Date.now() - auth.started) / 1000))} 秒` : ""}`,
+            `${preparation.message}${preparation.started ? ` · 已用 ${Math.max(0, Math.floor((Date.now() - preparation.started) / 1000))} 秒` : ""}`,
           );
       } catch {
-        if (active) setPhase("正在读取登录准备状态…");
+        if (active)
+          setPhase(
+            preparing ? "正在读取登录准备状态…" : "正在读取镜像准备状态…",
+          );
+      } finally {
+        if (active) timer = window.setTimeout(poll, 1000);
       }
     };
     void poll();
-    const timer = window.setInterval(() => void poll(), 1000);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [preparing, runtimePreparing, provider, request]);
 
@@ -187,30 +197,41 @@ export function RuntimeSettings({
       <div className="setting-row">
         <div>
           <h3>执行镜像</h3>
-          <ActionButton
-            disabled={busy}
-            onClick={async () => {
-              captureFeedback();
-              beginFeedback();
-              setBusy(true);
-              setRuntimePreparing(true);
-              setMessage("");
-              try {
-                await request("runtime.prepare", { provider });
-                await refresh();
-                setMessage("所选 Harness 执行镜像已准备并通过协议核验");
-              } catch (error) {
-                setMessage(`执行镜像准备失败：${String(error)}`);
-              } finally {
-                setRuntimePreparing(false);
-                setPhase("");
-                setBusy(false);
-                endFeedback();
-              }
-            }}
-          >
-            准备所选 Harness 执行镜像
-          </ActionButton>
+          <div className="actions">
+            <ActionButton
+              disabled={busy}
+              onClick={async () => {
+                captureFeedback();
+                beginFeedback();
+                setBusy(true);
+                setRuntimePreparing(true);
+                setPhase("正在检查本地执行镜像…");
+                setMessage("");
+                try {
+                  await request("runtime.prepare", { provider });
+                  await refresh();
+                  setMessage("所选 Harness 执行镜像已准备并通过协议核验");
+                } catch (error) {
+                  setMessage(`执行镜像准备失败：${String(error)}`);
+                } finally {
+                  setRuntimePreparing(false);
+                  setPhase("");
+                  setBusy(false);
+                  endFeedback();
+                }
+              }}
+            >
+              准备所选 Harness 执行镜像
+            </ActionButton>
+            {runtimePreparing && (
+              <>
+                <progress aria-label="执行镜像准备进度" />
+                <span className="muted" role="status">
+                  {displayText(phase)}
+                </span>
+              </>
+            )}
+          </div>
           <p className="muted">
             执行镜像在本机保存复用；只有缺少匹配镜像时才下载或构建。
           </p>
@@ -416,7 +437,7 @@ export function RuntimeSettings({
         </div>
       </div>
       <HarnessProviderSettings request={request} providers={harnessProviders} />
-      {phase && <p role="status">{displayText(phase)}</p>}
+      {preparing && phase && <p role="status">{displayText(phase)}</p>}
       {message && (
         <p role="status" aria-live="polite">
           {displayText(message)}

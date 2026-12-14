@@ -220,6 +220,10 @@ fn pinned_dsh_uses_local_fixture_streams_tools_and_native_resume() {
         let c=connection(p);
         json!({"provider":p,"patch":dsh_model_patch(&c,"devdesk-mock-model").unwrap(),"endpoint":c.worker_endpoint,"env":c.api_key_env})
     }).collect();
+    let mut ollama = connection("ollama");
+    ollama.api_key_env = "OLLAMA_API_KEY".into();
+    ollama.credential_account = "ollama-api-key-".into();
+    cases.push(json!({"provider":ollama.route,"patch":dsh_model_patch(&ollama,"devdesk-mock-model").unwrap(),"endpoint":ollama.worker_endpoint,"env":ollama.api_key_env}));
     // A custom authenticated local server must resolve its key through DSH,
     // rather than receiving the public placeholder for a keyless server.
     let mut keyed = connection("ollama");
@@ -269,6 +273,6 @@ fn pinned_dsh_uses_local_fixture_streams_tools_and_native_resume() {
         String::from_utf8_lossy(&output.stderr)
     );
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(report["reports"].as_array().unwrap().len(), 4);
+    assert_eq!(report["reports"].as_array().unwrap().len(), 5);
     println!("{report}");
 }

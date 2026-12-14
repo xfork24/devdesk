@@ -213,7 +213,7 @@ function TrustedPublishers({ onChanged }: { onChanged: () => void }) {
   }
 
   return (
-    <section className="panel">
+    <section className="panel domain-management-panel">
       <h2>受信任发布者</h2>
       {error && <p role="alert">{error}</p>}
       {keys.length > 0 && (
@@ -242,6 +242,7 @@ function TrustedPublishers({ onChanged }: { onChanged: () => void }) {
         </ul>
       )}
       <ActionForm
+        className="actions publisher-fields"
         onSubmit={(event) => {
           event.preventDefault();
           void change(
@@ -455,7 +456,7 @@ export function DomainManagementPage({
 
   return (
     <>
-      <section className="panel">
+      <section className="panel domain-management-panel">
         <h2>领域管理</h2>
         <div className="domain-management-summary">
           <span>
@@ -466,7 +467,7 @@ export function DomainManagementPage({
           </span>
         </div>
         {status && <p role="status">{status}</p>}
-        <ActionForm onSubmit={reviewArchives}>
+        <ActionForm className="actions" onSubmit={reviewArchives}>
           <label>
             领域 ZIP
             <input
@@ -501,9 +502,9 @@ export function DomainManagementPage({
           />
         ))}
       </section>
-      <section className="panel">
+      <section className="panel domain-management-panel">
         <h2>已安装的领域包</h2>
-        <div className="domain-package-filters">
+        <div className="actions">
           <label>
             搜索领域包
             <input

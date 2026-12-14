@@ -388,7 +388,8 @@ impl Workspace {
             let providers:Vec<_>=self.model_provider_facts()?.into_iter().map(|(_,p)|{
                 let reference=self.global.model_credential_reference(&p).ok().flatten();
                 let status=vault.status_model_reference(&p,reference.as_deref()).ok();
-                json!({"id":p.id,"label":p.label,"configured":status.as_ref().is_some_and(|s|s.configured),"available":status.as_ref().is_some_and(|s|s.available),"auth_kind":if p.requires_key{"api_key"}else{"none"}})
+                let auth_kind = status.as_ref().map_or(if p.requires_key { "api_key" } else { "none" }, |s| s.auth_kind);
+                json!({"id":p.id,"label":p.label,"configured":status.as_ref().is_some_and(|s|s.configured),"available":status.as_ref().is_some_and(|s|s.available),"auth_kind":auth_kind})
             }).collect();
             let catalog = if let Ok(engine) = self.project_engine(params["project_id"].as_str()) {
                 engine.store.configuration_snapshot()?

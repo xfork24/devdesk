@@ -3,6 +3,7 @@ import { directoryEvents, sharedEvents } from "./shared-events";
 import { AgentCatalog } from "../kit/AgentCatalog";
 import { ConfigurationPage } from "../kit/ConfigurationPages";
 import { ProjectImprovement } from "../kit/ProjectImprovement";
+import { RawJsonReader } from "../kit/reading";
 import { useReading } from "../kit/reading-state";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import { WorkbenchSettings } from "../kit/WorkbenchSettings";
@@ -34,6 +35,8 @@ export function CorePages({
   onShutdown?: () => Promise<void>;
   streamGeneration: number;
 }) {
+  if (page === "core" && route.params.read)
+    return <RawJsonReader request={request} />;
   if (page === "history")
     return (
       <>
@@ -151,7 +154,10 @@ function CoreConfiguration({
           streamGeneration={streamGeneration}
         />
       )}
-      {(page === "core" || page === "workflows") && (
+      {(page === "core" ||
+        (page === "workflows" &&
+          (route.params.tab !== "execution" ||
+            route.params.detail === "overview"))) && (
         <ConfigurationPage
           group={page === "workflows" ? "processes" : "foundations"}
           request={request}

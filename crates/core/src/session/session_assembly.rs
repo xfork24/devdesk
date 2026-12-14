@@ -512,7 +512,7 @@ impl Engine {
             .map_err(|e| trace(Gap::Credential, e))?;
         let model_profile_digest = model_connection
             .as_ref()
-            .map(|c| resources.model_profile_digest(provider, c, &model))
+            .map(|c| resources.model_profile_digest(provider, c, &model, credential_ref.as_deref()))
             .transpose()?;
         let mut binding = RuntimeBinding {
             model_connection,

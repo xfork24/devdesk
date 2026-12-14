@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { coreWeb, hostBinary } from "../support/artifacts";
 import { test, expect } from "../support/kernel";
 import { spawn } from "node:child_process";
@@ -6,6 +6,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+
+async function expectAligned(field: Locator, submit: Locator) {
+  await expect(field).toBeVisible();
+  const a = (await field.boundingBox())!;
+  const b = (await submit.boundingBox())!;
+  expect(b.x).toBeGreaterThan(a.x + a.width);
+  expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+  expect(Math.abs(a.height - b.height)).toBeLessThan(1);
+}
 
 async function settings(page: Page, origin = "/") {
   await page.goto(origin);
@@ -119,6 +128,10 @@ test("内核连接切换真实后端、认证后隔离数据，退出后仍可�
     await page
       .getByLabel("内核地址", { exact: true })
       .fill(target.origin + "/");
+    await expectAligned(
+      page.getByLabel("内核地址", { exact: true }),
+      page.getByRole("button", { name: "连接内核", exact: true }),
+    );
     await page.getByRole("button", { name: "连接内核", exact: true }).click();
     await expect(page).toHaveURL(target.origin + "/?view=settings");
     await expect(
@@ -134,6 +147,10 @@ test("内核连接切换真实后端、认证后隔离数据，退出后仍可�
     await page.getByRole("button", { name: "验证并连接", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("连接密钥不正确");
     await page.getByLabel("连接密钥", { exact: true }).fill(target.key);
+    await expectAligned(
+      page.getByLabel("连接密钥", { exact: true }),
+      page.getByRole("button", { name: "验证并连接", exact: true }),
+    );
     await page.getByRole("button", { name: "验证并连接", exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "数据与运行", exact: true }),

@@ -16,6 +16,10 @@ test("OAuth 登录组件诊断与执行镜像分别展示", async ({
 }, info) => {
   let installed = false;
   let imagesPrepared = false;
+  let finishPreparation!: () => void;
+  const preparing = new Promise<void>((done) => {
+    finishPreparation = done;
+  });
   const native = {
     id: "native-auth",
     key: {
@@ -81,8 +85,23 @@ test("OAuth 登录组件诊断与执行镜像分别展示", async ({
         authUrl: "https://auth.openai.com/authorize?fixture=settings-assets",
       };
     } else if (call.method === "runtime.prepare") {
+      await preparing;
       imagesPrepared = true;
       result = images[0];
+    } else if (
+      call.method === "runtime.preparation_status" &&
+      !imagesPrepared
+    ) {
+      result = {
+        preparations: [
+          {
+            provider: "codex",
+            status: "preparing",
+            message: "正在构建执行镜像",
+            started: Date.now() - 5000,
+          },
+        ],
+      };
     } else return route.fallback();
     await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
@@ -141,6 +160,19 @@ test("OAuth 登录组件诊断与执行镜像分别展示", async ({
   await execution
     .getByRole("button", { name: "准备所选 Harness 执行镜像", exact: true })
     .click();
+  const progress = execution.getByRole("progressbar", {
+    name: "执行镜像准备进度",
+  });
+  await expect(progress).toBeVisible();
+  await expect(execution).toContainText(/正在构建执行镜像 · 已用 \d+ 秒/);
+  const button = (await execution.getByRole("button").boundingBox())!;
+  const bar = (await progress.boundingBox())!;
+  expect(bar.x).toBeGreaterThan(button.x + button.width);
+  expect(
+    Math.abs(bar.y + bar.height / 2 - button.y - button.height / 2),
+  ).toBeLessThan(1);
+  finishPreparation();
+  await expect(progress).toHaveCount(0);
   await expect(execution).toContainText("sha256:fixture-codex-image");
   await expect(execution).toContainText("registry.example/dsh@sha256:fixture");
   await expect(execution).not.toContainText(

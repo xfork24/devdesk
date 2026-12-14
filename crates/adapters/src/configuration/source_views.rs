@@ -600,7 +600,12 @@ fn restore_reference(
                     let definition: HarnessDefinition = harness_record.decode()?;
                     let provider = HarnessProvider::from_name(&definition.provider)
                         .ok_or_else(|| err("invalid_configuration", "冻结 Harness 不受支持"))?;
-                    model_providers::model_profile_digest(provider, connection, &model.model)
+                    model_providers::bound_profile_digest(
+                        provider,
+                        connection,
+                        &model.model,
+                        value["credential_ref"].as_str(),
+                    )
                 })
                 .transpose()?;
             let permissions: Option<ExecutionPermissions> =

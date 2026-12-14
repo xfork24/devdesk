@@ -114,7 +114,7 @@ export function KernelConnection() {
       <p className="muted">
         当前内核：<code>{displayText(window.location.origin)}</code>
       </p>
-      <ActionForm onSubmit={connect} noValidate>
+      <ActionForm className="actions" onSubmit={connect} noValidate>
         <label>
           内核地址
           <input
@@ -204,13 +204,13 @@ export function KernelAuthentication({
   }
 
   return (
-    <section aria-label="内核认证">
+    <section className="kernel-auth" aria-label="内核认证">
       <h1>连接内核</h1>
       <p>
         请输入内核启动器私有文件中的本机密钥，或管理员提供的连接密钥。当前内核为{" "}
         <code>{displayText(window.location.origin)}</code>
       </p>
-      <ActionForm onSubmit={login}>
+      <ActionForm className="actions kernel-auth-form" onSubmit={login}>
         <label>
           连接密钥
           <input

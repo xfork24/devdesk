@@ -128,6 +128,55 @@ fn local_model_key(variable: &str, endpoint: &str) -> Result<Option<String>> {
     local_env_credential(aliases)
 }
 
+// An Ollama address can be overridden per Model. Never send a shared development
+// credential to an arbitrary address, including a different service on loopback.
+pub(crate) fn ollama_account(
+    kind: ProviderKind,
+    id: &str,
+    route: &str,
+    endpoint: &str,
+) -> Option<&'static str> {
+    if kind != ProviderKind::LocalServer || route != "ollama" {
+        return None;
+    }
+    let (url, _, _) = ollama_endpoint(endpoint).ok()?;
+    if !matches!(
+        url.as_str(),
+        "http://127.0.0.1:11434/v1"
+            | "http://localhost:11434/v1"
+            | "http://[::1]:11434/v1"
+            | "https://ollama.com/v1"
+    ) {
+        return None;
+    }
+    match id {
+        "ollama" => Some("ollama-api-key-"),
+        "pi-ollama" => Some("pi-ollama-api-key-"),
+        "opencode-ollama" => Some("opencode-ollama-api-key-"),
+        _ => None,
+    }
+}
+
+#[cfg(debug_assertions)]
+fn dotenv_account(facts: &ProviderFacts) -> Option<&str> {
+    if facts.requires_key {
+        Some(&facts.credential_account)
+    } else {
+        ollama_account(facts.kind, &facts.id, &facts.route, &facts.endpoint)
+    }
+}
+
+#[cfg(debug_assertions)]
+fn dotenv_key(facts: &ProviderFacts) -> Result<Option<String>> {
+    if facts.requires_key {
+        local_model_key(&facts.api_key_env, &facts.endpoint)
+    } else if dotenv_account(facts).is_some() {
+        local_env_credential(&["OLLAMA_API_KEY"])
+    } else {
+        Ok(None)
+    }
+}
+
 #[cfg(target_os = "linux")]
 fn secret_tool() -> Result<PathBuf> {
     std::env::var_os("PATH").and_then(|paths| std::env::split_paths(&paths).map(|p|p.join("secret-tool")).find(|p|p.is_file()))
@@ -521,6 +570,16 @@ impl CredentialVault {
         reference: Option<&str>,
     ) -> Result<CredentialStatus> {
         let provider = Self::model_harness(facts)?;
+        #[cfg(debug_assertions)]
+        if let Some(account) = dotenv_account(facts)
+            && dotenv_key(facts)?.is_some()
+        {
+            let mut status = self.model_status_value(provider, facts, "", true);
+            status.storage = "dotenv";
+            status.available = true;
+            status.reference = self.local_model_reference(account);
+            return Ok(status);
+        }
         if !facts.requires_key {
             return Ok(CredentialStatus {
                 provider,
@@ -531,14 +590,6 @@ impl CredentialVault {
                 storage: "none",
                 available: true,
             });
-        }
-        #[cfg(debug_assertions)]
-        if local_model_key(&facts.api_key_env, &facts.endpoint)?.is_some() {
-            let mut status = self.model_status_value(provider, facts, "", true);
-            status.storage = "dotenv";
-            status.available = true;
-            status.reference = self.local_model_reference(&facts.credential_account);
-            return Ok(status);
         }
         let Some(reference) = reference else {
             return Ok(self.model_status_value(provider, facts, "", false));
@@ -606,7 +657,9 @@ impl CredentialVault {
     }
     pub fn validate_model_reference(&self, facts: &ProviderFacts, reference: &str) -> Result<()> {
         #[cfg(debug_assertions)]
-        if reference == self.local_model_reference(&facts.credential_account) {
+        if dotenv_account(facts)
+            .is_some_and(|account| reference == self.local_model_reference(account))
+        {
             return Ok(());
         }
         self.model_account(facts, reference).map(|_| ())
@@ -617,8 +670,10 @@ impl CredentialVault {
         reference: &str,
     ) -> Result<Vec<u8>> {
         #[cfg(debug_assertions)]
-        if reference == self.local_model_reference(&facts.credential_account) {
-            return self.read_local_model_key(&facts.api_key_env, &facts.endpoint);
+        if dotenv_account(facts)
+            .is_some_and(|account| reference == self.local_model_reference(account))
+        {
+            return required_dotenv_key(dotenv_key(facts)?);
         }
         self.model_account(facts, reference)?;
         self.read_reference(reference)
@@ -636,21 +691,32 @@ impl CredentialVault {
         )?;
         #[cfg(debug_assertions)]
         if reference == self.local_model_reference(&connection.credential_account) {
+            if connection.kind == ProviderKind::LocalServer {
+                connection.validate("credential-check", &Default::default())?;
+                require(
+                    connection.api_key_env == "OLLAMA_API_KEY"
+                        && ollama_account(
+                            connection.kind,
+                            &connection.provider,
+                            &connection.route,
+                            &connection.endpoint,
+                        ) == Some(connection.credential_account.as_str()),
+                    "Ollama 默认凭据不适用于此连接",
+                )?;
+                return required_dotenv_key(local_env_credential(&["OLLAMA_API_KEY"])?);
+            }
             require(
                 connection.kind == ProviderKind::CloudSubscription
                     && connection.endpoint == connection.worker_endpoint,
                 ".env 模型凭据只用于固定服务商端点",
             )?;
-            return self.read_local_model_key(&connection.api_key_env, &connection.endpoint);
+            return required_dotenv_key(local_model_key(
+                &connection.api_key_env,
+                &connection.endpoint,
+            )?);
         }
         self.account_for_prefix(&connection.credential_account, reference)?;
         self.read_reference(reference)
-    }
-    #[cfg(debug_assertions)]
-    fn read_local_model_key(&self, variable: &str, endpoint: &str) -> Result<Vec<u8>> {
-        local_model_key(variable, endpoint)?
-            .map(String::into_bytes)
-            .ok_or_else(|| err("credentials_required", "当前 .env 中没有所选服务商的密钥"))
     }
     pub fn verify_model_reference(&self, facts: &ProviderFacts, reference: &str) -> Result<()> {
         let mut key = self.read_model_reference(facts, reference)?;
@@ -759,6 +825,12 @@ impl devdesk_core::credential_updates::CredentialCandidates for CredentialVault 
                 .map_err(storage)?,
         })
     }
+}
+
+#[cfg(debug_assertions)]
+fn required_dotenv_key(key: Option<String>) -> Result<Vec<u8>> {
+    key.map(String::into_bytes)
+        .ok_or_else(|| err("credentials_required", "当前 .env 中没有所选服务商的密钥"))
 }
 
 fn ensure_candidate_contents(

@@ -101,7 +101,7 @@ JavaScript 领域 Worker 按包摘要和入口复用，每个进程一次处理�
 ### 优雅退出与开发态环境变量
 
 - **退出流程**：通过工作台设置或终端 `Ctrl+C` 触发优雅退出。Host 停止接收新调度并核对受管 worker 的停止状态；关闭浏览器或退出 Host 不会回滚已执行的 Git/远端操作，重开后会自动核对未决操作。切换 `--data` 目录须退出后重启。
-- **凭据存储与开发态 `.env`**：发行构建**不含** `.env` 加载能力，所有凭据均通过设置页存入系统凭据库（macOS 签名 Host 直连 Keychain；Linux 依赖 `secret-tool` 与已解锁 Secret Service/D-Bus）。仅源码开发脚本 `scripts/dev/dev.sh` 或调试构建（可用 `DEVDESK_ENV_FILE` 指定）读取权限为 `600` 的 `.env`：GitHub 支持 `GH_TOKEN`、`GITHUB_TOKEN`、`GITHUB_ACCESS_TOKEN`；模型支持各 Harness 键名及 `MINIMAX_API_KEY`、`DEEPSEEK_API_KEY`、`GLM_API_KEY`。
+- **凭据存储与开发态 `.env`**。发行构建不加载 `.env`，通过设置页将凭据存入系统凭据库。macOS 签名 Host 直连 Keychain，Linux 依赖 `secret-tool` 与已解锁的 Secret Service/D-Bus。源码开发脚本 `scripts/dev/dev.sh` 或调试构建（可用 `DEVDESK_ENV_FILE` 指定）读取权限为 `600` 的 `.env`。GitHub 支持 `GH_TOKEN`、`GITHUB_TOKEN`、`GITHUB_ACCESS_TOKEN`。模型支持各 Harness 键名及 `MINIMAX_API_KEY`、`DEEPSEEK_API_KEY`、`GLM_API_KEY` 和 `OLLAMA_API_KEY`（也接受 `Ollama-API-Key`）。[Ollama 的默认密钥适用范围](reference/integrations.md#本机-ollama-与容器路由注意)取决于实际服务地址。
 
 ## Linux 权限策略
 

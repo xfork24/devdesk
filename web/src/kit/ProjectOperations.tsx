@@ -178,7 +178,7 @@ export function ProjectOperations({
   };
   return (
     <section className="operations-board" aria-label="项目工作">
-      <div className="actions">
+      <div className="actions operations-controls">
         {root ? (
           <ActionButton onClick={() => open(null)}>返回工作列表</ActionButton>
         ) : (
@@ -688,7 +688,7 @@ export function OperationsPage({
         <h1>工作与待办</h1>
       </header>
       {identity.operator ? (
-        <div className="actions">
+        <div className="actions operations-controls">
           {domains.length > 0 && (
             <label>
               领域范围

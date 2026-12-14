@@ -413,7 +413,13 @@ export function RawJsonReader({ request }: { request: Request }) {
     </main>
   );
 }
-function ExecutionConversation({ value, params }: { value: Row; params: Row }) {
+export function ExecutionConversation({
+  value,
+  params,
+}: {
+  value: Row;
+  params: Row;
+}) {
   const { record, execution } = value;
   const { dispatch, toolReceipt, receipt } = executionReceiptFacts(value);
   const scope = { project_id: params.project_id, owner_id: params.owner_id };
