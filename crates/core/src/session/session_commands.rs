@@ -120,6 +120,7 @@ impl Engine {
             "会话不能替换原 Agent 组合、实例或已停用选择",
         )?;
         let composition = catalog.state.resolve_agent(&agent)?;
+        self.check_method_imports(&composition.skills)?;
         let model: ModelDefinition = catalog
             .state
             .configuration(&composition.model_ref)?

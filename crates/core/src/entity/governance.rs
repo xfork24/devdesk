@@ -12,6 +12,10 @@ pub(crate) fn validate_source_payload(
     validate_source_data(family, refs, data)?;
     if family == "agent" {
         crate::configuration::normalize_agent(s, refs, scope)?;
+        s.validate_agent_rsi(data, refs, scope)?;
+        if let Some(agent) = refs.get("rsi_agent_ref").and_then(Value::as_str) {
+            reference(s, agent, "agent", scope)?;
+        }
     }
     match family {
         "sandbox" => {
@@ -368,6 +372,7 @@ impl Engine {
         method: &str,
         c: &Command,
         s: &mut ProjectState,
+        managed_instance: bool,
     ) -> Result<Option<Value>> {
         let p = &c.payload;
         let target = c.target.as_deref().unwrap_or("");
@@ -644,6 +649,7 @@ impl Engine {
                         json!(AgentInstance {
                             agent_revision_id: key,
                             scope: old.scope.clone(),
+                            managed_execution: false,
                             source_instance_id: Some(old.id)
                         }),
                         true,
@@ -704,6 +710,7 @@ impl Engine {
                     json!(AgentInstance {
                         agent_revision_id: key,
                         scope,
+                        managed_execution: managed_instance,
                         source_instance_id: opt(p, "source_instance_id")
                     }),
                     true,

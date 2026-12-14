@@ -399,7 +399,7 @@ impl Engine {
         };
         require(
             tid == &poll.turn.id
-                && json!(poll.session.external_session) == json!(thread)
+                && self.provider_thread(&poll.session, tid, &poll.worker)? == json!(thread)
                 && input == external_turn,
             "原生工具线程或输入身份不符",
         )
@@ -438,7 +438,7 @@ impl Engine {
         };
         require(
             tid == &poll.turn.id
-                && json!(session.external_session) == json!(thread)
+                && self.provider_thread(session, tid, &poll.worker)? == json!(thread)
                 && input == external_turn,
             "原生工具线程或输入身份不符",
         )?;

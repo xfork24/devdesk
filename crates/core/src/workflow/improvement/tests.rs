@@ -238,3 +238,87 @@ fn improvement_replay_preserves_every_prefix_across_restarts_conflicts_and_late_
         );
     }
 }
+
+#[test]
+fn personal_triggers_keep_feedback_independent_of_automation() {
+    for auto_reflect in [false, true] {
+        for auto_adopt in [false, true] {
+            let (_, mut policy, _) = fixture();
+            policy.skill=Some(serde_json::from_value(json!({"skill_ref":"@new","evaluation_step":"validate","evaluation_port":"report","personal":{"method_id":"clarify","auto_reflect":auto_reflect,"auto_adopt":auto_adopt,"periodic_tasks":10}})).unwrap());
+            let actual = policy.skill_agent().to_owned();
+            let flow = policy.baseline_ref.clone();
+            let rules = [(
+                ResourceSnapshot {
+                    resource: ResourceKey::new("governance", "policy"),
+                    revision: 1,
+                    value: None,
+                },
+                policy,
+            )];
+            let discussion = |agent: &str| Trigger::Discussion {
+                proposer_ref: agent.into(),
+                role_ref: "role:1".into(),
+            };
+            let failure = Trigger::WorkflowFailure {
+                workflow_ref: flow.clone(),
+                step: "validate".into(),
+                code: "domain_handler_rejected".into(),
+                kind: ExecutionFailureKind::Business,
+                role_ref: None,
+            };
+            let periodic = |agent: &str| Trigger::Periodic {
+                workflow_ref: flow.clone(),
+                step: "validate".into(),
+                agent_ref: agent.into(),
+            };
+            assert_eq!(groups(&rules, &discussion(&actual)).len(), 1);
+            assert!(groups(&rules, &discussion("other:1")).is_empty());
+            assert_eq!(groups(&rules, &failure).len(), usize::from(auto_reflect));
+            assert_eq!(
+                groups(&rules, &periodic(&actual)).len(),
+                usize::from(auto_reflect)
+            );
+            assert!(groups(&rules, &periodic("other:1")).is_empty());
+        }
+    }
+}
+
+#[test]
+fn workflow_handoff_requires_a_specific_manager_and_authorized_source() {
+    let (_, mut policy, _) = fixture();
+    let matches = |p: ImprovementPolicy, asset| {
+        let rules = [(
+            ResourceSnapshot {
+                resource: ResourceKey::new("governance", "policy"),
+                revision: 1,
+                value: None,
+            },
+            p,
+        )];
+        groups(
+            &rules,
+            &Trigger::Handoff {
+                asset,
+                role_ref: "author:1".into(),
+            },
+        )
+        .len()
+    };
+    policy.matching.accept_handoff = true;
+    assert_eq!(matches(policy.clone(), ImprovementAsset::Workflow), 0);
+    policy.delegation = Some(json!({"manager":{"agent_ref":"manager:1"}}));
+    assert_eq!(matches(policy.clone(), ImprovementAsset::Workflow), 1);
+    assert_eq!(matches(policy.clone(), ImprovementAsset::Platform), 0);
+    policy.matching =
+        serde_json::from_value(json!({"scope":"role","role_ref":"other:1","accept_handoff":true}))
+            .unwrap();
+    assert_eq!(matches(policy.clone(), ImprovementAsset::Workflow), 0);
+    policy.matching =
+        serde_json::from_value(json!({"scope":"role","role_ref":"author:1","accept_handoff":true}))
+            .unwrap();
+    assert_eq!(matches(policy.clone(), ImprovementAsset::Workflow), 1);
+    policy.matching =
+        serde_json::from_value(json!({"sources":["workflow_failure"],"accept_handoff":true}))
+            .unwrap();
+    assert_eq!(matches(policy, ImprovementAsset::Workflow), 0);
+}

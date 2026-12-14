@@ -160,7 +160,9 @@ impl Engine {
                 expected_revision: None,
                 payload: json!({"name":name,"scope":scope,"agent_revision_id":agent}),
             };
-            match self.execute("agent.instance.create", command) {
+            let mut context = InvocationContext::local_engine(self.store.project_id());
+            context.managed_instance = true;
+            match self.execute_in_context("agent.instance.create", command, &context) {
                 Err(error) if error.code == "revision_conflict" && attempt < 2 => continue,
                 result => return text(&result?, "id"),
             }
@@ -219,6 +221,9 @@ impl Engine {
             &record.id,
             formal.and_then(|p| p.request.role_runtime_binding.as_ref()),
         )?;
+        // Check risk revocation before creating an implicit instance or
+        // materializing a worker. Commit and dispatch check it again.
+        self.check_method_imports(&agent.skills)?;
         let owner = command.target.as_deref().unwrap_or("");
         let configured = formal.map(|prepared| prepared.request.clone());
         let frozen = configured.is_some();
@@ -307,7 +312,8 @@ impl Engine {
             )?,
         };
         command.payload["agent_configuration"] = json!(AgentExecutionConfiguration {
-            context_protocol: Some(AGENT_CONTEXT_PROTOCOL.into()),
+            context_protocol: (!formal.is_some_and(|p| p.isolated_evaluation()))
+                .then(|| AGENT_CONTEXT_PROTOCOL.into()),
             integration_lock: Some(integration_lock),
             agent_instance_id: instance.clone(),
             agent_revision_id: agent_id.clone(),

@@ -132,10 +132,13 @@
 | [src/workflow/improvement/diagnosis.rs](../../../crates/core/src/workflow/improvement/diagnosis.rs) | A diagnosis can route evidence. It cannot grant a retry, publish a fix or answer a business decision. |
 | [src/workflow/improvement/driving.rs](../../../crates/core/src/workflow/improvement/driving.rs) | Execute proposal, verification, adoption, use and feedback from a sealed request. |
 | [src/workflow/improvement/evaluation.rs](../../../crates/core/src/workflow/improvement/evaluation.rs) | Only completed, sealed workflow outputs and Host session bindings can authorize adoption. |
+| [src/workflow/improvement/experience.rs](../../../crates/core/src/workflow/improvement/experience.rs) | Local classification and revocation. Only an observation code has a portable rendering. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
 | [src/workflow/improvement/matching.rs](../../../crates/core/src/workflow/improvement/matching.rs) | Project-local policy membership and deterministic, read-only trigger matching. |
+| [src/workflow/improvement/personal.rs](../../../crates/core/src/workflow/improvement/personal.rs) | Personal methods use the existing improvement scheduler, grants and verification receipts. |
 | [src/workflow/improvement/platform.rs](../../../crates/core/src/workflow/improvement/platform.rs) | Platform changes enter a pre-authorized delivery workflow and retain its sealed receipt. |
 | [src/workflow/improvement/release.rs](../../../crates/core/src/workflow/improvement/release.rs) | A project-authorized executor observes a precommitted action. No process runs inside the Host. |
+| [src/workflow/improvement/sharing.rs](../../../crates/core/src/workflow/improvement/sharing.rs) | An operator publishes one independently reviewed version. Receiving projects run their own paired tests and decisions. No source snapshot is transferred. |
 | [src/workflow/improvement/skill.rs](../../../crates/core/src/workflow/improvement/skill.rs) | A method candidate can replace one Skill body while preserving the Agent's execution authority. |
 | [src/workflow/improvement/sources.rs](../../../crates/core/src/workflow/improvement/sources.rs) | A source is immutable. The per-cause cursor carries no execution authority. |
 | [src/workflow/improvement/tests.rs](../../../crates/core/src/workflow/improvement/tests.rs) | `candidate_changes_only_explicit_values_on_the_frozen_base`、`replay`、`improvement_replay_preserves_every_prefix_across_restarts_conflicts_and_late_receipts` |

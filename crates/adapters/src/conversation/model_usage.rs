@@ -81,7 +81,9 @@ pub(crate) fn page(
     let mut query=conn.prepare_cached(r#"
         WITH runs AS (
             SELECT t.rowid AS serial,t.id,t.status,t.started,t.finished,t.session_id,t.external_turn,
-                s.agent,s.external_session,s.harness,
+                s.agent,coalesce((SELECT json_extract(o.data,'$.turn_thread') FROM governance_records o
+                    WHERE o.type='conversation_open_intent' AND o.definition_id=t.id LIMIT 1),
+                    s.external_session) AS external_session,s.harness,
                 json_extract(a.refs,'$.role_ref') AS role,
                 coalesce(json_extract(s.runtime_binding,'$.agent_configuration.instance_ref'),
                          json_extract(s.runtime_binding,'$.agent_configuration.agent_instance_id')) AS agent_instance,
@@ -174,7 +176,7 @@ pub(crate) fn page(
             FROM sessions s JOIN turns t ON t.session_id=s.id AND t.project_id=s.project_id
             JOIN conversation_events e ON e.turn_id=t.id AND e.session_id=s.id
             WHERE s.project_id=?1 AND s.scope='project' AND t.rowid<=?2
-              AND e.kind='usage' AND e.provider_item GLOB 'pi:usage:*'
+              AND e.kind='usage' AND (e.provider_item GLOB 'pi:usage:*' OR e.provider_item GLOB 'dsh:usage:*')
         ) WHERE occurrence>1"
     ).map_err(storage)?;
     let mut counters = Counters {
@@ -346,9 +348,11 @@ fn project_turn(
     let mut unpriced = pricing.is_none();
     for (event, time, key, sample) in samples {
         let mut cost = None;
-        let pi = key.as_deref().is_some_and(|v| v.starts_with("pi:usage:"));
+        let delta = key
+            .as_deref()
+            .is_some_and(|v| v.starts_with("pi:usage:") || v.starts_with("dsh:usage:"));
         let unique = key.as_ref().is_some_and(|k| {
-            if pi {
+            if delta {
                 !counters.replays.contains(&event)
             } else {
                 k.starts_with("codex:usage:") && sample.as_ref().is_some_and(|s| s.total.is_some())
@@ -401,14 +405,16 @@ fn project_turn(
             }
         }
         if !valid {
-            missing = Some(if pi && !unique {
+            missing = Some(if delta && !unique {
                 "duplicate_provider_response"
             } else {
                 "invalid_or_incomplete_usage"
             });
         }
         unpriced |= cost.is_none();
-        let source = if pi {
+        let source = if key.as_deref().is_some_and(|v| v.starts_with("dsh:usage:")) {
+            "dsh.assistant/message"
+        } else if delta {
             "pi.message_end"
         } else {
             "thread/tokenUsage/updated"

@@ -60,6 +60,7 @@ pub fn configuration_edges(record: &ConfigurationRecord) -> Result<Vec<Configura
             "model_ref" => "model",
             "role_ref" | "role_refs" => "role",
             "capability_ref" => "capability",
+            "rsi_agent_ref" => "agent",
             "sandbox_ref" => "sandbox",
             _ => return Err(err("invalid_reference", format!("未知引用字段 {key}"))),
         };

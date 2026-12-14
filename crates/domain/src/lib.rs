@@ -3,8 +3,14 @@
 #[path = "configuration/standards.rs"]
 mod standards;
 pub use standards::*;
+#[path = "configuration/agent_rsi.rs"]
+mod agent_rsi;
 #[path = "configuration/source.rs"]
 mod source;
+pub use agent_rsi::*;
+#[path = "agents/experience.rs"]
+mod agent_experience;
+pub use agent_experience::*;
 pub use source::*;
 #[path = "execution/integrations.rs"]
 mod integrations;

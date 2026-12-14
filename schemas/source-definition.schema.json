@@ -34,6 +34,10 @@
     "data": {
       "type": "object"
     },
+    "rsi_agent_ref": {
+      "type": "string",
+      "pattern": "^\\S+:[1-9][0-9]*$"
+    },
     "capability_ref": {
       "type": "string",
       "pattern": "^\\S+:[1-9][0-9]*$"
@@ -531,7 +535,92 @@
         "required": [
           "role_ref",
           "capability_ref"
-        ]
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "rsi": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "mode"
+                    ],
+                    "properties": {
+                      "mode": {
+                        "enum": [
+                          "inherit",
+                          "disabled"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "mode"
+                    ],
+                    "properties": {
+                      "mode": {
+                        "const": "custom"
+                      },
+                      "runtime": {
+                        "enum": [
+                          "self",
+                          "delegate"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "if": {
+          "required": [
+            "data"
+          ],
+          "properties": {
+            "data": {
+              "required": [
+                "rsi"
+              ],
+              "properties": {
+                "rsi": {
+                  "properties": {
+                    "mode": {
+                      "const": "custom"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "rsi_agent_ref"
+          ]
+        },
+        "else": {
+          "not": {
+            "required": [
+              "rsi_agent_ref"
+            ]
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "rsi_agent_ref"
+          ]
+        }
       }
     },
     {

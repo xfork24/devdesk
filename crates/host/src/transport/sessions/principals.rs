@@ -375,6 +375,8 @@ impl Sessions {
             | "workflow.pause"
             | "workflow.resume"
             | "agent.channel.configure"
+            | "workflow.improvement.decide"
+            | "workflow.improvement.experience"
             | "workflow.improvement.configure"
             | "workflow.improvement.rollback"
             | "workflow.improvement.release"

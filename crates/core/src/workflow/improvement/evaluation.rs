@@ -40,7 +40,7 @@ impl ImprovementPolicy {
         reference(state, &plan.reviewer_ref, "agent", scope)?;
         let workflow = reference(state, &plan.review_workflow_ref, "workflow", scope)?;
         let reviewer = state.resolve_agent(&plan.reviewer_ref)?;
-        let proposer = state.resolve_agent(&self.proposer_ref)?;
+        let proposer = self.proposal_binding(state)?;
         crate::governance::validate_composition(state, &reviewer, scope)?;
         let role = |agent: &AgentComposition| -> Result<_> {
             let id = agent

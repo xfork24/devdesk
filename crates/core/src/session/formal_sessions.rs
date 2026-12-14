@@ -20,6 +20,11 @@ pub(crate) struct PreparedFormalSession {
     basis: ReadSet,
     source: Value,
 }
+impl PreparedFormalSession {
+    pub(crate) fn isolated_evaluation(&self) -> bool {
+        self.source["isolated_evaluation"] == true
+    }
+}
 impl Engine {
     pub(crate) fn prepare_formal_session(
         &self,
@@ -176,7 +181,16 @@ impl Engine {
                 "正式会话派发决定不属于原步骤",
             )?;
             basis = basis.merge([version(&dispatch), version(&decision)])?;
-            source = json!({"kind":"workflow","intent_id":intent.id,"instance_id":instance,"execution_id":id,"plan_revision_id":resources.execution.plan_revision_id,"workflow_revision_id":resources.instance.workflow_ref,"step":resources.execution.step,"scope":resources.record.scope,"execution_authority":actual,
+            let isolated = resources.record.refs.contains_key("improvement_evaluation")
+                || (resources.instance.root_instance_id != resources.record.id
+                    && crate::workflow_commits::WorkflowHeaderFacts::read(
+                        self,
+                        &resources.instance.root_instance_id,
+                    )?
+                    .record
+                    .refs
+                    .contains_key("improvement_evaluation"));
+            source = json!({"kind":"workflow","isolated_evaluation":isolated,"intent_id":intent.id,"instance_id":instance,"execution_id":id,"plan_revision_id":resources.execution.plan_revision_id,"workflow_revision_id":resources.instance.workflow_ref,"step":resources.execution.step,"scope":resources.record.scope,"execution_authority":actual,
                 "origin":{"kind":"runtime_coordinator","workflow_intent_id":intent.id,"dispatch_id":dispatch_row.id,"decision_id":decision_row.id,"actor":decided.actor}});
         } else {
             let id = text(&c.payload, "controller_id")?;
@@ -269,6 +283,7 @@ impl Engine {
                 json!(AgentInstance {
                     agent_revision_id: agent.clone(),
                     scope: scope.clone(),
+                    managed_execution: true,
                     source_instance_id: None
                 }),
                 true,
@@ -450,7 +465,8 @@ impl Engine {
             .as_ref()
             .ok_or_else(|| err("invalid_configuration", "正式会话缺少冻结 Agent"))?;
         require(
-            configuration.agent_instance_id == prepared.agent_instance
+            (!prepared.isolated_evaluation() || configuration.context_protocol.is_none())
+                && configuration.agent_instance_id == prepared.agent_instance
                 && configuration.agent_revision_id == prepared.command.payload["agent"]
                 && configuration.integration_lock.as_ref()
                     == Some(&prepared.request.integration_lock)
@@ -478,6 +494,7 @@ impl Engine {
             &source.id,
             prepared.request.role_runtime_binding.as_ref(),
         )?;
+        self.check_method_imports(&composition.skills)?;
         let instance = catalog.state.configuration(&prepared.agent_instance)?;
         require(
             source.content_hash == configuration.composition_hash
@@ -644,7 +661,7 @@ impl Engine {
                 "步骤任务来源".into(),
                 1,
                 None,
-                json!({"execution_id":prepared.source["execution_id"],"instance_id":prepared.source["instance_id"],"plan_revision_id":prepared.source["plan_revision_id"],"workflow_revision_id":prepared.source["workflow_revision_id"],"step":prepared.source["step"],"work_owner":work_owner}),
+                json!({"isolated_evaluation":prepared.isolated_evaluation(),"execution_id":prepared.source["execution_id"],"instance_id":prepared.source["instance_id"],"plan_revision_id":prepared.source["plan_revision_id"],"workflow_revision_id":prepared.source["workflow_revision_id"],"step":prepared.source["step"],"work_owner":work_owner}),
                 true,
             )
         } else {

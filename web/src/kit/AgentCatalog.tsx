@@ -246,6 +246,7 @@ function draftForRecord(kind: string, row: Row) {
   let value = sourceContent(row);
   if (kind === "agent") {
     value = {
+      ...value,
       role_ref: value.role_ref || "",
       capability_ref: value.capability_ref || "",
     };
@@ -545,6 +546,7 @@ export function ResourceEditor({
             for (const key of [
               "role_ref",
               "capability_ref",
+              "rsi_agent_ref",
               "model_ref",
               "harness_ref",
             ]) {
@@ -620,8 +622,11 @@ export function ResourceEditor({
         );
       if (kind === "model" && !payload.model)
         throw new Error("请先从模型目录中选择模型标识");
-      if (kind === "agent" && !payload.instructions)
+      if (kind === "agent") {
         delete payload.instructions;
+        if (payload.rsi?.mode !== "custom") delete payload.rsi_agent_ref;
+        if (!payload.rsi) delete payload.rsi;
+      }
       if (kind === "tool") {
         if (payload.implementation === "harness.native") {
           // Native contracts belong to the Harness; keep existing metadata for history.
@@ -861,6 +866,7 @@ export function ResourceEditor({
                     patch({
                       role_ref: roleRef,
                       capability_ref: keepCapability ? capability.id : "",
+                      rsi_agent_ref: undefined,
                     });
                   }}
                 />
@@ -876,6 +882,67 @@ export function ResourceEditor({
                     patch({ capability_ref: value });
                   }}
                 />
+                <label>
+                  自我改进方式
+                  <ActionSelect
+                    value={data.rsi?.mode ?? "inherit"}
+                    onChange={(event) => {
+                      captureFeedback();
+                      const mode = event.target.value;
+                      patch({
+                        rsi: mode === "inherit" ? undefined : { mode },
+                        rsi_agent_ref: undefined,
+                      });
+                    }}
+                  >
+                    <option value="inherit">继承内核（默认）</option>
+                    <option value="custom">自定义 RSI Agent</option>
+                    <option value="disabled">关闭自我改进</option>
+                  </ActionSelect>
+                </label>
+                {data.rsi?.mode === "custom" && (
+                  <>
+                    <RevisionSelect
+                      label="同岗 RSI Agent 精确版本"
+                      records={options("agent").filter(
+                        (r) =>
+                          r.id !== draft.selected &&
+                          (!r.role_ref || r.role_ref === data.role_ref),
+                      )}
+                      value={data.rsi_agent_ref ?? ""}
+                      required
+                      onChange={(value) => {
+                        captureFeedback();
+                        patch({ rsi_agent_ref: value });
+                      }}
+                    />
+                    <label>
+                      改进运行配置
+                      <ActionSelect
+                        value={data.rsi.runtime ?? "self"}
+                        onChange={(event) => {
+                          captureFeedback();
+                          patch({
+                            rsi: {
+                              mode: "custom",
+                              runtime: event.target.value,
+                            },
+                          });
+                        }}
+                      >
+                        <option value="self">使用本人 Model 和 Harness</option>
+                        <option value="delegate">
+                          委托改进，使用受托 Agent 的配置
+                        </option>
+                      </ActionSelect>
+                    </label>
+                  </>
+                )}
+                <p className="muted full-width">
+                  {data.rsi?.mode === "disabled"
+                    ? "保留已有执行和历史记录，停止新改进。"
+                    : "个人工作方法按项目授权和验收结果采用。修改共享 Skill、流程或平台需另行授权。"}
+                </p>
                 {role && (
                   <div className="notice actor-role-summary">
                     <strong>{displayText(role.name)}</strong>

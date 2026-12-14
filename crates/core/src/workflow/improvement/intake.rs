@@ -17,12 +17,15 @@ mod allocation;
 #[path = "driving.rs"]
 mod driving;
 pub(crate) use driving::diagnosis::receive_answer;
+pub(crate) mod experience;
 #[path = "matching.rs"]
 mod matching;
+mod personal;
 #[path = "platform.rs"]
 mod platform;
 #[path = "release.rs"]
 mod release;
+mod sharing;
 #[path = "skill.rs"]
 mod skill;
 use platform::PlatformTarget;
@@ -52,7 +55,9 @@ pub(crate) struct ImprovementPolicy {
     #[serde(default)]
     selection_ref: Option<Id>,
     proposer_ref: Id,
+    #[serde(default)]
     proposal_workflow_ref: Id,
+    #[serde(default)]
     required_skill_refs: Vec<Id>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     failure_step: String,
@@ -85,6 +90,8 @@ struct SkillTarget {
     /// The project role may delegate proposals to a narrower Agent of the same role.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     agent_ref: Option<Id>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    personal: Option<personal::PersonalMethod>,
     skill_ref: Id,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     evaluation_workflow_ref: Option<Id>,
@@ -195,7 +202,7 @@ impl ImprovementPolicy {
             require(self.editable_fields.is_empty(), "一次改进只选择一种资产")?;
         }
         reference(catalog, &self.proposer_ref, "agent", scope)?;
-        let proposer = catalog.resolve_agent(&self.proposer_ref)?;
+        let proposer = self.proposal_binding(catalog)?;
         crate::governance::validate_composition(catalog, &proposer, scope)?;
         if let Some(target) = &self.skill {
             let subject = catalog.resolve_agent(self.skill_agent())?;
@@ -204,7 +211,7 @@ impl ImprovementPolicy {
                 "被改进的岗位与提案 Agent 必须属于同一 Role",
             )?;
             target.validate(catalog, scope, base, &subject)?;
-            if target.evaluation_workflow_ref.is_some() {
+            if self.personal().is_some() || target.evaluation_workflow_ref.is_some() {
                 require(
                     self.evaluation.is_some(),
                     "独立岗位验收需要配对评价与独立评审",
@@ -233,7 +240,7 @@ impl ImprovementPolicy {
             )?;
         }
         require(
-            !self.required_skill_refs.is_empty()
+            (self.personal().is_some() || !self.required_skill_refs.is_empty())
                 && self
                     .required_skill_refs
                     .iter()
@@ -495,6 +502,23 @@ impl Engine {
         let suggestion = payload
             .as_object_mut()
             .and_then(|v| v.remove("peer_suggestion"));
+        let mut preference_reads = vec![];
+        if let Some(method) = payload["skill"]
+            .get_mut("personal")
+            .and_then(Value::as_object_mut)
+            && (!method.contains_key("auto_reflect") || !method.contains_key("auto_adopt"))
+        {
+            let prefs = self.rsi_experience_view(&project, &json!({}))?;
+            preference_reads.push(ResourceVersion {
+                resource: ResourceKey::new("governance", format!("rsi_preferences:{project}")),
+                revision: prefs["revision"].as_u64().unwrap_or(0),
+            });
+            for flag in ["auto_reflect", "auto_adopt"] {
+                method
+                    .entry(flag)
+                    .or_insert_with(|| prefs["data"][flag].clone());
+            }
+        }
         let mut policy: ImprovementPolicy = serde_json::from_value(payload)
             .map_err(|error| err("invalid_params", error.to_string()))?;
         matching::valid_id(&policy.policy_id)?;
@@ -509,7 +533,7 @@ impl Engine {
             "command_context": format!("command-context:{}",configuration_hash(&command.command_id)),
             "request_digest":command_fingerprint("workflow.improvement.configure",command),
         }));
-        let mut suggestion_reads = vec![];
+        let mut suggestion_reads = preference_reads;
         if let Some(link) = suggestion {
             require(
                 policy.enabled
@@ -519,16 +543,28 @@ impl Engine {
                 "跨项目建议必须经过接收方本地基线、未见任务和独立评审",
             )?;
             let (frozen, guards) = self.peer_suggestion(&project, &link)?;
-            suggestion_reads = guards;
+            suggestion_reads.extend(guards);
             policy.delegation.as_mut().expect("local delegation")["peer_suggestion"] = frozen;
         }
         let snapshot = self.store.configuration_snapshot()?;
         let scope = Scope::project(&project);
+        let mut publication = None;
         if policy.enabled {
             let current = adoption::current(&snapshot.state, &project)?;
-            let effective = adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
+            policy.selection_ref = Some(current.id.clone());
+            let mut effective =
+                adoption::effective(&snapshot.state, current, &policy.baseline_ref)?;
+            publication = self.prepare_personal_method(
+                &mut policy,
+                &project,
+                &snapshot,
+                &selected,
+                &mut effective,
+            )?;
             policy.validate(self, &effective, &scope)?;
-            policy.require_improvement_capability(&snapshot.state, &policy.proposer_ref)?;
+            if policy.personal().is_none() {
+                policy.require_improvement_capability(&snapshot.state, &policy.proposer_ref)?;
+            }
             let actor = snapshot.state.resolve_agent(&policy.proposer_ref)?;
             policy.matching.validate(actor.role_ref.as_deref())?;
             if policy.asset() == ImprovementAsset::Workflow
@@ -553,7 +589,14 @@ impl Engine {
                 target.package_digest = None;
                 target.package_digest = Some(target.binding(self, &project)?.digest);
             }
-            policy.selection_ref = Some(current.id.clone());
+            require(
+                !policy.matching.accept_handoff
+                    || (policy.diagnosis.is_none()
+                        && policy.skill.is_none()
+                        && (policy.platform.is_some()
+                            || policy.manager()["agent_ref"].is_string())),
+                "仅有指定主管的 Workflow 策略或平台策略可接收改进转交",
+            )?;
             policy.require_skill_binding(&snapshot.state, current, policy.skill_agent())?;
         }
         let mut row = if selected.value.is_some() {
@@ -625,6 +668,10 @@ impl Engine {
                 value: directory.to_storage(),
             });
         }
+        if let Some(contracts) = publication {
+            suggestion_reads.extend(contracts.read_set.versions().iter().cloned());
+            changes.extend(contracts.changes);
+        }
         let result = json!({"policy_id":row.definition_id, "policy":row.data, "revision":selected.revision + 1});
         Ok(self
             .store
@@ -648,6 +695,15 @@ impl Engine {
             params.get("project_id").is_none_or(|p| p == &project),
             "改进查询不能跨项目",
         )?;
+        if params["view"] == "coverage" {
+            return self.personal_coverage(&project);
+        }
+        if params["view"] == "methods" {
+            return self.method_directory(&project, &text(params, "id")?);
+        }
+        if params["view"] == "experience" {
+            return self.rsi_experience_view(&project, params);
+        }
         let max = if params["view"] == "sources" { 16 } else { 100 };
         require(
             !(params.get("id").is_some() && params.get("policy_id").is_some())
@@ -832,12 +888,24 @@ impl Engine {
             .ok_or_else(|| err("unsupported", "未装配经验读取"))?;
         let catalog = self.store.configuration_snapshot()?;
         let proposer = catalog.state.resolve_agent(&agent.agent_revision_id)?;
-        let trigger = Trigger::Discussion {
-            proposer_ref: agent.agent_revision_id.clone(),
-            role_ref: proposer
-                .role_ref
-                .clone()
-                .ok_or_else(|| err("configuration_required", "改进 Agent 缺少角色"))?,
+        let handoff: Option<ImprovementAsset> = command
+            .payload
+            .get("improvement_handoff")
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()
+            .map_err(|e| err("invalid_params", e.to_string()))?;
+        let role_ref = proposer
+            .role_ref
+            .clone()
+            .ok_or_else(|| err("configuration_required", "改进 Agent 缺少角色"))?;
+        let trigger = if let Some(asset) = handoff {
+            require(asset != ImprovementAsset::Skill, "个人方法不能经由团队转交")?;
+            Trigger::Handoff { asset, role_ref }
+        } else {
+            Trigger::Discussion {
+                proposer_ref: agent.agent_revision_id.clone(),
+                role_ref,
+            }
         };
         let applicable = groups(&policies, &trigger);
         require(!applicable.is_empty(), "请选择项目授权的改进 Agent")?;
@@ -856,6 +924,18 @@ impl Engine {
                 fact["integrity"] == "verified" && fact["content_digest"].is_string(),
                 "经验引用未能核验",
             )?;
+            if handoff.is_some()
+                || applicable
+                    .iter()
+                    .any(|g| g.selected.is_some_and(|(_, p)| p.personal().is_some()))
+            {
+                require(
+                    fact["entry"]["agent_revision_id"] == agent.agent_revision_id
+                        && fact["entry"]["project_id"] == project
+                        && fact["entry"]["work_owner"]["kind"] != "entity",
+                    "个人反思需要本项目当前目标 Agent 本人的经验",
+                )?;
+            }
             evidence.push(json!({"reference":reference, "entry":fact["entry"], "digest":fact["content_digest"]}));
         }
         let turn = stable_object_id(
@@ -864,12 +944,20 @@ impl Engine {
             "conversation-turn",
         )?;
         let mut batch = Admission::new(reads);
-        let origin = json!({"kind":"discussion", "session_id":session.id, "turn_id":turn,"agent_ref":agent.agent_revision_id,
+        batch.response.handoff = handoff;
+        let mut origin = json!({"kind":"discussion", "session_id":session.id, "turn_id":turn,"agent_ref":agent.agent_revision_id,
             "input":text(&command.payload,"input")?, "experience":evidence});
+        if let Some(asset) = handoff {
+            origin["handoff"] = json!({"asset":asset,"author":agent.agent_revision_id,"turn":turn});
+        }
         for group in applicable {
             let mut evidence = origin.clone();
             if let Some((_, policy)) = group.selected {
                 evidence["manager"] = policy.manager().clone();
+                if handoff.is_some() {
+                    evidence["handoff"]["policy_id"] = json!(policy.policy_id);
+                    evidence["handoff"]["proposer"] = json!(policy.proposer_ref);
+                }
             }
             batch.observe(self, project, group, evidence)?;
         }
@@ -960,9 +1048,20 @@ impl Engine {
                 if let Some((_, policy)) = group.selected
                     && let Some(target) = &policy.skill
                 {
-                    let Some((evidence, reads)) =
+                    let direct = target.personal.is_some()
+                        && target.failure_evidence_step.is_empty()
+                        && target.evaluation_step == step.step
+                        && step.agent_revision_id.as_deref() == Some(policy.skill_agent());
+                    let (evidence, reads) = if direct {
+                        (
+                            json!({"execution_id":step.id,"source_ref":failure.source_ref,"failure_code":failure.code}),
+                            ReadSet::default(),
+                        )
+                    } else if let Some(fact) =
                         target.failure_evidence(self, root, policy.skill_agent())?
-                    else {
+                    {
+                        fact
+                    } else {
                         continue;
                     };
                     origin["agent_ref"] = json!(policy.skill_agent());
@@ -1007,7 +1106,12 @@ impl Engine {
                 )
             })
             .collect::<serde_json::Map<_, _>>();
-        let proposer = snapshot.state.resolve_agent(&policy.proposer_ref)?;
+        require(
+            adoption::unchanged_inputs(&snapshot.state, &policy, selected_project)?,
+            "当前项目运行绑定发生变化，请重新确认策略",
+        )?;
+        let proposer = policy.proposal_binding(&snapshot.state)?;
+        let runtime = policy.proposal_runtime(&snapshot.state)?;
         let role = proposer
             .role_ref
             .ok_or_else(|| err("configuration_required", "提案 Agent 缺少 Role"))?;
@@ -1023,6 +1127,9 @@ impl Engine {
         bindings.insert(role, json!(policy.proposer_ref));
         let mut input = json!({"request_id":request.id, "baseline_ref":policy.baseline_ref,
             "origin":{"trigger":request.data["origin"], "last_feedback":request.data["last_feedback"]}, "editable_fields":fields});
+        if let Some(method) = self.imported_method(&snapshot.state, &project, &policy)? {
+            input["origin"]["import"] = method;
+        }
         if let Some(frozen) = policy
             .delegation
             .as_ref()
@@ -1057,9 +1164,12 @@ impl Engine {
             input["origin"]["assessment"] = assessment.clone();
         }
         if let Some(target) = &policy.skill {
-            let skill = snapshot.state.configuration(&target.skill_ref)?;
-            input["baseline_ref"] = json!(skill.id);
-            input["skill_body"] = skill.data["body"].clone();
+            input["baseline_ref"] = json!(target.skill_ref);
+            input["skill_body"] = if target.skill_ref == personal::EMPTY {
+                json!("")
+            } else {
+                snapshot.state.configuration(&target.skill_ref)?.data["body"].clone()
+            };
         }
         let command = Command {
             command_id: driving::command_id(
@@ -1071,7 +1181,7 @@ impl Engine {
             payload: json!({
                 "workflow_ref":policy.proposal_workflow_ref, "orchestration":{"mode":"rust"},
                 "role_agent_bindings":bindings,
-                "role_runtime_bindings":{},
+                "role_runtime_bindings":runtime,
                 "inputs":{"request":input},
             }),
         };

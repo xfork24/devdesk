@@ -677,3 +677,75 @@ test("three-way regeneration keeps selected skills and refuses stale or unreview
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("Agent RSI inherits without source changes and validates a single explicit delegation", async () => {
+  const { validateAgentRsi } = await import("../../sdk/domain/lib/package.mjs");
+  const agent = {
+    type: "agent",
+    identity: "example.worker",
+    revision: 1,
+    role_ref: "example.role:1",
+    capability_ref: "example.normal:1",
+    data: {},
+  };
+  const cap = {
+    type: "capability",
+    identity: "example.improve",
+    revision: 1,
+    data: { improvement: { schema_version: 1, targets: ["skill"] } },
+  };
+  const helper = {
+    ...agent,
+    identity: "example.helper",
+    capability_ref: "example.improve:1",
+  };
+  const custom = {
+    ...agent,
+    rsi_agent_ref: "example.helper:1",
+    data: { rsi: { mode: "custom" } },
+  };
+  const disabled = { ...agent, data: { rsi: { mode: "disabled" } } };
+  const snapshot = JSON.stringify(agent);
+  validateAgentRsi([agent]);
+  assert.equal(JSON.stringify(agent), snapshot);
+  validateAgentRsi([disabled]);
+  validateAgentRsi([custom, helper, cap]);
+  validateAgentRsi([
+    { ...custom, data: { rsi: { mode: "custom", runtime: "delegate" } } },
+    helper,
+    cap,
+  ]);
+  for (const rows of [
+    [{ ...agent, data: custom.data }],
+    [{ ...disabled, rsi_agent_ref: custom.rsi_agent_ref }],
+    [{ ...custom, rsi_agent_ref: "example.worker:1" }],
+    [custom, { ...helper, role_ref: "example.other:1" }],
+    [custom, { ...helper, data: disabled.data }],
+    [custom, helper, { ...cap, data: {} }],
+  ])
+    assert.throws(() => validateAgentRsi(rows));
+});
+
+test("latest shipped agents inherit kernel RSI without an improvement-only capability", async (t) => {
+  const { validateAgentRsi } = await import("../../sdk/domain/lib/package.mjs");
+  for (const directory of [
+    "kernel/core",
+    "plugins/software-development/catalog",
+    "plugins/ecommerce-outbound/catalog",
+  ]) {
+    const read = (name) =>
+      JSON.parse(readFileSync(path.join(repo, directory, name), "utf8"));
+    const manifest = read("manifest.json");
+    const rows = Object.values(manifest.types).flat().map(read);
+    validateAgentRsi(rows);
+    const latest = new Map();
+    for (const r of rows.filter((x) => x.type === "agent")) {
+      if ((latest.get(r.identity)?.revision ?? 0) < r.revision)
+        latest.set(r.identity, r);
+    }
+    t.diagnostic(directory + " latest agents " + latest.size);
+    assert.ok(latest.size > 0);
+    for (const agent of latest.values())
+      assert.equal(agent.data.rsi?.mode ?? "inherit", "inherit");
+  }
+});

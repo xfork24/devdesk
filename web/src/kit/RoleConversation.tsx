@@ -469,9 +469,15 @@ export function RoleConversation({
   const improvementRef = selected
     ? detail?.session.agent
     : improvement?.proposer_ref;
+  const handoffTargets = ["workflow", "platform"].filter((kind) =>
+    activePolicies.some(
+      (p) => p.matching?.accept_handoff && p.asset_key?.startsWith(kind + ":"),
+    ),
+  );
   const improvementSubject = improvement?.asset_key?.startsWith("platform:")
     ? "平台能力"
-    : improvement?.asset_key?.startsWith("skill:")
+    : improvement?.asset_key?.startsWith("skill:") ||
+        improvement?.asset_key?.startsWith("method:")
       ? "Skill"
       : "流程";
   const improvementAgent = canReadImprovement
@@ -858,9 +864,22 @@ export function RoleConversation({
     const references = acceptsExperience ? experienceRefs : [];
     const submitter = (event.nativeEvent as SubmitEvent)
       .submitter as HTMLButtonElement | null;
-    const improvement = submitter?.value === "workflow-improvement";
-    if (improvement && (!isImprovementSession || !references.length)) return;
-    const fingerprint = JSON.stringify({ input, references, improvement });
+    const handoff = handoffTargets.find(
+      (k) => submitter?.value === "handoff-" + k,
+    );
+    const improvement =
+      !!handoff || submitter?.value === "workflow-improvement";
+    if (
+      improvement &&
+      ((!handoff && !isImprovementSession) || !references.length)
+    )
+      return;
+    const fingerprint = JSON.stringify({
+      input,
+      references,
+      improvement,
+      handoff,
+    });
     if (basis.sent && basis.sent !== fingerprint) {
       basis.commandId = crypto.randomUUID();
       basis.clientId = crypto.randomUUID();
@@ -899,6 +918,7 @@ export function RoleConversation({
           client_message_id: basis.clientId,
           input,
           ...(improvement ? { workflow_improvement: true } : {}),
+          ...(handoff ? { improvement_handoff: handoff } : {}),
           ...(references.length
             ? {
                 experience_refs: references.map((entry) => ({
@@ -1033,10 +1053,8 @@ export function RoleConversation({
       lastReplyByTurn.set(item.event.turn_id, item.event.id);
     }
   }
-  const workflowTurns = new Map<string, Row>(
-    workflowContext && detail
-      ? detail.turns.map((turn: Row) => [turn.id, turn])
-      : [],
+  const visibleTurns = new Map<string, Row>(
+    detail ? detail.turns.map((turn: Row) => [turn.id, turn]) : [],
   );
   const deliveryReceipts = new Map<string, Row>(
     (detail?.delivery_receipts || []).map((receipt: Row) => [
@@ -1626,15 +1644,41 @@ export function RoleConversation({
                 item.kind === "activity" ? item.turnId : item.event.turn_id;
               const turn =
                 itemTurn && lastItemByTurn.get(itemTurn) === index
-                  ? workflowTurns.get(itemTurn)
+                  ? visibleTurns.get(itemTurn)
                   : undefined;
               const result = turn && (
-                <ConversationTurnResult
-                  turn={turn}
-                  receipt={deliveryReceipts.get(turn.id)}
-                  messages={messagesByTurn.get(turn.id) || []}
-                  projectId={project.id}
-                />
+                <>
+                  {turn.general_experience?.length > 0 && (
+                    <details className="muted">
+                      <summary>
+                        本轮已发送 {turn.general_experience.length} 条通用经验 ·
+                        仅供参考
+                      </summary>
+                      <p>
+                        这些观察来自同一 Agent，未改变本项目的 Skill 或授权。
+                      </p>
+                      <ul>
+                        {turn.general_experience.map((item: Row) => (
+                          <li key={item.rsi_reference.digest}>
+                            {item.summary}{" "}
+                            <small>
+                              v{item.rsi_reference.revision} ·{" "}
+                              {item.rsi_reference.digest.slice(0, 12)}
+                            </small>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                  {workflowContext && (
+                    <ConversationTurnResult
+                      turn={turn}
+                      receipt={deliveryReceipts.get(turn.id)}
+                      messages={messagesByTurn.get(turn.id) || []}
+                      projectId={project.id}
+                    />
+                  )}
+                </>
               );
               if (item.kind === "activity") {
                 return (
@@ -1794,6 +1838,27 @@ export function RoleConversation({
             >
               发送
             </ActionButton>
+            {acceptsExperience &&
+              experienceRefs.length > 0 &&
+              handoffTargets.map((kind) => (
+                <ActionButton
+                  key={kind}
+                  value={"handoff-" + kind}
+                  disabled={
+                    busy ||
+                    !!active ||
+                    requiresContinuation ||
+                    experienceRefs.length > 5 ||
+                    experienceRefs.some(
+                      (entry) =>
+                        entry.project_id !== project.id ||
+                        entry.agent_revision_id !== detail?.session.agent,
+                    )
+                  }
+                >
+                  {kind === "workflow" ? "转交主管改进流程" : "转交平台负责人"}
+                </ActionButton>
+              ))}
             {isImprovementSession && experienceRefs.length > 0 && (
               <ActionButton
                 value="workflow-improvement"

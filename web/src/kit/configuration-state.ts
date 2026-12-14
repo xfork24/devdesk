@@ -254,7 +254,7 @@ const sourceReferenceFields: Record<string, string[]> = {
     "spec_refs",
     "role_refs",
   ],
-  agent: ["role_ref", "capability_ref"],
+  agent: ["role_ref", "capability_ref", "rsi_agent_ref"],
   delivery_type: ["spec_refs"],
   harness: ["model_providers", "model_catalog_ref"],
   standard: ["root_workflow_refs"],

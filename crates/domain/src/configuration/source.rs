@@ -172,10 +172,7 @@ pub fn validate_source_data(kind: &str, refs: &References, data: &Value) -> Resu
     validate_references(kind, refs)?;
     match kind {
         "agent" => {
-            require(
-                data.as_object().is_some_and(|data| data.is_empty()),
-                "Agent data 必须为空对象；引用属于信封根级",
-            )?;
+            agent_rsi(data, refs)?;
             reference_id(refs, "role_ref")?;
             reference_id(refs, "capability_ref")?;
         }
@@ -276,6 +273,7 @@ impl ProjectState {
     ) -> Result<AgentComposition> {
         let record = self.configuration(reference)?;
         require(record.r#type == "agent", "需要 Agent 源修订")?;
+        self.validate_agent_rsi(&record.data, &record.refs, &record.scope)?;
         let role_reference = reference_id(&record.refs, "role_ref")?;
         let capability_reference = reference_id(&record.refs, "capability_ref")?;
         let role = self.configuration(&role_reference)?;

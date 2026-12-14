@@ -185,6 +185,36 @@ impl Engine {
         session: &Session,
     ) -> Result<Value> {
         let state = catalog.state.as_ref();
+        // Re-check the original workflow even for pre-upgrade locks and recovered calls.
+        if session
+            .runtime_binding
+            .as_ref()
+            .is_some_and(|b| b.work_type == WorkType::Workflow)
+        {
+            let link = crate::platform_facts::one(
+                self.store.as_ref(),
+                "governance",
+                &format!("formal-session-source:{}", session.id),
+            )?;
+            if link.value.is_some() {
+                let row = crate::platform_facts::restored(self, &link)?;
+                let instance = text(&row.data, "instance_id")?;
+                let root = crate::workflow_commits::WorkflowHeaderFacts::read(self, &instance)?;
+                require(
+                    row.data["isolated_evaluation"] != true
+                        && !root.record.refs.contains_key("improvement_evaluation")
+                        && (root.instance.root_instance_id == instance
+                            || !crate::workflow_commits::WorkflowHeaderFacts::read(
+                                self,
+                                &root.instance.root_instance_id,
+                            )?
+                            .record
+                            .refs
+                            .contains_key("improvement_evaluation")),
+                    "隔离验收只能使用冻结的任务输入",
+                )?;
+            }
+        }
         let invocation = &call.data["invocation"];
         let definition: ToolDefinition = serde_json::from_value(call.data["definition"].clone())
             .map_err(|e| err("storage", e.to_string()))?;
@@ -237,23 +267,29 @@ impl Engine {
             "agent.experience.list" | "agent.experience.read" => {
                 let (owner, _) = self.session_work_owner(session)?;
                 let mut scoped = arguments.clone();
-                if owner != session.owner_id {
-                    scoped["entity_id"] = json!(owner);
+                if session.scope != Some(SessionScope::Global) {
                     scoped["source_project_id"] = json!(session.project_id);
                     scoped["project_id"] = json!(session.project_id);
+                }
+                if owner != session.owner_id {
+                    scoped["entity_id"] = json!(owner);
                 } else {
                     scoped["exclude_entity_scope"] = json!(true);
                 }
                 self.context_reader
                     .as_ref()
                     .ok_or_else(|| err("unsupported", "未装配 Agent 经验读取服务"))?
-                    .experience(instance, origin, &scoped)
+                    .experience(instance, session.project_id.as_deref().or(origin), &scoped)
             }
             "workflow.outputs.read" => self
                 .context_reader
                 .as_ref()
                 .ok_or_else(|| err("unsupported", "未装配历史产物读取服务"))?
-                .workflow_outputs(instance, origin, arguments),
+                .workflow_outputs(
+                    instance,
+                    session.project_id.as_deref().or(origin),
+                    arguments,
+                ),
             "spec.lint" => {
                 let scope = invocation["project_id"]
                     .as_str()

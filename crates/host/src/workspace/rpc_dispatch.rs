@@ -275,7 +275,11 @@ impl Workspace {
         }
         if method == "query.agent_experience" {
             let pid = self.experience_scope(&params, &params, domain_epoch)?;
-            return experience::query(Path::new(&self.global.root()), &pid, &params).map(|value| {
+            let mut scoped = params.clone();
+            if scoped["scope"] != "global" {
+                scoped["source_project_id"] = json!(pid);
+            }
+            return experience::query(Path::new(&self.global.root()), &pid, &scoped).map(|value| {
                 RpcOutcome {
                     value,
                     commit: None,

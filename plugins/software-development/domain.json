@@ -94,6 +94,8 @@
       "workflow.execution.inspect",
       "workflow.execution.reconcile",
       "workflow.improvement.configure",
+      "workflow.improvement.decide",
+      "workflow.improvement.experience",
       "workflow.improvement.rollback",
       "workflow.inspect",
       "workflow.outputs.read",

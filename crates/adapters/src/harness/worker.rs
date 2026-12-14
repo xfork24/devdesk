@@ -1,5 +1,27 @@
 use super::*;
 
+// DSH reports one delta per assistant message. The stream also contains the
+// same usage chunk, which must never be counted as a second call.
+fn dsh_usage(data: &Value) -> Option<ModelUsage> {
+    data["message"]["id"].as_str().filter(|s| !s.is_empty())?;
+    let usage = &data["usage"];
+    let count = |name: &str| usage.get(name).map_or(Some(0), Value::as_u64);
+    let read = count("cacheReadTokens")?;
+    let write = count("cacheWriteTokens")?;
+    let input = usage["inputTokens"].as_u64()?;
+    let output = usage["outputTokens"].as_u64()?;
+    let total = usage["totalTokens"].as_u64()?;
+    let last = TokenCounts {
+        input_tokens: input.checked_add(read)?.checked_add(write)?,
+        cached_input_tokens: read,
+        cache_write_input_tokens: write,
+        output_tokens: output,
+        reasoning_output_tokens: usage["reasoningTokens"].as_u64(),
+        total_tokens: total,
+    };
+    (last.valid() && total > 0).then_some(ModelUsage { last, total: None })
+}
+
 impl Worker {
     pub(super) fn receipt(&self) -> SessionReceipt {
         SessionReceipt {
@@ -430,6 +452,17 @@ impl Worker {
                             });
                         }
                         "assistant/message" if a.consumed => {
+                            let usage = dsh_usage(data);
+                            let item =
+                                format!("dsh:usage:{}", configuration_hash(&data["message"]["id"]));
+                            out.push(Obs::Message {
+                                turn: a.turn.clone(),
+                                key: format!("{}:{item}", a.turn),
+                                content: serde_json::to_string(&usage).map_err(storage)?,
+                                kind: ConversationEventKind::Usage,
+                                mode: MessageMode::Full,
+                                item,
+                            });
                             let text = data["message"]["content"]
                                 .as_array()
                                 .map(|blocks| {
@@ -752,4 +785,20 @@ impl Worker {
         }
         self.wire.send(&json!({"id":req.id,"result":value}))
     }
+}
+
+#[test]
+fn dsh_metering_requires_exact_delta_and_cache_split() {
+    let mut data = json!({"message":{"id":"example"},"usage":{"cacheReadTokens":128,"inputTokens":14411,"outputTokens":1550,"totalTokens":16089}});
+    let sample = dsh_usage(&data).unwrap();
+    assert_eq!(sample.last.input_tokens, 14539);
+    assert_eq!(sample.last.cached_input_tokens, 128);
+    assert_eq!(sample.last.total_tokens, 16089);
+    assert!(sample.total.is_none());
+    data["usage"]["totalTokens"] = json!(15961);
+    assert!(dsh_usage(&data).is_none());
+    data["usage"]["cacheReadTokens"] = json!(0);
+    assert!(dsh_usage(&data).is_some());
+    data["message"]["id"] = Value::Null;
+    assert!(dsh_usage(&data).is_none());
 }

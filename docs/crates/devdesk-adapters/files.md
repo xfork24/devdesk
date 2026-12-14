@@ -50,6 +50,7 @@
 | [src/experience/experience.rs](../../../crates/adapters/src/experience/experience.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（跨项目只读经验投影） |
 | [src/experience/experience_directory.rs](../../../crates/adapters/src/experience/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（有界经验目录展示头信息） |
 | [src/experience/experience_index.rs](../../../crates/adapters/src/experience/experience_index.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（按角色分区的经验索引与逻辑删除集） |
+| [src/experience/observations.rs](../../../crates/adapters/src/experience/observations.rs) | Re-read both project grants and the source for each delivery. No shared snapshot cache. |
 | [src/extensions/core_workspace.rs](../../../crates/adapters/src/extensions/core_workspace.rs) | Built-in domain-agnostic file workspace extension (`core.workspace/1`). |
 | [src/extensions/extension_ledger.rs](../../../crates/adapters/src/extensions/extension_ledger.rs) | Indexed, namespace-scoped reads for the project extension ledger. |
 | [src/extensions/extension_state.rs](../../../crates/adapters/src/extensions/extension_state.rs) | Isolated OCC-versioned SQLite persistence for L1 platform extensions. |

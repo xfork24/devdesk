@@ -631,6 +631,8 @@ impl Engine {
                 | "workflow.step.approve"
                 | "workflow.step.human_review"
                 | "agent.channel.configure"
+                | "workflow.improvement.decide"
+                | "workflow.improvement.experience"
                 | "workflow.improvement.configure"
                 | "workflow.improvement.rollback"
                 | "workflow.improvement.release"
@@ -643,6 +645,12 @@ impl Engine {
         };
         if method == "workflow.improvement.release" {
             return self.observe_platform_release(&c, &fingerprint, context);
+        }
+        if method == "workflow.improvement.experience" {
+            return self.configure_rsi_experience(&c, &fingerprint, context);
+        }
+        if method == "workflow.improvement.decide" {
+            return self.decide_improvement(&c, &fingerprint, context);
         }
         if method == "workflow.improvement.rollback" {
             return self.rollback_improvement(&c, &fingerprint, context);
@@ -731,7 +739,12 @@ impl Engine {
         if let Some(result) = self.permission_resource_command(method, c, s)? {
             return Ok(result);
         }
-        if let Some(result) = self.governance_command(method, c, s)? {
+        if let Some(result) = self.governance_command(
+            method,
+            c,
+            s,
+            authority.is_some_and(|ctx| ctx.managed_instance),
+        )? {
             event(s, target, method, &format!("command_id={}", c.command_id));
             return Ok(result);
         }

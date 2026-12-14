@@ -30,7 +30,7 @@ fn fixture(path: &std::path::Path) -> Arc<Engine> {
     ))
 }
 fn detail() -> Value {
-    json!({"snapshot":Snapshot { id:"historical-snapshot".into(),project_id:Some("historical-project".into()),kind:"turn_completed".into(),content:"Frozen historical context".into(),documents:vec!["historical-document".into()],inherited_from:None,capture:SnapshotCapture::default(),runtime_bindings:vec![],execution_instances:vec![] },"entry":{"id":"history","captured_at":100},"documents":[{"id":"historical-document","content":"Source data only"}]})
+    json!({"snapshot":Snapshot { id:"historical-snapshot".into(),project_id:Some(PROJECT.into()),kind:"turn_completed".into(),content:"Frozen historical context".into(),documents:vec!["historical-document".into()],inherited_from:None,capture:SnapshotCapture::default(),runtime_bindings:vec![],execution_instances:vec![] },"entry":{"id":"history","captured_at":100},"documents":[{"id":"historical-document","content":"Source data only"}]})
 }
 fn command(id: &str) -> Command {
     Command {
@@ -185,5 +185,23 @@ fn mismatched_scope_cannot_leave_partial_history() {
             .unwrap()[0]
             .value
             .is_none()
+    );
+}
+
+#[test]
+fn project_history_cannot_be_imported_across_project_boundaries() {
+    let root = tempfile::tempdir().unwrap();
+    let engine = fixture(root.path());
+    let mut other = detail();
+    other["snapshot"]["project_id"] = json!("elsewhere");
+    assert!(
+        engine
+            .import_experience(
+                &command("cross"),
+                PROJECT,
+                &other,
+                &InvocationContext::human(Some(PROJECT.into()))
+            )
+            .is_err()
     );
 }

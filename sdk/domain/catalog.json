@@ -415,6 +415,8 @@
     "workflow.draft.upgrade",
     "workflow.driver.select",
     "workflow.improvement.configure",
+    "workflow.improvement.decide",
+    "workflow.improvement.experience",
     "workflow.improvement.release",
     "workflow.improvement.rollback",
     "workflow.events.read",

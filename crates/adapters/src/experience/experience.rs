@@ -1,5 +1,6 @@
 //! Read-only experience projection over authoritative project stores.
 use super::*;
+mod observations;
 
 fn projects(root: &Path) -> Result<Vec<Project>> {
     project_sources(root, true)
@@ -704,6 +705,17 @@ pub fn discussion_catalog(
     Ok(rows.into_values().collect())
 }
 impl devdesk_core::ports::AgentContextReader for Reader {
+    fn shared_methods(&self, project: &str, subject: &str, installed: bool) -> Result<Vec<Value>> {
+        observations::methods(self, project, subject, installed)
+    }
+    fn general_experience(
+        &self,
+        project: &str,
+        subject: &str,
+        task: &str,
+    ) -> Result<Vec<ExperienceReference>> {
+        observations::references(self, project, subject, task)
+    }
     fn role_experience_reference(
         &self,
         project: &str,
@@ -786,6 +798,10 @@ impl devdesk_core::ports::AgentContextReader for Reader {
         let mut params = params.clone();
         require(params.is_object(), "经验查询参数必须为对象")?;
         params["agent_instance_id"] = json!(instance_id);
+        if let Some(project) = origin.filter(|id| *id != GLOBAL_DISCUSSION_NAMESPACE) {
+            params["project_id"] = json!(project);
+            params["source_project_id"] = json!(project);
+        }
         if params["snapshot_id"].is_null() && params["project_id"].is_string() {
             params["source_project_id"] = params["project_id"].clone();
         }
@@ -872,6 +888,9 @@ impl devdesk_core::ports::AgentContextReader for Reader {
             .as_str()
             .ok_or_else(|| err("context_required", "读取历史产物需要 instance_id"))?;
         for project in projects(&self.root)? {
+            if origin.is_some_and(|id| id != GLOBAL_DISCUSSION_NAMESPACE && id != project.id) {
+                continue;
+            }
             if identity
                 .scope
                 .project_id()

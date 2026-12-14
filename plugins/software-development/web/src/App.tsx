@@ -358,6 +358,16 @@ function registerProject(
       mainline: payload.mainline || "main",
     },
     reuse_connection: true,
+    ...(payload.auto_reflect || payload.auto_adopt
+      ? {
+          rsi: {
+            provide: true,
+            receive: true,
+            auto_reflect: payload.auto_reflect === "yes",
+            auto_adopt: payload.auto_adopt === "yes",
+          },
+        }
+      : {}),
   });
 }
 
@@ -1616,6 +1626,21 @@ function App({
         { key: "repository", label: "GitHub 仓库（owner/repo 或 URL）" },
         { key: "mainline", label: "主分支", value: "main" },
         { key: "title", label: "项目名称", optional: true },
+        ...["auto_reflect", "auto_adopt"].map((key): Field => ({
+          key,
+          type: "select",
+          value: "no",
+          label:
+            key === "auto_reflect"
+              ? "匹配失败时自动反思"
+              : "独立验收后自动采用个人方法",
+          description:
+            "仅设置新项目个人策略的默认值，重新打开现有项目时保留原设置。",
+          options: [
+            { value: "no", label: "关闭" },
+            { value: "yes", label: "开启" },
+          ],
+        })),
       ],
     });
   const openFeatureForm = async (feature?: Row) => {

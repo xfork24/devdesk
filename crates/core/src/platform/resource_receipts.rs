@@ -56,6 +56,11 @@ impl Engine {
         }
         let mut snap: Snapshot = serde_json::from_value(detail["snapshot"].clone())
             .map_err(|e| err("invalid_params", e.to_string()))?;
+        require(
+            snap.project_id.as_deref() == project
+                && detail["entry"].get("project_id").is_none_or(|v| v == pid),
+            "历史快照只允许在来源项目恢复",
+        )?;
         let original = ResourceKey::new("snapshot", &snap.id);
         require(original.id != snapid, "经验导入不能继承自身")?;
         let rows = self.store.read_resources(std::slice::from_ref(&original))?;

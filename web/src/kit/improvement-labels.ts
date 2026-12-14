@@ -4,6 +4,7 @@ export const progress: Record<string, string> = {
   delivering: "正在交付",
   awaiting_delivery_recovery: "等待恢复交付",
   verifying: "正在验证",
+  awaiting_decision: "已验证，等待采用决定",
   using: "正在验证采用效果",
   notifying: "等待反馈签收",
   finished: "已结束",

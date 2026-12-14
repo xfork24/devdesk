@@ -128,7 +128,7 @@ pub(super) fn transition(
                         .as_str()
                         .is_some_and(|run| !run.is_empty())
             }
-            Event::AdoptionPrepared => {
+            Event::AdoptionPrepared | Event::DecisionRequested => {
                 observing.is_none()
                     && request.data["adoption_preview"] != data["adoption_preview"]
                     && data["adoption"].is_null()
@@ -284,7 +284,7 @@ impl Iteration<'_> {
             Proposing => self.receive_proposal(),
             Delivering => self.drive_platform_delivery(),
             AwaitingDeliveryRecovery => self.observe_platform_delivery_recovery(),
-            AwaitingRelease => Ok(()),
+            AwaitingRelease | AwaitingDecision => Ok(()),
             Verifying if self.policy.release().is_some() => self.evaluate_for_adoption(),
             Verifying => self.verify_candidate(false),
             Using => self.verify_candidate(true),
@@ -402,6 +402,20 @@ impl Iteration<'_> {
         )
     }
 
+    fn verify_proposer(&self, output: &Value) -> Result<()> {
+        let snapshot = self.engine.store.configuration_snapshot()?;
+        let expected = self.policy.proposal_binding(&snapshot.state)?;
+        require(
+            output["model_ref"] == expected.model_ref
+                && output["harness_ref"] == expected.harness_ref,
+            "改进实际运行组合与冻结 Model、Harness 不匹配",
+        )?;
+        if self.policy.personal().is_some() {
+            require(output["read_only"] == true, "个人提案及签收仅允许只读运行")?;
+        }
+        Ok(())
+    }
+
     fn receive_proposal(&self) -> Result<()> {
         let run = self
             .run(Run::Proposal.field())?
@@ -418,6 +432,7 @@ impl Iteration<'_> {
             output["agent_revision_id"] == self.policy.proposer_ref,
             "提案并非原授权 Agent 的产物",
         )?;
+        self.verify_proposer(&output)?;
         if let Some(target) = &self.policy.platform {
             let (registration, registration_reads, registration_output) =
                 self.source_output(&run, "register", "result", "")?;
@@ -448,6 +463,16 @@ impl Iteration<'_> {
         let mut impact = None;
         let sources = (|| {
             if let Some(target) = &self.policy.skill {
+                if let Some(method) =
+                    self.engine
+                        .imported_method(&before.state, self.project()?, &self.policy)?
+                {
+                    require(
+                        content["body"] == method["body"]
+                            && content["applies_when"] == method["applies_when"],
+                        "共享候选与发布的确切版本不同",
+                    )?;
+                }
                 let sources = target.candidate(
                     &before.state,
                     &scope,
@@ -791,8 +816,14 @@ impl Iteration<'_> {
                 frozen_capability
                     .and_then(|row| row.refs.get("skills"))
                     .and_then(Value::as_array)
-                    .is_some_and(|skills| skills.iter().any(|value| value == skill_ref))
-                    && definitions.contains_key(skill_ref),
+                    .is_some_and(|skills| {
+                        if baseline && skill_ref == personal::EMPTY {
+                            json!(skills) == json!(baseline_agent.skills)
+                        } else {
+                            skills.iter().any(|value| value == skill_ref)
+                                && definitions.contains_key(skill_ref)
+                        }
+                    }),
                 "验收冻结的 Agent 未装载确切 Skill 修订",
             )?;
             if ordinary_use {
@@ -967,7 +998,13 @@ impl Iteration<'_> {
             );
         }
         self.verify_delegation()?;
+        self.engine
+            .imported_method(&before.state, project, &self.policy)?;
         let candidate = text(&self.request.data, "candidate_ref")?;
+        if self.policy.skill.is_some() {
+            self.engine
+                .check_method_imports(std::slice::from_ref(&candidate))?;
+        }
         let skill = self.policy.skill.as_ref();
         let source = reference(
             &before.state,
@@ -1072,14 +1109,36 @@ impl Iteration<'_> {
         if self.request.data["adoption_preview"] != plan.preview {
             let mut next = self.request.data.clone();
             next["adoption_preview"] = plan.preview;
+            if let Some(previous) = next
+                .as_object_mut()
+                .expect("request")
+                .remove("adoption_decision")
+            {
+                next["superseded_decision"] = previous;
+            }
             return self.save(
-                Event::AdoptionPrepared,
+                if policy.personal().is_some_and(|v| !v.auto_adopt) {
+                    Event::DecisionRequested
+                } else {
+                    Event::AdoptionPrepared
+                },
                 next,
                 owner.read_set.merge([ResourceVersion {
                     resource: ResourceKey::new("catalog_clock", "configuration"),
                     revision: before.revision,
                 }])?,
             );
+        }
+        if policy.personal().is_some_and(|v| !v.auto_adopt) {
+            let decision = &next["adoption_decision"];
+            require(
+                decision["decision"] == "accept"
+                    && decision["preview_digest"] == plan.preview["preview_digest"]
+                    && decision["candidate_digest"] == next["candidate_digest"]
+                    && decision["policy_revision"] == self.policy_row.revision,
+                "个人方法缺少匹配当前预演及候选的采用决定",
+            )?;
+            next["adoption"]["decision"] = decision.clone();
         }
         let selection = plan.selection;
         self.publish_configuration(
@@ -1130,6 +1189,9 @@ impl Iteration<'_> {
             acknowledgement["request_id"] == self.request.id,
             "反馈回执未绑定原改进请求",
         )?;
+        if recipient == self.policy.proposer_ref && self.policy.skill.is_some() {
+            self.verify_proposer(&output)?;
+        }
         let mut next = self.request.data.clone();
         next["feedback_output"] = output;
         self.save(Event::Acknowledged, next, reads.merge(run_guards(&run))?)
@@ -1192,7 +1254,12 @@ impl Iteration<'_> {
                 bindings.insert(role, json!(selected_agent));
                 payload["role_agent_bindings"] = json!(bindings);
                 if feedback.is_some() && payload["role_runtime_bindings"].is_null() {
-                    payload["role_runtime_bindings"] = json!({});
+                    payload["role_runtime_bindings"] =
+                        if slot == Run::Feedback && selected_agent == self.policy.proposer_ref {
+                            self.policy.proposal_runtime(&catalog.state)?
+                        } else {
+                            json!({})
+                        };
                 }
             }
             if let Some(feedback) = feedback {
@@ -1273,6 +1340,51 @@ impl Iteration<'_> {
             adoption::publication(self.engine, before, operations, &actor)?;
         let mut changes = publication.changes;
         let mut reads = reads;
+        if updated_policy.is_none()
+            && self.policy.personal().is_some()
+            && let Some(classification) = self.engine.proposed_observations(
+                &before.state,
+                &self.request,
+                &next["candidate"],
+            )?
+        {
+            reads = reads.merge([ResourceVersion {
+                resource: classification.resource.clone(),
+                revision: 0,
+            }])?;
+            changes.push(classification);
+        }
+        if updated_policy.is_none()
+            && let Some(target) = &self.policy.skill
+        {
+            let project = self.project()?;
+            let origin = if let Some(digest) = self
+                .policy
+                .personal()
+                .and_then(|m| m.import_digest.as_ref())
+            {
+                let subject = experience::subject(
+                    self.engine,
+                    &before.state,
+                    project,
+                    self.policy.skill_agent(),
+                )?
+                .ok_or_else(|| err("permission_denied", "共享方法身份已失效"))?;
+                Some(json!({"digest":digest,"subject":subject,"request_id":self.request.id}))
+            } else {
+                // A later local rewrite remains dependent on the original grant.
+                self.engine.import_origin(&target.skill_ref)?
+            };
+            if let Some(origin) = origin {
+                let link =
+                    adoption::fact(project, &text(&next, "candidate_ref")?, "import", origin);
+                reads = reads.merge([ResourceVersion {
+                    resource: link.resource.clone(),
+                    revision: 0,
+                }])?;
+                changes.push(link);
+            }
+        }
         let event = if updated_policy.is_some() {
             Event::Adopted
         } else {
@@ -1321,7 +1433,9 @@ impl Iteration<'_> {
             }
             // A dynamic plan belongs to its real owner. Never launch a new owner or
             // silently change schedulers in order to pass a first-use check.
-            if output["data"]["orchestration"]["mode"] == "agent_auto" {
+            if policy.personal().is_some()
+                || output["data"]["orchestration"]["mode"] == "agent_auto"
+            {
                 next["adoption"]["observe_work"] = json!(true);
             }
             next["adoption"]["selection_id"] = json!(selection_id);
@@ -1343,6 +1457,25 @@ impl Iteration<'_> {
                 revision: 0,
             }])?;
             changes.push(fact);
+            if self.policy.personal().is_some()
+                && let Some(lineage) = experience::lineage(
+                    self.engine,
+                    &before.state,
+                    project,
+                    self.policy.skill_agent(),
+                    policy.skill_agent(),
+                    &self.request.id,
+                )?
+            {
+                reads = reads.merge([ResourceVersion {
+                    resource: lineage.resource.clone(),
+                    revision: 0,
+                }])?;
+                changes.push(lineage);
+            }
+            if let Some(method) = policy.skill.as_mut().and_then(|s| s.personal.as_mut()) {
+                method.import_digest = None;
+            }
             policy.selection_ref = Some(selection_id);
             update_record(&mut policy_record, json!(policy));
             changes.push(ResourceChange {

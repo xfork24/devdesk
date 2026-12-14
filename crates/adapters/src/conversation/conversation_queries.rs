@@ -405,6 +405,51 @@ fn context(conn: &Connection, sid: &str) -> Result<Option<Value>> {
     conn.query_row("SELECT json_object('step_instance_id',json_extract(data,'$.execution_id'),'step',json_extract(data,'$.step'),'instance_id',json_extract(data,'$.instance_id')) FROM governance_records WHERE type='configured_session' AND definition_id=?1",[sid],|r|r.get::<_,String>(0)).optional().map_err(storage)?.map(|s|serde_json::from_str(&s).map_err(storage)).transpose()
 }
 
+// A prepared intent may have failed the final permission check. Show only
+// successful dispatches and reconstruct summaries from the closed vocabulary.
+fn reference_receipts(conn: &Connection, sid: &str, turns: &mut [Value]) -> Result<()> {
+    let ids = turns.iter().map(|t| &t["id"]).collect::<Vec<_>>();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let mut statement = conn.prepare_cached(r#"
+        SELECT i.definition_id, json_extract(i.data,'$.general_experience')
+        FROM governance_records i
+        JOIN governance_records o ON o.id=json_extract(i.data,'$.observation_id')
+        WHERE i.type='conversation_dispatch_intent'
+          AND i.definition_id IN (SELECT value FROM json_each(?1))
+          AND json_extract(i.data,'$.session_id')=?2
+          AND json_extract(i.data,'$.status')='completed'
+          AND json_array_length(i.data,'$.general_experience')>0
+          AND o.type='conversation_start_observation' AND o.immutable=1
+          AND json_extract(o.data,'$.session_id')=?2 AND json_extract(o.data,'$.turn_id')=i.definition_id
+          AND json_extract(o.data,'$.worker_operation_id')=json_extract(i.data,'$.worker_operation_id')
+          AND json_extract(o.data,'$.phase')='dispatch'
+          AND json_type(o.data,'$.value.result.Ok') IS NOT NULL
+    "#).map_err(storage)?;
+    let mut receipts = statement
+        .query_map(params![json!(ids).to_string(), sid], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(storage)?
+        .collect::<rusqlite::Result<BTreeMap<_, _>>>()
+        .map_err(storage)?;
+    for turn in turns {
+        if let Some(raw) = receipts.remove(turn["id"].as_str().unwrap_or_default()) {
+            let items: Vec<Value> = serde_json::from_str(&raw).map_err(storage)?;
+            let mut references = Vec::new();
+            for entry in items {
+                let reference: ExperienceReference =
+                    serde_json::from_value(entry["rsi_reference"].clone()).map_err(storage)?;
+                require(entry == reference.as_context(), "参考摘要与派发记录不一致")?;
+                references.push(reference.as_context());
+            }
+            turn["general_experience"] = json!(references);
+        }
+    }
+    Ok(())
+}
+
 fn turn_delivery_receipts(
     conn: &Connection,
     session: &str,
@@ -1092,6 +1137,7 @@ pub(super) fn query(
                 [id], |r| r.get::<_, bool>(0),
             ).map_err(storage)).transpose()?;
             let workflow = context(&conn, sid)?;
+            reference_receipts(&conn, sid, &mut turns)?;
             let delivery_receipts = turn_delivery_receipts(&conn, sid, workflow.as_ref(), &turns)
                 .map_err(|error| {
                 error.with_context("读取会话记录", json!({"section":"delivery history"}))

@@ -8,11 +8,16 @@ const DISCUSSION: &str = "workflow_improvement_feedback";
 
 #[derive(Default, Serialize, Deserialize)]
 pub(crate) struct Feedback {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) handoff: Option<ImprovementAsset>,
     requests: Vec<Id>,
     sources: Vec<Id>,
 }
 impl Feedback {
     pub(crate) fn add_to(&self, response: &mut Value) {
+        if let Some(asset) = self.handoff {
+            response["improvement_handoff"] = json!(asset);
+        }
         if let Some(first) = self.requests.first() {
             response["workflow_improvement_id"] = json!(first);
         }
@@ -99,6 +104,13 @@ impl Admission {
                 json!([turn, refs]),
                 json!(["discussion", refs]),
             )
+        } else if origin["kind"] == "periodic" {
+            let id = text(&origin, "execution_id")?;
+            (
+                id.clone(),
+                json!([id, origin["agent_ref"]]),
+                json!(["periodic", origin["workflow_ref"], origin["step"]]),
+            )
         } else {
             let step = text(&origin, "execution_id")?;
             (
@@ -176,11 +188,35 @@ impl Admission {
             }
             let mut count = cursor.data["pending"].as_u64().unwrap_or(0);
             let mut until = cursor.data["cooldown_until"].as_u64().unwrap_or(0);
+            let periodic = policy
+                .1
+                .personal()
+                .and_then(|m| m.periodic_tasks)
+                .filter(|_| origin["kind"] == "periodic");
+            let mut daily = None;
+            if periodic.is_some() {
+                let subject = text(&origin, "subject")?;
+                let guard = one(
+                    engine.store.as_ref(),
+                    "governance",
+                    &format!("rsi_periodic:{}", configuration_hash(&(project, subject))),
+                )?;
+                if self.changes.iter().any(|v| v.resource == guard.resource) {
+                    until = u64::MAX;
+                } else {
+                    self.reads = self.reads.merge([version(&guard)])?;
+                    if guard.value.is_some() {
+                        let last = restored(engine, &guard)?;
+                        until = until.max(last.data["until"].as_u64().unwrap_or(u64::MAX));
+                    }
+                    daily = Some(guard);
+                }
+            }
             let status = if current.is_some() {
                 "attached"
             } else {
                 count += 1;
-                if count < u64::from(rule.threshold) {
+                if count < u64::from(periodic.unwrap_or(rule.threshold)) {
                     "collecting"
                 } else if at < until {
                     "cooldown"
@@ -205,6 +241,24 @@ impl Admission {
                     current = Some(change.resource.id.clone());
                     self.changes.push(change);
                     count = 0;
+                    if let Some(guard) = daily {
+                        let mut row = record(
+                            "rsi_periodic",
+                            project.into(),
+                            Scope::project(project),
+                            "周期反思".into(),
+                            guard.revision + 1,
+                            None,
+                            json!({"until":at.saturating_add(86_400_000),"request_id":current}),
+                            false,
+                        );
+                        row.id = guard.resource.id.clone();
+                        row.revision = guard.revision + 1;
+                        self.changes.push(ResourceChange {
+                            resource: guard.resource,
+                            value: row.to_storage(),
+                        });
+                    }
                     until = at.saturating_add(rule.cooldown_ms);
                     "registered"
                 }
@@ -215,6 +269,9 @@ impl Admission {
             evidence["previous"] = cursor.data["latest"].clone();
             if let Some(request) = &current {
                 self.response.requests.push(request.clone());
+            }
+            if until == u64::MAX {
+                until = at.saturating_add(86_400_000);
             }
             let data = json!({"request_id":current,"latest":source,"pending":count,"cooldown_until":until});
             update_record(&mut cursor, data);

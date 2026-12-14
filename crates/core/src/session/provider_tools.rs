@@ -222,6 +222,35 @@ impl Engine {
         };
         Ok(())
     }
+    // A fresh thread never changes the identity of the owning Session.
+    // The open receipt is scoped to this exact Turn and Worker, including
+    // replay of tool observations after a restart.
+    pub(crate) fn provider_thread(
+        &self,
+        session: &Session,
+        turn: &str,
+        worker: &str,
+    ) -> Result<Value> {
+        let seed = crate::platform_facts::one(self.store.as_ref(), "conversation_open_seed", turn)?;
+        if let Some(row) = seed.value
+            && let Some(thread) = row["data"].get("turn_thread")
+        {
+            let data = &row["data"];
+            require(
+                row["type"] == "conversation_open_intent"
+                    && data["status"] == "completed"
+                    && data["session_id"] == session.id
+                    && data["turn_id"] == turn
+                    && data["worker_operation_id"] == worker
+                    && thread.as_str().is_some_and(|id| !id.is_empty())
+                    && thread != &json!(session.external_session),
+                "轮次原生线程不属于当前执行",
+            )?;
+            return Ok(thread.clone());
+        }
+        Ok(json!(session.external_session))
+    }
+
     pub(crate) fn prepare_provider_poll(
         &self,
         facts: ConversationRuntimeFacts,
@@ -722,7 +751,12 @@ impl Engine {
                 &turn["external_turn"]
             };
             require(
-                observed["thread"] == json!(session.external_session)
+                observed["thread"]
+                    == self.provider_thread(
+                        &session,
+                        &basis.turn_id,
+                        &basis.worker_operation_id,
+                    )?
                     && &observed["external_turn"] == external,
                 "工具观察改变了原供应商线程或输入身份",
             )?;

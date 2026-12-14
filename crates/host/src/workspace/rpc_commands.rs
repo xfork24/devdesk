@@ -470,6 +470,8 @@ impl Workspace {
                 method,
                 "project.configuration.update"
                     | "agent.channel.configure"
+                    | "workflow.improvement.decide"
+                    | "workflow.improvement.experience"
                     | "workflow.improvement.configure"
                     | "workflow.improvement.rollback"
                     | "workflow.improvement.release"

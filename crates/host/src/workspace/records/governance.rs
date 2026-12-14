@@ -59,6 +59,12 @@ impl Workspace {
             .as_str()
             .ok_or_else(|| err("project_required", "经验查询需要当前项目"))?
             .to_owned();
+        require(
+            query
+                .get("source_project_id")
+                .is_none_or(|source| source == &pid),
+            "项目会话只允许查看本项目经验",
+        )?;
         if self.global.project(&pid)?.is_none() {
             return Err(err("not_found", "经验查询需要已登记项目"));
         }

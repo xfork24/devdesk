@@ -327,6 +327,7 @@ fn experience_is_agent_id_scoped_across_read_only_project_stores_and_checks_inte
     assert_eq!(filtered["total"], 1);
     let sid = filtered["records"][0]["snapshot_id"].as_str().unwrap();
     let reader = experience::Reader::new(root.path().into());
+    check_scoped_observations(root.path(), &reader, &projects, &agent, &instance, sid);
     let context = devdesk_core::ports::AgentContextReader::experience(
         &reader,
         &instance,
@@ -1043,4 +1044,134 @@ fn live_material_sealing_retains_its_original_owner_witness() {
 #[test]
 fn interrupted_material_sealing_remains_unknown_after_restart() {
     sealing_interleaving("interrupted");
+}
+
+fn check_scoped_observations(
+    root: &Path,
+    reader: &experience::Reader,
+    projects: &[String],
+    agent: &str,
+    instance: &str,
+    private_id: &str,
+) {
+    use devdesk_core::ports::AgentContextReader;
+    let (source, receiver) = (&projects[1], &projects[0]);
+    let engine = |pid: &str| {
+        Engine::new(
+            Arc::new(SqliteStore::open_project(root, pid).unwrap()),
+            Arc::new(FileArtifacts::new(
+                SqliteStore::project_path(root, pid).unwrap(),
+            )),
+            runtime::adapters(),
+        )
+        .with_context_reader(Arc::new(experience::Reader::new(root.to_owned())))
+    };
+    let a = engine(source);
+    let b = engine(receiver);
+    let sid = reader
+        .experience(instance, Some(source), &json!({"limit":1}))
+        .unwrap()["records"][0]["snapshot_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let catalog = a.store.configuration_snapshot().unwrap();
+    let identity = &catalog.state.configuration(agent).unwrap().definition_id;
+    let subject = configuration_hash(&("rsi-agent/v1", identity));
+    let invoke = |e: &Engine, c: Command| {
+        let project_id = e.store.project_id().unwrap();
+        let actor = InvocationContext::project_principal(
+            "operator".into(),
+            ProjectGrant {
+                project_id,
+                role: ProjectRole::Operator,
+                version: 1,
+            },
+        )
+        .unwrap();
+        e.execute_in_context("workflow.improvement.experience", c, &actor)
+    };
+    let make = |target: &str, revision: u64, payload: Value| Command {
+        command_id: id(),
+        target: Some(target.into()),
+        expected_revision: Some(revision),
+        payload,
+    };
+    let offer = make(
+        &sid,
+        0,
+        json!({"agent_ref":agent,"observations":["data_compatibility"],"reason":"Project Beta private Flyway data"}),
+    );
+    let receipt = invoke(&a, offer.clone()).unwrap();
+    assert_eq!(receipt, invoke(&a, offer).unwrap());
+    assert!(invoke(&a, make(&sid, 0, json!({"withdraw":true}))).is_err());
+    let refs = || {
+        reader
+            .general_experience(receiver, &subject, "表结构变更的兼容测试")
+            .unwrap()
+    };
+    let entries = refs();
+    assert_eq!(entries.len(), 1);
+    let rendered = entries[0].as_context().to_string();
+    assert!(rendered.contains("旧数据"));
+    for marker in ["Flyway", "Project Beta", source, &sid, agent, instance] {
+        assert!(!rendered.contains(marker));
+    }
+    assert!(
+        reader
+            .general_experience(receiver, &subject, "标题检查")
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        reader
+            .general_experience(receiver, "other", "旧数据")
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        reader
+            .experience(
+                instance,
+                Some(source),
+                &json!({"source_project_id":receiver,"snapshot_id":private_id})
+            )
+            .is_err()
+    );
+    assert!(
+        reader
+            .experience(
+                instance,
+                Some(receiver),
+                &json!({"source_project_id":source,"snapshot_id":sid})
+            )
+            .is_err()
+    );
+    assert_eq!(
+        reader
+            .experience(instance, Some(receiver), &json!({}))
+            .unwrap()["total"],
+        1
+    );
+    invoke(
+        &b,
+        make(
+            receiver,
+            1,
+            json!({"preferences":{"provide":true,"receive":false}}),
+        ),
+    )
+    .unwrap();
+    assert!(refs().is_empty());
+    invoke(
+        &b,
+        make(
+            receiver,
+            2,
+            json!({"preferences":{"provide":true,"receive":true}}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(refs(), entries);
+    invoke(&a, make(&sid, 1, json!({"withdraw":true}))).unwrap();
+    assert!(refs().is_empty());
 }

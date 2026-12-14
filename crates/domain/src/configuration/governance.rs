@@ -77,7 +77,7 @@ pub fn reference_fields(kind: &str) -> &'static [&'static str] {
             "spec_refs",
             "role_refs",
         ],
-        "agent" => &["role_ref", "capability_ref"],
+        "agent" => &["role_ref", "capability_ref", "rsi_agent_ref"],
         "delivery_type" => &["spec_refs"],
         "harness" => &["model_providers", "model_catalog_ref"],
         "standard" => &[
@@ -315,6 +315,9 @@ pub struct AgentInstance {
     pub scope: Scope,
     #[serde(default)]
     pub source_instance_id: Option<Id>,
+    /// Created by the kernel for a formal task, never supplied by instance.create.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub managed_execution: bool,
 }
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentExecutionConfiguration {

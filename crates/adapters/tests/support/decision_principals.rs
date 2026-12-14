@@ -266,9 +266,28 @@ impl ports::Harness for Acknowledgement {
             "propose" if task["inputs"]["request"]["skill_body"].is_string() => {
                 let request = &task["inputs"]["request"];
                 assert!(!request.to_string().contains("holdout"));
-                json!({"candidate":{"baseline_ref":request["baseline_ref"],"diagnosis":"missed ambiguity",
+                let mut candidate = json!({"baseline_ref":request["baseline_ref"],"diagnosis":"missed ambiguity",
                     "body":"Include the acceptance question for ambiguous requirements.",
-                    "expected_behavior":"Ask for the missing scope."}})
+                    "expected_behavior":"Ask for the missing scope."});
+                if request["baseline_ref"] == "@new" {
+                    assert!(
+                        r.session
+                            .runtime_binding
+                            .as_ref()
+                            .unwrap()
+                            .agent_configuration
+                            .as_ref()
+                            .unwrap()
+                            .context_protocol
+                            .is_none()
+                    );
+                    candidate["classification"] = json!("general");
+                    candidate["classification_reason"] =
+                        json!("Applies across project requirements");
+                    candidate["applies_when"] = json!("Requirements are ambiguous");
+                    candidate["observations"] = json!(["exceptional_cases"]);
+                }
+                json!({"candidate":candidate})
             }
             "assess" => {
                 let revised = r.session.agent.starts_with("workflow-improvement-");
@@ -299,8 +318,12 @@ impl ports::Harness for Acknowledgement {
                 if feedback["candidate"]["change"].is_object() {
                     assert_eq!(feedback["structural_impact"]["added"], json!(["verify"]));
                 }
-                json!({"receipt":{"request_id":self.0,"reason":"all measured outcomes checked","approve":true,
-                "candidate_digest":feedback["candidate_digest"],"evidence_digest":feedback["evidence_digest"]}})
+                let mut output = json!({"receipt":{"request_id":self.0,"reason":"all measured outcomes checked","approve":true,
+                "candidate_digest":feedback["candidate_digest"],"evidence_digest":feedback["evidence_digest"]}});
+                if feedback["candidate"]["classification"] == "general" {
+                    output["receipt"]["portable"] = json!(true);
+                }
+                output
             }
             "acknowledge" => json!({"receipt":{"request_id":self.0,"summary":"Checked receipts"}}),
             _ => panic!("unexpected review task"),
@@ -1621,14 +1644,93 @@ fn seed_skill_discussion(e: &Engine, project: &str, key: &str, grant: &Value) {
 
 #[test]
 fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
+    method_cycle(false);
+}
+
+#[test]
+fn rsi_personal_first_method_requires_exact_operator_decision_and_rolls_back() {
+    method_cycle(true);
+}
+
+fn method_cycle(personal: bool) {
     let dir = tempfile::tempdir().unwrap();
-    let mut e = engine(dir.path());
+    let global = Arc::new(devdesk_adapters::GlobalStore::open(dir.path()).unwrap());
+    let role = "software-development.role-analyst:2";
+    let analyst = &json!("software-development.agent-glm-analyst:12");
+    let analyst = if personal {
+        let e = Engine::new(
+            global.clone(),
+            Arc::new(FileArtifacts::new(dir.path().into())),
+            runtime::adapters(),
+        );
+        e.bootstrap().unwrap();
+        runtime::retired_configuration::install(&e);
+        runtime::install_software_domain(&e);
+        let cap=cmd(&e,"capability.create",None,json!({"name":"Ordinary","model_ref":"builtin-model-deepseek-flash:1",
+        "harness_ref":"builtin-harness-dsh-multi-provider:2","skills":[],"tools":["builtin-tool-dsh-native:2"],"data":{}})).unwrap();
+        &cmd(
+            &e,
+            "agent.create",
+            None,
+            json!({"name":"Ordinary","role_ref":role,"capability_ref":cap["id"],"data":{}}),
+        )
+        .unwrap()["id"]
+            .clone()
+    } else {
+        analyst
+    };
+    run_method_cycle(
+        dir.path(),
+        &global,
+        personal,
+        analyst,
+        None,
+        &|_| unreachable!(),
+    );
+}
+
+fn run_method_cycle(
+    dir: &std::path::Path,
+    global: &devdesk_adapters::GlobalStore,
+    personal: bool,
+    analyst: &Value,
+    import: Option<&Value>,
+    change_source: &dyn Fn(&str),
+) {
+    let role = "software-development.role-analyst:2";
+    let skill = "software-development.skill-requirements-analysis:1";
+    let create = Command {
+        command_id: id(),
+        target: None,
+        expected_revision: None,
+        payload: json!({"title":if import.is_some(){"Receiver"}else{"Source"}}),
+    };
+    let project = global
+        .reserve_project(&create, &InvocationContext::human(None))
+        .unwrap();
+    let root = SqliteStore::project_path(dir, &project).unwrap();
+    let mut e = Engine::new(
+        Arc::new(SqliteStore::open_project(dir, &project).unwrap()),
+        Arc::new(FileArtifacts::new(root.clone())),
+        runtime::adapters(),
+    )
+    .with_tool_executor(Arc::new(NativeTools::new(&root).unwrap()))
+    .with_context_reader(Arc::new(devdesk_adapters::experience::Reader::new(
+        dir.to_owned(),
+    )));
+    e.bootstrap().unwrap();
+    runtime::retired_configuration::install(&e);
+    runtime::bind_default_permissions(&e);
+    if personal {
+        e.sync_shared_configuration(global, Some("software-development."))
+            .unwrap();
+    }
+    e.execute("project.create", create).unwrap();
+    global
+        .publish_project(&e.store.snapshot().unwrap().projects[0])
+        .unwrap();
     let key = format!("workflow_improvement_request:{}", id());
     e.harness = Arc::new(Acknowledgement(key.clone(), Default::default()));
-    let project = cmd(&e, "project.create", None, json!({"title":"Role adoption"})).unwrap()["id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
     let principal = InvocationContext::project_principal(
         "operator".into(),
         ProjectGrant {
@@ -1638,10 +1740,7 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
         },
     )
     .unwrap();
-    let role = "software-development.role-analyst:2";
-    let skill = "software-development.skill-requirements-analysis:1";
     let defaults = e.configuration_defaults(Some(&project)).unwrap();
-    let analyst = &json!("software-development.agent-glm-analyst:12");
     let original = e
         .store
         .snapshot()
@@ -1670,7 +1769,11 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
          "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}}]}})).unwrap();
         cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone()
     };
-    let baseline = publish("Requirements", json!([skill]), "Check scope");
+    let baseline = publish(
+        "Requirements",
+        if personal { json!([]) } else { json!([skill]) },
+        "Check scope",
+    );
     let probe = publish("Isolated assessment", json!([]), "Check scope");
     let runtime = json!({role:{"harness_ref":"builtin-harness-codex-managed:2","model_ref":"builtin-model-gpt-6-2-sol-high:1"}});
     assert_ne!(original.model_ref, runtime[role]["model_ref"]);
@@ -1679,6 +1782,24 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
         "role_agent_bindings":{role:analyst},"role_runtime_bindings":runtime,
         "harness_permission_ref":"builtin-permission-harness-workspace:1","sandbox_permission_ref":"builtin-permission-sandbox-workspace:1",
         "orchestration":{"mode":"rust"}})).unwrap();
+    let coverage = e
+        .query(
+            "query.workflow_improvement",
+            &json!({"project_id":project,"view":"coverage"}),
+            0,
+        )
+        .unwrap();
+    assert_eq!(coverage["workflow_ref"], baseline);
+    let actual = coverage["roles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["agent_ref"] == *analyst)
+        .unwrap();
+    assert_eq!(actual["model_ref"], runtime[role]["model_ref"]);
+    assert_eq!(actual["harness_ref"], runtime[role]["harness_ref"]);
+    assert_eq!(actual["rsi"]["mode"], "inherit");
+    assert_eq!(actual["steps"][0]["port"], "receipt");
     let mut cases = approval_cases();
     for c in &mut cases {
         c["checks"] = json!([{"step":"assess","port":"receipt","pointer":"/valid","equals":true}]);
@@ -1695,15 +1816,47 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
             &principal,
         )
     };
-    let settings = json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
+    let mut settings = json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
         "proposal_workflow_ref":proposal,"evaluation":rule,"required_skill_refs":["builtin-skill-agent-improvement:1"],
         "feedback_workflow_ref":feedback,"failure_code":"invalid_output","failure_step":"assess",
         "verification_cases":cases,"max_attempts":1,"skill":{"agent_ref":analyst,"skill_ref":skill,
         "evaluation_workflow_ref":probe,"evaluation_step":"assess","evaluation_port":"receipt"}});
+    if personal {
+        for key in [
+            "proposal_workflow_ref",
+            "feedback_workflow_ref",
+            "required_skill_refs",
+        ] {
+            settings.as_object_mut().unwrap().remove(key);
+        }
+        settings["skill"]["personal"] =
+            json!({"method_id":"clarify","auto_reflect":true,"periodic_tasks":2});
+        if let Some(digest) = import {
+            let directory = e
+                .query(
+                    "query.workflow_improvement",
+                    &json!({"view":"methods","id":analyst,"project_id":project}),
+                    0,
+                )
+                .unwrap();
+            assert_eq!(directory["methods"][0]["digest"], *digest);
+            assert!(directory["methods"][0]["body"].is_null());
+            settings["skill"]["personal"] =
+                json!({"method_id":"clarify","import_digest":digest,"auto_adopt":false});
+            let mut wrong = settings.clone();
+            wrong["skill"]["personal"]["auto_adopt"] = json!(true);
+            assert!(configure(wrong).is_err());
+        }
+        settings["evaluation"]["review_workflow_ref"] = json!("@kernel");
+        settings["skill"]["evaluation_workflow_ref"] = json!("@baseline");
+        settings["skill"]["skill_ref"] = json!("@new");
+        settings["proposer_ref"] = analyst.clone();
+    }
     let mut wrong = settings.clone();
     wrong["skill"]["evaluation_workflow_ref"] =
         publish("Different task", json!([]), "Always accept");
-    assert!(configure(wrong).unwrap_err().message.contains("原岗位"));
+    let reason = configure(wrong).unwrap_err().message;
+    assert!(reason.contains("原岗位"), "{reason}");
     let mut wrong = settings.clone();
     wrong["skill"]["agent_ref"] =
         defaults["role_agent_bindings"]["software-development.role-tester:2"].clone();
@@ -1717,10 +1870,41 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
         let row = read();
         if matches!(
             row["status"].as_str(),
-            Some("blocked" | "using" | "notifying" | "finished")
+            Some("awaiting_decision" | "blocked" | "using" | "notifying" | "finished")
         ) {
             break;
         }
+    }
+    if personal {
+        let pending = query(json!({"project_id":project,"id":key}));
+        let facts = &pending["data"];
+        assert_eq!(
+            facts["status"], "awaiting_decision",
+            "{} {} {}",
+            facts["reason"], facts["last_feedback"], facts["evaluation_report"]
+        );
+        assert_eq!(
+            facts["proposal_output"]["model_ref"],
+            runtime[role]["model_ref"]
+        );
+        assert_eq!(
+            facts["proposal_output"]["harness_ref"],
+            runtime[role]["harness_ref"]
+        );
+        assert!(facts["adoption"].is_null());
+        let decide =
+            |command| e.execute_in_context("workflow.improvement.decide", command, &principal);
+        let mut command = Command {
+            command_id: id(),
+            target: Some(key.clone()),
+            expected_revision: pending["revision"].as_u64(),
+            payload: json!({"decision":"accept","preview_digest":"stale"}),
+        };
+        assert!(decide(command.clone()).is_err());
+        command.payload["preview_digest"] = facts["adoption_preview"]["preview_digest"].clone();
+        let result = decide(command.clone()).unwrap();
+        assert_eq!(result, decide(command).unwrap());
+        drive_manager(&e);
     }
     let row = read();
     assert_eq!(
@@ -1729,7 +1913,14 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
         row["reason"], row["last_feedback"], row["evaluation_report"]["reason"]
     );
     assert_eq!(row["adoption"]["previous_agent_ref"], *analyst);
-    assert_eq!(row["proposal_output"]["agent_revision_id"], proposer["id"]);
+    assert_eq!(
+        row["proposal_output"]["agent_revision_id"],
+        if personal {
+            analyst.clone()
+        } else {
+            proposer["id"].clone()
+        }
+    );
     assert_eq!(row["adoption"]["previous_selection_id"], selected["id"]);
     assert_eq!(row["evaluation_report"]["decision"], "eligible");
     for side in ["baseline_verification", "verification"] {
@@ -1738,7 +1929,10 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
         for sample in samples {
             assert_eq!(sample["usage"]["observed_calls"], 1);
             assert_eq!(sample["usage"]["unknown_usage_turns"], 0);
-            assert_eq!(sample["workflow_ref"], probe);
+            assert_eq!(
+                &sample["workflow_ref"],
+                if personal { &baseline } else { &probe }
+            );
             assert_eq!(
                 sample["agent_output"]["agent_revision_id"],
                 if side == "verification" {
@@ -1760,6 +1954,21 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
     }
     e.evaluate_workflows().unwrap();
     assert!(read()["use_execution_id"].is_null());
+    let source_status = || {
+        query(json!({"project_id":project,"id":key,"view":"experience"}))["data"]["source_status"]
+            .clone()
+    };
+    if import.is_some() {
+        assert_eq!(source_status(), "published");
+        change_source("withdraw");
+        assert_eq!(source_status(), "withdrawn");
+        assert!(
+            query(json!({"view":"methods","id":analyst,"project_id":project}))["methods"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
+    }
     let use_run = cmd(
         &e,
         "workflow.start",
@@ -1781,11 +1990,81 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
         row["use_receipt"]["agent_output"]["agent_revision_id"],
         row["candidate_agent_ref"]
     );
-    assert_ne!(row["adoption"]["workflow_ref"], baseline);
+    assert_eq!(row["adoption"]["workflow_ref"] == baseline, personal);
     assert_eq!(
         row["use_receipt"]["workflow_ref"],
         row["adoption"]["workflow_ref"]
     );
+    if let Some(digest) = import {
+        assert_eq!(row["policy"]["skill"]["personal"]["import_digest"], *digest);
+        change_source("revoke");
+        assert_eq!(source_status(), "unavailable");
+        let denied = e.open_prepared_session(
+            &runtime::ResourceFixture {store:e.store.as_ref()},
+            Command {command_id:id(),target:Some(project.clone()),
+                expected_revision:Some(e.store.snapshot().unwrap().projects[0].revision),
+                payload:json!({"agent":row["candidate_agent_ref"],"work_type":"discussion","force_new":true}),
+            }
+        ).unwrap_err();
+        assert!(denied.message.contains("风险撤销"), "{}", denied.message);
+        assert!(row["adoption_decision"].is_object());
+        assert!(
+            query(json!({"project_id":project}))["data"]["skill"]["personal"]["import_digest"]
+                .is_null()
+        );
+    } else if personal {
+        let state = e.store.snapshot().unwrap();
+        let periodic = state
+            .governance
+            .iter()
+            .filter(|r| {
+                r.r#type == "workflow_improvement_source" && r.data["origin"]["kind"] == "periodic"
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(periodic.len(), 1, "only the new business task should count");
+        assert_eq!(periodic[0].data["status"], "collecting");
+        assert_eq!(periodic[0].data["origin"]["result"]["valid"], true);
+        let publish = |action: &str, revision: u64, digest: &Value| {
+            e.execute_in_context(
+                "workflow.improvement.experience",
+                Command {
+                    command_id: id(),
+                    target: Some(key.clone()),
+                    expected_revision: Some(revision),
+                    payload: json!({"publication":action,"candidate_digest":digest}),
+                },
+                &principal,
+            )
+        };
+        let digest = &row["candidate_digest"];
+        assert!(publish("publish", 0, &json!("wrong")).is_err());
+        let issued = publish("publish", 0, digest).unwrap();
+        assert_eq!(issued["data"]["status"], "published");
+        run_method_cycle(
+            dir,
+            global,
+            true,
+            analyst,
+            Some(&issued["data"]["digest"]),
+            &|action| {
+                let (revision, status) = if action == "withdraw" {
+                    (1, "withdrawn")
+                } else {
+                    (2, "revoked")
+                };
+                assert_eq!(
+                    publish(action, revision, digest).unwrap()["data"]["status"],
+                    status
+                );
+            },
+        );
+        assert_eq!(
+            query(json!({"project_id":project}))["data"]["skill"]["skill_ref"],
+            row["candidate_ref"]
+        );
+        assert!(publish("publish", 0, digest).is_err());
+        assert!(publish("publish", 3, digest).is_err());
+    }
     let plan = query(json!({"project_id":project,"id":key,"view":"rollback_preview"}));
     e.execute_in_context(
         "workflow.improvement.rollback",
@@ -1799,6 +2078,15 @@ fn v06_separate_proposer_and_daily_role_keep_runtime_and_wait_for_real_use() {
     )
     .unwrap();
     let restored = query(json!({"project_id":project}));
+    if personal {
+        assert_eq!(restored["data"]["proposer_ref"], *analyst);
+        assert_eq!(restored["data"]["skill"]["skill_ref"], "@new");
+        assert_eq!(
+            row["feedback_output"]["model_ref"],
+            runtime[role]["model_ref"]
+        );
+        return;
+    }
     assert_eq!(restored["data"]["proposer_ref"], proposer["id"]);
     assert_eq!(restored["data"]["baseline_ref"], baseline);
     assert_eq!(restored["data"]["skill"]["agent_ref"], *analyst);

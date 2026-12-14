@@ -92,6 +92,9 @@ pub(super) fn unchanged_inputs(
             }
             roles.extend(flow.orchestrator_role_ref);
         }
+        if policy.personal().is_some() {
+            roles.extend(state.resolve_agent(policy.skill_agent())?.role_ref);
+        }
         let mut inputs = selection.data.clone();
         roles.extend(inputs["orchestrator_role_ref"].as_str().map(str::to_owned));
         for key in ["role_agent_bindings", "role_runtime_bindings"] {
@@ -155,9 +158,19 @@ fn roles(
     } else {
         ("previous_skill_ref", "skill_ref")
     };
-    for reference in &mut skills {
-        if receipt[original] == *reference {
-            *reference = text(receipt, candidate)?;
+    if receipt["previous_skill_ref"] == personal::EMPTY {
+        let added = text(receipt, "skill_ref")?;
+        if rollback {
+            require(skills.pop() == Some(added), "只能回退本次新增的方法")?;
+        } else {
+            require(!skills.contains(&added), "不能重复装载个人方法")?;
+            skills.push(added);
+        }
+    } else {
+        for reference in &mut skills {
+            if receipt[original] == *reference {
+                *reference = text(receipt, candidate)?;
+            }
         }
     }
     require(
@@ -523,6 +536,116 @@ impl Engine {
                 fingerprint: fingerprint.into(),
                 read_set: guards,
                 changes: publish.changes,
+                result,
+                time: now() as i64,
+            })?
+            .result)
+    }
+}
+
+impl Engine {
+    /// A decision signs a preview, never writes a selection. The existing adoption
+    /// transaction recomputes that preview and checks all source and policy guards.
+    pub(crate) fn decide_improvement(
+        &self,
+        command: &Command,
+        fingerprint: &str,
+        context: &InvocationContext,
+    ) -> Result<Value> {
+        let project = self
+            .store
+            .project_id()
+            .ok_or_else(|| err("project_required", "需选择项目"))?;
+        context.require_project(&project)?;
+        let actor = context
+            .operator_identity()
+            .ok_or_else(|| err("permission_denied", "仅项目操作员可决定采用"))?;
+        if let Some(receipt) = self.store.replay_commit(&command.command_id, fingerprint)? {
+            return Ok(receipt.result);
+        }
+        let id = command
+            .target
+            .as_deref()
+            .ok_or_else(|| err("invalid_params", "缺少改进请求"))?;
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let mut row = restored(self, &selected)?;
+        require(
+            row.r#type == REQUEST && row.scope == Scope::project(&project) && row.id == id,
+            "非本项目改进请求",
+        )?;
+        let state = ImprovementRequest::deserialize(&row.data)
+            .map_err(|e| err("storage", e.to_string()))?;
+        let policy = one(
+            self.store.as_ref(),
+            "governance",
+            &policy_key(&project, &state.policy_id),
+        )?;
+        let grant = restored(self, &policy)?;
+        let config: ImprovementPolicy = grant.decode()?;
+        let preview = &row.data["adoption_preview"];
+        let decision = text(&command.payload, "decision")?;
+        let digest = text(preview, "preview_digest")?;
+        require(
+            matches!(decision.as_str(), "accept" | "reject")
+                && command.payload == json!({"decision":decision,"preview_digest":digest})
+                && state.status == ImprovementStatus::AwaitingDecision
+                && command.expected_revision == Some(selected.revision)
+                && config.enabled
+                && !config.matching.expired(now())
+                && config.personal().is_some_and(|p| !p.auto_adopt)
+                && row.data["policy"] == grant.data
+                && preview["candidate_digest"] == row.data["candidate_digest"]
+                && preview["policy_revision"] == policy.revision
+                && preview["request_id"] == id,
+            "采用决定或授权已失效，请重新查看当前预演",
+        )?;
+        let catalog = self.store.configuration_snapshot()?;
+        require(
+            current(&catalog.state, &project)?.id == preview["selection_id"],
+            "项目选择已改变",
+        )?;
+        let provenance = context.prepare_record("workflow.improvement.decide", command);
+        let result = json!({"request_id":id,"actor":actor,"decision":decision,"preview_digest":digest,
+            "policy_revision":policy.revision,"candidate_digest":preview["candidate_digest"],"command_context":provenance.resource.id});
+        let mut data = row.data.clone();
+        data["adoption_decision"] = result.clone();
+        let event = if decision == "accept" {
+            ImprovementEvent::DecisionAccepted
+        } else {
+            data["outcome"] = json!("rejected");
+            data["last_feedback"] =
+                json!({"reason":"项目操作员拒绝采用当前候选","decision":result});
+            ImprovementEvent::DecisionRejected
+        };
+        driving::project_state(
+            &mut data,
+            &state.transition(event, policy.revision, config.max_attempts)?,
+        );
+        update_record(&mut row, data);
+        Ok(self
+            .store
+            .commit_changes(&PreparedChangeSet {
+                command_id: command.command_id.clone(),
+                fingerprint: fingerprint.into(),
+                read_set: ReadSet::new(vec![
+                    version(&selected),
+                    version(&policy),
+                    ResourceVersion {
+                        resource: ResourceKey::new("catalog_clock", "configuration"),
+                        revision: catalog.revision,
+                    },
+                    ResourceVersion {
+                        resource: provenance.resource.clone(),
+                        revision: 0,
+                    },
+                ])?,
+                changes: vec![
+                    ResourceChange {
+                        resource: selected.resource,
+                        value: self.store.encode_runtime_record(&row)?,
+                    },
+                    provenance,
+                ],
                 result,
                 time: now() as i64,
             })?

@@ -60,6 +60,15 @@ impl Engine {
         )?;
         let input = text(&c.payload, "input")?;
         let improvement = c.payload["workflow_improvement"] == true;
+        require(
+            c.payload.get("improvement_handoff").is_none()
+                || (improvement
+                    && matches!(
+                        c.payload["improvement_handoff"].as_str(),
+                        Some("workflow" | "platform")
+                    )),
+            "转交需要显式选择流程或平台反馈",
+        )?;
         let keys = [
             ResourceKey::new("session", sid),
             ResourceKey::new("session_input_state", sid),
@@ -139,7 +148,12 @@ impl Engine {
             "讨论输入、消息 ID 或经验引用超出限制",
         )?;
         for reference in refs {
-            text(reference, "source_project_id")?;
+            let source = text(reference, "source_project_id")?;
+            require(
+                (session.scope == Some(SessionScope::Global) || source == project)
+                    && reference.get("rsi_reference").is_none(),
+                "讨论只能直接引用本项目来源",
+            )?;
             text(reference, "snapshot_id")?;
         }
         let provenance = context.prepare_record(method, c);
@@ -152,7 +166,9 @@ impl Engine {
             let tid = text(&previous, "id")?;
             let receipt = self.feedback_receipt(project, &tid)?;
             require(
-                receipt.is_some() == improvement,
+                receipt.is_some() == improvement
+                    && json!(receipt.as_ref().and_then(|r| r.handoff))
+                        == c.payload["improvement_handoff"],
                 "客户端消息 ID 被不同反馈类型复用",
             )?;
             let mut response = json!({"id":tid,"operation_id":tid,"replayed":true});

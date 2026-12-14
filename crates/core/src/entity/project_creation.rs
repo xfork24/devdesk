@@ -16,6 +16,7 @@ struct CreateProject {
     mainline: Option<String>,
     use_builtin_defaults: Option<bool>,
     connection: Option<serde_json::Value>,
+    rsi: Option<RsiPreferences>,
 }
 fn context_id(project: &str, command: &str) -> String {
     let digest = configuration_hash(&("project-context/v1", project, command));
@@ -122,6 +123,10 @@ pub fn create_with_concurrency(
             resource: ResourceKey::new("context", &initial_context.id),
             value: json!(initial_context),
         },
+        crate::workflow_improvement::experience::preferences_record(
+            &project,
+            input.rsi.unwrap_or_else(RsiPreferences::new_project),
+        ),
         context.prepare_record("project.create", command),
     ];
     store.commit_changes(&PreparedChangeSet {

@@ -37,6 +37,7 @@
         "failure_kind":{"$ref":"#/$defs/ImprovementFailureKind"},
         "priority":{"type":"integer","minimum":0,"maximum":65535},
         "threshold":{"type":"integer","minimum":1,"maximum":1000},
+        "accept_handoff":{"type":"boolean"},
         "cooldown_ms":{"type":"integer","minimum":0,"maximum":31536000000},
         "expires_at":{"type":"integer","minimum":1,"description":"Absolute UNIX milliseconds"}
       },
@@ -48,6 +49,10 @@
         {"type":"object","additionalProperties":false,"required":["source","workflow_ref","step","code","kind"],
           "properties":{"source":{"const":"workflow_failure"},"workflow_ref":{"type":"string"},"step":{"type":"string"},
             "code":{"type":"string"},"kind":{"$ref":"#/$defs/ImprovementFailureKind"},"role_ref":{"type":"string"}}},
+        {"type":"object","additionalProperties":false,"required":["source","asset","role_ref"],
+          "properties":{"source":{"const":"handoff"},"asset":{"enum":["workflow","platform"]},"role_ref":{"type":"string","minLength":1}}},
+        {"type":"object","additionalProperties":false,"required":["source","workflow_ref","step","agent_ref"],
+          "properties":{"source":{"const":"periodic"},"workflow_ref":{"type":"string","minLength":1},"step":{"type":"string","minLength":1},"agent_ref":{"type":"string","minLength":1}}},
         {"type":"object","additionalProperties":false,"required":["source","proposer_ref","role_ref"],
           "properties":{"source":{"const":"discussion"},"proposer_ref":{"type":"string"},"role_ref":{"type":"string"}}}
       ]
@@ -55,7 +60,11 @@
     "WorkflowImprovementPolicy": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled","baseline_ref","proposer_ref","proposal_workflow_ref","required_skill_refs","max_attempts"],
+      "required": ["enabled","baseline_ref","proposer_ref","max_attempts"],
+      "allOf":[{"if":{"required":["skill"],"properties":{"skill":{"required":["personal"]}}},
+        "then":{"properties":{"skill":{"required":["personal"]}}},
+        "else":{"required":["proposal_workflow_ref","required_skill_refs"],"properties":{"required_skill_refs":{"minItems":1}},
+          "if":{"not":{"required":["diagnosis"]}},"then":{"required":["feedback_workflow_ref"]}}}],
       "if":{"required":["diagnosis"]},
       "then":{
         "not":{"anyOf":[{"required":["structure"]},{"required":["skill"]},{"required":["platform"]},{"required":["evaluation"]},
@@ -63,7 +72,7 @@
         "properties":{"editable_fields":{"maxProperties":0},"verification_cases":{"maxItems":0}}
       },
       "else":{
-        "required":["feedback_workflow_ref","failure_step","failure_code","verification_cases"],
+        "required":["failure_step","failure_code","verification_cases"],
         "allOf": [
           {"if":{"required":["structure"]},"then":{
             "required":["evaluation"],"not":{"anyOf":[{"required":["skill"]},{"required":["platform"]}]},
@@ -103,7 +112,7 @@
         "proposer_ref": {"type": "string"},
         "proposal_workflow_ref": {"type": "string"},
         "feedback_workflow_ref": {"type": "string"},
-        "required_skill_refs": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "required_skill_refs": {"type": "array", "items": {"type": "string"}},
         "failure_step": {"type": "string"},
         "failure_code": {"type": "string", "minLength": 1},
         "skill": {
@@ -114,6 +123,8 @@
             {"required": ["evaluation_workflow_ref"], "not": {"anyOf": [{"required": ["failure_evidence_step"]}, {"required": ["failure_evidence_port"]}]}}
           ],
           "properties": {"agent_ref": {"type": "string", "minLength": 1}, "evaluation_workflow_ref": {"type": "string", "minLength": 1},
+            "personal": {"type":"object","additionalProperties":false,"required":["method_id"],"properties":{
+              "periodic_tasks":{"type":"integer","minimum":1,"maximum":1000},"import_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"},"method_id":{"type":"string","pattern":"^[a-zA-Z0-9._-]{1,64}$"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"}}},
             "skill_ref": {"type": "string"}, "evaluation_step": {"type": "string"}, "evaluation_port": {"type": "string"},
             "failure_evidence_step": {"type": "string", "minLength": 1}, "failure_evidence_port": {"type": "string", "minLength": 1}}
         },
@@ -2058,6 +2069,10 @@
           "type": "string",
           "description": "Definition type; references live at the envelope root."
         },
+        "rsi_agent_ref": {
+          "type": "string",
+          "pattern": "^\\S+:[1-9][0-9]*$"
+        },
         "capability_ref": {
           "type": "string",
           "pattern": "^\\S+:[1-9][0-9]*$"
@@ -2569,7 +2584,92 @@
             "required": [
               "role_ref",
               "capability_ref"
-            ]
+            ],
+            "properties": {
+              "data": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "rsi": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "mode"
+                        ],
+                        "properties": {
+                          "mode": {
+                            "enum": [
+                              "inherit",
+                              "disabled"
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "mode"
+                        ],
+                        "properties": {
+                          "mode": {
+                            "const": "custom"
+                          },
+                          "runtime": {
+                            "enum": [
+                              "self",
+                              "delegate"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "if": {
+              "required": [
+                "data"
+              ],
+              "properties": {
+                "data": {
+                  "required": [
+                    "rsi"
+                  ],
+                  "properties": {
+                    "rsi": {
+                      "properties": {
+                        "mode": {
+                          "const": "custom"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "rsi_agent_ref"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "rsi_agent_ref"
+                ]
+              }
+            }
+          },
+          "else": {
+            "not": {
+              "required": [
+                "rsi_agent_ref"
+              ]
+            }
           }
         },
         {
@@ -8119,6 +8219,34 @@
       }
     },
     {
+      "if": {"properties": {"method": {"const": "workflow.improvement.experience"}}},
+      "then":{"required":["params"],"properties":{"params":{"$ref":"#/$defs/Command",
+        "required":["project_id","target","expected_revision","payload"],
+        "properties":{"expected_revision":{"type":"integer","minimum":0},"payload":{"type":"object","oneOf":[
+          {"required":["preferences"],"additionalProperties":false,"properties":{"preferences":{"type":"object","required":["provide","receive"],"additionalProperties":false,
+            "properties":{"provide":{"type":"boolean"},"receive":{"type":"boolean"},"auto_reflect":{"type":"boolean"},"auto_adopt":{"type":"boolean"},"blocked":{"type":"array","items":{"type":"string"}}}}}},
+          {"required":["agent_ref","observations","reason"],"additionalProperties":false,"properties":{"agent_ref":{"type":"string"},"observations":{"type":"array","maxItems":5,"uniqueItems":true,"items":{"enum":["data_compatibility","exceptional_cases","stale_inputs","independent_checks","retry_effects"]}},"reason":{"type":"string","minLength":1,"maxLength":512}}},
+          {"required":["publication","candidate_digest"],"additionalProperties":false,"properties":{"publication":{"enum":["publish","withdraw","revoke"]},"candidate_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}},
+          {"required":["withdraw"],"additionalProperties":false,"properties":{"withdraw":{"const":true}}}
+        ]}}}}}
+    },
+    {
+      "if": {"properties": {"method": {"const": "workflow.improvement.decide"}}},
+      "then": {
+        "required": ["params"],
+        "properties": {"params": {
+          "$ref": "#/$defs/Command",
+          "required": ["project_id","target","expected_revision","payload"],
+          "properties": {
+            "project_id": {"type":"string","minLength":1}, "target": {"type":"string","minLength":1},
+            "expected_revision":{"type":"integer","minimum":1},
+            "payload":{"type":"object","additionalProperties":false,"required":["preview_digest","decision"],
+              "properties":{"decision":{"enum":["accept","reject"]},"preview_digest":{"type":"string","pattern":"^[a-f0-9]{64}$"}}}
+          }
+        }}
+      }
+    },
+    {
       "if": {"properties": {"method": {"const": "workflow.improvement.rollback"}}},
       "then": {
         "required": ["params"],
@@ -8142,7 +8270,7 @@
           "type":"object","required":["project_id"],
           "properties":{
             "project_id":{"type":"string"},"id":{"type":"string","minLength":1},"policy_id":{"$ref":"#/$defs/ImprovementPolicyId"},
-            "view":{"enum":["team","policies","match","source","sources","decisions","adoption_preview","rollback_preview"]},
+            "view":{"enum":["team","policies","match","experience","methods","coverage","source","sources","decisions","adoption_preview","rollback_preview"]},
             "trigger":{"$ref":"#/$defs/ImprovementTrigger"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":100}
           },
           "allOf":[
@@ -8172,6 +8300,7 @@
           "properties": {
             "input": {"type": "string", "minLength": 1, "maxLength": 65536},
             "client_message_id": {"type": "string", "minLength": 1, "maxLength": 160},
+            "improvement_handoff":{"enum":["workflow","platform"]},
             "experience_refs": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
               "type": "object", "required": ["source_project_id", "snapshot_id"],
               "properties": {"source_project_id": {"type": "string"}, "snapshot_id": {"type": "string"}, "excerpt": {"type": "string"}}

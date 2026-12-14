@@ -13,7 +13,9 @@
 | [src/agent_task.rs](../../../crates/domain/src/agent_task.rs) | Technical payload bounds shared by the canonical Workflow task renderer. |
 | [src/agents/agents.rs](../../../crates/domain/src/agents/agents.rs) | Agent identity/revisions are independent of runtime installation and model preferences. |
 | [src/agents/conversation.rs](../../../crates/domain/src/agents/conversation.rs) | Discussion is a persistent domain workflow, independent of engineering Attempts and Runs. |
+| [src/agents/experience.rs](../../../crates/domain/src/agents/experience.rs) | Portable observations have a closed vocabulary. Free text, locators and source ids stay local. |
 | [src/agents/messages.rs](../../../crates/domain/src/agents/messages.rs) | Peer addresses, message budgets and delegation transitions for same-Host Agent discussions. |
+| [src/configuration/agent_rsi.rs](../../../crates/domain/src/configuration/agent_rsi.rs) | Agent-level choice of personal improvement protocol. Asset grants remain project-owned. |
 | [src/configuration/configuration.rs](../../../crates/domain/src/configuration/configuration.rs) | Independent configuration resources and explicit workflow specifications. |
 | [src/configuration/configuration_graph.rs](../../../crates/domain/src/configuration/configuration_graph.rs) | Typed source edges. Free text, literal inputs and example JSON never create dependencies. |
 | [src/configuration/configuration_usages.rs](../../../crates/domain/src/configuration/configuration_usages.rs) | Read-only reverse references derived from exact source revisions. |

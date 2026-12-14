@@ -1,10 +1,11 @@
-import { useContext, useRef, useState } from "react";
+import { useContext, useId, useRef, useState } from "react";
 import { ActionButton, ActionForm, ActionSelect } from "../sdk/ActionFeedback";
 import { DomainProvider } from "../sdk/context";
 import type { Request, Row } from "../sdk/rpc-types";
 import { useReading, useImprovementPolicies } from "./reading-state";
 import { ImprovementReceipt } from "./ImprovementReceipt";
 import { progress, reason } from "./improvement-labels";
+import { RsiExperience } from "./RsiExperience";
 import { rememberedRequest } from "./experience-reference";
 
 const fields = {
@@ -28,12 +29,44 @@ function PolicyEditor({
   reload: () => void;
 }) {
   const saved = current.data;
+  const prefs = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: projectId, view: "experience" },
+    !saved?.skill?.personal,
+  );
+
   const rule = saved?.evaluation;
   const dailyAgent =
     saved?.skill?.agent_ref || saved?.delegation?.manager?.agent_ref;
+  const [personal, setPersonal] = useState(Boolean(saved?.skill?.personal));
   const [paired, setPaired] = useState(Boolean(rule));
   const [target, setTarget] = useState(
     saved?.platform ? "platform" : saved?.skill ? "skill" : "workflow",
+  );
+  const [lookup, setLookup] = useState<string>(
+    saved?.skill?.agent_ref || saved?.proposer_ref || "",
+  );
+  const [selectedDigest, setSelectedDigest] = useState<string>(
+    saved?.skill?.personal?.import_digest || "",
+  );
+  const reviewers = useId();
+  const coverage = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: projectId, view: "coverage" },
+    target === "skill" && personal,
+  );
+  const roles: Row[] = coverage.value?.roles || [];
+  const probes = roles.flatMap((role) =>
+    (role.steps as Row[]).map((step) => ({ role, step })),
+  );
+  const subject = roles.find((role) => role.agent_ref === lookup);
+  const methods = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: projectId, view: "methods", id: lookup },
+    target === "skill" && personal && Boolean(lookup),
   );
   const [pending, setPending] = useState<Row>();
   const [error, setError] = useState("");
@@ -153,6 +186,33 @@ function PolicyEditor({
                   delete payload[key];
                 payload[target === "workflow" ? "editable_fields" : target] =
                   JSON.parse(source("target"));
+                if (target === "skill" && personal) {
+                  delete payload.proposal_workflow_ref;
+                  delete payload.feedback_workflow_ref;
+                  payload.required_skill_refs = [];
+                  if (
+                    !payload.skill.failure_evidence_step &&
+                    !payload.skill.evaluation_workflow_ref
+                  )
+                    payload.skill.evaluation_workflow_ref = "@baseline";
+                  payload.skill.personal = {
+                    method_id: source("method"),
+                    ...(selectedDigest
+                      ? { import_digest: selectedDigest }
+                      : {}),
+                    ...(form.has("autoReflect") &&
+                    source("periodic") &&
+                    !selectedDigest
+                      ? { periodic_tasks: Number(source("periodic")) }
+                      : {}),
+                    auto_reflect: form.has("autoReflect"),
+                    auto_adopt: form.has("autoAdopt"),
+                  };
+                  payload.skill.skill_ref = saved?.skill?.personal
+                    ? saved.skill.skill_ref
+                    : "@new";
+                  delete payload.skill.agent_ref;
+                } else if (payload.skill) delete payload.skill.personal;
                 delete payload.evaluation;
                 if (paired && target !== "platform") {
                   if (Boolean(source("currency")) !== Boolean(source("cost"))) {
@@ -162,7 +222,7 @@ function PolicyEditor({
                   }
                   payload.evaluation = {
                     reviewer_ref: source("reviewer"),
-                    review_workflow_ref: source("reviewFlow"),
+                    review_workflow_ref: source("reviewFlow") || "@kernel",
                     repetitions: Number(source("repeats")),
                     max_elapsed_ms: Number(source("elapsed")),
                     max_tokens: Number(source("tokens")),
@@ -180,6 +240,13 @@ function PolicyEditor({
                   if (source(name)) payload[name] = JSON.parse(source(name));
                   else delete payload[name];
                 }
+                if (target !== "skill" && form.has("acceptHandoff"))
+                  payload.matching = {
+                    ...payload.matching,
+                    accept_handoff: true,
+                  };
+                else if (payload.matching)
+                  delete payload.matching.accept_handoff;
                 preview(payload);
               } catch {
                 setPending(undefined);
@@ -198,24 +265,245 @@ function PolicyEditor({
                 <option value="platform">平台能力</option>
               </ActionSelect>
             </label>
-            {Object.entries(fields).map(([name, label]) => (
-              <label key={name}>
-                {label}
+            {target === "skill" && (
+              <label>
                 <input
-                  name={name}
+                  type="checkbox"
+                  checked={personal}
+                  onChange={(e) => {
+                    setPersonal(e.target.checked);
+                    if (e.target.checked) setPaired(true);
+                  }}
+                />
+                个人工作方法（使用内核提案与反馈流程）
+              </label>
+            )}
+            {target === "skill" && personal && (
+              <>
+                {coverage.error && <p role="alert">{coverage.error}</p>}
+                {coverage.value && !saved && (
+                  <label>
+                    从项目岗位填入目标与评测步骤
+                    <select
+                      defaultValue=""
+                      onChange={(event) => {
+                        const control = event.currentTarget;
+                        if (!control.value) return;
+                        const { role, step } = probes[Number(control.value)];
+                        const fill = (name: string, value: string) => {
+                          const field = control.form?.elements.namedItem(name);
+                          if (
+                            field instanceof HTMLInputElement ||
+                            field instanceof HTMLTextAreaElement
+                          )
+                            field.value = value;
+                        };
+                        fill("proposer_ref", role.agent_ref);
+                        fill("baseline_ref", coverage.value!.workflow_ref);
+                        fill("failure_step", step.step);
+                        fill(
+                          "target",
+                          JSON.stringify(
+                            {
+                              evaluation_step: step.step,
+                              evaluation_port: step.port,
+                            },
+                            null,
+                            2,
+                          ),
+                        );
+                        setLookup(role.agent_ref);
+                        setSelectedDigest("");
+                        control.value = "";
+                      }}
+                    >
+                      <option value="">
+                        {probes.length
+                          ? "选择岗位和产物"
+                          : "当前入口没有可直接评测的岗位产物"}
+                      </option>
+                      {probes.map(({ role, step }, i) => (
+                        <option
+                          key={i}
+                          value={i}
+                          disabled={
+                            role.retired || role.rsi.mode === "disabled"
+                          }
+                        >
+                          {role.role} · {role.agent} · {step.name} / {step.port}
+                          {role.retired
+                            ? "（已停用）"
+                            : role.rsi.mode === "disabled"
+                              ? "（RSI 已关闭）"
+                              : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {subject && (
+                  <p>
+                    {subject.role} · {subject.agent} ·{" "}
+                    {subject.rsi.mode === "disabled"
+                      ? "已关闭"
+                      : subject.rsi.mode === "custom"
+                        ? "自定义提案"
+                        : "继承内核"}
+                    <br />
+                    {subject.runtime_override
+                      ? "项目覆盖"
+                      : "目标运行配置"} · {subject.model_ref} ·{" "}
+                    {subject.harness_ref}
+                    {subject.delegate && (
+                      <>
+                        <br />
+                        提案人 {subject.delegate} ·{" "}
+                        {subject.rsi.runtime === "delegate"
+                          ? "使用受托人的运行配置"
+                          : "沿用目标运行配置"}
+                      </>
+                    )}
+                  </p>
+                )}
+                <label>
+                  方法标识
+                  <input
+                    required
+                    name="method"
+                    pattern="[A-Za-z0-9._\-]{1,64}"
+                    defaultValue={
+                      saved?.skill?.personal?.method_id ?? "personal"
+                    }
+                  />
+                </label>
+                <label>
+                  方法来源
+                  <select
+                    value={selectedDigest}
+                    onChange={(e) => setSelectedDigest(e.target.value)}
+                  >
+                    <option value="">由本项目证据提出</option>
+                    {selectedDigest &&
+                      !methods.value?.methods?.some(
+                        (m: Row) => m.digest === selectedDigest,
+                      ) && (
+                        <option value={selectedDigest} disabled>
+                          待核对共享版本 {selectedDigest.slice(0, 12)}
+                        </option>
+                      )}
+                    {methods.value?.methods?.map((m: Row) => (
+                      <option key={m.digest} value={m.digest}>
+                        {m.applies_when} · {m.digest.slice(0, 12)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {methods.error && <p role="alert">{methods.error}</p>}
+                {selectedDigest && (
+                  <p>
+                    接收此版本仍需本项目提供依据、完成配对验收并人工批准。发布方的决定不会自动生效。
+                  </p>
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    name="autoReflect"
+                    defaultChecked={
+                      saved?.skill?.personal?.auto_reflect ??
+                      prefs.value?.data?.auto_reflect
+                    }
+                  />
+                  匹配本策略的业务失败时自动反思
+                </label>
+                {!selectedDigest && (
+                  <label>
+                    周期反思间隔（可选）
+                    <input
+                      name="periodic"
+                      type="number"
+                      min="1"
+                      max="1000"
+                      placeholder="建议 10 个已完成任务"
+                      defaultValue={
+                        saved?.skill?.personal?.periodic_tasks ?? ""
+                      }
+                    />
+                    <small>
+                      随自动反思启用。留空关闭，同一 Agent 在本项目每 24
+                      小时最多一次。
+                    </small>
+                  </label>
+                )}
+                <label>
+                  <input
+                    type="checkbox"
+                    key={selectedDigest}
+                    name="autoAdopt"
+                    disabled={Boolean(selectedDigest)}
+                    defaultChecked={
+                      !selectedDigest &&
+                      (saved?.skill?.personal?.auto_adopt ??
+                        prefs.value?.data?.auto_adopt)
+                    }
+                  />
+                  独立验收通过后自动采用此方法
+                </label>
+                <p>
+                  选择目标业务 Agent。首次创建无需已有
+                  Skill。默认需操作员核对候选和预演后决定。
+                </p>
+              </>
+            )}
+            {Object.entries(fields)
+              .filter(
+                ([name]) =>
+                  !(
+                    target === "skill" &&
+                    personal &&
+                    ["feedback_workflow_ref", "proposal_workflow_ref"].includes(
+                      name,
+                    )
+                  ),
+              )
+              .map(([name, label]) => (
+                <label key={name}>
+                  {name === "proposer_ref" && target === "skill" && personal
+                    ? "目标业务 Agent 修订"
+                    : label}
+                  <input
+                    name={name}
+                    onBlur={
+                      name === "proposer_ref"
+                        ? (e) => {
+                            const agent = e.currentTarget.value.trim();
+                            if (agent !== lookup) {
+                              setLookup(agent);
+                              setSelectedDigest("");
+                            }
+                          }
+                        : undefined
+                    }
+                    required
+                    defaultValue={
+                      (name === "proposer_ref" &&
+                        personal &&
+                        saved?.skill?.agent_ref) ||
+                      saved?.[name] ||
+                      ""
+                    }
+                  />
+                </label>
+              ))}
+            {!(target === "skill" && personal) && (
+              <label>
+                必需 Skill 修订，用逗号分隔
+                <input
+                  name="skills"
                   required
-                  defaultValue={saved?.[name] || ""}
+                  defaultValue={saved?.required_skill_refs?.join(", ") || ""}
                 />
               </label>
-            ))}
-            <label>
-              必需 Skill 修订，用逗号分隔
-              <input
-                name="skills"
-                required
-                defaultValue={saved?.required_skill_refs?.join(", ") || ""}
-              />
-            </label>
+            )}
             <label>
               尝试上限
               <input
@@ -243,7 +531,15 @@ function PolicyEditor({
                 )}
               />
             </label>
-            {target === "skill" && (
+            {target === "skill" && personal && (
+              <p>
+                目标配置中填写评测步骤 evaluation_step、产物端口
+                evaluation_port。只有单个只读岗位步骤时可直接使用基线。其他情况请指定独立评测流程
+                evaluation_workflow_ref 或验证器步骤 failure_evidence_step
+                和端口 failure_evidence_port。
+              </p>
+            )}
+            {target === "skill" && !personal && (
               <p>
                 单独委托提案时，请在目标配置中用 agent_ref 指定日常岗位，用
                 evaluation_workflow_ref
@@ -269,6 +565,7 @@ function PolicyEditor({
                   <input
                     name="paired"
                     type="checkbox"
+                    disabled={personal && target === "skill"}
                     checked={paired}
                     onChange={(e) => setPaired(e.target.checked)}
                   />
@@ -287,15 +584,37 @@ function PolicyEditor({
                       独立评审 Agent 修订
                       <input
                         name="reviewer"
+                        list={
+                          personal && target === "skill" ? reviewers : undefined
+                        }
                         required
                         defaultValue={rule?.reviewer_ref}
                       />
+                      {personal && target === "skill" && (
+                        <datalist id={reviewers}>
+                          {coverage.value?.reviewers
+                            ?.filter(
+                              (r: Row) =>
+                                r.id !== lookup && r.id !== subject?.delegate,
+                            )
+                            .map((r: Row) => (
+                              <option value={r.id} key={r.id}>
+                                {r.name}
+                              </option>
+                            ))}
+                        </datalist>
+                      )}
                     </label>
                     <label>
                       只读评审流程修订
                       <input
                         name="reviewFlow"
-                        required
+                        required={!(target === "skill" && personal)}
+                        placeholder={
+                          target === "skill" && personal
+                            ? "留空使用内核只读评审流程"
+                            : undefined
+                        }
                         defaultValue={rule?.review_workflow_ref}
                       />
                     </label>
@@ -361,6 +680,16 @@ function PolicyEditor({
             )}
             <details>
               <summary>触发范围和预算</summary>
+              {target !== "skill" && (
+                <label>
+                  <input
+                    type="checkbox"
+                    name="acceptHandoff"
+                    defaultChecked={saved?.matching?.accept_handoff}
+                  />
+                  接收本项目业务 Agent 讨论中由人明确转交的反馈
+                </label>
+              )}
               <label>
                 触发规则（JSON）
                 <textarea
@@ -638,6 +967,11 @@ function ProjectView({
           刷新策略
         </ActionButton>
       </div>
+      <RsiExperience
+        request={request}
+        projectId={projectId}
+        onChange={reload}
+      />
       <TeamQueue
         request={request}
         projectId={projectId}

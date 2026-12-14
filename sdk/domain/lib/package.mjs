@@ -9,6 +9,7 @@ import { usageIndex } from "./usage-index.mjs";
 // Where a source keeps its references to other sources.
 export const REFERENCE_FIELDS = [
   "capability_ref",
+  "rsi_agent_ref",
   "role_ref",
   "role_refs",
   "model_ref",
@@ -118,6 +119,7 @@ export function readCatalog(directory, types) {
       files.set(`configurations/${packaged}`, json(source));
     }
   }
+  validateAgentRsi(sources);
   if (manifest.usage_index) owned.add(manifest.usage_index);
   const present = new Map();
   addTree(present, root, "", root, new Set(), { depth: 0, sources: new Set(), exclude: new Set() });
@@ -241,4 +243,36 @@ function adoptedHandlers(sources, sdk) {
     if (tool?.implementation === "platform") handlers.add(tool.qualified_name);
   }
   return [...handlers];
+}
+
+// Leave references to the kernel catalog to Host resolution.
+export function validateAgentRsi(sources) {
+  const byRef = new Map(sources.map((s) => [s.identity + ":" + s.revision, s]));
+  for (const [id, source] of byRef) {
+    const ref = source.rsi_agent_ref;
+    if (source.type !== "agent") {
+      if (ref !== undefined) throw new Failure(id + " 不能指定 rsi_agent_ref");
+      continue;
+    }
+    const config = source.data.rsi;
+    const mode = config === undefined ? "inherit" : config?.mode;
+    if (
+      Object.keys(source.data).some((k) => k !== "rsi") ||
+      !["inherit", "disabled", "custom"].includes(mode) ||
+      (mode === "custom") !== (ref !== undefined) ||
+      Object.keys(config ?? {}).some((k) => k !== "mode" && (mode !== "custom" || k !== "runtime"))
+    ) throw new Failure(id + " 的 Agent.data.rsi 与 rsi_agent_ref 不匹配");
+    if (mode !== "custom") continue;
+    if (typeof ref !== "string" || !/^\S+:[1-9]\d*$/.test(ref) ||
+        (config.runtime !== undefined && !["self", "delegate"].includes(config.runtime)))
+      throw new Failure(id + " 的 RSI 引用或运行模式无效");
+    const agent = byRef.get(ref);
+    if (!agent) continue;
+    const cap = byRef.get(agent.capability_ref);
+    if (agent.type !== "agent" || agent.role_ref !== source.role_ref ||
+        (agent.data.rsi?.mode ?? "inherit") !== "inherit" ||
+        (cap && (cap.type !== "capability" || cap.data.improvement?.schema_version !== 1 ||
+          !cap.data.improvement.targets?.includes("skill"))))
+      throw new Failure(id + " -> " + ref + " 需要支持 Skill 改进的同岗 Agent，不能循环委托");
+  }
 }

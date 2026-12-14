@@ -394,3 +394,126 @@ test("真实 Host 核验改进授权和选择版本，项目操作员可启停�
     });
   }
 });
+
+test("新项目默认跨项目参考，自动反思与采用分别授权且项目间隔离", async ({
+  page,
+  kernel,
+}) => {
+  const a = await create(kernel, "RSI A");
+  const b = await create(kernel, "RSI B");
+  const read = async (project_id: string) =>
+    (
+      await kernel.rpc("query.workflow_improvement", {
+        project_id,
+        view: "experience",
+      })
+    ).result;
+  const defaults = {
+    provide: true,
+    receive: true,
+    auto_reflect: false,
+    auto_adopt: false,
+  };
+  expect(await read(a)).toMatchObject({ revision: 1, data: defaults });
+  const panel = await settings(page, a);
+  await panel.getByText("跨项目经验与新策略默认值").click();
+  await panel.getByLabel("参考同一 Agent 在其他项目的通用观察").uncheck();
+  await panel.getByLabel("新个人策略默认在匹配失败时反思").check();
+  await panel.getByLabel("重试前核对原操作回执").check();
+  await panel.getByRole("button", { name: "保存经验设置" }).click();
+  await expect
+    .poll(() => read(a))
+    .toMatchObject({
+      revision: 2,
+      data: {
+        ...defaults,
+        receive: false,
+        auto_reflect: true,
+        blocked: ["retry_effects"],
+      },
+    });
+  expect(await read(b)).toMatchObject({ revision: 1, data: defaults });
+  const stale = await kernel.rpc("workflow.improvement.experience", {
+    command_id: crypto.randomUUID(),
+    project_id: a,
+    target: a,
+    expected_revision: 1,
+    payload: { preferences: defaults },
+  });
+  expect(stale.error).toMatchObject({ data: { code: "revision_conflict" } });
+  const wrong = await kernel.rpc("workflow.improvement.experience", {
+    command_id: crypto.randomUUID(),
+    project_id: b,
+    target: a,
+    expected_revision: 1,
+    payload: { preferences: defaults },
+  });
+  expect(wrong.error).toBeDefined();
+});
+
+test("个人方法从项目覆盖选择岗位，预填步骤和输出，不会自动授权采用", async ({
+  page,
+  kernel,
+}) => {
+  const project = await create(kernel, "个人方法预填");
+  const empty = await kernel.rpc("query.workflow_improvement", {
+    project_id: project,
+    view: "coverage",
+  });
+  expect(empty.error).toBeUndefined();
+  expect(empty.result?.roles).toEqual([]);
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    if (
+      call.method !== "query.workflow_improvement" ||
+      call.params?.project_id !== project
+    )
+      return route.fallback();
+    const reply = (result: object) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
+    if (call.params.view === "methods") return reply({ methods: [] });
+    if (call.params.view !== "coverage") return route.fallback();
+    const role = {
+      agent: "分析师",
+      role: "业务分析",
+      agent_ref: "analyst:4",
+      model_ref: "model:2",
+      harness_ref: "dsh:3",
+      runtime_override: true,
+      rsi: { mode: "inherit" },
+      steps: [{ step: "assess", name: "分析", port: "response" }],
+    };
+    return reply({
+      roles: [
+        role,
+        {
+          ...role,
+          agent: "已禁用",
+          agent_ref: "other:1",
+          rsi: { mode: "disabled" },
+        },
+      ],
+      workflow_ref: "flow:3",
+      reviewers: [{ id: "independent:1", name: "评审" }],
+    });
+  });
+  const panel = await settings(page, project);
+  await panel.getByText("配置改进策略").click();
+  await panel.getByLabel("改进目标").selectOption("skill");
+  await panel.getByLabel("个人工作方法（使用内核提案与反馈流程）").check();
+  const picker = panel.getByLabel("从项目岗位填入目标与评测步骤");
+  await expect(picker.locator('option[value="1"]')).toBeDisabled();
+  await picker.selectOption("0");
+  await expect(panel.getByLabel("目标业务 Agent 修订")).toHaveValue(
+    "analyst:4",
+  );
+  await expect(panel.getByLabel("基线流程修订")).toHaveValue("flow:3");
+  await expect(panel.getByLabel("触发步骤")).toHaveValue("assess");
+  await expect(panel).toContainText("项目覆盖 · model:2 · dsh:3");
+  expect(
+    JSON.parse(await panel.locator("textarea[name=target]").inputValue()),
+  ).toEqual({ evaluation_step: "assess", evaluation_port: "response" });
+  await expect(
+    panel.getByLabel("独立验收通过后自动采用此方法"),
+  ).not.toBeChecked();
+});

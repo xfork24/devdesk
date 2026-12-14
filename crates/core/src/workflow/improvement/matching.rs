@@ -47,6 +47,8 @@ pub(super) struct Rule {
     #[serde(skip_serializing_if = "Option::is_none")]
     role_ref: Option<Id>,
     sources: Vec<Source>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(super) accept_handoff: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     failure_kind: Option<ExecutionFailureKind>,
     priority: u16,
@@ -61,6 +63,7 @@ impl Default for Rule {
             scope: Specificity::Team,
             role_ref: None,
             sources: vec![Source::WorkflowFailure, Source::Discussion],
+            accept_handoff: false,
             failure_kind: None,
             priority: 0,
             threshold: 1,
@@ -96,12 +99,21 @@ impl Rule {
 #[derive(Deserialize)]
 #[serde(tag = "source", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Trigger {
+    Periodic {
+        workflow_ref: Id,
+        step: Id,
+        agent_ref: Id,
+    },
     WorkflowFailure {
         workflow_ref: Id,
         step: Id,
         code: Id,
         kind: ExecutionFailureKind,
         role_ref: Option<Id>,
+    },
+    Handoff {
+        asset: ImprovementAsset,
+        role_ref: Id,
     },
     Discussion {
         proposer_ref: Id,
@@ -114,7 +126,15 @@ impl ImprovementPolicy {
             return format!("diagnosis:{}", self.baseline_ref);
         }
         match (&self.skill, &self.platform) {
-            (Some(target), _) => format!("skill:{}", target.skill_ref),
+            (Some(target), _) => match &target.personal {
+                Some(method) => format!(
+                    "method:{}:{}:{}",
+                    self.skill_agent(),
+                    method.method_id,
+                    target.skill_ref
+                ),
+                None => format!("skill:{}", target.skill_ref),
+            },
             (_, Some(target)) => format!(
                 "platform:{}:{}:{}",
                 target.entity_type_ref,
@@ -130,6 +150,21 @@ impl ImprovementPolicy {
             return false;
         }
         let (source, role) = match trigger {
+            Trigger::Periodic {
+                workflow_ref,
+                step,
+                agent_ref,
+            } => {
+                return self
+                    .personal()
+                    .is_some_and(|p| p.auto_reflect && p.periodic_tasks.is_some())
+                    && self.skill_agent() == agent_ref
+                    && &self.baseline_ref == workflow_ref
+                    && self
+                        .skill
+                        .as_ref()
+                        .is_some_and(|s| &s.evaluation_step == step);
+            }
             Trigger::WorkflowFailure {
                 workflow_ref,
                 step,
@@ -137,7 +172,8 @@ impl ImprovementPolicy {
                 kind,
                 role_ref,
             } => {
-                if workflow_ref != &self.baseline_ref
+                if self.personal().is_some_and(|p| !p.auto_reflect)
+                    || workflow_ref != &self.baseline_ref
                     || (self.diagnosis.is_none()
                         && (step != &self.failure_step || code != &self.failure_code))
                     || rule.failure_kind.is_some_and(|expected| expected != *kind)
@@ -146,10 +182,24 @@ impl ImprovementPolicy {
                 }
                 (Source::WorkflowFailure, role_ref.as_ref())
             }
+            Trigger::Handoff { asset, role_ref } => {
+                if !rule.accept_handoff
+                    || *asset != self.asset()
+                    || self.skill.is_some()
+                    || self.diagnosis.is_some()
+                    || (self.platform.is_none() && !self.manager()["agent_ref"].is_string())
+                {
+                    return false;
+                }
+                (Source::Discussion, Some(role_ref))
+            }
             Trigger::Discussion {
                 proposer_ref,
                 role_ref,
             } => {
+                if self.personal().is_some() && proposer_ref != self.skill_agent() {
+                    return false;
+                }
                 if proposer_ref != &self.proposer_ref
                     && proposer_ref != self.skill_agent()
                     && self.manager()["agent_ref"].as_str() != Some(proposer_ref.as_str())
@@ -182,10 +232,13 @@ pub(super) fn groups<'a>(policies: &'a [Policy], trigger: &Trigger) -> Vec<Group
         groups.entry(policy.1.asset_key()).or_default().push(policy);
     }
     let fields = match trigger {
+        Trigger::Periodic { .. } => {
+            json!(["project_id", "execution_id", "agent_ref", "asset_revision"])
+        }
         Trigger::WorkflowFailure { .. } => {
             json!(["project_id", "execution_id", "source_ref", "asset_revision"])
         }
-        Trigger::Discussion { .. } => {
+        Trigger::Discussion { .. } | Trigger::Handoff { .. } => {
             json!(["project_id", "turn_id", "snapshot_ids", "asset_revision"])
         }
     };

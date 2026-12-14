@@ -20,6 +20,8 @@ function CreateShopAction({ onClose }: { onClose?: () => void }) {
   const { epoch, project, request } = useDomain();
   const [open, setOpen] = useState(!!onClose);
   const [title, setTitle] = useState("");
+  const [reflect, setReflect] = useState(false);
+  const [adopt, setAdopt] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -36,8 +38,16 @@ function CreateShopAction({ onClose }: { onClose?: () => void }) {
         epoch,
         command_id: crypto.randomUUID(),
         title: trimmed,
+        rsi: {
+          provide: true,
+          receive: true,
+          auto_reflect: reflect,
+          auto_adopt: adopt,
+        },
       });
       setTitle("");
+      setReflect(false);
+      setAdopt(false);
       setOpen(false);
       onClose?.();
       if (typeof created?.id === "string") {
@@ -73,6 +83,22 @@ function CreateShopAction({ onClose }: { onClose?: () => void }) {
         onChange={(event) => setTitle(event.target.value)}
         disabled={busy}
       />
+      <label>
+        <input
+          type="checkbox"
+          checked={reflect}
+          onChange={(e) => setReflect(e.target.checked)}
+        />
+        个人策略默认在匹配失败时反思
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={adopt}
+          onChange={(e) => setAdopt(e.target.checked)}
+        />
+        个人方法默认在独立验收后采用
+      </label>
       <div className="eo-actions">
         <ActionButton className="primary" type="submit" disabled={busy}>
           创建

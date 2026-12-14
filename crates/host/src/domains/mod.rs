@@ -489,6 +489,12 @@ pub(super) fn dispatch(
                 params.get("connection"),
                 |resolved_domain, digest, sources, required_extensions, plan| {
                     let mut payload = json!({"title":title});
+                    if let Some(input) = params.get("rsi") {
+                        let prefs: devdesk_domain::RsiPreferences =
+                            serde_json::from_value(input.clone())
+                                .map_err(|e| err("invalid_params", e.to_string()))?;
+                        payload["rsi"] = json!(prefs);
+                    }
                     let mut existing_project = None;
                     let reuse = plan.is_some() && params["reuse_connection"] == true;
                     let _open = reuse
@@ -508,6 +514,11 @@ pub(super) fn dispatch(
                         title,
                         params.get("connection"),
                     ));
+                    let fingerprint = if let Some(prefs) = payload.get("rsi") {
+                        devdesk_domain::configuration_hash(&(fingerprint, prefs))
+                    } else {
+                        fingerprint
+                    };
                     if reuse
                         && let Some(previous) =
                             workspace.global.replay_commit(&open_id, &fingerprint)?

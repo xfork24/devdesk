@@ -30,6 +30,8 @@ impl ProjectGrant {
             "workflow.decision.request"
             | "agent.channel.configure"
             | "conversation.send"
+            | "workflow.improvement.decide"
+            | "workflow.improvement.experience"
             | "workflow.improvement.configure"
             | "workflow.improvement.rollback"
             | "workflow.improvement.release"
@@ -130,6 +132,10 @@ pub struct InvocationContext {
     pub(crate) reviewers: Option<Vec<Value>>,
     #[serde(skip)]
     domain_frame: Option<Id>,
+    // Only session assembly can designate an implicit instance. Include it
+    // in replay hashes while preserving all pre-existing command hashes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) managed_instance: bool,
     project_id: Option<Id>,
     #[serde(skip_serializing_if = "crate::concurrency::ReadSet::is_empty")]
     original_authority: crate::concurrency::ReadSet,
@@ -284,6 +290,7 @@ impl InvocationContext {
             operator: None,
             reviewers: None,
             domain_frame: None,
+            managed_instance: false,
             project_id: project_id.filter(|id| id != GLOBAL_DISCUSSION_NAMESPACE),
             original_authority: Default::default(),
         }
@@ -437,6 +444,8 @@ impl InvocationContext {
                 | "workflow.workspace.reconcile"
                 | "workflow.publish"
                 | "agent.channel.configure"
+                | "workflow.improvement.decide"
+                | "workflow.improvement.experience"
                 | "workflow.improvement.configure"
                 | "workflow.improvement.rollback"
                 | "workflow.improvement.release"
@@ -449,6 +458,7 @@ impl InvocationContext {
             operator: None,
             reviewers: None,
             domain_frame: None,
+            managed_instance: false,
             project_id,
             original_authority: Default::default(),
         }

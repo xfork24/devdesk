@@ -45,6 +45,7 @@ pub enum ImprovementStatus {
     AwaitingDeliveryRecovery,
     AwaitingRelease,
     Verifying,
+    AwaitingDecision,
     Using,
     Notifying,
     Finished,
@@ -114,6 +115,9 @@ pub enum ImprovementEvent {
     BaselineMismatch,
     Rejected,
     AdoptionPrepared,
+    DecisionRequested,
+    DecisionAccepted,
+    DecisionRejected,
     Adopted,
     Used,
     Acknowledged,
@@ -129,6 +133,7 @@ pub enum ImprovementHandler {
     Recovery,
     Release,
     Evaluator,
+    Operator,
     None,
 }
 
@@ -144,13 +149,14 @@ pub struct ImprovementLifecycle<'a> {
 }
 
 impl ImprovementStatus {
-    pub const ACTIVE: [Self; 8] = [
+    pub const ACTIVE: [Self; 9] = [
         Self::Pending,
         Self::Proposing,
         Self::Delivering,
         Self::AwaitingDeliveryRecovery,
         Self::AwaitingRelease,
         Self::Verifying,
+        Self::AwaitingDecision,
         Self::Using,
         Self::Notifying,
     ];
@@ -164,6 +170,7 @@ impl ImprovementStatus {
             Self::Delivering => (Handler::Delivery, Some(Run::Delivery)),
             Self::AwaitingRelease => (Handler::Release, None),
             Self::AwaitingDeliveryRecovery => (Handler::Recovery, Some(Run::Delivery)),
+            Self::AwaitingDecision => (Handler::Operator, None),
             Self::Verifying => (
                 Handler::Evaluator,
                 Some(if facts[Run::Review.field()].is_string() {
@@ -179,7 +186,11 @@ impl ImprovementStatus {
             Self::Finished | Self::Blocked => (Handler::None, None),
         };
         let archivable = handler == Handler::None;
-        let can_advance = !archivable && !matches!(handler, Handler::Recovery | Handler::Release);
+        let can_advance = !archivable
+            && !matches!(
+                handler,
+                Handler::Recovery | Handler::Release | Handler::Operator
+            );
         ImprovementLifecycle {
             handler,
             can_advance,
@@ -273,6 +284,9 @@ impl ImprovementRequest {
                 | CaseChecked
                 | AdoptionPrepared,
             ) if !platform => Verifying,
+            (Verifying, DecisionRequested) if !platform => AwaitingDecision,
+            (AwaitingDecision, DecisionAccepted) if !platform => Verifying,
+            (AwaitingDecision, DecisionRejected) if !platform => Notifying,
             (Verifying, EvaluationClosed) => {
                 self.reason_code = Some(Reason::EvaluationStopped);
                 Notifying

@@ -120,12 +120,14 @@ function Decision({
   projectId,
   id,
   rollback,
+  waitingRevision,
   reload,
 }: {
   request: Request;
   projectId: string;
   id: string;
   rollback: boolean;
+  waitingRevision?: number;
   reload: () => void;
 }) {
   const [preview, setPreview] = useState<Row>();
@@ -162,6 +164,34 @@ function Decision({
         throw new Error("当前 Host 未提供匹配的预演回执，无法继续。");
       command.current = crypto.randomUUID();
       setPreview(value);
+    } catch (failure) {
+      setError(String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const canDecide =
+    !domain?.isolated || domain.canRequest?.("workflow.improvement.decide");
+  async function decide(decision: "accept" | "reject") {
+    if (busy || !preview || !waitingRevision || !canDecide) return;
+    setBusy(true);
+    setError("");
+    try {
+      const receipt = await request("workflow.improvement.decide", {
+        project_id: projectId,
+        command_id: command.current + "-" + decision,
+        target: id,
+        expected_revision: waitingRevision,
+        payload: { preview_digest: preview.preview_digest, decision },
+      });
+      if (
+        receipt.request_id !== id ||
+        receipt.decision !== decision ||
+        receipt.preview_digest !== preview.preview_digest
+      )
+        throw new Error("决定回执与当前预演不一致");
+      setPreview(undefined);
+      reload();
     } catch (failure) {
       setError(String(failure));
     } finally {
@@ -213,6 +243,24 @@ function Decision({
             {(preview.roots_after || []).join("、") || "无"}
           </p>
           <Evidence label="权限变动与完整预演" value={preview} />
+          {waitingRevision && canDecide && (
+            <>
+              <ActionButton
+                type="button"
+                disabled={busy}
+                onClick={() => decide("accept")}
+              >
+                采用此版本
+              </ActionButton>
+              <ActionButton
+                type="button"
+                disabled={busy}
+                onClick={() => decide("reject")}
+              >
+                拒绝此版本
+              </ActionButton>
+            </>
+          )}
           {rollback &&
             (canRollback ? (
               <ActionButton type="button" disabled={busy} onClick={restore}>
@@ -234,6 +282,120 @@ function Decision({
         <p role="alert">{error} 请刷新进度并核对当前授权与选择版本。</p>
       )}
     </>
+  );
+}
+
+function Publication({
+  request,
+  projectId,
+  id,
+  data,
+  rolledBack,
+}: Props & { data: Row; rolledBack: boolean }) {
+  const domain = useContext(DomainProvider);
+  const allowed =
+    !domain?.isolated ||
+    !!domain.canRequest?.("workflow.improvement.experience");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const read = useReading(
+    request,
+    "query.workflow_improvement",
+    { project_id: projectId, id, view: "experience" },
+    allowed,
+  );
+  const current = read.value;
+  if (!allowed || !current)
+    return read.error ? <p role="alert">{read.error}</p> : null;
+  const status = current.data.status;
+  if (status === "imported") {
+    const source = current.data.source_status;
+    return (
+      <div>
+        <p>
+          接收的共享版本 <code>{current.data.digest}</code>
+        </p>
+        <p role={source === "unavailable" ? "alert" : "status"}>
+          {source === "withdrawn"
+            ? "来源已停止分发。请复核本地版本，已采用的修订仍可使用。"
+            : source === "published"
+              ? "来源仍在提供此版本。本项目独立决定是否采用。"
+              : "来源已撤销或无法核实。已阻止后续装载，请复核或回退。"}
+        </p>
+        <ActionButton type="button" onClick={() => read.retry()}>
+          重新核对来源
+        </ActionButton>
+      </div>
+    );
+  }
+  async function apply(publication: string) {
+    if (busy || !current) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request("workflow.improvement.experience", {
+        command_id: crypto.randomUUID(),
+        project_id: projectId,
+        target: id,
+        expected_revision: current.revision,
+        payload: { publication, candidate_digest: data.candidate_digest },
+      });
+      read.retry();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details>
+      <summary>
+        跨项目发布 ·{" "}
+        {
+          (
+            {
+              unpublished: "未发布",
+              published: rolledBack ? "已回退，停止分发" : "已发布",
+              withdrawn: "已撤回",
+              revoked: "已风险撤销",
+            } as Record<string, string>
+          )[status]
+        }
+      </summary>
+      <p>
+        仅共享以下方法正文与适用条件。请核实无项目专用信息，接收方需独立验收。
+      </p>
+      <p>{data.candidate.applies_when}</p>
+      <pre>{data.candidate.body}</pre>
+      {status === "unpublished" && !rolledBack && (
+        <ActionButton
+          type="button"
+          disabled={busy}
+          onClick={() => apply("publish")}
+        >
+          确认发布此版本
+        </ActionButton>
+      )}
+      {status === "published" && (
+        <ActionButton
+          type="button"
+          disabled={busy}
+          onClick={() => apply("withdraw")}
+        >
+          停止后续接收
+        </ActionButton>
+      )}
+      {["published", "withdrawn"].includes(status) && (
+        <ActionButton
+          type="button"
+          disabled={busy}
+          onClick={() => apply("revoke")}
+        >
+          风险撤销并阻止再次装载
+        </ActionButton>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </details>
   );
 }
 
@@ -404,6 +566,33 @@ export function ImprovementReceipt({
               </li>
             )}
           </ol>
+          {data.policy?.skill?.personal && (
+            <>
+              <p>
+                个人方法 {data.policy.skill.personal.method_id} ·{" "}
+                {data.policy.skill.agent_ref ? "自定义提案" : "本人提案"}
+              </p>
+              <Evidence
+                label="工作方法、分类和适用条件"
+                value={data.candidate}
+              />
+              <Evidence label="项目采用决定" value={data.adoption_decision} />
+              {((data.policy.skill.personal.import_digest &&
+                data.candidate_ref) ||
+                (data.status === "finished" &&
+                  adopted &&
+                  data.independent_review?.receipt?.portable === true &&
+                  data.candidate?.classification === "general")) && (
+                <Publication
+                  request={request}
+                  projectId={projectId}
+                  id={id}
+                  data={data}
+                  rolledBack={!!rollback}
+                />
+              )}
+            </>
+          )}
           {!rollback &&
             data.asset !== "platform" &&
             (adopted || data.candidate_ref) && (
@@ -413,6 +602,11 @@ export function ImprovementReceipt({
                 projectId={projectId}
                 id={id}
                 rollback={!!adopted}
+                waitingRevision={
+                  data.status === "awaiting_decision"
+                    ? value?.revision
+                    : undefined
+                }
                 reload={retry}
               />
             )}

@@ -1,12 +1,12 @@
 # RSI 增强计划 · Agent 工作方法、Workflow 与平台自我改进
 
-**待用户批准，尚未实施或验收。** 2026-12-14 复审，源码基线 `93972c429e6f`。本次交付仅为计划及验收设计。用户明确批准后再开始实施。实施批准与运行时的项目授权、业务签署、平台发布授权各自独立。
+**已批准，实施与分项验收中。** 2026-12-14 从 `4988a90d9115` 开始实施，当前能力、现场失败及缺口见[执行记录](EXECUTION.md)。实施批准与运行时的项目授权、业务签署、平台发布授权各自独立。
 
 **目标**　安装一个没有任何 RSI 专用代码的新领域包后，调度 Agent 和功能 Agent 都能用自己的 Model 和 Harness，根据执行经验和人的反馈改进工作方法。同一 Agent 默认跨项目参考通用经验，项目专用经验留在所属项目。每个项目独立决定采用哪些 Skill。团队流程或平台问题转给相应负责人。三类改进都能从出错和聊天发起，能追溯触发、提案、验收、生效和回退。
 
 **评审导航**　[产品决策](#已确认的产品决策) · [经验参考与正式采用](#同一个-agent-如何跨项目学习) · [授权策略举例](#什么叫命中授权策略) · [分阶段交付](#分阶段交付) · [六条验收路径](ACCEPTANCE.md#六条必须分别通过的路径) · [跨项目实测](ACCEPTANCE.md#跨项目实测)
 
-本计划承接 [P5 三类改进试点](../architecture-quality-governance/RSI.md) 和 [团队改进](../agent-teams-roadmap/03-team-rsi/PLAN.md)。历史试点结果见[单 Host 实测记录](../agent-teams-roadmap/SINGLE_HOST_RESULTS.md)。下文新增字段、界面和执行行为均为拟议设计。
+本计划承接 [P5 三类改进试点](../architecture-quality-governance/RSI.md) 和 [团队改进](../agent-teams-roadmap/03-team-rsi/PLAN.md)。历史试点结果见[单 Host 实测记录](../agent-teams-roadmap/SINGLE_HOST_RESULTS.md)。下文是获批目标。已实现范围与实际验证结果以执行记录为准。
 
 ## RSI 究竟改什么
 

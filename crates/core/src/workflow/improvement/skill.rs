@@ -13,6 +13,14 @@ struct SkillCandidate {
     body: String,
     diagnosis: String,
     expected_behavior: String,
+    #[serde(default)]
+    classification: Option<String>,
+    #[serde(default)]
+    classification_reason: Option<String>,
+    #[serde(default)]
+    applies_when: Option<String>,
+    #[serde(default)]
+    observations: Vec<Observation>,
 }
 
 pub(super) struct SkillSources {
@@ -74,13 +82,20 @@ impl SkillTarget {
         workflow: &ConfigurationRecord,
         subject: &AgentComposition,
     ) -> Result<()> {
-        let skill = reference(state, &self.skill_ref, "skill", scope)?;
-        require(
-            subject.skills.contains(&self.skill_ref)
-                && subject.capability_ref.is_some()
-                && skill.data["body"].is_string(),
-            "待改进 Skill 必须属于项目岗位的确切 Capability",
-        )?;
+        if self.personal.is_some() && self.skill_ref == personal::EMPTY {
+            require(
+                subject.capability_ref.is_some(),
+                "新增个人方法必须绑定 Capability",
+            )?;
+        } else {
+            let skill = reference(state, &self.skill_ref, "skill", scope)?;
+            require(
+                subject.skills.contains(&self.skill_ref)
+                    && subject.capability_ref.is_some()
+                    && skill.data["body"].is_string(),
+                "待改进 Skill 必须属于项目岗位的确切 Capability",
+            )?;
+        }
         let document = state.resolve_workflow_source(workflow)?;
         let step = document
             .steps
@@ -356,12 +371,32 @@ impl SkillTarget {
     ) -> Result<SkillSources> {
         let candidate: SkillCandidate = serde_json::from_value(content)
             .map_err(|error| err("invalid_output", error.to_string()))?;
-        let skill = reference(state, &self.skill_ref, "skill", scope)?;
+        let skill = if self.personal.is_some() && self.skill_ref == personal::EMPTY {
+            None
+        } else {
+            Some(reference(state, &self.skill_ref, "skill", scope)?)
+        };
+        if self.personal.is_some() {
+            require(
+                candidate.observations.len() <= 5
+                    && matches!(
+                        candidate.classification.as_deref(),
+                        Some("general" | "project")
+                    )
+                    && [&candidate.classification_reason, &candidate.applies_when]
+                        .iter()
+                        .all(|v| {
+                            v.as_deref()
+                                .is_some_and(|s| !s.trim().is_empty() && s.len() <= 4000)
+                        }),
+                "个人方法必须逐条说明分类、理由及适用条件",
+            )?;
+        }
         require(
-            candidate.baseline_ref == skill.id
+            candidate.baseline_ref == self.skill_ref
                 && !candidate.body.trim().is_empty()
                 && candidate.body.len() <= 32768
-                && skill.data["body"] != candidate.body
+                && skill.is_none_or(|s| s.data["body"] != candidate.body)
                 && !candidate.diagnosis.trim().is_empty()
                 && !candidate.expected_behavior.trim().is_empty(),
             "方法候选必须给出同一基线的实质 Skill 修订与可核对的依据",
@@ -378,17 +413,33 @@ impl SkillTarget {
             refs: row.refs.clone(),
             data: row.data.clone(),
         };
-        let mut skill_source = fork(skill, "skill");
+        let mut skill_source = if let Some(existing) = skill {
+            fork(existing, "skill")
+        } else {
+            SourceDefinition {
+                r#type: "skill".into(),
+                identity: format!("{identity}.skill"),
+                revision: 1,
+                name: self.personal.as_ref().expect("personal").method_id.clone(),
+                scope: scope.clone(),
+                refs: References::new(),
+                data: json!({}),
+            }
+        };
         skill_source.data["body"] = json!(candidate.body);
         let mut capability_source = fork(capability, "capability");
         let skill_ref = source_reference(&skill_source.identity, skill_source.revision)?;
         let mut changed = 0;
-        for id in capability_source
+        let skills = capability_source
             .refs
             .get_mut("skills")
             .and_then(Value::as_array_mut)
-            .ok_or_else(|| err("invalid_source", "Capability 缺少 Skill 引用"))?
-        {
+            .ok_or_else(|| err("invalid_source", "Capability 缺少 Skill 引用"))?;
+        if skill.is_none() {
+            skills.push(json!(skill_ref));
+            changed += 1;
+        }
+        for id in skills {
             if *id == self.skill_ref {
                 *id = json!(skill_ref);
                 changed += 1;

@@ -140,6 +140,24 @@ pub trait Harness: Send + Sync {
 
 /// Read historical sources without activating their project or execution.
 pub trait AgentContextReader: Send + Sync {
+    /// Only an explicitly published version may be proposed for local trials.
+    fn shared_methods(
+        &self,
+        _project: &str,
+        _subject: &str,
+        _installed: bool,
+    ) -> Result<Vec<Value>> {
+        Ok(vec![])
+    }
+    /// Only typed observations cross project boundaries, never source material.
+    fn general_experience(
+        &self,
+        _project: &str,
+        _subject: &str,
+        _task: &str,
+    ) -> Result<Vec<devdesk_domain::ExperienceReference>> {
+        Ok(vec![])
+    }
     fn project_knowledge(
         &self,
         _instance: &str,
@@ -185,6 +203,9 @@ pub struct FrozenResourceLease {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionStart {
+    /// A prior thread received revocable context. Never resume or reuse that thread.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh_history: bool,
     #[serde(default)]
     pub specifications: Vec<devdesk_domain::ConfigurationRecord>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

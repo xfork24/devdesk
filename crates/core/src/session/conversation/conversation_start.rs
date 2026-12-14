@@ -29,6 +29,7 @@ pub struct ConversationStartSource {
     pub read_set: ReadSet,
 }
 struct ConversationInput {
+    allow_experience: bool,
     request: TurnDispatch,
     execution: RuntimeExecution,
     execution_revision: u64,
@@ -36,6 +37,7 @@ struct ConversationInput {
     open_intent: ResourceVersion,
 }
 struct ConversationStart {
+    allow_experience: bool,
     request: SessionStart,
     turn: ConversationTurn,
     authority: ConversationAuthority,
@@ -188,6 +190,10 @@ impl Engine {
                 "启动轮询不能替换原请求",
             )?;
             let mut start = ConversationStart {
+                // The Docker worker can open asynchronously. The original launch
+                // controls eligibility, the delivery still re-reads both grants.
+                allow_experience: seed.data["allow_experience"] == true
+                    && source.improvement.is_none(),
                 request,
                 turn: turn.clone(),
                 authority: serde_json::from_value(seed.data["authority"].clone())
@@ -296,9 +302,27 @@ impl Engine {
                 && execution.operation_id == seed.data["worker_operation_id"],
             "恢复不能替换原 worker",
         )?;
+        let allow_experience = seed.data["allow_experience"] == true
+            && source.improvement.is_none()
+            && crate::platform_facts::one(
+                self.store.as_ref(),
+                "governance",
+                &format!("conversation-dispatch:{}", text(&seed.data, "fingerprint")?),
+            )?
+            .value
+            .is_none();
+        let mut native = session.clone();
+        if let Some(thread) = seed.data.get("turn_thread") {
+            native.external_session = Some(text(&seed.data, "turn_thread")?);
+            require(
+                thread != &json!(session.external_session),
+                "重建上下文不能复用原线程",
+            )?;
+        }
         let mut input = ConversationInput {
+            allow_experience,
             request: TurnDispatch {
-                session: session.clone(),
+                session: native,
                 turn: turn.clone(),
                 configured_task: source.configured_task.clone(),
                 specifications: serde_json::from_value(specifications)
@@ -481,7 +505,17 @@ impl Engine {
         let agent = source.agent.clone();
         let skills = source.skills.clone();
         let specifications = source.specifications.clone();
+        self.check_method_imports(&skills.iter().map(|s| s.id.clone()).collect::<Vec<_>>())?;
+        let fresh_history = session.external_session.is_some()
+            && crate::platform_facts::one(
+                self.store.as_ref(),
+                "governance",
+                &format!("rsi-history:{}", session.id),
+            )?
+            .value
+            .is_some();
         let mut request = SessionStart {
+            fresh_history,
             session: session.clone(),
             agent,
             skills,
@@ -712,6 +746,11 @@ impl Engine {
                 Err(error) => return Err(error),
             }
         }
+        if fresh_history {
+            // Session identity is write-once. Only the provider's open request
+            // drops the old thread. Admission pins the replacement to this Turn.
+            request.session.external_session = None;
+        }
         raw_session["lifecycle"] = json!(SessionLifecycle::Active);
         raw_session["revision"] = json!(session.revision + 1);
         raw_turn["status"] = json!(TurnStatus::Dispatching);
@@ -730,7 +769,7 @@ impl Engine {
             "打开原生会话".into(),
             1,
             None,
-            json!({"status":"prepared","admission":queue,"started_at":request.execution.started,"session_id":session.id,"turn_id":turn.id,"worker_operation_id":request.execution.operation_id,"execution_id":request.execution.id,"request_digest":configuration_hash(&request),"request":self.store.encode_runtime_value(&json!(request))?,"input_digest":turn.input_digest,"fingerprint":digest,
+            json!({"status":"prepared","allow_experience":source.improvement.is_none(),"admission":queue,"started_at":request.execution.started,"session_id":session.id,"turn_id":turn.id,"worker_operation_id":request.execution.operation_id,"execution_id":request.execution.id,"request_digest":configuration_hash(&request),"request":self.store.encode_runtime_value(&json!(request))?,"input_digest":turn.input_digest,"fingerprint":digest,
                 "authority":authority,"task_record_id":source.task_record_id,"context_record_id":source.context_record_id,"specification_snapshot_id":request.snapshot.as_ref().map(|s|&s.id),
                 "basis":{"session_revision":request.session.revision,"turn_revision":next_turn.revision},"origin":{"kind":"runtime_coordinator","session_id":session.id,"turn_id":turn.id}}),
             false,
@@ -765,6 +804,7 @@ impl Engine {
             time: now() as i64,
         })?;
         Ok(outcome.applied.then_some(ConversationStart {
+            allow_experience: source.improvement.is_none(),
             request,
             turn: next_turn,
             authority,
@@ -883,7 +923,16 @@ impl Engine {
             },
             observed.clone(),
         ];
-        session["external_session"] = json!(receipt.external_session);
+        if start.request.fresh_history {
+            require(
+                session["external_session"].is_string()
+                    && !receipt.external_session.is_empty()
+                    && session["external_session"] != receipt.external_session,
+                "重建上下文必须使用新的原生线程",
+            )?;
+        } else {
+            session["external_session"] = json!(receipt.external_session);
+        }
         session["revision"] = json!(start.request.session.revision + 1);
         worker["container_id"] = json!(receipt.container_id);
         worker["status"] = json!(Status::Running);
@@ -906,6 +955,9 @@ impl Engine {
                 "runtime_binding": request["session"]["runtime_binding"]
             }
         });
+        if start.request.fresh_history {
+            data["turn_thread"] = json!(receipt.external_session);
+        }
         data["status"] = json!("completed");
         data["observation_id"] = json!(observed.resource.id);
         data["after_open"] = json!({"session_revision":start.request.session.revision+1,"turn_revision":start.turn.revision,"execution_revision":start.execution_revision+1});
@@ -967,6 +1019,7 @@ impl Engine {
             context_references: start.context_references.clone(),
         };
         let mut input = ConversationInput {
+            allow_experience: start.allow_experience,
             request: dispatch,
             execution: start.request.execution.clone(),
             execution_revision: start.execution_revision,
@@ -1067,6 +1120,15 @@ impl Engine {
         input: &mut ConversationInput,
         authority: Vec<ResourceVersion>,
     ) -> Result<()> {
+        let references = if input.allow_experience {
+            self.task_references(&input.request).unwrap_or_default()
+        } else {
+            vec![]
+        };
+        input
+            .request
+            .context_references
+            .extend(references.iter().cloned());
         let dispatch = &input.request;
         let key = ResourceKey::new(
             "governance",
@@ -1083,6 +1145,7 @@ impl Engine {
             false,
         );
         intent.id = key.id.clone();
+        intent.data["general_experience"] = json!(references);
         let mut guards = authority;
         guards.extend(self.peer_delivery_guard(&(&dispatch.turn).into())?);
         guards.extend([
@@ -1110,22 +1173,59 @@ impl Engine {
         ]);
         intent.data["read_set"] = json!(ReadSet::new(guards.clone())?);
         intent.content_hash = content_digest(&intent.refs, &intent.data);
+        let mut changes = vec![ResourceChange {
+            resource: key.clone(),
+            value: intent.to_storage(),
+        }];
+        let mut admission = guards.clone();
+        if !references.is_empty() {
+            // Persist the fence before dispatch, even if the worker later loses its receipt.
+            let marker = crate::platform_facts::one(
+                self.store.as_ref(),
+                "governance",
+                &format!("rsi-history:{}", dispatch.session.id),
+            )?;
+            if marker.value.is_none() {
+                let mut fence = record(
+                    "rsi_history",
+                    dispatch.session.id.clone(),
+                    scope(&dispatch.session)?,
+                    "通用参考会话".into(),
+                    1,
+                    None,
+                    json!({"first_turn":dispatch.turn.id}),
+                    true,
+                );
+                fence.id = marker.resource.id.clone();
+                admission.push(version(&marker));
+                changes.push(ResourceChange {
+                    resource: marker.resource,
+                    value: fence.to_storage(),
+                });
+            }
+        }
         let granted = self.store.submit_changes(&PreparedChangeSet {
             command_id: format!("conversation-dispatch-prepare:{}", input.fingerprint),
             fingerprint: configuration_hash(&(
                 "conversation-dispatch-prepare/v1",
                 &input.fingerprint,
             )),
-            read_set: ReadSet::new(guards.clone())?,
-            changes: vec![ResourceChange {
-                resource: key.clone(),
-                value: intent.to_storage(),
-            }],
+            read_set: ReadSet::new(admission)?,
+            changes,
             result: json!({"id":intent.id}),
             time: now() as i64,
         })?;
         let observed = if granted.applied {
-            let result = self.harness.dispatch_turn(dispatch);
+            let result = if !references.is_empty()
+                && self.task_references(dispatch).unwrap_or_default() != references
+            {
+                Err(err(
+                    "experience_revoked",
+                    "通用经验在发送前已变更，请使用最新上下文重试",
+                ))
+            } else {
+                self.harness.dispatch_turn(dispatch)
+            };
             let observed = self.journal_conversation_input(input, &json!(result))?;
             result?;
             observed
@@ -1146,8 +1246,18 @@ impl Engine {
                     .clone()
                     .ok_or_else(|| err("not_found", "原派发意图缺失"))?,
             )?;
+            // A resumed observation must prove the exact original payload without
+            // redistributing any historical suggestions to the provider.
+            let mut original_dispatch = dispatch.clone();
+            if !input.allow_experience
+                && let Some(frozen) = intent.data["general_experience"].as_array()
+            {
+                original_dispatch
+                    .context_references
+                    .extend(frozen.iter().cloned());
+            }
             require(
-                intent.data["request_digest"] == configuration_hash(dispatch),
+                intent.data["request_digest"] == configuration_hash(&original_dispatch),
                 "输入恢复不能替换原冻结派发请求",
             )?;
             if intent.data["status"] == "completed" {
