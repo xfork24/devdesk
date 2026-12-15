@@ -30,11 +30,12 @@ def source():
     spec["domain"]["id"] = DOMAIN
     spec["domain"]["name"] = "Synthetic onboarding signatures"
     spec["entities"]["matter"] = spec["entities"].pop("case")
-    # The production history page reads both work item types in one query.
-    spec["entities"]["application"] = {
-        "name": "Application",
-        "fields": {"title": "string", "request": "string", "materials": "array"},
-    }
+    # The production history page reads current and legacy items together.
+    for name in ("application", "onboarding", "expansion", "handoff"):
+        spec["entities"][name] = {
+            "name": name.title(),
+            "fields": {"title": "string", "request": "string", "materials": "array"},
+        }
     spec["entities"]["tracking"] = {
         "name": "Tracking",
         "fields": {"matter": "string", "execution": "string"},
@@ -63,6 +64,20 @@ def prepare_ui(package):
     path = package / "domain.json"
     manifest = json.loads(path.read_text())
     manifest["ui"] = production["ui"]
+    manifest["workbench"] = production["workbench"]
+    # Keep the production workbench bindings. Only the isolated synthetic
+    # workflow runs here, so do not publish an asynchronous intake handler.
+    manifest["services"] = [
+        {
+            **{key: service[key] for key in ("id", "version", "title")},
+            "operations": {
+                key: operation
+                for key, operation in service["operations"].items()
+                if "effect" not in operation
+            },
+        }
+        for service in production["services"]
+    ]
     manifest["requires"]["rpc"] = sorted(
         set(production["requires"]["rpc"] + manifest["requires"].get("rpc", []))
     )

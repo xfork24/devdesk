@@ -1,6 +1,7 @@
 // Only the synthetic package created by tests/entrypoints/onboarding_web.py.
 // Never grant a confirmation outside the fresh project and expected actions.
 import assert from "node:assert/strict";
+import { operationCall } from "../support/service-operation.ts";
 import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
@@ -70,7 +71,7 @@ page.on("pageerror", (error) => errors.push(error.message));
 page.on("response", async (response) => {
   if (!response.url().endsWith("/rpc")) return;
   const message = await response.json().catch(() => null);
-  const request = response.request().postDataJSON();
+  const request = operationCall(response.request());
   if (
     message?.error &&
     message?.error?.data?.code !== "operator_confirmation_required"
@@ -95,8 +96,8 @@ async function submit(label, method = "workflow.step.confirm") {
   const ack = page.waitForResponse(
     async (r) =>
       r.url().endsWith("/rpc") &&
-      r.request().postDataJSON()?.method === method &&
-      r.request().postDataJSON()?.operator_confirmed === true,
+      operationCall(r.request())?.method === method &&
+      operationCall(r.request())?.operator_confirmed === true,
   );
   await button(label).click();
   const response = await (await ack).json();
@@ -108,7 +109,7 @@ async function upload(label, group, name) {
   const sealed = page.waitForResponse(
     (r) =>
       r.url().endsWith("/rpc") &&
-      r.request().postDataJSON()?.method === "material.commit",
+      operationCall(r.request())?.method === "material.commit",
   );
   await frame
     .getByLabel(label, { exact: true })
@@ -154,7 +155,7 @@ try {
       const launches = [];
       let committed;
       const dropLaunch = async (route) => {
-        const body = route.request().postDataJSON();
+        const body = operationCall(route.request());
         if (body?.method !== "domain.workflow.start") return route.continue();
         launches.push(body.params.command_id);
         if (committed) return route.continue();
@@ -169,14 +170,14 @@ try {
       const lost = page.waitForEvent("requestfailed", {
         predicate: (req) =>
           req.url().endsWith("/rpc") &&
-          req.postDataJSON()?.method === "domain.workflow.start",
+          operationCall(req)?.method === "domain.workflow.start",
       });
       await button("提交给业务分析师").click();
       await lost;
       await page.reload();
       const linked = page.waitForResponse((response) => {
         if (!response.url().endsWith("/rpc")) return false;
-        const rpc = response.request().postDataJSON();
+        const rpc = operationCall(response.request());
         return (
           rpc?.method === "domain.entity.put" &&
           rpc.params.type_ref === "domain-onboarding.tracking:1"
@@ -185,7 +186,7 @@ try {
       await button("继续提交").dblclick();
       const receipt = await linked;
       assert.equal(
-        receipt.request().postDataJSON().params.data.execution,
+        operationCall(receipt.request()).params.data.execution,
         committed,
       );
       assert(!(await receipt.json()).error);
@@ -254,6 +255,7 @@ try {
       assert.deepEqual(receipts, confirmations);
     }
   } else if (stage === "correction") {
+    await button("进入施工日报").click();
     await button("更正本日数据").click();
     assert.equal(await frame.getByLabel("业务日").inputValue(), "2026-12-16");
     assert.equal(await frame.getByLabel("修订号").inputValue(), "2");
@@ -263,7 +265,7 @@ try {
     const starts = [];
     page.on("request", (r) => {
       if (!r.url().endsWith("/rpc")) return;
-      const body = r.postDataJSON();
+      const body = operationCall(r);
       if (body?.method === "domain.workflow.start")
         starts.push(body.params.command_id);
     });
