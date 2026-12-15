@@ -1,6 +1,6 @@
 # 领域接入
 
-L2 领域服务负责业务定义、接入流程和交付条件。L3 接入工作台提供访谈、项目配置、审批和交付体验。自带和外部 L3 共用 L2 服务的迁移见[改造计划](../../docs/plans/domain-services/PLAN.md)。
+L2 领域服务负责业务定义、接入流程和交付条件。L3 接入工作台提供访谈、项目配置、审批和交付体验。版本 `0.4.2` 的 L2 接入服务 `domain-onboarding.intake` 支持外部申请、范围核实和 H1 已签定义交付。自带和外部 L3 可共同接续。详细说明见[接入服务](../../docs/plugins/domain-onboarding.md#接入服务)。
 
 用 `python3 build.py /absolute/path/domain-onboarding.zip` 构建接入包。独立构建设置 `DEVDESK_SDK` 为解压后的 SDK 路径，安装其 requirements.txt，使用 Node 24 和对应 Python 环境。
 

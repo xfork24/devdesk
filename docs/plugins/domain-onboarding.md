@@ -4,9 +4,25 @@
 
 L2 负责访谈、业务定义、委托、签署和交接规则，L3 提供完整接入工作台。接入其他领域时，分别确认后台能独立完成的业务及各前端的用户操作。
 
-领域接入包 0.4.1 的新项目默认采用 `standard:7` 和 `domain-onboarding.onboarding:1`，由接入主管通过 `agent_auto` 组织四阶段接入。详见[实施和验证范围](../plans/domain-onboarding-orchestration/EXECUTION.md)。升级时一起更新 Host、Web Core 和 SDK，再安装并启用新包。原有事项和已冻结的执行继续引用原版本。
+领域接入包 0.4.2 的新项目默认采用 `standard:7` 和 `domain-onboarding.onboarding:1`，由接入主管通过 `agent_auto` 组织四阶段接入。详见[实施和验证范围](../plans/domain-onboarding-orchestration/EXECUTION.md)。升级时一起更新 Host、Web Core 和 SDK，再安装并启用新包。原有事项和已冻结的执行继续引用原版本。
 
 接入包 0.4.0 起依赖随 Host 内嵌的 `core-v15` 工具目录。若审阅时提示缺少 `builtin-tool-package-prepare:2`，请先核对正在运行的 Host 所带的目录版本。仅更新领域 ZIP 无法补齐 Host 的内置工具。
+
+## 接入服务
+
+[服务清单](../../plugins/domain-onboarding/intake.json)和[处理器](../../plugins/domain-onboarding/intake.mjs)由构建程序写入领域 ZIP。为已保存项目配置的接入项目发布 `domain-onboarding.intake` 版本 1。申请方可用 `service.command` 保存各自的 `resource=draft`，并在项目上提交交互式申请。
+
+| 输入 | 用途 |
+| --- | --- |
+| `input.title`、`input.request` | 申请名称和业务原文，均必填 |
+| `files` | 最多 16 份封存输入，原件、样例和依据一并进入接入事项 |
+| `input.frontend` | 可选 `external`、`internal`、`workbench`、`headless`，分别表示外部前端、内部验证、生产工作台和纯后台 |
+| `input.delivery_modes` | 计划支持的 `none` 或 `interactive` 模式。此次接入申请自身仍用 `interaction_mode=interactive` |
+| `input.target_digest`、`input.business` | 扩展已启用包时一起提交，分别指定原包摘要和待增加的业务标识 |
+
+复核人在网站或「我的接入 → 服务请求与交付」核实输入、产物、授权和验收边界，以 `confirm` 和 `answer.clarification` 确认启动。接入服务按当前已启用包核对扩展基线，用请求编号建立事项并登记真实执行。分析师继续办理材料核对、访谈、定义和复核。H1 需按原工作流独立确认。服务仅交付 `definition_approved` 的已签定义和审批摘要。研发委托、H2、H3 与首单均有各自的授权和证据。
+
+工作台原有的直接创建、历史事项、补问、扩展、授权和恢复入口保留。新旧类型各有服务操作，旧业务按原执行版本继续办理。外部接入授权不提供任意工作台命令或跨包目录查询。
 
 ## 管理项目与执行记录
 

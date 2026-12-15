@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.66`，出厂目录版本 `software-development-23`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.67`，出厂目录版本 `software-development-23`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[分层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -12,11 +12,22 @@
 
 配对改进反馈使用 `delivery-workflow-improvement-result:2` 以及 Workflow、Skill 反馈流程 v3，覆盖通过、拒绝、阻塞、不可归因和采用后失败。旧 Delivery v1 与反馈流程 v2 继续保留原合同；在途请求按原冻结版本读取，新策略应选择 v3。
 
+## 服务受理和设计交付
+
+在项目上发布 `software-development.intake` 版本 1。服务定义在 [domain.json](../../plugins/software-development/domain.json)，后台处理器在 [runtime/worker.mjs](../../plugins/software-development/runtime/worker.mjs)。项目需先保存工作流、岗位绑定、仓库和测试配置。外部调用方只持有该项目与服务版本的授权。
+
+1. 提交 `interaction_mode=interactive`、业务键、`input.title`、`input.request`，可附最多 16 份已封存的输入。发送前可用 `service.command` 保存 `resource=draft`，按调用方、目标键及原修订隔离。草稿保存和正式受理相互独立。
+2. 在网站或项目总览「服务请求与交付」核实范围。复核人以 `confirm` 和 `answer.clarification` 受理后，服务以请求编号创建一个 Feature，保留原文、补充说明和输入文件，使用已保存配置启动。重复提交沿用原受理回执。
+3. 进入 Feature 队列查看具体的设计、测试、执行和审批。服务只在当前 `design` 有交付、`design_review` 有匹配的人工签署时封存设计文档。网站可下载文件并单独签收。结果 `design_approved` 指设计阶段，后续 Task、测试、集成和代码交付仍以原工作流的真实记录为准。
+4. 请求未终结时可取消。工作流停止前，页面显示取消中。设计交付后仍须在工作台核对后续工程执行的状态。
+
+内置工作台的 `feature.list`、`feature.save`、`feature.start`、`verification.run` 等短操作沿用项目权限和原修订校验。通用组件在 Web SDK 的缓存边界之后转换为 `service.query` 或 `service.command`。外部服务凭据无法直接发起这些工作台命令。
+
 ## 插件清单与扩展声明
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.66"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.67"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
   - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。隔离页面通过 `query.repository` 读取当前项目的仓库接入状态。
@@ -26,7 +37,7 @@
   - `engineering.tests/1.resources`：
     - `authoring_guidance.independent_red`: `runtime/test-design-self-check.md`
     - `reporters`: `node_test` → `runtime/node-reporter.mjs`，`python_unittest` / `command` → `runtime/project-tests.py`
-- **运行时入口**：`runtime.entry = "runtime/worker.mjs"`，`runtime.project_connection = "software-development.project.connect"`，共注册 6 个处理器（均配独立输入/输出 JSON Schema）。
+- **运行时入口**：`runtime.entry = "runtime/worker.mjs"`，`runtime.project_connection = "software-development.project.connect"`，共注册 7 个处理器（均配独立输入/输出 JSON Schema）。
 - **Web 呈现目标**：`renderer: "web.react"`、`sdk: 1`、`kit: "0.6"`、`style_prefix: "sd-"`，样式 `ui/web/workbench.css`，打包排除 `web/` 源码目录与 `build.py`。
 
 ---
@@ -291,7 +302,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.66.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.67.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试
