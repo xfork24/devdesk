@@ -2,6 +2,10 @@
 
 本页说明 DevDesk 对外协议及请求的作用域和版本要求。L0 与内置工程 L1 分别维护 RPC 清单。实际 Host 能力还包括已登记的外部扩展 RPC，可通过 `/capabilities` 查询。 [调用面](../interfaces.md) · [RPC Schema](../../../schemas/rpc.schema.json) · [L0 方法清单](../../../crates/spi/src/rpc_contracts.json) · [工程扩展方法清单](../../../crates/engineering/src/rpc_contracts.json)
 
+## 领域服务
+
+[领域服务接入参考](domain-service-api.md)说明服务发布、服务授权、版本和角色、文件分块、SSE 恢复、业务答复、人工签署、取消与签收。网站后端使用单独的受限 Bearer 凭据。工作台保留原有会话及沙箱校验。两者通过同一 `POST /rpc` 接入。
+
 ## HTTP 路由
 
 | 方法与路径 | 类别 | 核心作用与安全约束 |
@@ -10,6 +14,9 @@
 | `POST /session` | 生命周期 | 用连接密钥换取 `HttpOnly`、`SameSite=Strict` 会话 Cookie（请求体上限 4 KiB）；密钥绝不进入 URL |
 | `DELETE /session` | 生命周期 | 撤销当前 Cookie 对应的会话，断开该会话的事件流，并清除浏览器 Cookie |
 | `POST /rpc` | 调度 | JSON-RPC 2.0 统一命令与查询入口（请求体上限 4 MiB）；必须携带 `id`，不支持 batch 与 notification |
+| `POST /service/chunk` | 服务文件 | 按项目、服务、版本、上传主体、偏移与分块摘要续传 |
+| `GET /service/file` | 服务文件 | 校验请求权限、文件 ID 和修订，按封存字节取件 |
+| `GET /service/events` | 读取（SSE） | 校验单请求权限，按请求事件序号恢复 |
 | `GET /oauth/integrations/callback` | 回调 | 外部接入 OAuth 2.0（Auth Code + PKCE S256）授权回调，校验 `intent_revision` |
 | `POST /setup` | 生命周期 | 首次或 `--setup` 模式下打开数据集，须校验 `instance_id` 与生命周期版本 |
 | `POST /shutdown` | 生命周期 | 请求 Host 优雅停机，须来自可信用户会话并核对 `instance_id` 与生命周期修订 |

@@ -1,8 +1,8 @@
 # Domain Service 领域服务与外部请求
 
-**目标设计 · 2026-12-15**
+**架构设计与首版接入 · 2026-12-15**
 
-统一入口、`service.*`、请求事件和下文示例均为设计草案，尚未发布。当前可调用的接口见 [Host 协议](reference/rpc.md)，现有职责见 [L0–L3 分层](domain-platform.md#四层职责与源码)。
+首版 Host 已接入 `service.*`、请求事件及文件传输。具体权限、可调用字段与恢复限制见[接入参考](reference/domain-service-api.md)。设计目标的分项验证见[执行记录](../plans/domain-services/EXECUTION.md)。
 
 > 一个以领域包为业务单元，以 Agent 和 Workflow 为执行机制，以统一领域服务协议向外提供可交互、可追溯、可恢复业务能力的平台。
 
@@ -58,7 +58,7 @@ sequenceDiagram
 
 ### 三个公开概念
 
-- **Domain Service（领域服务）** 是 L2 对外承诺的一项业务，例如生成日报、提交研发需求、办理出库。一个包可提供多个服务。每项服务有稳定标识、契约版本和明确的交付条件。项目选择发布哪些服务、采用哪个版本、授予谁哪些权限。
+- **Domain Service（领域服务）** 是 L2 对外承诺的一项业务，例如生成日报、提交研发需求、发起领域接入。一个包可提供多个服务。每项服务有稳定标识、契约版本和明确的交付条件。项目选择发布哪些服务、采用哪个版本、授予谁哪些权限。
 - **ServiceRequest（服务请求）** 是一次受理的业务，使用稳定的 `request_id`。同一请求可以关联多个实体、工作流、委托与文件修订。L0 记录请求的生命周期，业务事实仍以原领域实体、执行、决定和交付回执为准。
 - **Interaction（交互请求）** 是需要具体人员或获授权系统回应的一项待办。它可以要求补充资料、上传文件、选择、复核、审批或确认。一次服务请求可以没有待办，也可以多次往返。
 
@@ -83,7 +83,7 @@ sequenceDiagram
 
 ## 请求协议与可恢复事件
 
-| 接口草案 | 调用语义 |
+| 服务操作 | 调用语义 |
 |---|---|
 | `service.list`、`service.describe` | 只列出当前主体获准使用的项目服务、输入输出 Schema、模式、文件约束、交互类型及版本 |
 | HTTP 文件通道 | 分块上传、校验并封存原件。返回限作用域的文件引用。下载时重新核对主体、请求、文件修订和权限 |
@@ -104,12 +104,10 @@ sequenceDiagram
   "params": {
     "project_id": "site-a",
     "service": "pile-driving-report.generate",
-    "version": "1",
+    "version": 1,
     "request_key": "order-082",
-    "input": {
-      "business_date": "2026-12-15",
-      "files": [{"file_id": "img-01"}, {"file_id": "img-02"}]
-    }
+    "input": {"day": "2026-12-15"},
+    "files": ["img-01", "img-02"]
   }
 }
 ```
@@ -124,23 +122,24 @@ sequenceDiagram
   "status": "completed",
   "interaction_mode": "none",
   "cursor": 17,
-  "pending_interactions": [],
+  "interaction": null,
   "result": {
-    "review_status": "unreviewed",
-    "published": false,
+    "reviewed": false,
     "rows": 2,
-    "flagged_fields": 1
+    "exceptions": 1,
+    "field_count": 14,
+    "workbook_file_id": "report-01",
+    "detail_file_id": "values-01"
   },
   "files": [
-    {"file_id": "ocr-01", "revision": 1, "role": "intermediate", "name": "识别记录.json"},
-    {"file_id": "report-01", "revision": 1, "role": "final", "name": "打桩日报.xlsx"},
-    {"file_id": "values-01", "revision": 1, "role": "final", "name": "逐值明细.json"}
+    {"file_id": "report-01", "revision": 1, "kind": "final", "name": "打桩日报.xlsx"},
+    {"file_id": "values-01", "revision": 1, "kind": "final", "name": "逐值明细.json"}
   ]
 }
 ```
 
-- **去重与冻结。** 在调用来源、主体、项目和服务范围内按 `request_key` 去重。相同请求重放返回原编号，同键变更输入、文件内容、版本或模式时报冲突。受理时冻结服务契约、项目采用的配置和输入依据。重新连接不创建新工作。后续访问和人工决定仍按当前权限检查。
-- **进度与交付。** `request.accepted`、`request.started`、`progress`、`message`、`file.available`、`interaction.required`、`interaction.resolved`、`request.cancelling` 和终态事件按请求编号和单调递增的 `sequence` 排序。进度可含阶段、已处理量、总量和单位，总量未知时仅报告已知事实。
+- **去重与冻结。** 在调用来源、主体、项目和服务版本范围内按 `request_key` 去重。相同请求重放返回原编号，同键变更输入、文件或模式时报冲突。不同版本分开计键。受理时冻结服务契约和输入，执行绑定项目配置的解析依据。重新连接不创建新工作。后续访问和人工决定仍按当前权限检查。
+- **进度与交付。** `request.accepted`、`request.started`、`progress`、`message`、`file.available`、`interaction.required`、`interaction.resolved`、`request.cancelling` 和终态事件按请求编号和单调递增的 `seq` 排序。进度可含阶段、已处理量、总量和单位，总量未知时仅报告已知事实。
 - **离线与恢复。** 状态变化与可重放事件在同一提交中记录。客户端按最后处理的序号续订，遇到重复按序号去重。游标超出保留范围时读取 `service.get`，从快照游标继续。无需订阅 SSE 也能找回所有有效待办和可取结果。断开连接不取消请求。
 - **访问范围。** 只公开契约列出的业务信息。上传文件提交前限定于来源、主体和项目，受理时核实并绑定请求。事件、待办和下载分别鉴权。不得按请求编号读取其他客户的文件、项目全量事件、内部讨论或工具日志。
 
@@ -151,12 +150,11 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     state "处理中" as Active {
-        [*] --> accepted
-        accepted --> running
+        [*] --> queued
+        queued --> running
         running --> waiting_interaction
         waiting_interaction --> running
-        running --> reconciling
-        reconciling --> running
+        running --> blocked
     }
     Active --> cancelling: 受理取消
     cancelling --> cancelled: 已确认停止并核对影响
@@ -195,7 +193,7 @@ stateDiagram-v2
 
 日报包 0.2.7 的识别分批、出表和正式修订写入仍有工作台逻辑参与。迁移时先让这些动作能在后台独立恢复，同时保留原有签署流程。直接交付使用明确声明的生成路径。内部跨项目委托可以复用接单契约，仍保留原委托来源、预算和签收约束。
 
-以下为设计验收条件，尚未执行。
+下列条件用于评估设计。逐项实际结果和范围见[统一验收记录](../plans/domain-services/EXECUTION.md)。
 
 | 核心场景 | 必须观察到的结果 |
 |---|---|

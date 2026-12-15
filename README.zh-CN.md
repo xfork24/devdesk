@@ -44,10 +44,10 @@ DevDesk 把 Agent、确定性工具和人工决策组织成可追踪的业务流
 | --- | --- | --- |
 | **L0 · 通用内核** | Host 与 Web Core。管理项目状态、配置修订、流程调度、人工确认、证据核验、Agent/Harness 会话、凭据、存储、RPC/SSE 和浏览器外壳。 | 定义通用的执行与授权机制，注册 L1 能力、加载领域包、隔离其处理器与页面。主要源码在 `crates/{domain,spi,core,adapters,host}/`、`web/src/core/` 和 `kernel/core/`。 |
 | **L1 · 宿主能力扩展** | 提供可复用的执行能力，例如工具、流程输入、工作区租约和生命周期钩子。 | `core.workspace/1` 提供通用文件工作区，`engineering.git/1` 提供 Git、Worktree 和 GitHub PR，`engineering.tests/1` 提供测试执行。Host 按领域包声明向其项目开放能力。新增原生能力也可通过审阅后独立注册的外部进程交付。 |
-| **L2 · 领域服务** | 定义业务对象与规则、Agent、流程、处理器、证据和交付条件。 | 在领域包中声明所需的 L0 接口和可选的 L1 能力。业务决策由服务负责，目标是脱离浏览器独立运行。 |
+| **L2 · 领域服务** | 定义业务对象与规则、Agent、流程、处理器、证据和交付条件。 | 在领域包中声明所需的 L0 接口和可选的 L1 能力。业务决策由服务负责，可脱离浏览器独立运行。 |
 | **L3 · 领域前端** | 在工作台、验证页、外部网站或移动端提交业务、查看进度、复核、取消和取件。 | 自带页面可随领域 ZIP 一起交付。外部前端独立部署。共享 Web Core、SDK 与 Kit 属于 L0。 |
 
-按[领域服务设计](docs/design/domain-services.md)，自带和外部前端都经 L0 Host 使用相同版本的 L2 业务契约。统一接口尚待实施，现有工作台仍直接调用部分底层 RPC。
+按[领域服务设计](docs/design/domain-services.md)，自带和外部前端都经 L0 Host 使用相同版本的 L2 业务契约。[统一服务接口](docs/design/reference/domain-service-api.md)支持限定范围的请求、事件续传、交互、取消和文件交换。受信工作台操作需要 Host 会话。
 
 ```mermaid
 flowchart TB
@@ -57,7 +57,7 @@ flowchart TB
     Host -->|"运行处理器"| Worker["L2 · ESM 或 WASM Worker"]
     Web["L0 · Web Core"] <-->|"RPC 与 SSE"| Host
     Web <-->|"能力桥"| UI["L3 · 自带领域页面"]
-    External["L3 · 外部网站"] -.->|"经网站后端 · 规划中的服务接口"| Host
+    External["L3 · 外部网站"] -->|"经网站后端 · 服务接口"| Host
 ```
 
 默认 Host 装配工程扩展。用 `--no-default-features` 构建可省去工程 crate，仍提供 `core.workspace/1`。

@@ -48,10 +48,10 @@ The [release manifest](scripts/release/domains.json) includes two packages from 
 | --- | --- | --- |
 | **L0 · Core platform** | Host and Web Core. Project state, configuration revisions, workflow scheduling, human approval, evidence, Agent/Harness sessions, credentials, storage, RPC/SSE and the browser shell. | L0 defines generic execution and authorization rules. It registers L1 capabilities, loads domain packages and runs their workers and pages under scoped access. The main sources are in `crates/{domain,spi,core,adapters,host}/`, `web/src/core/` and `kernel/core/`. |
 | **L1 · Host extensions** | Reusable execution capabilities. Extensions can provide tools, workflow inputs, workspace leases and lifecycle hooks. | `core.workspace/1` provides generic file workspaces. `engineering.git/1` provides Git, worktrees and GitHub PRs. `engineering.tests/1` provides test execution. The Host makes a group available to projects whose packages declare it. Native extensions can also be registered as reviewed external processes. |
-| **L2 · Domain services** | Business objects and rules, agents, workflows, workers, evidence and delivery criteria. | A domain package declares L0 APIs and optional L1 groups. The service owns business decisions and should run without a browser. |
+| **L2 · Domain services** | Business objects and rules, agents, workflows, workers, evidence and delivery criteria. | A domain package declares L0 APIs and optional L1 groups. The service owns business decisions and runs without a browser. |
 | **L3 · Domain frontends** | Workbenches, verification screens, external websites and mobile apps. Users submit requests, follow progress, review drafts, cancel work and retrieve files. | A domain ZIP can include its own L3 pages. External frontends deploy independently. Web Core, SDK and Kit are shared L0 infrastructure. |
 
-The [service design](docs/design/domain-services.md) gives bundled and external frontends the same versioned L2 business contract through the L0 Host. The unified API is planned. Existing workbenches still call lower-level RPCs for some operations.
+The [service design](docs/design/domain-services.md) gives bundled and external frontends the same versioned L2 business contract through the L0 Host. The [service API](docs/design/reference/domain-service-api.md) supports scoped requests, resumable events, interactions, cancellation and file exchange. Trusted workbench operations require a Host session.
 
 ```mermaid
 flowchart TB
@@ -61,7 +61,7 @@ flowchart TB
     Host -->|"Runs handlers"| Worker["L2 · ESM or WASM worker"]
     Web["L0 · Web Core"] <-->|"RPC and SSE"| Host
     Web <-->|"Capability bridge"| UI["L3 · Bundled domain UI"]
-    External["L3 · External website"] -.->|"Website backend · planned service API"| Host
+    External["L3 · External website"] -->|"Website backend · service API"| Host
 ```
 
 The default Host build includes the engineering extensions. A build with
