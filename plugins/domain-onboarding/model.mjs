@@ -500,6 +500,7 @@ manifest.requires.rpc = [...new Set([...manifest.requires.rpc, ...rpc])].sort();
 for (const name of manifest.requires.rpc)
   if (!sdk.catalog.rpc.includes(name)) throw Error("SDK 缺少 " + name);
 manifest.workbench = {
+  businessLayout: false,
   receiveAction: "新增业务",
   label: "领域接入",
   home: "intake",

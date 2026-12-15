@@ -1,4 +1,5 @@
 {
+  "workbench": false,
   "id": "ecommerce-outbound",
   "version": "0.1.21",
   "requires": {

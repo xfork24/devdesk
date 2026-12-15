@@ -1,0 +1,113 @@
+.business-directory {
+  margin: 20px clamp(12px, 2.5vw, 32px);
+  color: #243350;
+  min-width: 0;
+}
+.business-directory-head,
+.business-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.business-directory-head h2 {
+  font-size: 22px;
+  margin: 0;
+}
+.business-directory .business-add {
+  color: white;
+  background: #6958ba;
+  border-color: #6958ba;
+  padding: 9px 16px;
+  font-weight: 600;
+}
+.business-directory .business-add:hover:not(:disabled) {
+  background: #5444a3;
+}
+.business-add span {
+  font-size: 16px;
+}
+.business-tabs {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  margin: 14px 0 22px;
+  border-bottom: 1px solid #d8deed;
+}
+.business-tabs button {
+  padding: 12px 6px;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  color: #53627a;
+}
+.business-tabs button[aria-selected="true"] {
+  border-color: #6958ba;
+  color: #5444a3;
+  font-weight: 650;
+}
+.business-tabs button:focus-visible {
+  outline-offset: -3px;
+}
+.business-overview {
+  background: white;
+  border: 1px solid #dce2ed;
+  border-radius: 10px;
+}
+.business-overview h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 18px 22px;
+  margin: 0;
+  font-size: 16px;
+}
+.business-overview h2 span {
+  color: #5c4cac;
+  background: #efecfa;
+  padding: 2px 7px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.business-entry {
+  padding: 22px;
+  border-top: 1px solid #e4e9f2;
+}
+.business-card-copy {
+  flex: 1 1 340px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.business-entry h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.business-entry p,
+.business-receiver-note {
+  margin: 7px 0 0;
+  color: #576780;
+  line-height: 1.6;
+}
+.business-entry ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+}
+.business-entry li {
+  background: #f2f5fa;
+  color: #465878;
+  padding: 4px 9px;
+  font-size: 12px;
+  border-radius: 5px;
+}
+.business-entry button {
+  color: #5141a5;
+  border-color: #c8c1e9;
+  font-weight: 600;
+}

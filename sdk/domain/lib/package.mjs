@@ -208,8 +208,20 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
         .map((key) => [key, described[key]]),
     ),
   };
-  if (declared.workbench !== undefined && !strip.includes("ui"))
-    assembleWorkbench(declared.workbench, manifest, files, sdk);
+  if (!strip.includes("ui") && declared.workbench !== false) {
+    const home = manifest.ui?.targets?.filter((t) => t.renderer === "web.react")
+      .flatMap((t) => t.bindings ?? []).find((binding) => binding.home);
+    if (declared.workbench !== undefined) {
+      assembleWorkbench(declared.workbench, manifest, files, sdk);
+    } else if (home) {
+      // Keep the existing contribution and project boundary. The generated
+      // single-business directory requests no additional RPC permissions.
+      const source = files.get(manifest.ui.contributions);
+      const items = source ? JSON.parse(source.toString()) : [];
+      const label = items.find((item) => item.id === home.contribution)?.title;
+      assembleWorkbench({ label: label || manifest.id, pages: [] }, manifest, files, sdk);
+    }
+  }
   // Stripping happens before the digests: a runtime-only package does not carry the files
   // its presentation target would have pulled in.
   for (const block of strip)

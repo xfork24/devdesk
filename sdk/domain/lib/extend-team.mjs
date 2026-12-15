@@ -90,13 +90,19 @@ export function extendTeam(source, patch, zip, out, sdk, check) {
     };
     const manifest = read("domain.json");
     manifest.version = delta.version;
-    const spec = (manifest.workbench ??= delta.workbench);
+    // An implicitly wrapped home is present in the frozen package index even
+    // when no workbench declaration was needed in the source.
+    const index = prior.files.get("ui/web/devdesk-businesses.json");
+    const first = index && JSON.parse(index.toString())[0];
+    const spec = (manifest.workbench ??= delta.workbench ?? (first && {
+      home: first.id, label: first.label, pages: [],
+    }));
     requireThat(spec, "旧版包须提供 workbench 声明以保留原页面");
     spec.businesses ??= [
       {
         id: spec.home ?? "overview",
         label: spec.label,
-        workflows: delta.original_workflows ?? [],
+        workflows: first?.workflows ?? delta.original_workflows ?? [],
       },
     ];
     spec.businesses.push(business);

@@ -527,10 +527,51 @@ export function AppRoot() {
     },
     [directory, go],
   );
-  // Changes identity when the URL does, and only then.
+  // Only explicitly registered entry points are reachable across package boundaries.
+  const targets = useMemo(
+    () =>
+      enabledDomainsOf(directory).filter(
+        (d) =>
+          d.receive_action &&
+          d.id !== activeDomainId &&
+          workbenchEntry(asDirectory(directory, d)),
+      ),
+    [directory, activeDomainId],
+  );
+  const receivers = useMemo(
+    () => targets.map((d) => ({ id: d.id, action: d.receive_action! })),
+    [targets],
+  );
+  const openReceiver = useCallback(
+    (id: string) => {
+      const target = targets.find((d) => d.id === id);
+      if (target && activeDomainId)
+        void enterDomain(target, {
+          id: activeDomainId,
+          project: project || undefined,
+        });
+    },
+    [targets, activeDomainId, project, enterDomain],
+  );
   const shell = useMemo(
-    () => ({ project, selectProject, route, navigate, shutdown }),
-    [project, selectProject, route, navigate, shutdown],
+    () => ({
+      project,
+      selectProject,
+      route,
+      navigate,
+      shutdown,
+      receivers,
+      openReceiver,
+    }),
+    [
+      project,
+      selectProject,
+      route,
+      navigate,
+      shutdown,
+      receivers,
+      openReceiver,
+    ],
   );
   const home = workbenchEntry(activeDirectory);
   const coreTab = route.params.tab;
@@ -693,27 +734,15 @@ export function AppRoot() {
                 {packageNavigation}
                 {outlet}
                 {navigationDomain &&
-                  enabledDomains
-                    .filter(
-                      (d) =>
-                        d.receive_action &&
-                        d.id !== navigationDomain &&
-                        workbenchEntry(asDirectory(directory, d)),
-                    )
-                    .map((d) => (
-                      <ActionButton
-                        key={d.id}
-                        className="nav"
-                        onClick={() =>
-                          enterDomain(d, {
-                            id: navigationDomain,
-                            project: project || undefined,
-                          })
-                        }
-                      >
-                        {d.receive_action} · {d.id}
-                      </ActionButton>
-                    ))}
+                  targets.map((d) => (
+                    <ActionButton
+                      key={d.id}
+                      className="nav"
+                      onClick={() => openReceiver(d.id)}
+                    >
+                      {d.receive_action} · {d.id}
+                    </ActionButton>
+                  ))}
               </>
             }
           />

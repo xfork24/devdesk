@@ -413,3 +413,62 @@ test("平台 Feature 草案只导出已签署的平台项，禁止传递证据�
   assert.ok(!JSON.stringify(draft).includes("private"));
   assert.throws(() => platformDraft({ ...decision, withdrawn: true }), /确认/);
 });
+
+test("单业务源码未声明 workbench 也生成业务目录，增量构建沿用首项", (t) => {
+  const dir = mkdtempSync(resolve(tmpdir(), "implicit-workbench-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = resolve(dir, "src"),
+    baseline = resolve(dir, "base.zip");
+  run("compile-model", input, "--out", source);
+  const manifest = JSON.parse(readFileSync(resolve(source, "domain.json")));
+  assert.equal(manifest.workbench, undefined);
+  run("build", source, "--out", baseline);
+  const base = teamArchive(baseline, sdk);
+  const index = "ui/web/devdesk-businesses.json";
+  const [first] = JSON.parse(base.files.get(index).toString());
+  assert.equal(first.label, "制版校核");
+  assert.match(
+    base.files.get("ui/web/devdesk-workspace.mjs").toString(),
+    /kit.BusinessDirectory/,
+  );
+  assert.deepEqual(
+    [...manifest.requires.rpc].sort(),
+    base.manifest.requires.rpc,
+  );
+  const patch = resolve(dir, "addition.json"),
+    out = resolve(dir, "extended");
+  mkdirSync(resolve(dir, "ui/web"), { recursive: true });
+  writeFileSync(
+    resolve(dir, "ui/web/proof.mjs"),
+    "export function Proof() {return null}",
+  );
+  writeFileSync(
+    patch,
+    JSON.stringify({
+      domain: "production",
+      version: "1.1.0",
+      digest: base.archive_sha256,
+      business: {
+        id: "proof",
+        label: "校核",
+        entry: "ui/web/proof.mjs",
+        export: "Proof",
+        workflows: ["production.print:1"],
+      },
+      files: ["ui/web/proof.mjs"],
+    }),
+  );
+  run(
+    "extend-team",
+    source,
+    "--patch",
+    patch,
+    "--baseline-package",
+    baseline,
+    "--out",
+    out,
+  );
+  const tabs = JSON.parse(teamArchive(out, sdk).files.get(index).toString());
+  assert.deepEqual(tabs[0], first);
+  assert.equal(tabs[1].id, "proof");
+});

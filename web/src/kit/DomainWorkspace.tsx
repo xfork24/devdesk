@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { useDomain } from "../sdk/context";
+import type { BusinessDirectoryProps } from "./BusinessDirectory";
 import { ProjectSelector } from "../sdk/slots";
 import type { DomainSidebar } from "../sdk/sidebar-model";
 import { DomainLayout } from "../sdk/workbench-layout";
@@ -32,6 +33,11 @@ type Item = DomainSidebar["groups"][number]["items"][number] & {
 type Options = {
   namespace: string;
   items: Item[];
+  businessLayout?: {
+    label: string;
+    receiver: string;
+    Page: ComponentType<BusinessDirectoryProps>;
+  };
   businesses?: Record<
     string,
     ComponentType<{ businessId: string; workflowRefs: string[] }>
@@ -357,21 +363,55 @@ export function DomainWorkspace({
 }: Options & { children: ReactNode }) {
   const { route, project, navigate, contribution, epoch } = useDomain();
   const home = options.items[0];
+  const layout = options.businessLayout;
+  const overview: Item = {
+    id: "business-overview",
+    label: layout?.label ?? home.label,
+    icon: "overview",
+    required: [],
+  };
+  const businessItems = options.items.filter(
+    (item) => item === home || item.workflowRefs,
+  );
   const active =
-    options.items.find((item) => item.id === route.params.tab) ?? home;
+    options.items.find((item) => item.id === route.params.tab) ??
+    (layout ? overview : home);
   const tab = active.id;
+  const inBusiness = active === overview || businessItems.includes(active);
   const label = home.label + "导航";
   const select = (id: string) =>
     navigate({ view: contribution, params: { tab: id } });
   const add = () =>
-    navigate({ view: contribution, params: { tab: home.id, create: "yes" } });
+    navigate({
+      view: contribution,
+      params: { tab: layout ? overview.id : home.id, create: "yes" },
+    });
   const change = (id: string) =>
-    navigate({ view: contribution, project: id, params: { tab } });
-  const items = options.items.map(({ id, label, icon }) => ({
+    navigate({
+      view: contribution,
+      project: id,
+      params: {
+        tab,
+        ...(route.params.from_domain && {
+          from_domain: route.params.from_domain,
+          ...(route.params.from_project && {
+            from_project: route.params.from_project,
+          }),
+        }),
+      },
+    });
+  const items = (
+    layout
+      ? [
+          overview,
+          ...options.items.filter((item) => !businessItems.includes(item)),
+        ]
+      : options.items
+  ).map(({ id, label, icon }) => ({
     id,
     label,
     icon,
-    current: id === tab,
+    current: id === overview.id && layout ? inBusiness : id === tab,
   }));
   const navigation = (
     <nav aria-label={label}>
@@ -403,6 +443,25 @@ export function DomainWorkspace({
     route.params.offset,
     ...keys.map((k) => route.params[k]),
   ]);
+  const panes = businessItems.map((item) => {
+    const Page = options.businesses?.[item.id];
+    return (
+      <BusinessPane
+        key={JSON.stringify([epoch, contribution, project.id, item.id])}
+        item={item}
+        active={tab === item.id}
+        home={item === home}
+      >
+        {item === home ? (
+          children
+        ) : Page ? (
+          <Page businessId={item.id} workflowRefs={item.workflowRefs ?? []} />
+        ) : (
+          <p role="alert">找不到业务入口 {item.label}</p>
+        )}
+      </BusinessPane>
+    );
+  });
   return (
     <DomainLayout
       navigation={navigation}
@@ -418,31 +477,23 @@ export function DomainWorkspace({
       }}
     >
       <div className={options.className}>
-        {options.items
-          .filter((item) => item === home || item.workflowRefs)
-          .map((item) => {
-            const Page = options.businesses?.[item.id];
-            return (
-              <BusinessPane
-                key={JSON.stringify([epoch, contribution, project.id, item.id])}
-                item={item}
-                active={tab === item.id}
-                home={item === home}
-              >
-                {item === home ? (
-                  children
-                ) : Page ? (
-                  <Page
-                    businessId={item.id}
-                    workflowRefs={item.workflowRefs ?? []}
-                  />
-                ) : (
-                  <p role="alert">找不到业务入口 {item.label}</p>
-                )}
-              </BusinessPane>
-            );
-          })}
-        {tab !== home.id && !active.workflowRefs && (
+        {layout ? (
+          <div hidden={!inBusiness}>
+            <layout.Page
+              title={home.label}
+              receiver={layout.receiver}
+              overviewLabel={layout.label}
+              businesses={businessItems}
+              current={active.workflowRefs ? tab : undefined}
+              select={(id) => select(id ?? overview.id)}
+            >
+              {panes}
+            </layout.Page>
+          </div>
+        ) : (
+          panes
+        )}
+        {!inBusiness && (
           <main className={options.catalogClassName}>
             <WorkspacePage key={key} options={options} item={active} />
           </main>

@@ -52,6 +52,10 @@ export type DomainContext = {
   /** Stop the connected Host; the shell unmounts the page and offers reconnection. */
   shutdown: () => Promise<void>;
   sidebar?: SidebarBridge;
+  /** Enabled packages that explicitly accept requests from other packages.
+   * The shell supplies the current source domain and project, never the caller. */
+  receivers?: ReadonlyArray<{ id: string; action: string }>;
+  openReceiver?: (id: string) => void;
 };
 
 export const DomainProvider = createContext<DomainContext | undefined>(

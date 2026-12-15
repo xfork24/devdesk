@@ -40,7 +40,6 @@ export function workspacePages(spec, rpc, available) {
     !/^[a-z][a-z0-9_-]*$/.test(home) ||
     Object.hasOwn(pages, home) ||
     !Array.isArray(spec.pages) ||
-    !spec.pages.length ||
     new Set(spec.pages).size !== spec.pages.length
   )
     throw new Failure("workbench 需要首页名称和不重复的通用页面列表");
@@ -119,6 +118,20 @@ export function workspacePages(spec, rpc, available) {
 }
 
 export function assembleWorkbench(spec, manifest, files, sdk) {
+  const layout =
+    spec.businessLayout === false ? null : (spec.businessLayout ?? {});
+  if (
+    layout !== null &&
+    (!layout || typeof layout !== "object" || Array.isArray(layout))
+  )
+    throw new Failure("workbench.businessLayout 需要对象或 false");
+  if (layout && spec.businesses === undefined)
+    spec = {
+      ...spec,
+      businesses: [
+        { id: spec.home ?? "overview", label: spec.label, workflows: [] },
+      ],
+    };
   const items = workspacePages(
     spec,
     manifest.requires.rpc ?? [],
@@ -163,6 +176,24 @@ export function assembleWorkbench(spec, manifest, files, sdk) {
     )
       throw new Failure("workbench." + key + " 需要非空字符串");
   }
+  if (
+    layout &&
+    ((layout.label !== undefined &&
+      (typeof layout.label !== "string" || !layout.label.trim())) ||
+      (layout.export !== undefined &&
+        (typeof layout.export !== "string" ||
+          !/^[a-zA-Z_$][a-zA-Z_$0-9]*$/.test(layout.export))) ||
+      items.some((item) => item.id === "business-overview"))
+  )
+    throw new Failure(
+      "业务总览名称或模块导出无效，business-overview 为保留标识",
+    );
+  const layoutPage = layout?.export
+    ? "home[" + JSON.stringify(layout.export) + "]"
+    : "kit.BusinessDirectory";
+  const layoutProps = layout
+    ? `businessLayout: {label:${JSON.stringify(layout.label ?? "业务总览")}, receiver:"domain-onboarding", Page:${layoutPage}},`
+    : "";
   const imports = [],
     components = [];
   if (spec.businesses) {
@@ -305,7 +336,8 @@ const businesses = {${components.join(",")}};
 export function Workspace() {
   if (!kit.DomainWorkspace) return h("p", { role: "alert" }, "此领域包需要支持 DomainWorkspace 的 Web Core，请更新工作台。");
   if (!home[${JSON.stringify(binding.export)}]) return h("p", {role:"alert"}, "领域首页导出不存在");
-  return h(kit.DomainWorkspace, { ...config, businesses, sealMaterials: home.sealMaterials }, h(home[${JSON.stringify(binding.export)}], config.items[0].workflowRefs ? {businessId:config.items[0].id, workflowRefs:config.items[0].workflowRefs} : {}));
+  ${layout ? `if (typeof ${layoutPage} !== "function") return h("p", {role:"alert"}, "缺少业务总览组件，请检查领域包和 Web Core 版本。");` : ""}
+  return h(kit.DomainWorkspace, { ...config, businesses, ${layoutProps} sealMaterials: home.sealMaterials }, h(home[${JSON.stringify(binding.export)}], config.items[0].workflowRefs ? {businessId:config.items[0].id, workflowRefs:config.items[0].workflowRefs} : {}));
 }
 `;
   files.set(path, Buffer.from(module));

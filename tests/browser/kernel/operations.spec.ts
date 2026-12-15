@@ -140,6 +140,15 @@ test("公开试用包与工作台共用项目范围，按目标打开规划入�
     command_id: randomUUID(),
     title: "试用校核",
   });
+  await page.goto(`/?domain=production&project_id=${id}`);
+  const home = page.frameLocator('iframe[title="制版校核"]');
+  await expect(home.getByRole("tab", { name: "业务总览" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(home.getByRole("tab", { name: "制版校核" })).toBeVisible();
+  await expect(home.getByRole("button", { name: "添加新业务" })).toBeDisabled();
+  await expect(home.getByLabel("目标与验收条件")).toHaveCount(0);
   await page.goto(`/?view=operations&project_id=${id}`);
   await expect(page.getByText("本页没有匹配的工作。")).toBeVisible();
   await page.getByRole("link", { name: /按目标开始/ }).click();

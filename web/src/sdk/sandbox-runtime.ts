@@ -16,6 +16,7 @@ export type SandboxState = {
   params: Record<string, string>;
   streamGeneration: number;
   rpcMethods?: readonly string[];
+  receivers?: ReadonlyArray<{ id: string; action: string }>;
 };
 
 type Bus = {
@@ -197,6 +198,8 @@ export function connectSandbox(
       events,
       streamGeneration: state.streamGeneration,
       navigate,
+      receivers: state.receivers,
+      openReceiver: (receiver) => send({ type: "open-receiver", receiver }),
       sidebar,
       shutdown: async () => {
         throw new RpcError("permission_denied", "领域页面无权退出内核");

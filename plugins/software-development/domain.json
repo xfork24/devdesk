@@ -1,4 +1,5 @@
 {
+  "workbench": false,
   "id": "software-development",
   "version": "0.6.65",
   "requires": {

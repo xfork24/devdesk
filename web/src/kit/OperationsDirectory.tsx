@@ -255,7 +255,7 @@ function ProjectSection({
       {domain.goal && (
         <a
           className="work-goal"
-          href={`/?${new URLSearchParams({ domain: domain.id, view: domain.goal.id, project_id: id })}`}
+          href={`/?${new URLSearchParams({ domain: domain.id, view: domain.goal.id, tab: "overview", project_id: id })}`}
         >
           按目标开始 · {domain.goal.title}
         </a>

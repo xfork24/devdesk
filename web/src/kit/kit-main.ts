@@ -5,6 +5,7 @@
 // uses does not belong here.
 export * from "./AgentCatalog";
 export * from "./DomainWorkspace";
+export * from "./BusinessDirectory";
 export * from "./ConfigurationLink";
 export * from "./ConfigurationList";
 export * from "./ConfigurationPages";

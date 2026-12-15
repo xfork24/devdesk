@@ -110,22 +110,29 @@ test("已有包保留业务草稿并从来源项目打开接入申请", async ({
   await page.goto("/?domain=production&project_id=" + project);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
   const nav = page.getByRole("navigation", { name: "制版导航" });
-  await nav.getByRole("button", { name: "审校登记" }).click();
+  await expect(frame.getByRole("tab", { name: "业务总览" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(frame.getByRole("button", { name: "进入制版" })).toBeVisible();
+  await expect(
+    frame.getByRole("button", { name: "进入审校登记" }),
+  ).toBeVisible();
+  await frame.getByRole("tab", { name: "审校登记" }).click();
   const draft = frame.getByLabel("proof / production.print:1");
   await draft.fill("保留的登记草稿");
   await nav.getByRole("button", { name: "角色与代理" }).click();
   await expect(
     frame.getByRole("tab", { name: "Role", exact: true }),
   ).toBeVisible();
-  await nav.getByRole("button", { name: "审校登记" }).click();
+  await nav.getByRole("button", { name: "业务总览" }).click();
+  await frame.getByRole("tab", { name: "审校登记" }).click();
   await expect(draft).toBeVisible();
   await expect(draft).toHaveValue("保留的登记草稿");
   await expect(page).toHaveURL(/[?&]tab=proof(?:&|$)/);
   await page.reload();
   await expect(draft).toBeVisible();
-  await page
-    .getByRole("button", { name: /新增业务 · domain-onboarding/ })
-    .click();
+  await frame.getByRole("button", { name: "添加新业务" }).click();
   await frame.getByLabel("项目名称").fill("新增业务验收");
   const creation = page.waitForResponse(
     (response) =>

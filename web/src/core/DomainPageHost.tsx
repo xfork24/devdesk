@@ -100,6 +100,8 @@ type Shell = {
   selectProject: (id: string) => void;
   route: DomainRoute;
   navigate: (target: DomainDestination) => void;
+  receivers: ReadonlyArray<{ id: string; action: string }>;
+  openReceiver: (id: string) => void;
   shutdown: () => Promise<void>;
 };
 
@@ -247,6 +249,8 @@ function DomainPage({
       events,
       streamGeneration,
       navigate: shell.navigate,
+      receivers: shell.receivers,
+      openReceiver: shell.openReceiver,
       shutdown: shell.shutdown,
     }),
     [

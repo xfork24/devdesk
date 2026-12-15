@@ -203,6 +203,14 @@ devdesk-domain check-team confirmed.json --package candidate.zip --baseline-pack
 }
 ```
 
+### 领域包首页与业务标签
+
+SDK 默认将 `web.react` 首页装配为「业务总览」，每项业务对应一个标签，公共页面只展示一次。即使源码没有声明 `workbench`，原首页也会成为首项业务，名称取自入口标题，标识默认为 `overview`。直接访问 `tab=<业务标识>` 可打开对应业务。切换业务时保留已打开的页面，切换项目时隔离状态。没有 Web 首页的包和 `--no-ui` 构建不受影响。
+
+「添加新业务」由工作台跳转到已启用并声明接收入口的领域接入包，携带来源领域和可选的项目标识。接入项目选择已有领域包进行扩展。新版本激活后，首页和标签栏从同一业务清单读取新增项。生成总览不增加 RPC 权限。
+
+需要定制文案时可在 `workbench.businessLayout` 指定 `label` 和首页模块的组件导出名 `export`，由该组件复用 Web Core 的 `BusinessDirectory`。`business-overview` 保留给总览。已自带完整导航的特殊包可显式设置 `workbench: false`，已有通用工作台且采用专用首页的包可设置 `workbench.businessLayout: false`。新布局需要包含 `BusinessDirectory` 的 Web Core。
+
 手工维护的源码也可直接声明 `workbench.businesses`。第一项的 `id` 对应原首页，不重复写 `entry` 与 `export`。其余项各自声明页面，`workflows` 可包含多条精确入口流程引用，`required` 只检查已声明的 RPC。公共目录由 `pages` 统一装配。升级时用 `workbench.upgrade` 的 `digest` 和 `business` 指明基线 ZIP 和新增业务标识。Host 激活前会核对当前包、旧版契约、原入口和业务顺序。变更基线后必须重新比对，避免覆盖并行升级。
 
 ## 3. `usage-index.mjs` 反向引用索引工具

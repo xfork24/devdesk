@@ -27,6 +27,8 @@ type Shell = {
   selectProject: (id: string) => void;
   route: DomainRoute;
   navigate: (target: DomainDestination) => void;
+  receivers: ReadonlyArray<{ id: string; action: string }>;
+  openReceiver: (id: string) => void;
 };
 type Props = {
   domain: string;
@@ -150,10 +152,18 @@ export function DomainSandboxHost({
       epoch,
       contribution,
       project: shell.project,
+      receivers: shell.receivers,
       params: { ...shell.route.params },
       streamGeneration,
     }),
-    [epoch, contribution, shell.project, shell.route.params, streamGeneration],
+    [
+      epoch,
+      contribution,
+      shell.project,
+      shell.receivers,
+      shell.route.params,
+      streamGeneration,
+    ],
   );
   const initial = useRef(state);
   useLayoutEffect(() => {
@@ -244,6 +254,15 @@ export function DomainSandboxHost({
         const { type, id } = data;
         if (type === "ready") {
           clearTimeout(deadline.current);
+        } else if (type === "open-receiver") {
+          const { shell } = navigation.current;
+          if (
+            navigator.userActivation.isActive &&
+            typeof data.receiver === "string" &&
+            shell.receivers.some((target) => target.id === data.receiver)
+          ) {
+            shell.openReceiver(data.receiver);
+          }
         } else if (type === "sidebar") {
           setMenu(readSidebarMenu(data.menu));
         } else if (type === "page-error" && typeof data.reason === "string") {
