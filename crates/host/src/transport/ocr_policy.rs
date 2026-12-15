@@ -343,9 +343,176 @@ pub(super) fn resolve(
     Ok(context)
 }
 
+// An interrupted, metered call may already have been accepted by the provider.
+// Reconciliation reads detached, provider-signed receipts. It never repeats OCR,
+// trusts a service-supplied charge, or manufactures a material.process result.
+pub(crate) fn reconcile(engine: &Engine, project: &str, command: &str) -> Result<Option<Value>> {
+    let key = configuration_hash(&(project, command));
+    let Some(record) = engine
+        .store
+        .extension_state_get("devdesk.ocr.intent.v1", &key)?
+    else {
+        return Ok(None);
+    };
+    let intent = record.value;
+    let Ok(policy) = project_policy(project) else {
+        return Ok(None);
+    };
+    let Some((usage, proofs)) = verified_charges(&policy, &intent, project, &key) else {
+        return Ok(None);
+    };
+    let ns = "devdesk.ocr.reconciliation.v1";
+    let evidence = json!({"command_id":command,"intent":intent,"usage":usage,"proofs":proofs});
+    match engine
+        .store
+        .extension_state_put(ns, &key, Some(0), &evidence)
+    {
+        Ok(_) => Ok(Some(usage)),
+        Err(error) if error.retryable_conflict() => Ok(engine
+            .store
+            .extension_state_get(ns, &key)?
+            .filter(|saved| saved.value == evidence)
+            .map(|_| usage)),
+        Err(error) => Err(error),
+    }
+}
+
+fn verified_charges(
+    policy: &Value,
+    intent: &Value,
+    project: &str,
+    key: &str,
+) -> Option<(Value, Vec<Value>)> {
+    if intent["project"] != project
+        || intent["ocr"]["policy_revision"] != configuration_hash(&("ocr/1", project, policy))
+    {
+        return None;
+    }
+    let directory = PathBuf::from(policy["receipt_directory"].as_str()?);
+    let meta = directory.symlink_metadata().ok()?;
+    if !directory.is_absolute() || !meta.is_dir() {
+        return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if meta.permissions().mode() & 0o077 != 0 {
+            return None;
+        }
+    }
+    let profile = policy["profiles"]
+        .as_array()?
+        .iter()
+        .find(|v| v["id"] == intent["ocr"]["profile"])?;
+    let images = intent["images"].as_u64()?;
+    let regions = intent["regions"].as_u64()?;
+    let attempts = profile["max_attempts"].as_u64()?;
+    let engines = profile["engines"].as_array()?.get(..attempts as usize)?;
+    if !(1..=8).contains(&images) || !(1..=12).contains(&regions) || !(1..=4).contains(&attempts) {
+        return None;
+    }
+    let mut proofs = vec![];
+    let mut charged = 0u64;
+    // Derivation matches sdk/domain/lib/materials/ocr_engines.py. For a fallback
+    // path the provider must also attest to any unbilled or unattempted crops.
+    for (seq, engine) in engines.iter().enumerate() {
+        if matches!(engine["kind"].as_str(), Some("tesseract" | "apple_vision")) {
+            continue;
+        }
+        let public_key = STANDARD
+            .decode(engine["receipt_public_key"].as_str()?)
+            .ok()?
+            .try_into()
+            .ok()?;
+        for page in 0..images {
+            for crop in 0..regions {
+                let id = MaterialRef::digest(format!("{key}/{page}/{seq}/{crop}").as_bytes());
+                let file = directory.join(format!("{id}.json"));
+                let meta = file.symlink_metadata().ok()?;
+                if !meta.is_file() || meta.len() > 8192 {
+                    return None;
+                }
+                let bytes = std::fs::read(file).ok()?;
+                let proof: Value = serde_json::from_slice(&bytes).ok()?;
+                let amount = verify_receipt(&proof, &public_key, engine, &id)?;
+                charged = charged.checked_add(amount)?;
+                proofs.push(proof);
+            }
+        }
+    }
+    if proofs.is_empty() || charged > profile["budget_micros"].as_u64()? {
+        return None;
+    }
+    let usage = json!({"charged_micros":charged,"receipt_count":proofs.len(),
+        "receipt_digest":configuration_hash(&proofs),"reconciled":true});
+    Some((usage, proofs))
+}
+
+fn verify_receipt(proof: &Value, public_key: &[u8; 32], engine: &Value, id: &str) -> Option<u64> {
+    let payload = proof["payload"].as_str()?;
+    let signature = STANDARD
+        .decode(proof["signature"].as_str()?)
+        .ok()?
+        .try_into()
+        .ok()?;
+    let message = format!("devdesk-ocr-receipt-v1\n{payload}");
+    if !devdesk_adapters::domain_packages::signature::ed25519_verify(
+        public_key,
+        message.as_bytes(),
+        &signature,
+    ) {
+        return None;
+    }
+    let record: Value = serde_json::from_str(payload).ok()?;
+    let amount = record["charged_micros"].as_u64()?;
+    if record["request_id"] != id
+        || ["provider", "model", "revision"]
+            .iter()
+            .any(|k| record[*k] != engine[*k])
+        || amount > engine["cost_micros"].as_u64()?
+    {
+        return None;
+    }
+    match record["status"].as_str()? {
+        "charged" if amount > 0 => Some(amount),
+        "not_charged" if amount == 0 => Some(0),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn receipt_signature_binds_attempt_identity_model_and_cost() {
+        // Synthetic provider's public key and proof, without the signing key.
+        let public = STANDARD
+            .decode("UJN2RN366806caG34lyjMgYi5qJd0w8ZT+gpw170Pig=")
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let mut proof = json!({
+            "payload":r#"{"provider":"synthetic","model":"fixed-2","revision":"v2","request_id":"74121c0ff32212414b6cb21823f67583f79b63f27228bc46fa5df12747d0666b","status":"charged","charged_micros":5}"#,
+            "signature":"MCkBaVfHcrKQmzIVzfiEpB8iigXdthAUL78b1U53M///w2cWvFyLXuw+ZAIZWxQTKMOT2MQ3qUKku+Uq3I7GCw=="
+        });
+        let id = MaterialRef::digest(b"intent/0/0/0");
+        let engine =
+            json!({"provider":"synthetic","model":"fixed-2","revision":"v2","cost_micros":5});
+        assert_eq!(verify_receipt(&proof, &public, &engine, &id), Some(5));
+        assert_eq!(verify_receipt(&proof, &public, &engine, "other"), None);
+        for (field, value) in [
+            ("revision", json!("v3")),
+            ("model", json!("other")),
+            ("cost_micros", json!(4)),
+        ] {
+            let mut different = engine.clone();
+            different[field] = value;
+            assert_eq!(verify_receipt(&proof, &public, &different, &id), None);
+        }
+        proof["payload"] = json!(proof["payload"].as_str().unwrap().replace(":5}", ":4}"));
+        assert_eq!(verify_receipt(&proof, &public, &engine, &id), None);
+    }
 
     #[test]
     fn deployment_cannot_downgrade_or_impersonate_loopback() {
