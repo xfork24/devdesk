@@ -485,6 +485,65 @@ pub(crate) fn include_purge_members(
     })
 }
 
+// A pack may hold evidence for more than one root. Restore missing files of
+// surviving sessions and operations only, without replacing newer live files.
+fn preserve_execution_files(conn: &Connection, root: &Path, feature: &str) -> Result<()> {
+    let hashes: BTreeMap<String, (u64, String)> =
+        serde_json::from_value(manifest(root, feature)?["members"].clone()).map_err(storage)?;
+    let mut zip = archive(root, feature)?;
+    let mut sessions = conn
+        .prepare_cached("SELECT 1 FROM main.sessions WHERE id=?1")
+        .map_err(storage)?;
+    let mut operations = conn
+        .prepare_cached("SELECT 1 FROM main.extension_operations WHERE id=?1")
+        .map_err(storage)?;
+    for (name, (size, hash)) in hashes {
+        let Some((kind, tail)) = name
+            .strip_prefix("execution/")
+            .and_then(|s| s.split_once('/'))
+        else {
+            continue;
+        };
+        let (lookup, id) = match kind {
+            "sessions" => (&mut sessions, tail.split_once('/').map(|v| v.0)),
+            "tests" => (&mut operations, tail.split_once('/').map(|v| v.0)),
+            "git-operations" => (&mut operations, split_journal(tail).map(|v| v.1)),
+            _ => continue,
+        };
+        let Some(id) = id.filter(|id| uuid::Uuid::parse_str(id).is_ok()) else {
+            continue;
+        };
+        if !lookup.exists([id]).map_err(storage)? {
+            continue;
+        }
+        let mut path = root.to_owned();
+        for part in Path::new(&name).components() {
+            let std::path::Component::Normal(part) = part else {
+                return Err(err("storage", "执行归档路径无效"));
+            };
+            path.push(part);
+            reject_symlink(&path)?;
+        }
+        if path.is_file() {
+            continue;
+        }
+        let parent = path
+            .parent()
+            .ok_or_else(|| err("storage", "执行归档路径无效"))?;
+        fs::create_dir_all(parent).map_err(storage)?;
+        let mut temporary = tempfile::NamedTempFile::new_in(parent).map_err(storage)?;
+        let mut entry = zip.by_name(&name).map_err(storage)?;
+        require(
+            entry.size() == size
+                && std::io::copy(&mut entry, &mut temporary).map_err(storage)? == size
+                && digest_reader(&mut File::open(temporary.path()).map_err(storage)?)? == hash,
+            "执行证据校验失败",
+        )?;
+        temporary.persist_noclobber(path).map_err(storage)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn detach(conn: &Connection, root: &Path, feature: &str) -> Result<bool> {
     let sealed = conn
         .prepare_cached("SELECT 1 FROM feature_archives WHERE feature_id=?1")
@@ -494,6 +553,7 @@ pub(crate) fn detach(conn: &Connection, root: &Path, feature: &str) -> Result<bo
     if !sealed {
         return Ok(false);
     }
+    preserve_execution_files(conn, root, feature)?;
     payload_store::preserve_before_feature_removal(conn, root, feature)?;
     history_archive::preserve_before_feature_removal(conn, feature)?;
     for table in [

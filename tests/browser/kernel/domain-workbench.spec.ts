@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { softwarePackage } from "../support/artifacts";
 import { expect, test } from "../support/kernel";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -63,7 +64,7 @@ test.use({
       );
       const pkg = resolve(dir, "production.zip");
       build("build", source, "--out", pkg);
-      await use([pkg, intake]);
+      await use([pkg, intake, softwarePackage]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -164,4 +165,20 @@ test("已有包保留业务草稿并从来源项目打开接入申请", async ({
   await expect(
     frame.getByText("production · 新增业务 printing", { exact: false }),
   ).toBeVisible();
+});
+
+test("软件开发包保留工程导航，启用接入包后也不插入新增业务", async ({
+  page,
+}) => {
+  await page.goto("/?domain=software-development");
+  const sidebar = page.locator("aside.sidebar");
+  await expect(
+    sidebar.getByRole("button", { name: "domain-onboarding", exact: true }),
+  ).toBeVisible();
+  await expect(
+    sidebar.getByRole("navigation", { name: "软件开发导航" }),
+  ).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /新增业务/ })).toHaveCount(
+    0,
+  );
 });

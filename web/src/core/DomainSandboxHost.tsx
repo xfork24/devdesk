@@ -116,7 +116,12 @@ async function bridgeRpc(
     const command = JSON.stringify(params, null, 2);
     if (command.length > 8192)
       throw new RpcError("invalid_params", "操作内容过长，请在受信工作区处理");
-    if (!window.confirm(`授权领域操作\n\n${method}\n${command}`))
+    const prompt =
+      method === "domain.entity.purge" &&
+      typeof params.root_instance_id === "string"
+        ? `永久删除工作及其专属会话、交付和关联业务数据？此操作无法撤销。\n项目 ${params.project_id}\n执行 ${params.root_instance_id}`
+        : `授权领域操作\n\n${method}\n${command}`;
+    if (!window.confirm(prompt))
       throw new RpcError("permission_denied", "操作员取消授权");
     return bridgeRpc(lease, method, params, signal, true);
   }
@@ -305,7 +310,13 @@ export function DomainSandboxHost({
             data.params,
             AbortSignal.any([
               controller.signal,
-              AbortSignal.timeout(binary ? 180_000 : 30_000),
+              AbortSignal.timeout(
+                data.method === "domain.entity.purge"
+                  ? 300_000
+                  : binary
+                    ? 180_000
+                    : 30_000,
+              ),
             ]),
           )
             .then(

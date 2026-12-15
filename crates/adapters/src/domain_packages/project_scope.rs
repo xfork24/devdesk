@@ -421,7 +421,7 @@ impl DomainPackages {
         &self,
         project: &str,
         epoch: u64,
-        (parent, child, relation): (&str, &str, &str),
+        entity_relation: Option<(&str, &str, &str)>,
         action: impl FnOnce(BTreeMap<String, BTreeSet<String>>) -> Result<T>,
     ) -> Result<T> {
         let domain = self.require_project_domain(project)?;
@@ -436,18 +436,20 @@ impl DomainPackages {
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let package = entry.package.as_ref();
         self.require_admission(&domain, None, None)?;
-        require(
-            parent != child
-                && package.entity_types.contains_key(parent)
-                && package
-                    .entity_types
-                    .get(child)
-                    .and_then(|child| child.relations.get(relation))
-                    .is_some_and(|link| {
-                        link.target == parent && link.min_items == 1 && link.max_items == 1
-                    }),
-            "永久删除需要活动领域声明的具有唯一父归属的子对象关系",
-        )?;
+        if let Some((parent, child, relation)) = entity_relation {
+            require(
+                parent != child
+                    && package.entity_types.contains_key(parent)
+                    && package
+                        .entity_types
+                        .get(child)
+                        .and_then(|child| child.relations.get(relation))
+                        .is_some_and(|link| {
+                            link.target == parent && link.min_items == 1 && link.max_items == 1
+                        }),
+                "永久删除需要活动领域声明的具有唯一父归属的子对象关系",
+            )?;
+        }
         let optional_relations = package
             .entity_types
             .iter()
@@ -456,7 +458,10 @@ impl DomainPackages {
                     .relations
                     .iter()
                     .filter(|(_, link)| {
-                        link.min_items == 0 && (link.target == parent || link.target == child)
+                        link.min_items == 0
+                            && entity_relation.is_none_or(|(parent, child, _)| {
+                                link.target == parent || link.target == child
+                            })
                     })
                     .map(|(name, _)| name.clone())
                     .collect();

@@ -457,7 +457,7 @@ fn read_selected(
         let tx = copy.transaction().map_err(storage)?;
         remove_write_triggers(&tx)?;
         feature_pack::with_database(root, &feature, &digest, |archive| {
-            merge(&tx, archive)?;
+            merge(&tx, archive, false)?;
             history_archive::expand_feature_cache(&tx, archive, root, &feature)
         })?;
         tx.execute_batch(READ_INDEXES).map_err(storage)?;
@@ -501,7 +501,7 @@ fn remove_write_triggers(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn merge(destination: &Connection, archive: &Connection) -> Result<()> {
+pub(super) fn merge(destination: &Connection, archive: &Connection, restoring: bool) -> Result<()> {
     let tables = feature_projection::TABLES;
     for (table, _) in tables {
         if !archive
@@ -525,7 +525,7 @@ fn merge(destination: &Connection, archive: &Connection) -> Result<()> {
             .into_iter()
             .filter_map(|(name, hidden)| (hidden == 0).then_some(format!("\"{name}\"")))
             .collect::<Vec<_>>();
-        if feature_projection::order(table) == "rowid" {
+        if feature_projection::order(table) == "rowid" && !restoring {
             // Preserve the archive order, with all project-side versions after it.
             destination
                 .execute_batch(&format!("UPDATE {table} SET rowid=rowid+1000000000"))
@@ -541,8 +541,13 @@ fn merge(destination: &Connection, archive: &Connection) -> Result<()> {
                 "INSERT INTO {table} ({cols}) VALUES({values}) ON CONFLICT DO NOTHING"
             ))
             .map_err(storage)?;
+        let order = if feature_projection::order(table) == "rowid" {
+            " ORDER BY rowid"
+        } else {
+            ""
+        };
         let mut query = archive
-            .prepare(&format!("SELECT {cols} FROM {table}"))
+            .prepare(&format!("SELECT {cols} FROM {table}{order}"))
             .map_err(storage)?;
         let mut rows = query.query([]).map_err(storage)?;
         while let Some(row) = rows.next().map_err(storage)? {

@@ -1,0 +1,56 @@
+import type { Row } from "../sdk/rpc-types";
+
+export const date = (t: number) =>
+  new Date(t).toLocaleString("zh-CN", { hour12: false });
+export function group(task: Row) {
+  if (task.pending)
+    return task.decisions?.some(
+      (d: Row) => d.can_decide || d.can_delegate || d.can_revoke,
+    )
+      ? "我的决定"
+      : "等待决定";
+  if (task.status === "completed" && task.completion_id) return "已交付";
+  if (task.status === "cancelled") return "已取消";
+  if (
+    task.paused ||
+    task.alerts?.some((id: string) => id !== "cost_incomplete") ||
+    task.status === "failed" ||
+    task.steps?.some((s: Row) =>
+      [
+        "failed",
+        "waiting_input",
+        "waiting_confirmation",
+        "needs_reconciliation",
+      ].includes(s.status),
+    )
+  )
+    return "受阻";
+  return "正在推进";
+}
+export function nextAction(task: Row) {
+  const step =
+    task.steps?.find((s: Row) =>
+      [
+        "failed",
+        "waiting_input",
+        "waiting_confirmation",
+        "needs_reconciliation",
+      ].includes(s.status),
+    ) || task.steps?.find((s: Row) => s.status === "running");
+  const responsible =
+    step?.agent ||
+    task.controllers?.find((c: Row) => c.status === "active")?.role;
+  if (group(task) === "等待决定") return "等待授权人员作出决定";
+  if (task.pending) return `请核对 ${task.pending} 项决定`;
+  if (task.paused) return "工作已暂停，请负责人核对后恢复";
+  if (task.alerts?.includes("effect_unknown"))
+    return "请先核对外部结果，再决定是否重试";
+  if (task.status === "completed")
+    return task.completion_id ? "工作流已验收" : "等待核对完成记录";
+  if (task.status === "cancelled") return "工作已取消";
+  if (task.status === "failed") return "工作执行失败";
+  return (
+    [responsible, step?.step, step?.reason].filter(Boolean).join(" · ") ||
+    "等待调度进展"
+  );
+}

@@ -327,6 +327,9 @@ test.describe("接入工作台", () => {
     await expect(
       frame.getByRole("heading", { name: "项目设置" }),
     ).toBeVisible();
+    await expect(
+      nav.getByRole("button", { name: /项目管理|需求与改进/ }),
+    ).toHaveCount(0);
     await section("执行与交付");
     await expect(frame.getByLabel("项目工作")).toBeVisible();
     await section("角色讨论");

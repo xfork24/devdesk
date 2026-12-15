@@ -77,7 +77,8 @@ export function createRequest(transport?: Request): Request {
                   "runtime.prepare",
                 ].includes(method)
                   ? 25 * 60 * 1000
-                  : method === "codex.auth.start" ||
+                  : method === "domain.entity.purge" ||
+                      method === "codex.auth.start" ||
                       method === "configuration.templates.reset"
                     ? 5 * 60 * 1000
                     : 30000,

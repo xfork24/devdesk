@@ -505,3 +505,89 @@ fn snapshot_keeps_frozen_source_ancestry_without_following_literal_inputs() {
         );
     }
 }
+
+#[test]
+fn deleting_one_archived_run_keeps_its_sibling_and_shared_entity() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = id();
+    let work = id();
+    let roots = [id(), id()];
+    let root = dir.path().join("projects").join(&project);
+    drop(SqliteStore::open_project(dir.path(), &project).unwrap());
+    let mut db = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
+    initialize(&db).unwrap();
+    feature_projection::initialize(&db).unwrap();
+    db.execute("INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision) VALUES(?1,'test','unused',1,'live',1)", [&project]).unwrap();
+    let insert = "INSERT INTO governance_records VALUES(?1,?2,?3,json_quote('project:'||?4),'test',1,NULL,'hash','{}',?5,0,1,1)";
+    let entity = json!({"payload":json!({"project_id":project,"id":work,"type_ref":"test.job:1","data":{}}).to_string()});
+    db.execute(
+        insert,
+        params![work, "domain_entity", work, project, entity.to_string()],
+    )
+    .unwrap();
+    for run in &roots {
+        let data = json!({"project_id":project,"root_instance_id":run,"owner_id":work,"steps":[],"status":"cancelled"});
+        db.execute(
+            insert,
+            params![run, "workflow_instance", work, project, data.to_string()],
+        )
+        .unwrap();
+    }
+    let child = id();
+    let task = json!({"payload":json!({"project_id":project,"id":child,"type_ref":"test.task:1","relations":{"parent":[work]}}).to_string()});
+    db.execute(
+        insert,
+        params![child, "domain_entity", child, project, task.to_string()],
+    )
+    .unwrap();
+    let instance = json!({"project_id":project,"root_instance_id":roots[0],"owner_id":child,"steps":[],"status":"completed","parent_execution_id":id()});
+    db.execute(
+        insert,
+        params![
+            id(),
+            "workflow_instance",
+            child,
+            project,
+            instance.to_string()
+        ],
+    )
+    .unwrap();
+    let ticket = id();
+    for (key, data) in [
+        (
+            format!("in:{ticket}"),
+            json!({"target_root":roots[0],"status":"accepted"}),
+        ),
+        (format!("parent:{work}"), json!({"id":ticket})),
+        (format!("package:{ticket}"), json!({"receipt":true})),
+        ("entry:test".to_owned(), json!({"name":"test"})),
+    ] {
+        db.execute("INSERT INTO extension_state(extension_id,key,value,revision,updated_at) VALUES(?1,?2,?3,1,0)",
+            params![devdesk_core::workflow_delegation::NAMESPACE,key,data.to_string()]).unwrap();
+    }
+    package(&mut db, &root, &project, &work, &roots, false).unwrap();
+    feature_projection::cut(&mut db, &root, &work).unwrap();
+    drop(db);
+    let store = SqliteStore::open_project(dir.path(), &project).unwrap();
+    let remove = |index: usize, revision: u64| {
+        store.purge_work(
+            &json!({"id":roots[index],"revision":revision,"by_root":true}),
+            &|_| Ok(()),
+        )
+    };
+    assert!(remove(0, 2).is_err());
+    assert!(pack_path(&root, &work).unwrap().exists());
+    remove(0, 1).unwrap();
+    remove(0, 1).unwrap();
+    let remaining = || {
+        let db = Connection::open(root.join("project.sqlite3")).unwrap();
+        assert_eq!(
+            strings(&db, "SELECT key FROM extension_state").unwrap(),
+            ["entry:test"]
+        );
+        strings(&db,"SELECT id FROM governance_records WHERE type IN ('workflow_instance','domain_entity') ORDER BY type").unwrap()
+    };
+    assert_eq!(remaining(), [work, roots[1].clone()]);
+    remove(1, 1).unwrap();
+    assert!(remaining().is_empty());
+}

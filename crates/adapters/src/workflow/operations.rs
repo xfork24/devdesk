@@ -64,6 +64,28 @@ const ROOTS: &str = r#"
    AND i.data->>'$.parent_execution_id' IS NULL AND (?2 IS NULL OR i.id=?2)
  ORDER BY i.rowid DESC LIMIT ?3 OFFSET ?4"#;
 
+// Contributions can display the same delivery and scheduling facts as the
+// worklist without receiving operator decisions, leases or delegation grants.
+pub(super) fn execution_info(
+    conn: &Connection,
+    project: &str,
+    records: &[ConfigurationRecord],
+) -> Result<Value> {
+    let mut info = json!({});
+    let mut query = conn.prepare_cached(ROOTS).map_err(storage)?;
+    for record in records {
+        let raw: Option<String> = query
+            .query_row(params![project, record.id, 1, 0], |row| row.get(0))
+            .optional()
+            .map_err(storage)?;
+        if let Some(raw) = raw {
+            let task: Value = serde_json::from_str(&raw).map_err(storage)?;
+            info[&record.id] = json!({"mode":task["mode"],"completion_id":task["completion_id"]});
+        }
+    }
+    Ok(info)
+}
+
 const DECISIONS: &str = r#"
  SELECT json_object('id',d.id,'revision',d.revision,'instance_id',d.definition_id,'created_at',d.created_at,
    'status',d.data->>'$.status','operation',d.data->>'$.request.operation',

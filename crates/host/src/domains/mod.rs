@@ -1049,6 +1049,47 @@ fn dispatch_inner(
                 },
             )
         }
+        "domain.entity.purge" if params.get("root_instance_id").is_some() => {
+            let project = text("project_id")?;
+            let root = text("root_instance_id")?;
+            let revision = params["expected_revision"]
+                .as_u64()
+                .ok_or_else(|| err("invalid_params", "缺少执行记录修订"))?;
+            command_identity(&params)?;
+            let context = origin.context(Some(project.to_owned()))?;
+            if !context
+                .operator_identity()
+                .is_some_and(|identity| identity.grant.is_none())
+            {
+                return Err(err("permission_denied", "只有工作台操作员可以永久删除工作"));
+            }
+            if params.get("entity_id").is_some() || params.get("child_relation").is_some() {
+                return Err(err("invalid_params", "不能同时指定执行记录和领域对象"));
+            }
+            let (domain, current) = packages
+                .project_binding(project)?
+                .ok_or_else(|| err("domain_inactive", "项目所属领域不可用"))?;
+            let epoch = params
+                .get("domain_epoch")
+                .or_else(|| params.get("epoch"))
+                .and_then(Value::as_u64)
+                .ok_or_else(|| err("invalid_params", "缺少活动领域代次"))?;
+            if domain_id != Some(domain.as_str()) || current != epoch {
+                return Err(err(
+                    "revision_conflict",
+                    "项目所属领域已变化，请刷新工作列表",
+                ));
+            }
+            packages.with_work_purge(project, epoch, None, |optional_relations| {
+                workspace
+                    .project_engine(Some(project))?
+                    .store
+                    .purge_domain_work(
+                        &json!({"id":root,"revision":revision,"by_root":true,"optional_relations":optional_relations}),
+                        &|plan| workspace.purge_local_work(project, plan),
+                    )
+            })
+        }
         "domain.entity.delete" | "domain.entity.purge" => {
             let project = text("project_id")?;
             let id = entity()?;
@@ -1063,7 +1104,7 @@ fn dispatch_inner(
                 let parent = text("type_ref")?;
                 let child = text("child_type_ref")?;
                 let relation = text("child_relation")?;
-                return packages.with_work_purge(project, epoch()?, (parent, child, relation), |optional_relations| {
+                return packages.with_work_purge(project, epoch()?, Some((parent, child, relation)), |optional_relations| {
                     workspace.project_engine(Some(project))?.store.purge_domain_work(
                         &json!({"id":id,"revision":expected,"type_ref":parent,"child_type_ref":child,"child_relation":relation,"optional_relations":optional_relations}),
                         &|plan| workspace.purge_local_work(project, plan),

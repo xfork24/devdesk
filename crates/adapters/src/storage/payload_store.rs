@@ -164,6 +164,15 @@ fn verify(body: &Body, bytes: &[u8]) -> Result<()> {
 }
 
 fn put(root: &Path, bytes: &[u8], artifact: Option<&Artifact>) -> Result<Body> {
+    put_body(root, bytes, artifact, true)
+}
+
+fn put_body(
+    root: &Path,
+    bytes: &[u8],
+    artifact: Option<&Artifact>,
+    reuse_pack: bool,
+) -> Result<Body> {
     let mut body = Body {
         sha256: format!("{:x}", Sha256::digest(bytes)),
         bytes: bytes.len(),
@@ -184,7 +193,9 @@ fn put(root: &Path, bytes: &[u8], artifact: Option<&Artifact>) -> Result<Body> {
         sync_directory(path.parent().unwrap())?;
         return Ok(body);
     }
-    if root.join("payloads/packs").is_dir() || feature_pack::has_archive_directory(root) {
+    if reuse_pack
+        && (root.join("payloads/packs").is_dir() || feature_pack::has_archive_directory(root))
+    {
         let conn = Connection::open_with_flags(
             root.join("project.sqlite3"),
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -1177,7 +1188,12 @@ pub(super) fn preserve_before_feature_removal(
             )?
         }
         .ok_or_else(|| err("storage", "仍在使用的共享正文缺失"))?;
-        put(root, &bytes, None)?;
+        // A separate reader can still see the retiring pack until commit.
+        // Do not deduplicate a surviving reference against that pack.
+        require(
+            put_body(root, &bytes, None, false)?.sha256 == hash,
+            "保留的共享正文摘要不符",
+        )?;
     }
     conn.execute(
         "DELETE FROM payload_pack_objects WHERE pack IN

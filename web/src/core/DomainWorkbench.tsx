@@ -733,7 +733,10 @@ export function AppRoot() {
               <>
                 {packageNavigation}
                 {outlet}
-                {navigationDomain &&
+                {/* Bound workbenches own their navigation and choose which
+                    receiver actions to expose in their business directory. */}
+                {!bound &&
+                  navigationDomain &&
                   targets.map((d) => (
                     <ActionButton
                       key={d.id}

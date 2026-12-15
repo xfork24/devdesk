@@ -24,6 +24,8 @@ import { RoleConversation } from "./RoleConversation";
 import { ProjectImprovement } from "./ProjectImprovement";
 import { CallHistory } from "./Integrations";
 import { WorkflowDelegations } from "./WorkflowDelegations";
+import { WorkSummary } from "./WorkSummary";
+import { WorkPager } from "./WorkPager";
 import { WorkflowInstanceView } from "./WorkflowInstanceView";
 
 type Item = DomainSidebar["groups"][number]["items"][number] & {
@@ -161,7 +163,13 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
           tab === "execution"
             ? await request(
                 "query.project_workflow_summary",
-                { project_id: projectId, limit: 20, offset },
+                {
+                  project_id: projectId,
+                  view: "execution",
+                  limit: 10,
+                  offset,
+                  include_history: true,
+                },
                 { fresh: true, signal },
               )
             : undefined;
@@ -235,7 +243,7 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
       case "requests":
         return <WorkflowDelegations request={request} projectId={project.id} />;
       case "execution": {
-        const { records, total } = data!.executions;
+        const { records, total, execution_info } = data!.executions;
         const current = records.find(
           (row: Row) => row.id === route.params.root,
         );
@@ -260,36 +268,42 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
               </>
             ) : (
               <>
-                {records.length === 0 && <p>当前没有执行记录</p>}
-                {records.map((record: Row) => (
-                  <p key={record.id}>
-                    <button onClick={() => route.push({ root: record.id })}>
-                      {record.name} · {record.data.status}
-                    </button>
-                  </p>
-                ))}
-                {total > 20 && (
-                  <div className="actions">
-                    <button
-                      disabled={!offset}
-                      onClick={() =>
-                        route.replace({
-                          offset: String(Math.max(0, offset - 20)),
-                        })
-                      }
-                    >
-                      上一页
-                    </button>
-                    <button
-                      disabled={offset + 20 >= total}
-                      onClick={() =>
-                        route.replace({ offset: String(offset + 20) })
-                      }
-                    >
-                      下一页
-                    </button>
-                  </div>
-                )}
+                <div className="work-tree work-executions">
+                  {records.length === 0 && <p>当前没有执行记录</p>}
+                  {records.map((record: Row) => (
+                    <article className="work-row" key={record.id}>
+                      <WorkSummary
+                        request={request}
+                        projectId={project.id}
+                        isolated={isolated}
+                        canDelete={!!canRequest?.("domain.entity.purge")}
+                        task={{
+                          root_instance_id: record.id,
+                          title: record.name,
+                          status: record.data.status,
+                          paused: record.data.paused,
+                          revision: record.revision,
+                          created_at: record.created_at,
+                          ...execution_info?.[record.id],
+                        }}
+                        open={() => route.push({ root: record.id })}
+                        onDeleted={() => {
+                          if (offset && records.length === 1)
+                            route.replace({
+                              offset: String(Math.max(0, offset - 10)),
+                            });
+                          else void refresh();
+                        }}
+                      />
+                    </article>
+                  ))}
+                  <WorkPager
+                    label="工作"
+                    page={Math.floor(offset / 10)}
+                    count={Math.ceil(total / 10)}
+                    change={(n) => route.replace({ offset: String(n * 10) })}
+                  />
+                </div>
               </>
             )}
           </section>

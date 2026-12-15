@@ -463,6 +463,148 @@ fn detach_incoming(
     )
 }
 
+// The delegation ledger stores local tickets separately from entity-owned
+// extension state. A peer's own project and its accepted work remain intact.
+fn select_delegations(conn: &Connection, root: &str, ids: &mut BTreeSet<String>) -> Result<()> {
+    let namespace = devdesk_core::workflow_delegation::NAMESPACE;
+    let mut stmt = conn
+        .prepare(
+            "SELECT key,value->>'$.status' FROM extension_state WHERE extension_id=?1
+        AND ((key LIKE 'out:%' AND value->>'$.root'=?2) OR
+             (key LIKE 'in:%' AND value->>'$.target_root'=?2))",
+        )
+        .map_err(storage)?;
+    let mut keys = vec![format!("root:{root}")];
+    for item in stmt
+        .query_map(params![namespace, root], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(storage)?
+    {
+        let (key, status) = item.map_err(storage)?;
+        if !matches!(
+            status.as_str(),
+            "completed" | "accepted" | "cancelled" | "rejected" | "expired" | "failed"
+        ) {
+            return Err(err(
+                "domain_entity_busy",
+                "此工作还有未结束的委托，请先处理委托",
+            ));
+        }
+        if let Some(id) = key.strip_prefix("out:") {
+            ids.insert(id.to_owned());
+            keys.push(format!("job:{id}"));
+        } else if let Some(id) = key.strip_prefix("in:") {
+            ids.insert(id.to_owned());
+            keys.push(format!("package:{id}"));
+            conn.execute("INSERT OR IGNORE INTO purge_work_ids SELECT 'extension_state',json_array(extension_id,key)
+                FROM extension_state WHERE extension_id=?1 AND key LIKE 'parent:%' AND value->>'$.id'=?2", params![namespace,id]).map_err(storage)?;
+        }
+        keys.push(key);
+    }
+    for key in keys {
+        conn.execute("INSERT OR IGNORE INTO purge_work_ids SELECT 'extension_state',json_array(extension_id,key)
+           FROM extension_state WHERE extension_id=?1 AND key=?2", params![namespace,key]).map_err(storage)?;
+    }
+    Ok(())
+}
+
+// A single sealed archive may contain several runs of the same matter. Bring
+// only that verified archive back into this transaction before computing the
+// deletion closure. The online rows win, exactly as in the read projection.
+// Replaying historic rows must not fire live workflow/dispatch triggers.
+fn restore_root_pack(
+    conn: &Connection,
+    root: &Path,
+    project: &str,
+    id: &str,
+) -> Result<Option<String>> {
+    let pack: Option<(String, String)> = conn
+        .query_row(
+            "SELECT feature_id,digest FROM feature_archives WHERE project_id=?1 AND EXISTS
+           (SELECT 1 FROM json_each(roots) WHERE value=?2)",
+            params![project, id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(storage)?;
+    let Some((owner, digest)) = pack else {
+        return Ok(None);
+    };
+    let cut = conn
+        .prepare("SELECT 1 FROM feature_cuts WHERE feature_id=?1")
+        .map_err(storage)?
+        .exists([&owner])
+        .map_err(storage)?;
+    if cut {
+        let triggers = rows(
+            conn,
+            "SELECT json_array(name,sql,tbl_name) FROM sqlite_schema WHERE type='trigger'",
+            [],
+        )?;
+        let mut restore = Vec::new();
+        for row in triggers {
+            let (name, sql, table): (String, String, String) =
+                serde_json::from_str(&row).map_err(storage)?;
+            if feature_projection::TABLES
+                .iter()
+                .any(|(name, _)| *name == table)
+            {
+                conn.execute_batch(&format!("DROP TRIGGER \"{}\"", name.replace('"', "\"\"")))
+                    .map_err(storage)?;
+                restore.push(sql);
+            }
+        }
+        conn.execute_batch("PRAGMA defer_foreign_keys=ON")
+            .map_err(storage)?;
+        feature_pack::with_database(root, &owner, &digest, |archive| {
+            feature_cache::merge(conn, archive, true)
+        })?;
+        for sql in restore {
+            conn.execute_batch(&sql).map_err(storage)?;
+        }
+    }
+    Ok(Some(owner))
+}
+
+// Keep the substring semantics of SQLite instr(), but scan each surviving
+// record once instead of once per artifact or snapshot in a large archive.
+fn preserve_references(
+    conn: &Connection,
+    candidates: &BTreeSet<String>,
+    kind: &str,
+    sql: &str,
+) -> Result<()> {
+    if candidates.is_empty() {
+        return Ok(());
+    }
+    let patterns = candidates.iter().collect::<Vec<_>>();
+    let matcher = aho_corasick::AhoCorasick::new(&patterns).map_err(storage)?;
+    let mut query = conn.prepare(sql).map_err(storage)?;
+    let mut rows = query.query([]).map_err(storage)?;
+    let mut kept = BTreeSet::new();
+    while let Some(row) = rows.next().map_err(storage)? {
+        let bytes = row
+            .get_ref(0)
+            .map_err(storage)?
+            .as_bytes()
+            .map_err(storage)?;
+        for found in matcher.find_overlapping_iter(bytes) {
+            kept.insert(found.pattern().as_usize());
+        }
+    }
+    drop(rows);
+    let mut remove = conn
+        .prepare_cached("DELETE FROM purge_work_ids WHERE kind=?1 AND id=?2")
+        .map_err(storage)?;
+    for i in kept {
+        remove
+            .execute(params![kind, patterns[i]])
+            .map_err(storage)?;
+    }
+    Ok(())
+}
+
 fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
     require(
         conn.query_row(
@@ -480,36 +622,101 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
     let relation = request["child_relation"].as_str().unwrap_or_default();
     let records = governance(conn, project)?;
     let entity_id = |record: &Governance| record.data["payload"]["id"].as_str().map(str::to_owned);
-    let target = records
-        .iter()
-        .find(|record| record.kind == "domain_entity" && record.data["payload"]["id"] == id)
-        .ok_or_else(|| err("not_found", "领域对象不存在或已删除"))?;
-    require(
-        target.data["payload"]["type_ref"] == parent,
-        "待删除对象的类型与请求不符",
-    )?;
-    if target.revision != revision {
-        return Err(err("revision_conflict", "领域对象修订已变化，请刷新后重试"));
-    }
-    let mut owners = BTreeSet::from([id.to_owned()]);
-    for row in &records {
-        if row.kind == "domain_entity"
-            && row.data["payload"]["type_ref"] == child
-            && row.data["payload"]["relations"][relation] == json!([id])
-            && let Some(id) = entity_id(row)
-        {
-            owners.insert(id);
-        }
-    }
+    let mut owners = BTreeSet::new();
     let mut selected = BTreeSet::new();
     let mut workflow_ids = BTreeSet::new();
-    for row in &records {
-        if row.kind == "workflow_instance"
-            && row.data["owner_id"]
-                .as_str()
-                .is_some_and(|owner| owners.contains(owner))
-        {
-            workflow_ids.insert(row.id.clone());
+    if request["by_root"] == true {
+        let root = records
+            .iter()
+            .find(|r| {
+                r.id == id
+                    && r.kind == "workflow_instance"
+                    && r.data["root_instance_id"] == id
+                    && r.data["parent_execution_id"].is_null()
+            })
+            .ok_or_else(|| err("not_found", "项目中找不到此主流程，可能已经删除"))?;
+        if root.revision != revision {
+            return Err(err("revision_conflict", "工作进度已变化，请刷新后重试"));
+        }
+        if !matches!(
+            root.data["status"].as_str(),
+            Some("completed" | "cancelled" | "failed")
+        ) {
+            return Err(err(
+                "domain_entity_busy",
+                "请先停止流程，确认执行已结束后再删除",
+            ));
+        }
+        workflow_ids.insert(id.to_owned());
+        // A root and its subflows can belong to different entities. Delete
+        // only entities exclusive to this run. A new run may also have a
+        // sibling in an older archive that is not mounted in this transaction.
+        let mut owned = BTreeSet::new();
+        let mut shared = BTreeSet::new();
+        for row in &records {
+            if row.kind == "workflow_instance"
+                && let Some(owner) = row.data["owner_id"].as_str()
+            {
+                if row.data["root_instance_id"] == id {
+                    owned.insert(owner);
+                } else {
+                    shared.insert(owner);
+                }
+            }
+        }
+        let mut archived_elsewhere = conn.prepare_cached(
+            "SELECT 1 FROM feature_pack_members m JOIN feature_archives a USING(feature_id)
+             WHERE m.kind='owner' AND m.identity=?1 AND NOT EXISTS (SELECT 1 FROM json_each(a.roots) WHERE value=?2)"
+        ).map_err(storage)?;
+        for row in &records {
+            if row.kind != "domain_entity" {
+                continue;
+            }
+            let Some(owner) = row.data["payload"]["id"].as_str() else {
+                continue;
+            };
+            let tracking = owner == id && row.data["payload"]["data"]["execution"] == id;
+            if owner != project
+                && uuid(owner)
+                && (tracking || owned.contains(owner))
+                && !shared.contains(owner)
+                && !archived_elsewhere
+                    .exists(params![owner, id])
+                    .map_err(storage)?
+            {
+                owners.insert(owner.to_owned());
+            }
+        }
+    } else {
+        let target = records
+            .iter()
+            .find(|record| record.kind == "domain_entity" && record.data["payload"]["id"] == id)
+            .ok_or_else(|| err("not_found", "领域对象不存在或已删除"))?;
+        require(
+            target.data["payload"]["type_ref"] == parent,
+            "待删除对象的类型与请求不符",
+        )?;
+        if target.revision != revision {
+            return Err(err("revision_conflict", "领域对象修订已变化，请刷新后重试"));
+        }
+        owners.insert(id.to_owned());
+        for row in &records {
+            if row.kind == "domain_entity"
+                && row.data["payload"]["type_ref"] == child
+                && row.data["payload"]["relations"][relation] == json!([id])
+                && let Some(id) = entity_id(row)
+            {
+                owners.insert(id);
+            }
+        }
+        for row in &records {
+            if row.kind == "workflow_instance"
+                && row.data["owner_id"]
+                    .as_str()
+                    .is_some_and(|owner| owners.contains(owner))
+            {
+                workflow_ids.insert(row.id.clone());
+            }
         }
     }
     // Include children by the frozen root identity even if the workflow was
@@ -666,8 +873,11 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         .map(|index| records[*index].id.clone())
         .collect();
     temp_insert(conn, "governance", &governance_ids)?;
-    temp_insert(conn, "identity", &ids)?;
     select_extension_work(conn, project, id)?;
+    if request["by_root"] == true {
+        select_delegations(conn, id, &mut ids)?;
+    }
+    temp_insert(conn, "identity", &ids)?;
     require_quiescent_work(conn, project, id)?;
     for (index, row) in records.iter().enumerate() {
         if row.kind == "domain_entity"
@@ -768,15 +978,23 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
     temp_insert(conn, "snapshot", &snapshots)?;
     // Foreign-key relationships and live governance links make some artifacts
     // or snapshots shared. They stay reachable through the remaining owners.
-    conn.execute_batch("DELETE FROM purge_work_ids WHERE kind='snapshot' AND (
-        EXISTS(SELECT 1 FROM sessions s WHERE s.snapshot_id=purge_work_ids.id AND s.id NOT IN
-            (SELECT id FROM purge_work_ids WHERE kind='session')) OR
-        EXISTS(SELECT 1 FROM turns t WHERE t.input_snapshot=purge_work_ids.id AND t.session_id NOT IN
-            (SELECT id FROM purge_work_ids WHERE kind='session')) OR
-        EXISTS(SELECT 1 FROM snapshots n WHERE n.inherited_from=purge_work_ids.id AND n.id NOT IN
-            (SELECT id FROM purge_work_ids WHERE kind='snapshot')) OR
-        EXISTS(SELECT 1 FROM governance_records g WHERE instr(g.data,purge_work_ids.id)>0 AND
-            g.id NOT IN (SELECT id FROM purge_work_ids WHERE kind='governance')))").map_err(storage)?;
+    let retained_governance = "SELECT g.data FROM governance_records g WHERE g.id NOT IN
+         (SELECT id FROM purge_work_ids WHERE kind='governance')";
+    preserve_references(conn, &snapshots, "snapshot", retained_governance)?;
+    conn.execute_batch("DELETE FROM purge_work_ids WHERE kind='snapshot' AND id IN (
+        SELECT snapshot_id FROM sessions WHERE id NOT IN (SELECT id FROM purge_work_ids WHERE kind='session')
+        UNION ALL SELECT input_snapshot FROM turns WHERE session_id NOT IN (SELECT id FROM purge_work_ids WHERE kind='session'))").map_err(storage)?;
+    // Retaining a derived snapshot also retains its ancestors.
+    while conn
+        .execute(
+            "DELETE FROM purge_work_ids WHERE kind='snapshot' AND id IN (
+        SELECT inherited_from FROM snapshots WHERE inherited_from IS NOT NULL
+        AND id NOT IN (SELECT id FROM purge_work_ids WHERE kind='snapshot'))",
+            [],
+        )
+        .map_err(storage)?
+        > 0
+    {}
     snapshots = set(conn, "SELECT id FROM purge_work_ids WHERE kind='snapshot'")?;
     // An independently kept revision or snapshot still owns any document it references.
     while conn.execute("DELETE FROM purge_work_ids WHERE kind='document' AND (
@@ -802,19 +1020,19 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         payload_hashes(&Value::String(body), &mut hashes);
     }
     temp_insert(conn, "artifact", &artifacts)?;
-    conn.execute_batch("DELETE FROM purge_work_ids WHERE kind='artifact' AND (
-        EXISTS(SELECT 1 FROM documents d WHERE d.artifact_id=purge_work_ids.id AND
-            d.id NOT IN (SELECT id FROM purge_work_ids WHERE kind='document')) OR
-        EXISTS(SELECT 1 FROM executions e WHERE e.protocol_artifact=purge_work_ids.id AND e.session_id NOT IN
-            (SELECT id FROM purge_work_ids WHERE kind='session')) OR
-        EXISTS(SELECT 1 FROM conversation_events e WHERE e.artifact_id=purge_work_ids.id AND e.session_id NOT IN
-            (SELECT id FROM purge_work_ids WHERE kind='session')) OR
-        EXISTS(SELECT 1 FROM proposals p WHERE p.artifact_id=purge_work_ids.id AND p.session_id NOT IN
-            (SELECT id FROM purge_work_ids WHERE kind='session')) OR
-        EXISTS(SELECT 1 FROM governance_records g WHERE instr(g.data,purge_work_ids.id)>0 AND
-            g.id NOT IN (SELECT id FROM purge_work_ids WHERE kind='governance')) OR
-        EXISTS(SELECT 1 FROM snapshots s WHERE instr(s.content,purge_work_ids.id)>0 AND
-            s.id NOT IN (SELECT id FROM purge_work_ids WHERE kind='snapshot')))").map_err(storage)?;
+    preserve_references(conn, &artifacts, "artifact", retained_governance)?;
+    preserve_references(
+        conn,
+        &artifacts,
+        "artifact",
+        "SELECT content FROM snapshots WHERE content IS NOT NULL AND id NOT IN
+        (SELECT id FROM purge_work_ids WHERE kind='snapshot')",
+    )?;
+    conn.execute_batch("DELETE FROM purge_work_ids WHERE kind='artifact' AND id IN (
+        SELECT artifact_id FROM documents WHERE id NOT IN (SELECT id FROM purge_work_ids WHERE kind='document')
+        UNION ALL SELECT protocol_artifact FROM executions WHERE session_id NOT IN (SELECT id FROM purge_work_ids WHERE kind='session')
+        UNION ALL SELECT artifact_id FROM conversation_events WHERE session_id NOT IN (SELECT id FROM purge_work_ids WHERE kind='session')
+        UNION ALL SELECT artifact_id FROM proposals WHERE session_id NOT IN (SELECT id FROM purge_work_ids WHERE kind='session'))").map_err(storage)?;
     let files = rows(
         conn,
         "SELECT relative_path FROM artifacts WHERE id IN
@@ -1020,7 +1238,12 @@ impl SqliteStore {
             .as_str()
             .filter(|id| uuid(id))
             .ok_or_else(|| err("invalid_params", "对象 ID 无效"))?;
-        let key = receipt_key(project, id);
+        let by_root = request["by_root"] == true;
+        let key = if by_root {
+            receipt_key(project, &format!("root:{id}"))
+        } else {
+            receipt_key(project, id)
+        };
         let fingerprint = devdesk_domain::configuration_hash(request);
         // Drain the old mounted readers before unlinking a pack.
         let publication = self.connection.archive_removal()?;
@@ -1051,12 +1274,21 @@ impl SqliteStore {
         feature_pack::initialize(&tx)?;
         feature_projection::initialize(&tx)?;
         let cursor = crate::store_changes::cursor(&tx)?;
+        let pack = if by_root {
+            restore_root_pack(&tx, &self.root, project, id)?
+        } else {
+            Some(id.to_owned())
+        };
         let mut plan = prepare(&tx, project, request)?;
-        feature_pack::include_purge_members(&tx, &self.root, id, &mut plan)?;
-        if feature_pack::detach(&tx, &self.root, id)? {
-            plan["feature_pack"] = json!(id);
+        if !by_root {
+            feature_pack::include_purge_members(&tx, &self.root, id, &mut plan)?;
         }
-        for owner in strings(&plan["owners"]).filter(|owner| *owner != id) {
+        if let Some(owner) = pack
+            && feature_pack::detach(&tx, &self.root, &owner)?
+        {
+            plan["feature_pack"] = json!(owner);
+        }
+        for owner in strings(&plan["owners"]).filter(|owner| by_root || *owner != id) {
             tx.execute(
                 "INSERT OR IGNORE INTO operations(id,fingerprint,result) VALUES(?1,'','true')",
                 [receipt_key(project, owner)],

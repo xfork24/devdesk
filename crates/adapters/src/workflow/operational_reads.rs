@@ -184,6 +184,12 @@ fn project_workflow_summary(
         record.content_hash = content_digest(&record.refs, &record.data);
     }
     records.reverse();
+    if p["view"] == "execution"
+        && let Some(project) = p["project_id"].as_str()
+    {
+        let info = operations::execution_info(conn, project, &records)?;
+        return Ok(json!({"records":records,"total":total,"execution_info":info}));
+    }
     Ok(json!({"records":records,"total":total}))
 }
 

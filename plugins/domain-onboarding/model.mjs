@@ -21,7 +21,7 @@ const target = resolve(process.argv[2]);
 const domain = {
   id: "domain-onboarding",
   name: "领域接入",
-  version: "0.3.1",
+  version: "0.3.2",
   revision: 1,
 };
 const input = {
@@ -396,6 +396,7 @@ const manifest = files.get("domain.json");
 const defaults = files.get("catalog/defaults.json");
 const admin = "domain-onboarding.plan.coordinator";
 const rpc = [
+  "domain.entity.purge",
   "query.domain.extension_targets",
   "permission.binding.preflight",
   "permission.profile.export",
@@ -506,12 +507,10 @@ manifest.workbench = {
   home: "intake",
   pages: [
     "execution",
-    "projects",
     "discussion",
     "workflows",
     "actors",
     "components",
-    "requests",
     "history",
     "settings",
   ],

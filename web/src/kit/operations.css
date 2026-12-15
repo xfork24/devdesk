@@ -270,3 +270,20 @@
     grid-area: 2/1/3/4;
   }
 }
+
+.work-executions {
+  padding: 16px var(--work-pad);
+}
+.work-row-heading button.work-remove {
+  color: #ac3933;
+  padding: 3px 6px;
+  font-weight: 500;
+}
+.work-row-heading button.work-remove:disabled {
+  color: var(--devdesk-text-muted);
+  cursor: not-allowed;
+  text-decoration: none;
+}
+.work-row > p[role="alert"] {
+  color: #ac3933;
+}
