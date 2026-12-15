@@ -25,6 +25,25 @@ with tempfile.TemporaryDirectory(prefix='verify-domains-') as temp:
     for path in Path(sys.argv[1]).glob('*.zip*'):
         shutil.copyfile(path, directory / path.name)
     verify(directory)
+
+    # Sign only the disposable copies. Exercise the same exact-input check as CI
+    # and make sure signing does not invalidate the pinned payload receipts.
+    keys = json.loads(subprocess.check_output([
+        'node', '--input-type=module', '-e',
+        "import {generateKeyPair} from './sdk/domain/lib/sign.mjs'; console.log(JSON.stringify(generateKeyPair()));"
+    ], cwd=ROOT))
+    env = {**os.environ, 'DEVDESK_RELEASE_DOMAIN_KEY': keys['privateKeyPem'],
+           'DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY': keys['publicKeyBase64'],
+           'DEVDESK_RELEASE_DOMAIN_KEY_ID': 'disposable-release-test'}
+    sign = ROOT / 'scripts/release/sign-domains.sh'
+    archives = sorted(directory.glob('*.zip'))
+    duplicate = subprocess.run([sign, *archives[:-1], archives[0]], env=env, capture_output=True, text=True)
+    assert duplicate.returncode and 'Missing signature input' in duplicate.stderr, duplicate.stderr
+    print('refused duplicate signature input')
+    subprocess.run([sign, *archives], env=env, stdout=subprocess.DEVNULL, check=True)
+    verify(directory)
+    print('verified signatures and original payload digests on disposable copies')
+
     report, = directory.glob('pile-driving-report-*.zip')
     hidden = report.with_suffix('.hidden')
     report.rename(hidden)

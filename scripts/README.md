@@ -49,9 +49,9 @@ macOS 首次配置见 [Host 签名与钥匙串](../docs/crates/devdesk-adapters/
 
 ## 全量打包
 
-`# 联合构建和日报独立构建要求下列目录已检出 scripts/release/domains.json 锁定的提交
-export DEVDESK_REPORT_SOURCE=/path/to/chec-integration-test
-./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和所有含 `plugins/<名称>/build.py` 的插件。每个制品及其 `.sha256` 默认写入 `dist/`，可通过 `DEVDESK_RELEASE_OUT` 指定输出目录。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
+`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和[清单](release/domains.json)中的软件开发、领域接入、打桩日报。请将 `DEVDESK_REPORT_SOURCE` 指向已检出清单指定提交的独立仓库。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
+
+制品、`.sha256` 及领域包的 `.zip.source.json` 来源回执默认写入 `dist/`。可用 `DEVDESK_RELEASE_OUT` 指定空目录，避免混入旧包。联合构建会核对完整清单，也可以单独执行 `python3 scripts/release/domains.py verify dist`。
 
 `all --profile speed` 等选项只影响 Host。同一命令中重复指定的目标和配置只构建一次。
 
