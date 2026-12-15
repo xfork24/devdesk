@@ -1,0 +1,160 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "../support/kernel";
+
+const repo = fileURLToPath(new URL("../../../", import.meta.url));
+test.use({
+  forceDomainIframe: true,
+  offlineDocker: true,
+  domainPackages: async ({ browserName }, use) => {
+    const dir = mkdtempSync(
+      resolve(tmpdir(), "workspace-" + browserName + "-"),
+    );
+    try {
+      const build = (...args: string[]) =>
+        execFileSync(
+          "node",
+          [resolve(repo, "sdk/domain/cli/devdesk-domain.mjs"), ...args],
+          {
+            env: {
+              ...process.env,
+              DEVDESK_PYTHON:
+                process.env.DEVDESK_PYTHON ||
+                resolve(repo, ".venv/bin/python3"),
+            },
+          },
+        );
+      const source = resolve(dir, "production");
+      build(
+        "compile-model",
+        resolve(repo, "tests/fixtures/domain-models/production.json"),
+        "--definition",
+        resolve(repo, "tests/fixtures/domain-teams/production.json"),
+        "--workbench",
+        resolve(repo, "tests/fixtures/domain-teams/production-workbench.json"),
+        "--out",
+        source,
+      );
+      const declaration = resolve(source, "domain.json");
+      const manifest = JSON.parse(readFileSync(declaration, "utf8"));
+      manifest.workbench.businesses = [
+        { id: "overview", label: "制版", workflows: ["production.print:1"] },
+        {
+          id: "proof",
+          label: "审校登记",
+          workflows: ["production.print:1"],
+          entry: "ui/web/proof.mjs",
+          export: "Proof",
+        },
+      ];
+      writeFileSync(
+        resolve(source, "ui/web/proof.mjs"),
+        `import {createElement as h} from "/assets/devdesk-ui.mjs";
+        export function Proof({businessId,workflowRefs}){return h("label",null,businessId+" / "+workflowRefs.join(", "),h("input",{}));}`,
+      );
+      writeFileSync(declaration, JSON.stringify(manifest));
+      const intake = resolve(dir, "intake.zip");
+      execFileSync(
+        process.env.DEVDESK_PYTHON || resolve(repo, ".venv/bin/python3"),
+        [resolve(repo, "plugins/domain-onboarding/build.py"), intake],
+      );
+      const pkg = resolve(dir, "production.zip");
+      build("build", source, "--out", pkg);
+      await use([pkg, intake]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+});
+test("非工程包通过声明装配岗位、项目设置并保留深链", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?domain=production");
+  const nav = page.getByRole("navigation", { name: "制版导航" });
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  await nav.getByRole("button", { name: "项目设置" }).click();
+  await expect(
+    frame.getByText("请先创建项目，或从左侧选择项目。"),
+  ).toBeVisible();
+  await nav.getByRole("button", { name: "角色与代理" }).click();
+  const tab = frame.getByRole("tab", { name: "Role", exact: true });
+  await tab.click();
+  await expect(
+    frame.getByText("editor", { exact: true }).first(),
+  ).toBeVisible();
+  await page.reload();
+  await expect(tab).toBeVisible();
+  await expect(nav.getByText("Feature")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("已有包保留业务草稿并从来源项目打开接入申请", async ({ page, kernel }) => {
+  page.on("dialog", (d) => void d.accept());
+  const active = await kernel.rpc("query.domain.active", {
+    domain_id: "production",
+  });
+  const directory = active.result as {
+    domains: { id: string; epoch: number }[];
+  };
+  const epoch = directory.domains.find((d) => d.id === "production")!.epoch;
+  const created = await kernel.rpc("domain.project.create", {
+    domain_id: "production",
+    epoch,
+    title: "原业务",
+    command_id: "p21-project",
+  });
+  const project = (created.result as { id: string }).id;
+  await page.goto("/?domain=production&project_id=" + project);
+  const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  const nav = page.getByRole("navigation", { name: "制版导航" });
+  await nav.getByRole("button", { name: "审校登记" }).click();
+  const draft = frame.getByLabel("proof / production.print:1");
+  await draft.fill("保留的登记草稿");
+  await nav.getByRole("button", { name: "角色与代理" }).click();
+  await expect(
+    frame.getByRole("tab", { name: "Role", exact: true }),
+  ).toBeVisible();
+  await nav.getByRole("button", { name: "审校登记" }).click();
+  await expect(draft).toBeVisible();
+  await expect(draft).toHaveValue("保留的登记草稿");
+  await expect(page).toHaveURL(/[?&]tab=proof(?:&|$)/);
+  await page.reload();
+  await expect(draft).toBeVisible();
+  await page
+    .getByRole("button", { name: /新增业务 · domain-onboarding/ })
+    .click();
+  await frame.getByLabel("项目名称").fill("新增业务验收");
+  const creation = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/rpc") &&
+      response.request().postDataJSON()?.method === "domain.project.create",
+  );
+  await frame.getByRole("button", { name: "新建接入项目" }).click();
+  const reply = await (await creation).json();
+  expect(reply.error).toBeUndefined();
+  await expect(page).toHaveURL(new RegExp("project_id=" + reply.result.id));
+  await expect(frame.getByLabel("接入目标")).toHaveValue("expansion");
+  await expect(
+    frame.getByText("未取得可信源码来源", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    frame.getByText("审校登记 (proof)", { exact: false }),
+  ).toBeVisible();
+  await expect(
+    frame.getByText("来源项目 " + project, { exact: false }),
+  ).toBeVisible();
+  await frame.getByLabel("事项名称").fill("打样登记");
+  await frame.getByLabel("新增业务标识").fill("printing");
+  await frame
+    .getByLabel("平时怎么做", { exact: false })
+    .fill("新增独立的打样登记，复用审批条件");
+  await frame.getByRole("button", { name: "提交给业务分析师" }).click();
+  await expect(frame.getByRole("region", { name: "全自动规划" })).toBeVisible();
+  await frame.getByRole("button", { name: "我的接入" }).click();
+  await expect(
+    frame.getByText("production · 新增业务 printing", { exact: false }),
+  ).toBeVisible();
+});

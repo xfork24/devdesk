@@ -5,6 +5,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { Failure, readJson } from "./sdk.mjs";
 import { usageIndex } from "./usage-index.mjs";
+import { assembleWorkbench } from "./workbench.mjs";
 import { lowerPhases } from "./phase-workflow.mjs";
 
 // Where a source keeps its references to other sources.
@@ -59,6 +60,9 @@ export function collectFiles(directory, assets = [], exclude = []) {
     sources: new Set(assets.map((asset) => path.resolve(directory, asset.directory))),
     exclude: new Set(exclude),
   };
+  // A source checkout can contain previous builds. Keep explicitly mapped
+  // assets from dist/ available, but never recurse into the ZIP output tree.
+  for (const name of ["build.sh", "BUILD.md", "dist"]) context.exclude.add(name);
   addTree(files, directory, "", directory, skip, context);
   for (const asset of assets) {
     const source = path.resolve(directory, asset.directory);
@@ -204,6 +208,8 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
         .map((key) => [key, described[key]]),
     ),
   };
+  if (declared.workbench !== undefined && !strip.includes("ui"))
+    assembleWorkbench(declared.workbench, manifest, files, sdk);
   // Stripping happens before the digests: a runtime-only package does not carry the files
   // its presentation target would have pulled in.
   for (const block of strip)

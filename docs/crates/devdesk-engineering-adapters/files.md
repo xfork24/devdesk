@@ -8,6 +8,7 @@
 |---|---|
 | [Cargo.toml](../../../crates/engineering-adapters/Cargo.toml) | Crate 清单（依赖 `domain`/`core`/`engineering`/`adapters`，含 `test-fixtures` feature） |
 | [src/execution/command_tests.rs](../../../crates/engineering-adapters/src/execution/command_tests.rs) | Credential-free, fixed-revision tests in owned Docker containers. Never infer test success from LLM output. |
+| [src/git/delivery_projection/package_source.rs](../../../crates/engineering-adapters/src/git/delivery_projection/package_source.rs) | Attach the SDK's source helpers to the candidate before its regression and review. Operate on Git objects only. Never run code from the repository. |
 | [src/git/delivery_projection.rs](../../../crates/engineering-adapters/src/git/delivery_projection.rs) | Construct a code-only commit without checking out, editing, or advancing the source Feature, its Tasks, or main. No remote effect happens here. |
 | [src/git/diff.rs](../../../crates/engineering-adapters/src/git/diff.rs) | Compare committed Git objects, bounding patch expansion before reading blobs. Large objects remain addressable by their exact names and object identities. |
 | [src/git/export.rs](../../../crates/engineering-adapters/src/git/export.rs) | Read an exact tree with bounded Git processes and publish only a verified workspace. |

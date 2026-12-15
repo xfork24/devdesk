@@ -308,6 +308,12 @@ def inspect(name, data):
         return inspect_workbook(name, data)
     if ext in (".jpg", ".jpeg", ".png"):
         return ocr(data)
+    if ext in (".webp", ".bmp", ".tiff", ".tif", ".heic", ".heif"):
+        from documents import decode, transform
+
+        image, meta = decode(name, data, 1)
+        _, png = transform(image, {"long_edge": min(max(image.size), 2400)})
+        return {**meta, **ocr(png), "more_frames": meta["frames"] > 1}
     if ext == ".pdf":
         return inspect_pdf(data)
     if ext == ".docx":

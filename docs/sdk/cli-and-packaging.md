@@ -21,6 +21,9 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" <command> [options]
 | `dev` | `devdesk-domain dev [DIR] [--url HOST] [--watch]` | 校验、测试和构建，指定 Host 时推送开发更新 |
 | `verify` | `devdesk-domain verify [DIR\|ZIP] [--url HOST] [--public-key B64]` | 核对 ZIP 签名或对照目标 Host 检查包的格式、协议与依赖 |
 | `discover` | `devdesk-domain discover [--url HOST \| --catalog FILE] [--sdk DIR]` | 输出 Host 能力、可用工具及其输入输出契约的 JSON |
+| `merge-team` | `devdesk-domain merge-team BASE --patch FILE [--current FILE]` | 预览既有定义与业务增量的合并和冲突 |
+| `extend-team` | `devdesk-domain extend-team SOURCE --patch FILE --baseline-package ZIP --out DIR` | 保留原有目录并将新增业务装配到独立的源码副本 |
+| `check-team` | `devdesk-domain check-team FILE [--package DIR\|ZIP]` | 核对结构化定义、工程分组、制品与可选的项目和执行证据 |
 | `compile-model` | `devdesk-domain compile-model MODEL --out DIR [--sdk DIR]` | 校验领域模型并将配置源写到新的领域包源码目录 |
 | `process-materials` | `devdesk-domain process-materials REQUEST.json` | 本地分析材料、编译、试算或制表。支持路径的模式只供本机调试 |
 | `build-report` | `devdesk-domain build-report PLAN.json --out FILE.zip [--manifest FILE.json] [--source-dir DIR] [--sign-key PEM] [--previous-archive ZIP]` | 校验[双表日报规则](grouped-reports.md)、生成可启动的领域包、执行契约测试并构建归档。增量构建可保留项目所用的旧版规范和流程 |
@@ -71,6 +74,8 @@ devdesk-domain build candidate --out candidate.zip
 
 ### 2.1 `init <id> [DIR] [--runtime mjs|wasm]`
 
+新建工程后，在 `domain.json` 所在目录运行 `./build.sh`。工程自带 [构建说明](../../sdk/domain/lib/project/BUILD.md) 和忽略 `dist/` 的 `.gitignore`。初始化会保留已有脚本、说明和忽略规则。`compile-model`、`compile-rules` 和 `build-report --source-dir` 导出的源码也包含这些文件。
+
 - **包 ID 校验**：`<id>` 必须匹配 `^[A-Za-z0-9][A-Za-z0-9._-]{0,139}$`。未传 `[DIR]` 时默认在当前工作目录下创建 `./<id>`；若目标目录已存在 `domain.json` 则报错中止。
 - 两种骨架都包含 `domain.json` 和 `tests/handlers.test.mjs`。`<id>.ping` 接收空对象，返回 `{ "pong": "<id>.ping" }`。
 - 默认的 `--runtime mjs` 生成 `runtime/worker.mjs`，导出 `handlers` 表。
@@ -113,7 +118,9 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
 
 ### 2.3 `build [DIR] [--out FILE] [--sdk DIR] [--asset DIR:PREFIX ...] [--no-ui]`
 
-先完整运行上述 `check` 流程（任一问题即失败并拒绝产出），通过后调用 `lib/zip.mjs` 写入 ZIP（`--out` 默认为 `./<id>-<version>.zip`）。
+先运行完整的 `check`，通过后调用 `lib/zip.mjs` 写入 ZIP。默认输出为仓库根目录下的 `dist/<id>-<version>.zip`。如果 Git 尚未跟踪 `domain.json`，则使用该文件旁的 `dist/`。显式传入 `--out FILE` 可以指定其他路径。
+
+包根目录的 `build.sh`、`BUILD.md`、`.gitignore` 和 `dist/` 留在源码侧，重复打包不会收进旧 ZIP。需要发布的前端资源可通过 `assets` 或 `--asset` 显式映射。
 
 #### 打包变换与确定性 ZIP 规则
 
@@ -139,6 +146,64 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
 ### 2.5 `test [DIR] [--sdk DIR]`
 
 `test` 先运行 `check`，再发送 `describe`，核对 JSON-RPC 版本、请求 ID、`api: 2` 和与清单一致的处理器列表。WASM 通过独立 Node 进程执行握手，单次超时 15 秒。目录中的 Node 测试可使用 `DEVDESK_WORKER_BOOTSTRAP` 或 `DEVDESK_WASM_RUNNER` 调用相应的 Worker。[Worker 运行时契约](worker-runtime.md#7-wasm-abi-v1)
+
+### 团队型包的声明、生成和检查
+
+SDK 在构建时读取 `domain.json.workbench`，按声明顺序装配页面。必须有唯一的 `web.react` 首页、有效导出和明确的 `requires.rpc`。构建不会替包授予权限。省略 `workbench` 时保留原有入口。可选页面为 `components`、`actors`、`workflows`、`projects`、`execution`、`discussion`、`improvement`、`requests`、`history`、`settings`。项目设置首版展示当前选择。
+
+在 DevDesk 仓库根目录，用[制版示例](../../tests/fixtures/domain-teams/production.json)和[装配声明](../../tests/fixtures/domain-teams/production-workbench.json)检查一份非工程包。对独立 SDK，可将下列命令里的 `node sdk/domain/cli/devdesk-domain.mjs` 换成 `devdesk-domain`，并指定自己的输入路径。
+
+```sh
+out=$(mktemp -d)
+definition=tests/fixtures/domain-teams/production.json
+node sdk/domain/cli/devdesk-domain.mjs check-team "$definition"
+node sdk/domain/cli/devdesk-domain.mjs compile-model tests/fixtures/domain-models/production.json \
+  --definition "$definition" --workbench tests/fixtures/domain-teams/production-workbench.json \
+  --out "$out/src"
+node sdk/domain/cli/devdesk-domain.mjs build "$out/src" --out "$out/production.zip"
+node sdk/domain/cli/devdesk-domain.mjs check-team "$definition" --package "$out/production.zip"
+```
+
+- `check-team` 接受结构化定义或含 `blueprint` 的完整已解决交付。输出定义摘要、实现分组、按目标分开的 Feature 草案及引用检查。`--before FILE` 对比同一领域早期修订。定义样例可离线检查，文件本身不能证明真人已签署。
+- `compile-model` 仍使用领域模型作为可执行配置输入。`--definition` 逐项核对，`--workbench` 提供首页和显式 RPC 列表。生成目录必须是新目录。核对结果写入本地 `.team-check.json`，不进入 ZIP。已有项目继续用 `--base-model` 做差异和冲突处理，保留人工维护的代码与测试。
+- 对签署时尚无引用的条目，可通过 `--implementation FILE` 传入 `{"definition_sha256":"…","refs":{"D06.reader":["example.reader:1"]}}`。清单不能替换已签的精确修订。编译和交付检查都使用同一份清单。
+- `check-team FILE --package ZIP --url HOST --project ID` 对照激活制品、安装目录、项目选择和 Host 能力。用 `--execution ID[,ID…]` 核对目标项目的已完成流程、执行器、输入摘要和输出编号。缺步骤时拒绝，条件分支仍需分别举证。制品完整性与发布者签名继续使用 `verify`。工具已登记不等于项目已授权。
+- 增加 `--intake-project ID --root ID` 读取接入项目的签署状态，增加 `--engineering-project ID` 和可选的 `--platform-project ID` 输出关联记录。再用 `--change FILE` 生成变更草案。输入包含 `item`、`summary` 和 `kind`，后者可选 `data`、`configuration`、`skill`、`requirement`、`domain` 或 `platform`。输出由调用方留存，命令不会提交委托或更改项目。
+
+### 已有领域包新增业务
+
+先在接入包选择目标，核对基线和业务边界。只有已签名且受 Host 信任的来源才能作为委托依据。在原包的 `domain.json.workbench.source` 中公开 `repository`（组织/仓库）、`commit`（完整提交号）、`package_path`（相对包路径）和 `engineering`（原软件开发项目编号）。如有已签署的完整公开定义，配对提供 `blueprint` 与 `confirmation`。这些内容随 ZIP 分发，请勿放入内部材料、访问凭据或私有项目覆盖。缺失可信来源时仍可访谈。
+
+1. 按稳定编号合并定义。增量文件含 `domain`、`base_revision`、`items` 和允许修改的原条目编号数组 `change`。省略的条目保留。遇到双方修改同一项或丢失原引用时，输出 `conflicts` 并返回非零状态。把解决后的完整定义、共享范围和新旧业务反例交给接入团队独立复核和签署。
+2. 按原包源码和基线 ZIP 装配候选副本。增量中的 `files` 相对于增量 JSON 所在目录，只允许新增 `ui/web/` 页面文件。可选的 `catalog` 是内联配置源数组，`entities`、`role_agent_bindings` 用于新增对象和默认绑定，`standard_ref` 可选择包含全部旧根流程的新标准。变更生成目录时旧模型授权失效。发布新版本前，另行提供新提交对应的 `source` 并签名。
+3. 复核升级。以下命令在原仓库旁创建副本，保留人工文件并跳过 Git 元数据、构建目录、本地环境文件和依赖。原源码须与基线 ZIP 对应。仅需配置的变更可直接构建。新处理器、权限变化或数据迁移需另行开发和试装。
+
+```sh
+devdesk-domain merge-team base.json --patch changes.json --current latest.json
+devdesk-domain extend-team production --patch addition.json --baseline-package production.zip --out candidate
+devdesk-domain build candidate --out candidate.zip
+devdesk-domain check-team confirmed.json --package candidate.zip --baseline-package production.zip
+```
+
+`addition.json` 示例中的摘要和版本请替换为实际值。页面模块在同目录下的 `ui/web/proof.mjs` 中导出 `Proof`，接收 `businessId` 和 `workflowRefs`。允许多个业务共用同一条已声明的工作流。
+
+```json
+{
+  "domain": "production",
+  "digest": "原包 ZIP 的 64 位 SHA-256",
+  "version": "1.1.0",
+  "business": {
+    "id": "proof",
+    "label": "审校登记",
+    "entry": "ui/web/proof.mjs",
+    "export": "Proof",
+    "workflows": ["production.print:1"]
+  },
+  "files": ["ui/web/proof.mjs"]
+}
+```
+
+手工维护的源码也可直接声明 `workbench.businesses`。第一项的 `id` 对应原首页，不重复写 `entry` 与 `export`。其余项各自声明页面，`workflows` 可包含多条精确入口流程引用，`required` 只检查已声明的 RPC。公共目录由 `pages` 统一装配。升级时用 `workbench.upgrade` 的 `digest` 和 `business` 指明基线 ZIP 和新增业务标识。Host 激活前会核对当前包、旧版契约、原入口和业务顺序。变更基线后必须重新比对，避免覆盖并行升级。
 
 ## 3. `usage-index.mjs` 反向引用索引工具
 

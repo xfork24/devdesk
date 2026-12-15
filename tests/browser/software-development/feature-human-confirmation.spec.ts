@@ -126,7 +126,11 @@ test("待接单委托和本地 Feature 共用工作队列，接单后沿用来�
   ).toBeVisible();
 });
 
-async function creationFixture(page: Page, inputs: Record<string, unknown>) {
+async function creationFixture(
+  page: Page,
+  inputs: Record<string, unknown>,
+  open = true,
+) {
   await setup(page);
   const project = {
     id: "feature-project",
@@ -201,7 +205,8 @@ async function creationFixture(page: Page, inputs: Record<string, unknown>) {
     return route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
   await page.goto("/?tab=overview");
-  await page.getByRole("button", { name: "新 Feature", exact: true }).click();
+  if (open)
+    await page.getByRole("button", { name: "新 Feature", exact: true }).click();
   return () => submitted;
 }
 
@@ -1410,4 +1415,41 @@ test("D09 流程页逐风险签署原版本，缺一项不能提交普通确认"
       ],
     },
   });
+});
+
+test("平台需求只预填目标项目的本地 Feature，确认前不提交", async ({ page }) => {
+  const submitted = await creationFixture(page, {}, false);
+  await page.getByText("从接入项目导入平台需求").click();
+  const draft = {
+    kind: "platform-feature/1",
+    intake: "source",
+    domain: "receiving",
+    revision: 3,
+    base: "abc123",
+    destination: "feature-project",
+    repository: "fixture/requirements",
+    confirmation: "signature-123",
+    items: [
+      { id: "D06.pdf", title: "受控 PDF 读取", acceptance: "仅输出申请的页码" },
+    ],
+  };
+  const text = page.getByLabel("平台 Feature 草案");
+  await text.fill(
+    JSON.stringify({ ...draft, destination: "different-project" }),
+  );
+  await page.getByRole("button", { name: "预填新 Feature" }).click();
+  await expect(
+    page.getByText(/请核对草案中的目标项目编号/).first(),
+  ).toBeVisible();
+  await text.fill(JSON.stringify(draft));
+  await page.getByRole("button", { name: "预填新 Feature" }).click();
+  const dialog = page.getByRole("dialog", { name: "创建 Feature" });
+  await expect(dialog.getByLabel("初始需求", { exact: true })).toHaveValue(
+    /D06.pdf/,
+  );
+  expect(submitted()).toBeUndefined();
+  await dialog.getByRole("button", { name: "确认", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("已捕获创建请求");
+  expect(submitted().data.initial_requirement).toContain("signature-123");
+  expect(submitted().data.origin?.kind).not.toBe("delegated");
 });

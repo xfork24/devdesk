@@ -288,7 +288,12 @@ mod build {
         } else {
             let root = std::path::PathBuf::from(w.global.root());
             let project = value(&ticket["request"], "destination")?;
-            let directory = path(&ticket["request"]["data"])?;
+            super::super::release::extension::recheck(w, ticket)?;
+            let directory = if let Some(change) = ticket["source_basis"].get("extension") {
+                value(change, "package_path")?
+            } else {
+                path(&ticket["request"]["data"])?
+            };
             let parent =
                 devdesk_adapters::SqliteStore::project_path(&root, project)?.join("execution");
             devdesk_adapters::reject_symlink(&parent)?;
@@ -315,6 +320,10 @@ mod build {
                 &scratch.path().join("package.zip"),
                 std::env::var_os("DEVDESK_DOMAIN_SIGN_KEY").as_deref(),
             )?;
+            if let Some(change) = ticket["source_basis"].get("extension") {
+                w.domain_packages()?
+                    .check_business_successor(change, &bytes)?;
+            }
             let review = w.domain_packages()?.review(&bytes)?;
             let seal = target.seal_material(
                 project,

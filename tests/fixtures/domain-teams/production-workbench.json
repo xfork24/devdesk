@@ -1,0 +1,4 @@
+{
+  "workbench": {"label": "制版", "pages": ["actors", "settings"]},
+  "rpc": ["query.ui_bootstrap", "query.configuration_index", "query.configuration_records", "query.project_configuration"]
+}

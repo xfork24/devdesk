@@ -115,6 +115,118 @@ fn validate(audit: &Value, decision: &Value) -> Result<()> {
     )
 }
 
+// The frozen step declares the required sections. Only evaluate the graph
+// selected by that step, never a rule supplied by the output itself.
+fn decision_map(rule: &str, draft: &Value, decision: &Value) -> Result<()> {
+    let (field, groups) = rule
+        .split_once(':')
+        .ok_or_else(|| err("invalid_params", "复核表缺少分组声明"))?;
+    let (groups, declaration) = groups.split_once(':').unwrap_or((groups, "null"));
+    let policy: Value =
+        serde_json::from_str(declaration).map_err(|_| err("invalid_params", "定义引用规则无效"))?;
+    let plan = &decision[field];
+    require(
+        !plan.is_null() && &draft[field] == plan,
+        "签署内容与独立复核的草案不一致，请更新草案并重新复核",
+    )?;
+    detail(plan, "domain")?;
+    require(
+        plan["revision"].as_u64().is_some_and(|n| n > 0),
+        "定义修订无效",
+    )?;
+    let mut missing: BTreeSet<_> = groups.split(',').collect();
+    let mut ids = BTreeMap::new();
+    let mut active = BTreeSet::new();
+    let mut inbound = BTreeSet::new();
+    for item in rows(plan, "items")? {
+        let id = detail(item, "id")?;
+        let (group, key) = id
+            .split_once('.')
+            .ok_or_else(|| err("invalid_params", format!("定义编号无效 {id}")))?;
+        require(
+            groups.split(',').any(|g| g == group)
+                && !key.is_empty()
+                && key.bytes().all(|c| {
+                    c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'-' | b'_')
+                }),
+            format!("定义编号无效 {id}"),
+        )?;
+        missing.remove(group);
+        for field in ["owner", "title", "acceptance", "evidence"] {
+            detail(item, field)?;
+        }
+        let method = detail(item, "method")?;
+        require(method != "open", format!("{id} 仍需澄清"))?;
+        if method != "na" {
+            active.insert(group);
+            for target in rows(item, "links")?.iter().filter_map(Value::as_str) {
+                inbound.insert((target, group));
+            }
+        }
+        let refs = rows(item, "refs")?;
+        require(
+            method != "reference" || !refs.is_empty(),
+            format!("{id} 未指定引用"),
+        )?;
+        require(ids.insert(id, method).is_none(), format!("重复定义 {id}"))?;
+        for field in ["links", "refs"] {
+            let mut seen = BTreeSet::new();
+            for v in rows(item, field)? {
+                require(
+                    v.as_str()
+                        .is_some_and(|s| !s.trim().is_empty() && seen.insert(s))
+                        && method != "na",
+                    format!("{id} 无效或重复 {field}"),
+                )?;
+            }
+        }
+    }
+    require(missing.is_empty(), format!("缺少定义 {missing:?}"))?;
+    if !policy.is_null() && plan["mode"] == policy["mode"] {
+        for group in rows(&policy, "required")?.iter().filter_map(Value::as_str) {
+            require(active.contains(group), format!("缺少适用的定义 {group}"))?;
+        }
+        for item in rows(plan, "items")? {
+            if item["method"] == "na" {
+                continue;
+            }
+            let id = detail(item, "id")?;
+            let group = id.split('.').next().unwrap_or_default();
+            for needed in policy["links"][group]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                require(
+                    rows(item, "links")?
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .any(|target| target.split('.').next() == Some(needed)),
+                    format!("{id} 需要关联 {needed}"),
+                )?;
+            }
+            if let Some(source) = policy["inbound"][group].as_str() {
+                require(
+                    inbound.contains(&(id, source)),
+                    format!("{id} 缺少 {source} 绑定"),
+                )?;
+            }
+        }
+    }
+    for item in rows(plan, "items")? {
+        let id = detail(item, "id")?;
+        for link in rows(item, "links")? {
+            let target = link.as_str().unwrap_or_default();
+            require(
+                id != target && ids.get(target).is_some_and(|m| *m != "na"),
+                format!("{id} 引用无效 {target}"),
+            )?;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn check(
     engine: &Engine,
     h: &WorkflowHeaderFacts,
@@ -180,12 +292,75 @@ pub(super) fn check(
             && approved.data["value"] == *findings,
         "复核意见必须逐项来自本次独立交付",
     )?;
+    for rule in h
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .filter(|s| s.key == step.step)
+        .flat_map(|s| {
+            s.tags
+                .iter()
+                .filter_map(|t| t.strip_prefix("decision-map:"))
+        })
+    {
+        let draft = step
+            .inputs
+            .get("draft")
+            .ok_or_else(|| err("invalid_params", "缺少独立复核的草案"))?;
+        require(
+            reviewer.inputs.get("draft") == Some(draft),
+            "独立复核与签署引用了不同草案",
+        )?;
+        decision_map(rule, draft, decision)?;
+    }
     validate(findings, decision)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn frozen_review_map_rejects_stale_unresolved_or_broken_graphs() {
+        let item = serde_json::json!({"id":"a.task","title":"任务","owner":"负责人","method":"domain","evidence":"样例","acceptance":"测试","links":["b.test"],"refs":[]});
+        let mut other = item.clone();
+        other["id"] = serde_json::json!("b.test");
+        other["links"] = serde_json::json!([]);
+        let doc = serde_json::json!({"map":{"domain":"example","revision":1,"items":[item,other]}});
+        let rule = "map:a,b";
+        decision_map(rule, &doc, &doc).unwrap();
+        let mut team = doc.clone();
+        team["map"]["mode"] = serde_json::json!("team");
+        decision_map(
+            r#"map:a,b:{"mode":"team","required":["b"],"links":{"a":["b"]},"inbound":{"b":"a"}}"#,
+            &team,
+            &team,
+        )
+        .unwrap();
+        assert!(
+            decision_map(
+                r#"map:a,b:{"mode":"team","required":["b"],"links":{"b":["a"]}}"#,
+                &team,
+                &team
+            )
+            .is_err()
+        );
+        assert!(decision_map("map:a,b,c", &doc, &doc).is_err());
+        for (key, bad) in [
+            ("id", serde_json::json!("b.test")),
+            ("links", serde_json::json!(["c.test"])),
+            ("method", serde_json::json!("open")),
+            ("owner", serde_json::json!("待定")),
+        ] {
+            let mut next = doc.clone();
+            next["map"]["items"][0][key] = bad;
+            assert!(decision_map(rule, &next, &next).is_err());
+        }
+        let mut stale = doc.clone();
+        stale["map"]["revision"] = serde_json::json!(2);
+        assert!(decision_map(rule, &stale, &doc).is_err());
+    }
     // The two review documents are private P5 exports, deliberately not committed.
     #[test]
     #[ignore = "set DEVDESK_P5_REVIEW to the P5 export directory"]

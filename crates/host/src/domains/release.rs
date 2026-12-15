@@ -124,6 +124,7 @@ mod batches;
 mod candidates;
 mod coverage;
 pub(crate) mod decisions;
+pub(super) mod extension;
 pub(crate) mod feedback;
 pub(crate) mod holdout;
 mod impact;
@@ -226,6 +227,11 @@ pub(super) fn preconfirm(
         )?;
         if needs_audit {
             coverage::check(engine, &h, step, decision)?;
+            if h.instance.plan.document.steps.iter().any(|s| {
+                s.key == step.step && s.tags.iter().any(|t| t == "decision-extension:baseline")
+            }) {
+                extension::preconfirm(workspace, engine, step, decision)?;
+            }
         }
         if !needs_preview {
             return Ok(Vec::new());
@@ -334,12 +340,99 @@ pub(super) fn preconfirm(
     Ok(reads)
 }
 
+fn verify_definition_offer(
+    input: &Value,
+    arguments: &Value,
+    id: &str,
+    definition: &Value,
+) -> Result<()> {
+    require(
+        input["confirmation"] == id
+            && input["definition"] == *definition
+            && definition["complete"] == true
+            && definition["open"].as_array().is_some_and(Vec::is_empty)
+            && definition["blueprint"]["items"]
+                .as_array()
+                .is_some_and(|items| {
+                    items.iter().any(|item| {
+                        item["method"] == "domain"
+                            && definition.get("extension").is_none_or(|change| {
+                                ["added", "changed"].iter().any(|key| {
+                                    change[key]
+                                        .as_array()
+                                        .is_some_and(|ids| ids.contains(&item["id"]))
+                                })
+                            })
+                    })
+                })
+            && text(input, "destination")? == text(arguments, "destination")?,
+        "委托须匹配已签署的完整领域定义、待开发项和目标项目",
+    )
+}
+
+#[cfg(test)]
+#[test]
+fn signed_definition_offer_checks_content_receipt_and_destination() {
+    let definition = json!({"complete":true,"open":[],"blueprint":{"items":[{"method":"domain"}]}});
+    let input = json!({"confirmation":"H1","definition":definition,"destination":"engineering"});
+    let offer = json!({"destination":"engineering"});
+    verify_definition_offer(&input, &offer, "H1", &definition).unwrap();
+    for field in ["confirmation", "definition", "destination"] {
+        let mut forged = input.clone();
+        forged[field] = json!("different");
+        assert!(verify_definition_offer(&forged, &offer, "H1", &definition).is_err());
+    }
+}
+
 pub(super) fn require_implementation_approval(
     engine: &Engine,
     request: &PlatformToolRequest,
 ) -> Result<Option<devdesk_core::workflow_delegation::OfferBasis>> {
     let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
     let root = WorkflowHeaderFacts::read(engine, &member.instance.root_instance_id)?;
+    if root
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .any(|s| s.tags.iter().any(|t| t == "decision-source:definition"))
+    {
+        // A separate engineering run cannot infer approval from its caller's text.
+        let execution = member
+            .instance
+            .steps
+            .iter()
+            .find(|s| s.id == request.step_execution_id())
+            .ok_or_else(|| err("permission_denied", "无法核对委托步骤"))?;
+        require(
+            member.instance.plan.document.steps.iter().any(|s| {
+                s.key == execution.step && s.tags.iter().any(|t| t == "decision-source:definition")
+            }),
+            "此步骤不能委托研发",
+        )?;
+        let input = execution
+            .inputs
+            .get("request")
+            .ok_or_else(|| err("permission_denied", "缺少已确认的研发输入"))?;
+        let (id, definition) = approved(
+            engine,
+            text(input, "definition_root")?,
+            "required-decision:definition",
+        )?;
+        verify_definition_offer(input, &request.arguments, &id, &definition)?;
+        let receipt = restored(engine, &one(engine.store.as_ref(), "governance", &id)?)?;
+        let output = text(&receipt.data["outputs"], "result")?;
+        let mut value = json!({"confirmation_id":id,"output_id":output,"digest":configuration_hash(&definition)});
+        if let Some(change) = definition.get("extension") {
+            value["extension"] = change.clone();
+        }
+        super::handoff::require_new_revision(engine, &root.record.id, &request.arguments, &value)?;
+        return Ok(Some(devdesk_core::workflow_delegation::OfferBasis {
+            value,
+            guard: decisions::active(engine, &id)?,
+        }));
+    }
     if root
         .instance
         .plan

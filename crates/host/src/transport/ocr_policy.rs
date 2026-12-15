@@ -1,0 +1,381 @@
+//! Private project OCR grants. The only selector crossing the package boundary
+//! is a profile id pinned to the current revision. Neither an endpoint nor an
+//! API key can be selected by a plugin, uploaded document or Agent.
+use super::*;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Mutex,
+};
+
+static RUNNING: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
+
+pub(super) struct Permit(String);
+impl Drop for Permit {
+    fn drop(&mut self) {
+        let mut runs = RUNNING.lock().unwrap();
+        if let Some(n) = runs.get_mut(&self.0) {
+            *n -= 1;
+            if *n == 0 {
+                runs.remove(&self.0);
+            }
+        }
+    }
+}
+
+pub(super) fn acquire(project: &str, context: &Value) -> Result<Permit> {
+    let mut runs = RUNNING.lock().unwrap();
+    let running = runs.entry(project.to_owned()).or_default();
+    require(
+        *running < context["concurrency"].as_u64().unwrap_or(1),
+        "项目 OCR 已达并发上限，请稍后重试",
+    )?;
+    *running += 1;
+    Ok(Permit(project.to_owned()))
+}
+
+fn project_policy(project: &str) -> Result<Value> {
+    let Some(path) = std::env::var_os("DEVDESK_OCR_CONFIG").map(PathBuf::from) else {
+        return Ok(Value::Null);
+    };
+    let metadata = path
+        .symlink_metadata()
+        .map_err(|_| err("blocked", "无法读取 Host OCR 配置"))?;
+    require(
+        path.is_absolute() && metadata.is_file() && metadata.len() <= 1024 * 1024,
+        "请使用私有的 OCR 配置文件",
+    )?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        require(
+            metadata.permissions().mode() & 0o077 == 0,
+            "OCR 配置文件必须仅允许当前用户访问",
+        )?;
+    }
+    let document: Value = serde_json::from_slice(
+        &std::fs::read(path).map_err(|_| err("blocked", "无法读取 Host OCR 配置"))?,
+    )
+    .map_err(|_| err("invalid_params", "OCR 配置 JSON 无效"))?;
+    require(document["projects"].is_object(), "OCR 配置缺少 projects")?;
+    Ok(document["projects"][project].clone())
+}
+
+fn member(list: &Value, id: &str) -> bool {
+    list.as_array()
+        .is_some_and(|values| values.iter().any(|x| x == id))
+}
+
+fn grant(profile: &Value, refs: &[MaterialRef], params: &Value) -> Result<()> {
+    require(profile["allow_external"] == true, "当前项目未授权 OCR 外发")?;
+    require(
+        profile["allowed_purposes"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty())
+            && refs.iter().all(|item| {
+                member(&profile["allowed_purposes"], &item.purpose)
+                    && (profile.get("allowed_sha256").is_none()
+                        || member(&profile["allowed_sha256"], &item.sha256))
+            }),
+        "当前材料不在 OCR 授权范围",
+    )?;
+    if profile["allow_full_image"] != true {
+        let allowed = profile["allowed_rects"]
+            .as_array()
+            .filter(|r| !r.is_empty())
+            .ok_or_else(|| err("blocked", "需先授权可发送的图片区域"))?;
+        if !refs.is_empty() {
+            require(
+                params["regions"].as_array().is_some_and(|regions| {
+                    !regions.is_empty() && regions.iter().all(|r| allowed.contains(&r["rect"]))
+                }),
+                "所选 OCR 区域超出项目授权范围",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn field<'a>(item: &'a Value, key: &str) -> Result<&'a str> {
+    item[key]
+        .as_str()
+        .filter(|s| !s.trim().is_empty() && s.len() <= 256 && !s.chars().any(char::is_control))
+        .ok_or_else(|| err("invalid_params", format!("OCR 配置需要有效的 {key}")))
+}
+
+fn validate_endpoint(item: &Value) -> Result<bool> {
+    let endpoint = url::Url::parse(field(item, "endpoint")?)
+        .map_err(|_| err("invalid_params", "OCR 服务地址无效"))?;
+    require(
+        endpoint.username().is_empty()
+            && endpoint.password().is_none()
+            && endpoint.query().is_none()
+            && endpoint.fragment().is_none()
+            && endpoint.has_host(),
+        "OCR 服务地址不能包含凭据或参数",
+    )?;
+    let local = matches!(endpoint.host(),Some(url::Host::Ipv4(ip)) if ip.is_loopback())
+        || matches!(endpoint.host(),Some(url::Host::Ipv6(ip)) if ip.is_loopback());
+    require(
+        endpoint.scheme() == "https" || (local && endpoint.scheme() == "http"),
+        "远程 OCR 服务必须使用 HTTPS",
+    )?;
+    require(
+        item["deployment"] == if local { "local" } else { "external" },
+        "OCR 部署位置与地址不符",
+    )?;
+    Ok(!local)
+}
+
+// A managed model can reuse the Host model/harness catalog and a vault
+// reference. A standalone service instead uses a dedicated Host variable.
+fn credential(engine: &Engine, item: &Value) -> Result<Option<String>> {
+    if item.get("model_ref").is_some() || item.get("credential_ref").is_some() {
+        let catalog = engine.store.configuration_snapshot()?;
+        let state = &catalog.state;
+        let model_record = state.configuration(field(item, "model_ref")?)?;
+        let harness = state.configuration(field(item, "harness_ref")?)?;
+        require(
+            model_record.r#type == "model"
+                && harness.r#type == "harness"
+                && !devdesk_core::configuration_retired(state, model_record)
+                && !devdesk_core::configuration_retired(state, harness),
+            "OCR 模型或 Harness 不可用",
+        )?;
+        let model: devdesk_domain::ModelDefinition = model_record.decode()?;
+        require(
+            item["model"] == model.model && item["provider"] == model.provider,
+            "OCR 模型与目录修订不符",
+        )?;
+        if item["kind"] == "vision_llm" {
+            require(
+                model
+                    .capabilities
+                    .iter()
+                    .any(|v| matches!(v.as_str(), "vision" | "image-input"))
+                    && model.capabilities.iter().any(|v| v == "structured-output"),
+                "目录模型须支持图像和结构化输出",
+            )?;
+        }
+        let connection = state
+            .resolve_model_connection(&model, harness)?
+            .ok_or_else(|| err("blocked", "OCR 需要可用的模型连接"))?;
+        let root = connection.endpoint.trim_end_matches('/');
+        require(
+            !root.is_empty()
+                && field(item, "endpoint")?.starts_with(&format!("{root}/"))
+                && !field(item, "endpoint")?.contains(".."),
+            "OCR 服务地址与模型目录不符",
+        )?;
+        if !connection.credential_account.is_empty() {
+            let dataset = PathBuf::from(engine.store.root());
+            let dataset = dataset
+                .ancestors()
+                .find(|p| p.join("global.sqlite3").is_file())
+                .ok_or_else(|| err("blocked", "未找到 OCR 凭据所属数据集"))?;
+            let vault = devdesk_adapters::credentials::CredentialVault::new(dataset)?;
+            let token =
+                vault.read_connection_reference(&connection, field(item, "credential_ref")?)?;
+            return String::from_utf8(token)
+                .map(Some)
+                .map_err(|_| err("blocked", "OCR 凭据格式无效"));
+        }
+    }
+    if item.get("credential_env").is_none() {
+        return Ok(None);
+    }
+    let name = field(item, "credential_env")?;
+    require(
+        name.starts_with("DEVDESK_OCR_KEY_")
+            && name
+                .chars()
+                .all(|ch| ch == '_' || ch.is_ascii_uppercase() || ch.is_ascii_digit()),
+        "OCR 需要专用凭据引用",
+    )?;
+    Ok(Some(
+        std::env::var(name).map_err(|_| err("blocked", "请配置 OCR 模型凭据"))?,
+    ))
+}
+
+fn prepare(
+    engine: &Engine,
+    profile: &Value,
+    refs: &[MaterialRef],
+    params: &Value,
+    selected: bool,
+) -> Result<Value> {
+    let engines = profile["engines"]
+        .as_array()
+        .filter(|v| (1..=4).contains(&v.len()))
+        .ok_or_else(|| err("invalid_params", "OCR 配置需要 1 至 4 个引擎"))?;
+    let budget = profile["budget_micros"]
+        .as_u64()
+        .filter(|v| *v <= 1_000_000_000)
+        .ok_or_else(|| err("invalid_params", "需要指定单次 OCR 预算"))?;
+    let max = profile["max_attempts"]
+        .as_u64()
+        .filter(|v| (1..=engines.len() as u64).contains(v))
+        .ok_or_else(|| err("invalid_params", "需要指定 OCR 最大尝试次数"))?;
+    let threshold = profile["min_confidence"].as_f64().unwrap_or(0.);
+    require((0.0..=1.0).contains(&threshold), "OCR 置信度下限无效")?;
+    let mut safe = vec![];
+    for item in engines.iter().take(max as usize) {
+        let kind = field(item, "kind")?;
+        if matches!(kind, "apple_vision" | "tesseract") {
+            safe.push(json!({"kind":kind}));
+            continue;
+        }
+        require(matches!(kind, "ocr_model" | "vision_llm"), "未知 OCR 引擎")?;
+        let external = validate_endpoint(item)?;
+        if external {
+            grant(profile, refs, params)?;
+        }
+        require(
+            member(&item["capabilities"], "image-input")
+                && (kind != "vision_llm" || member(&item["capabilities"], "structured-output")),
+            "OCR 服务未声明所需的图像输入和输出能力",
+        )?;
+        let cost = item["cost_micros"]
+            .as_u64()
+            .filter(|v| *v <= budget)
+            .ok_or_else(|| err("blocked", "OCR 单个区域费用上界缺失或超出预算"))?;
+        let mut config = json!({"kind":kind,"model":field(item,"model")?,"provider":field(item,"provider")?,
+            "revision":field(item,"revision")?, "deployment":item["deployment"],"cost_micros":cost,
+            "capabilities":item["capabilities"],"model_ref":item["model_ref"],"harness_ref":item["harness_ref"]});
+        let token = credential(engine, item)?;
+        require(
+            token.as_ref().is_none_or(|s| {
+                !s.trim().is_empty() && s.len() < 8192 && !s.chars().any(char::is_control)
+            }),
+            "OCR 凭据无效",
+        )?;
+        if selected {
+            config["endpoint"] = item["endpoint"].clone();
+            config["token"] = json!(token);
+        }
+        safe.push(config);
+    }
+    Ok(
+        json!({"id":field(profile,"id")?,"label":field(profile,"label")?,
+        "engines":safe,"budget_micros":budget,"min_confidence":threshold,
+        "review_missing_confidence":profile["review_missing_confidence"]==true}),
+    )
+}
+
+pub(super) fn resolve(
+    engine: &Engine,
+    project: &str,
+    params: &Value,
+    refs: &[MaterialRef],
+    key: &str,
+) -> Result<Value> {
+    let legacy = params["operation"] == "recognize" && params.get("ocr").is_none();
+    let policy = if legacy {
+        Value::Null
+    } else {
+        project_policy(project)?
+    };
+    let revision = configuration_hash(&("ocr/1", project, &policy));
+    let selected = if let Some(selector) = params.get("ocr") {
+        require(
+            selector.as_object().is_some_and(|o| o.len() == 2)
+                && selector["policy_revision"] == revision,
+            "OCR 配置或授权已变更，请重新选择",
+        )?;
+        Some(field(selector, "profile")?)
+    } else {
+        None
+    };
+    let mut profiles = vec![];
+    let mut names = BTreeSet::from(["local", "apple_vision", "tesseract"]);
+    let mut metered = false;
+    if !policy.is_null() {
+        let configured = policy["profiles"]
+            .as_array()
+            .filter(|p| p.len() <= 16)
+            .ok_or_else(|| err("invalid_params", "OCR 配置的 profiles 无效"))?;
+        for profile in configured {
+            let id = field(profile, "id")?;
+            require(names.insert(id), "OCR 配置名称重复")?;
+            if let Some(target) = selected
+                && target != id
+            {
+                continue;
+            }
+            match prepare(engine,profile,refs,params,selected.is_some()){
+                Ok(value)=>{
+                    metered=selected.is_some() && value["engines"].as_array().unwrap().iter().any(|v|v.get("endpoint").is_some());
+                    profiles.push(value);
+                }
+                Err(error) if selected.is_some()=>return Err(error),
+                Err(_)=>profiles.push(json!({"id":id,"label":field(profile,"label")?,"engines":[],"reason":"请检查项目授权、部署、模型、凭据和预算"})),
+            }
+        }
+    }
+    require(
+        selected.is_none_or(|id| names.contains(id)),
+        "OCR 配置不可用",
+    )?;
+    let concurrency = policy["concurrency"].as_u64().unwrap_or(1);
+    require((1..=8).contains(&concurrency), "OCR 并发数须为 1 至 8")?;
+    let context = json!({"profiles":profiles,"selected":selected.unwrap_or("local"),
+        "metered":metered,"concurrency":concurrency,"policy_revision":revision,"batch_id":key});
+    require(context.to_string().len() < 64 * 1024, "OCR 配置过大")?;
+    Ok(context)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deployment_cannot_downgrade_or_impersonate_loopback() {
+        let endpoint = |url: &str, deployment: &str| {
+            validate_endpoint(&json!({"endpoint":url,"deployment":deployment}))
+        };
+        assert!(!endpoint("http://127.0.0.1:8010/ocr", "local").unwrap());
+        assert!(endpoint("https://example.invalid/ocr", "external").unwrap());
+        for url in [
+            "http://example.invalid",
+            "https://example.invalid/ocr?token=test",
+            "https://name@example.invalid",
+            "file:///tmp/model",
+        ] {
+            assert!(endpoint(url, "external").is_err());
+        }
+        assert!(endpoint("https://example.invalid", "local").is_err());
+    }
+
+    #[test]
+    fn all_sources_and_regions_must_be_in_scope() {
+        let material = MaterialRef {
+            project_id: "project".into(),
+            material_id: "file".into(),
+            revision: 1,
+            sha256: MaterialRef::digest(b"photo"),
+            name: "photo.png".into(),
+            size: 5,
+            media_type: "image/png".into(),
+            purpose: "input".into(),
+        };
+        let policy = json!({"allow_external":true,"allowed_purposes":["input"],
+            "allowed_sha256":[material.sha256],"allowed_rects":[[0,0,0.5,1]]});
+        let source = std::slice::from_ref(&material);
+        let request = json!({"regions":[{"rect":[0,0,0.5,1]}]});
+        grant(&policy, source, &request).unwrap();
+        assert!(grant(&policy, source, &json!({})).is_err());
+        assert!(
+            grant(
+                &policy,
+                source,
+                &json!({"regions":[{"rect":[0,0,0.5,1]},{"rect":[0,0,1,1]}]})
+            )
+            .is_err()
+        );
+        let mut changed = material.clone();
+        changed.sha256 = MaterialRef::digest(b"different");
+        assert!(grant(&policy, &[material.clone(), changed], &request).is_err());
+        changed = material.clone();
+        changed.purpose = "private".into();
+        assert!(grant(&policy, &[changed], &request).is_err());
+    }
+}

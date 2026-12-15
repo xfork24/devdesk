@@ -494,10 +494,14 @@ export function AppRoot() {
     [navigate],
   );
   const enterDomain = useCallback(
-    async (domain: DomainView) => {
+    async (domain: DomainView, source?: { id: string; project?: string }) => {
       pendingDomainEntry.current?.abort();
       const view = workbenchEntry(asDirectory(directory, domain)) ?? "workflow";
       const url = new URLSearchParams({ domain: domain.id, view });
+      if (source) {
+        url.set("from_domain", source.id);
+        if (source.project) url.set("from_project", source.project);
+      }
       const saved = lastDomainProject(domain.id);
       if (saved) {
         const controller = new AbortController();
@@ -685,6 +689,28 @@ export function AppRoot() {
               <>
                 {fallbackNavigation}
                 {outlet}
+                {navigationDomain &&
+                  enabledDomains
+                    .filter(
+                      (d) =>
+                        d.receive_action &&
+                        d.id !== navigationDomain &&
+                        workbenchEntry(asDirectory(directory, d)),
+                    )
+                    .map((d) => (
+                      <ActionButton
+                        key={d.id}
+                        className="nav"
+                        onClick={() =>
+                          enterDomain(d, {
+                            id: navigationDomain,
+                            project: project || undefined,
+                          })
+                        }
+                      >
+                        {d.receive_action} · {d.id}
+                      </ActionButton>
+                    ))}
               </>
             }
           />

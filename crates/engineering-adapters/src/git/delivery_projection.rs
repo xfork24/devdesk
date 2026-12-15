@@ -1,5 +1,6 @@
 //! Construct a code-only commit without checking out, editing, or advancing the
 //! source Feature, its Tasks, or main. No remote effect happens here.
+mod package_source;
 use super::*;
 use std::collections::BTreeMap;
 
@@ -310,6 +311,9 @@ impl CliGit {
                 None,
                 &path.split('/').collect::<Vec<_>>(),
             )?;
+        }
+        if let Some(path) = &projection.domain_package_path {
+            merged_tree = self.package_source_tree(&repo, &merged_tree, path)?;
         }
         let message = format!(
             "DevDesk code delivery {operation}\n\nSource: {}\nTarget: {}\nValidation paths: {}",

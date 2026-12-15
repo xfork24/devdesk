@@ -382,9 +382,26 @@ impl Engine {
         context: &InvocationContext,
     ) -> Result<Option<Value>> {
         if method == "work.configuration.update" {
-            return self
-                .native_work_configuration(c, fingerprint, context)
-                .map(Some);
+            // A concurrently starting workflow can publish unrelated catalog
+            // records between snapshot and preparation. Re-read and recompile
+            // only a not-applied preparation race. Owner revision, workflow
+            // guards and the original command fingerprint remain unchanged.
+            for attempt in 0..3 {
+                match self.native_work_configuration(c, fingerprint, context) {
+                    Err(error)
+                        if attempt < 2
+                            && error.retryable_conflict()
+                            && error
+                                .context
+                                .iter()
+                                .any(|x| x.operation == "prepare_configuration_publication") =>
+                    {
+                        continue;
+                    }
+                    other => return other.map(Some),
+                }
+            }
+            unreachable!();
         }
         let (family, action) = method.split_once('.').unwrap_or((method, ""));
         let source = template_definition_kind(family) && matches!(action, "create" | "revise");

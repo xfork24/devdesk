@@ -249,9 +249,24 @@ pub struct DeliveryProjection {
     pub source_revision: String,
     pub target_revision: String,
     pub validation_paths: Vec<String>,
+    /// Frozen from a received SDK package delegation, never from PR arguments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub domain_package_path: Option<String>,
 }
 impl DeliveryProjection {
     pub fn validate(&self) -> Result<()> {
+        if let Some(path) = &self.domain_package_path {
+            require(
+                path == "."
+                    || (path.len() <= 1024
+                        && !path.contains(['\\', ':', '*'])
+                        && !path.chars().any(char::is_control)
+                        && path.split('/').all(|part| {
+                            !matches!(part, "" | "." | "..") && !part.eq_ignore_ascii_case(".git")
+                        })),
+                "领域包源码位置必须是仓库内相对目录",
+            )?;
+        }
         require(
             [&self.source_revision, &self.target_revision]
                 .iter()

@@ -2,21 +2,16 @@
 
 import datetime
 import io
-import json
 import math
 import re
-import shutil
-import sys
-import tempfile
-from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from inputs import MAX_PIXELS, Invalid, digest, external, ocr, require
+from inputs import digest, require
 from inputs import workbook as open_input_workbook
+from ocr_engines import transcribe
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles.numbers import is_date_format
 from openpyxl.utils import get_column_letter
-from PIL import Image, ImageOps
 
 
 def location(rect):
@@ -37,27 +32,6 @@ def location(rect):
         "识别区域须在图片范围内",
     )
     return rect
-
-
-def crops(data, regions):
-    with Image.open(io.BytesIO(data)) as source:
-        require(source.width * source.height <= MAX_PIXELS, "图片像素过多")
-        require(source.format in ("PNG", "JPEG"), "仅支持 PNG 和 JPEG")
-        picture = ImageOps.exif_transpose(source).convert("RGB")
-        width, height = picture.size
-        for region in regions:
-            x, y, rw, rh = location(region["rect"])
-            crop = picture.crop(
-                (
-                    int(x * width),
-                    int(y * height),
-                    math.ceil((x + rw) * width),
-                    math.ceil((y + rh) * height),
-                )
-            )
-            if max(crop.size) <= 960:
-                crop = crop.resize(tuple(min(1920, 2 * side) for side in crop.size))
-            yield ImageOps.expand(crop, 12, fill="white")
 
 
 def recognize(images, regions):
@@ -84,69 +58,7 @@ def recognize(images, regions):
         )
         names.add(key)
         location(region["rect"])
-    result = []
-    for name, data in images:
-        try:
-            with tempfile.TemporaryDirectory(prefix="devdesk-ocr-") as directory:
-                paths = []
-                for index, crop in enumerate(crops(data, regions)):
-                    path = Path(directory) / f"{index}.png"
-                    crop.save(path)
-                    paths.append(path)
-                provider = "tesseract"
-                readings = None
-                if shutil.which("swift") and sys.platform == "darwin":
-                    try:
-                        readings = json.loads(
-                            external(
-                                [
-                                    "swift",
-                                    str(Path(__file__).with_name("recognize.swift")),
-                                    *map(str, paths),
-                                ]
-                            )
-                        )
-                        require(
-                            isinstance(readings, list) and len(readings) == len(paths),
-                            "无效识别回执",
-                        )
-                        provider = "apple_vision"
-                    except (Invalid, ValueError):
-                        readings = None
-                if readings is None:
-                    readings = []
-                    for path in paths:
-                        words = ocr(path.read_bytes()).get("words", [])
-                        readings.append(
-                            {
-                                "text": " ".join(word["text"] for word in words),
-                                "confidence": min(
-                                    (word["confidence"] / 100 for word in words),
-                                    default=0,
-                                ),
-                            }
-                        )
-                result.append(
-                    {
-                        "name": name,
-                        "sha256": digest(data),
-                        "engine": provider,
-                        "regions": [
-                            {**region, **reading}
-                            for region, reading in zip(regions, readings, strict=True)
-                        ],
-                    }
-                )
-        except (Invalid, OSError, ValueError):
-            result.append(
-                {
-                    "name": name,
-                    "sha256": digest(data),
-                    "regions": [],
-                    "error": "无法识别此图片，请检查原件或人工录入",
-                }
-            )
-    return {"materials": result}
+    return transcribe(images, regions)
 
 
 def read_workbook(name, data, selection):

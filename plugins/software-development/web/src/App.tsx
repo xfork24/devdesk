@@ -49,6 +49,8 @@ import { useFeatureDelegations } from "./useFeatureDelegations";
 
 import { FeatureRequest } from "./FeatureRequest";
 import { requestFields, updateRequest } from "./featureRequestData";
+import { PlatformIntake } from "./PlatformIntake";
+import { platformFeature } from "./platformFeature";
 import { FeatureStart } from "./FeatureStart";
 import { WorkflowExecutionRecords } from "./workflow/records/WorkflowExecutionRecords";
 import { executionDirectoryParams } from "./workflow/records/workflow-record-data";
@@ -96,14 +98,11 @@ import { GitHubConnection } from "./GitHubConnection";
 const { Page: ProjectSettings, preload: loadProjectSettings } = deferPage(() =>
   import("./ProjectSettings").then((module) => module.ProjectSettings),
 );
-const { Page: ConfigurationPage, preload: loadConfigurationPage } = deferPage(
-  () => import("@devdesk/web-kit").then((module) => module.ConfigurationPage),
+const { Page: DomainCatalogPage, preload: loadConfigurationPage } = deferPage(
+  () => import("@devdesk/web-kit").then((module) => module.DomainCatalogPage),
 );
 const { Page: CallHistory, preload: loadCallHistory } = deferPage(() =>
   import("@devdesk/web-kit").then((module) => module.CallHistory),
-);
-const { Page: AgentCatalog, preload: loadAgentCatalog } = deferPage(() =>
-  import("@devdesk/web-kit").then((module) => module.AgentCatalog),
 );
 const { Page: WorkStandard } = deferPage(() =>
   import("./WorkStandard").then((module) => module.WorkStandard),
@@ -135,8 +134,8 @@ const navigationChunks: Record<string, () => Promise<unknown>> = {
   projects: loadProjectSettings,
   workflows: loadConfigurationPage,
   components: loadConfigurationPage,
-  actors: loadAgentCatalog,
-  definitions: loadAgentCatalog,
+  actors: loadConfigurationPage,
+  definitions: loadConfigurationPage,
   discussion: loadRoleConversation,
   history: loadCallHistory,
   settings: loadRuntimeSettings,
@@ -1540,7 +1539,7 @@ function App({
             ? await rpc("domain.entity.put", {
                 epoch: domain.epoch,
                 project_id: payload.project_id || projectId,
-                entity_id: target || crypto.randomUUID(),
+                entity_id: target || payload.intakeId || crypto.randomUUID(),
                 type_ref: FEATURE_ENTITY_TYPE,
                 command_id: crypto.randomUUID(),
                 expected_revision: revision ?? 0,
@@ -1662,12 +1661,19 @@ function App({
         })),
       ],
     });
-  const openFeatureForm = async (feature?: Row) => {
+  const openFeatureForm = async (feature?: Row, intake?: string) => {
     const target = currentActionTarget();
     const generation = projectGeneration.current;
     const selection = routeVersion.current;
     try {
       if (!project) return;
+      const imported = intake
+        ? await platformFeature(
+            intake,
+            project.id,
+            project.workspace_definition.repository,
+          )
+        : undefined;
       const [configurationResult, { records, cursor }] = await Promise.all([
         feature
           ? rpc("query.work_configuration", {
@@ -1712,7 +1718,16 @@ function App({
       if (feature && (!draft || !isUnstartedFeature(draft))) {
         throw new Error("此 Feature 已启动流程或已被移除。");
       }
-      const { title, initial_requirement, ...featureData } = draft?.data || {};
+      if (imported && records.some((record) => record.id === imported.id))
+        throw new Error("此定义已导入，请在工作队列继续原 Feature。");
+      const { title, initial_requirement, ...featureData } =
+        draft?.data ||
+        (imported
+          ? {
+              title: imported.title,
+              initial_requirement: imported.initial_requirement,
+            }
+          : {});
       const requestV2 =
         workflow?.data?.inputs?.feature?.delivery_ref ===
         "software-development.delivery-feature-request:2";
@@ -1731,6 +1746,7 @@ function App({
           project_id: project.id,
           featureData,
           selectionCursor: cursor,
+          intakeId: imported?.id,
           ...(declaredInputs.length || draft?.workflow_inputs
             ? { workflow_inputs: {} }
             : {}),
@@ -2135,6 +2151,15 @@ function App({
               )}
             </div>
           </div>
+          {tab === "overview" && project && repositoryReady && (
+            <PlatformIntake
+              key={project.id}
+              project={project.id}
+              repository={project.workspace_definition.repository}
+              disabled={!data?.configuration_ready || busy}
+              open={(raw) => void openFeatureForm(undefined, raw)}
+            />
+          )}
           {!data && !workspaceError && (
             <section className="panel">
               <Empty>
@@ -2571,25 +2596,19 @@ function App({
                 }}
               />
             )}
-          {data && ["workflows", "components"].includes(tab) && (
-            <ConfigurationPage
-              key={`${tab}:${projectId}:${catalogGeneration}:${configurationSession}:${linkedConfiguration}`}
-              group={tab === "workflows" ? "processes" : "foundations"}
-              request={configurationRequest}
-              project={project}
-              installations={data.runtime_installations || []}
-              refresh={load}
-            />
-          )}
-          {data && ["actors", "definitions"].includes(tab) && (
-            <AgentCatalog
-              key={`actors:${projectId}:${catalogGeneration}:${configurationSession}:${linkedConfiguration}`}
-              request={configurationRequest}
-              project={project}
-              installations={data.runtime_installations || []}
-              group="actors"
-            />
-          )}
+          {data &&
+            ["actors", "definitions", "workflows", "components"].includes(
+              tab,
+            ) && (
+              <DomainCatalogPage
+                key={`${tab}:${projectId}:${catalogGeneration}:${configurationSession}:${linkedConfiguration}`}
+                tab={tab === "definitions" ? "actors" : tab}
+                request={configurationRequest}
+                project={project}
+                installations={data.runtime_installations || []}
+                refresh={load}
+              />
+            )}
           {tab === "projects" && (data?.total_projects || 0) > 50 && (
             <Pagination
               page={projectPage}

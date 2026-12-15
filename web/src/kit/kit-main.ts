@@ -4,6 +4,7 @@
 // the core's. Every module listed here is shared; a module only the software workbench
 // uses does not belong here.
 export * from "./AgentCatalog";
+export * from "./DomainWorkspace";
 export * from "./ConfigurationLink";
 export * from "./ConfigurationList";
 export * from "./ConfigurationPages";
@@ -66,3 +67,5 @@ export { StandardManager } from "./StandardManager";
 export { WorkflowManager } from "./WorkflowManager";
 export * from "./MaterialPicker";
 export * from "./WorkflowDelegations";
+export * from "./MaterialReview";
+export * from "./material-batch";

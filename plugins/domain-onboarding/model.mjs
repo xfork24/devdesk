@@ -1,3 +1,5 @@
+import { publishExpansion } from "./expansion.mjs";
+import { publishBlueprint } from "./blueprint.mjs";
 // Source of the onboarding team. The release build uses the installed SDK compiler.
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import {
@@ -19,7 +21,7 @@ const target = resolve(process.argv[2]);
 const domain = {
   id: "domain-onboarding",
   name: "领域接入",
-  version: "0.2.2",
+  version: "0.3.1",
   revision: 1,
 };
 const input = {
@@ -394,6 +396,7 @@ const manifest = files.get("domain.json");
 const defaults = files.get("catalog/defaults.json");
 const admin = "domain-onboarding.plan.coordinator";
 const rpc = [
+  "query.domain.extension_targets",
   "permission.binding.preflight",
   "permission.profile.export",
   "query.configuration_usage",
@@ -474,6 +477,8 @@ const rpc = [
   "query.workflow_contexts",
   "query.workflow",
   "query.history",
+  "query.project_configuration",
+  "query.project_workflow_summary",
   "query.execution_task",
   "workflow.step.input",
   "workflow.step.confirm",
@@ -494,6 +499,26 @@ const rpc = [
 manifest.requires.rpc = [...new Set([...manifest.requires.rpc, ...rpc])].sort();
 for (const name of manifest.requires.rpc)
   if (!sdk.catalog.rpc.includes(name)) throw Error("SDK 缺少 " + name);
+manifest.workbench = {
+  receiveAction: "新增业务",
+  label: "领域接入",
+  home: "intake",
+  pages: [
+    "execution",
+    "projects",
+    "discussion",
+    "workflows",
+    "actors",
+    "components",
+    "requests",
+    "history",
+    "settings",
+  ],
+  createLabel: "新建接入项目",
+  preferredAgentId: "domain-onboarding.agent.role.analyst",
+  className: "intake-shell",
+  catalogClassName: "intake-catalog",
+};
 manifest.ui = {
   style_prefix: "intake-",
   contributions: "ui/contributions.json",
@@ -689,8 +714,12 @@ for (const source of files.values()) {
   }
 }
 publishDiscovery(files, defaults);
+const blueprintModule = join(sdkRoot, "lib/team-definition.mjs");
+publishBlueprint(files, defaults, await import(blueprintModule));
+publishExpansion(files, defaults);
+files.set("ui/web/team-definition.mjs", readFileSync(blueprintModule, "utf8"));
 refreshCatalogDigest(files);
-for (const name of ["onboarding.css", "attachments.mjs", "catalog.mjs"]) {
+for (const name of ["onboarding.css", "attachments.mjs", "target.mjs"]) {
   files.set(
     "ui/web/" + name,
     readFileSync(join(import.meta.dirname, name), "utf8"),

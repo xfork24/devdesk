@@ -7,6 +7,8 @@ const pluginRoot = `${normalizePath(resolve("../plugins"))}/`;
 // entries are given by absolute path; paths resolve against web/.
 export default defineConfig({
   root: "src/core",
+  // Resolve dynamic preload URLs from the importing module inside each sandbox.
+  base: "./",
   plugins: [
     {
       name: "domain-sandbox-assets",

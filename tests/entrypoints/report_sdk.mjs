@@ -239,6 +239,8 @@ test("CLI imports a separately pinned snapshot and produces the same package twi
       command(
         "build-report",
         "plan.json",
+        "--source-dir",
+        "source-" + i,
         "--out",
         i + ".zip",
         "--manifest",
@@ -257,6 +259,18 @@ test("CLI imports a separately pinned snapshot and produces the same package twi
       readFileSync(resolve(work, "1.zip")),
       readFileSync(resolve(work, "2.zip")),
     );
+    assert.equal(readFileSync(resolve(work, "source-1/.gitignore"), "utf8"), "/dist/\n");
+    if (process.platform !== "win32") {
+      execFileSync(resolve(work, "source-1/build.sh"), [], {
+        cwd: work,
+        env: { ...process.env, DEVDESK_SDK: sdk.root,
+          DEVDESK_PYTHON: process.env.DEVDESK_PYTHON ?? resolve(root, ".venv/bin/python") },
+      });
+      assert.deepEqual(
+        readFileSync(resolve(work, "source-1/dist", plan.domain.id + "-" + plan.domain.version + ".zip")),
+        readFileSync(resolve(work, "1.zip")),
+      );
+    }
     const build = (revision, previous) => {
       const next = structuredClone(plan);
       next.compute.scale = revision + 1;

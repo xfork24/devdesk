@@ -145,11 +145,11 @@ def isolated_host(binary, *, web=None):
                         # 45 s description budget on a cold local daemon.
                         client = Client(bound[0], token, timeout=52)
                         if web:
+                            from functools import partial
+
                             from trial_web import probe
 
-                            client.browser_trial = lambda *args: probe(
-                                client, token, root, *args
-                            )
+                            client.browser_trial = partial(probe, client, token, root)
                         yield client
                         return
                     time.sleep(0.1)
@@ -188,6 +188,11 @@ def trial(client, request):
             code="trial_drift",
         )
         for name in [
+            "documents.py",
+            "office_documents.py",
+            "office.py",
+            "ocr_engines.py",
+            "recognize.swift",
             "inputs.py",
             "run.py",
             "report.py",
@@ -397,10 +402,14 @@ def run_batch(
             break
         # Child failure is visible before the next scheduler tick closes
         # the parent. Never freeze a still-running root as rejection proof.
-        if any(
-            step["status"] in ("waiting_input", "needs_input", "needs_reconciliation")
-            for step in instance["steps"]
-        ) and instance["status"] != "running":
+        if (
+            any(
+                step["status"]
+                in ("waiting_input", "needs_input", "needs_reconciliation")
+                for step in instance["steps"]
+            )
+            and instance["status"] != "running"
+        ):
             break
         require(time.monotonic() < deadline, "试装未按时完成", root, "trial_failed")
         time.sleep(0.15)
@@ -518,7 +527,11 @@ def main():
             expected is None or not request.get("batch_evidence"),
             "留验试装不得导出批次",
         )
-        web = os.environ.get("DEVDESK_TRIAL_WEB") if request.get("batch_evidence") else None
+        web = (
+            os.environ.get("DEVDESK_TRIAL_WEB")
+            if request.get("batch_evidence")
+            else None
+        )
         with isolated_host(Path(request["host"]), web=web) as client:
             result = trial(client, request)
         # Only after the isolated Host and all its workers have exited is

@@ -52,10 +52,22 @@ impl PlatformToolRequest {
         handler_semantics(name).is_some_and(|semantics| semantics.read_only_agent_call)
             || (self.definition.implementation == "platform"
                 && name == "material.process"
-                && matches!(
-                    self.arguments["operation"].as_str(),
-                    Some("inspect" | "preview" | "recognize" | "workbook_read")
-                ))
+                && match self.arguments["operation"].as_str() {
+                    Some(
+                        "inspect"
+                        | "preview"
+                        | "workbook_read"
+                        | "ocr_options"
+                        | "document_capabilities"
+                        | "pdf_read"
+                        | "sheet_read"
+                        | "word_read"
+                        | "image_info",
+                    ) => true,
+                    // A selected OCR profile can invoke a billable provider.
+                    Some("recognize") => self.arguments.get("ocr").is_none(),
+                    _ => false,
+                })
     }
 
     pub fn step_execution_id(&self) -> &str {

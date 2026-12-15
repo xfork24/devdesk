@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.64`，出厂目录版本 `software-development-22`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.65`，出厂目录版本 `software-development-22`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[三层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -14,7 +14,7 @@
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.64"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.65"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
   - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。隔离页面通过 `query.repository` 读取当前项目的仓库接入状态。
@@ -42,11 +42,17 @@
 
 ### Feature Request v2 与委托接单
 
+软件开发包处理 `sdk.domain-package.v1` 委托时，在进入候选回归和审批前，自动在 `implementation_context.package_path` 对应的源码目录补齐可执行的 `build.sh` 与 `BUILD.md`，并在仓库根目录的 `.gitignore` 补充 `/dist/`。已有脚本、说明与其他忽略规则会保留。普通 Feature 不触发此操作。拉取合入后的源码，在领域包目录运行 `./build.sh` 即可生成 `dist/<id>-<version>.zip`。受管构建由 Host 直接调用 SDK，仓库脚本仅供开发者本地使用。
+
 业务方可以在分支队列创建或编辑 Feature，填写标题、原始需求、目标、范围、决定、约束、样例、验收要求、交付物与工程上下文，并上传文件或图片。项目中的材料按项目、ID、版本和 SHA-256 引用。修改请求时递增 `request_revision`。启动后各岗位和子任务共享冻结的请求与材料，测试工程师还会收到已确认的 PRD 和设计文档。只读角色通过 `material.process` 检查材料。缺失和矛盾信息需通过工作流追问解决。
 
 在软件项目发布 `sdk.domain-package.v1` 入口时，指定授权来源、Feature 对象、Feature v20、来源字段 `origin` 和结果端口 `result`。接单前须配置独立测试运行器和实际回归配方。仓库发现返回的配方可以不含镜像字段，执行时由 Sandbox 冻结镜像。回报须证明源版本与合入候选分别执行了同一配方，且镜像摘要一致。Host 写入委托来源并校验材料，手工提交不能自称受托、改进或关联修复。委托方只转交可公开的样例与验收规则。字段示例见[接入包的委托约定](../../plugins/domain-onboarding/DELEGATION.md)。
 
 交付完成后，工程扩展核验合入与同步提交、真实源和候选回归，从确切提交导出 `implementation_context.package_path` 指定的 SDK 工程。Host 执行 SDK 构建与审阅，配置 `DEVDESK_DOMAIN_SIGN_KEY` 时独立签名。回报含源项目可读的 ZIP 材料、摘要、构建版本、来源清单与回归证据。受信签名及上线确认仍须满足发布条件。修复委托使用同一请求键，递增修订并引用上一版委托、回报摘要及问题。旧版回报不能替代当前修订。
+
+### 从接入项目导入平台需求
+
+在绑定目标仓库的软件项目内展开「从接入项目导入平台需求」，粘贴已核准共享的草案，选择「预填新 Feature」。预填会检查目标项目和仓库。核对内容、来源与是否已有同一请求后，再按普通 Feature 提交。导入不发送材料或触发工程执行，平台需求和本地新建需求共用工作队列。
 
 ### 永久删除 Feature（`domain.entity.purge`）
 
@@ -283,7 +289,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.64.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.65.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试

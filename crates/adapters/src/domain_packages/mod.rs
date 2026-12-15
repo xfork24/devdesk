@@ -23,6 +23,7 @@ pub const MAX_ARCHIVE: usize = 2 * 1024 * 1024;
 pub const DOMAIN_STORAGE_UNAVAILABLE: &str = "domain_storage_unavailable";
 const MAX_EXPANDED: u64 = 8 * 1024 * 1024;
 
+mod extension;
 mod invocation;
 mod lifecycle;
 mod manifest;

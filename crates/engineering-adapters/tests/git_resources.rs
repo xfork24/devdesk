@@ -66,6 +66,10 @@ fn serve_fixture_remote(root: &Path) -> (Daemon, u16) {
 }
 
 fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, RepositoryContext, String) {
+    worktree_fixture("tasks")
+}
+
+fn worktree_fixture(kind: &str) -> (tempfile::TempDir, CliGit, RepositoryContext, String) {
     let directory = tempfile::tempdir().unwrap();
     let project = id();
     let repo = directory
@@ -83,7 +87,7 @@ fn snapshot_worktree_fixture() -> (tempfile::TempDir, CliGit, RepositoryContext,
     let adapter = CliGit::new(directory.path()).unwrap();
     let owner = id();
     let work = adapter
-        .prepare_worktree(&project, &owner, "tasks", &base, &id())
+        .prepare_worktree(&project, &owner, kind, &base, &id())
         .unwrap();
     let context = RepositoryContext {
         project: project.clone(),
@@ -1095,6 +1099,71 @@ fn task_feature_conflict_records_frozen_changes_without_touching_refs() {
 }
 
 #[test]
+fn managed_sdk_projection_supplies_only_missing_helpers_before_candidate_review() {
+    let (_root, adapter, context, base) = worktree_fixture("features");
+    let path = Path::new(&context.source.worktree);
+    let repo = Path::new(&context.workspace.path);
+    fs::write(path.join(".gitignore"), "local/").unwrap();
+    fs::create_dir_all(path.join("apps/report")).unwrap();
+    for name in ["domain.json", "apps/report/domain.json"] {
+        fs::write(path.join(name), r#"{"id":"daily","version":"0.1.0"}"#).unwrap();
+    }
+    fs::write(path.join("apps/report/BUILD.md"), "custom instructions").unwrap();
+    fs::write(path.join("build.sh"), "custom build").unwrap();
+    let source = adapter.snapshot_worktree(&context, &base, &id()).unwrap();
+    let deliver = |package: &str| {
+        let op = RepositoryOperation {
+            id: id(),
+            project_id: context.project.clone(),
+            action: RepositoryAction::ProjectDelivery {
+                context: context.clone(),
+                projection: DeliveryProjection {
+                    source_revision: source.clone(),
+                    target_revision: base.clone(),
+                    validation_paths: vec![],
+                    domain_package_path: Some(package.into()),
+                },
+            },
+            status: RepositoryOperationStatus::Dispatched,
+            receipt: None,
+            reason: String::new(),
+            revision: 1,
+        };
+        adapter.repository_operation(&op)
+    };
+    let RepositoryReceipt::Candidate { revision } = deliver("apps/report").unwrap() else {
+        panic!("missing package candidate");
+    };
+    let script = "apps/report/build.sh";
+    assert!(git(repo, &["ls-tree", &revision, script]).starts_with("100755 blob "));
+    assert_eq!(
+        git(repo, &["show", &format!("{revision}:{script}")]),
+        include_str!("../../../sdk/domain/lib/project/build.sh").trim()
+    );
+    assert_eq!(
+        git(repo, &["show", &format!("{revision}:apps/report/BUILD.md")]),
+        "custom instructions"
+    );
+    assert_eq!(
+        git(repo, &["show", &format!("{revision}:.gitignore")]),
+        "local/\n/dist/"
+    );
+    assert!(!path.join(script).exists());
+    let RepositoryReceipt::Candidate { revision } = deliver(".").unwrap() else {
+        panic!("missing root candidate");
+    };
+    assert_eq!(
+        git(repo, &["show", &format!("{revision}:build.sh")]),
+        "custom build"
+    );
+    assert!(git(repo, &["show", &format!("{revision}:BUILD.md")]).contains("./build.sh"));
+    assert!(deliver("../other").is_err());
+    assert!(deliver("apps").is_err());
+    assert_eq!(git(repo, &["rev-parse", "main"]), base);
+    assert_eq!(git(path, &["rev-parse", "HEAD"]), source);
+}
+
+#[test]
 fn mainline_projection_keeps_real_tests_and_source_materials_without_advancing_any_branch() {
     let root = tempfile::tempdir().unwrap();
     let project = id();
@@ -1168,6 +1237,7 @@ fn mainline_projection_keeps_real_tests_and_source_materials_without_advancing_a
     let projection = DeliveryProjection {
         source_revision: source.clone(),
         target_revision: target.clone(),
+        domain_package_path: None,
         validation_paths: vec!["tests/.devdesk".into(), "evidence/.devdesk".into()],
     };
     let op = RepositoryOperation {
@@ -1201,6 +1271,7 @@ fn mainline_projection_keeps_real_tests_and_source_materials_without_advancing_a
         assert!(files.lines().any(|p| p == file), "lost {file}");
     }
     assert!(!files.contains(".devdesk"));
+    assert!(!files.contains("build.sh"));
     assert_eq!(
         git(&repo, &["show", &format!("{revision}:index.html")]),
         "implemented code"

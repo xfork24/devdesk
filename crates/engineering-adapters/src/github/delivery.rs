@@ -1770,6 +1770,7 @@ mod tests {
         request.projection = Some(DeliveryProjection {
             source_revision: "c".repeat(40),
             target_revision: request.expected_target.clone(),
+            domain_package_path: None,
             validation_paths: vec!["tests/.devdesk".into(), "evidence/.devdesk".into()],
         });
         let writes = Cell::new(0);

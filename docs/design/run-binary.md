@@ -22,15 +22,16 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 
 ## 领域工作台独立发行
 
-当前 0.6.0 发行套件包含五类独立制品（下载后可使用发行渠道提供的 SHA-256 校验文件核对完整性）：
+从仓库根目录运行 `./scripts/release/package.sh all` 可构建以下独立制品。每份归档都有对应的 SHA-256 校验文件。
 
 | 发行制品 | 当前版本 / 文件示例 | 合同与用途 |
 |---|---|---|
 | **Core Host** | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线 global `v25` / project `v65`；支持 6 种受管 Harness |
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
-| **软件开发领域包** | `software-development-0.6.51.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
+| **软件开发领域包** | `software-development-0.6.65.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
 | **电商出库领域包** | `ecommerce-outbound-0.1.21.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
+| **领域接入包** | `domain-onboarding-0.3.1.zip` | 支持业务访谈、领域包定义、研发交接和验收 |
 
 ### 导入与激活领域包
 

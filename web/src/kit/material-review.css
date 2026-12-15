@@ -1,0 +1,85 @@
+.material-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.material-review > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.material-review > div:first-child {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  background: white;
+  z-index: 1;
+}
+.material-review header,
+.material-review footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0;
+}
+.material-review header {
+  justify-content: space-between;
+}
+.material-review .mr-scroll {
+  overflow: hidden;
+  border: 1px solid #d7ddea;
+  background: #f4f6fa;
+}
+.material-review .mr-source {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin: auto;
+}
+.material-review .mr-zoom {
+  transform: scale(2);
+}
+.material-review img {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+}
+.material-review .mr-region {
+  position: absolute;
+  outline: 2px solid #2454b4;
+  box-shadow: 0 0 0 9999px #1427424d;
+}
+.material-review .mr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid #d7ddea;
+}
+.material-review .mr-row[data-current="true"] {
+  background: #edf4ff;
+  border-left-color: #2454b4;
+}
+.material-review .mr-row input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.material-review .mr-row small {
+  grid-column: 1/-1;
+  color: #495674;
+}
+.material-review .mr-row footer {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: end;
+  padding: 0;
+}
+@media (max-width: 850px) {
+  .material-review > div:first-child {
+    position: static;
+  }
+}

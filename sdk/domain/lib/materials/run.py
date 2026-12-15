@@ -11,6 +11,7 @@ from pathlib import Path
 os.environ["OPENPYXL_LXML"] = "False"
 sys.dont_write_bytecode = True
 
+from documents import OPERATIONS, OPTIONAL, process_document
 from inputs import MAX_FILE, Invalid, get_input, inspect, require
 from office import read_workbook, recognize, workbook
 from report import compile_plan, execute
@@ -22,10 +23,19 @@ def process(request, local=False):
         return {"plan_digest": compile_plan(request["plan"]), "runtime": "report/1"}
     require(
         operation
-        in ("inspect", "preview", "render", "recognize", "workbook", "workbook_read"),
+        in (
+            *OPERATIONS,
+            "ocr_options",
+            "inspect",
+            "preview",
+            "render",
+            "recognize",
+            "workbook",
+            "workbook_read",
+        ),
         "未知的文件操作",
     )
-    minimum = 0 if operation == "workbook" else 1
+    minimum = 0 if operation in (*OPTIONAL, "ocr_options", "workbook") else 1
     require(minimum <= len(request["materials"]) <= 32, "材料数量超出范围")
     materials = []
     total = 0
@@ -34,6 +44,13 @@ def process(request, local=False):
         total += len(content)
         require(total <= MAX_FILE, "材料总量超过 64 MiB")
         materials.append((name, content))
+    if operation in OPERATIONS:
+        return process_document(operation, materials, request.get("document", {}))
+    if operation == "ocr_options":
+        require(not materials, "能力查询无需材料")
+        from ocr_engines import describe_options
+
+        return describe_options()
     if operation == "recognize":
         return recognize(materials, request.get("regions"))
     if operation == "workbook_read":

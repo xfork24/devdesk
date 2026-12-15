@@ -115,13 +115,23 @@ class OfficeMaterials(unittest.TestCase):
                 {"key": "库存/余量", "rect": [0.5, 0, 0.5, 1]},
             ],
         }
-        with patch("office.shutil.which", return_value=None), patch(
-            "office.ocr", return_value={"words": [{"text": "10", "confidence": 90}]}
+        with (
+            patch(
+                "ocr_engines.local_engine",
+                side_effect=lambda k: {"available": k == "tesseract"},
+            ),
+            patch(
+                "ocr_engines.ocr",
+                return_value={"words": [{"text": "10", "confidence": 90}]},
+            ),
         ):
             result = process(request)
         self.assertEqual(
             [region["key"] for region in result["materials"][0]["regions"]],
             ["Rack/A", "库存/余量"],
+        )
+        self.assertEqual(
+            [r["text"] for r in result["materials"][0]["regions"]], ["10", "10"]
         )
         for invalid in ("Rack/A", " ", "Rack\nB", "A" * 49):
             with self.subTest(key=invalid), self.assertRaisesRegex(Invalid, "标识"):

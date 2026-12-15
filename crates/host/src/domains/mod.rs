@@ -2,6 +2,7 @@
 use super::*;
 pub(crate) mod delegation;
 mod handoff;
+mod l1;
 pub(crate) mod release;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use devdesk_adapters::domain_packages::{DomainPackages, MAX_ARCHIVE, is_digest};
@@ -91,7 +92,17 @@ impl DomainReader for ProjectReader {
                         .workspace
                         .upgrade()
                         .ok_or_else(|| err("storage", "项目已关闭"))?;
-                    delegation::validate_package_request(&workspace, engine, ticket)?;
+                    if let Some(proof) = approval
+                        .as_ref()
+                        .filter(|a| a.value["extension"].is_object())
+                    {
+                        let mut signed = ticket.clone();
+                        signed["source_basis"] = proof.value.clone();
+                        release::extension::recheck(&workspace, &signed)?;
+                        delegation::validate_package_request(&workspace, engine, &signed)?;
+                    } else {
+                        delegation::validate_package_request(&workspace, engine, ticket)?;
+                    }
                     Ok(approval)
                 })
             }
@@ -492,8 +503,16 @@ fn dispatch_inner(
     let domain_id = params["domain_id"].as_str();
     match name {
         "query.domain.active" => packages.status_for(domain_id),
+        "query.domain.l1_catalog" => Ok(l1::catalog()),
         "query.domain.sandbox" => domain_sandbox::issue(app, packages, &params),
         "domain.sandbox.release" => domain_sandbox::release(app, text("bridge_token")?),
+        "query.domain.extension_targets" => {
+            packages.check_epoch_for(domain_id, epoch()?)?;
+            packages.extension_targets(
+                domain_id.unwrap_or_default(),
+                params["target_digest"].as_str(),
+            )
+        }
         "query.domain.installed" => packages.installed(),
         "query.domain.storage" => packages.storage(domain_id, epoch()?),
         "domain.storage.configure" => {

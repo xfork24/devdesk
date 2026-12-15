@@ -6,6 +6,40 @@ pub(crate) const PROJECTION_PREFLIGHT_NOT_APPLIED: &str = "projection_preflight_
 pub(crate) const PROJECTION_REF_NOT_APPLIED: &str = "projection_ref_not_applied";
 
 impl Eng<'_> {
+    // Only a receiver-side delegation can opt a Feature into SDK scaffolding.
+    // A domain.json in an ordinary repository can be unrelated product data.
+    pub(super) fn delegated_package_path(
+        &self,
+        owner: &str,
+        plan: &mut PlatformPlan,
+    ) -> Result<Option<String>> {
+        let mut read = |key: &str| -> Result<Value> {
+            let key =
+                ResourceKey::extension_state(devdesk_core::workflow_delegation::NAMESPACE, key);
+            let row = self.store.read_resources(&[key])?.remove(0);
+            plan.basis = plan.basis.merge([version(&row)])?;
+            Ok(row.value.unwrap_or_default()["value"].take())
+        };
+        let parent = read(&format!("parent:{owner}"))?;
+        let Some(id) = parent["id"].as_str() else {
+            return Ok(None);
+        };
+        let ticket = read(&format!("in:{id}"))?;
+        if ticket["request"]["entry"] != "sdk.domain-package.v1" {
+            return Ok(None);
+        }
+        require(
+            ticket["target_owner"] == owner && ticket["id"] == id,
+            "委托交付归属不符",
+        )?;
+        Ok(Some(
+            ticket["request"]["data"]["implementation_context"]["package_path"]
+                .as_str()
+                .unwrap_or(".")
+                .to_owned(),
+        ))
+    }
+
     fn projection_before_publication(
         &self,
         effect: &ConfigurationRecord,

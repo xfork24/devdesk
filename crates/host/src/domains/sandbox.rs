@@ -16,6 +16,7 @@ const MAX_LEASES: usize = 384;
 const SAFE_READS: &[&str] = &[
     "query.configuration_defaults",
     "query.domain.active",
+    "query.domain.l1_catalog",
     "query.domain.contribution",
     "query.domain.invoke",
     "query.project_directory",

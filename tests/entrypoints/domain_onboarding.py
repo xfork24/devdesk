@@ -25,7 +25,17 @@ def check(client, archive):
                 and file.endswith(".json")
             ]
 
-        workflows = {r["identity"]: r for r in definitions("workflow")}
+        revisions = sorted(definitions("workflow"), key=lambda r: r["revision"])
+        workflows = {r["identity"]: r for r in revisions}
+        assert [
+            r["revision"]
+            for r in revisions
+            if r["identity"] == "domain-onboarding.discovery"
+        ] == [1, 2]
+        assert (
+            "decision-source:definition"
+            in workflows["domain-onboarding.engineering"]["data"]["steps"][0]["tags"]
+        )
         workflow = workflows["domain-onboarding.intake"]
         discovery = workflows["domain-onboarding.discovery"]["data"]["steps"]
         assert [s["key"] for s in discovery] == [
@@ -35,6 +45,13 @@ def check(client, archive):
             "definition",
         ]
         decision = discovery[-1]
+        assert (
+            decision["outputs"]["result"]["delivery_ref"]
+            == "domain-onboarding.definition:2"
+        )
+        assert any(
+            tag.startswith("decision-map:blueprint:") for tag in decision["tags"]
+        )
         assert decision["confirmation"] == "human"
         assert "decision-audit:findings" in decision["tags"]
         assert decision["inputs"]["findings"]["source"]["step"] == "review"
@@ -68,7 +85,9 @@ def check(client, archive):
             assert step["allow_completion_override"] is False
         deliveries = {
             source["identity"]: source["data"]["content_schema"]
-            for source in definitions("delivery_type")
+            for source in sorted(
+                definitions("delivery_type"), key=lambda r: r["revision"]
+            )
         }
         from jsonschema import Draft202012Validator
 
@@ -141,6 +160,8 @@ def check(client, archive):
         assert analyst["spec_refs"] == ["domain-onboarding.spec.analysis:1"]
         assert "builtin-tool-material-process:1" in analyst["tools"]
         outline = deliveries["domain-onboarding.definition"]["properties"]
+        assert "blueprint" in deliveries["domain-onboarding.definition"]["required"]
+        assert not Draft202012Validator(outline["blueprint"]).is_valid({"items": []})
         for key in (
             "objects",
             "roles",
@@ -179,8 +200,8 @@ def check(client, archive):
     defaults = client.call("query.domain.active")["defaults"]
     assert defaults["orchestration"]["mode"] == "agent_auto"
     assert len(defaults["role_agent_bindings"]) == 7
-    assert defaults["workflow_ref"] == "domain-onboarding.discovery:1"
-    assert defaults["standard_ref"] == "domain-onboarding.standard:2"
+    assert defaults["workflow_ref"] == "domain-onboarding.discovery:2"
+    assert defaults["standard_ref"] == "domain-onboarding.standard:6"
     project = client.call(
         "domain.project.create", epoch=epoch, title="接入初检", command_id=uuid4().hex
     )["id"]
@@ -253,6 +274,47 @@ def check(client, archive):
         data={"matter": owner["id"], "execution": execution},
     )
     assert link["data"]["execution"] == execution
+    # A draft can be inspected and configured without granting approval or
+    # starting a second workflow. The Host checks the signature at offer time.
+    blueprint = json.loads(
+        (ROOT / "tests/fixtures/domain-teams/pile-driving-report.json").read_text()
+    )
+    assert Draft202012Validator(outline["blueprint"]).is_valid(blueprint)
+    item = client.call(
+        "domain.entity.put",
+        project_id=project,
+        epoch=epoch,
+        entity_id=str(uuid4()),
+        command_id=uuid4().hex,
+        expected_revision=0,
+        type_ref="domain-onboarding.handoff:1",
+        data={
+            "title": "隔离交接草稿",
+            "definition_root": execution,
+            "definition": {"blueprint": blueprint},
+            "confirmation": "unsigned",
+            "destination": "synthetic",
+            "environment": "本地合成样例",
+        },
+    )
+    client.call(
+        "work.configuration.update",
+        **scope,
+        target=item["id"],
+        expected_revision=item["revision"],
+        command_id=uuid4().hex,
+        payload={
+            "standard_ref": defaults["standard_ref"],
+            "workflow_ref": "domain-onboarding.engineering:3",
+        },
+    )
+    work = client.call(
+        "query.work_configuration", **scope, owner_id=item["id"], view="start"
+    )
+    assert (
+        work["configuration"]["data"]["workflow_ref"]
+        == "domain-onboarding.engineering:3"
+    )
     print("PASS", project, execution, record["data"].get("status"))
 
 

@@ -23,6 +23,9 @@ export const {
   import("./PermissionResources").then((module) => module.PermissionResources),
 );
 
+export const { Page: L1Catalog, preload: preloadL1Catalog } = deferPage(() =>
+  import("./L1Catalog").then((module) => module.L1Catalog),
+);
 const processTabs = [
   ["workflow", "Workflow"],
   ["delivery_type", "Delivery"],
@@ -39,6 +42,7 @@ const foundationTabs = [
   ["http", "Tools"],
   ["native", "Harness Tools"],
   ["internal", "Internal Tools"],
+  ["l1", "L1 扩展能力"],
 ];
 
 export const configurationTabs = {
@@ -57,16 +61,18 @@ export function selectedConfigurationTab(group: ConfigurationGroup) {
 export function preloadConfigurationTab(group: ConfigurationGroup) {
   const tab = selectedConfigurationTab(group);
   const preload =
-    tab === "workflow"
-      ? preloadWorkflowManager
-      : tab === "standard"
-        ? preloadStandardManager
-        : tab === "permission"
-          ? preloadPermissionResources
-          : ["model", "harness", "sandbox", "spec", "delivery_type"].includes(
-                tab,
-              )
-            ? preloadResourceEditor
-            : preloadIntegrations;
+    tab === "l1"
+      ? preloadL1Catalog
+      : tab === "workflow"
+        ? preloadWorkflowManager
+        : tab === "standard"
+          ? preloadStandardManager
+          : tab === "permission"
+            ? preloadPermissionResources
+            : ["model", "harness", "sandbox", "spec", "delivery_type"].includes(
+                  tab,
+                )
+              ? preloadResourceEditor
+              : preloadIntegrations;
   void preload().catch(() => {});
 }

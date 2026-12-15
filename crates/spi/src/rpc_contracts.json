@@ -1554,7 +1554,25 @@
       ]
     },
     {
+      "method": "query.domain.extension_targets",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "active_epoch",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
       "method": "query.domain.installed",
+      "access": "read",
+      "scope": "global",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/domains.rs"
+      ]
+    },
+    {
+      "method": "query.domain.l1_catalog",
       "access": "read",
       "scope": "global",
       "precondition": "none",

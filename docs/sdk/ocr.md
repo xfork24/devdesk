@@ -1,0 +1,88 @@
+# 项目 OCR 引擎与调用回执
+
+`builtin-tool-material-process:3` 提供两个与业务无关的操作。工作流按精确版本绑定工具，工作台通过项目授权的 `material.process` 调用。岗位 Agent 的模型和 OCR 模型各自配置。业务字段、可接受的候选、复核与发布条件留在领域包。
+
+## 先查询，再选择
+
+```json
+{"operation":"ocr_options","materials":[],"command_id":"discover-1"}
+```
+
+RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 Host 补齐项目及命令身份。发现操作重新探测本机依赖，校验配置和凭据，零图片、零模型调用。返回 `policy_revision`、`default_profile` 和 `profiles`。每个选项有稳定的 `id`、显示名 `label`、有序的 `engines`、`available`、`status` 和 `reason`。
+
+- `ready` 表示本机依赖探测通过。Apple Vision 需要 macOS、Swift 与 Vision。Tesseract 需要英文语言包，安装了简体中文时同时使用。
+- `configured` 表示可选择的模型配置通过本地检查，服务连通、识别效果与费用仍需用获准样本实测。
+- `unavailable` 表示应按提示补充授权或安装依赖，也可以走人工录入。
+
+```json
+{
+  "operation":"recognize",
+  "command_id":"receipt-1",
+  "materials":[{"material_id":"<封存材料编号>","sha256":"<完整 SHA-256>"}],
+  "regions":[{"key":"title","rect":[0,0,0.5,1]}],
+  "ocr":{"profile":"scan","policy_revision":"<上次查询返回的修订>"}
+}
+```
+
+只给新命令分配新编号。相同命令在校验当前授权和材料后复用已封存的结果。如果请求发出后 Host 意外中断，先用批次和请求编号核对服务商记录，避免重复收费。当前授权修订变化后需要重新选择。流程中的显式 OCR 配置按可能产生费用的调用授权。
+
+未传 `ocr` 的已有包始终使用 `local`，先尝试本机 Apple Vision，需要时再使用 Tesseract。也可单独选择 `apple_vision` 或 `tesseract`。省略 `regions` 表示整图。每次最多 8 张图，每图 1 至 12 个互异区域。矩形按 EXIF 纠正后的图片左上角归一化，依次为左、上、宽、高。多帧文件先用 `image_transform` 选帧，PDF 先用 `pdf_render` 选页，将生成的 PNG 引用交给同一操作。PDF 文字层读取中的可选扫描模式仍仅使用本机 Tesseract。
+
+## Host 私有配置
+
+将 `DEVDESK_OCR_CONFIG` 设为 Host 用户可读的绝对路径。Unix 文件权限用 `0600`。配置按项目 ID 隔离，Host 每次受控调用都重新读取。下面以两个回环服务为例，地址、模型修订和费用均为示例，模型服务需自行部署。只使用内置本机引擎时可省略文件。
+
+```json
+{
+  "projects": {
+    "<项目 ID>": {
+      "concurrency": 2,
+      "profiles": [{
+        "id": "scan",
+        "label": "文字识别，疑点交给视觉模型",
+        "budget_micros": 2000,
+        "max_attempts": 2,
+        "min_confidence": 0.8,
+        "review_missing_confidence": true,
+        "engines": [
+          {
+            "kind":"ocr_model", "provider":"local-ocr",
+            "model":"scan-2", "revision":"2.1", "deployment":"local",
+            "endpoint":"http://127.0.0.1:9081/ocr",
+            "capabilities":["image-input"], "cost_micros":0
+          },
+          {
+            "kind":"vision_llm", "provider":"local-vision",
+            "model":"vision-2026-01", "revision":"2026-01", "deployment":"local",
+            "endpoint":"http://127.0.0.1:9082/v1/chat/completions",
+            "capabilities":["image-input","structured-output"],
+            "credential_env":"DEVDESK_OCR_KEY_VISION", "cost_micros":100
+          }
+        ]
+      }]
+    }
+  }
+}
+```
+
+- 每项目可配置 16 组策略，并发上限为 1 至 8 个模型批次。每组按顺序取前 `max_attempts` 个引擎，最多 4 个。可以穿插 `{"kind":"tesseract"}` 或 `{"kind":"apple_vision"}`。仅对失败、空白、低于阈值或配置要求复核的无评分区域继续尝试。
+- `cost_micros` 是单个区域一次请求的费用上界，`budget_micros` 是一次调用的总上限，统一使用项目计价货币的百万分之一。每次调用前先预留，失败也保留预留额。超过预算跳过该请求。计费服务应同时配置服务端限额，按真实账单校验上界。
+- 独立服务使用专用的 `DEVDESK_OCR_KEY_*` 环境变量名。也可提供精确的 `model_ref`、`harness_ref` 和已绑定的 `credential_ref`，由 Host 校验目录修订、服务地址和凭据归属。视觉模型必须支持图片及结构化输出。密钥仅交给受管处理器。领域包、工作流和上传材料均不能指定服务地址、密钥或文件路径。
+- `local` 服务必须使用回环 IP。其他地址要求 HTTPS、`deployment: "external"`，并在策略上显式设置 `allow_external: true`、`allowed_purposes: ["input"]` 与精确矩形清单，如 `allowed_rects: [[0,0,0.5,1]]`。可用 `allowed_sha256` 再限定获准原件。只有确实允许发送任意区域时才设置 `allow_full_image: true`。主引擎和回退引擎都经过同样的检查，禁用环境代理与 HTTP 重定向。
+
+## 服务约定与证据
+
+专用模型使用 JSON POST。请求包含 `model`、`revision`、`mime_type` 和 `image_base64`。服务返回相符的 `model`、`revision`、原文 `text` 和可选的 `confidence`、`box`、`words`、`lines`、`cells`、`usage`。评分取 0 至 1，位置为裁剪图像素坐标。每个词、行或单元格也使用 `text` 和可选的评分、位置。
+
+视觉模型使用兼容 Chat Completions 的图片消息及 JSON 对象输出。响应的 `model` 须与请求一致，消息内容应为 `{"text":"原文"}`。使用固定版本的模型名称，回执中的视觉模型 `revision` 来自项目配置。识别仅发送裁剪区域和固定的转写指令，不传文件名、区域名称和业务规则。模型返回内容始终作为数据。
+
+回执包含 `profile`、`policy_revision`、`batch_id`、批次预算及预留费用。每份材料记录封存编号、修订、摘要、图像方向、尺寸、区域变换、各候选和分歧。每次尝试的 `request_id` 同时作为 HTTP 幂等键，`attempts` 记录实际引擎、模型、耗时、服务商提供的计量和回退原因。缺失的位置或置信度为 `null`，候选冲突时保留全部原文。调用方应把识别失败、缺失和分歧显式提供给业务复核。
+
+## 本地验证
+
+```sh
+cargo build --locked -p devdesk-host
+.venv/bin/python -B tests/entrypoints/ocr_host.py --host target/debug/devdesk-host
+```
+
+测试使用临时项目、合成图片和两个回环 HTTP 协议模拟端点。它会运行探测可用的本机引擎，并检查预算、回退、去重、授权撤销和文档产物回读。真实模型的效果与费用需另行授权实测。

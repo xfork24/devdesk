@@ -145,6 +145,24 @@ test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ pa
     frame.getByRole("region", { name: "团队改进队列" }),
   ).toBeVisible();
   const improvement = frame.getByRole("region", { name: "项目改进" });
+  const left = async (locator: typeof improvement) =>
+    (await locator.boundingBox())!.x;
+  const edge = await left(frame.getByText("角色经验", { exact: true }));
+  for (const label of [
+    "项目改进",
+    "跨项目经验与新策略默认值",
+    "团队改进队列",
+    "当前没有改进请求",
+    "项目策略 · default",
+    "选择或创建策略",
+    "配置改进策略",
+  ]) {
+    const control = improvement.getByText(label, { exact: true });
+    await expect(control).toBeVisible();
+    expect(Math.abs((await left(control)) - edge), label).toBeLessThanOrEqual(
+      1,
+    );
+  }
   await improvement.getByText("配置改进策略", { exact: true }).click();
   await improvement.getByLabel(/使用内核的流程参数提案/).check();
   const paired = improvement.getByLabel("配对评价与独立评审");
@@ -305,6 +323,12 @@ test.describe("接入工作台", () => {
     await shot("intake");
     await frame.getByText("领域包会定义什么？").click();
     await expect(frame.getByText(/谁核对模糊数字/)).toBeVisible();
+    await section("项目设置");
+    await expect(
+      frame.getByRole("heading", { name: "项目设置" }),
+    ).toBeVisible();
+    await section("执行与交付");
+    await expect(frame.getByLabel("项目工作")).toBeVisible();
     await section("角色讨论");
     await expect(frame.getByLabel("讨论角色")).toHaveValue(
       "domain-onboarding.role.analyst",
@@ -392,9 +416,43 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   await expect(frame.locator("pre")).toContainText("记录34");
   await frame.getByRole("button", { name: "提交给业务分析师" }).click();
   await expect(frame.getByRole("heading", { name: "打桩报告" })).toBeVisible();
+  // An older execution of the same matter can appear further down the list.
+  let latest = "";
+  await page.route("**/rpc", async (route) => {
+    const request = route.request().postDataJSON();
+    if (request.method !== "query.domain.entities") return route.continue();
+    const response = await route.fetch();
+    const json = await response.json();
+    const records = json.result.records;
+    const link = records.find(
+      (r: { type_ref: string }) =>
+        r.type_ref === "domain-onboarding.tracking:1",
+    );
+    if (link) {
+      latest = link.data.execution;
+      records.push({
+        ...link,
+        id: "previous",
+        creation_order: link.creation_order - 1,
+        data: { ...link.data, execution: "previous" },
+      });
+    }
+    await route.fulfill({ response, json });
+  });
   await page.reload();
+  const release = page.waitForRequest(
+    (req) =>
+      req.url().endsWith("/rpc") &&
+      req.postDataJSON()?.method === "query.workflow_release",
+  );
   await frame.getByRole("button", { name: "继续办理" }).click();
+  expect((await release).postDataJSON().params.root).toBe(latest);
+  expect(latest).toBeTruthy();
+  await expect(frame.getByRole("region", { name: "全自动规划" })).toBeVisible();
   await frame.getByRole("button", { name: "领域包定义", exact: true }).click();
+  await expect(frame.getByRole("region", { name: "全自动规划" })).toHaveCount(
+    0,
+  );
   await expect(frame.getByRole("button", { name: /^下载 / })).toHaveCount(36);
   await expect(
     frame.getByRole("button", { name: "下载 现场1.log" }),

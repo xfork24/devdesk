@@ -1,0 +1,234 @@
+import { useEffect, useState } from "react";
+import { useDomain } from "../sdk/context";
+import type { Row } from "../sdk/rpc-types";
+import { loadCatalog } from "./configuration-state";
+
+const modes: Record<string, string> = {
+  agent_auto: "Agent 全自动调度",
+  agent: "工作流式 Agent 调度",
+  rust: "Rust 自动调度",
+  manual: "人工控制",
+};
+const identity = (ref: string) => ref.replace(/:\d+$/, "");
+
+// Keep the selected standard and its permissions. A package grants write access
+// explicitly, and only a saved project selection is used to launch new work.
+export function DomainTeamSettings({
+  project,
+  selection,
+  refresh,
+}: {
+  project: Row;
+  selection: Row;
+  refresh: () => Promise<void>;
+}) {
+  const { request, canRequest, epoch } = useDomain();
+  const [agents, setAgents] = useState<Row[]>([]);
+  const [draft, setDraft] = useState<Row>();
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const saved = selection.configuration;
+  const editable =
+    (!canRequest ||
+      ["query.configuration_index", "project.configuration.update"].every(
+        canRequest,
+      )) &&
+    !selection.standard?.provenance?.overrides?.length;
+  useEffect(() => {
+    const c = new AbortController();
+    const load = async () => {
+      try {
+        const current =
+          saved?.data ??
+          (
+            await request(
+              "query.domain.active",
+              {},
+              { signal: c.signal, fresh: true },
+            )
+          ).defaults ??
+          {};
+        if (c.signal.aborted) return;
+        setDraft(current);
+        if (editable) {
+          const records = await loadCatalog(
+            request,
+            project.id,
+            false,
+            "agent",
+            false,
+            c.signal,
+          );
+          if (!c.signal.aborted) setAgents(records);
+        }
+      } catch (e) {
+        if (!c.signal.aborted) setError(String(e));
+      }
+    };
+    void load();
+    return () => c.abort();
+  }, [saved, request, project.id, editable]);
+  const bindings: Record<string, string> = draft?.role_agent_bindings ?? {};
+  async function save() {
+    if (!draft || busy) return;
+    setError("");
+    setStatus("");
+    setBusy(true);
+    try {
+      const payload: Row = {
+        source_configuration_id: saved?.id,
+        role_agent_bindings: bindings,
+      };
+      for (const key of [
+        "standard_ref",
+        "workflow_ref",
+        "orchestration",
+        "orchestrator_role_ref",
+        "manager_turn_timeout_minutes",
+        "harness_permission_ref",
+        "sandbox_ref",
+        "sandbox_permission_ref",
+        "test_configuration",
+      ])
+        if (draft[key] != null) payload[key] = draft[key];
+      const applied = await request("project.configuration.update", {
+        project_id: project.id,
+        domain_epoch: epoch,
+        target: project.id,
+        expected_revision: project.revision,
+        command_id: crypto.randomUUID(),
+        payload,
+      });
+      const check = await request(
+        "query.project_configuration",
+        { project_id: project.id, view: "selection" },
+        { fresh: true },
+      );
+      if (
+        check.configuration?.id !== applied.id ||
+        Object.entries(bindings).some(
+          ([role, agent]) =>
+            check.configuration?.data?.role_agent_bindings?.[role] !== agent,
+        )
+      )
+        throw new Error("项目配置已发生变化，请刷新核对。");
+      await refresh();
+      setStatus("项目配置已保存，后续工作将使用此版本。");
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const mode = draft?.orchestration?.mode;
+  return (
+    <section className="panel">
+      <div className="panel-heading">
+        <h2>项目设置</h2>
+        <button onClick={() => void refresh()} disabled={busy}>
+          刷新配置
+        </button>
+      </div>
+      <div style={{ padding: "0 20px 20px" }}>
+        {error && <p role="alert">{error}</p>}
+        {status && <p role="status">{status}</p>}
+        {draft && (
+          <>
+            <p>
+              {project.title} ·{" "}
+              {saved ? "项目已采用" : "包默认配置，尚未保存到项目"}
+            </p>
+            <p>
+              {draft.standard_ref ?? "尚未选择标准"} ·{" "}
+              {draft.workflow_ref ?? "尚未选择入口流程"}
+            </p>
+            {!!mode && (
+              <label>
+                调度方式
+                <select
+                  aria-label="调度方式"
+                  value={mode}
+                  disabled={!editable || busy || !draft.workflow_ref}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      orchestration: { mode: e.target.value },
+                    })
+                  }
+                >
+                  {Object.entries(modes).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <p className="muted">
+              在「角色与代理」配置模型与能力，在这里选择每个岗位采用的 Agent
+              版本。已启动的工作保留原配置。
+            </p>
+            <table>
+              <thead>
+                <tr>
+                  <th>岗位</th>
+                  <th>当前 Agent</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(bindings).map(([role, agent]) => {
+                  const choices = agents.filter(
+                    (a) =>
+                      a.role_ref && identity(a.role_ref) === identity(role),
+                  );
+                  return (
+                    <tr key={role}>
+                      <td>{role}</td>
+                      <td>
+                        <select
+                          aria-label={role + " Agent"}
+                          value={agent}
+                          disabled={busy || !editable}
+                          onChange={(e) =>
+                            setDraft({
+                              ...draft,
+                              role_agent_bindings: {
+                                ...bindings,
+                                [role]: e.target.value,
+                              },
+                            })
+                          }
+                        >
+                          {!choices.some((a) => a.id === agent) && (
+                            <option value={agent}>{agent}</option>
+                          )}
+                          {choices.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.name} · {a.id}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {editable && Object.keys(bindings).length > 0 ? (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => void save()}
+              >
+                保存项目配置
+              </button>
+            ) : (
+              <p>当前入口只读，请在领域专用设置中调整。</p>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}

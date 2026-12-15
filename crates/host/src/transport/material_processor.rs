@@ -13,6 +13,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "ocr_policy.rs"]
+mod ocr_policy;
+
 /// Only the managed, deterministic report writer can resume an interrupted
 /// invocation. Inspection, plugin handlers and Agent tools cannot opt in.
 fn local_render(request: &devdesk_core::PlatformToolRequest) -> bool {
@@ -51,6 +54,11 @@ pub(crate) fn recovery_fingerprint(request: &devdesk_core::PlatformToolRequest) 
     let mut runtime = vec![MaterialRef::digest(&std::fs::read(&executable).ok()?)];
     for name in [
         "inputs.py",
+        "documents.py",
+        "office.py",
+        "office_documents.py",
+        "ocr_engines.py",
+        "recognize.swift",
         "run.py",
         "report.py",
         "verify.py",
@@ -183,7 +191,7 @@ pub(crate) fn execute_with_timeout(
     Ok(bytes)
 }
 
-pub(crate) fn run(input: &Value) -> Result<Value> {
+fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
     let root = sdk_root()?;
     let script = root.join("lib/materials/run.py");
     require(script.is_file(), "当前 SDK 缺少材料处理器")?;
@@ -203,6 +211,11 @@ pub(crate) fn run(input: &Value) -> Result<Value> {
         )?;
         cmd.env("TESSDATA_PREFIX", path);
     }
+    if let Some(context) = context {
+        // The managed SDK consumes this before starting any subprocess.
+        // Never forward credentials in the tool request, audit or response.
+        cmd.env("DEVDESK_OCR_CONTEXT", context.to_string());
+    }
     let bytes = execute(
         cmd,
         serde_json::to_vec(input).map_err(|_| err("invalid_params", "无法编码材料"))?,
@@ -220,6 +233,64 @@ pub(crate) fn run(input: &Value) -> Result<Value> {
     }
     require(value["result"].is_object(), "材料处理器没有返回结果")?;
     Ok(value["result"].take())
+}
+
+/// Discover the public local runtime only. No project policy, images, paths,
+/// network checks, or metered calls are needed to open the global catalog.
+pub(crate) fn catalog() -> Value {
+    let runtime = run_with_context(
+        &json!({"operation":"document_capabilities","materials":[]}),
+        None,
+    )
+    .ok();
+    let services = [
+        (
+            "inspect",
+            "文档解析",
+            "预览文本、CSV、JSON、图片和办公文档，保留材料摘要。",
+            &["inspect", "document_capabilities"][..],
+        ),
+        (
+            "ocr",
+            "OCR 识别",
+            "按区域提取原文、定位与候选。支持专用 OCR 模型、视觉 LLM、Apple Vision 和 Tesseract。外发须有项目授权。",
+            &["ocr_options", "recognize"],
+        ),
+        (
+            "pdf",
+            "PDF 处理",
+            "按页读取文字和扫描层，渲染选区或合并文档。",
+            &["pdf_read", "pdf_render", "pdf_merge"],
+        ),
+        (
+            "word",
+            "Word 文档",
+            "读取 DOCX 正文、表格、页眉页脚和图片索引，新建文档或填充模板。",
+            &["word_read", "word_write"],
+        ),
+        (
+            "excel",
+            "Excel 工作簿",
+            "读取 XLSX 多工作表与公式缓存，分区填充模板并回读。",
+            &["sheet_read", "sheet_write", "workbook", "workbook_read"],
+        ),
+        (
+            "image",
+            "场景图片",
+            "检查尺寸与方向、选帧、纠偏、裁剪、透视校正并导出 PNG。",
+            &["image_info", "image_transform"],
+        ),
+        (
+            "report",
+            "报表生成",
+            "按声明的报表规则试算、生成工作簿并核验。",
+            &["preview", "render"],
+        ),
+    ];
+    json!({"handler":"material.process","version":3,"runtime":runtime,
+        "services":services.iter().map(|(id,name,description,operations)|json!({
+            "id":id,"name":name,"description":description,"operations":operations
+        })).collect::<Vec<_>>()})
 }
 
 pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<Value> {
@@ -251,18 +322,30 @@ fn process_scoped(
         .ok_or_else(|| err("invalid_params", "需要材料处理命令身份"))?;
     let operation = params["operation"]
         .as_str()
-        .filter(|s| {
-            matches!(
-                *s,
-                "inspect" | "preview" | "render" | "recognize" | "workbook" | "workbook_read"
-            )
-        })
-        .ok_or_else(|| err("invalid_params", "未知材料操作"))?;
-    let minimum = usize::from(operation != "workbook");
+        .ok_or_else(|| err("invalid_params", "需要材料操作"))?;
+    let (minimum, maximum, extension) = match operation {
+        "inspect" | "preview" | "render" | "recognize" => (1, 8, None),
+        "workbook_read" | "image_info" | "pdf_read" | "sheet_read" | "word_read" => (1, 1, None),
+        "ocr_options" | "document_capabilities" => (0, 0, None),
+        "workbook" => (0, 0, Some(".xlsx")),
+        "pdf_merge" => (2, 8, Some(".pdf")),
+        "pdf_render" | "image_transform" => (1, 1, Some(".png")),
+        "word_write" => (0, 1, Some(".docx")),
+        "sheet_write" => (0, 1, Some(".xlsx")),
+        _ => return Err(err("invalid_params", "未知材料操作")),
+    };
     let raw = params["materials"]
         .as_array()
-        .filter(|items| (minimum..=8).contains(&items.len()))
+        .filter(|items| (minimum..=maximum).contains(&items.len()))
         .ok_or_else(|| err("invalid_params", "材料数量超出此操作的范围"))?;
+    require(
+        params.get("ocr").is_none() || operation == "recognize",
+        "仅识别操作可选择 OCR 配置",
+    )?;
+    require(
+        params.get("document").is_none_or(Value::is_object),
+        "文档参数须为对象",
+    )?;
     let refs = raw.iter().map(|item| {
         // For inspection a model can use the exact immutable identity without
         // transcribing media types, purposes and sizes from an earlier turn.
@@ -295,29 +378,49 @@ fn process_scoped(
         engine.validate_material(item)?;
     }
     let key = configuration_hash(&(project, id));
-    let digest = if matches!(operation, "recognize" | "workbook" | "workbook_read") {
-        configuration_hash(&(
+    let context = match operation {
+        "recognize" | "ocr_options" => {
+            Some(ocr_policy::resolve(engine, project, params, &refs, &key)?)
+        }
+        _ => None,
+    };
+    // Discovery must reflect the current installation and current grants.
+    if matches!(operation, "ocr_options" | "document_capabilities") {
+        return run_with_context(
+            &json!({"operation":operation,"materials":[]}),
+            context.as_ref(),
+        );
+    }
+    let digest = match operation {
+        "inspect" | "preview" | "render" => {
+            configuration_hash(&(operation, &refs, &params["plan"], &params["day"]))
+        }
+        "recognize" if params.get("ocr").is_some() => {
+            configuration_hash(&(operation, &refs, &params["regions"], &params["ocr"]))
+        }
+        // Preserve earlier receipts for existing packages.
+        "recognize" | "workbook" | "workbook_read" => configuration_hash(&(
             operation,
             &refs,
             &params["regions"],
             &params["workbook"],
             &params["filename"],
             &params["range"],
-        ))
-    } else {
-        configuration_hash(&(operation, &refs, &params["plan"], &params["day"]))
+        )),
+        _ => configuration_hash(&(operation, &refs, &params["document"], &params["filename"])),
     };
-    let workbook_name = if operation == "workbook" {
+    let output_name = if let Some(ext) = extension {
         Some(
             params["filename"]
                 .as_str()
                 .filter(|name| {
-                    name.ends_with(".xlsx")
-                        && (6..=128).contains(&name.len())
+                    name.ends_with(ext)
+                        && name.len() > ext.len()
+                        && name.len() <= 128
                         && !name.contains(['/', '\\'])
                         && !name.chars().any(char::is_control)
                 })
-                .ok_or_else(|| err("invalid_params", "工作簿需要安全的 .xlsx 文件名"))?,
+                .ok_or_else(|| err("invalid_params", format!("输出需要安全的 {ext} 文件名")))?,
         )
     } else {
         None
@@ -341,6 +444,12 @@ fn process_scoped(
             engine.read_material(&output)?;
             return Ok(result.clone());
         }
+        if operation == "recognize" && params.get("ocr").is_some() {
+            require(
+                prior["result_digest"] == configuration_hash(&prior["result"]),
+                "OCR 回执已损坏",
+            )?;
+        }
         if let Some(value) = prior["result"].get("output") {
             let reference: MaterialRef = serde_json::from_value(value.clone())
                 .map_err(|_| err("storage", "原成品引用损坏"))?;
@@ -357,16 +466,42 @@ fn process_scoped(
         Ok(json!({"name":item.name,"sha256":item.sha256,"content_base64":STANDARD.encode(bytes)}))
     }).collect::<Result<Vec<_>>>()?;
     let mut input = json!({"operation":operation,"materials":materials});
-    for k in ["plan", "day", "regions", "workbook", "range"] {
+    for k in [
+        "plan", "day", "regions", "workbook", "range", "document", "filename",
+    ] {
         if let Some(v) = params.get(k) {
             input[k] = v.clone()
         }
     }
+    // Persist intent before the first potentially billable request. Unknown
+    // outcomes require reconciliation, never an automatic second request.
+    let metered = context.as_ref().is_some_and(|c| c["metered"] == true);
+    let _permit = if metered {
+        let permit = ocr_policy::acquire(project, context.as_ref().unwrap())?;
+        engine
+            .store
+            .extension_state_put(
+                "devdesk.ocr.intent.v1",
+                &key,
+                Some(0),
+                &json!({"digest":digest,"ocr":params["ocr"],"project":project}),
+            )
+            .map_err(|e| {
+                if e.retryable_conflict() {
+                    err("blocked", "OCR 请求已发起，需先核对原回执，避免重复计费")
+                } else {
+                    e
+                }
+            })?;
+        Some(permit)
+    } else {
+        None
+    };
     // The isolated processor has no access to project storage. A rejected
     // input cannot have produced a project artifact. Do not extend this
     // classification past seal_material or to an unknown storage failure.
-    let mut result = run(&input).map_err(|mut error| {
-        if error.code == "invalid_params" && error.execution_failure.is_none() {
+    let mut result = run_with_context(&input, context.as_ref()).map_err(|mut error| {
+        if !metered && error.code == "invalid_params" && error.execution_failure.is_none() {
             error.execution_failure = Some(ExecutionFailureDisposition {
                 kind: ExecutionFailureKind::Business,
                 effect: ExecutionFailureEffect::NotApplied,
@@ -394,29 +529,51 @@ fn process_scoped(
         result["output"] = json!(engine.seal_material(project, &name, "result", &bytes)?);
         render_pin(project, params, &result)?;
     }
-    if let Some(name) = workbook_name {
+    if operation == "recognize" {
+        let outputs = result["materials"]
+            .as_array_mut()
+            .ok_or_else(|| err("invalid_response", "缺少 OCR 材料回执"))?;
+        require(outputs.len() == refs.len(), "OCR 材料回执数量不一致")?;
+        for (out, source) in outputs.iter_mut().zip(&refs) {
+            require(out["sha256"] == source.sha256, "OCR 材料摘要不一致")?;
+            out["material_id"] = json!(source.material_id);
+            out["revision"] = json!(source.revision);
+        }
+    }
+    if let Some(name) = output_name {
         let encoded = result["output_base64"]
             .as_str()
-            .ok_or_else(|| err("invalid_response", "处理器未返回工作簿"))?;
+            .ok_or_else(|| err("invalid_response", "处理器未返回文档"))?;
         let bytes = STANDARD
             .decode(encoded)
-            .map_err(|_| err("invalid_response", "工作簿编码无效"))?;
+            .map_err(|_| err("invalid_response", "文档编码无效"))?;
         require(
             result["sha256"] == MaterialRef::digest(&bytes)
                 && result["verified"] == true
-                && bytes.starts_with(b"PK"),
-            "工作簿回读或摘要校验失败",
+                && match extension {
+                    Some(".xlsx" | ".docx") => bytes.starts_with(b"PK\x03\x04"),
+                    Some(".pdf") => bytes.starts_with(b"%PDF-"),
+                    Some(".png") => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+                    _ => false,
+                },
+            "文档格式、回读或摘要校验失败",
         )?;
         result.as_object_mut().unwrap().remove("output_base64");
+        for file in &refs {
+            engine.validate_material(file)?;
+        }
         result["output"] = json!(engine.seal_material(project, name, "result", &bytes)?);
     }
+    require(result.get("output_base64").is_none(), "意外的二进制输出")?;
     require(
         serde_json::to_vec(&result).is_ok_and(|v| v.len() <= 1024 * 1024),
         "分析结果超过限额，请拆分材料",
     )?;
     let mut record = json!({"digest":digest,"result":result});
-    if operation == "render" {
+    if operation == "render" || (operation == "recognize" && params.get("ocr").is_some()) {
         record["result_digest"] = json!(configuration_hash(&result));
+    }
+    if operation == "render" {
         record["issuer"] = json!(issuer);
     }
     match engine

@@ -35,7 +35,11 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" build "$PLUGIN_DIR" \
   --out "$PWD/my-domain-0.2.0.zip"
 ```
 
-### 封装一键 `build.py` 模式
+### 从源码构建
+
+新建的独立领域工程自带 `build.sh`。准备好 SDK 和网页资源后运行 `./build.sh`，在仓库的 `dist/` 中取回 ZIP。脚本使用 SDK 的校验与打包命令。测试、签名和上线仍按发布流程执行。
+
+### 自定义 `build.py` 模式
 
 随着迭代频繁，建议仿照两个内置插件在领域包根目录放置一个 `build.py`（记得加入 `domain.json` 的 `exclude`），统一串联 Vite 构建、外部输出目录与 `devdesk-domain build --asset <web_dir>:ui/web`：
 

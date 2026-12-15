@@ -1,0 +1,453 @@
+// Common package pages have one project scope and use the existing RPC bridge.
+// A package can supply its own navigation while sharing the catalog renderer.
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from "react";
+import { useDomain } from "../sdk/context";
+import { ProjectSelector } from "../sdk/slots";
+import type { DomainSidebar } from "../sdk/sidebar-model";
+import { DomainLayout } from "../sdk/workbench-layout";
+import type { Row } from "../sdk/rpc-types";
+import { ConfigurationPage } from "./ConfigurationPages";
+import { DomainTeamSettings } from "./DomainTeamSettings";
+import { AgentCatalog } from "./AgentCatalog";
+import { ConfigurationScope } from "./configuration-scope";
+import { RoleConversation } from "./RoleConversation";
+import { ProjectImprovement } from "./ProjectImprovement";
+import { CallHistory } from "./Integrations";
+import { WorkflowDelegations } from "./WorkflowDelegations";
+import { WorkflowInstanceView } from "./WorkflowInstanceView";
+
+type Item = DomainSidebar["groups"][number]["items"][number] & {
+  required: string[];
+  workflowRefs?: string[];
+};
+type Options = {
+  namespace: string;
+  items: Item[];
+  businesses?: Record<
+    string,
+    ComponentType<{ businessId: string; workflowRefs: string[] }>
+  >;
+  createLabel?: string;
+  preferredAgentId?: string;
+  className?: string;
+  catalogClassName?: string;
+  sealMaterials?: ComponentProps<typeof RoleConversation>["sealMaterials"];
+};
+const catalogTabs = ["actors", "workflows", "components"];
+const keys = [
+  "config_tab",
+  "config_object",
+  "workflow_id",
+  "workflow_node",
+  "workflow_port",
+  "standard_id",
+  "permission_ref",
+  "tool_ref",
+];
+
+export function DomainCatalogPage({
+  tab,
+  ...props
+}: Omit<ComponentProps<typeof ConfigurationPage>, "group"> & { tab: string }) {
+  if (tab === "actors") return <AgentCatalog {...props} group="actors" />;
+  if (tab === "workflows" || tab === "components")
+    return (
+      <ConfigurationPage
+        {...props}
+        group={tab === "workflows" ? "processes" : "foundations"}
+      />
+    );
+  return null;
+}
+
+function WorkspacePage({ item, options }: { item: Item; options: Options }) {
+  const {
+    project,
+    request,
+    route,
+    streamGeneration,
+    navigate,
+    contribution,
+    isolated,
+    canRequest,
+  } = useDomain();
+  const tab = item.id;
+  const projectId = project.id || undefined;
+  const missing = item.required.filter(
+    (method) => canRequest && !canRequest(method),
+  );
+  const needsProject =
+    !projectId && !catalogTabs.includes(tab) && tab !== "projects";
+  const ready = !missing.length && !needsProject;
+  const [data, setData] = useState<Row>();
+  const offset = Math.max(
+    0,
+    Number.parseInt(route.params.offset || "0", 10) || 0,
+  );
+  const [error, setError] = useState("");
+  // Configuration deep links in an isolated frame must retain its bootstrap.
+  useLayoutEffect(() => {
+    if (!isolated) return;
+    const query = new URLSearchParams(location.search);
+    for (const key of keys) {
+      const value = route.params[key];
+      if (value) query.set(key, value);
+      else query.delete(key);
+    }
+    history.replaceState(null, "", "?" + query);
+  }, [isolated, route.params]);
+  const scope = useMemo(
+    () => ({
+      request,
+      projectId,
+      storageNamespace: options.namespace,
+      navigateConfiguration: (href: string) => {
+        const params = new URLSearchParams(href);
+        params.delete("view");
+        params.delete("project_id");
+        const id = params.get("tab");
+        if (!options.items.some((page) => page.id === id)) {
+          setError("此领域包未启用目标配置页。");
+          return;
+        }
+        navigate({ view: contribution, params: Object.fromEntries(params) });
+      },
+    }),
+    [
+      request,
+      projectId,
+      options.namespace,
+      options.items,
+      navigate,
+      contribution,
+    ],
+  );
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        const next = await request(
+          "query.ui_bootstrap",
+          { project_id: projectId, limit: 1 },
+          { fresh: true, signal },
+        );
+        if (projectId && next.active_project?.id !== projectId)
+          throw new Error("所选项目不可用，请重新选择。");
+        const selection =
+          tab === "settings"
+            ? await request(
+                "query.project_configuration",
+                { project_id: projectId, view: "selection" },
+                { fresh: true, signal },
+              )
+            : undefined;
+        // Personal operations require an operator identity. A contribution
+        // has a project grant and can read the package's workflow records.
+        const executions =
+          tab === "execution"
+            ? await request(
+                "query.project_workflow_summary",
+                { project_id: projectId, limit: 20, offset },
+                { fresh: true, signal },
+              )
+            : undefined;
+        if (!signal?.aborted) {
+          setData({
+            ...next,
+            executions,
+            selection,
+          });
+          setError("");
+        }
+      } catch (e) {
+        if (!signal?.aborted)
+          setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [request, projectId, tab, offset],
+  );
+  useEffect(() => {
+    if (!ready) return;
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => controller.abort();
+  }, [ready, refresh, streamGeneration]);
+  if (missing.length)
+    return (
+      <p role="alert">
+        {item.label}缺少可用权限或接口 · {missing.join("、")}
+      </p>
+    );
+  if (needsProject)
+    return <p className="notice">请先创建项目，或从左侧选择项目。</p>;
+  if (error)
+    return (
+      <p role="alert">
+        {error}
+        <button onClick={() => void refresh()}>重试</button>
+      </p>
+    );
+  if (!data) return <p role="status">正在读取领域配置…</p>;
+  const props = {
+    request,
+    project: projectId ? data.active_project : undefined,
+    installations: data.runtime_installations ?? [],
+    refresh: () => refresh(),
+  };
+  function page() {
+    switch (tab) {
+      case "discussion":
+        return (
+          <RoleConversation
+            {...props}
+            initialOwner={projectId}
+            initialSession={route.params.session_id}
+            initialTurn={route.params.turn_id}
+            streamGeneration={streamGeneration}
+            preferredAgentId={options.preferredAgentId}
+            sealMaterials={options.sealMaterials}
+          />
+        );
+      case "improvement":
+        return <ProjectImprovement request={request} projectId={project.id} />;
+      case "history":
+        return (
+          <CallHistory
+            request={request}
+            project={props.project}
+            historyScope="project"
+          />
+        );
+      case "requests":
+        return <WorkflowDelegations request={request} projectId={project.id} />;
+      case "execution": {
+        const { records, total } = data!.executions;
+        const current = records.find(
+          (row: Row) => row.id === route.params.root,
+        );
+        return (
+          <section className="panel" aria-label="项目工作">
+            <header className="panel-heading">
+              <h2>执行与交付</h2>
+              <button onClick={() => void refresh()}>刷新进度</button>
+            </header>
+            {current ? (
+              <>
+                <button onClick={() => route.push({ root: null })}>
+                  返回工作列表
+                </button>
+                <WorkflowInstanceView
+                  key={current.id}
+                  request={request}
+                  projectId={project.id}
+                  record={current}
+                  refresh={refresh}
+                />
+              </>
+            ) : (
+              <>
+                {records.length === 0 && <p>当前没有执行记录</p>}
+                {records.map((record: Row) => (
+                  <p key={record.id}>
+                    <button onClick={() => route.push({ root: record.id })}>
+                      {record.name} · {record.data.status}
+                    </button>
+                  </p>
+                ))}
+                {total > 20 && (
+                  <div className="actions">
+                    <button
+                      disabled={!offset}
+                      onClick={() =>
+                        route.replace({
+                          offset: String(Math.max(0, offset - 20)),
+                        })
+                      }
+                    >
+                      上一页
+                    </button>
+                    <button
+                      disabled={offset + 20 >= total}
+                      onClick={() =>
+                        route.replace({ offset: String(offset + 20) })
+                      }
+                    >
+                      下一页
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        );
+      }
+      case "projects":
+        return (
+          <section className="panel">
+            <h2>项目管理</h2>
+            <ProjectSelector />
+            <p>{props.project?.title ?? "请选择项目"}</p>
+          </section>
+        );
+      case "settings":
+        return (
+          <DomainTeamSettings
+            project={props.project!}
+            selection={data!.selection}
+            refresh={props.refresh}
+          />
+        );
+      default:
+        return <DomainCatalogPage tab={tab} {...props} />;
+    }
+  }
+  return (
+    <ConfigurationScope.Provider value={scope}>
+      {page()}
+    </ConfigurationScope.Provider>
+  );
+}
+
+// Keep drafts mounted within the selected project. A deep link to one business
+// must not launch work on another, or render a page without its declared RPCs.
+function BusinessPane({
+  item,
+  active,
+  children,
+  home,
+}: {
+  item: Item;
+  active: boolean;
+  children: ReactNode;
+  home: boolean;
+}) {
+  const { project, canRequest } = useDomain();
+  const [visited, setVisited] = useState(active);
+  useLayoutEffect(() => {
+    if (active) setVisited(true);
+  }, [active]);
+  if (!active && !visited) return null;
+  const missing = item.required.filter(
+    (method) => canRequest && !canRequest(method),
+  );
+  return (
+    <div hidden={!active}>
+      {missing.length ? (
+        <p role="alert">当前业务缺少授权 {missing.join("、")}</p>
+      ) : !home && !project.id ? (
+        <p>请先选择项目。</p>
+      ) : (
+        children
+      )}
+    </div>
+  );
+}
+
+export function DomainWorkspace({
+  children,
+  ...options
+}: Options & { children: ReactNode }) {
+  const { route, project, navigate, contribution, epoch } = useDomain();
+  const home = options.items[0];
+  const active =
+    options.items.find((item) => item.id === route.params.tab) ?? home;
+  const tab = active.id;
+  const label = home.label + "导航";
+  const select = (id: string) =>
+    navigate({ view: contribution, params: { tab: id } });
+  const add = () =>
+    navigate({ view: contribution, params: { tab: home.id, create: "yes" } });
+  const change = (id: string) =>
+    navigate({ view: contribution, project: id, params: { tab } });
+  const items = options.items.map(({ id, label, icon }) => ({
+    id,
+    label,
+    icon,
+    current: id === tab,
+  }));
+  const navigation = (
+    <nav aria-label={label}>
+      <ProjectSelector
+        onSelect={change}
+        create={
+          options.createLabel && (
+            <button onClick={add}>{options.createLabel}</button>
+          )
+        }
+      />
+      {items.map((item) => (
+        <button
+          key={item.id}
+          className="nav"
+          aria-current={item.current ? "page" : undefined}
+          onClick={() => select(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </nav>
+  );
+  const key = JSON.stringify([
+    epoch,
+    contribution,
+    project.id,
+    tab,
+    route.params.offset,
+    ...keys.map((k) => route.params[k]),
+  ]);
+  return (
+    <DomainLayout
+      navigation={navigation}
+      sidebar={{
+        groups: [{ label, items }],
+        onSelect: select,
+        project: {
+          onSelect: change,
+          create: options.createLabel
+            ? { label: options.createLabel, onClick: add }
+            : undefined,
+        },
+      }}
+    >
+      <div className={options.className}>
+        {options.items
+          .filter((item) => item === home || item.workflowRefs)
+          .map((item) => {
+            const Page = options.businesses?.[item.id];
+            return (
+              <BusinessPane
+                key={JSON.stringify([epoch, contribution, project.id, item.id])}
+                item={item}
+                active={tab === item.id}
+                home={item === home}
+              >
+                {item === home ? (
+                  children
+                ) : Page ? (
+                  <Page
+                    businessId={item.id}
+                    workflowRefs={item.workflowRefs ?? []}
+                  />
+                ) : (
+                  <p role="alert">找不到业务入口 {item.label}</p>
+                )}
+              </BusinessPane>
+            );
+          })}
+        {tab !== home.id && !active.workflowRefs && (
+          <main className={options.catalogClassName}>
+            <WorkspacePage key={key} options={options} item={active} />
+          </main>
+        )}
+      </div>
+    </DomainLayout>
+  );
+}

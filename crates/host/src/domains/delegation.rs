@@ -232,6 +232,17 @@ fn handoff(engine: &Engine, target: &Engine, materials: &Value, id: &str) -> Res
 }
 fn request_data(o: &Value, entry: &Value) -> Result<Value> {
     let mut data = o["request"]["data"].clone();
+    if let Some(change) = o["source_basis"].get("extension") {
+        let context = &data["implementation_context"];
+        let instructions = context
+            .as_str()
+            .or_else(|| context["instructions"].as_str())
+            .unwrap_or_default();
+        data["implementation_context"] = json!({
+            "package_path":change["package_path"],
+            "instructions":format!("{instructions}\n已签署的新增业务范围（保留全部旧业务和原入口，同领域版本递增，workbench.upgrade 填入 digest 和 business，workbench.businesses 包含全部入口及流程）\n{change}")
+        });
+    }
     if let Some(key) = entry["origin_field"].as_str() {
         require(data.get(key).is_none(), "不能指定委托签发来源")?;
         data[key] = json!({"kind":"delegated","delegation_id":o["id"],"source_project":o["source"],"requirement_digest":o["digest"]});
@@ -301,6 +312,7 @@ fn begin(
         .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
     let kind = field(entry, "type_ref")?;
     let workflow = field(entry, "workflow_ref")?;
+    super::release::extension::recheck(workspace, o)?;
     super::handoff::validate(source, o, entry)?;
     let mut data = request_data(o, entry)?;
     if data.get("materials").is_some() {

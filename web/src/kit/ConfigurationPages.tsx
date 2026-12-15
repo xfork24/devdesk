@@ -8,6 +8,7 @@ import { type Request, type Row } from "../sdk/rpc-types";
 
 import {
   configurationTabs,
+  L1Catalog,
   Integrations,
   PermissionResources,
   ResourceEditor,
@@ -79,7 +80,13 @@ export function ConfigurationPage({
           ))}
         </div>
       </section>
-      {tab === "workflow" ? (
+      {tab === "l1" ? (
+        <L1Catalog
+          key={props.project?.id}
+          request={props.request}
+          project={props.project}
+        />
+      ) : tab === "workflow" ? (
         <WorkflowManager
           key={`workflow:${props.project?.id}`}
           request={props.request}

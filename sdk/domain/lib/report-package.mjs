@@ -412,6 +412,11 @@ export function reportReceipt(plan, proof, result, sdk) {
       [
         "run.py",
         "report.py",
+        "documents.py",
+        "office_documents.py",
+        "office.py",
+        "ocr_engines.py",
+        "recognize.swift",
         "inputs.py",
         "verify.py",
         "trial.py",

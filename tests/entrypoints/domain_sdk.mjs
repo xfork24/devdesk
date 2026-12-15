@@ -10,6 +10,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
@@ -138,6 +139,8 @@ test("init, check and build produce a package the catalog negotiates", async () 
     assert.equal(manifest.format, 2);
     assert.equal(manifest.domain_protocol, 3);
     assert.deepEqual(manifest.requires.handlers, []);
+    for (const name of ["build.sh", "BUILD.md", ".gitignore"])
+      assert.equal(manifest.files[name], undefined);
     // A second build is byte-for-byte the same archive.
     const again = path.join(directory, "again.zip");
     await cli(["build", pack, "--sdk", sdk, "--out", again]);
@@ -148,6 +151,65 @@ test("init, check and build produce a package the catalog negotiates", async () 
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("source checkout builds into ignored dist without repacking previous ZIPs", async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "domain build "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const pack = path.join(root, "demo package");
+  mkdirSync(pack);
+  const ignore = path.join(pack, ".gitignore");
+  writeFileSync(ignore, "notes/");
+  await cli(["init", "daily", pack]);
+  assert.equal(readFileSync(ignore, "utf8"), "notes/\n/dist/\n");
+  assert.match(readFileSync(path.join(pack, "BUILD.md"), "utf8"), /\.\/build\.sh/);
+  if (process.platform === "win32") return;
+  await run("git", ["init", "-q", pack]);
+  await run("git", ["-C", pack, "add", "."]);
+  const build = () => run(path.join(pack, "build.sh"), [], {
+    cwd: root,
+    env: { ...process.env, DEVDESK_SDK: sdk, DEVDESK_PYTHON: python },
+  });
+  const zip = path.join(pack, "dist/daily-0.1.0.zip");
+  const { stdout } = await cli(["build", pack], { cwd: root });
+  assert.ok(stdout.includes(zip));
+  const first = readFileSync(zip);
+  await run("git", ["-C", pack, "check-ignore", "dist/daily-0.1.0.zip"]);
+  writeFileSync(path.join(pack, "dist/previous.zip"), "old output");
+  await build();
+  assert.deepEqual(readFileSync(zip), first);
+  await build();
+  assert.deepEqual(readFileSync(zip), first);
+  const plain = path.join(root, "direct.zip");
+  await cli(["build", pack, "--out", plain]);
+  assert.deepEqual(readFileSync(plain), first);
+});
+
+test("init preserves an existing script, build guide and ignore rule", async (t) => {
+  const pack = mkdtempSync(path.join(os.tmpdir(), "sdk-existing-"));
+  t.after(() => rmSync(pack, { recursive: true, force: true }));
+  const originals = { "build.sh": "custom", "BUILD.md": "docs", ".gitignore": "dist/\n" };
+  for (const [name, content] of Object.entries(originals))
+    writeFileSync(path.join(pack, name), content);
+  await cli(["init", "sample", pack]);
+  for (const [name, content] of Object.entries(originals))
+    assert.equal(readFileSync(path.join(pack, name), "utf8"), content);
+});
+
+test("a tracked nested domain uses the repository dist and preserves root ignores", async (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "sdk-monorepo-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const nested = path.join(root, "plugins", "daily");
+  await run("git", ["init", "-q", root]);
+  const ignore = path.join(root, ".gitignore");
+  writeFileSync(ignore, "/local/");
+  await cli(["init", "daily", nested]);
+  await run("git", ["-C", root, "add", "."]);
+  await cli(["build", nested]);
+  assert.ok(existsSync(path.join(root, "dist/daily-0.1.0.zip")));
+  assert.equal(existsSync(path.join(nested, "dist")), false);
+  assert.equal(readFileSync(ignore, "utf8"), "/local/\n/dist/\n");
+  await run("git", ["-C", root, "check-ignore", "dist/daily-0.1.0.zip"]);
 });
 
 test("check refuses a domain tool that names a handler the package does not register", async () => {
@@ -592,6 +654,10 @@ test("team generation binds planner, specialists and a pure worker reproducibly"
     async function build(name) {
       const dir = path.join(root, name);
       await cli(["compile-model", model, "--out", dir]);
+      assert.ok(existsSync(path.join(dir, "BUILD.md")));
+      assert.equal(readFileSync(path.join(dir, ".gitignore"), "utf8"), "/dist/\n");
+      if (process.platform !== "win32")
+        assert.ok(statSync(path.join(dir, "build.sh")).mode & 0o100);
       const zip = dir + ".zip";
       await cli(["build", dir, "--out", zip]);
       return readFileSync(zip);

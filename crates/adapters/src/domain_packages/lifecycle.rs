@@ -304,6 +304,9 @@ impl DomainPackages {
                     "version": p.manifest.version,
                     "epoch": entry.epoch,
                     "active": p.summary(),
+                    "receive_action": p.files.get("ui/web/devdesk-entry-action.json")
+                        .and_then(|body|serde_json::from_slice::<String>(body).ok())
+                        .filter(|name| !name.trim().is_empty() && name.chars().count()<=32),
                     "contributions": &p.contributions,
                     "targets": targets_for(p),
                     "sources": p.sources.as_ref(),
@@ -491,6 +494,7 @@ impl DomainPackages {
             if existing.package.digest == digest {
                 return Ok(existing.epoch);
             }
+            package.validate_upgrade(&existing.package, None)?;
             if !package.retains_active_contract(&existing.package) {
                 quiescent(self.projects(&existing.package.manifest.id)?)?;
             }

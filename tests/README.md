@@ -72,11 +72,7 @@ node --test tests/entrypoints/ci_workflow_gate.mjs
 
 ```bash
 export DEVDESK_RELEASE_OUT="$(mktemp -d)"
-./scripts/release/package.sh host
-./scripts/release/package.sh web
-./scripts/release/package.sh sdk
-./scripts/release/package.sh software-development
-./scripts/release/package.sh ecommerce-outbound
+./scripts/release/package.sh all
 node --test tests/entrypoints/domain_delivery_evidence.mjs
 node tests/entrypoints/domain_release.mjs "$DEVDESK_RELEASE_OUT"
 ```

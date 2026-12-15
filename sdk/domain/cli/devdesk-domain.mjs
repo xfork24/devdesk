@@ -11,7 +11,10 @@
 //   devdesk-domain verify [DIR|ZIP] [--url HOST] [--public-key B64]  verify signature and/or Host capabilities
 //   devdesk-domain discover [--url HOST | --catalog FILE]  emit the public capability catalog as JSON
 //   devdesk-domain compile-rules SESSION --global|--project ID --digest HASH --url HOST --out DIR
-//   devdesk-domain compile-model MODEL --out DIR [--base-model FILE --project ID --url HOST]
+//   devdesk-domain extend-team SOURCE --patch FILE --baseline-package ZIP --out DIR
+//   devdesk-domain merge-team BASE --patch FILE [--current FILE]
+//   devdesk-domain check-team DEFINITION [--before FILE] [--baseline-package ZIP] [--package DIR|ZIP] [--url HOST --project ID --execution IDS]
+//   devdesk-domain compile-model MODEL --out DIR [--definition FILE] [--workbench FILE] [--base-model FILE --project ID --url HOST]
 //   devdesk-domain process-materials REQUEST.json    run inspect/preview/render on local materials
 //   devdesk-domain build-report PLAN.json --out ZIP [--manifest RECEIPT] [--source-dir DIR] [--previous-archive ZIP]
 //   devdesk-domain select-model DIR --project ID --url HOST [--approve HASH] [--rollback FILE]
@@ -20,9 +23,11 @@
 // and Python (with jsonschema) for schema checks. It requires zero DevDesk kernel sources.
 import { spawnSync } from "node:child_process";
 import {
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   renameSync,
@@ -34,10 +39,12 @@ import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { Failure, loadSdk, negotiate, readJson } from "../lib/sdk.mjs";
+import {auditExecution,auditTeam,definitionOf,previewTeam,teamArchive,implementedTeam,changeDraft} from "../lib/team-audit.mjs";
 import { assemble } from "../lib/package.mjs";
+import { defaultArchive, writeBuildFiles } from "../lib/project-files.mjs";
 import { bindCapabilities, discoverCapabilities } from "../lib/capability-discovery.mjs";
 import { startJoint, exportJoint, compareJoint } from "../lib/joint-delivery.mjs";
-import { readSelection, reconcile, selectModel } from "../lib/model-revision.mjs";
+import { digest, readSelection, reconcile, selectModel } from "../lib/model-revision.mjs";
 import { compileDomainModel, discussionModel } from "../lib/domain-model.mjs";
 import { processMaterials, reportModel, reportPage, reportReceipt } from "../lib/report-package.mjs";
 import {
@@ -107,17 +114,23 @@ const schemaChecks = (sdk, items) => {
       "devdesk-domain-",
     ),
   );
+  let input;
   try {
+    // A large catalog can stall spawnSync's stdin pipe on macOS.
+    const file = path.join(temporary, "checks.json");
+    writeFileSync(file, JSON.stringify(items), { mode: 0o600 });
+    input = openSync(file, "r");
     const run = spawnSync(
       process.env.DEVDESK_PYTHON ?? "python3",
       [path.join(sdk.root, "lib", "validate.py"), sdk.schemas],
-      { encoding: "utf8", timeout: 60_000, input: JSON.stringify(items) },
+      { encoding: "utf8", timeout: 60_000, stdio: [input, "pipe", "pipe"] },
     );
     if (run.error)
       throw new Failure(`无法运行 Schema 校验器：${run.error.message}`);
     if (run.status !== 0) throw new Failure(`Schema 校验器失败：${run.stderr}`);
     return JSON.parse(run.stdout);
   } finally {
+    if (input !== undefined) closeSync(input);
     rmSync(temporary, { recursive: true, force: true });
   }
 };
@@ -467,9 +480,9 @@ function buildArchive(directory, sdk, { outFile, signKey, keyId, publisher }) {
     signature = signed.signature;
   }
   const archive = zip(entries);
-  const target = path.resolve(
-    outFile ?? `${assembled.manifest.id}-${assembled.manifest.version}.zip`,
-  );
+  const target = outFile
+    ? path.resolve(outFile)
+    : defaultArchive(directory, assembled.manifest);
   writeFileSync(target, archive);
   console.log(
     `devdesk-domain: ${target} — ${Object.keys(entries).length} 个文件，${archive.length} 字节${signature ? `（已签名 key_id=${signature.key_id}）` : ""}`,
@@ -617,6 +630,7 @@ try {
         `import assert from "node:assert/strict";\nimport { spawnSync } from "node:child_process";\nimport path from "node:path";\nimport test from "node:test";\nimport { handlers } from "../runtime/worker.mjs";\n\ntest("${handler} returns expected pong directly and via worker bootstrap", () => {\n  assert.deepEqual(handlers["${handler}"]({}, {}), { pong: "${handler}" });\n  const bootstrap = process.env.DEVDESK_WORKER_BOOTSTRAP;\n  if (bootstrap) {\n    const entry = path.resolve(process.env.DEVDESK_PACKAGE_DIR ?? ".", "runtime/worker.mjs");\n    const req = JSON.stringify({ jsonrpc: "2.0", id: "1", method: "invoke", params: { handler: "${handler}", input: {}, core: {} } });\n    const res = spawnSync(process.execPath, [bootstrap, entry], { input: req, encoding: "utf8" });\n    assert.equal(res.status, 0, res.stderr);\n    assert.deepEqual(JSON.parse(res.stdout).result, { pong: "${handler}" });\n  }\n});\n`,
       );
     }
+    writeBuildFiles(directory);
     console.log(`devdesk-domain: 骨架已写入 ${directory}`);
   } else if (command === "check") {
     const sdk = targetSdk();
@@ -722,6 +736,168 @@ try {
       readJson(path.join(dir,"catalog/defaults.json")),option("--approve"),
       flag("--rollback")?readJson(option("--rollback")):undefined);
     console.log(JSON.stringify(receipt, null, 2));
+  } else if (command === "extend-team") {
+    const {extendTeam} = await import("../lib/extend-team.mjs");
+    if (!positional() || !option("--patch") || !option("--baseline-package") || !option("--out"))
+      throw new Failure("请指定原包源码、--patch FILE、--baseline-package ZIP 和 --out DIR");
+    console.log(JSON.stringify(extendTeam(positional(),option("--patch"),option("--baseline-package"),option("--out"),targetSdk(),checkPackage), null, 2));
+  } else if (command === "merge-team") {
+    const {mergeTeam} = await import("../lib/team-extension.mjs");
+    if (!positional() || !option("--patch")) throw new Failure("需要基线定义和 --patch FILE");
+    const result = mergeTeam(definitionOf(readJson(positional())), readJson(option("--patch")), option("--current") ? definitionOf(readJson(option("--current"))) : undefined);
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.blueprint) process.exitCode = 1;
+  } else if (command === "check-team") {
+    if (!positional()) throw new Failure("需要领域定义 FILE");
+    const input = readJson(positional());
+    const plan = definitionOf(input);
+    const sdk = targetSdk();
+    const url = option("--url"),
+      project = option("--project"),
+      root = option("--root");
+    const path = option("--package");
+    if (url) {
+      const live = await hostCapabilities(url, true);
+      const snapshot = discoverCapabilities(sdk, live, new URL(url).origin);
+      if (
+        option("--capabilities") &&
+        option("--capabilities-sha256") !== snapshot.capabilities_sha256
+      )
+        throw new Failure("目标 Host 已不同于所选能力快照");
+      sdk.catalog = { ...sdk.catalog, ...live };
+    }
+    const result = previewTeam(
+      plan,
+      sdk,
+      option("--before") ? definitionOf(readJson(option("--before"))) : undefined,
+    );
+    if (
+      (project && !path) ||
+      ((project || root) && !url) ||
+      (option("--execution") && !project) ||
+      !!root !== !!option("--intake-project")
+    )
+      throw new Failure(
+        "安装核对需要 --package ZIP --url HOST --project ID，签署核对需要 --url HOST --intake-project ID --root ID",
+      );
+    const call = url ? rpcCall.bind(null, url, await openHostSession(url)) : null;
+    if (root) {
+      const intake = await call("query.domain.active", { domain_id: "domain-onboarding" });
+      const { decisions } = await call("query.workflow_release", {
+        project_id: option("--intake-project"),
+        root,
+        domain_epoch: intake.epoch,
+      });
+      const record = decisions?.find(
+        (x) =>
+          x.kind === "definition" &&
+          x.instance_id === root &&
+          x.signed &&
+          x.status === "completed" &&
+          !x.withdrawn &&
+          !x.invalidated &&
+          x.audit?.ready &&
+          x.confirmation_id &&
+          x.data?.blueprint &&
+          digest(x.data.blueprint) === result.definition_sha256 &&
+          digest(x.data.extension ?? null) === digest(input.extension ?? null),
+      );
+      if (!record) throw new Failure("没有找到与本版定义完全一致的有效签署");
+      result.approval = { root, confirmation: record.confirmation_id, output: record.output };
+    }
+    let installed;
+    if (project) {
+      const active = await call("query.domain.active", { domain_id: plan.domain });
+      const current = await call("query.project_configuration", {
+        project_id: project,
+        domain_epoch: active.epoch,
+        view: "selection",
+      });
+      installed = { active, selection: current.configuration?.data };
+    }
+    const implementation = flag("--implementation")
+      ? readJson(option("--implementation"))
+      : undefined;
+    if (input.extension && path && !option("--baseline-package"))
+      throw new Failure("已有包扩展必须提供 --baseline-package ZIP");
+    const pkg = path && teamArchive(path, sdk);
+    if (option("--baseline-package")) {
+      const {auditSuccessor} = await import("../lib/team-extension.mjs");
+      if (!pkg) throw new Failure("升级核对还需要 --package DIR|ZIP");
+      const prior = teamArchive(option("--baseline-package"), sdk);
+      if (!prior.archive_sha256) throw new Failure("请提供基线 ZIP");
+      result.upgrade = auditSuccessor(prior, pkg, input.extension);
+    }
+    if (path)
+      result.audit = auditTeam(
+        implementedTeam(plan, implementation),
+        pkg,
+        sdk,
+        installed,
+      );
+    if (implementation) result.implementation_sha256 = digest(implementation);
+    if (flag("--engineering-project") || flag("--platform-project") || flag("--change")) {
+      if (!project || !root || !option("--engineering-project"))
+        throw new Failure(
+          "关联需要 --project、--engineering-project 和已签署的 --intake-project、--root",
+        );
+      const engineering = option("--engineering-project"),
+        platform = option("--platform-project");
+      const software = await call("query.domain.active", {
+        domain_id: "software-development",
+      });
+      for (const id of [engineering, platform].filter(Boolean)) {
+        const info = await call("query.workspace", {
+          project_id: id,
+          domain_epoch: software.epoch,
+          domain_id: "software-development",
+        });
+        if (info.active_project?.id !== id) throw new Failure("工程项目不可用 " + id);
+      }
+      result.link = {
+        business: project,
+        intake: option("--intake-project"),
+        engineering,
+        platform,
+        domain: plan.domain,
+        revision: plan.revision,
+        definition_sha256: result.definition_sha256,
+        archive_sha256: result.audit.archive_sha256,
+        approval: result.approval,
+      };
+      if (flag("--change"))
+        result.change = changeDraft(plan, result, readJson(option("--change")));
+    }
+    if (option("--execution")) {
+      const runs = [];
+      for (const id of option("--execution").split(",")) {
+        let first,
+          offset = 0;
+        do {
+          const data = await call("query.workflow_instance", {
+            project_id: project,
+            domain_epoch: installed.active.epoch,
+            id,
+            view: "status",
+            step_offset: offset,
+          });
+          if (
+            data.record?.id !== id ||
+            data.runtime?.project_id !== project ||
+            (first && first.record.revision !== data.record.revision)
+          )
+            throw new Failure("执行不属于目标项目或读取时发生变化 " + id);
+          if (!first) first = data;
+          else first.runtime.steps.push(...data.runtime.steps);
+          if (data.next_step_offset == null) break;
+          if (!(data.next_step_offset > offset)) throw new Failure("执行分页无效");
+          offset = data.next_step_offset;
+        } while (true);
+        runs.push(first);
+      }
+      result.audit = auditExecution(result.audit, runs);
+    }
+    console.log(JSON.stringify(result, null, 2));
   } else if (command === "process-materials") {
     if (!positional()) throw new Failure("需要材料请求文件");
     const sdk = loadSdk({ flag: option("--sdk") });
@@ -778,6 +954,14 @@ try {
     }
     const files = compileDomainModel(validate(model), sdk, preview, report);
     if (plan) reportPage(files, plan, proof,option("--previous-archive"));
+    if (command === "compile-model" && flag("--workbench")) {
+      const { workbench, rpc } = readJson(option("--workbench"));
+      if (!workbench || !Array.isArray(rpc) || rpc.some((v) => typeof v !== "string"))
+        throw new Failure("请明确提供 workbench 和获准的 rpc 清单");
+      const config = files.get("domain.json");
+      config.workbench = workbench;
+      config.requires.rpc = [...new Set([...(config.requires.rpc ?? []), ...rpc])];
+    }
     files.set(".model.json",model);
     if(report)files.set(".model-merge.json",report);
     if (preview) files.set(".discussion-rules.json", preview);
@@ -793,7 +977,33 @@ try {
         const contents = typeof data === "string" ? data : JSON.stringify(data, null, 2) + "\n";
         writeFileSync(destination, contents, { flag: "wx", mode: 0o600 });
       }
+      writeBuildFiles(temporary);
       checkPackage(temporary, sdk);
+      if (command === "compile-model" && flag("--definition")) {
+        const definition = readJson(option("--definition"));
+        const approved = definitionOf(definition);
+        const trace = previewTeam(approved, sdk);
+        const mapping = flag("--implementation")
+          ? readJson(option("--implementation"))
+          : undefined;
+        const compiled = assemble(temporary,sdk);
+        if (definition.extension) {
+          if (!option("--baseline-package")) throw new Failure("扩展包必须提供 --baseline-package ZIP");
+          const {auditSuccessor} = await import("../lib/team-extension.mjs");
+          trace.upgrade = auditSuccessor(teamArchive(option("--baseline-package"), sdk), compiled, definition.extension);
+        }
+        trace.audit = auditTeam(
+          implementedTeam(approved, mapping),
+          compiled,
+          sdk,
+        );
+        if (mapping) trace.implementation_sha256 = digest(mapping);
+        writeFileSync(
+          path.join(temporary, ".team-check.json"),
+          JSON.stringify(trace, null, 2) + "\n",
+          { flag: "wx", mode: 0o600 },
+        );
+      }
       if (plan) {
         testPackage(temporary, sdk);
         const built = buildArchive(temporary, sdk, {
@@ -861,7 +1071,7 @@ try {
     }
   } else {
     throw new Failure(
-      "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--runtime mjs|wasm] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR",
+      "用法：devdesk-domain joint-start|joint-report FILE --url HOST | joint-compare LEFT RIGHT | init <id> [DIR] [--runtime mjs|wasm] | compile-rules SESSION (--global | --project ID) --digest HASH --url HOST --out DIR | check [DIR] [--write] | test [DIR] | build [DIR] [--out FILE] | keygen | sign <ZIP> --key <PEM> | dev [DIR] [--url <host>] [--watch] | verify [DIR|ZIP] --url <host> | discover [--url <host> | --catalog FILE] | compile-model MODEL --out DIR [--definition FILE] | check-team FILE [--package DIR|ZIP]",
     );
   }
 } catch (error) {

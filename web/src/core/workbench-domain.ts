@@ -28,6 +28,7 @@ type Binding = {
   home?: boolean;
 };
 export type DomainView = {
+  receive_action?: string | null;
   id: string;
   digest: string;
   version: string;
