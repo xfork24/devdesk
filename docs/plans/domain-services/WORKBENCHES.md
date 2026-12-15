@@ -1,6 +1,6 @@
 # 两套生产工作台改造记录
 
-2026-12-15，代码提交 `493a7e40`。本文记录基础检查。统一候选的完整回归和真实业务验收分别记录。
+2026-12-15，代码提交 `493a7e40`。本文记录基础检查和两个工作台的统一回归。真实业务验收另记。
 
 ## 服务与工作台
 
@@ -23,6 +23,14 @@
 | [接入工作台跨端接续](../../../tests/browser/kernel/workbench-services.spec.ts) | Chromium 通过。独立服务身份提交，真实隔离工作台读取同一待办并确认，外部取消，工作台恢复到已取消。检查线上方法为服务操作，见 `bridge-smoke.log` |
 | [签署、正文和签收](../../../tests/entrypoints/workbench_service_receipt.py) | 无自带前端的 SDK 稿件业务通过。错误稿件拒签，按原执行签署后下载的文件与该执行输出一致，摘要和修订错误的签收被拒，正确签收可重放，见 `receipt.log` |
 | Web TypeScript 与 ESLint | 修改范围通过，见 `web-ts.log`、`web-lint.log` |
+
+## 统一回归
+
+使用发行版 Host 和正式 Web Core。以下路径均相对于本机 `review/domain-services/`。
+
+- 两包接单、确认、启动和取消通过，独立 SDK 稿件签署和签收通过。见 `final/workbench_services.py.log`、`final/workbench_service_receipt.py.log`。
+- 浏览器首轮共 211 项，208 项通过。三项精确列表与已有产品不一致，一项缺少管理员工具引用的第 3 版，另两项缺少 Extended Tools 页签。补齐预期后逐项定向复测，三项全部通过。首轮见 `final/browser.log`，复测见 `workbenches/browser-usage.log`、`workbenches/browser-permission.log`、`workbenches/browser-tab-order.log`。测试修订为 `ed8ee3e8`、`5ee90066`。
+- [领域接入签署流程](../../../tests/entrypoints/onboarding_web.py)采用隔离数据集和合成业务角色。测试夹具原来遗漏工作台首页、服务操作和历史对象，报表更正也需从业务总览进入。同步夹具和浏览器脚本后，需求、验收和上线三次签署通过，两次试算下载、首单接收与复算、更正、关联修订和缺陷草稿通过。见 `workbenches/onboarding-web-service.log` 和 `workbenches/onboarding-web-service.json`。测试修订为 `bf17b042`。
 
 ## 范围说明
 
