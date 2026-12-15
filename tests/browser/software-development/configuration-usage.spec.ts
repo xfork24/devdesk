@@ -77,6 +77,10 @@ test("Spec 正文之前展示确切 Delivery 与 Capability，Delivery 展示生
       reference: "builtin-devdesk-capability-administrator:2",
       path: "/tools/0",
     }),
+    expect.objectContaining({
+      reference: "builtin-devdesk-capability-administrator:3",
+      path: "/tools/0",
+    }),
   ]);
   const currentTool = await rpc(page, "query.configuration_usage", {
     id: "builtin-tool-codex-native:2",
