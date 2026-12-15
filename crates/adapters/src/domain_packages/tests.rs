@@ -448,8 +448,49 @@ fn requirements_name_what_the_host_lacks() {
         ),
         ("rpc", json!(["query.nowhere"]), "rpc_unsupported"),
     ] {
-        let error = software(|manifest| manifest["requires"][field] = value.clone()).unwrap_err();
+        let error = software(|manifest| {
+            // Keep every existing service binding valid when testing negotiation.
+            if field == "rpc" {
+                manifest["requires"][field]
+                    .as_array_mut()
+                    .unwrap()
+                    .push(value[0].clone());
+            } else {
+                manifest["requires"][field] = value.clone();
+            }
+        })
+        .unwrap_err();
         assert_eq!(error.code, code, "{field}");
+    }
+}
+
+#[test]
+fn service_bindings_must_be_unique_local_and_declared() {
+    for field in ["owner", "duplicate", "handler", "undeclared", "recursive"] {
+        let error = software(|manifest| {
+            let services = manifest["services"].as_array_mut().unwrap();
+            let i = services
+                .iter()
+                .position(|s| s["operations"].is_object())
+                .unwrap();
+            match field {
+                "owner" => services[i]["id"] = json!("other.package"),
+                "duplicate" => services.push(services[i].clone()),
+                "handler" => services[i]["handler"] = json!("missing.handler"),
+                "undeclared" => manifest["requires"]["rpc"] = json!([]),
+                "recursive" => {
+                    services[i]["operations"]
+                        .as_object_mut()
+                        .unwrap()
+                        .values_mut()
+                        .next()
+                        .unwrap()["target"] = json!("service.command")
+                }
+                _ => unreachable!(),
+            }
+        })
+        .unwrap_err();
+        assert!(error.message.contains("服务"), "{field}: {error:?}");
     }
 }
 

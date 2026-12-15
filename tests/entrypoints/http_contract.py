@@ -145,7 +145,7 @@ sys.exit(1)
             assert req('/session', access_payload(url)).status == 200
             html = req('/').read().decode()
             assert '<div id="root"></div>' in html
-            assets = re.findall(r'(?:src|href)="(/assets/[^\"]+)"', html)
+            assets = re.findall(r'(?:src|href)="(?:\.)?(/assets/[^\"]+)"', html)
             assert any(path.endswith('.js') for path in assets), assets
             assert any(path.endswith('.css') for path in assets), assets
             for path in assets:

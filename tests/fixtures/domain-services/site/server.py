@@ -1,13 +1,13 @@
 """An isolated loopback website. No Host credentials or package code in the browser."""
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from http.cookies import SimpleCookie
-from urllib import request, parse, error
 import hashlib
 import json
 import secrets
 import uuid
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib import error, parse, request
 
 OPERATIONS = {
     "list",

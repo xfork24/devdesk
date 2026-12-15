@@ -6,22 +6,43 @@ import base64
 import hashlib
 import io
 import json
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import uuid
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "tests/fixtures/domain-services/site"
 sys.path[:0] = [str(ROOT / "tests/performance"), str(SITE)]
-from workbench_release import start, stop, Client
 from server import External, Website
+from workbench_release import Client, stop
+from workbench_release import start as start_clean
 
 REPORT = "pile-driving-report.generate"
 REGISTER = "intake-register.register"
+
+
+def start(host, dataset, web, output):
+    # Keep the benchmark environment isolated while selecting the candidate SDK explicitly.
+    import os
+    import shlex
+
+    sdk = Path(os.environ.get("DEVDESK_SDK", ROOT / "sdk/domain")).resolve()
+    if not (sdk / "lib/materials/run_v4.py").is_file():
+        raise ValueError("Candidate SDK cannot process materials")
+    with tempfile.TemporaryDirectory() as temp:
+        launcher = Path(temp) / "serve"
+        launcher.write_text(
+            "#!/bin/sh\n"
+            f"export DEVDESK_SDK={shlex.quote(str(sdk))}\n"
+            f"export DEVDESK_PYTHON={shlex.quote(sys.executable)}\n"
+            f'exec {shlex.quote(str(host))} "$@"\n'
+        )
+        launcher.chmod(0o700)
+        return start_clean(launcher, dataset, web, output)
 
 
 def uid():
@@ -47,7 +68,7 @@ def activate(admin, path, service):
         title="Service acceptance " + domain,
         command_id=uid(),
     )["id"]
-    target = dict(project_id=project, service=service, version=1)
+    target = {"project_id": project, "service": service, "version": 1}
     assert admin.call("service.publish", **target, enabled=True)["digest"] == digest
     return target
 
@@ -242,7 +263,7 @@ def acceptance(users, samples, out, restart, admin):
         proc.stdin.write(json.dumps(msg) + "\n")
         proc.stdin.flush()
 
-    send(dict(logins=site.logins, url=site.url, out=str(out)))
+    send({"logins": site.logins, "url": site.url, "out": str(out)})
 
     def browser(op="view", **kwargs):
         send({"op": op, **kwargs})
@@ -274,7 +295,7 @@ def acceptance(users, samples, out, restart, admin):
         print("PASS", name, rid, flush=True)
         write(out, "results.json", checks)
 
-    client, editor, manager = [
+    client, _editor, manager = [
         users[user][REPORT] for user in ("alice", "editor", "manager")
     ]
     expected = json.loads((samples / "expected.json").read_text())
@@ -340,15 +361,15 @@ def acceptance(users, samples, out, restart, admin):
         assert i2["role"] == "approver" and i1["data"]["sha256"] != i2["data"]["sha256"]
 
         def decision(prompt, sha):
-            return dict(
-                request_id=b,
-                command_id=uid(),
-                interaction_id=prompt["interaction_id"],
-                revision=prompt["revision"],
-                action="approve",
-                answer={},
-                sha256=sha,
-            )
+            return {
+                "request_id": b,
+                "command_id": uid(),
+                "interaction_id": prompt["interaction_id"],
+                "revision": prompt["revision"],
+                "action": "approve",
+                "answer": {},
+                "sha256": sha,
+            }
 
         rejected(lambda: manager.rpc("respond", **decision(i1, i1["data"]["sha256"])))
         rejected(lambda: manager.rpc("respond", **decision(i2, i1["data"]["sha256"])))
@@ -417,7 +438,7 @@ def acceptance(users, samples, out, restart, admin):
         original_file = direct["files"][0]
         for principal in [other, manager]:
             rejected(
-                lambda: principal.stream(
+                lambda principal=principal: principal.stream(
                     "file", request_id=a, file_id=original_file["file_id"], revision=1
                 )
             )
@@ -447,20 +468,20 @@ def acceptance(users, samples, out, restart, admin):
         passed("G4 isolation", a)
 
         reg = users["alice"][REGISTER]
-        args = dict(
-            resource="draft",
-            target=uid(),
-            command_id=uid(),
-            expected_revision=0,
-            input={"title": "draft"},
-        )
+        args = {
+            "resource": "draft",
+            "target": uid(),
+            "command_id": uid(),
+            "expected_revision": 0,
+            "input": {"title": "draft"},
+        }
         assert reg.rpc("command", **args) == reg.rpc("command", **args)
         assert (
             reg.rpc("query", resource="draft", target=args["target"])["revision"] == 1
         )
         rejected(lambda: reg.rpc("command", **{**args, "command_id": uid()}))
         key = uid()
-        payload = dict(input={"title": "无材料登记"}, request_key=key)
+        payload = {"input": {"title": "无材料登记"}, "request_key": key}
         from concurrent.futures import ThreadPoolExecutor
 
         with ThreadPoolExecutor(max_workers=5) as ex:

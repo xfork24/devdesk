@@ -12,6 +12,16 @@ node --test tests/entrypoints/report_sdk.mjs
 "$DEVDESK_PYTHON" -B tests/entrypoints/report_package.py --multi --host "$host" --web web/dist/core
 "$DEVDESK_PYTHON" -B tests/entrypoints/report_samples.py Samples.test_holdout_comparison Samples.test_independent_errors
 "$DEVDESK_PYTHON" -B plugins/domain-onboarding/build.py "$out"
+# Both CI and check.sh prepare software-development.zip before this gate.
+# These checks use an independent site or a headless client and no external domain checkout.
+service_checks=target/web/service-checks
+"$DEVDESK_PYTHON" -B tests/fixtures/intake/build.py target/web/intake-service.zip
+"$DEVDESK_PYTHON" -B tests/entrypoints/service_stream.py --host "$host" --out "$service_checks/streams"
+"$DEVDESK_PYTHON" -B tests/entrypoints/service_signatures.py --host "$host" --out "$service_checks/signatures"
+"$DEVDESK_PYTHON" -B tests/entrypoints/workbench_services.py --host "$host"
+"$DEVDESK_PYTHON" -B tests/entrypoints/workbench_service_receipt.py --host "$host"
+"$DEVDESK_PYTHON" -B tests/entrypoints/service_intake_site.py --host "$host" --out "$service_checks/site" \
+  --software target/web/software-development.zip --onboarding "$out"
 "$DEVDESK_PYTHON" -B tests/entrypoints/domain_onboarding.py --host "$host" --archive "$out"
 "$DEVDESK_PYTHON" -B tests/entrypoints/delegation_smoke.py --host "$host" --nested
 "$DEVDESK_PYTHON" -B tests/entrypoints/delegation_restart.py --host "$host" --nested

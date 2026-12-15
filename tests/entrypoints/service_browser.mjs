@@ -9,20 +9,24 @@ const { chromium } = createRequire(
 )("playwright");
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const read = async () => JSON.parse((await lines.next()).value);
-const { url, logins, out } = await read();
+const { url, logins, out, material = true } = await read();
 const browser = await chromium.launch({ headless: true });
 const contexts = {},
   pages = {};
-const expected = JSON.parse(await readFile(join(out, "samples/expected.json")));
-const samples = await Promise.all(
-  [...expected.pages, { path: "duplicate.png", name: "duplicate.png" }].map(
-    async (f) => ({
-      name: f.name,
-      mimeType: "image/png",
-      buffer: await readFile(join(out, "samples", f.path)),
-    }),
-  ),
-);
+const expected = material
+  ? JSON.parse(await readFile(join(out, "samples/expected.json")))
+  : { pages: [] };
+const samples = !material
+  ? []
+  : await Promise.all(
+      [...expected.pages, { path: "duplicate.png", name: "duplicate.png" }].map(
+        async (f) => ({
+          name: f.name,
+          mimeType: "image/png",
+          buffer: await readFile(join(out, "samples", f.path)),
+        }),
+      ),
+    );
 const errors = [];
 async function pageFor(user, reopen = false) {
   if (!contexts[user]) {
@@ -59,24 +63,31 @@ async function pageFor(user, reopen = false) {
     p.setDefaultTimeout(20000);
     p.on("pageerror", (e) => errors.push(String(e)));
     await p.goto(url, { waitUntil: "domcontentloaded" });
-    await p.locator("[name=day]").waitFor();
+    await p.locator("#input [name]").first().waitFor();
   }
   return pages[user];
 }
 async function drive(c) {
   const p = await pageFor(c.user ?? "alice", c.reopen);
   if (c.service) {
-    await p.locator("#service").selectOption(c.service);
+    if ((await p.locator("#service").inputValue()) !== c.service) {
+      const loaded = p.waitForResponse((r) =>
+        r.url().includes("/api/describe?"),
+      );
+      await p.locator("#service").selectOption(c.service);
+      await loaded;
+    }
     await p.locator("[name=title]").waitFor();
   }
   if (c.op === "submit") {
     if (c.service) {
       await p.locator("[name=title]").fill(c.title);
+      if (c.request) await p.locator("[name=request]").fill(c.request);
     } else {
       await p.locator("[name=day]").fill(c.day);
       await p.locator("#files").setInputFiles(samples);
     }
-    assert.equal(await p.locator("#interactive").isChecked(), false);
+    assert.equal(await p.locator("#interactive").isChecked(), !!c.mandatory);
     if (c.interactive) await p.locator("#interactive").check();
     await p.locator("#submit").click();
     await p.waitForFunction(
@@ -86,6 +97,34 @@ async function drive(c) {
     );
     assert.equal(await p.locator("#error").textContent(), "");
     const id = await p.locator("#id").textContent();
+    if (c.cancelAt) {
+      await p.waitForFunction(
+        (threshold) => {
+          const status = document.getElementById("status");
+          const progress = status.textContent.match(/(\d+) \/ (\d+)/);
+          return (
+            status.dataset.state === "running" &&
+            progress &&
+            Number(progress[1]) >= threshold &&
+            Number(progress[1]) < Number(progress[2])
+          );
+        },
+        c.cancelAt,
+        { timeout: 150000 },
+      );
+      await p.screenshot({ path: join(out, "mid-batch.png"), fullPage: true });
+      const start = Date.now();
+      const answer = await drive({ op: "cancel" });
+      const received = Date.now();
+      await p.waitForFunction(
+        () => document.getElementById("status").dataset.state === "cancelled",
+      );
+      const shown = Date.now();
+      await p.reload({ waitUntil: "domcontentloaded" });
+      await drive({ op: "view", id, state: "cancelled", shot: "cancelled" });
+      assert.equal(await p.locator(".file[data-kind=final]").count(), 0);
+      return { id, answer, start, received, shown };
+    }
     if (c.close) await p.close();
     return { id };
   }
@@ -139,7 +178,7 @@ async function drive(c) {
   }
   if (c.final) {
     await p.locator("#evidence table").waitFor();
-    assert.equal(await p.locator("#evidence tr").count(), 15);
+    assert.equal(await p.locator("#evidence tr").count(), (c.fields ?? 14) + 1);
     await p.waitForFunction(() =>
       document
         .querySelector("#events")

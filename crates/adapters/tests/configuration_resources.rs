@@ -1011,8 +1011,16 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         bindings["builtin-devdesk-role-administrator:1"],
         "builtin-devdesk-agent-administrator:2"
     );
-    // Each current role has one retained pre-stage-compression binding for replay.
-    assert_eq!(catalog_agents.len(), 24 * software_roles.len());
+    // Each role retains one pre-compression binding. The reviewer also keeps
+    // revision 4 for work frozen before the subsequent review capability update.
+    let previous_review = state
+        .resolve_agent("software-development.agent-reviewer-opencode-glm-5-3-flash:4")
+        .unwrap();
+    assert_eq!(
+        previous_review.capability_ref.as_deref(),
+        Some("software-development.capability-reviewer-opencode-glm-5-3-flash:4")
+    );
+    assert_eq!(catalog_agents.len(), 24 * software_roles.len() + 1);
     for &(role, reference) in &software_roles {
         let (identity, revision) = reference.as_str().unwrap().rsplit_once(':').unwrap();
         let historical = state
@@ -1072,7 +1080,12 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                     && selected_agent.model_ref == model_ref;
                 assert_eq!(
                     matching.len(),
-                    1 + usize::from(replay),
+                    1 + usize::from(replay)
+                        + usize::from(
+                            previous_review.role_ref.as_ref() == Some(role)
+                                && previous_review.harness_ref == harness_ref
+                                && previous_review.model_ref == model_ref
+                        ),
                     "{role}/{driver}/{model}"
                 );
                 assert!(matching.iter().all(|a| a.tools.contains(&native_tool)));

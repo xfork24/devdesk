@@ -213,6 +213,7 @@ async function render(r) {
   $("status").textContent = [
     labels[r.status],
     r.progress?.stage,
+    r.progress?.total ? [r.progress.current, r.progress.total].join(" / ") : "",
     r.pending,
     r.error?.message,
   ]
@@ -229,7 +230,6 @@ async function render(r) {
       },
       "warn",
     );
-  if (terminal(r.status)) stream?.close();
   interact(r);
   $("artifacts").replaceChildren();
   $("result").textContent =
@@ -286,9 +286,13 @@ async function openRequest(id) {
   $("evidence").replaceChildren();
   let cursor = 0,
     refresh;
+  let rendered = -1;
   const snapshot = async () => {
     const r = await api("get", { request_id: id });
-    if (session === selection) await render(r);
+    if (session === selection && r.revision > rendered) {
+      rendered = r.revision;
+      await render(r);
+    }
   };
   await snapshot();
   if (session !== selection) return;
@@ -297,6 +301,7 @@ async function openRequest(id) {
     $("stream").textContent = "实时进度已连接";
   };
   stream.onerror = () => {
+    if (session !== selection) return;
     $("stream").textContent = "正在重新连接";
     snapshot().catch(showError);
   };
