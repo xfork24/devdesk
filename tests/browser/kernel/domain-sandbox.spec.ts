@@ -1,7 +1,7 @@
-import { ecommercePackage, softwarePackage } from "../support/artifacts";
+import { intakePackage, softwarePackage } from "../support/artifacts";
 import { expect, test } from "../support/kernel";
 
-test.use({ domainPackages: [softwarePackage, ecommercePackage] });
+test.use({ domainPackages: [softwarePackage, intakePackage] });
 
 test.describe("强制隔离", () => {
   test.use({ trustedInlinePackages: true, forceDomainIframe: true });
@@ -157,23 +157,23 @@ test("领域目录在同一个左栏收起、展开和切换", async ({ page }) 
     frameUrl,
   );
 
-  const ecommerce = sidebar.getByRole("button", { name: "ecommerce-outbound" });
-  await ecommerce.click();
+  const intake = sidebar.getByRole("button", { name: "intake-register" });
+  await intake.click();
   await expect(software).toHaveAttribute("aria-expanded", "false");
-  await expect(ecommerce).toHaveAttribute("aria-expanded", "true");
+  await expect(intake).toHaveAttribute("aria-expanded", "true");
   await expect(
     sidebar
       .locator(".domain-sidebar-group")
       .filter({
         has: page.getByRole("button", {
-          name: "ecommerce-outbound",
+          name: "intake-register",
           exact: true,
         }),
       })
-      .getByRole("navigation", { name: "电商出库导航" }),
+      .getByRole("navigation", { name: "来件登记导航" }),
   ).toBeVisible();
   await expect(
-    frame.getByRole("heading", { name: "履约工作台", exact: true }),
+    frame.getByRole("heading", { name: "来件登记", exact: true }),
   ).toBeVisible();
 
   await sidebar.getByRole("button", { name: "领域管理" }).click();
@@ -198,7 +198,7 @@ test("切换领域时恢复各自上次选择的项目", async ({ page, kernel }
     return { domain_id, epoch, project_id: String(created.result!.id) };
   };
   const software = await createProject("software-development", "工程项目");
-  const ecommerce = await createProject("ecommerce-outbound", "电商店铺");
+  const intake = await createProject("intake-register", "来件登记");
   const sidebar = page.locator("aside.sidebar");
   const currentProject = sidebar.getByLabel("当前项目");
   const selectDomain = (domain: string) =>
@@ -214,22 +214,22 @@ test("切换领域时恢复各自上次选择的项目", async ({ page, kernel }
   await currentProject.selectOption(software.project_id);
   await expectProject(software.project_id);
 
-  await selectDomain(ecommerce.domain_id);
+  await selectDomain(intake.domain_id);
   await expectProject(null);
-  await currentProject.selectOption(ecommerce.project_id);
-  await expectProject(ecommerce.project_id);
+  await currentProject.selectOption(intake.project_id);
+  await expectProject(intake.project_id);
 
   await selectDomain(software.domain_id);
   await expectProject(software.project_id);
   await page.reload();
-  await selectDomain(ecommerce.domain_id);
-  await expectProject(ecommerce.project_id);
+  await selectDomain(intake.domain_id);
+  await expectProject(intake.project_id);
 
   await currentProject.selectOption("");
   await expectProject(null);
   await selectDomain(software.domain_id);
   await expectProject(software.project_id);
-  await selectDomain(ecommerce.domain_id);
+  await selectDomain(intake.domain_id);
   await expectProject(null);
 
   const removed = await kernel.rpc("domain.project.remove", {
@@ -489,17 +489,17 @@ test("隔离软件工作台可创建 Feature 和保存项目流程草稿", async
 });
 
 test("隔离工作台可以删除当前项目的流程草稿", async ({ page, kernel }) => {
-  const domain_id = "ecommerce-outbound";
+  const domain_id = "intake-register";
   const active = await kernel.rpc("query.domain.active", { domain_id });
   const domain_epoch = active.result?.epoch;
-  const shop = await kernel.rpc("domain.project.create", {
+  const intakeProject = await kernel.rpc("domain.project.create", {
     domain_id,
     epoch: domain_epoch,
     command_id: crypto.randomUUID(),
-    title: "草稿删除验收店铺",
+    title: "草稿删除验收登记",
   });
-  expect(shop.error).toBeUndefined();
-  const project_id = shop.result!.id;
+  expect(intakeProject.error).toBeUndefined();
+  const project_id = intakeProject.result!.id;
   const draft = await kernel.rpc("workflow.create", {
     domain_id,
     domain_epoch,
@@ -507,7 +507,7 @@ test("隔离工作台可以删除当前项目的流程草稿", async ({ page, ke
     command_id: crypto.randomUUID(),
     payload: {
       scope: `project:${project_id}`,
-      name: "店铺项目草稿",
+      name: "登记项目草稿",
       document: { schema_version: 6, stages: [], steps: [] },
     },
   });
@@ -519,18 +519,18 @@ test("隔离工作台可以删除当前项目的流程草稿", async ({ page, ke
     .getByRole("button", { name: "流程与规范", exact: true })
     .click();
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await frame.getByRole("button", { name: /^店铺项目草稿/ }).click();
+  await frame.getByRole("button", { name: /^登记项目草稿/ }).click();
   const remove = frame.getByRole("button", { name: "删除草稿", exact: true });
   page.once("dialog", (dialog) => dialog.accept());
   await remove.click();
   await expect(frame.getByText("流程草稿已删除。")).toBeVisible();
   await expect(
-    frame.getByRole("button", { name: /^店铺项目草稿/ }),
+    frame.getByRole("button", { name: /^登记项目草稿/ }),
   ).toHaveCount(0);
 });
 
-test("电商隔离工作台可浏览共享目录并进入内核设置", async ({ page }) => {
-  await page.goto("/?domain=ecommerce-outbound");
+test("来件隔离工作台可浏览共享目录并进入内核设置", async ({ page }) => {
+  await page.goto("/?domain=intake-register");
   const sidebar = page.locator("aside.sidebar");
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
   await sidebar
@@ -551,7 +551,7 @@ test("电商隔离工作台可浏览共享目录并进入内核设置", async ({
       .first(),
   ).toBeVisible();
   await expect(frame.getByText(/permission_denied/)).toHaveCount(0);
-  await sidebar.getByRole("button", { name: "设置", exact: true }).click();
+  await sidebar.getByRole("button", { name: "来件登记", exact: true }).click();
   await frame.getByRole("button", { name: "打开内核设置" }).click();
   await expect(page).toHaveURL(/view=settings/);
 });
@@ -632,10 +632,11 @@ test.describe("隔离讨论", () => {
 
   for (const [domain, role] of [
     ["software-development", "software-development.role-analyst"],
-    ["ecommerce-outbound", "ecommerce-outbound.role-outbound-manager"],
+    ["intake-register", "intake-register.role.registrar"],
   ]) {
     test(`${domain} 在 iframe 调用会话列表、角色经验和讨论启动`, async ({
       page,
+      kernel,
     }) => {
       const replyFor = (method: string) =>
         page.waitForResponse(
@@ -643,7 +644,16 @@ test.describe("隔离讨论", () => {
             new URL(response.url()).pathname === "/rpc" &&
             response.request().postDataJSON()?.method === method,
         );
-      await page.goto(`/?domain=${domain}`);
+      const { epoch } = (
+        await kernel.rpc("query.domain.active", { domain_id: domain })
+      ).result!;
+      const created = await kernel.rpc("domain.project.create", {
+        domain_id: domain,
+        epoch,
+        title: "讨论验收",
+        command_id: crypto.randomUUID(),
+      });
+      await page.goto(`/?domain=${domain}&project_id=${created.result!.id}`);
       const frame = page.frameLocator("iframe.domain-sandbox-frame");
       const sessions = replyFor("query.sessions");
       await page
@@ -868,19 +878,21 @@ test(
       expect(project.error).toBeUndefined();
       return { epoch, project_id: project.result!.id };
     }
-    const domain = "ecommerce-outbound";
-    const shop = await createProject(domain);
+    const domain = "intake-register";
+    const intakeProject = await createProject(domain);
     const engineering = await createProject("software-development");
     const capability = page.waitForResponse(
       (reply) =>
         new URL(reply.url()).pathname === "/rpc" &&
         reply.request().postDataJSON()?.method === "query.domain.sandbox",
     );
-    await page.goto(`/?domain=${domain}&project_id=${shop.project_id}`);
+    await page.goto(
+      `/?domain=${domain}&project_id=${intakeProject.project_id}`,
+    );
     await expect(
       page
         .frameLocator("iframe.domain-sandbox-frame")
-        .getByRole("heading", { name: "履约工作台", exact: true }),
+        .getByRole("heading", { name: "来件登记", exact: true }),
     ).toBeVisible();
     const lease = (await (await capability).json()).result;
     const read = async (method: string, params: object) => {
@@ -904,11 +916,11 @@ test(
       );
     }
     const allowed = await read("query.project_directory", {
-      project_id: shop.project_id,
+      project_id: intakeProject.project_id,
     });
     expect(allowed.error).toBeUndefined();
     expect(allowed.result.projects.map(({ id }: { id: string }) => id)).toEqual(
-      [shop.project_id],
+      [intakeProject.project_id],
     );
   },
 );
@@ -943,27 +955,27 @@ test("停用领域后撤回隔离页面的资产访问，其他领域仍可打�
   const after = await page.request.get(before.url());
   expect(after.status()).toBe(404);
 
-  await page.goto("/?domain=ecommerce-outbound");
+  await page.goto("/?domain=intake-register");
   await expect(
     page
       .frameLocator("iframe.domain-sandbox-frame")
-      .getByRole("heading", { name: "履约工作台", exact: true }),
+      .getByRole("heading", { name: "来件登记", exact: true }),
   ).toBeVisible();
 });
 
 test(
-  "电商隔离工作台发起项目执行并跨浏览器会话打开同一执行",
+  "来件隔离工作台发起项目执行并跨浏览器会话打开同一执行",
   { tag: "@kernel-reliability" },
   async ({ page, browser, kernel }) => {
-    await page.goto("/?domain=ecommerce-outbound");
+    await page.goto("/?domain=intake-register");
     const frame = page.frameLocator("iframe.domain-sandbox-frame");
     const sidebar = page.locator("aside.sidebar");
     await sidebar
-      .getByRole("button", { name: "新建店铺项目", exact: true })
+      .getByRole("button", { name: "新建登记项目", exact: true })
       .click();
     await frame
-      .getByRole("textbox", { name: "店铺项目名称" })
-      .fill("沙箱验收店铺");
+      .getByRole("textbox", { name: "登记项目名称" })
+      .fill("沙箱验收登记");
     await frame.getByRole("button", { name: "创建", exact: true }).click();
     await page.waitForURL((url) => Boolean(url.searchParams.get("project_id")));
     const project = sidebar.getByLabel("当前项目");
@@ -971,7 +983,7 @@ test(
     await expect(project).toHaveValue(projectId);
     await project.selectOption("");
     await expect(
-      frame.getByRole("heading", { name: "尚未选择店铺项目" }),
+      frame.getByRole("heading", { name: "尚未选择登记项目" }),
     ).toBeVisible();
     await project.selectOption(projectId);
     await expect(page).toHaveURL(new RegExp(projectId));
@@ -980,50 +992,51 @@ test(
       await kernel.authenticate(observer.context());
       await observer.goto(page.url());
       const other = observer.frameLocator("iframe.domain-sandbox-frame");
-      const list = other.getByRole("region", { name: "订单列表" });
+      const list = other.getByRole("region", { name: "来件列表" });
       await expect(list).toBeVisible();
-      const order = list.getByRole("button", {
-        name: "SANDBOX-ORDER-001",
+      const letter = list.getByRole("button", {
+        name: "SANDBOX-LETTER-001",
         exact: true,
       });
-      await expect(order).toHaveCount(0);
+      await expect(letter).toHaveCount(0);
 
       await frame
-        .getByRole("heading", { name: "新建订单", exact: true })
+        .getByRole("heading", { name: "新建来件", exact: true })
         .click();
       await frame
-        .getByLabel("订单号", { exact: true })
-        .fill("SANDBOX-ORDER-001");
+        .getByLabel("来件标题", { exact: true })
+        .fill("SANDBOX-LETTER-001");
       await frame
-        .getByRole("button", { name: "录入订单", exact: true })
+        .getByRole("button", { name: "录入来件", exact: true })
         .click();
-      await expect(order).toBeVisible();
+      await expect(letter).toBeVisible();
       const starting = page.waitForResponse(
         (reply) =>
           new URL(reply.url()).pathname === "/rpc" &&
           reply.request().postDataJSON()?.method === "domain.workflow.start",
       );
       await frame
-        .getByRole("button", { name: "发起下单流程", exact: true })
+        .getByRole("button", { name: "发起登记流程", exact: true })
         .click();
       const started = (await (await starting).json()).result;
       expect(started.project_id).toBe(projectId);
-      await order.click();
-      await list.getByRole("button", { name: "下单流程", exact: true }).click();
+      await letter.click();
+      await list.getByRole("button", { name: "登记流程", exact: true }).click();
       await expect
-        .poll(() => new URL(observer.url()).searchParams.get("execution_id"))
+        .poll(() => new URL(observer.url()).searchParams.get("root"))
         .toBe(started.execution_id);
       await expect(
         other
-          .getByLabel("履约流程步骤")
-          .getByRole("heading", { name: /^流程实例/ }),
+          .getByRole("region", { name: "项目工作" })
+          .getByText("核对并登记", { exact: true }),
       ).toBeVisible();
+      await expect(other.getByText(/permission_denied/)).toHaveCount(0);
       const selected = await kernel.rpc("query.domain.active", {
-        domain_id: "ecommerce-outbound",
+        domain_id: "intake-register",
       });
       const execution = await kernel.rpc("query.domain.workflow", {
         epoch: selected.result!.epoch,
-        domain_id: "ecommerce-outbound",
+        domain_id: "intake-register",
         project_id: projectId,
         execution_id: started.execution_id,
       });
@@ -1031,14 +1044,25 @@ test(
       expect((execution.result?.record as { id: string }).id).toBe(
         started.execution_id,
       );
+      page.once("dialog", (dialog) => dialog.accept());
+      await frame.getByRole("button", { name: "取消登记" }).click();
+      await expect(
+        frame.getByRole("button", { name: "发起登记流程" }),
+      ).toBeVisible();
+      const restart = page.waitForResponse(
+        (r) => r.request().postDataJSON()?.method === "domain.workflow.start",
+      );
+      await frame.getByRole("button", { name: "发起登记流程" }).click();
+      const resumed = (await (await restart).json()).result;
+      expect(resumed.execution_id).not.toBe(started.execution_id);
     } finally {
       await observer.close();
     }
     await sidebar
-      .getByRole("button", { name: "履约设置", exact: true })
+      .getByRole("button", { name: "执行与交付", exact: true })
       .click();
     await expect(
-      frame.getByRole("heading", { name: "履约设置", exact: true }),
+      frame.getByRole("heading", { name: "执行与交付", exact: true }),
     ).toBeVisible();
   },
 );
@@ -1047,7 +1071,7 @@ test("父桥的事件授权仅适用于租约绑定的项目范围与代次", as
   page,
   kernel,
 }) => {
-  const domain_id = "ecommerce-outbound";
+  const domain_id = "intake-register";
   const active = await kernel.rpc("query.domain.active", { domain_id });
   const software = await kernel.rpc("query.domain.active", {
     domain_id: "software-development",
@@ -1072,7 +1096,7 @@ test("父桥的事件授权仅适用于租约绑定的项目范围与代次", as
     domain_id,
     epoch,
     digest,
-    contribution: "ecommerce-outbound.fulfillment",
+    contribution: "intake-register.letters",
   });
   expect(lease.error).toBeUndefined();
   const bridge = String(lease.result?.bridge_token);

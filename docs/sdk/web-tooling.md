@@ -11,7 +11,7 @@ DevDesk 的浏览器工作台遵循“**核心拥有外壳，领域拥有内容*
 | 字段 | 必填 | 校验与语义 |
 |---|---|---|
 | `ui.contributions` | 是 | 指向符合 `schemas/domain-contributions.schema.json` 的贡献目录文件（如 `ui/contributions.json`） |
-| `ui.style_prefix` | 声明了 `styles` 时必填 | 匹配 `^[a-z][a-z0-9]*-$`（例如 `"eo-"`、`"sd-"`），`devdesk-domain check` 强制检查样式表中所有选择器均携带该前缀 |
+| `ui.style_prefix` | 声明了 `styles` 时必填 | 匹配 `^[a-z][a-z0-9]*-$`（例如 `"example-"`、`"sd-"`），`devdesk-domain check` 强制检查样式表中所有选择器均携带该前缀 |
 | `ui.targets[].renderer` | 是 | 浏览器端固定为 `"web.react"`；同包内 `renderer` 不可重复 |
 | `ui.targets[].sdk` | 是 | Web SDK 主版本号（当前 `1`），与 Web Core 不一致时拒绝加载页面但保留领域管理能力 |
 | `ui.targets[].kit` | 使用 `@devdesk/web-kit` 时必填 | 形如 `major.minor`（当前 `"0.6"`），需与 Web Core 次版本一致 |
@@ -20,26 +20,21 @@ DevDesk 的浏览器工作台遵循“**核心拥有外壳，领域拥有内容*
 
 ### 真实清单示例
 
-#### 电商出库（`plugins/ecommerce-outbound/domain.json`）
+#### 来件登记测试包
+
+[构建脚本](../../tests/fixtures/intake/build.py)用 `--ui` 增加一个浏览器贡献和共享 Kit 页面。省略该参数即可构建纯后台服务。以下是打包前的 UI 声明。
 
 ```json
-"ui": {
-  "contributions": "ui/contributions.json",
-  "style_prefix": "eo-",
-  "targets": [
-    {
+{
+  "ui": {
+    "contributions": "ui/contributions.json",
+    "targets": [{
       "renderer": "web.react",
       "sdk": 1,
-      "kit": "0.6",
-      "styles": ["ui/web/outbound.css"],
-      "bindings": [
-        { "contribution": "ecommerce-outbound.orders", "entry": "ui/web/workbench.mjs", "export": "FulfillmentWorkbench", "home": false },
-        { "contribution": "ecommerce-outbound.fulfillment", "entry": "ui/web/workbench.mjs", "export": "FulfillmentWorkbench", "home": true },
-        { "contribution": "ecommerce-outbound.settings", "entry": "ui/web/workbench.mjs", "export": "OutboundSettings", "home": false },
-        { "contribution": "ecommerce-outbound.workbench", "entry": "ui/web/workbench.mjs", "export": "OutboundWorkbench", "home": false }
-      ]
-    }
-  ]
+      "isolation": "iframe",
+      "bindings": [{"contribution": "intake-register.letters", "entry": "ui/web/list.mjs", "export": "Letters", "home": true}]
+    }]
+  }
 }
 ```
 
@@ -118,7 +113,7 @@ const { createDomainConfig } = await import(resolve(sdkDir, "vite.mjs"));
 
 export default createDomainConfig({
   entry: resolve(import.meta.dirname, "entry.tsx"),
-  outDir: "../../../target/web/ecommerce-outbound",
+  outDir: "../../../target/web/my-domain",
 }) as UserConfig;
 ```
 

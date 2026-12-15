@@ -30,7 +30,7 @@ flowchart TD
 | **Relation** | 领域实体间的有向强类型关系 | 关系类型与基数由领域包 `entity_types` 声明，删除实体前内核核对传入关系与工作流归属 |
 | **MaterialOwner** | 材料的归属作用域 | 内核枚举严格限定为两类：`MaterialOwner::Global`（全局讨论与跨项目材料）与 `MaterialOwner::Project { id }`（项目内材料） |
 
-> **关键边界**：`Feature` 与 `Task` **不是**内核内置类型，而是 `software-development` 领域包通过 `entity_types` 声明的 `software-development.feature:1` 与 `software-development.task:1`，并通过 `feature` 关系关联。电商出库包则在同一内核上声明订单、销售单、发货单与签收凭证等对象。详见[内核 SDK 契约](../sdk/kernel-sdk.md)。
+> **关键边界**：`Feature` 与 `Task` **不是**内核内置类型，而是 `software-development` 领域包通过 `entity_types` 声明的 `software-development.feature:1` 与 `software-development.task:1`，并通过 `feature` 关系关联。[来件登记夹具](../../tests/fixtures/intake/build.py)通过同一契约声明来件与回执的关系。详见[内核 SDK 契约](../sdk/kernel-sdk.md)。
 
 ## 2. 工作流定义与执行实例
 

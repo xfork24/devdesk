@@ -112,14 +112,14 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 ```json
 {
   "type": "tool",
-  "identity": "ecommerce-outbound.tool-order-validate",
+  "identity": "my-domain.tool-order-validate",
   "revision": 1,
   "scope": "global",
   "name": "Validate Order",
   "data": {
-    "qualified_name": "ecommerce-outbound.order-validate",
+    "qualified_name": "my-domain.order-validate",
     "implementation": "domain",
-    "handler": "ecommerce-outbound.order.validate",
+    "handler": "my-domain.order.validate",
     "capabilities": [],
     "input_schema": {},
     "output_schema": {}
@@ -140,7 +140,7 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 ```json
 "operation_evidence": {
   "order-acceptance": {
-    "verifier": "ecommerce-outbound.order.authorize",
+    "verifier": "my-domain.order.authorize",
     "context": {
       "order_number": { "from": "input", "port": "order", "pointer": "/order_number" }
     },
@@ -149,7 +149,7 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
       "order_review": { "source": { "step": "review", "port": "order_review", "pointer": "" }, "human_confirmation": true }
     },
     "checks": {
-      "ecommerce-outbound.order-accept": ["order_check", "order_review"],
+      "my-domain.order-accept": ["order_check", "order_review"],
       "$completion": ["order_check", "order_review"]
     }
   }

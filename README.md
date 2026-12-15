@@ -34,12 +34,12 @@ recovery for every domain.
   uncertain results before retrying. Project state, artifacts and archives stay with the Host
   dataset.
 
-The repository currently ships three domain packages. The [migration plan](docs/plans/domain-services/PLAN.md) covers the future lineup, including the separately maintained pile-driving report service.
+The [release manifest](scripts/release/domains.json) includes two packages from this repository and one from a pinned commit of the report repository.
 
 | Domain package | What it demonstrates |
 | --- | --- |
 | [Domain onboarding](docs/plugins/domain-onboarding.md) | A workbench for domain analysis, implementation handoff, trial installation and release approval. |
-| [Ecommerce outbound](docs/plugins/ecommerce-outbound.md) | A domain extension example using L0 capabilities alone. Retirement is planned. |
+| [Pile-driving reports](docs/plugins/README.md) | Asynchronous image processing and spreadsheet delivery, with optional human review. |
 | [Software development](docs/plugins/software-development.md) | A lights-out software factory in which a Team Manager Agent coordinates delivery through independent tests, review and PR merge. The package adopts L1 Git and test capabilities and retains configured human approvals. |
 
 ## L0-L3 architecture
@@ -84,7 +84,7 @@ Add L1 code when the domain needs a new host capability. See the
 
 2. Open [the local workbench](http://127.0.0.1:4317). Configuration, discussions, history, and settings are available before activating a domain.
 3. To open an industry workbench, [install and activate a domain ZIP](#load-and-activate).
-   For an initial business workflow, see the [ecommerce example](docs/plugins/ecommerce-outbound.md).
+   For an initial business workflow, see the [domain onboarding workbench](docs/plugins/domain-onboarding.md).
 
 The Host defaults to `./data`. Use `--setup` to select a dataset in the browser. For an existing
 dataset, check [version compatibility](#deployment-and-data) first.
@@ -167,7 +167,9 @@ use `devdesk-domain sign` and `devdesk-domain verify`.
 
 Use the Rust, Node.js and Python versions pinned in `rust-toolchain.toml`, `.nvmrc` and
 `.python-version`. The development script starts DevDesk locally. The `all` release target builds
-the Host, Web Core, SDK and every built-in plugin as separate archives.
+the Host, Web Core, SDK and three domain archives. For `all` and `pile-driving-report`, point
+`DEVDESK_REPORT_SOURCE` at a Git checkout of the [pinned report commit](scripts/release/domains.json).
+Use `./scripts/release/package.sh host web sdk` to build the platform independently.
 
 ```bash
 ./scripts/dev/dev.sh --data ./data --port 4317

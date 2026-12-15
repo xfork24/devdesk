@@ -2,7 +2,7 @@
 
 `devdesk-domain` 是整个 Workspace 的最底层（分层秩 0），在 [lib.rs](../../../crates/domain/src/lib.rs) 顶部强制声明 `#![forbid(unsafe_code)]`。它仅依赖纯计算库（`serde`、`serde_json`、`thiserror`、`sha2`、`url`），不访问文件系统、进程、环境变量、系统时钟或随机数，也不依赖任何外层 Crate。
 
-> **核心定位澄清**：内核不再内置 `Feature` / `Task` 结构体。具体业务工作项（如软件需求、任务或电商订单）全部作为**领域包实体（domain-package entities）**存放在项目作用域内，由领域包声明 Schema 与关系；`devdesk-domain` 只表达领域中立的通用内核对象（`Project`、`Document`、`Session`、`Snapshot`、`Artifact`、工作流、配置源与权限类型）和通用扩展数据结构。
+> **核心定位澄清**：内核不再内置 `Feature` / `Task` 结构体。具体业务工作项（如软件需求、任务或来件）全部作为**领域包实体（domain-package entities）**存放在项目作用域内，由领域包声明 Schema 与关系；`devdesk-domain` 只表达领域中立的通用内核对象（`Project`、`Document`、`Session`、`Snapshot`、`Artifact`、工作流、配置源与权限类型）和通用扩展数据结构。
 
 ## 专题阅读顺序
 

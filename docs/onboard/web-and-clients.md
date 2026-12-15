@@ -17,19 +17,19 @@ DevDesk 将**呈现语义**与**具体前端实现**拆成两层：
 | **处理器驱动页面** | 页面主数据来自本包某个自定义处理器（如 `onboard-demo.ping`） | `"query": "onboard-demo.ping"`，不设或设 `"projection": false` |
 | **通用投影页面** | 页面数据直接来自平台查询 RPC，既给 Web 页面用，也让 CLI/原生客户端直接读取 | `"projection": true` + 平台查询方法（如 `query.domain.entities`、`query.domain.workflow`、`query.configuration_index`）+ `inputs` + `fields` |
 
-示例（摘自电商出库）：
+以下使用假设的 `my-domain` 展示投影和工作台绑定。
 
 ```json
 [
   {
-    "id": "ecommerce-outbound.fulfillment",
+    "id": "my-domain.fulfillment",
     "title": "履约工作台",
     "kind": "page",
     "context": "project",
     "projection": true,
     "query": "query.domain.workflow",
     "inputs": [
-      { "key": "project_id", "label": "店铺项目 ID" },
+      { "key": "project_id", "label": "项目 ID" },
       { "key": "execution_id", "label": "流程实例 ID" }
     ],
     "fields": [
@@ -45,16 +45,16 @@ DevDesk 将**呈现语义**与**具体前端实现**拆成两层：
 ```json
 "ui": {
   "contributions": "ui/contributions.json",
-  "style_prefix": "eo-",
+  "style_prefix": "demo-",
   "targets": [
     {
       "renderer": "web.react",
       "sdk": 1,
       "kit": "0.6",
-      "styles": ["ui/web/outbound.css"],
+      "styles": ["ui/web/workbench.css"],
       "bindings": [
         {
-          "contribution": "ecommerce-outbound.fulfillment",
+          "contribution": "my-domain.fulfillment",
           "entry": "ui/web/workbench.mjs",
           "export": "FulfillmentWorkbench",
           "home": true
@@ -97,7 +97,7 @@ DevDesk 将**呈现语义**与**具体前端实现**拆成两层：
 const result = await request("query.domain.invoke", {
   epoch,
   project_id: project.id,
-  handler: "ecommerce-outbound.order.validate",
+  handler: "my-domain.order.validate",
   input: { order },
 });
 ```
@@ -149,7 +149,7 @@ useEffect(() => {
 > 3. 最外层必须包裹 `<ConfigurationScope.Provider value={{ request, projectId: project.id || undefined, storageNamespace: DOMAIN_ID }}>`；
 > 4. 「设置」标签页可复用 `WorkbenchSettings`，只展示当前页面具备权限的功能。隔离页面省略 `onShutdown`，全局管理操作交给核心工作台。
 
-以下精简示例直接遵循 [`plugins/ecommerce-outbound/web/src/OutboundWorkbench.tsx`](../../plugins/ecommerce-outbound/web/src/OutboundWorkbench.tsx) 的生产实现：
+下例展示手工接入 Kit 的方式。直接装配通用页面可参考 [DomainWorkspace](../../web/src/kit/DomainWorkspace.tsx) 和[最小工作台](../../tests/fixtures/intake/list.mjs)。
 
 ```tsx
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -268,7 +268,7 @@ export function MyDomainWorkbench() {
 
 由于领域样式表会与 Web Core 共享同一文档上下文，SDK 在 `check` / `build` 阶段强制执行样式隔离（契约 W6）：
 
-1. 当任意目标声明了 `styles` 时，包必须在 `ui.style_prefix` 声明前缀，正则为 `^[a-z][a-z0-9]*-$`（例如 `"eo-"`、`"sd-"`、`"od-"`）。
+1. 当任意目标声明了 `styles` 时，包必须在 `ui.style_prefix` 声明前缀，正则为 `^[a-z][a-z0-9]*-$`（例如 `"demo-"`、`"sd-"`、`"od-"`）。
 2. `styles` 中的每个路径必须匹配 `^ui/web/.*\.css$`。
 3. 样式表里**每一条规则选择器**（包括 `@media`、`@supports`、`@container` 内部规则）都必须包含至少一个以该前缀开头的类选择器（`\.${style_prefix}[a-z0-9][a-z0-9-]*`），否则 `devdesk-domain check` 直接报错。
 
@@ -342,10 +342,10 @@ CLI、桌面端或移动端客户端完全不需要加载 Web 资产，只需走
   "method": "query.domain.contribution",
   "params": {
     "epoch": 3,
-    "contribution": "ecommerce-outbound.orders",
+    "contribution": "my-domain.orders",
     "input": {
       "project_id": "<project-uuid>",
-      "types": ["ecommerce-outbound.order:1"]
+      "types": ["my-domain.order:1"]
     }
   }
 }

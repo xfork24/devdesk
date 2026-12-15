@@ -17,7 +17,7 @@ DevDesk 支持纯 ESM 和原生 WASM 领域入口。ESM 由 Host 的引导模块
 
 ```js
 export const handlers = {
-  "ecommerce-outbound.order.validate": (input, core) => {
+  "my-domain.order.validate": (input, core) => {
     if (!input.order?.order_number) {
       throw Object.assign(new Error("订单缺少编号"), { code: "order_number_missing" });
     }
@@ -55,7 +55,7 @@ Host 在激活领域包时发送 `describe`，验证引导协议版本以及入�
     "id": "2",
     "method": "invoke",
     "params": {
-      "handler": "ecommerce-outbound.order.validate",
+      "handler": "my-domain.order.validate",
       "input": { "order": {} },
       "core": { "entities": [], "truncated": false }
     }
@@ -102,13 +102,18 @@ Host 在激活领域包时发送 `describe`，验证引导协议版本以及入�
 开发阶段无需启动 Docker 或 Host，可直接通过管道向引导模块喂入 JSON-RPC 请求：
 
 ```bash
+# 从仓库根目录生成不依赖任何产品包的 Worker
+export DEVDESK_SDK="$PWD/sdk/domain"
+worker_dir="$(mktemp -d)"
+python3 tests/fixtures/intake/build.py "$worker_dir/fixture.zip"
+unzip -p "$worker_dir/fixture.zip" runtime/worker.mjs > "$worker_dir/worker.mjs"
 # 1. 验证 describe 握手与导出的处理器列表
 printf '%s\n' '{"jsonrpc":"2.0","id":"1","method":"describe","params":{}}' |
-  node "$DEVDESK_SDK/worker/bootstrap.mjs" "$PWD/plugins/ecommerce-outbound/runtime/worker.mjs"
+  node "$DEVDESK_SDK/worker/bootstrap.mjs" "$worker_dir/worker.mjs"
 
 # 2. 调用单个处理器（可手工传入模拟的 core 对象）
-printf '%s\n' '{"jsonrpc":"2.0","id":"2","method":"invoke","params":{"handler":"ecommerce-outbound.order.validate","input":{"order":{"order_number":"ORD-1"}},"core":{"entities":[],"truncated":false}}}' |
-  node "$DEVDESK_SDK/worker/bootstrap.mjs" "$PWD/plugins/ecommerce-outbound/runtime/worker.mjs"
+printf '%s\n' '{"jsonrpc":"2.0","id":"2","method":"invoke","params":{"handler":"intake-register.save","input":{"title":"A","category":"normal","confirmed":true},"core":{"entities":[{"data":{"title":"A"}}],"truncated":false}}}' |
+  node "$DEVDESK_SDK/worker/bootstrap.mjs" "$worker_dir/worker.mjs"
 ```
 
 ### 运行仓库内置 Worker 契约测试

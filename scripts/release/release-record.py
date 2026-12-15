@@ -7,15 +7,16 @@ import os
 from pathlib import Path
 import sys
 
+from domains import archive_name, verify
+
 directory = Path(sys.argv[1])
+domains = verify(directory)
 patterns = (
     'devdesk-core-host-*-unknown-linux-gnu.tar.gz',
     'devdesk-core-host-*-apple-darwin.tar.gz',
     'devdesk-core-web-*.tar.gz',
     'devdesk-domain-sdk-*.tar.gz',
-    'software-development-*.zip',
-    'ecommerce-outbound-*.zip',
-    'domain-onboarding-*.zip',
+    *(archive_name(name) for name in domains),
 )
 artifacts = {}
 for pattern in patterns:
@@ -39,5 +40,6 @@ record = {
     'run': f'https://github.com/{repository}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
     'attempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
     'artifacts': artifacts,
+    'domains': domains,
 }
 (directory / 'release-record.json').write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')

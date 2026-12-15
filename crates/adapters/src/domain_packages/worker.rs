@@ -856,7 +856,7 @@ mod tests {
     fn docker_pool_reaps_an_expired_worker_without_another_request() {
         let pool = DomainWorkerPool::new(WorkerPoolConfig::default());
         let key = WorkerKey {
-            domain: "ecommerce-outbound".into(),
+            domain: "fixture-inventory".into(),
             digest: "fixture-digest".into(),
             entry: "worker.mjs".into(),
         };
@@ -890,7 +890,7 @@ mod tests {
         .unwrap();
         assert_eq!(inspected.code, 0);
         let name = std::str::from_utf8(&inspected.stdout).unwrap().trim();
-        let suffix = name.strip_prefix("/devdesk-eo-shared-worker-").unwrap();
+        let suffix = name.strip_prefix("/devdesk-fi-shared-worker-").unwrap();
         assert_eq!(suffix.len(), 8);
         assert!(suffix.bytes().all(|b| b.is_ascii_hexdigit()));
         let list = || {

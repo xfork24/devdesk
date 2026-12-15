@@ -31,12 +31,14 @@
 ./scripts/dev/build.sh
 ./scripts/dev/dev.sh --data ./data --port 4317
 ./scripts/check/check.sh
+# 联合构建和日报独立构建要求下列目录已检出 scripts/release/domains.json 锁定的提交
+export DEVDESK_REPORT_SOURCE=/path/to/chec-integration-test
 ./scripts/release/package.sh all
 ./scripts/release/package.sh host
 ./scripts/release/package.sh web
 ./scripts/release/package.sh sdk
 ./scripts/release/package.sh software-development
-./scripts/release/package.sh ecommerce-outbound
+./scripts/release/package.sh pile-driving-report
 ./scripts/release/package.sh domain-onboarding
 ./scripts/release/package-source.sh
 ```
@@ -47,7 +49,9 @@ macOS 首次配置见 [Host 签名与钥匙串](../docs/crates/devdesk-adapters/
 
 ## 全量打包
 
-`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和所有含 `plugins/<名称>/build.py` 的插件。每个制品及其 `.sha256` 默认写入 `dist/`，可通过 `DEVDESK_RELEASE_OUT` 指定输出目录。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
+`# 联合构建和日报独立构建要求下列目录已检出 scripts/release/domains.json 锁定的提交
+export DEVDESK_REPORT_SOURCE=/path/to/chec-integration-test
+./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和所有含 `plugins/<名称>/build.py` 的插件。每个制品及其 `.sha256` 默认写入 `dist/`，可通过 `DEVDESK_RELEASE_OUT` 指定输出目录。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
 
 `all --profile speed` 等选项只影响 Host。同一命令中重复指定的目标和配置只构建一次。
 

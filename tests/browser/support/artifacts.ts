@@ -18,7 +18,4 @@ export const coreWeb = coverageArtifacts
 export const softwarePackage = coverageArtifacts
   ? resolve(coverageArtifacts, "coverage/software-development.zip")
   : resolve(repo, "target/web/software-development.zip");
-export const ecommercePackage = resolve(
-  repo,
-  "target/web/ecommerce-outbound.zip",
-);
+export const intakePackage = resolve(repo, "target/web/intake-register.zip");

@@ -84,7 +84,7 @@ jobs:
       - name: Build the domain archives for browser acceptance
         run: |
           python3 plugins/software-development/build.py target/web/software-development.zip
-          python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
+          python3 tests/fixtures/intake/build.py target/web/intake-register.zip --ui
       - name: Verify the isolated intake, delegation, report and release contracts
         run: bash scripts/check/check-domain-onboarding.sh
       - name: Kernel recovery browser acceptance

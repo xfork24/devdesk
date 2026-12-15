@@ -30,12 +30,12 @@ DevDesk 把 Agent、确定性工具和人工决策组织成可追踪的业务流
 - **记录执行并支持恢复。** Host 先记录外部操作意图，结果不明时先核对再重试。项目状态、产物与归档随
   Host 数据集保存。
 
-当前仓库提供以下三个领域包。独立维护的打桩日报与后续产品范围见[改造计划](docs/plans/domain-services/PLAN.md)。
+[发行清单](scripts/release/domains.json)包含本仓维护的两个领域包和按提交锁定的独立日报包。
 
 | 领域包 | 实现示例 |
 | --- | --- |
 | [领域接入](docs/plugins/domain-onboarding.md) | 在接入工作台完成业务访谈、定义、研发交接、试装和上线确认。 |
-| [电商出库](docs/plugins/ecommerce-outbound.md) | 仅用 L0 通用能力的扩展性样本，计划退役。 |
+| [打桩日报](docs/plugins/README.md) | 支持图片异步识别、逐值置信度、直接交付与交互送审。 |
 | [软件开发](docs/plugins/software-development.md) | 软件工程「黑灯工厂」示例。团队主管 Agent 调度实现、独立测试、评审和 PR 合入，复用 L1 Git 与测试能力，并保留流程配置的人工审批。 |
 
 ## L0-L3 四层架构
@@ -77,7 +77,7 @@ flowchart TB
 
 2. 打开[本地工作台](http://127.0.0.1:4317)。启用领域包前可以使用配置、角色讨论、历史和设置。
 3. 要进入行业工作台，[安装并激活领域 ZIP](#加载与激活)。首次体验业务流程可从
-   [电商出库示例](docs/plugins/ecommerce-outbound.md)开始。
+   [领域接入工作台](docs/plugins/domain-onboarding.md)开始。
 
 Host 默认使用 `./data`，传入 `--setup` 可在浏览器选择数据集目录。已有数据集请先核对[版本兼容性](#部署与数据)。
 更多制品和部署参数见[运行指南](docs/design/run-binary.md)。
@@ -147,7 +147,8 @@ domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
 ## 从源码构建与验证
 
 使用 `rust-toolchain.toml`、`.nvmrc` 与 `.python-version` 固定的 Rust、Node.js 和 Python 版本。
-开发脚本从源码启动本地工作台。发行脚本的 `all` 目标会分别打包 Host、Web Core、SDK 和所有内置插件。
+开发脚本从源码启动本地工作台。发行脚本的 `all` 目标会分别打包 Host、Web Core、SDK 和三个内置领域包。
+构建 `all` 或 `pile-driving-report` 时，将 `DEVDESK_REPORT_SOURCE` 设为已检出[锁定提交](scripts/release/domains.json)的日报仓库目录。单独构建平台可执行 `./scripts/release/package.sh host web sdk`。
 
 ```bash
 ./scripts/dev/dev.sh --data ./data --port 4317

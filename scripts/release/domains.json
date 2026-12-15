@@ -1,0 +1,11 @@
+{
+  "software-development": {"builder":"plugins/software-development/build.py"},
+  "domain-onboarding": {"builder":"plugins/domain-onboarding/build.py"},
+  "pile-driving-report": {
+    "repository":"xfork24/chec-integration-test",
+    "commit":"d6abd87fdd93b03ff9ee0134bd40f55ec07dba50",
+    "version":"0.3.0",
+    "payload_sha256":"bfbcb6dac346b6d66a0f3f07a12ee3ddb0aa91b5d1eb777a6a23e7d06c3a934b",
+    "builder":"build.sh"
+  }
+}

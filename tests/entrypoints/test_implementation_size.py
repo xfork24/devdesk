@@ -25,7 +25,7 @@ class SizeContract(unittest.TestCase):
 
     def test_new_roots_tests_and_excluded_package(self):
         for path in ('crates/a/src/main.rs', 'crates/a/build.rs', 'scripts/rust/catalog_build.rs',
-                     'scripts/release/platform-release.mjs',
+                     'scripts/release/platform-release.mjs', 'scripts/release/domains.py',
                      'plugins/sample/runtime/task.py', 'plugins/sample/web/entry.tsx', 'sql/init.sql'):
             self.assertTrue(product(Path(path)), path)
         for path in ('tests/entrypoints/check.py', 'crates/a/tests/workflow.rs'):
@@ -37,8 +37,9 @@ class SizeContract(unittest.TestCase):
         target = Path('tests/a.ts')
         with self.assertRaisesRegex(ValueError, 'moved'):
             check_scope({source}, {target}, [(source, target)])
-        self.assertEqual(compare({'plugins/ecommerce-outbound/web/src/a.ts': 7}, {})[
-            'eligible_net_reduction'], 0)
+        retirement = compare({'plugins/ecommerce-outbound/web/src/a.ts': 7}, {})
+        self.assertEqual(retirement['eligible_net_reduction'], 0)
+        self.assertEqual(retirement['excluded_deletions'], 7)
 
     def test_behavior_comparison_rejects_unapproved_differences(self):
         before = {'failure': 'stale_revision', 'signers': ['reviewer'], 'effects': ['publish'],

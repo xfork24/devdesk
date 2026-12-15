@@ -174,23 +174,24 @@ sys.exit(1)
             })['id']
             assert (dataset / 'core/projects' / core_project / 'project.sqlite3').is_file()
             assert (dataset / 'core/credentials').is_dir()
-            ecommerce_package = ROOT / 'tests/fixtures/domain-packages/ecommerce-outbound-current.zip'
-            ecommerce = rpc('domain.install', {'archive': base64.b64encode(ecommerce_package.read_bytes()).decode()})
-            commerce_epoch = rpc('domain.activate', {
-                'digest': ecommerce['digest'], 'epoch': rpc('query.domain.active', {})['epoch'],
+            intake_package = dataset.parent / (dataset.name + '-fixture.zip')
+            subprocess.run([sys.executable, ROOT / 'tests/fixtures/intake/build.py', intake_package], check=True)
+            intake = rpc('domain.install', {'archive': base64.b64encode(intake_package.read_bytes()).decode()})
+            intake_epoch = rpc('domain.activate', {
+                'digest': intake['digest'], 'epoch': rpc('query.domain.active', {})['epoch'],
             })['epoch']
             parent = str(dataset.resolve())
-            commerce_storage = rpc('query.domain.storage', {'epoch': commerce_epoch})
-            assert commerce_storage['data_root'] == str(Path(parent) / 'ecommerce-outbound')
+            intake_storage = rpc('query.domain.storage', {'epoch': intake_epoch})
+            assert intake_storage['data_root'] == str(Path(parent) / 'intake-register')
             rpc('domain.storage.configure', {
-                'epoch': commerce_epoch, 'expected_revision': commerce_storage['revision'], 'data_root': parent,
+                'epoch': intake_epoch, 'expected_revision': intake_storage['revision'], 'data_root': parent,
             })
-            commerce_project = rpc('domain.project.create', {
-                'epoch': commerce_epoch, 'command_id': 'same-storage-title', 'title': 'Shared parent',
+            intake_project = rpc('domain.project.create', {
+                'epoch': intake_epoch, 'command_id': 'same-storage-title', 'title': 'Shared parent',
             })['id']
-            assert commerce_project != core_project
-            assert (dataset / 'ecommerce-outbound/projects' / commerce_project / 'project.sqlite3').is_file()
-            assert [row['id'] for row in rpc('query.project_directory', {'domain_epoch': commerce_epoch})['projects']] == [commerce_project]
+            assert intake_project != core_project
+            assert (dataset / 'intake-register/projects' / intake_project / 'project.sqlite3').is_file()
+            assert [row['id'] for row in rpc('query.project_directory', {'domain_epoch': intake_epoch})['projects']] == [intake_project]
             # The engineering content a project needs belongs to a domain package. The one
             # the workbench runs on is installed as a user installs it; from here on a
             # call carries the active epoch, and a project is opened through the package,
@@ -208,7 +209,7 @@ sys.exit(1)
             alias_parent = Path(directory) / 'storage alias'
             alias_parent.mkdir()
             (alias_parent / 'software-development').symlink_to(
-                dataset / 'ecommerce-outbound', target_is_directory=True,
+                dataset / 'intake-register', target_is_directory=True,
             )
             refused = json.load(req('/rpc', {
                 'jsonrpc': '2.0', 'id': 1, 'method': 'domain.storage.configure',
@@ -350,8 +351,8 @@ sys.exit(1)
             client.open(urllib.request.Request(url + "/session", session_body(url),
                 {"Content-Type": "application/json"}), timeout=10).close()
             assert [row['id'] for row in kernel_rpc('query.project_directory', {})['projects']] == [core_project]
-            assert commerce_project not in {row['id'] for row in rpc('query.project_directory', {})['projects']}
-            assert (dataset / 'ecommerce-outbound/projects' / commerce_project / 'project.sqlite3').is_file()
+            assert intake_project not in {row['id'] for row in rpc('query.project_directory', {})['projects']}
+            assert (dataset / 'intake-register/projects' / intake_project / 'project.sqlite3').is_file()
             assert rpc('query.workspace', {})['active_project_id'] is None
             restored = rpc('query.workspace', {'project_id':pid})
             assert restored['projects'][0]['title']=='HTTP 持久化'

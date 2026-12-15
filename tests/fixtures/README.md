@@ -2,6 +2,7 @@
 
 本目录保存测试使用的固定数据，不作为产品运行时配置。
 
+- [intake/build.py](intake/build.py) 用公开 SDK 动态生成不依赖工程扩展的来件登记测试包。`python3 tests/fixtures/intake/build.py target/web/intake-service.zip` 用于无界面服务，`python3 tests/fixtures/intake/build.py target/web/intake-register.zip --ui` 用于隔离页面、角色讨论和项目事件容量。两者均不进入产品发行清单。
 - `protocols/`：脱敏后的真实协议样本，由 Rust 协议回归测试读取；样本来源和对应测试见该目录的 README。
 - [project-runtime/Dockerfile](project-runtime/Dockerfile) 构建隔离的 Node/Python 项目测试镜像。由 [prepare_project_test_runtime.py](../entrypoints/prepare_project_test_runtime.py) 调用。
 - `reporters/`：内核测试执行器回归使用的冻结测试报告器（Node 与 Python），内容取自软件开发包 0.5.2 的同名文件，摘要写在 `crates/adapters/src/tests.rs`。领域包提供各自的报告器，这份副本不随领域包演进。

@@ -47,7 +47,7 @@ DevDesk 以领域包为业务单元，以 Agent 和 Workflow 为执行机制。L
 - **Rust 代码手册**：[crates 文档索引](../crates/README.md) · [模块总览](../crates/overview.md) · [跨模块调用链](../crates/execution-flows.md) · [测试与扩展](../crates/testing-and-extension.md)
 - **内置目录与权限资产**：[kernel 文档索引](../kernel/README.md) · [核心目录](../kernel/core-catalog.md) · [工程扩展目录](../kernel/engineering-catalog.md) · [权限与后端](../kernel/permissions-and-backends.md)
 - **领域 SDK**：[SDK 文档索引](../sdk/README.md) · [内核 SDK 契约](../sdk/kernel-sdk.md) · [CLI 与打包](../sdk/cli-and-packaging.md) · [Worker 运行时](../sdk/worker-runtime.md) · [Web 构建工具](../sdk/web-tooling.md)
-- **官方领域包**：[领域插件索引](../plugins/README.md) · [软件开发工作台](../plugins/software-development.md) · [电商出库工作台](../plugins/ecommerce-outbound.md)
+- **官方领域包**：[领域插件索引](../plugins/README.md) · [软件开发工作台](../plugins/software-development.md) · [领域接入工作台](../plugins/domain-onboarding.md)
 - **Web 前端架构**：[Web 文档索引](../web/README.md) · [Web Core 工作台](../web/core-workbench.md) · [Web SDK](../web/sdk.md) · [组件套件 Kit](../web/kit.md)
 - **快速上手**：[开发者上手索引](../onboard/README.md) · [快速开始](../onboard/quickstart.md)
 - **历史方案与基准**：[方案索引](../plans/README.md) · [性能基准](../benchmarks/README.md)

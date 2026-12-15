@@ -68,7 +68,7 @@ DevDesk 将平台职责划分为 **L0 通用内核、L1 宿主能力扩展、L2 
 
 ## 领域分析与分层演进
 
-软件开发是当前的主要集成参考，电商出库包用于展示和验证领域中立性。后续以实际接入的业务为依据校准平台能力和领域描述。每次接入先与业务人员核对概念及关系、角色职责、正常和异常流程、交付物、通过条件及需人工决定的事项，整理可复现的场景，再讨论现有能力能否满足这些场景。
+软件开发是当前的主要集成参考，不依赖工程扩展的[来件登记夹具](../../tests/fixtures/intake/build.py)用于验证平台通用性。后续以实际接入的业务为依据校准平台能力和领域描述。每次接入先与业务人员核对概念及关系、角色职责、正常和异常流程、交付物、通过条件及需人工决定的事项，整理可复现的场景，再讨论现有能力能否满足这些场景。
 
 | 业务分析的结论 | 变更归属 |
 |---|---|
@@ -106,7 +106,7 @@ DevDesk 分别构建 Host、Web Core、领域 SDK 和各领域 ZIP。运行时�
 | **Domain SDK** (`0.6.0`) | `sdk/domain/` | `@devdesk/domain-sdk` 开发工具集，内置 CLI、JSON Schema、Host 能力快照（`catalog.json`）、Worker 引导模块与 Web `.d.ts` 类型声明 |
 | **software-development ZIP** | `plugins/software-development/` | 软件开发领域的实体、配置、证据验证器与页面，声明依赖 `engineering.git/1` 与 `engineering.tests/1` |
 | **domain-onboarding ZIP** | `plugins/domain-onboarding/` | L2 接入流程、岗位和交接规则与 L3 接入工作台，由 SDK 生成制品 |
-| **ecommerce-outbound ZIP** | `plugins/ecommerce-outbound/` | 电商出库领域的实体、配置、业务处理器与页面，仅依赖 L0 通用内核能力 |
+| **pile-driving-report ZIP** | [独立仓库锁定提交](../../scripts/release/domains.json) | 业务字段与审批规则归 L2，通用 OCR 与工作簿能力归 L1，自带 L3 用于验证 |
 
 ```mermaid
 flowchart TB
@@ -115,7 +115,7 @@ flowchart TB
         WS["Web Core 源码"] -->|"导出 Web SDK/Kit .d.ts"| SDK
         SDK -->|"校验契约并打包"| SD["software-development.zip"]
         SDK -->|"校验契约并打包"| ON["domain-onboarding.zip"]
-        SDK -->|"校验契约并打包"| EC["ecommerce-outbound.zip"]
+        SDK -->|"校验契约并打包"| PR["pile-driving-report.zip"]
     end
     subgraph Run["安装与运行期"]
         H["L0 · devdesk-host"]
@@ -132,7 +132,7 @@ flowchart TB
     end
     SD -->|"安装、校验并激活"| H
     ON -->|"安装、校验并激活"| H
-    EC -->|"安装、校验并激活"| H
+    PR -->|"安装、校验并激活"| H
 ```
 
 领域 ZIP 的 `manifest.json` 记录包身份、版本、协议、依赖、文件摘要与绑定。按声明装入 L2 的 `configurations/`（配置源、实体 Schema、默认绑定与索引）、`runtime/`（ESM 或 WASM 处理器）及可选的 L3 `ui/`（贡献声明与页面资源）。打包流程见 [`scripts/release/package.sh`](../../scripts/release/package.sh) 与 [`.github/workflows/domain-release.yml`](../../.github/workflows/domain-release.yml)。

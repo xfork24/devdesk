@@ -30,7 +30,7 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 | **Web Core** | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
 | **软件开发领域包** | `software-development-0.6.66.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
-| **电商出库领域包** | `ecommerce-outbound-0.1.21.zip` | 清单格式 2，纯 L0 内核能力，提供订单录入、库房出库与物流配送工作台 |
+| **打桩日报领域包** | `pile-driving-report-<version>.zip` | 按[发行清单](../../scripts/release/domains.json)核对独立来源和版本 |
 | **领域接入包** | `domain-onboarding-0.4.1.zip` | 支持业务访谈、领域包定义、研发交接和验收 |
 
 ### 导入与激活领域包
@@ -75,7 +75,7 @@ DevDesk 受管运行 **Codex (`0.167.0`)、DSH (`0.2.2-rc.1`)、Pi (`1.6.0`)、O
 
 ### 在 Docker 中识别执行容器
 
-新建 Agent 执行容器使用 `devdesk-{领域缩写}-{项目短 ID}-{角色}-{短 UUID}`。例如软件开发的 `software-development` 缩为 `sd`，电商出库的 `ecommerce-outbound` 缩为 `eo`。项目和末段均直接使用对应 UUID 的前 8 位十六进制字符。角色保留冻结 Role ID 在 `role-` 后的完整部分，短横线及 Docker 容器名不支持的字符换成下划线，例如 `software-development.role-team-manager` 得到 `team_manager`。全局讨论使用 `core-global`，同一领域共用的处理器 Worker 使用 `shared-worker`，例如 `devdesk-eo-shared-worker-01234567`。
+新建 Agent 执行容器使用 `devdesk-{领域缩写}-{项目短 ID}-{角色}-{短 UUID}`。例如软件开发的 `software-development` 缩为 `sd`，领域接入的 `domain-onboarding` 缩为 `do`。项目和末段均直接使用对应 UUID 的前 8 位十六进制字符。角色保留冻结 Role ID 在 `role-` 后的完整部分，短横线及 Docker 容器名不支持的字符换成下划线，例如 `software-development.role-team-manager` 得到 `team_manager`。全局讨论使用 `core-global`，同一领域共用的处理器 Worker 使用 `shared-worker`，例如 `devdesk-do-shared-worker-01234567`。
 
 当角色标识以 `.role.` 分隔时，现有实现保留完整标识。例如领域接入包的 `domain-onboarding.role.analyst` 显示为 `domain_onboarding.role.analyst`。同一角色出现不同末段表示不同执行，具体任务需结合会话记录核实。
 

@@ -238,8 +238,8 @@ fn names_use_domain_initials_full_role_suffix_and_first_eight_uuid_digits() {
         "devdesk-sd-8c8607bb-release_quality_assurance_lead-01234567"
     );
     assert!(
-        container_name("ecommerce-outbound", "shared", "worker", operation)
-            .starts_with("devdesk-eo-shared-worker-")
+        container_name("fixture-inventory", "shared", "worker", operation)
+            .starts_with("devdesk-fi-shared-worker-")
     );
     assert!(
         container_name(

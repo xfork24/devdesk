@@ -10,7 +10,7 @@ DevDesk 的测试按所覆盖的边界分层放置。许多验证 `devdesk-core`
 | SPI 合同测试 | `crates/spi/src/protocol/`、`extensions/`、`resources/` | 协议版本协商、RPC 作用域、动态注册和资源并发契约 | 否 |
 | 核心应用单元测试 | `crates/core/src/workflow/controller/`、`workflow/recovery/`、`entity/` 等职责子目录 | 控制事件、人类治理不变量、工作流重试与结果核对 | 否 |
 | 工程元数据单元测试 | `crates/engineering/src/lib.rs` | `engineering.git/1` / `engineering.tests/1` 注册幂等与 `.git` 受保护路径门控 | 否 |
-| 核心 + 存储/适配集成测试 | `crates/adapters/tests/*.rs`（启用 `test-fixtures` feature） | 真实 SQLite OCC 提交、读模型边界、工作流并发、v64 实体恢复、权限编译、OAuth/集成、电商出站领域端到端 | 多数离线；Docker 夹具按需 |
+| 核心 + 存储/适配集成测试 | `crates/adapters/tests/*.rs`（启用 `test-fixtures` feature） | 真实 SQLite OCC 提交、读模型边界、工作流并发、v64 实体恢复、权限编译、OAuth/集成、来件登记领域端到端 | 多数离线；Docker 夹具按需 |
 | 工程适配器集成测试 | `crates/engineering-adapters/tests/*.rs` | `CliGit` 工作树与交付投影、`CommandTests`、GitHub PR marker 恢复、项目测试发现与配置工作流 | 本地 Git；`delivery_acceptance` 需 Docker |
 | Host 服务与性能回归 | `crates/host/src/workspace/records/`、`workspace/runtime/` 和 `diagnostics/` | 多库历史隔离、工作流实跑调度、活动前端与冷加载基准（opt-in） | 离线或显式隔离备份集 |
 | 跨进程合同与验收 | `tests/entrypoints/*`、`tests/browser/*`、`tests/live/*` | HTTP/SSE/Lifecycle 合同、领域包 SDK 与独立发布验收、原生 Harness 协议探针与浏览器端到端 | 按脚本声明 |
@@ -29,7 +29,7 @@ DevDesk 的测试按所覆盖的边界分层放置。许多验证 `devdesk-core`
 | Git / GitHub / 测试执行器 | [git_resources.rs](../../crates/engineering-adapters/tests/git_resources.rs)、[github_resources.rs](../../crates/engineering-adapters/tests/github_resources.rs)、[command_tests.rs](../../crates/engineering-adapters/tests/command_tests.rs)、[delivery_acceptance.rs](../../crates/engineering-adapters/tests/delivery_acceptance.rs) |
 | Harness 协议、Docker、权限或凭据 | [docker_resources.rs](../../crates/adapters/tests/docker_resources.rs)、[permissions.rs](../../crates/adapters/tests/permissions.rs)、[permission_profiles.rs](../../crates/adapters/tests/permission_profiles.rs)、[credential_updates.rs](../../crates/adapters/tests/credential_updates.rs) |
 | 外部 HTTP/MCP/OAuth 接入 | [tool_integrations.rs](../../crates/adapters/tests/tool_integrations.rs)、[integration_operations.rs](../../crates/adapters/tests/integration_operations.rs) |
-| 领域包与独立构建 | [ecommerce_outbound.rs](../../crates/adapters/tests/ecommerce_outbound.rs)、`tests/entrypoints/domain_sdk.mjs`、`tests/entrypoints/domain_packages.mjs` |
+| 领域包与独立构建 | [intake.rs](../../crates/adapters/tests/intake.rs)、`tests/entrypoints/domain_sdk.mjs`、`tests/entrypoints/domain_packages.mjs` |
 | HTTP / SSE / 生命周期 | `tests/entrypoints/http_contract.py`、`tests/entrypoints/event_tail_contract.py`、`tests/entrypoints/lifecycle_contract.py` |
 
 ## 扩展检查清单

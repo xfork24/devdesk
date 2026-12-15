@@ -315,7 +315,7 @@ try {
   origin = `${protocol === "h2" ? "https" : "http"}://127.0.0.1:${proxy?.address().port ?? hostPort}`;
   await startHost();
   const rpc = await rpcClient();
-  for (const name of ["ecommerce-outbound", "software-development"]) {
+  for (const name of ["intake-register", "software-development"]) {
     const active = await rpc("query.domain.active");
     const archive = readFileSync(resolve(`target/web/${name}.zip`)).toString(
       "base64",
@@ -338,8 +338,8 @@ try {
     assert(id);
     return { id, path: `/?domain=${domain_id}&project_id=${id}` };
   }
-  const a = await project("ecommerce-outbound", "Capacity A");
-  const b = await project("ecommerce-outbound", "Capacity B");
+  const a = await project("intake-register", "Capacity A");
+  const b = await project("intake-register", "Capacity B");
   const software = await project("software-development", "Capacity Software");
   browser = await chromium.launch({ channel: "chromium" });
   const first = await browser.newContext({ ignoreHTTPSErrors: true });
@@ -378,11 +378,11 @@ try {
       }
     });
   }
-  const writer = await ready(pages[0], a.path, "订单列表", needsLocalKey);
-  const observer = await ready(pages[1], a.path, "订单列表");
-  const unrelated = await ready(pages[2], b.path, "订单列表");
+  const writer = await ready(pages[0], a.path, "来件列表", needsLocalKey);
+  const observer = await ready(pages[1], a.path, "来件列表");
+  const unrelated = await ready(pages[2], b.path, "来件列表");
   await ready(pages[3], software.path, "工作总览");
-  const independent = await ready(pages[4], a.path, "订单列表", needsLocalKey);
+  const independent = await ready(pages[4], a.path, "来件列表", needsLocalKey);
   for (let i = 0; i < 50 && variant === "candidate" && !direct; i++) {
     if (capture().filter(({ project }) => project === a.id).length === 2) break;
     await delay(200);
@@ -406,14 +406,14 @@ try {
 
   async function order(name, interrupted = false) {
     const heading = writer.getByRole("heading", {
-      name: "新建订单",
+      name: "新建来件",
       exact: true,
     });
-    const input = writer.getByLabel("订单号", { exact: true });
+    const input = writer.getByLabel("来件标题", { exact: true });
     if (!(await input.isVisible())) await heading.click();
     await input.fill(name);
     const button = writer.getByRole("button", {
-      name: "录入订单",
+      name: "录入来件",
       exact: true,
     });
     await button.evaluate((element) => {

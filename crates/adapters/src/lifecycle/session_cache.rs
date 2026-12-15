@@ -504,7 +504,7 @@ mod tests {
         let account = format!("codex:{}", "a".repeat(64));
         let other = format!("codex:{}", "b".repeat(64));
         // A domain project can live beside the core or in a different data parent.
-        let project = data.join("ecommerce-outbound/projects").join(id());
+        let project = data.join("fixture-inventory/projects").join(id());
         let session = || {
             let home = project
                 .join("execution/sessions")

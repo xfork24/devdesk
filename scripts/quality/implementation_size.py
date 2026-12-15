@@ -27,7 +27,7 @@ def product(path):
                     and (path.parts[2] == 'src' or path.name == 'build.rs')))
     if path.suffix == '.sql':
         return path.parts[0] == 'sql'
-    if path == Path('scripts/release/platform-release.mjs'):
+    if path in (Path('scripts/release/platform-release.mjs'), Path('scripts/release/domains.py')):
         return True
     return path.suffix in CODE and re.match(
         r'^(web/src/|sdk/|plugins/[^/]+/(web/(src/|entry\.tsx$)|runtime/))', path.as_posix())
@@ -101,6 +101,7 @@ def measure(rev, parser):
 
 def compare(before, after):
     delta = {name: after.get(name, 0) - before.get(name, 0) for name in sorted(before.keys() | after.keys())}
+    # Frozen historical baseline. Product retirement never counts as platform optimization.
     excluded = sum(min(0, change) for name, change in delta.items()
                    if name.startswith('plugins/ecommerce-outbound/'))
     return {'base_code': sum(before.values()), 'code': sum(after.values()),

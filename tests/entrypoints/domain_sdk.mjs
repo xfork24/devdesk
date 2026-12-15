@@ -800,13 +800,16 @@ test("Agent RSI inherits without source changes and validates a single explicit 
 
 test("latest shipped agents inherit kernel RSI without an improvement-only capability", async (t) => {
   const { validateAgentRsi } = await import("../../sdk/domain/lib/package.mjs");
+  const generated = mkdtempSync(path.join(os.tmpdir(), "onboarding-rsi-"));
+  t.after(() => rmSync(generated, {recursive: true, force: true}));
+  await run(process.execPath, [path.join(repo, "plugins/domain-onboarding/model.mjs"), generated]);
   for (const directory of [
     "kernel/core",
     "plugins/software-development/catalog",
-    "plugins/ecommerce-outbound/catalog",
+    path.join(generated, "catalog"),
   ]) {
     const read = (name) =>
-      JSON.parse(readFileSync(path.join(repo, directory, name), "utf8"));
+      JSON.parse(readFileSync(path.resolve(repo, directory, name), "utf8"));
     const manifest = read("manifest.json");
     const rows = Object.values(manifest.types).flat().map(read);
     validateAgentRsi(rows);

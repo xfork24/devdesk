@@ -25,4 +25,4 @@
 | [experience_directory.rs](../../../crates/adapters/src/experience/experience_directory.rs) | 仅从权威经验行提取有界展示头信息（`headers`、`source`），不重建源视图、执行历史或大快照正文 |
 | [experience_index.rs](../../../crates/adapters/src/experience/experience_index.rs) | 维护按角色分区的只读经验索引（`ensure_role_index`、`entries`）与逻辑删除集（`DeletedExperiences`），按需读取不可变快照文本 |
 
-相关验证：[ecommerce_outbound.rs](../../../crates/adapters/tests/ecommerce_outbound.rs)、[experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs)、[experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs) 与 `tests/entrypoints/domain_packages.mjs`。架构背景见[领域平台设计](../../design/domain-platform.md)。
+相关验证：[intake.rs](../../../crates/adapters/tests/intake.rs)、[experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs)、[experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs) 与 `tests/entrypoints/domain_packages.mjs`。架构背景见[领域平台设计](../../design/domain-platform.md)。

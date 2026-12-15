@@ -30,10 +30,14 @@ def build(out):
         run('./scripts/platform/macos/sign-macos.sh', str(host))
     run('npm', '--prefix', 'web', 'run', 'build:core')
     archives = []
-    for domain in ('software-development', 'ecommerce-outbound'):
+    for domain in ('software-development', 'domain-onboarding'):
         archive = ROOT / 'target' / 'web' / f'{domain}.zip'
         run(sys.executable, f'plugins/{domain}/build.py', str(archive))
         archives.append(archive)
+
+    archive = ROOT / 'target/web/intake-register.zip'
+    run(sys.executable, 'tests/fixtures/intake/build.py', str(archive), '--ui')
+    archives.append(archive)
 
     vite = ROOT / 'web/node_modules/.bin/vite'
     run(str(vite), 'build', '--config', 'vite.core.config.ts', '--sourcemap', 'hidden',

@@ -78,7 +78,7 @@
 
 ## CSS Design Tokens 与响应式断点
 
-`web/src/core/style.css` 在 `:root` 中定义了一套供 Web Core、Kit 与领域样式表共同引用的 `--devdesk-*` 令牌（领域插件自定义类名须带各自 `style_prefix`，如 `sd-`、`eo-`）：
+`web/src/core/style.css` 在 `:root` 中定义了一套供 Web Core、Kit 与领域样式表共同引用的 `--devdesk-*` 令牌（领域插件自定义类名须带各自 `style_prefix`，如 `sd-`、`example-`）：
 
 | 分组 | 令牌清单 |
 | --- | --- |
@@ -99,13 +99,13 @@
 
 ## Playwright 浏览器端到端测试（`tests/browser/`）
 
-浏览器回归套件位于 `tests/browser/`（配置见 `tests/browser/playwright.config.ts`），分为三个子目录：
+浏览器回归套件位于 `tests/browser/`（配置见 `tests/browser/playwright.config.ts`），主要用例如下：
 - `tests/browser/kernel/`：Web Core 外壳与内核连接测试（`core-workbench.spec.ts`、`kernel-connection.spec.ts`）
 - `tests/browser/software-development/`：软件开发领域全套交互回归（30+ 规格，涵盖配置、工作流、评审返工、审批、并发与项目隔离）
-- `tests/browser/ecommerce-outbound/`：电商出库领域全链路回归（`outbound.spec.ts`）
+- `tests/browser/kernel/intake.spec.ts` 使用来件登记夹具覆盖切换、卸载、保留项目和重新导入
 
 ### 运行架构与关键环境变量
-- **真实正式制品**：测试不启动 Vite dev server，而是由 `tests/browser/support/kernel.ts` 为每条用例在临时目录独立拉起真实的 **`target/<profile>/devdesk-host`**，托管正式构建的 **`web/dist/core`**，并按用例声明安装与激活正式打包的 **`target/web/*.zip`**（如 `software-development.zip`、`ecommerce-outbound.zip`），避免用例间状态串扰。
+- **真实正式制品**：测试不启动 Vite dev server，而是由 `tests/browser/support/kernel.ts` 为每条用例在临时目录独立拉起真实的 **`target/<profile>/devdesk-host`**，托管正式构建的 **`web/dist/core`**，并按用例声明安装与激活正式打包的 **`target/web/*.zip`**（如 `software-development.zip`、`intake-register.zip`），避免用例间状态串扰。
 - **默认配置**：Chromium 无头模式、视口 `1440×1000`、`workers: 1`、用例超时 `120s`、断言超时 `15s`、失败自动截图与报告输出到 `target/web/test-results/`。
 - **环境变量**：
   - `DEVDESK_E2E_PROFILE=debug|release`（默认 `debug`）：选择测试 debug 或 release 编译的 `devdesk-host`。
@@ -116,7 +116,7 @@
 cargo build -p devdesk-host
 npm --prefix web run build:core
 python3 plugins/software-development/build.py target/web/software-development.zip
-python3 plugins/ecommerce-outbound/build.py target/web/ecommerce-outbound.zip
+python3 tests/fixtures/intake/build.py target/web/intake-register.zip --ui
 
 # 运行全部浏览器测试（或指定单个目录/文件）
 DEVDESK_E2E_PORT=4329 npm --prefix web run test:e2e

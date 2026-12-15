@@ -87,15 +87,15 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 
 ### `core: "domain.entities"`（L0 内核通用输入）
 
-适用于任意领域包读取当前项目内的业务对象（如电商出库读取库存商品、仓库和承运商）：
+适用于任意领域包读取当前项目内的业务对象（例如以下假设的 `my-domain` 读取两类对象）：
 
 ```json
-"ecommerce-outbound.warehouse.allocate": {
+"my-domain.warehouse.allocate": {
   "core": "domain.entities",
   "entities": {
     "types": [
-      "ecommerce-outbound.stock-item:1",
-      "ecommerce-outbound.warehouse:1"
+      "my-domain.stock-item:1",
+      "my-domain.warehouse:1"
     ],
     "max_items": 200
   },
@@ -145,14 +145,14 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 ```json
 {
   "type": "tool",
-  "identity": "ecommerce-outbound.order-validate",
+  "identity": "my-domain.order-validate",
   "revision": 1,
   "scope": "global",
   "name": "Order Validate",
   "data": {
-    "qualified_name": "ecommerce-outbound.order-validate",
+    "qualified_name": "my-domain.order-validate",
     "implementation": "domain",
-    "handler": "ecommerce-outbound.order.validate",
+    "handler": "my-domain.order.validate",
     "input_schema": { "...": "..." },
     "output_schema": { "...": "..." }
   }
@@ -161,9 +161,9 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 
 关键规则：
 1. **命名空间与绑定校验**：`qualified_name` 必须以 `<domain-id>.` 开头，`handler` 必须是本包 `runtime.handlers` 中注册的处理器；`devdesk-domain check` 和 Host 安装都会校验。
-2. **工作流工具步骤调用**：在工作流步骤中写 `"executor": { "type": "tool", "tool_ref": "ecommerce-outbound.order-validate:1", ... }`。
+2. **工作流工具步骤调用**：在工作流步骤中写 `"executor": { "type": "tool", "tool_ref": "my-domain.order-validate:1", ... }`。
 3. **Agent 直接调用与命名规则**：将该工具修订加入某个 `capability` 的 `tools` 列表后，绑定该 Capability 的 Agent 在执行时即可直接调用。**Agent 侧看到的工具调用名为 `devdesk_` 加上把 `qualified_name` 中的点号 `.` 全部替换为下划线 `_`**（连字符 `-` 保持不变）：
-   - `ecommerce-outbound.order-validate` → `devdesk_ecommerce-outbound_order-validate`
+   - `my-domain.order-validate` → `devdesk_my-domain_order-validate`
    - `my-domain.pricing.quote` → `devdesk_my-domain_pricing_quote`
    - 调用时经平台只读准入校验，在冻结工具锁中独立成类，由领域 Worker 沙箱执行。
 
@@ -178,7 +178,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 ```json
 "operation_evidence": {
   "order-acceptance": {
-    "verifier": "ecommerce-outbound.order.authorize",
+    "verifier": "my-domain.order.authorize",
     "context": {
       "order_number": { "from": "input", "port": "order", "pointer": "/order_number" }
     },
@@ -192,7 +192,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
       "sales_order": { "source": { "step": "accept", "port": "sales_order", "pointer": "" } }
     },
     "checks": {
-      "ecommerce-outbound.order-accept": ["order_check", "order_review", "corrected_order"],
+      "my-domain.order-accept": ["order_check", "order_review", "corrected_order"],
       "$completion": ["order_check", "order_review", "corrected_order", "sales_order"]
     }
   }
@@ -212,7 +212,7 @@ Worker 没有磁盘和网络权限，所有需要读取项目数据的处理器�
 - **事实摘要缓存**：同一批事实摘要不变时，Host 直接沿用上次裁决结果，不重复唤醒 Worker；只有上游返工或补充新证据导致事实变化后才会重新校验。
 
 ```js
-"ecommerce-outbound.order.authorize"(input) {
+"my-domain.order.authorize"(input) {
   const { operation, facts } = input || {};
   const review = facts?.order_review;
   if (!review?.human_confirmation) {
@@ -245,7 +245,11 @@ Host 按包摘要与入口复用受限 ESM Worker 容器。各项限制可通过
 开发阶段无需每次重建 ZIP 和重启容器，可直接用 Node + SDK 的 `worker/bootstrap.mjs` 驱动单元测试，模拟 `input` 与 `core` 注入（覆盖正常路径、业务拒绝错误码和门禁边界）：
 
 ```bash
-# 模拟携带 core.entities 的处理器调用
+# 从仓库根目录提取当前 SDK 生成的来件登记 Worker
+export DEVDESK_SDK="$PWD/sdk/domain"
+export FIXTURE="$(mktemp -d)"
+python3 tests/fixtures/intake/build.py "$FIXTURE/fixture.zip"
+unzip -p "$FIXTURE/fixture.zip" runtime/worker.mjs > "$FIXTURE/worker.mjs"
 node --input-type=module <<'JS'
 import { spawnSync } from "node:child_process";
 
@@ -254,14 +258,14 @@ const payload = {
   id: 1,
   method: "invoke",
   params: {
-    handler: "ecommerce-outbound.order.validate",
-    input: { order: { order_number: "ORD-001", /* ... */ } },
+    handler: "intake-register.save",
+    input: { title: "A", category: "normal", confirmed: true },
     core: {
       entities: [
         {
           id: "00000000-0000-4000-8000-000000000001",
-          type_ref: "ecommerce-outbound.stock-item:1",
-          data: { sku: "SKU-1", warehouses: [{ warehouse_code: "WH-SH", available_qty: 10 }] },
+          type_ref: "intake-register.letter:1",
+          data: { title: "A" },
         },
       ],
     },
@@ -270,7 +274,7 @@ const payload = {
 
 const run = spawnSync(
   "node",
-  [process.env.DEVDESK_SDK + "/worker/bootstrap.mjs", "plugins/ecommerce-outbound/runtime/worker.mjs"],
+  [process.env.DEVDESK_SDK + "/worker/bootstrap.mjs", process.env.FIXTURE + "/worker.mjs"],
   { input: JSON.stringify(payload) + "\n", encoding: "utf8" },
 );
 console.log(run.stdout);

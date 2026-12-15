@@ -4,9 +4,19 @@ set -euo pipefail
 : "${DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY:?release environment must supply the approved public key}"
 : "${DEVDESK_RELEASE_DOMAIN_KEY_ID:?release environment must supply the approved key ID}"
 if [[ $# -ne 3 ]]; then
-  printf '%s\n' 'Expected the software, outbound and onboarding archives' >&2
+  printf '%s\n' 'Expected the software, onboarding and report archives' >&2
   exit 2
 fi
+directory="$(dirname "$1")"
+python3 "$(dirname "$0")/domains.py" verify "$directory"
+expected=("$directory"/*.zip)
+for path in "${expected[@]}"; do
+  found=false
+  for selected in "$@"; do
+    if [[ "$path" -ef "$selected" ]]; then found=true; fi
+  done
+  if [[ "$found" != true ]]; then echo "Missing signature input $path" >&2; exit 2; fi
+done
 umask 077
 key_file="$(mktemp)"
 trap 'rm -f "$key_file"' EXIT

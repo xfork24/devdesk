@@ -111,17 +111,17 @@
 <g transform="translate(1873 307)">
 <path d="M3 12L26 1L49 12V30L26 41L3 30ZM3 12L26 23L49 12M26 23V41M15 6L37 17V25M10 24L18 28" fill="none" stroke="#096A61" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
-<text x="1945" y="322" font-size="30" fill="#122C42" font-weight="650" text-anchor="start">电商出库 · 历史样本</text>
-<text x="1945" y="352" font-size="19" fill="#096A61" font-weight="450" text-anchor="start" font-family="Menlo, Consolas, monospace">ecommerce-outbound</text>
+<text x="1945" y="322" font-size="30" fill="#122C42" font-weight="650" text-anchor="start">来件登记 · 测试夹具</text>
+<text x="1945" y="352" font-size="19" fill="#096A61" font-weight="450" text-anchor="start" font-family="Menlo, Consolas, monospace">intake-register</text>
 <path d="M1870 372h522" fill="none" stroke="#D3E6E1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="1879" cy="404" r="3" fill="#096A61"/>
-<text x="1895" y="412" font-size="23" fill="#395268" font-weight="400" text-anchor="start">下单校验 · 订单受理和授权</text>
+<text x="1895" y="412" font-size="23" fill="#395268" font-weight="400" text-anchor="start">标题和分类 · 输入校验</text>
 <circle cx="1879" cy="443" r="3" fill="#096A61"/>
-<text x="1895" y="451" font-size="23" fill="#395268" font-weight="400" text-anchor="start">库存分配 · 拣货 · 包装与交接</text>
+<text x="1895" y="451" font-size="23" fill="#395268" font-weight="400" text-anchor="start">条件分支 · 返工 · 人工确认</text>
 <circle cx="1879" cy="482" r="3" fill="#096A61"/>
-<text x="1895" y="490" font-size="23" fill="#395268" font-weight="400" text-anchor="start">选择承运商 · 发运 · 物流追踪</text>
+<text x="1895" y="490" font-size="23" fill="#395268" font-weight="400" text-anchor="start">无界面包与最小工作台</text>
 <circle cx="1879" cy="521" r="3" fill="#096A61"/>
-<text x="1895" y="529" font-size="23" fill="#395268" font-weight="400" text-anchor="start">签收回执 · 履约证据核验</text>
+<text x="1895" y="529" font-size="23" fill="#395268" font-weight="400" text-anchor="start">回执关联原件 · 不参加发行</text>
 <rect x="1861" y="540" width="540" height="42" rx="9" fill="#E8F5F1" stroke="none" stroke-width="1.5"/>
 <text x="2131" y="569" font-size="22" fill="#096A61" font-weight="550" text-anchor="middle">直达 L0 · 无工程扩展依赖</text>
 </g>
@@ -166,7 +166,7 @@
 <path d="M1616 828l-9 8 9 8" fill="none" stroke="#624594" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <rect x="64" y="905" width="2352" height="63" rx="11" fill="#E8F5F1" stroke="#7BAB9F" stroke-width="1.3" stroke-dasharray="8 5"/>
 <text x="88" y="945" font-size="24" fill="#096A61" font-weight="650" text-anchor="start">业务互操作示例  /  待配置</text>
-<text x="443" y="945" font-size="24" fill="#122C42" font-weight="500" text-anchor="start">电商出库发出运单明细   →   物资收货按单核对   →   回传实收量与差异   →   出库项目核验签收</text>
+<text x="443" y="945" font-size="24" fill="#122C42" font-weight="500" text-anchor="start">外部站点上传图片   →   日报服务识别   →   直接交付或交互送审   →   下载并核对文件</text>
 <text x="2384" y="945" font-size="21" fill="#096A61" font-weight="550" text-anchor="end">需两端约定输入、结果和授权</text>
 </g>
 <g id="onboarding">

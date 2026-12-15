@@ -1,3 +1,5 @@
+#[path = "../../../../tests/support/intake.rs"]
+mod intake;
 use super::*;
 
 #[test]
@@ -9,11 +11,7 @@ fn pure_l0_host_runs_non_engineering_domain_and_gates_engineering_packages() {
     )
     .unwrap();
     let packages = workspace.domain_packages().unwrap();
-    packages
-        .activate_for_test(include_bytes!(
-            "../../../../tests/fixtures/domain-packages/ecommerce-outbound-current.zip"
-        ))
-        .unwrap();
+    packages.activate_for_test(intake::archive()).unwrap();
     let caps = devdesk_core::domain_protocol::Capabilities::current();
     #[cfg(not(feature = "builtin-engineering"))]
     {

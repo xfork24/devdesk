@@ -1,6 +1,7 @@
 // Measure authored Web imports, catalog references and advertised package requirements.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import ts from "../../web/node_modules/typescript/lib/typescript.js";
 import { REFERENCE_FIELDS } from "../../sdk/domain/lib/package.mjs";
@@ -12,15 +13,25 @@ import {
 } from "../check/check-web-boundaries.mjs";
 
 const software = "plugins/software-development";
-const demo = "plugins/ecommerce-outbound";
+const onboarding = "plugins/domain-onboarding";
+// The onboarding sources are generated, never copied from a cached ZIP.
+const generated = mkdtempSync(path.join(tmpdir(), "quality-domain-"));
+process.once("exit", () => rmSync(generated, { recursive: true, force: true }));
+execFileSync(process.execPath, [`${onboarding}/model.mjs`, generated]);
+const onboardUI = /^(?:web|attachments|holdout|target|team-definition)\.mjs$/;
+const isOnboarding = (file) =>
+  file.startsWith(onboarding + "/") &&
+  onboardUI.test(file.slice(onboarding.length + 1));
 const bundles = {
   "L0/kernel": "kernel/core",
   "L1/kernel": "kernel/engineering",
   "L2/software": `${software}/catalog`,
-  "L2/ecommerce": `${demo}/catalog`,
+  "L2/onboarding": `${generated}/catalog`,
 };
 const publicWeb = {
   "@devdesk/web-sdk": "web/src/sdk",
+  "/assets/devdesk-ui.mjs": "web/src/sdk",
+  "/assets/devdesk-kit.mjs": "web/src/kit",
   "@devdesk/web-kit": "web/src/kit",
 };
 const tracked = execFileSync("git", [
@@ -34,9 +45,9 @@ const tracked = execFileSync("git", [
   .split("\0");
 const files = [...new Set(tracked)].filter(
   (file) =>
-    ["web/src/", `${software}/web/`, `${demo}/web/`].some((prefix) =>
-      file.startsWith(prefix),
-    ) &&
+    (isOnboarding(file) ||
+      file.startsWith("web/src/") ||
+      file.startsWith(`${software}/web/`)) &&
     /\.[cm]?[jt]sx?$/.test(file) &&
     !/\.(?:test|spec|config|d)\.[cm]?[jt]sx?$/.test(file),
 );
@@ -44,7 +55,7 @@ const webLayer = (file) => {
   if (file === "web/package.json") return "L0/metadata";
   if (file.startsWith("web/src/")) return `L0/${file.split("/")[2]}`;
   if (file.startsWith(`${software}/web/`)) return "L3/software";
-  if (file.startsWith(`${demo}/web/`)) return "L3/ecommerce";
+  if (isOnboarding(file)) return "L3/onboarding";
   return null;
 };
 const boundary = (scope) => scope.split("/")[0];
@@ -151,7 +162,7 @@ function catalogReferences() {
     if (
       (from === "L0/kernel" && to !== from) ||
       (from === "L1/kernel" && !["L0/kernel", from].includes(to)) ||
-      (from === "L2/software" && to === "L2/ecommerce")
+      (from.startsWith("L2/") && to.startsWith("L2/") && to !== from)
     )
       invalid.push(edge);
   }
@@ -162,7 +173,7 @@ const capabilities = readJson(process.argv[2]);
 const requirements = Object.fromEntries(
   [
     [software, "L2/software"],
-    [demo, "L2/ecommerce"],
+    [generated, "L2/onboarding"],
   ].map(([dir, scope]) => {
     const requires = readJson(`${dir}/domain.json`).requires;
     return [scope, { requires, violations: negotiate(capabilities, requires) }];

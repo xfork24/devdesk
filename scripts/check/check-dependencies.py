@@ -8,7 +8,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 TODAY = datetime.now(timezone.utc).date()
-LOCKS = ('web', 'plugins/software-development/web', 'plugins/ecommerce-outbound/web')
+LOCKS = ('web', 'plugins/software-development/web')
 
 
 def report(command, root=ROOT):

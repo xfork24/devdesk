@@ -77,7 +77,7 @@ def current_documents() -> list[Path]:
             'kernel/README.md',
             'permissions/README.md', 'schemas/README.md',
             'plugins/README.md', 'plugins/software-development/README.md',
-            'plugins/ecommerce-outbound/README.md',
+            'plugins/domain-onboarding/README.md',
             'sdk/domain/README.md',
             'scripts/README.md', 'tests/README.md',
             'tests/fixtures/README.md',

@@ -25,10 +25,14 @@ const domainVersion = (await execFile("python3", [
   path.join(root, "plugins/software-development/build.py"), "--version",
 ])).stdout.trim();
 const candidate = path.join(releaseDir, `software-development-${domainVersion}.zip`);
-const outboundVersion = (await execFile("python3", [
-  path.join(root, "plugins/ecommerce-outbound/build.py"), "--version",
-])).stdout.trim();
-const outbound = path.join(releaseDir, `ecommerce-outbound-${outboundVersion}.zip`);
+const {stdout: releaseSet} = await execFile("python3", [
+  path.join(root, "scripts/release/domains.py"), "verify", releaseDir,
+]);
+const products = JSON.parse(releaseSet);
+const archives = Object.entries(products).map(([id, {version}]) =>
+  path.join(releaseDir, id + "-" + version + ".zip"));
+const reportVersion = products["pile-driving-report"].version;
+const reportArchive = path.join(releaseDir, `pile-driving-report-${reportVersion}.zip`);
 const sdkVersion = require(path.join(root, "sdk/domain/package.json")).version;
 const sdkName = `devdesk-domain-sdk-${sdkVersion}`;
 const baselineFixture = path.join(root, "tests/fixtures/domain-packages", "software-development-current.zip");
@@ -60,7 +64,7 @@ async function extract(artifacts, cwd, verify) {
   assert.equal(webArchives.length, 1, "Expected one Web Core archive");
   const [web] = webArchives;
   const releaseOnly = verify
-    ? [path.basename(candidate), path.basename(outbound), `${sdkName}.tar.gz`]
+    ? [...archives.map((file) => path.basename(file)), `${sdkName}.tar.gz`]
     : [];
   for (const name of [...hosts, web, ...releaseOnly]) {
     if (verify) {
@@ -294,30 +298,29 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
         if (name !== "host_version") assert.deepEqual(online[name], value, name);
       }
     }
-    for (const domain of ["software-development", "ecommerce-outbound"]) {
+    for (const archive of archives) {
       await execFile(process.execPath, [
-        path.join(sdk, "cli/devdesk-domain.mjs"), "verify", path.join(root, "plugins", domain),
+        path.join(sdk, "cli/devdesk-domain.mjs"), "verify", archive,
         "--sdk", sdk, "--url", client.base,
       ], { cwd: temp });
     }
-    const installed = await client.install(outbound);
-    assert.equal(installed.version, outboundVersion);
+    const installed = await client.install(reportArchive);
+    assert.equal(installed.version, reportVersion);
     const active = await client.activate(installed.digest);
-    assert.equal(active.active.id, "ecommerce-outbound");
-    await client.canRender("ecommerce-outbound.fulfillment", (page) =>
-      page.getByRole("heading", { name: "履约工作台", exact: true }));
+    assert.equal(active.active.id, "pile-driving-report");
     const project = await client.result("domain.project.create", {
-      epoch: active.epoch, title: "Release ecommerce project", command_id: crypto.randomUUID(),
+      epoch: active.epoch, title: "Release report project", command_id: crypto.randomUUID(),
     });
-    const orders = await client.result("query.domain.contribution", {
-      epoch: active.epoch, contribution: "ecommerce-outbound.orders",
-      input: { project_id: project.id, types: ["ecommerce-outbound.order:1"] },
+    await client.canRender("pile-driving-report.home", (page) =>
+      page.getByRole("tab", { name: "打桩日报", exact: true }));
+    const batches = await client.result("query.domain.entities", {
+      epoch: active.epoch, project_id: project.id, types: ["pile-driving-report.batch:1"],
     });
-    assert.deepEqual(orders.records, []);
+    assert.deepEqual(batches.records, []);
     assert.deepEqual((await client.result("query.domain.installed")).map((domain) => domain.id),
-      ["ecommerce-outbound"]);
-    pass.push("Packaged SDK verifies both domains and the ecommerce ZIP renders without the software ZIP");
-  }, { dataset: path.join(temp, "ecommerce-data") });
+      ["pile-driving-report"]);
+    pass.push("Packaged SDK verifies three archives and the report runs independently of both workbenches");
+  }, { dataset: path.join(temp, "report-data") });
 
   const setupBaseline = async (client, legacyHost) => {
     assert.equal((await client.active()).active, null);

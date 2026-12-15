@@ -68,10 +68,8 @@ def main(output):
     write_json(output / 'dependencies.json', report)
     failures = [violation for section in ('cargo', 'modules', 'web', 'catalog')
                 for violation in report[section]['violations']]
-    for scope, entry in report['requirements'].items():
-        # The ecommerce package is a compatibility fixture outside the product pilot.
-        if scope != 'L2/ecommerce':
-            failures.extend(entry['violations'])
+    for entry in report['requirements'].values():
+        failures.extend(entry['violations'])
     guard = report['repository_web_guard']
     failures.extend(guard['engineering_vocabulary'])
     failures.extend(entry for values in guard['imports'].values() for entry in values)

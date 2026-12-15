@@ -2,23 +2,22 @@
 
 **2026-12-15 增强前快照** · DevDesk `10370967` · [增强后目标全景图](assets/l0-l3-target.svg) · [L1 增强计划](../plans/l1-material-capabilities/PLAN.md) · [修订 4 的实现与验收](../plans/l1-material-capabilities/EXECUTION.md) · [分层原则](domain-platform.md) · [编译依赖](layers.md)
 
-图中按四层职责标注本次快照。箭头表示业务使用关系，虚线表示按条件选用。现有工作台仍有直接调用底层 RPC 的操作。外部前端与统一服务接入见下方目标说明。**四个领域包都直接使用 L0 的公开契约**，其中部分业务还会使用 L1。为方便阅读，总图只单独画出电商出库直达内核的路径。
+图中展示[当前发行清单](../../scripts/release/domains.json)的三包，版本快照保留增强前的时间和来源。实线表示业务使用关系，虚线表示按条件选用。L2 定义业务契约，通过 L0 接入。L3 可部署于主工作台或外部站点。
 
 ```mermaid
 flowchart TB
-  subgraph Frontends["L3 · 自带领域前端"]
+  subgraph Frontends["L3 · 自带及外部领域前端"]
     direction LR
     U1["日报复核页"]
     U2["接入工作台"]
     U3["研发工作台"]
-    U4["履约工作台"]
+    U4["外部网站"]
   end
   subgraph Business["L2 · 领域服务 — 业务对象、判断规则与交付"]
     direction LR
     P["打桩记录日报<br/>看图复核 · 审批出表"]
     O["领域接入<br/>定义 · 试装 · 上线"]
     S["软件开发<br/>需求 · 实现 · 交付"]
-    E["电商出库<br/>订单 · 仓储 · 物流"]
   end
   subgraph Services["L1 · 可复用宿主操作"]
     M["材料处理<br/>7 类服务 · 17 项操作"]
@@ -32,13 +31,12 @@ flowchart TB
   U1 --> P
   U2 --> O
   U3 --> S
-  U4 --> E
+  U4 --> P
   P -->|OCR 和工作簿| M
   O -->|附件检查| M
   S -.->|获准的附件| M
   S --> G
   S --> T
-  E -->|领域实体和工作流| K
   M --> K
   G --> K
   T --> K
@@ -48,18 +46,17 @@ flowchart TB
   classDef biz fill:#e2f3ef,stroke:#308774,color:#153e35
   classDef service fill:#e7f0ff,stroke:#557fc4,color:#19365d
   classDef foundation fill:#f0eafa,stroke:#8973af,color:#38274f
-  class P,O,S,E biz
+  class P,O,S biz
   class M,G,T,W service
   class K foundation
 ```
 
-本机 4317 的 `query.domain.installed` 和 `query.domain.active` 给出 **4 个已安装的领域、3 个已启用的领域**。版本与状态仅对应这次快照。打桩日报另有 0.2.6 留存，同一领域只画一次。物资收货是复用验证用例，未计作已安装领域。
 
 ## L3 · 谁使用这些业务
 
 自带工作台和独立网站都属于领域前端。导航、表单、进度、复核和下载由 L3 呈现，共享外壳、组件与接入机制归 L0。按[统一服务目标](domain-services.md)，两类前端通过同一 L2 服务办理业务，后台调用方也能在没有任何 L3 的情况下使用服务。
 
-软件开发与领域接入保留生产工作台，日报自带页面侧重验证和排障。外部网站将独立验证日报默认直接交付、可选送审和取消。电商是快照时的扩展性样本。[三包迁移及电商退役](../plans/domain-services/PACKAGES.md)尚待实施。
+软件开发与领域接入保留生产工作台，日报自带页面侧重验证和排障。外部网站将独立验证日报默认直接交付、可选送审和取消。参见[三包迁移](../plans/domain-services/PACKAGES.md)和[退役记录](../plans/domain-services/RETIREMENT.md)。
 
 ## L2 · 每项服务怎样完成业务
 
@@ -71,8 +68,8 @@ flowchart LR
   A3 --> A4["H3 上线确认<br/>首单核验与交接"]
   B["软件开发"] --> B1["仓库与测试预检<br/>Feature 需求与设计"] --> B2["Task 依赖与实现<br/>独立验证和回归"] --> B3["候选集成<br/>PR 与交付证据"]
   B3 -.->|委托结果签收| A3
-  C["打桩日报"] --> C1["归属日与批次<br/>表式定位和七项识别"] --> C2["按项目阈值复核<br/>改值、留空与异常分析"] --> C3["生成送审工作簿<br/>核验行数和来源"] --> C4["工作台审批<br/>下载与历史修订"]
-  D["电商出库"] --> D1["下单校验<br/>受理与授权"] --> D2["分配库存<br/>拣货、包装与交接"] --> D3["选承运商<br/>发运和追踪"] --> D4["签收凭据<br/>履约核验"]
+  C1 -->|直接交付| C5["未审核工作簿与逐值置信度"]
+  C["打桩日报"] --> C1["归属日与批次<br/>表式定位和七项识别"] -->|交互模式| C2["按项目阈值复核<br/>改值、留空与异常分析"] --> C3["生成送审工作簿<br/>核验行数和来源"] --> C4["工作台审批<br/>下载与历史修订"]
 ```
 
 | 包与快照状态 | 业务对象、规则及交付 | 与平台的接口 |
@@ -80,7 +77,6 @@ flowchart LR
 | [领域接入](../../plugins/domain-onboarding/lifecycle.mjs) 0.4.1 · 已启用 | 新建和增量扩展共用主流程。岗位协同产出定义、差异、试装与验收依据、发布和首单记录 | [附件检查](../../plugins/domain-onboarding/attachments.mjs)调用 `inspect`。旧双表路径另有试算。研发请求沿 L0 跨项目委托交给软件开发包 |
 | [软件开发](../../plugins/software-development/domain.json) 0.6.65 · 已启用 | 仓库、测试配置、Feature、Task。维护需求、设计、任务依赖、分支和 PR 规则、测试发现及交付门禁 | 声明两组工程扩展。[Feature 流程](../../plugins/software-development/catalog/workflows/builtin-workflow-feature-development-v20.json)在有公开附件且获授权时可用材料工具。审批、交接和证据提交由 L0 执行 |
 | `pile-driving-report` 0.2.7 · 已启用，独立仓库 | 三个桩号和四项测量值。两种表式、分值标注、异常分析、反馈改进、送审稿、发布修订和按秒显示的历史记录 | 快照中的 L3 工作台使用 `ocr_options`、`recognize` 与 `workbook`。L2 校验单位和决定复核，L0 核对人工批准。外部包内入口为 `ui/web/ocr.mjs`、`ui/web/batches.mjs` 和 `runtime/worker.mjs` |
-| [电商出库](../../plugins/ecommerce-outbound/domain.json) 0.1.21 · 已安装，未启用 | 订单、销售单、仓库、库存、运单、承运商、签收凭据。三个履约流程配有各自的证据验证器 | 业务动作由[包内处理器](../../plugins/ecommerce-outbound/runtime/worker.mjs)完成，直接使用 L0 的实体、工作流、讨论与证据能力，未声明工程扩展 |
 
 ## 同一 Host 的跨领域互操作
 

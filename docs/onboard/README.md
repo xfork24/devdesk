@@ -10,8 +10,8 @@
 
 在写第一行代码前，先建立四个核心边界：
 
-- **领域（Domain）**：围绕一类业务发布的规则、配置目录、受限处理器与界面（如电商出库 `ecommerce-outbound`、软件开发 `software-development`）。领域 `id` 决定数据归属；同一领域的不同兼容版本共享项目与历史。
-- **项目（Project）**：领域内的数据、配置与执行隔离边界（例如一家电商店铺，或一个代码仓库）。默认存放在 `<data>/<domain-id>/projects/<project-id>`。
+- **领域（Domain）**：围绕一类业务发布的规则、配置目录、受限处理器与界面（如领域接入 `domain-onboarding`、软件开发 `software-development`）。领域 `id` 决定数据归属；同一领域的不同兼容版本共享项目与历史。
+- **项目（Project）**：领域内的数据、配置与执行隔离边界（例如一个工地，或一个代码仓库）。默认存放在 `<data>/<domain-id>/projects/<project-id>`。
 - **领域对象（Entity）**：项目内由类型修订（`<domain-id>.<type>:<rev>`）与 JSON Schema 定义的业务记录（例如订单、发货单、Feature、Task），支持有向无环关系和工作流绑定。
 - **活动代次（`epoch`）**：同一 Host 可以启用多个领域，每个领域保有自己的活动版本和代次。标签页切换视图不会停用其他领域。写入、查询和 SSE 使用目标领域及其代次。
 
@@ -80,7 +80,7 @@ flowchart LR
 按顺序阅读以下 5 篇实操文档，可从零跑通一个完整领域插件的生命周期：
 
 1. **[15 分钟快速上手](./quickstart.md)** — 解压 SDK 制品 → `init onboard-demo` → 本地 `bootstrap.mjs` 自测 → 启动 Host 并正确拉取 `node@$worker_image` 镜像 → 导入激活并调用 RPC → 升级至 `0.1.1` 加入第一个带 ESLint/TypeScript/Vite 构建的 Web 页面。
-2. **[业务建模与配置目录](./modeling-and-catalog.md)**。对照仅采用 L0 的电商出库包和采用 L1 工程扩展的软件开发包，学习 L2 的实体关系、配置目录、工作流及返工策略。
+2. **[业务建模与配置目录](./modeling-and-catalog.md)**。对照仅采用 L0 的来件登记测试包和采用 L1 工程扩展的软件开发包，学习 L2 的实体关系、配置目录、工作流及返工策略。
 3. **[处理器、工具与证据门禁](./runtime-handlers.md)** — 编写零依赖纯 ESM `runtime/worker.mjs`、区分业务拒绝（`domain_handler_rejected`）与运行故障（`domain_worker_failed`）、使用 `{"$file": "..."}` 拆分 Schema、接入 `core` 输入与 `project_connection`、发布领域工具、编写 `operation_evidence` 验证器，并掌握 Docker 沙箱边界。
 4. **[Web 界面与非浏览器客户端](./web-and-clients.md)** — 声明 `ui/contributions.json`、使用 `@devdesk/web-sdk` 布局与上下文、正确接入 `@devdesk/web-kit` 共享工作台（`ConfigurationScope.Provider`、`query.ui_bootstrap`、`WorkbenchSettings` 等）、配置 CSS `style_prefix` 与 `--asset` 防清空构建、启用 `eslint.mjs` 边界规则，以及对接非浏览器客户端。
 5. **[日常测试、排查与发布上线](./testing-and-release.md)** — 建立日常开发与 CI 自动化脚本（`build.py` 模式）、按症状快速定位 `check`/激活/前端/`domain_epoch_conflict`/流程卡住等高频问题、掌握 ZIP 体积限制、热更新与「强制」操作边界，以及上线前验收清单。
@@ -88,7 +88,7 @@ flowchart LR
 ### 延伸参考索引
 
 - **SDK 与打包细节**：[CLI 与打包](../sdk/cli-and-packaging.md) · [包格式与限制](../sdk/kernel-sdk.md#包格式与限制) · [Worker 运行时](../sdk/worker-runtime.md) · [Web 构建工具](../sdk/web-tooling.md)
-- **内置参考实现**：[电商出库插件](../plugins/ecommerce-outbound.md)（[`domain.json`](../../plugins/ecommerce-outbound/domain.json)） · [软件开发插件](../plugins/software-development.md)（[`domain.json`](../../plugins/software-development/domain.json)）
+- **内置参考实现**：[领域接入](../plugins/domain-onboarding.md)（[构建入口](../../plugins/domain-onboarding/build.py)） · [软件开发插件](../plugins/software-development.md)（[`domain.json`](../../plugins/software-development/domain.json)）
 - **前端契约参考**：[Web SDK](../web/sdk.md) · [Web Kit](../web/kit.md) · [前端构建与规范](../web/build-and-standards.md)
 - **平台机制与运维**：[配置冻结](../design/configuration.md) · [工作流引擎](../design/workflow.md) · [RPC 接口](../design/reference/rpc.md#领域包接口) · [安全与凭据](../design/security.md) · [发行与启动](../design/run-binary.md#领域工作台独立发行)
 

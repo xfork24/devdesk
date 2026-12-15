@@ -294,7 +294,7 @@ impl ToolExecutor for DirectHttpToolExecutor {
 
 fn build_v3_package(base_url: &str) -> Vec<u8> {
     let entity_types = json!({
-        "ecommerce-outbound.stock-item:1": {
+        "fixture-inventory.stock-item:1": {
             "name": "SKU 库存",
             "indexes": ["sku", "warehouse", "available_qty"],
             "artifact_fields": ["packing_slip_artifact"],
@@ -312,7 +312,7 @@ fn build_v3_package(base_url: &str) -> Vec<u8> {
         }
     });
     let integration_templates = json!({
-        "ecommerce-outbound.erp-wms": {
+        "fixture-inventory.erp-wms": {
             "name": "ERP / WMS HTTP 网关",
             "description": "出库推单与只读核对接口",
             "kind": "http_api",
@@ -380,7 +380,7 @@ fn build_v3_package(base_url: &str) -> Vec<u8> {
     });
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::from([
         (
-            "configurations/entity-types/outbound.json".into(),
+            "configurations/entity-types/inventory.json".into(),
             serde_json::to_vec(&entity_types).unwrap(),
         ),
         (
@@ -396,11 +396,11 @@ fn build_v3_package(base_url: &str) -> Vec<u8> {
         "manifest.json".into(),
         serde_json::to_vec(&json!({
             "format": 2,
-            "id": "ecommerce-outbound",
+            "id": "fixture-inventory",
             "version": "0.2.0",
             "domain_protocol": 3,
             "requires": { "handlers": ["entities.patch"], "extensions": ["core.workspace/1"] },
-            "entity_types": "configurations/entity-types/outbound.json",
+            "entity_types": "configurations/entity-types/inventory.json",
             "integration_templates": "configurations/integration-templates/wms.json",
             "files": digests,
         }))
@@ -448,7 +448,7 @@ fn setup_project(
         .with_configuration_backend(Arc::new(ConfigurationBackend));
     engine.domain_reader = Some(Arc::new(StaticEntityReader {
         specs: BTreeMap::from([(
-            "ecommerce-outbound.stock-item:1".into(),
+            "fixture-inventory.stock-item:1".into(),
             DomainEntityTypeSpec {
                 package_digest: "v3-digest".into(),
                 schema: json!({
@@ -495,14 +495,14 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
     let (_digest, epoch) = packages.activate_for_test(&archive).unwrap();
     let status = packages.status().unwrap();
     assert!(
-        status["integration_templates"]["ecommerce-outbound.erp-wms"].is_object(),
+        status["integration_templates"]["fixture-inventory.erp-wms"].is_object(),
         "status must publish integration_templates"
     );
     let template = packages
         .integration_template(
-            Some("ecommerce-outbound"),
+            Some("fixture-inventory"),
             epoch,
-            "ecommerce-outbound.erp-wms",
+            "fixture-inventory.erp-wms",
         )
         .unwrap();
     let materialized = template.build_external_tools("integration-wms:1").unwrap();
@@ -788,7 +788,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
         let mut insert_gov = tx
             .prepare(
                 "INSERT INTO governance_records(id,type,definition_id,scope,name,version,supersedes,content_hash,refs,data,immutable,revision,created_at)
-                 VALUES(?1,'domain_entity',?1,?2,'ecommerce-outbound.stock-item:1',1,NULL,'h','{}',?3,0,1,1)",
+                 VALUES(?1,'domain_entity',?1,?2,'fixture-inventory.stock-item:1',1,NULL,'h','{}',?3,0,1,1)",
             )
             .unwrap();
         let mut insert_ver = tx
@@ -797,7 +797,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
         let mut insert_idx = tx
             .prepare(
                 "INSERT INTO domain_entity_index(entity_key,project_id,type_ref,field,text_value,num_value)
-                 VALUES(?1,?2,'ecommerce-outbound.stock-item:1',?3,?4,?5)",
+                 VALUES(?1,?2,'fixture-inventory.stock-item:1',?3,?4,?5)",
             )
             .unwrap();
         let scope_json = json!(Scope::project(&project_id)).to_string();
@@ -816,7 +816,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
             let entity = json!({
                 "id": &eid,
                 "project_id": &project_id,
-                "type_ref": "ecommerce-outbound.stock-item:1",
+                "type_ref": "fixture-inventory.stock-item:1",
                 "revision": 1,
                 "data": {"sku": &sku, "warehouse": warehouse, "available_qty": qty},
                 "relations": {},
@@ -869,7 +869,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
     let exact = engine
         .domain_entities_filtered(
             EntityQuery {
-                types: vec!["ecommerce-outbound.stock-item:1".into()],
+                types: vec!["fixture-inventory.stock-item:1".into()],
                 after: None,
                 limit: 10,
             },
@@ -896,7 +896,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
     let prefixed = engine
         .domain_entities_filtered(
             EntityQuery {
-                types: vec!["ecommerce-outbound.stock-item:1".into()],
+                types: vec!["fixture-inventory.stock-item:1".into()],
                 after: None,
                 limit: 20,
             },
@@ -917,7 +917,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
     let ranged = engine
         .domain_entities_filtered(
             EntityQuery {
-                types: vec!["ecommerce-outbound.stock-item:1".into()],
+                types: vec!["fixture-inventory.stock-item:1".into()],
                 after: None,
                 limit: 50,
             },
@@ -1086,7 +1086,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
             target: Some(target_sku_entity_id.clone()),
             expected_revision: Some(1),
             payload: json!({
-                "type_ref": "ecommerce-outbound.stock-item:1",
+                "type_ref": "fixture-inventory.stock-item:1",
                 "data": {"sku": "SKU-04999", "warehouse": "WH-WEST", "available_qty": 994, "packing_slip_artifact": "non-existent-artifact"},
                 "relations": {},
                 "index": {"sku": "SKU-04999", "warehouse": "WH-WEST", "available_qty": 994},
@@ -1262,7 +1262,7 @@ fn phase4_wms_reconcile_5000_sku_index_atomic_patch_and_core_workspace() {
     let ranged_after = engine
         .domain_entities_filtered(
             EntityQuery {
-                types: vec!["ecommerce-outbound.stock-item:1".into()],
+                types: vec!["fixture-inventory.stock-item:1".into()],
                 after: None,
                 limit: 50,
             },

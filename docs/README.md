@@ -11,7 +11,7 @@ DevDesk 的 L0 通用内核负责项目、权限、流程和持久化，L1 提�
 | [领域插件上手指南](onboard/README.md) | 从零初始化、建模、编写 Worker 处理器、构建 Web 页面到调试发布的完整实战教程 | 领域插件开发者 |
 | [内核目录与权限资产](kernel/README.md) | `kernel/core` 通用配置、`kernel/engineering` 工程扩展工具及 `permissions/backends/` | 平台维护者、安全与运行环境维护者 |
 | [领域开发 SDK](sdk/README.md) | `@devdesk/domain-sdk`、内核 SDK 契约、`devdesk-domain` CLI、Worker 运行时协议与前端构建工具链 | 领域插件与构建工具开发者 |
-| [内置领域插件](plugins/README.md) | 仓内软件开发、领域接入和电商出库包的 L2 业务模型、流程与 L3 工作台 | 领域用户、参考实现阅读者 |
+| [内置领域插件](plugins/README.md) | 软件开发、领域接入和打桩日报包的 L2 业务模型、流程与 L3 工作台 | 领域用户、参考实现阅读者 |
 | [Web 工作台与前端套件](web/README.md) | `web/src/core/` 工作台外壳、`@devdesk/web-sdk`、`@devdesk/web-kit` API 及前端构建与规范 | 前端与工作台开发者 |
 
 ## 按目标查找文档
@@ -28,7 +28,7 @@ DevDesk 的 L0 通用内核负责项目、权限、流程和持久化，L1 提�
 | 准备 Harness、模型服务与外部 HTTP/MCP 接入 | [模型与运行准备](design/run-binary.md#模型与运行准备) · [外部接入与 Harness 矩阵](design/reference/integrations.md#harness-与模型服务) |
 | 了解权限预设与 8 个执行后端 | [权限与执行后端](kernel/permissions-and-backends.md) · [安全边界与凭据](design/security.md) · [macOS 签名与钥匙串](crates/devdesk-adapters/signing-and-keychain.md) |
 | 运行软件开发交付流程 | [软件开发插件](plugins/software-development.md) · [岗位与 Agent](plugins/software-development.md#岗位与-agent) · [独立测试与项目回归](plugins/software-development.md#独立测试与项目回归) · [返工与验证范围](plugins/software-development.md#返工与验证范围) |
-| 运行电商出库履约工作台 | [电商出库插件](plugins/ecommerce-outbound.md) · [内置插件对比](plugins/README.md) |
+| 构建三包发行制品 | [内置领域与发行说明](plugins/README.md) |
 | 接入非浏览器客户端或调用平台工具 | [工具与接口](design/interfaces.md) · [HTTP/JSON-RPC/SSE 参考](design/reference/rpc.md) · [平台工具与内部原语](design/reference/tools-and-primitives.md) |
 | 理解 SQLite 分层存储、归档、并发与恢复 | [数据、并发与恢复](design/data-and-recovery.md) · [SQLite 基线](../sql/README.md) · [JSON Schema 契约](design/reference/contracts.md) |
 | 开发或修改 Web Core / SDK / Kit | [Web 总览](web/README.md) · [Core 工作台](web/core-workbench.md) · [`@devdesk/web-sdk`](web/sdk.md) · [`@devdesk/web-kit`](web/kit.md) · [构建与规范](web/build-and-standards.md) |

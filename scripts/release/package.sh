@@ -4,11 +4,11 @@ cd "$(dirname "$0")/../.."
 
 usage() {
   printf 'Usage: %s TARGET [TARGET ...]\n' "$0"
-  printf 'Targets: all, host, web, sdk, or a plugin name\n'
-  printf '  all builds host, web, sdk and every plugin with plugins/<name>/build.py\n'
+  printf 'Targets: all, host, web, sdk, or a domain in scripts/release/domains.json\n'
+  printf '  all builds host, web, sdk and the three release domains (requires DEVDESK_REPORT_SOURCE)\n'
   printf '  host and all accept --profile size|speed|symbols for the Host\n'
   printf 'Example: %s all\n' "$0"
-  printf 'Example: %s ecommerce-outbound web sdk\n' "$0"
+  printf 'Example: %s domain-onboarding web sdk\n' "$0"
 }
 
 case "${1:-}" in
@@ -22,6 +22,7 @@ case "${1:-}" in
     ;;
 esac
 
+joint=false
 targets=()
 profiles=()
 add_target() {
@@ -29,7 +30,7 @@ add_target() {
   case "$target" in
     host|web|sdk) ;;
     *)
-      if [[ ! "$target" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ || ! -f "plugins/$target/build.py" ]]; then
+      if ! python3 scripts/release/domains.py list | grep -Fxq -- "$target"; then
         printf 'Unknown release target: %s\n' "$target" >&2
         usage >&2
         exit 2
@@ -68,10 +69,9 @@ while (( $# )); do
     add_target host "$profile"
     add_target web
     add_target sdk
-    for builder in plugins/*/build.py; do
-      [[ -f "$builder" ]] || continue
-      plugin="${builder%/build.py}"
-      add_target "${plugin#plugins/}"
+    joint=true
+    for plugin in $(python3 scripts/release/domains.py list); do
+      add_target "$plugin"
     done
   else
     add_target "$target" "$profile"
@@ -159,6 +159,11 @@ package_target() {
       artifact="$name.tar.gz"
       python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;
+    pile-driving-report)
+      version=$(python3 -c 'import json;print(json.load(open("scripts/release/domains.json"))["pile-driving-report"]["version"])')
+      artifact="$target-$version.zip"
+      "$plugin_python" scripts/release/domains.py build --name "$target" "$stage/$artifact"
+      ;;
     *)
       if [[ -L "plugins/$target/web/node_modules" ]]; then
         unlink "plugins/$target/web/node_modules"
@@ -172,6 +177,10 @@ package_target() {
       "$plugin_python" "$builder" "$stage/$artifact"
       ;;
   esac
+  if [[ "$artifact" == *.zip ]]; then
+    "$plugin_python" scripts/release/domains.py record --name "$target" "$stage/$artifact"
+    mv "$stage/$artifact.source.json" "$output/"
+  fi
   (
     cd "$stage"
     if command -v sha256sum >/dev/null; then
@@ -187,3 +196,7 @@ package_target() {
 for index in "${!targets[@]}"; do
   package_target "${targets[index]}" "${profiles[index]}" "$build_root/$index"
 done
+
+if [[ "$joint" == true ]]; then
+  "$plugin_python" scripts/release/domains.py verify "$output"
+fi

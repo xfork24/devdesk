@@ -25,7 +25,7 @@
 
 - **内核输入（`core_inputs`）**：`engineering.git.head`、`engineering.git.snapshot`（其中 `engineering.git.snapshot` 登记在 `core_input_selections`，支持领域包声明受控快照筛选规则）。
 - **扩展 Hook（`hooks`）**：`worktree_branch`、`pull_request_creation`（供软件研发等领域包绑定分支命名与 PR 描述策略）。
-- **受保护工作区路径（`protected_workspace_paths`）**：`[".git"]`。仅当项目所属领域包在 manifest 中声明依赖 `engineering.git/1` 时，`.git` 才会被加入受保护路径集合；不依赖该扩展的领域（如电商外呼）不受 `.git` 约束。
+- **受保护工作区路径（`protected_workspace_paths`）**：`[".git"]`。仅当项目所属领域包在 manifest 中声明依赖 `engineering.git/1` 时，`.git` 才会被加入受保护路径集合；不依赖该扩展的领域（如来件登记）不受 `.git` 约束。
 
 ### 2. `ENGINEERING_TESTS = "engineering.tests/1"`（`tests_extension()`）
 

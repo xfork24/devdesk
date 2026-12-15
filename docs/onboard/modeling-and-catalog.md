@@ -2,14 +2,14 @@
 
 完成最小骨架后，真正的领域插件需要回答两个核心问题：**业务数据结构是什么**（对象类型与关系），以及**业务如何运转**（配置目录、角色、工具、规范与工作流）。
 
-DevDesk 内置了两个典型参考插件，分别代表两档复杂度：
+从来件登记夹具开始练习通用工作流，再用软件开发包学习扩展接入。
 
 | 参考插件 | 依赖层级 | 核心特征 | 适合对照的场景 |
 |---|---|---|---|
-| **[电商出库 `ecommerce-outbound`](../plugins/ecommerce-outbound.md)** | L2 服务只需 L0 通用能力 | 7 种业务对象、3 条串联工作流（下单 → 库房 → 物流）、13 个只读处理器与 3 道 `operation_evidence` 门禁 | 审批、履约、工单等业务流程 |
+| [来件登记测试包](../../tests/fixtures/intake/build.py) | L2 服务只需 L0 通用能力 | 来件与回执、条件分支、人工确认 | 无界面服务与最小工作台 |
 | **[软件开发 `software-development`](../plugins/software-development.md)** | L2 服务使用 L1 `engineering.git/1`、`engineering.tests/1` | 绑定分支、PR 与测试入口钩子，定义 `project_connection`、子流程和 `rework_policies` | 接入代码仓库、分支/PR 与自动化测试的工程流程 |
 
-建议优先研读 [`plugins/ecommerce-outbound/domain.json`](../../plugins/ecommerce-outbound/domain.json) 作为日常蓝本；需要工程扩展时再对照 [`plugins/software-development/domain.json`](../../plugins/software-development/domain.json)。
+建议优先研读 [来件模型](../../tests/fixtures/domain-models/intake-register.json)与[测试包构建脚本](../../tests/fixtures/intake/build.py)。需要工程扩展时再对照 [`plugins/software-development/domain.json`](../../plugins/software-development/domain.json)。
 
 ---
 
@@ -91,40 +91,43 @@ my-domain/
 - **`relations`**（可选）：声明指向本项目内其他对象的关系（键名、目标类型 `target`、`min_items`、`max_items`）。Host 强制校验类型、基数与**全图无环**；被引用的对象受删除保护。
 - **`workflows`**（可选）：声明该对象可启动的**确切 Workflow 修订**、对象数据喂给哪个 `input` 端口、工作流完成时哪些 `outputs` 端口自动提交为新的领域对象，以及 `owner_relations`。
 
-以电商出库的「订单 → 销售订单」为例：
+来件登记测试包在生成的实体声明中绑定回执和原件。以下示例省略两个对象的字段 Schema。
 
 ```json
 {
-  "ecommerce-outbound.order:1": {
-    "name": "订单",
-    "schema": { "type": "object", "required": ["order_number"], "properties": {} },
+  "intake-register.letter:1": {
+    "name": "待登记来件",
+    "relations": {},
     "workflows": {
-      "ecommerce-outbound.workflow-order-placement:3": {
-        "input": "order",
+      "intake-register.register:1": {
+        "input": "letter",
         "outputs": {
-          "sales_order": "ecommerce-outbound.sales-order:1"
+          "result": "intake-register.receipt:1"
         },
         "owner_relations": {
-          "sales_order": ["order"]
+          "result": [
+            "original"
+          ]
         }
       }
     }
   },
-  "ecommerce-outbound.sales-order:1": {
-    "name": "销售订单",
+  "intake-register.receipt:1": {
+    "name": "登记记录",
     "relations": {
-      "order": {
-        "target": "ecommerce-outbound.order:1",
+      "original": {
+        "target": "intake-register.letter:1",
         "min_items": 1,
         "max_items": 1
       }
     },
-    "schema": { "type": "object", "required": ["sales_order_no"], "properties": {} }
+    "workflows": {}
   }
 }
 ```
 
-**`owner_relations` 的作用**：当 `workflow-order-placement:3` 完成时，Host 会在同一数据库事务中用已接纳的 `sales_order` 产物创建新的 `ecommerce-outbound.sales-order:1` 对象，并自动把它的 `order` 关系指向触发本次流程的原 `order` 对象 ID。安装时 Host 会严格核对：
+流程 `intake-register.register:1` 完成时，Host 在同一事务内用已接纳的 `result` 创建 `intake-register.receipt:1`，并把回执的 `original` 关系指向原来件。安装时检查以下约束。
+
 - `owner_relations` 的每个键必须存在于 `outputs` 中；
 - 声明的每个关系名必须在目标对象类型的 `relations` 中存在，且其 `target` 等于当前归属对象类型、`min_items <= 1`。
 
@@ -170,22 +173,20 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" check "$DEMO_DOMAIN" --write
 
 `catalog/defaults.json` 为项目提供开箱即用的默认绑定（项目或单次工作配置优先，包默认值补齐）：
 
+下例取自带界面的测试包，略去生成工具的溯源字段。
+
 ```json
 {
-  "workflow_ref": "ecommerce-outbound.workflow-order-placement:3",
-  "standard_ref": "ecommerce-outbound.standard-outbound-fulfillment:4",
-  "model_ref": "builtin-model-gpt-6-2-sol-high:1",
-  "harness_ref": "builtin-harness-codex-managed:2",
-  "sandbox_ref": "builtin-sandbox-docker:2",
-  "capability_ref": "ecommerce-outbound.capability-order-reviewer:3",
   "role_agent_bindings": {
-    "ecommerce-outbound.role-order-reviewer:1": "ecommerce-outbound.agent-order-reviewer:3",
-    "ecommerce-outbound.role-outbound-manager:2": "ecommerce-outbound.agent-outbound-manager:4"
+    "intake-register.plan.coordinator:1": "intake-register.agent.plan.coordinator:1",
+    "intake-register.role.registrar:1": "intake-register.agent.role.registrar:1"
   },
-  "harness_permission_ref": "ecommerce-outbound.permission-read:2",
-  "sandbox_permission_ref": "builtin-permission-sandbox-workspace:1",
-  "orchestration": { "mode": "agent" },
-  "orchestrator_role_ref": "ecommerce-outbound.role-outbound-manager:2"
+  "orchestration": {
+    "mode": "rust"
+  },
+  "orchestrator_role_ref": "intake-register.plan.coordinator:1",
+  "standard_ref": "intake-register.standard:1",
+  "workflow_ref": "intake-register.register:1"
 }
 ```
 

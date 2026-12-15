@@ -69,5 +69,5 @@ flowchart LR
 
 - [领域开发者上手指南](../onboard/README.md) · [快速入门](../onboard/quickstart.md)
 - [Web Core 总览](../web/README.md) · [Web SDK 运行时参考](../web/sdk.md) · [Web Kit 组件参考](../web/kit.md)
-- [软件开发领域包](../plugins/software-development.md) · [电商出库领域包](../plugins/ecommerce-outbound.md)
+- [软件开发领域包](../plugins/software-development.md) · [领域接入包](../plugins/domain-onboarding.md)
 - [内核配置目录](../kernel/README.md)
