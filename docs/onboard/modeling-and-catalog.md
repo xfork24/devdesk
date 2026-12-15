@@ -6,8 +6,8 @@ DevDesk 内置了两个典型参考插件，分别代表两档复杂度：
 
 | 参考插件 | 依赖层级 | 核心特征 | 适合对照的场景 |
 |---|---|---|---|
-| **[电商出库 `ecommerce-outbound`](../plugins/ecommerce-outbound.md)** | 使用 L0 通用能力的 L2 包 | 7 种业务对象、3 条串联工作流（下单 → 库房 → 物流）、13 个只读处理器与 3 道 `operation_evidence` 门禁 | 审批、履约、工单等业务流程 |
-| **[软件开发 `software-development`](../plugins/software-development.md)** | 采用 L1 `engineering.git/1`、`engineering.tests/1` 的 L2 包 | 绑定分支、PR 与测试入口钩子，定义 `project_connection`、子流程和 `rework_policies` | 接入代码仓库、分支/PR 与自动化测试的工程流程 |
+| **[电商出库 `ecommerce-outbound`](../plugins/ecommerce-outbound.md)** | L2 服务只需 L0 通用能力 | 7 种业务对象、3 条串联工作流（下单 → 库房 → 物流）、13 个只读处理器与 3 道 `operation_evidence` 门禁 | 审批、履约、工单等业务流程 |
+| **[软件开发 `software-development`](../plugins/software-development.md)** | L2 服务使用 L1 `engineering.git/1`、`engineering.tests/1` | 绑定分支、PR 与测试入口钩子，定义 `project_connection`、子流程和 `rework_policies` | 接入代码仓库、分支/PR 与自动化测试的工程流程 |
 
 建议优先研读 [`plugins/ecommerce-outbound/domain.json`](../../plugins/ecommerce-outbound/domain.json) 作为日常蓝本；需要工程扩展时再对照 [`plugins/software-development/domain.json`](../../plugins/software-development/domain.json)。
 

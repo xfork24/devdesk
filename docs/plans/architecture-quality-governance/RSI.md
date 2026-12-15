@@ -35,7 +35,7 @@ P5 的验收对象是 DevDesk 提供给指定 Agent 的能力。每次试点都�
 
 L0 的改进协议负责接收失败和人机反馈、记录证据和候选、驱动独立验证、采用和反馈回流。Agent 通过自己的 Capability 声明支持的对象类型，当前支持 Workflow 与 Skill。出厂配置使用 Codex Harness 与 GPT‑6.2 Sol High。发布新 Capability 修订即可选择其他通过结构化输出、原生工具及权限预检的组合，并绑定 Skill、Tool 与 Spec。每轮使用确切修订，已有案例保留冻结版本。
 
-项目策略决定启用状态、具体可改资产和范围、验证用例及采用条件。L2 软件开发包提供测试方法、提案及反馈 Workflow、Delivery 与业务规范。P5c 可复用 L0 协议和引证方式，DevDesk 仓库的工程流程与发布门禁继续由软件开发包和项目持有。改进 Capability 的配置也遵循独立验收及版本采用。 [能力契约](../../design/configuration.md#agent-自我改进-capability) · [L0 出厂 Capability](../../../kernel/core/capabilities/builtin-capability-agent-improvement-v1.json)
+项目策略决定启用状态、具体可改资产和范围、验证用例及采用条件。软件开发包的 L2 提供测试方法、提案及反馈 Workflow、Delivery 与业务规范。平台改进提案 Workflow v4 可区分 L2 领域服务与 L3 领域前端，旧修订按原绑定执行。P5c 可复用 L0 协议和引证方式，DevDesk 仓库的工程流程与发布门禁继续由软件开发包和项目持有。改进 Capability 的配置也遵循独立验收及版本采用。 [能力契约](../../design/configuration.md#agent-自我改进-capability) · [L0 出厂 Capability](../../../kernel/core/capabilities/builtin-capability-agent-improvement-v1.json)
 
 | 试点起点 | 已有能力 | 正式启用前需要补齐 |
 |---|---|---|

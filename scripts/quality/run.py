@@ -344,7 +344,12 @@ def run_step(output, name, identity, retry=False):
 def coverage_warning(path, value):
     covered, lines = PLAN['coverage_baseline'][path]
     groups = value['groups']
-    rows = [groups['total']] if path.startswith('rust-') else [groups[k] for k in ('L0-Web', 'L2-Web', 'L2-Worker')]
+    if path.startswith('rust-'):
+        rows = [groups['total']]
+    else:
+        # Read sealed reports using the old name without counting the UI twice.
+        ui = 'L3-Web' if 'L3-Web' in groups else 'L2-Web'
+        rows = [groups[k] for k in ('L0-Web', ui, 'L2-Worker')]
     now = {k: sum(r[k] for r in rows) for k in ('covered', 'lines')}
     if not (0 < now['covered'] <= now['lines']) or any(
             sum(r[k] for r in value['files'].values()) != now[k] for k in now):

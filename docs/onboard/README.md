@@ -32,7 +32,8 @@ flowchart LR
 |---|---|---|
 | **L0 Host 与 Web Core** | 管理项目、领域对象、配置、流程调度、会话、权限与证据。提供 HTTP / JSON-RPC / SSE、连接认证、领域切换和页面隔离。 | 使用公开 RPC、通用工具和 Web SDK。用目标 Host 的 `/capabilities` 校验部署依赖。 |
 | **L1 宿主扩展** | 提供通用工作区、Git/GitHub、测试或第三方本机能力。 | 复用现有扩展时在 `requires.extensions` 声明所需组。新增宿主原语才需开发和注册扩展。 |
-| **L2 领域 ZIP** | 发布业务对象、源定义和默认配置，按需附带集成模板、ESM/WASM 处理器与 Web 贡献。 | 在自己的 `domain.json`、`entity-types/`、`catalog/`、`runtime/`、`ui/` 与 `web/` 中实现业务。 |
+| **L2 领域服务** | 定义业务对象、规则、流程与交付标准，按需提供集成模板和 ESM/WASM 处理器。 | 在 `domain.json`、`entity-types/`、`catalog/`、`runtime/` 声明或实现业务。 |
+| **L3 领域前端** | 按用户角色提供输入、查询、进度、复核、取消与文件展示。 | 自带界面通过 `ui.targets` 登记，常用 `web/` 或 `ui/`。外部前端独立发布。业务统一接入 L2 的方式见[目标设计](../design/domain-services.md)。 |
 | **领域 SDK** | 打包 `devdesk-domain` CLI、JSON Schema、Host 能力快照、Worker 引导模块、Web `.d.ts` 类型、Vite/ESLint 配置工厂 | 在开发机或 CI 独立完成校验、构建与远端能力核对，无需克隆内核源码 |
 
 部署浏览器工作台需要 **Host + Web Core + 领域 ZIP**；开发端只需要 **领域 SDK 制品 + 领域源码**。详见 [制品依赖与运行关系](../design/domain-platform.md#构建与运行依赖)。

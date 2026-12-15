@@ -2,9 +2,9 @@
 
 **2026-12-15 · M1–M3 已实现并开展隔离技术验证。** [执行记录与剩余验收](EXECUTION.md) · [v4 调用指南](../../sdk/material-v4.md)。以下保留原计划，现状基线为 DevDesk `10370967`、单 Host、领域 SDK 0.6.0。真实业务留样、联合试点和上线签署尚未完成。
 
-[打开增强后的 L0–L2 全景大图](../../design/assets/l0-l2-target.svg) · [现状对照](../../design/capability-map.md) · [材料接口](../../sdk/office-materials.md) · [OCR 合同](../../sdk/ocr.md) · [双表规则](../../sdk/grouped-reports.md) · [原有工作台计划](../domain-team-packages/ARCHITECTURE.md)
+[打开增强后的 L0–L3 全景大图](../../design/assets/l0-l3-target.svg) · [现状对照](../../design/capability-map.md) · [材料接口](../../sdk/office-materials.md) · [OCR 合同](../../sdk/ocr.md) · [双表规则](../../sdk/grouped-reports.md) · [原有工作台计划](../domain-team-packages/ARCHITECTURE.md)
 
-![增强后的目标架构，包含四个领域包、跨领域委托、新领域接入、三组扩展、材料处理和十二组内核机制](../../design/assets/l0-l2-target.svg)
+![增强后的目标架构，包含四个领域包、跨领域委托、新领域接入、三组扩展、材料处理和十二组内核机制](../../design/assets/l0-l3-target.svg)
 
 **读图示例。** 打桩日报把表框定位和评分交给 L1，保留七个字段的业务规则和审批流程。物资收货复用同一条链路，增加变长明细和三表核算。电商出库继续直接使用 L0 的实体、流程与证据能力。图中 M1–M3 为主计划，M4 仅为可选路线。
 
@@ -99,6 +99,7 @@ flowchart TD
 - **L0** 沿用项目、领域代次、材料封存、权限、工作流、签署、回执与恢复。复用 Web SDK 和 Kit 的 [批处理](../../../web/src/kit/material-batch.ts)、[原图复核](../../../web/src/kit/MaterialReview.tsx) 与图片视窗。通用组件显示状态，审批决定由工作流记录。
 - **L1** 只接受同项目封存引用、受限的结构化规则和授权方案。负责位置、原文、候选、引擎调用、计算与文件校验。适配器不包含任何领域 ID、列名或审批阈值。
 - **L2** 维护版面样例、锚点、字段及类型、单位、跨字段约束、阈值、表格映射、模板、角色与流程。接入分析师将业务方确认的例子编译为规则，SDK 检查可表达范围。需要新业务逻辑时走领域研发，通用缺口才提平台改造。
+- **L3** 在自带工作台或外部网站展示候选、分值和原始依据，收集更正并提交确认。服务端的复核和发布条件由 L2 定义。
 
 ### 拟议的最小接口
 

@@ -12,7 +12,7 @@ recovery for every domain.
 ## Contents
 
 - [What DevDesk does](#what-devdesk-does)
-- [L0-L2 architecture](#l0-l2-architecture)
+- [L0-L3 architecture](#l0-l3-architecture)
 - [Quick start](#quick-start)
 - [Domain packages](#domain-packages)
   - [Develop](#develop)
@@ -34,34 +34,39 @@ recovery for every domain.
   uncertain results before retrying. Project state, artifacts and archives stay with the Host
   dataset.
 
-The two built-in domain packages show how the same platform runs different workflows.
+The repository currently ships three domain packages. The [migration plan](docs/plans/domain-services/PLAN.md) covers the future lineup, including the separately maintained pile-driving report service.
 
 | Domain package | What it demonstrates |
 | --- | --- |
-| [Ecommerce outbound](docs/plugins/ecommerce-outbound.md) | Order review, warehouse work and delivery confirmation using L0 capabilities alone. |
+| [Domain onboarding](docs/plugins/domain-onboarding.md) | A workbench for domain analysis, implementation handoff, trial installation and release approval. |
+| [Ecommerce outbound](docs/plugins/ecommerce-outbound.md) | A domain extension example using L0 capabilities alone. Retirement is planned. |
 | [Software development](docs/plugins/software-development.md) | A lights-out software factory in which a Team Manager Agent coordinates delivery through independent tests, review and PR merge. The package adopts L1 Git and test capabilities and retains configured human approvals. |
 
-## L0-L2 architecture
+## L0-L3 architecture
 
 | Layer | Owns | Boundary and examples |
 | --- | --- | --- |
-| **L0 · Core platform** | Host and Web Core. Project state, configuration revisions, workflow scheduling, human approval, evidence, Agent/Harness sessions, credentials, storage, RPC/SSE and the browser shell. | L0 defines generic execution and authorization rules. It registers L1 capabilities, loads L2 packages and runs their workers and pages under scoped access. The main sources are in `crates/{domain,spi,core,adapters,host}/`, `web/src/core/` and `kernel/core/`. |
+| **L0 · Core platform** | Host and Web Core. Project state, configuration revisions, workflow scheduling, human approval, evidence, Agent/Harness sessions, credentials, storage, RPC/SSE and the browser shell. | L0 defines generic execution and authorization rules. It registers L1 capabilities, loads domain packages and runs their workers and pages under scoped access. The main sources are in `crates/{domain,spi,core,adapters,host}/`, `web/src/core/` and `kernel/core/`. |
 | **L1 · Host extensions** | Reusable execution capabilities. Extensions can provide tools, workflow inputs, workspace leases and lifecycle hooks. | `core.workspace/1` provides generic file workspaces. `engineering.git/1` provides Git, worktrees and GitHub PRs. `engineering.tests/1` provides test execution. The Host makes a group available to projects whose packages declare it. Native extensions can also be registered as reviewed external processes. |
-| **L2 · Domain packages** | Business entities and relationships, roles and agents, workflows, standards, evidence rules, integration templates, optional worker handlers and UI contributions. | The package declares its L0 APIs and L1 dependencies. A separately versioned ZIP can be built and installed without rebuilding the Host. Examples live under `plugins/`. |
+| **L2 · Domain services** | Business objects and rules, agents, workflows, workers, evidence and delivery criteria. | A domain package declares L0 APIs and optional L1 groups. The service owns business decisions and should run without a browser. |
+| **L3 · Domain frontends** | Workbenches, verification screens, external websites and mobile apps. Users submit requests, follow progress, review drafts, cancel work and retrieve files. | A domain ZIP can include its own L3 pages. External frontends deploy independently. Web Core, SDK and Kit are shared L0 infrastructure. |
+
+The [service design](docs/design/domain-services.md) gives bundled and external frontends the same versioned L2 business contract through the L0 Host. The unified API is planned. Existing workbenches still call lower-level RPCs for some operations.
 
 ```mermaid
 flowchart TB
-    SDK["Domain SDK"] -->|"Builds"| ZIP["L2 · Domain ZIP"]
+    SDK["Domain SDK"] -->|"Builds"| ZIP["Domain ZIP · L2 + optional L3"]
     ZIP -->|"Review and activate"| Host["L0 · Host"]
     Host -->|"Dispatches tools"| Ext["L1 · Host extensions"]
     Host -->|"Runs handlers"| Worker["L2 · ESM or WASM worker"]
     Web["L0 · Web Core"] <-->|"RPC and SSE"| Host
-    Web <-->|"Capability bridge"| UI["L2 · Sandboxed domain UI"]
+    Web <-->|"Capability bridge"| UI["L3 · Bundled domain UI"]
+    External["L3 · External website"] -.->|"Website backend · planned service API"| Host
 ```
 
 The default Host build includes the engineering extensions. A build with
 `--no-default-features` omits the engineering crates and keeps `core.workspace/1`. The Domain
-SDK builds L2 packages independently. For an engineering-like domain that can reuse Git, worktrees,
+SDK builds domain packages independently. For an engineering-like domain that can reuse Git, worktrees,
 tests and PRs, implement the new business rules in L2 and declare the existing L1 groups.
 Add L1 code when the domain needs a new host capability. See the
 [architecture and source map](docs/design/domain-platform.md) and
@@ -179,7 +184,7 @@ The full local regression entry point is `./scripts/check/check.sh`.
 | Goal | Start here |
 | --- | --- |
 | Design or integrate a domain | [Onboarding guide](docs/onboard/README.md) · [Domain SDK](docs/sdk/README.md) · [Built-in packages](docs/plugins/README.md) |
-| Understand or extend the platform | [L0/L1/L2 architecture](docs/design/domain-platform.md) · [Rust crate guide](docs/crates/README.md) · [Web architecture](docs/web/README.md) |
+| Understand or extend the platform | [L0/L1/L2/L3 architecture](docs/design/domain-platform.md) · [Rust crate guide](docs/crates/README.md) · [Web architecture](docs/web/README.md) |
 | Deploy or integrate a client | [Run guide](docs/design/run-binary.md) · [RPC reference](docs/design/reference/rpc.md) · [Permissions and credentials](docs/design/security.md) |
 | Find project references | [Documentation index](docs/README.md) · [Test index](tests/README.md) · [Repository guidelines](AGENT.md) |
 

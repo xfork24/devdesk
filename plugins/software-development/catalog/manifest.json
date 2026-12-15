@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "software-development-22",
+  "bundle_version": "software-development-23",
   "types": {
     "role": [
       "roles/builtin-role-analyst-v2.json",
@@ -73,6 +73,7 @@
       "workflows/software-development.repository-preflight-v1.json",
       "workflows/builtin-workflow-platform-improvement-proposal-v2.json",
       "workflows/builtin-workflow-platform-improvement-proposal-v3.json",
+      "workflows/builtin-workflow-platform-improvement-proposal-v4.json",
       "workflows/builtin-workflow-platform-improvement-feedback-v2.json"
     ],
     "delivery_type": [
@@ -111,6 +112,7 @@
       "deliveries/builtin-delivery-product-acceptance-opinion-v1.json",
       "deliveries/builtin-delivery-platform-improvement-proposal-v1.json",
       "deliveries/builtin-delivery-platform-improvement-proposal-v2.json",
+      "deliveries/builtin-delivery-platform-improvement-proposal-v3.json",
       "deliveries/builtin-delivery-platform-improvement-feedback-v1.json"
     ],
     "capability": [

@@ -1,18 +1,18 @@
 # 软件开发领域 ZIP
 
-软件开发包 `0.6.59` 提供 Engineering Standard v19，包含 Feature v19、Task v16、Repository Preflight v1、Project Test Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 默认负责根工作流的全自动规划和调度。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
+软件开发包 `0.6.66` 提供 Engineering Standard v20，包含 Feature v20、Task v17、Repository Preflight v1、Project Test Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 默认负责根工作流的全自动规划和调度。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
 
 角色讨论按 Role 选择 Agent，并通过 `query.role_experience` 读取角色经验。
 
-新项目默认采用 Engineering Standard v19 和 `agent_auto`。启动 Feature 时可单独选择任一调度模式，未指定时沿用已保存的工作或项目设置。Codex 团队主管负责调度，Codex 项目经理负责产品验收与发布意见。架构师默认使用 DSH，需求分析师、开发者、评审者和测试工程师默认使用 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
+新项目默认采用 Engineering Standard v20 和 `agent_auto`。启动 Feature 时可单独选择任一调度模式，未指定时沿用已保存的工作或项目设置。Codex 团队主管负责调度，Codex 项目经理负责产品验收与发布意见。架构师默认使用 DSH，需求分析师、开发者、评审者和测试工程师默认使用 Codex。保存配置时固定所选 Agent 的精确修订。 [出厂默认绑定](catalog/defaults.json)
 
 7 个岗位各提供 23 种受支持的 Harness 与模型组合，共 161 个 Agent 和 161 个岗位 Capability。目录另提供 23 个通用工程 Capability。Project Manager 使用对应 Harness 的原生工具，并引用 Engineering Context、Deliverable Validation 和 Product Acceptance Opinion Specification。
 
 Capability 的 Spec 按实际交付选择。Software Architect 同时引用设计文档和任务计划规范。通用工程 Capability 引用平台证据规范，供核对 Git、测试和审核证据。
 
-- `catalog/` 保存软件开发源定义及正文。包不发布内核处理器的工具定义，也不发布工程扩展的（`tests.*`、`git.*`、`workspace.*`）：前者在 `kernel/core`，后者在 `kernel/engineering`，包通过 `requires.extensions` 取得工程扩展的工具，再在 Capability 与工作流里采用。Feature 和 Task 通过 `operation_evidence` 绑定已接纳的源发布、评审、测试、批准和同步结果。
-- `runtime/worker.mjs` 提供仓库接入、Git 快照上的测试入口识别、分支命名、PR 文案及交付证据判断。它是纯模块，只导出处理器表 `handlers`，由内核的 worker 引导模块加载和调用；拒绝时抛出带代码的 Error。测试报告器也随包发布。
-- `web/` 声明分支队列、交付工作台和工程设置，呈现目标为 `web.react`、Web SDK 主版本 1，使用 Web Core 的组件套件。
+- L2 的 `catalog/` 保存软件开发源定义及正文。包不发布内核处理器的工具定义，也不发布工程扩展的（`tests.*`、`git.*`、`workspace.*`）：前者在 `kernel/core`，后者在 `kernel/engineering`，包通过 `requires.extensions` 取得工程扩展的工具，再在 Capability 与工作流里采用。Feature 和 Task 通过 `operation_evidence` 绑定已接纳的源发布、评审、测试、批准和同步结果。
+- L2 的 `runtime/worker.mjs` 提供仓库接入、Git 快照上的测试入口识别、分支命名、PR 文案及交付证据判断。它是纯模块，只导出处理器表 `handlers`，由内核的 worker 引导模块加载和调用；拒绝时抛出带代码的 Error。测试报告器也随包发布。
+- L3 的 `web/` 声明分支队列、交付工作台和工程设置，呈现目标为 `web.react`、Web SDK 主版本 1，使用 Web Core 的组件套件。
 
 ```bash
 ./scripts/release/package.sh software-development

@@ -2,15 +2,18 @@
 
 本文档定义 DevDesk 通用内核与领域 ZIP 之间的权威契约，对应当前发行基线 **Host `0.6.0`、清单格式 `2`、领域协议 `3`**。契约的机器校验源为 `schemas/domain-package.schema.json`、`schemas/domain-entity-types.schema.json`、`schemas/domain-contributions.schema.json` 与 `crates/spi/src/protocol/domain_protocol.rs`。
 
-## 1. L0 / L1 / L2 分层扩展模型
+## 1. L0 / L1 / L2 / L3 分层扩展模型
 
 | 分层 | SDK 面向的契约 | 版本轴 |
 |---|---|---|
 | **L0 通用内核** | Host 与 Web Core 提供包加载、配置源、对象与关系、工作流执行、证据门禁、Worker 协议、客户端贡献和通用工具。 | Host 版本、包格式 `2`、领域协议 `3`、Web SDK `1`、Web Kit `0.6` |
 | **L1 宿主扩展** | 提供额外工具、内核输入、钩子、资源和工作流输入提供者。内置组包括 `core.workspace/1`、`engineering.git/1` 和 `engineering.tests/1`。Host 可注册经过审阅的外部扩展。 | 扩展各自的 `<id>/<version>` |
-| **L2 领域包** | 领域作者交付 ZIP，在 `requires` 中声明需要的 L0 接口及 L1 扩展，并提供业务对象、配置、处理器和可选页面。 | 领域包 `id`、`version` 与内容摘要 |
+| **L2 领域服务** | 通过领域包提供业务对象、配置、工作流、交付规则与处理器。在 `requires` 中声明需要的 L0 接口和 L1 扩展。 | 领域包 `id`、`version` 与内容摘要 |
+| **L3 领域前端** | 自带页面通过 `ui.targets` 声明，随包发布。外部前端独立部署，无需声明为包内页面。 | 自带页面按包版本、渲染器和 Web SDK 协商。外部前端按所用的公开业务契约适配 |
 
-`/capabilities` 汇总当前 Host 提供的 L0 接口、注册的 L1 扩展和运行时边界。SDK 以能力快照做构建期协商，Host 在安装与运行期继续校验。参见 [领域平台架构](../design/domain-platform.md#三层职责与源码)。
+L2、L3 是业务职责。`domain-capability-discovery` 的 `layer` 只描述 Host 提供的 L0/L1 能力。统一业务接口和服务版本发现见[领域服务草案](../design/domain-services.md)，尚未加入当前协议。
+
+`/capabilities` 汇总当前 Host 提供的 L0 接口、注册的 L1 扩展和运行时边界。SDK 以能力快照做构建期协商，Host 在安装与运行期继续校验。参见 [领域平台架构](../design/domain-platform.md#四层职责与源码)。
 
 ## 包格式与限制
 
@@ -87,8 +90,8 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 | 内核输入名 | 提供者 | 必填选择声明 | 返回数据与预算限制 |
 |---|---|---|---|
 | `domain.entities` | L0 查询与 L1 输入装配 | `entities: { types: [...], max_items?: 1..200, scope?: {...} }`。`types` 为本包声明的 1–32 个不重复类型，默认 `max_items: 100` | 当前项目的对象与 `workflow` 摘要。实体数组上限 **512 KiB**，列表显式标记截断，要求完整的查询超限则拒绝 |
-| `engineering.git.head` | `engineering.git/1`（L2） | 无（禁止附带 `git_snapshot` 或 `entities`） | `{"head": "<oid>"}` |
-| `engineering.git.snapshot` | `engineering.git/1`（L2） | `git_snapshot: { files: [...], searches?: { ... } }`（`files` 最多 16 项，`searches` 最多 8 组、每组 `needles` 1–8 项） | 仓库提交标识、指定文件读取结果与代码检索命中 |
+| `engineering.git.head` | `engineering.git/1`（L1 提供，L2 使用） | 无（禁止附带 `git_snapshot` 或 `entities`） | `{"head": "<oid>"}` |
+| `engineering.git.snapshot` | `engineering.git/1`（L1 提供，L2 使用） | `git_snapshot: { files: [...], searches?: { ... } }`（`files` 最多 16 项，`searches` 最多 8 组、每组 `needles` 1–8 项） | 仓库提交标识、指定文件读取结果与代码检索命中 |
 
 未声明 `core` 的处理器为纯函数处理器，禁止附带 `entities` 或 `git_snapshot` 字段。
 

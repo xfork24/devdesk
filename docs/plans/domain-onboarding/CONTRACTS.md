@@ -11,7 +11,7 @@
 1. 在 [domain 工作流](../../../crates/domain/src/workflow/) 定义通用委托、条件与状态，沿用 `tool` 步骤及控制工具，提供声明式的委托和等待绑定。发出后进入持久等待，由 Host 的事件与补扫恢复。禁止用占住 Agent、Worker 或调度线程的长轮询模拟等待。
 2. 拟增 `workflow.delegation.offer/accept/reject/report/review/cancel`、`query.workflow_delegation` 和待办查询。接收项目可以按明确的本地政策自动受理，未配置则待受理。`accept` 只在目标项目创建或复用工作并发出一次启动意图。接收方校验本地包、入口、实体 Schema、配置、配额与权限，使用已有项目启动逻辑，回写真实 owner、根实例、计划与配置版本。L0 不识别具体 Feature 名称。
 3. 最小字段包括 `delegation_id`、链路根、直接上级、来源与目标 Host/项目/领域、源根与步骤执行及计划版本、稳定业务请求键与修订、目标入口和可接受版本、目标本地绑定、输入清单摘要、预期输出类型及 Spec、允许效果、截止、预算、答复路由、双方责任主体、状态、版本和每个动作回执。材料仅传明确授权的引用或封存副本。接收方使用自己的凭据，不继承发起项目的写权限。
-4. [core](../../../crates/core/src/workflow/) 持有准入、状态变迁、配额、工作完成校验和历史。通过 [SPI](../../../crates/spi/src/extensions/) 提供有版本的委托端口，L1 可在已绑定执行上下文中提出、查询和回报，走相同命令与恢复逻辑。L2 声明可受托入口、参数映射、业务预算、角色及输出判据，经公开工具、Workflow、Web SDK 使用。禁止扩展直接写委托表或绕过项目配置。
+4. [core](../../../crates/core/src/workflow/) 持有准入、状态变迁、配额、工作完成校验和历史。通过 [SPI](../../../crates/spi/src/extensions/) 提供有版本的委托端口，L1 可在已绑定执行上下文中提出、查询和回报，走相同命令与恢复逻辑。L2 声明可受托入口、参数映射、业务预算、角色及输出判据，经公开工具和 Workflow 使用。自带 L3 通过 Web SDK 接入。禁止扩展直接写委托表或绕过项目配置。
 5. 修改 [RPC 目录](../../../crates/spi/src/rpc_contracts.json)、[命令清单](../../../crates/core/src/application/command_catalog.rs)、[RPC Schema](../../../schemas/rpc.schema.json)、[工作流 Schema](../../../schemas/workflow.schema.json)、内核工具、Host 路由、能力发现与 SDK 预检。写命令带命令 ID、预期修订、有效控制版本及执行来源。版本不兼容时在审阅与启动阶段分别诊断。
 
 ### 从业务请求到接收方的实际入口

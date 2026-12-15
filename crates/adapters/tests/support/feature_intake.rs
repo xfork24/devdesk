@@ -5,7 +5,7 @@ use super::*;
 use std::sync::Mutex;
 
 const FEATURE: &str = "software-development.feature:1";
-const PROPOSAL: &str = "software-development.workflow-platform-improvement-proposal:3";
+const PROPOSAL: &str = "software-development.workflow-platform-improvement-proposal:4";
 const DELIVERY: &str = "software-development.workflow-feature-development:20";
 const ADMIN: &str = "builtin-devdesk-agent-administrator:2";
 
@@ -86,7 +86,7 @@ impl ports::Harness for Intake {
                     serde_json::from_str(task["supplemental_input"].as_str().unwrap()).unwrap();
                 assert_eq!(supplied["materials"].as_array().unwrap().len(), 2);
                 let item = feature(&supplied["materials"]);
-                json!({"status":"completed","summary":"收到两份公开附件","outputs":{"candidate":{"diagnosis":"批量创建未给出错误项位置","layer":"L0","items":[item]}}})
+                json!({"status":"completed","summary":"收到两份公开附件","outputs":{"candidate":{"diagnosis":"领域工作台未显示批量创建的错误行","layer":"L3","items":[item]}}})
             }
             "requirements" => {
                 json!({"status":"needs_input","summary":"请核对字段范围","input_kind":"human_fact","outputs":{}})
@@ -338,6 +338,7 @@ fn platform_proposal_preserves_feature_attachments() {
         configuration_hash(&row["candidate"]),
         row["proposal_output"]["digest"]
     );
+    assert_eq!(row["candidate"]["layer"], "L3");
     assert_eq!(
         row["candidate"]["items"],
         json!([feature(&files)]),

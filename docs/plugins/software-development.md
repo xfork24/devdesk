@@ -1,12 +1,14 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.65`，出厂目录版本 `software-development-22`）是 DevDesk 面向软件工程交付的内置 L2 领域包。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.66`，出厂目录版本 `software-development-23`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
-查找从领域功能到平台接口及 Rust 实现的对应关系，见[三层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
+查找从领域功能到平台接口及 Rust 实现的对应关系，见[分层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
 项目总览的 Feature 工作队列同时显示本地 Feature 和待接单的跨项目需求。接单后，同一条委托进入 Feature 的规划与执行，队列保留来源事项入口。项目管理中的「委托入口与回报」用于配置接单规则和查看跨项目回报。
 
 ---
+
+平台改进提案 Workflow v4 引用 Delivery v3，按修复范围区分 L0 通用内核、L1 宿主扩展、L2 领域服务和 L3 领域前端。已有项目按策略绑定的修订运行，历史 Workflow v3 与 Delivery v2 继续可用。选择 L3 不会授予外部网站的修改权限。
 
 配对改进反馈使用 `delivery-workflow-improvement-result:2` 以及 Workflow、Skill 反馈流程 v3，覆盖通过、拒绝、阻塞、不可归因和采用后失败。旧 Delivery v1 与反馈流程 v2 继续保留原合同；在途请求按原冻结版本读取，新策略应选择 v3。
 
@@ -14,7 +16,7 @@
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.65"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.66"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
   - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。隔离页面通过 `query.repository` 读取当前项目的仓库接入状态。
@@ -62,7 +64,7 @@
 
 ## 岗位与 Agent
 
-出厂目录（`catalog/manifest.json`）提供 7 个 Role、196 条 Capability 修订、173 条 Agent 修订、18 条 Skill 修订、21 条 Spec 修订和 36 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
+出厂目录（`catalog/manifest.json`）提供 7 个 Role、196 条 Capability 修订、173 条 Agent 修订、18 条 Skill 修订、21 条 Spec 修订和 37 条 Delivery Type 修订。其中团队主管与测试工程师各有一套可选改进配置，使用 L0 自我改进协议并保留各自的业务工作流。 [改进能力配置](../design/configuration.md#agent-自我改进-capability)
 
 ### 7 个核心岗位与出厂默认绑定
 
@@ -289,7 +291,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.65.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.66.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试

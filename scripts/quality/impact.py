@@ -72,7 +72,7 @@ def registry():
         entries[method] = 'L2-SOFTWARE-POLICY'
     for target in software['ui']['targets']:
         for binding in target['bindings']:
-            entries[binding['contribution']] = 'L2-SOFTWARE-UI'
+            entries[binding['contribution']] = 'L3-SOFTWARE-UI'
     return entries, rpc
 
 

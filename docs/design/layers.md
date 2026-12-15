@@ -1,6 +1,6 @@
 # 分层与依赖
 
-DevDesk 的 Rust Workspace 有 7 个 crate，分别承载通用规则、SPI、应用编排、I/O 适配器、工程扩展和 Host 装配。这个依赖图描述编译边界。L0/L1/L2 对应运行时职责和交付边界，见[领域平台架构](domain-platform.md#三层职责与源码)。
+DevDesk 的 Rust Workspace 有 7 个 crate，分别承载通用规则、SPI、应用编排、I/O 适配器、工程扩展和 Host 装配。这个依赖图描述编译边界。L0/L1/L2/L3 划分平台和领域职责，同一制品可承载多个层次，见[领域平台架构](domain-platform.md#四层职责与源码)。
 
 ## Workspace Crate 职责划分
 
@@ -57,11 +57,12 @@ flowchart TD
 
 ## Web Core 与领域 ZIP 边界
 
-客户端侧同样遵循严格分层：
+浏览器中共享基础设施与领域前端分属两个层次。
 
-- **Web Core（`web/`）**：提供应用外壳、认证会话、项目管理、核心配置与领域管理页面，并向浏览器暴露 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 共享运行时模块（`/assets/devdesk-ui.mjs`、`/assets/devdesk-kit.mjs`）。
-- **领域页面（领域 ZIP `ui/`）**。构建时将 React 和 Web SDK/Kit 标记为外部依赖。运行时默认由隔离 iframe 装载，Web Core 按领域代次、包摘要及页面贡献建立能力桥。受信任签名的包可显式请求内联，由 Web Core 按目标领域从 `/domain-assets/{domain_id}/{epoch}/{digest}/{*path}` 装载。
-- **跨层隔离**：Web Core 源码禁止硬编码任何特定领域的实体类型、流程 ID 或页面路径；领域包页面只能通过 Web SDK 提供的上下文、RPC 与事件订阅与 Host 交互。详见 [Web Core 工作台](../web/core-workbench.md) 与 [Web SDK](../web/sdk.md)。
+- **L0 Web Core（`web/`）**。提供应用外壳、认证会话、项目管理、核心配置与领域管理页面，并向浏览器暴露 `@devdesk/web-sdk` 与 `@devdesk/web-kit` 共享运行时模块（`/assets/devdesk-ui.mjs`、`/assets/devdesk-kit.mjs`）。
+- **L3 自带领域页面（领域 ZIP `ui/`）**。构建时将 React 和 Web SDK/Kit 标记为外部依赖。运行时默认由隔离 iframe 装载，Web Core 按领域代次、包摘要及页面贡献建立能力桥。受信任签名的包可显式请求内联，由 Web Core 按目标领域从 `/domain-assets/{domain_id}/{epoch}/{digest}/{*path}` 装载。
+- **L3 外部领域前端**。由接入方独立部署。按[服务设计](domain-services.md)，外部和自带 L3 经 Host 访问同一 L2 业务契约。外部前端不依赖 iframe、Web Core 或包内资源。
+- **跨层隔离**。Web Core 源码禁止硬编码任何特定领域的实体类型、流程 ID 或页面路径；领域包页面只能通过 Web SDK 提供的上下文、RPC 与事件订阅与 Host 交互。详见 [Web Core 工作台](../web/core-workbench.md) 与 [Web SDK](../web/sdk.md)。
 
 ## 架构护栏与静态检查
 
@@ -70,14 +71,15 @@ flowchart TD
 | 护栏脚本 | 检查范围 |
 |---|---|
 | [`scripts/check/check-architecture.sh`](../../scripts/check/check-architecture.sh) | 校验 Crate 依赖方向、`core`/`domain` 禁止引入基础设施依赖、内核与领域边界隔离及内置目录引用一致性 |
-| [`scripts/check/check-web-boundaries.mjs`](../../scripts/check/check-web-boundaries.mjs) | 校验 Web Core、Web SDK、Web Kit 与领域插件前端之间的模块导入边界，阻止反向依赖与越界引用 |
+| [`scripts/check/check-web-boundaries.mjs`](../../scripts/check/check-web-boundaries.mjs) | 检查 L0 与领域包的源码边界，以及仓内 L2 `runtime/` 与 L3 `web/`、`ui/`、`web.mjs` 之间的直接相对导入。服务权限、动态调用及生成制品还要按[三包验收方案](../plans/domain-services/ACCEPTANCE.md)验证 |
 
 ## 变更定位指南
 
 | 变更目标 | 主要修改层 |
 |---|---|
 | 新增工作流完成条件或预算语义 | `domain` 类型与求值逻辑 + `core` 事实采集与调用 |
-| 新增行业实体、业务流程、验证器或页面 | 对应领域包（配置、`runtime/` 处理器、`ui/` 视图），无需改动内核 |
+| 新增行业实体、业务流程或验证器 | L2 领域服务的配置、工作流、`runtime/` 处理器 |
+| 增加或调整用户界面 | L3 自带页面或外部网站。通用外壳和共享 Web 组件归 L0 |
 | 接入现有 HTTP/OpenAPI/MCP 服务 | L2 集成模板与 Host 项目绑定 |
 | 增加可复用的宿主原语 | 使用扩展 SPI 交付 L1，按需要选择随 Host 构建或外部注册 |
 | 接入新的 Harness 协议或模型路由 | `adapters` 驱动实现 + `kernel/core` 内置定义（必要时扩展 `core` 端口能力） |

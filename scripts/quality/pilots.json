@@ -8,7 +8,7 @@
         "L0-WEB",
         "L1-GIT",
         "L2-SOFTWARE-POLICY",
-        "L2-SOFTWARE-UI"
+        "L3-SOFTWARE-UI"
       ],
       "checks": [
         "rust-orchestration",
@@ -25,7 +25,7 @@
         "L0-WORKFLOW",
         "L0-STORE",
         "L2-SOFTWARE-POLICY",
-        "L2-SOFTWARE-UI"
+        "L3-SOFTWARE-UI"
       ],
       "checks": [
         "rust-freeze",
@@ -175,6 +175,7 @@
       ],
       "families": [
         "settings",
+        "material",
         "query.ui_bootstrap",
         "query.settings"
       ],
@@ -329,6 +330,7 @@
       "families": [
         "domain",
         "extension",
+        "package",
         "query.domain"
       ],
       "depends_on": [
@@ -483,7 +485,7 @@
       ],
       "rollback": "Reactivate the approved domain archive. Recheck receipts and preserve existing approvals."
     },
-    "L2-SOFTWARE-UI": {
+    "L3-SOFTWARE-UI": {
       "paths": [
         "plugins/software-development/web",
         "plugins/software-development/ui"
@@ -1376,7 +1378,7 @@
         "agent-context.spec.ts",
         "agent-messages.spec.ts",
         "--grep",
-        "管理员基础流程生成回执|可在编辑器和列表删除草稿|等待样式后挂载|改进策略|项目操作员可启停策略|窄屏固定合同保留改进来源|固定合约下从当前项目经验|项目讨论授权、信件来源和撤权|空领域可讨论业务规则|固定合同区分最近确认版",
+        "空领域提供共享页面|可在编辑器和列表删除草稿|等待样式后挂载|改进策略|项目操作员可启停策略|窄屏固定合同保留改进来源|固定合约下从当前项目经验|项目讨论授权、信件来源和撤权|空领域移除接入岗位|固定合同区分最近确认版",
         "--reporter=json",
         "--output",
         "{out}/browser/browser-workspace"
@@ -1388,14 +1390,14 @@
       ],
       "required_names": [
         "可在编辑器和列表删除草稿，已发布流程保留精确修订并保护在用引用",
-        "空领域默认提供共享页面，管理员基础流程生成回执并接受人工确认",
+        "空领域提供共享页面，基础测试配置只供历史追溯",
         "等待样式后挂载，跨领域刷新不重插样式，崩溃后可重试或返回管理",
         "真实 Host 保存项目改进策略，拒绝越权目标、过期修订和无效启用",
         "窄屏固定合同保留改进来源与失败证据，回退核对确切预演并按原命令重试",
         "真实 Host 核验改进授权和选择版本，项目操作员可启停策略",
         "固定合约下从当前项目经验提交改进反馈，重试复用请求，来源删除后仍可追溯",
         "V20/V21 · 项目讨论授权、信件来源和撤权",
-        "空领域可讨论业务规则，项目范围切换和失效不会回退到全局",
+        "空领域移除接入岗位，普通讨论范围失效不会回退到全局",
         "固定合同区分最近确认版、相邻未签草稿和当前签署依据"
       ]
     },

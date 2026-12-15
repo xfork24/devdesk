@@ -32,6 +32,7 @@ test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材�
       .click();
   await tab.click();
   const catalog = page.getByRole("region", { name: "Extended Tools 目录" });
+  await expect(catalog).toContainText(/L2 领域服务.*L3\s*领域前端/s);
   for (const service of inventory.materials.services) {
     await catalog
       .getByRole("button", { name: new RegExp(service.name) })

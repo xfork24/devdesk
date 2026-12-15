@@ -1,7 +1,7 @@
 {
   "workbench": false,
   "id": "software-development",
-  "version": "0.6.65",
+  "version": "0.6.66",
   "requires": {
     "rpc": [
       "context.update",

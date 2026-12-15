@@ -1,8 +1,10 @@
 # Web 前端架构总览（`web/`）
 
-`web/` 构建 L0 浏览器外壳和共享前端库。L2 领域页面在 `plugins/*/web/` 独立构建。下图展示 Web Core、Kit 与 SDK 的源码依赖。平台层级 L0/L1/L2 的职责见[领域平台架构](../design/domain-platform.md#三层职责与源码)。
+`web/` 构建 L0 浏览器外壳和共享前端库。自带 L3 领域页面可在 `plugins/*/web/` 独立构建，也可由包脚本生成。外部 L3 独立发布。下图展示 Web Core、Kit 与 SDK 的源码依赖。平台层级 L0/L1/L2/L3 的职责见[领域平台架构](../design/domain-platform.md#四层职责与源码)。
 
 ---
+
+[领域服务设计](../design/domain-services.md)要求自带和外部 L3 通过同一 L2 业务契约提交、查询和恢复。现有 iframe 与父桥承担自带页面的传输和隔离。旧页面直调底层业务 RPC 的迁移见[三包计划](../plans/domain-services/PACKAGES.md)。下文的三层目录仅指共享 Web 代码的依赖关系。
 
 ## 三层目录与单向依赖 DAG
 
@@ -11,7 +13,7 @@ flowchart TD
   Core["web/src/core/<br/>工作台外壳、认证启动、SSE、动态装载、领域管理"]
   Kit["web/src/kit/<br/>@devdesk/web-kit (/assets/devdesk-kit.mjs)<br/>配置、流程、讨论、设置与阅读"]
   SDK["web/src/sdk/<br/>@devdesk/web-sdk (/assets/devdesk-ui.mjs)<br/>React 出口、DomainContext、请求边界与缓存"]
-  Domain["L2 领域插件 Web 包<br/>plugins/*/web"]
+  Domain["L3 自带领域页面<br/>plugins/*/web"]
 
   Core --> Kit
   Core --> SDK

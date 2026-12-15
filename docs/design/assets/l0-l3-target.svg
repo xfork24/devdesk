@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="2480" height="3320" viewBox="0 0 2480 3320" role="img" aria-labelledby="title description" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, Microsoft YaHei, Heiti SC, sans-serif">
-<title id="title">DevDesk L0–L2 能力全景 · 增强后目标架构</title><desc id="description">2026-12-15 评审稿。领域接入与软件开发经 L0 项目委托协作。新领域经定义、交付、试装和上线首单四阶段。四种领域包使用 L0，按需使用 L1 的工作区、工程和材料处理。M1 到 M3 为计划增量，M4 文档转换可选。</desc>
-<rect x="0" y="0" width="2480" height="3320" rx="0" fill="#F5F8FB" stroke="none" stroke-width="1.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="2480" height="3580" viewBox="0 0 2480 3580" role="img" aria-labelledby="title description" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, Microsoft YaHei, Heiti SC, sans-serif">
+<title id="title">DevDesk L0–L3 能力全景 · 增强后目标架构</title><desc id="description">2026-12-15 评审稿。L3 自带工作台、内部验证页和外部前端通过 L0 统一入口使用 L2 领域服务。领域接入与软件开发经 L0 项目委托协作。新领域经定义、交付、试装和上线首单四阶段。四种领域包使用 L0，按需使用 L1 的工作区、工程和材料处理。M1 到 M3 为计划增量，M4 文档转换可选。</desc>
+<rect x="0" y="0" width="2480" height="3580" rx="0" fill="#F5F8FB" stroke="none" stroke-width="1.5"/>
 <g id="legend">
 <text x="64" y="53" font-size="24" fill="#096A61" font-weight="600" text-anchor="start">DevDesk    /    目标架构</text>
-<text x="64" y="125" font-size="58" fill="#102E47" font-weight="700" text-anchor="start">L0–L2 能力全景</text>
+<text x="64" y="125" font-size="58" fill="#102E47" font-weight="700" text-anchor="start">L0–L3 能力全景</text>
 <text x="64" y="169" font-size="24" fill="#395268" font-weight="400" text-anchor="start">增强计划完成后的能力分布与业务路径  ·  2026-12-15  评审稿</text>
 <text x="2415" y="55" font-size="23" fill="#395268" font-weight="500" text-anchor="end">能力沿用与变更阶段</text>
 <rect x="2221" y="89" width="195" height="33" rx="7" fill="#FFF1DE" stroke="none" stroke-width="1.5"/>
@@ -16,14 +16,39 @@
 <text x="1686.5" y="113" font-size="20" fill="#146C5C" font-weight="600" text-anchor="middle">M1  表单与评分</text>
 <rect x="1456" y="89" width="112" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
 <text x="1512" y="113" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
-<text x="2416" y="166" font-size="22" fill="#395268" font-weight="400" text-anchor="end">各领域直接使用 L0 公开契约，按需调用 L1  ·  彩色阶段标签表示规划中的能力</text>
+<text x="2416" y="166" font-size="22" fill="#395268" font-weight="400" text-anchor="end">L2 使用 L0 公开契约，按需调用 L1  ·  彩色阶段标签表示规划中的能力</text>
 </g>
+<g id="frontends">
+<rect x="64" y="202" width="2352" height="60" rx="13" fill="#884619"/>
+<text x="90" y="243" font-size="30" fill="#FFFFFF" font-weight="650" font-family="Menlo, Consolas, monospace">L3</text>
+<path d="M151 216v32" stroke="#EAC5A0" stroke-width="1.5"/>
+<text x="177" y="243" font-size="31" fill="#FFFFFF" font-weight="650">领域前端  /  用户操作与展示</text>
+<text x="2388" y="242" font-size="22" fill="#FFFFFF" text-anchor="end">统一服务接入目标  ·  前端按需提供，独立后台也可调用</text>
+<g fill="#FFF7ED" stroke="#DEC1A6" stroke-width="1.5">
+<rect x="64" y="282" width="768" height="106" rx="14"/>
+<rect x="856" y="282" width="768" height="106" rx="14"/>
+<rect x="1648" y="282" width="768" height="106" rx="14"/>
+</g>
+<g fill="#773C16" font-size="27" font-weight="650">
+<text x="90" y="325">自带生产工作台</text>
+<text x="882" y="325">自带验证页</text>
+<text x="1674" y="325">外部网站与移动端</text>
+</g>
+<g fill="#395268" font-size="23">
+<text x="90" y="364">软件开发、领域接入  ·  讨论、审批、执行与交付</text>
+<text x="882" y="364">打桩日报等服务  ·  复核依据、问题复现与排障</text>
+<text x="1674" y="364">独立部署  ·  提交、进度、答复、取消与取件</text>
+</g>
+<path d="M448 388v34h276M2032 388v34h-276M1240 441v15m-8 -8 8 8 8 -8" fill="none" stroke="#985519" stroke-linejoin="round" stroke-width="2.5"/>
+<text x="1240" y="430" font-size="24" fill="#884619" font-weight="600" text-anchor="middle">通过 L0 Host 鉴权和路由，共用 L2 业务契约</text>
+</g>
+<g transform="translate(0 260)">
 <g id="domains">
 <rect x="64" y="202" width="2352" height="60" rx="13" fill="#096A61" stroke="none" stroke-width="1.5"/>
 <text x="90" y="243" font-size="30" fill="#FFFFFF" font-weight="650" text-anchor="start" font-family="Menlo, Consolas, monospace">L2</text>
 <path d="M151 216v32" fill="none" stroke="#9FBFCD" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="177" y="243" font-size="31" fill="#FFFFFF" font-weight="650" text-anchor="start">领域包  /  业务规则与交付</text>
-<text x="2388" y="242" font-size="22" fill="#FFFFFF" font-weight="400" text-anchor="end">3 个随仓库维护的领域包   +   1 个独立领域包</text>
+<text x="177" y="243" font-size="31" fill="#FFFFFF" font-weight="650" text-anchor="start">领域服务  /  业务规则与交付</text>
+<text x="2388" y="242" font-size="22" fill="#FFFFFF" font-weight="400" text-anchor="end">材料增强基线  ·  3 个仓内包与 1 个独立包</text>
 <g id="onboard">
 <rect x="64" y="282" width="570" height="312" rx="16" fill="#FFFFFF" stroke="#C0D9D6" stroke-width="1.5"/>
 <g transform="translate(91 307)">
@@ -75,7 +100,7 @@
 <circle cx="1285" cy="443" r="3" fill="#096A61"/>
 <text x="1301" y="451" font-size="23" fill="#395268" font-weight="400" text-anchor="start">项目阈值 · 人工纠正 · 异常分析</text>
 <circle cx="1285" cy="482" r="3" fill="#096A61"/>
-<text x="1301" y="490" font-size="23" fill="#395268" font-weight="400" text-anchor="start">工作台审批 · Excel 下载 · 历史修订</text>
+<text x="1301" y="490" font-size="23" fill="#395268" font-weight="400" text-anchor="start">复核与签署规则 · Excel 生成 · 历史修订</text>
 <circle cx="1285" cy="521" r="3" fill="#096A61"/>
 <text x="1301" y="529" font-size="23" fill="#096A61" font-weight="550" text-anchor="start">M1  改用通用定位，保留单位与复核规则</text>
 <rect x="1267" y="540" width="540" height="42" rx="9" fill="#E8F5F1" stroke="none" stroke-width="1.5"/>
@@ -86,7 +111,7 @@
 <g transform="translate(1873 307)">
 <path d="M3 12L26 1L49 12V30L26 41L3 30ZM3 12L26 23L49 12M26 23V41M15 6L37 17V25M10 24L18 28" fill="none" stroke="#096A61" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
-<text x="1945" y="322" font-size="30" fill="#122C42" font-weight="650" text-anchor="start">电商出库</text>
+<text x="1945" y="322" font-size="30" fill="#122C42" font-weight="650" text-anchor="start">电商出库 · 历史样本</text>
 <text x="1945" y="352" font-size="19" fill="#096A61" font-weight="450" text-anchor="start" font-family="Menlo, Consolas, monospace">ecommerce-outbound</text>
 <path d="M1870 372h522" fill="none" stroke="#D3E6E1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 <circle cx="1879" cy="404" r="3" fill="#096A61"/>
@@ -440,7 +465,7 @@
 <text x="1276" y="2297" font-size="22" fill="#395268" font-weight="400" text-anchor="start">SDK 构建 · ZIP 激活 · ESM / WASM</text>
 <rect x="1846" y="2176" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
 <rect x="1868" y="2199" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
-<text x="1890" y="2223" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">共享 Web 工作台</text>
+<text x="1890" y="2223" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">共享 Web 基础设施</text>
 <text x="1870" y="2263" font-size="22" fill="#395268" font-weight="400" text-anchor="start">Web Core · SDK · Kit · 模块隔离</text>
 <text x="1870" y="2297" font-size="22" fill="#395268" font-weight="400" text-anchor="start">流程视图 · 图片缩放 · 标注与字段复核</text>
 </g>
@@ -457,7 +482,7 @@
 <text x="877" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L1  原文和分值</text>
 <path d="M1115 2434h106" fill="none" stroke="#8BC0CF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M1213 2426l8 8 -8 8" fill="none" stroke="#8BC0CF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="1268" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L2  复核决定</text>
+<text x="1268" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L2  复核规则</text>
 <path d="M1506 2434h106" fill="none" stroke="#8BC0CF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M1604 2426l8 8 -8 8" fill="none" stroke="#8BC0CF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="1659" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L1  输出单元格</text>
@@ -466,6 +491,7 @@
 <text x="2050" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L0  产物与签署</text>
 <text x="64" y="2517" font-size="21" fill="#395268" font-weight="500" text-anchor="start">M0  先冻结基线、样本和评测口径   /   M1–M3 为主计划，M4 独立决策。</text>
 <text x="2415" y="2517" font-size="21" fill="#395268" font-weight="500" text-anchor="end">DevDesk   ·   L1 通用材料处理与报表能力增强计划</text>
+</g>
 </g>
 </g>
 </svg>

@@ -69,7 +69,8 @@ def main(output):
     failures = [violation for section in ('cargo', 'modules', 'web', 'catalog')
                 for violation in report[section]['violations']]
     for scope, entry in report['requirements'].items():
-        if scope != 'fixture/ecommerce':
+        # The ecommerce package is a compatibility fixture outside the product pilot.
+        if scope != 'L2/ecommerce':
             failures.extend(entry['violations'])
     guard = report['repository_web_guard']
     failures.extend(guard['engineering_vocabulary'])

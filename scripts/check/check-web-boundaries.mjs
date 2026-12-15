@@ -1,19 +1,22 @@
 #!/usr/bin/env node
-// Web import boundaries: Web Core source never imports a domain package, and a domain's
-// web source never imports Web Core source. Current violations are recorded next to this
-// script. A new one fails the check; a removed one must also leave the record.
+// L0 and domain packages communicate through public APIs. A bundled L3 page and
+// the L2 worker must also be independently loadable, even when shipped together.
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const require = createRequire(path.join(root, "web", "package.json"));
-// [name, source directory, directories the source must not import]; * matches one level.
+// [name, source file or directory, forbidden paths]. A wildcard matches one directory level.
 export const boundaries = [
   ["core-to-domain", "web/src", ["plugins"]],
-  ["domain-to-core", "plugins/*/web", ["web/src", "web/dist"]],
+  ["domain-to-core", "plugins/*", ["web/src", "web/dist"]],
+  ["L2-to-L3", "plugins/*/runtime", ["plugins/*/web", "plugins/*/ui", "plugins/*/web.mjs"]],
+  ["L3-to-L2", "plugins/*/web", ["plugins/*/runtime"]],
+  ["L3-to-L2", "plugins/*/ui", ["plugins/*/runtime"]],
+  ["L3-to-L2", "plugins/*/web.mjs", ["plugins/*/runtime"]],
 ];
 
 async function expand(directory, parts) {
@@ -30,9 +33,10 @@ async function expand(directory, parts) {
   return found;
 }
 
-async function sourceFiles(directory, extensions = /\.tsx?$/) {
+async function sourceFiles(directory, extensions = /\.[cm]?[jt]sx?$/) {
   const found = [];
   if (!existsSync(directory)) return found;
+  if (extensions.test(directory) && (await stat(directory)).isFile()) return [directory];
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     if (["node_modules", "dist"].includes(entry.name)) continue;
     const full = path.join(directory, entry.name);
@@ -51,14 +55,15 @@ function importedPaths(text) {
 export async function violations(root, definitions = boundaries) {
   const found = {};
   for (const [name, source, forbidden] of definitions) {
-    found[name] = [];
-    const prefixes = forbidden.map((directory) => path.join(root, directory) + path.sep);
+    found[name] ??= [];
+    const targets = (await Promise.all(forbidden.map((item) =>
+      item.includes("*") ? expand(root, item.split("/")) : [path.join(root, item)]))).flat();
     for (const directory of await expand(root, source.split("/"))) {
       for (const file of await sourceFiles(directory)) {
         for (const specifier of importedPaths(await readFile(file, "utf8"))) {
           if (!specifier.startsWith(".")) continue;
           const target = path.resolve(path.dirname(file), specifier);
-          if (!prefixes.some((prefix) => target.startsWith(prefix))) continue;
+          if (!targets.some((base) => target === base || target.startsWith(base + path.sep))) continue;
           found[name].push(`${path.relative(root, file)} -> ${path.relative(root, target)}`);
         }
       }

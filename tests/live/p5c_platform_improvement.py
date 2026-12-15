@@ -152,7 +152,7 @@ def start(args, *, delivery_fixture=None, role_overrides=None):
     policy = client.command("workflow.improvement.configure", project, 0, {
         "enabled": True, "baseline_ref": WORKFLOW, "proposer_ref": PROPOSER,
         "required_skill_refs": ["builtin-skill-agent-improvement:1", "builtin-devdesk-skill-platform-improvement:1"],
-        "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:3",
+        "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:4",
         "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:2",
         "failure_step": "verify", "failure_code": "domain_handler_rejected",
         "platform": {"entity_type_ref": "software-development.feature:1", "delivery_workflow_ref": delivery},

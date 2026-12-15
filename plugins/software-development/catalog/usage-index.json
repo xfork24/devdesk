@@ -2649,6 +2649,23 @@
           "key": "register",
           "name": "Register Authorized Improvement"
         }
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:4",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 4,
+        "scope": "global",
+        "path": "/data/steps/1/executor/tool_ref",
+        "kind": "step_tool",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "register",
+          "name": "Register Authorized Improvement"
+        }
       }
     ],
     "builtin-tool-material-inspect:1": [
@@ -13601,6 +13618,44 @@
         "port": "items"
       }
     ],
+    "software-development.delivery-platform-improvement-proposal:3": [
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:4",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 4,
+        "scope": "global",
+        "path": "/data/steps/0/outputs/candidate/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Diagnose Platform Failure"
+        },
+        "port": "candidate"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:4",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 4,
+        "scope": "global",
+        "path": "/data/steps/1/executor/arguments/items",
+        "kind": "step_argument",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "register",
+          "name": "Register Authorized Improvement"
+        },
+        "port": "items"
+      }
+    ],
     "software-development.delivery-prd:7": [
       {
         "reference": "software-development.workflow-feature-development:19",
@@ -15810,6 +15865,24 @@
           "name": "Register Authorized Improvement"
         },
         "port": "result"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:4",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 4,
+        "scope": "global",
+        "path": "/data/steps/1/outputs/result/delivery_ref",
+        "kind": "step_output",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "register",
+          "name": "Register Authorized Improvement"
+        },
+        "port": "result"
       }
     ],
     "software-development.delivery-task-merge-receipts:2": [
@@ -16594,6 +16667,34 @@
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
         "version": 3,
+        "scope": "global",
+        "path": "/data/steps/0/inputs/request",
+        "kind": "step_input",
+        "stage": {
+          "key": "improvement",
+          "name": "Platform Improvement"
+        },
+        "step": {
+          "key": "propose",
+          "name": "Diagnose Platform Failure"
+        },
+        "port": "request"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:4",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 4,
+        "scope": "global",
+        "path": "/data/inputs/request/delivery_ref",
+        "kind": "workflow_input",
+        "port": "request"
+      },
+      {
+        "reference": "software-development.workflow-platform-improvement-proposal:4",
+        "name": "Propose and Register Platform Improvement",
+        "type": "workflow",
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/inputs/request",
         "kind": "step_input",
@@ -24858,6 +24959,15 @@
         "name": "Platform Improvement Proposal",
         "type": "delivery_type",
         "version": 2,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-platform-improvement-proposal:3",
+        "name": "Platform Improvement Proposal",
+        "type": "delivery_type",
+        "version": 3,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

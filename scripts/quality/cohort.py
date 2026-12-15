@@ -50,7 +50,7 @@ def audit(root, blind, evidence):
         counts.update(set(row['layers']))
         comparisons.append(row)
         start = head
-    require(all(counts[layer] >= 3 for layer in ('L0', 'L1', 'L2')), 'extend the series for missing layers')
+    require(all(counts[layer] >= 3 for layer in ('L0', 'L1', 'L2', 'L3')), 'extend the series for missing layers')
     require(set(evidence) == set(FAULTS), 'missing fault exercise')
     rejected = {}
     for kind, allowed in FAULTS.items():

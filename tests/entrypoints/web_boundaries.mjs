@@ -27,6 +27,8 @@ test("only imports that cross a boundary are reported", async () => {
   try {
     assert.deepEqual(await violations(root), {
       "core-to-domain": ["web/src/bad.ts -> plugins/shop/web/entry"],
+      "L2-to-L3": [],
+      "L3-to-L2": [],
       "domain-to-core": [
         "plugins/shop/web/entry.tsx -> web/src/App",
         "plugins/shop/web/entry.tsx -> web/src/domain-sdk",
@@ -38,10 +40,39 @@ test("only imports that cross a boundary are reported", async () => {
   }
 });
 
+test("L2 workers and bundled L3 pages cannot import each other directly", async () => {
+  const root = await fixture();
+  try {
+    const dir = path.join(root, "plugins/shop");
+    await mkdir(path.join(dir, "runtime"));
+    await mkdir(path.join(dir, "ui"));
+    await writeFile(path.join(dir, "runtime/worker.mjs"),
+      'import "../web/page"; import "../ui/screen.js"; import "../web.mjs";');
+    await writeFile(path.join(dir, "web.mjs"), 'export * from "./runtime/worker.mjs";');
+    await writeFile(path.join(dir, "ui/screen.js"), 'import("../runtime/worker.mjs");');
+    await writeFile(path.join(dir, "web/page.ts"), 'import "../runtime/worker.mjs";');
+    const result = await violations(root);
+    assert.deepEqual(result["L2-to-L3"], [
+      "plugins/shop/runtime/worker.mjs -> plugins/shop/ui/screen.js",
+      "plugins/shop/runtime/worker.mjs -> plugins/shop/web.mjs",
+      "plugins/shop/runtime/worker.mjs -> plugins/shop/web/page",
+    ]);
+    assert.deepEqual(result["L3-to-L2"], [
+      "plugins/shop/ui/screen.js -> plugins/shop/runtime/worker.mjs",
+      "plugins/shop/web.mjs -> plugins/shop/runtime/worker.mjs",
+      "plugins/shop/web/page.ts -> plugins/shop/runtime/worker.mjs",
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("a domain without web source and a missing core directory report nothing", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "devdesk-web-boundaries-"));
   try {
-    assert.deepEqual(await violations(root), { "core-to-domain": [], "domain-to-core": [] });
+    assert.deepEqual(await violations(root), {
+      "core-to-domain": [], "domain-to-core": [], "L2-to-L3": [], "L3-to-L2": [],
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

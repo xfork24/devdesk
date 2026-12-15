@@ -1,18 +1,29 @@
 # 领域平台架构
 
-DevDesk 按 **L0 通用内核、L1 宿主能力扩展、L2 领域包**划分职责。同一 Host 可以同时运行多个领域。各领域可独立发布，用户按标签页选择工作台和项目。
+DevDesk 将平台职责划分为 **L0 通用内核、L1 宿主能力扩展、L2 领域服务、L3 领域前端**。领域包是业务与发布单元，可以同时交付 L2 实现和自带的 L3 工作台。外部网站也可以作为 L3 独立交付。
 
-## 三层职责与源码
+## 四层职责与源码
 
 | 运行时层 | 代码归属 | 前端归属 | 出厂配置与资源 |
 |---|---|---|---|
 | **L0 通用内核** | `crates/{domain,spi,core,adapters,host}/` 中的通用实现和装配。内核持有项目、配置与执行的权威状态，提供运行和持久化机制。 | `web/src/core` 是共享外壳，`web/src/sdk` 提供客户端运行时，`web/src/kit` 提供通用工作台组件。 | `kernel/core/` 发布模型、Harness、Sandbox、权限预设、通用工具和空领域自检。底层权限资产位于 `permissions/backends/`，共用契约和存储基线位于 `schemas/`、`sql/`。 |
-| **L1 宿主能力扩展** | 内置通用工作区位于 `crates/adapters/src/extensions/core_workspace.rs`。工程扩展分别位于 `crates/engineering/` 和 `crates/engineering-adapters/`。外部 L1 可作为独立进程注册。 | 内置 L1 随 Host 提供 API、工具和钩子。仓库、PR 和测试配置等业务页面由消费它的领域包提供。 | `kernel/engineering/` 发布工程工具定义。通用工作区的工具定义随其 Rust 扩展注册。 |
-| **L2 领域包** | `plugins/<id>/` 的 `domain.json`、`entity-types/`、`catalog/`、`runtime/` 定义业务对象、流程、交付标准及 Worker 校验。 | `plugins/<id>/web/` 是领域页面源码，`ui/` 声明页面贡献。构建产物随独立领域 ZIP 交付。 | `plugins/<id>/catalog/`、实体 Schema、默认绑定及相关资源随领域包发布。角色、工作流、Spec 和 Delivery 都可由领域包独立演进。 |
+| **L1 宿主能力扩展** | 内置通用工作区位于 `crates/adapters/src/extensions/core_workspace.rs`。工程扩展分别位于 `crates/engineering/` 和 `crates/engineering-adapters/`。外部 L1 可作为独立进程注册。 | 内置 L1 随 Host 提供 API、工具和钩子。仓库、PR 和测试配置等业务页面归 L3。 | `kernel/engineering/` 发布工程工具定义。通用工作区的工具定义随其 Rust 扩展注册。 |
+| **L2 领域服务** | `plugins/<id>/` 的 `domain.json`、`entity-types/`、`catalog/`、`runtime/` 定义业务对象、规则、流程、交付标准及 Worker 校验。 | 定义业务可读的状态、允许的操作、待决定事项和结果。业务判断由后台负责。 | 实体 Schema、默认绑定、角色、Workflow、Spec、Delivery、Worker 与集成模板随领域包发布。 |
+| **L3 领域前端** | 自带工作台、内部验证页、外部网站和移动端实现业务交互。 | 负责导航、输入、进度、预览、复核、提交决定、取消和取件。共用的 Web Core、SDK 与 Kit 仍归 L0。 | 自带页面常位于 `plugins/<id>/web/`，由 `ui.targets` 声明，也可由脚本生成。外部前端独立部署，无需装入 ZIP。 |
 
 运行时层描述职责，crate 依赖描述编译边界，制品描述如何交付。例如，`core.workspace/1` 按 L1 扩展契约注册，关闭默认 `builtin-engineering` feature 后仍随纯 L0 Host 装配。纯 L0 Host 可以从空领域启动。默认 Host 还装配两个工程扩展。外部扩展的加载、隔离和回调机制属于 L0。 [Host features](../../crates/host/Cargo.toml#L7) · [Rust 依赖图](layers.md#编译期依赖-dag)
 
 出厂目录提供初始配置。运行时，全局或项目数据库的 `source_definitions` 保存已发布的配置修订。项目采用配置后，新执行在启动时解析并冻结所选修订，历史执行按原冻结依据读取和恢复。 [配置生命周期](configuration.md#不可变修订生命周期) · [内核目录编译链路](../kernel/README.md#2-编译期校验与嵌入链路)
+
+## 领域服务的目标分工
+
+目标业务调用关系为 **L3 → L2 → L0 与按需声明的 L1**。L3 可组合多个领域服务。一个 L2 服务可有零个、一个或多个前端。批处理、其他领域服务等非界面调用方也可直接消费受权的 L2 契约。L2 的运行、恢复、取消和交付不依赖特定页面。
+
+实际接入由 L0 Host 鉴权、路由和持久化。按 [Domain Service 设计](domain-services.md#统一入口与分层)，内置 L3 经 SDK 与父桥接入，外部 L3 可经网站后端接入。项目按调用方授予范围，两端对同一请求共享状态、待办与交付记录。使用相同契约不意味着拥有相同权限。
+
+**迁移现状。** 现有自带页面仍直接调用部分实体、工作流和材料 RPC，日报的部分编排仍在浏览器。将这些业务逻辑移到 L2，并把两类 L3 接入统一服务，是[三包改造计划](../plans/domain-services/PLAN.md)的工作。
+
+设计新服务时，领域分析师与业务人员分别确认直接交付的最低可用结果、需由谁事前批准的动作、可以留给接收方事后处理的异常，以及取消时已经产生的影响。服务声明与请求协议仍处于设计阶段，下文列出现有实现。
 
 ## 能力与实现入口
 
@@ -25,7 +36,7 @@ DevDesk 按 **L0 通用内核、L1 宿主能力扩展、L2 领域包**划分职�
 | 工作流、材料和证据 | 编译 DAG，运行人工、Rust、Agent 三类驱动，管理派发、接纳、审批、重试、恢复与产物 | [纯规则和类型](../../crates/domain/src/workflow/mod.rs)、[应用编排](../../crates/core/src/workflow/)、[平台操作](../../crates/core/src/platform/)、[后台调度](../../crates/host/src/workspace/scheduler.rs) |
 | Agent、运行环境和外部工具 | 管理会话与 Turn，解析模型和 Harness/Sandbox，冻结执行权限，编排 HTTP/MCP/OAuth 接入 | [会话用例](../../crates/core/src/session/)、[Harness 适配](../../crates/adapters/src/harness/)、[权限与凭据](../../crates/adapters/src/security/)、[外部集成](../../crates/adapters/src/integrations/) |
 | 持久化与恢复 | 按资源版本原子提交，重放原命令回执，封存产物，归档历史并迁移或恢复数据 | [SQLite 资源提交](../../crates/adapters/src/storage/resource_commits/)、[存储生命周期](../../crates/adapters/src/lifecycle/)、[数据库基线](../../sql/README.md) |
-| 扩展登记与领域运行 | 协商能力，装载 L1、安装和激活 L2，运行领域 Worker，提供 `domain.entities` 等受限输入和页面隔离 | [通用 SPI](../../crates/spi/src/protocol/domain_protocol.rs)、[扩展运行机制](../../crates/core/src/extension_spi/extension_spi.rs)、[领域包运行端](../../crates/adapters/src/domain_packages/)、[外部 L1 桥接](../../crates/adapters/src/extensions/external_extensions/)、[领域 SDK](../../sdk/domain/) |
+| 扩展登记与领域运行 | 协商能力，装载 L1、安装和激活领域包，运行 L2 Worker，提供 `domain.entities` 等受限输入和页面隔离 | [通用 SPI](../../crates/spi/src/protocol/domain_protocol.rs)、[扩展运行机制](../../crates/core/src/extension_spi/extension_spi.rs)、[领域包运行端](../../crates/adapters/src/domain_packages/)、[外部 L1 桥接](../../crates/adapters/src/extensions/external_extensions/)、[领域 SDK](../../sdk/domain/) |
 | 共享 Web 平台 | 登录、领域与项目切换、页面装载、事件和查询缓存、通用工作流与配置界面 | [Web 外壳](../../web/src/core/)、[浏览器 SDK](../../web/src/sdk/)、[工作台组件库](../../web/src/kit/) |
 
 ### L1 宿主扩展能力
@@ -36,21 +47,24 @@ DevDesk 按 **L0 通用内核、L1 宿主能力扩展、L2 领域包**划分职�
 | `engineering.git/1` | 工作区读取、快照、检查点、目标解析、候选提交、分支发布及 GitHub PR 操作。向领域 Worker 提供 `engineering.git.head`、`engineering.git.snapshot`，从 L2 回调分支命名和 PR 内容策略。 | [描述符与注册](../../crates/engineering/src/lib.rs#L78)、[操作计划](../../crates/engineering/src/platform/platform_plan.rs)、[交付恢复](../../crates/engineering/src/delivery_recovery/recovery.rs)、[Git/GitHub 适配](../crates/devdesk-engineering-adapters/git-and-github.md) |
 | `engineering.tests/1` | `tests.run` 执行独立测试，`tests.project` 执行项目回归。提供工作流输入 `test_configuration`，接收测试发现钩子、报告器和测试编写指导。 | [测试扩展描述符](../../crates/engineering/src/lib.rs#L167)、[测试配置求解](../../crates/engineering/src/testing/mod.rs)、[真实测试执行器](../../crates/engineering-adapters/src/execution/command_tests.rs) |
 
+材料处理也属于 L1 的可复用能力，包括 OCR、表单定位和工作簿生成。其入口 `material.process` 是 L0 的通用材料通道，不要求新增 `requires.extensions` 组。字段的业务含义与复核条件归 L2，用户在 L3 查看原图和更正。参见[材料修订 4](../sdk/material-v4.md)。
+
 `engineering` 定义上述工程端口、操作计划、回执校验和恢复规则。`engineering-adapters` 提供真实的 Git、GitHub 和 Docker 测试实现，并将它们注入 Host 的扩展服务。L0 管理扩展注册、作用域与扩展账本。 [工程扩展手册](../crates/devdesk-engineering/overview.md) · [工程适配器手册](../crates/devdesk-engineering-adapters/overview.md) · [外部 L1 契约](../crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展)
 
-### L2 软件开发包如何使用平台
+### 软件开发包如何使用平台
 
 - **产品模型与执行规则**。软件开发包定义仓库、测试配置、Feature 和 Task 实体，提供仓库预检、Feature/Task 工作流以及岗位、Standard、Spec 和 Delivery。L0 按声明存储实体、冻结配置和执行流程。 [软件开发领域对象与流程](../plugins/software-development.md#领域对象模型)
 - **领域处理器与工程钩子**。L2 Worker 实现项目连接规范化、分支规划、PR 内容、测试发现、分支列表和交付授权。测试发现使用 L1 的 Git 快照，分支列表使用 L0 的有界领域实体输入。包还提供报告器供 L1 的容器测试运行使用。 [清单和钩子](../../plugins/software-development/domain.json) · [六个 Worker 处理器](../../plugins/software-development/runtime/worker.mjs)
-- **交付与工作台**。L2 声明源回归、候选回归、独立 Green 或人工决定等通过条件。L1 产生测试和 GitHub 回执，L0 核对版本、权限与证据后提交终态。分支、交付和工程设置页面由 L2 提供，通过共享 Web SDK 调用 Host。 [交付证据链](../plugins/software-development.md#交付证据链与受保护分支合并) · [Web 贡献声明](../../plugins/software-development/ui/contributions.json)
+- **交付与工作台**。L2 声明源回归、候选回归、独立 Green 或人工决定等通过条件。L1 产生测试和 GitHub 回执，L0 核对版本、权限与证据后提交终态。分支、交付和工程设置页面归 L3，通过共享 Web SDK 调用 Host。 [交付证据链](../plugins/software-development.md#交付证据链与受保护分支合并) · [Web 贡献声明](../../plugins/software-development/ui/contributions.json)
 
 ## 接入新领域时改哪一层
 
 1. **L0**。选择兼容的 Host 和 Web Core，用 `devdesk-host capabilities --print` 查看发行能力，用目标 Host 的 `/capabilities` 核对实际启用的能力。常规领域接入无需修改内核。项目、调度、权限、证据和持久化沿用内核。
 2. **L1**。继续使用 Git、Worktree、测试和 GitHub PR 时，在 L2 清单声明 `requires.extensions: ["engineering.git/1", "engineering.tests/1"]`，并从流程或 Capability 引用现有工具。分支命名、PR 文案和测试入口识别可在 L2 绑定已有钩子。需要新的宿主原语或租约提供者时，开发并登记外部 L1 扩展。参见[外部 L1 契约](../crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展)。
-3. **L2**。实现业务对象、流程与证据规则，按需添加 Worker 和页面。HTTP、OpenAPI 与 MCP 对接可通过包内集成模板声明，由 Host 建立绑定和管理凭据。用领域 SDK 校验、测试、构建和签名，再到 Host 审阅和激活。参见[上手指南](../onboard/README.md)及[内核 SDK 契约](../sdk/kernel-sdk.md)。
+3. **L2**。实现业务对象、流程与证据规则，按需添加 Worker。HTTP、OpenAPI 与 MCP 对接可通过包内集成模板声明，由 Host 建立绑定和管理凭据。用领域 SDK 校验、测试、构建和签名，再到 Host 审阅和激活。参见[上手指南](../onboard/README.md)及[内核 SDK 契约](../sdk/kernel-sdk.md)。
+4. **L3**。根据用户需要交付完整工作台、验证页或对接独立网站。自带页面按现有 Web SDK 和父桥权限运行。设计新业务时，把访问和交付条件放在 L2，同一业务允许多个前端使用。
 
-以「需求 → 实现 → 独立验证 → PR」为例，L2 定义每步的角色、输入和通过标准，L1 执行仓库、测试和 PR 操作，L0 冻结执行配置、核对回执并持久化状态。相关演进见[领域无关平台](../plans/domain-agnostic-platform/PLAN.md)、[残余耦合清理](../plans/domain-agnostic-residual-cleanup/PLAN.md)与[平台加固验收记录](../plans/platform-hardening-and-ecosystem/EXECUTION.md)。
+以「需求 → 实现 → 独立验证 → PR」为例，L2 定义每步的角色、输入和通过标准，L3 展示进展并收集审批意见，L1 执行仓库、测试和 PR 操作，L0 冻结执行配置、核对回执并持久化状态。相关演进见[领域无关平台](../plans/domain-agnostic-platform/PLAN.md)、[残余耦合清理](../plans/domain-agnostic-residual-cleanup/PLAN.md)与[平台加固验收记录](../plans/platform-hardening-and-ecosystem/EXECUTION.md)。
 
 ## 领域分析与分层演进
 
@@ -58,13 +72,14 @@ DevDesk 按 **L0 通用内核、L1 宿主能力扩展、L2 领域包**划分职�
 
 | 业务分析的结论 | 变更归属 |
 |---|---|
-| 现有平台契约可表达业务 | L2 定义领域对象、实体关系、岗位、规则、流程、交付、页面、Worker 或集成模板，按公开契约组合 L0 和已声明的 L1 能力 |
+| 现有平台契约可表达业务 | L2 定义领域对象、实体关系、岗位、规则、流程、交付、Worker 或集成模板，按公开契约组合 L0 和已声明的 L1 能力 |
+| 调整业务页面、交互或接入新的展示渠道 | L3 消费已有服务契约。缺少业务视图或动作时，先扩展 L2。跨领域共享组件归 L0 |
 | 缺少可复用的宿主操作 | 在 L1 用公开 SPI 注册宿主能力，记录操作输入输出、权限、副作用和核对方式，由 L2 显式声明依赖，业务政策留在 L2 |
 | 缺少领域中立的核心语义或执行机制 | 在 L0 补足满足场景所需的通用契约，以可复核的场景说明共性和必要性。共享概念或关系按适用的端点类型、方向、基数、约束与生命周期定义 |
 
 把业务依据、拟复用的能力、能力缺口、所属层与模块、公开契约变化、验收证据记录在同一接入方案中。以现有 `capabilities --print` 和目标 Host 的能力协商为起点。能力目录的演进目标是让外部集成方和 Agent 发现版本、输入输出、权限和使用条件，并判断目标环境是否可用。
 
-领域中立性要求 L0 持有公开的通用机制和运行权威，L1 依赖 L0 的公开 SPI，L2 依赖 L0 的公开契约与已声明的 L1 能力。Host 在装配处注册实现，核心通过通用端口和钩子调用。各层在声明的兼容范围内独立演进。领域包升级使用兼容且摘要固定的 Host、Web 和扩展制品验证，平台或可独立装配的扩展升级使用未改动的兼容领域包验证。随 Host 交付的内置 L1 在 Host 候选上验证。历史执行继续按原冻结修订和包绑定读回与恢复。 [分层和依赖](layers.md) · [现有能力协商](../sdk/kernel-sdk.md#3-capabilities-能力快照与协商规则)
+领域中立性要求 L0 持有公开的通用机制和运行权威，L1 依赖 L0 的公开 SPI，L2 依赖 L0 的公开契约与已声明的 L1 能力。L3 面向 L2 业务契约，自带客户端还可复用 L0 提供的导航、会话和渲染等基础能力。Host 在装配处注册实现，核心通过通用端口和钩子调用。各层在声明的兼容范围内独立演进。领域包升级使用兼容且摘要固定的 Host、Web 和扩展制品验证，平台或可独立装配的扩展升级使用未改动的兼容领域包验证。随 Host 交付的内置 L1 在 Host 候选上验证。历史执行继续按原冻结修订和包绑定读回与恢复。 [分层和依赖](layers.md) · [现有能力协商](../sdk/kernel-sdk.md#3-capabilities-能力快照与协商规则)
 
 ### 隐式领域描述语言
 
@@ -82,7 +97,7 @@ DSL 是规划中的领域接入方式。业务人员用自然语言和实际材�
 
 ## 构建与运行依赖
 
-DevDesk 发行五类独立制品，开发期以领域 SDK 衔接契约，运行期由 Host 与 Web Core 动态装载领域包：
+DevDesk 分别构建 Host、Web Core、领域 SDK 和各领域 ZIP。运行时，Host 装载领域包，Web Core 按需挂载自带 L3。外部 L3 由接入方发布。
 
 | 发行制品 | 源码位置 | 核心职责 |
 |---|---|---|
@@ -90,21 +105,23 @@ DevDesk 发行五类独立制品，开发期以领域 SDK 衔接契约，运行�
 | **Web Core** (`0.6.0`) | `web/` | 浏览器外壳及 `@devdesk/web-sdk`、`@devdesk/web-kit` 共享运行时，由 Host 通过 `--web-dir` 提供静态资源 |
 | **Domain SDK** (`0.6.0`) | `sdk/domain/` | `@devdesk/domain-sdk` 开发工具集，内置 CLI、JSON Schema、Host 能力快照（`catalog.json`）、Worker 引导模块与 Web `.d.ts` 类型声明 |
 | **software-development ZIP** | `plugins/software-development/` | 软件开发领域的实体、配置、证据验证器与页面，声明依赖 `engineering.git/1` 与 `engineering.tests/1` |
+| **domain-onboarding ZIP** | `plugins/domain-onboarding/` | L2 接入流程、岗位和交接规则与 L3 接入工作台，由 SDK 生成制品 |
 | **ecommerce-outbound ZIP** | `plugins/ecommerce-outbound/` | 电商出库领域的实体、配置、业务处理器与页面，仅依赖 L0 通用内核能力 |
 
 ```mermaid
 flowchart TB
     subgraph Build["构建与发行期"]
-        HS["devdesk-host"] -->|"capabilities --print 生成 catalog.json"| SDK["Domain SDK (@devdesk/domain-sdk)"]
+        HS["devdesk-host"] -->|"capabilities --describe 生成 catalog.json"| SDK["Domain SDK (@devdesk/domain-sdk)"]
         WS["Web Core 源码"] -->|"导出 Web SDK/Kit .d.ts"| SDK
         SDK -->|"校验契约并打包"| SD["software-development.zip"]
+        SDK -->|"校验契约并打包"| ON["domain-onboarding.zip"]
         SDK -->|"校验契约并打包"| EC["ecommerce-outbound.zip"]
     end
     subgraph Run["安装与运行期"]
         H["L0 · devdesk-host"]
         W["L0 · 浏览器 Web Core"]
         EX["L1 · 内置或外部宿主扩展"]
-        UI["L2 · 领域页面 (iframe)"]
+        UI["L3 · 自带领域页面 (iframe)"]
         WK["L2 · Docker ESM 或 WASM Worker"]
         H -->|"--web-dir 提供静态资产"| W
         W -->|"JSON-RPC / SSE"| H
@@ -114,10 +131,11 @@ flowchart TB
         H -->|"按需调用领域处理器"| WK
     end
     SD -->|"安装、校验并激活"| H
+    ON -->|"安装、校验并激活"| H
     EC -->|"安装、校验并激活"| H
 ```
 
-领域包 ZIP 包含四部分：`manifest.json`（包 ID、版本、格式/协议版本、依赖声明、全文件 SHA-256 及绑定）、`configurations/`（不可变源定义、实体 Schema、默认绑定与索引）、`runtime/`（单文件 ESM 处理器模块或 WASM ABI v1 模块）以及 `ui/`（客户端贡献声明与前端构建产物）。打包流程见 [`scripts/release/package.sh`](../../scripts/release/package.sh) 与 [`.github/workflows/domain-release.yml`](../../.github/workflows/domain-release.yml)。
+领域 ZIP 的 `manifest.json` 记录包身份、版本、协议、依赖、文件摘要与绑定。按声明装入 L2 的 `configurations/`（配置源、实体 Schema、默认绑定与索引）、`runtime/`（ESM 或 WASM 处理器）及可选的 L3 `ui/`（贡献声明与页面资源）。打包流程见 [`scripts/release/package.sh`](../../scripts/release/package.sh) 与 [`.github/workflows/domain-release.yml`](../../.github/workflows/domain-release.yml)。
 
 ## 能力协商与扩展模型
 

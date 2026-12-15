@@ -45,6 +45,24 @@ class QualityEvidence(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(impact, {**review, 'reviewer': 'author'}, ['path'])
 
+    def test_domain_frontend_candidate_cannot_fill_a_service_sample(self):
+        impact = {'source': self.source, 'owners': {'page': 'L3-SOFTWARE-UI'},
+                  'checks': {'probe': ['ui']}, 'execution': {'probe': 'passed'}}
+        review = dict(head='b', reviewer='audit', author='author', blind=True,
+                      layers=['L3'], required=['probe'])
+        self.assertEqual(compare(impact, review, ['page'])['layers'], ['L3'])
+        with self.assertRaisesRegex(ValueError, 'unrelated layer'):
+            compare(impact, {**review, 'layers': ['L2']}, ['page'])
+
+    def test_domain_ui_coverage_preserves_totals_across_layer_rename(self):
+        with patch.dict(run.PLAN, coverage_baseline={'web': [6, 10]}):
+            for ui in ('L3-Web', 'L2-Web'):
+                groups = {key: {'covered': n, 'lines': n + 1}
+                          for n, key in enumerate(('L0-Web', 'L2-Worker', ui), 1)}
+                report = run.coverage_warning('web', {'groups': groups, 'files': groups})
+                self.assertEqual((report['covered'], report['lines']), (6, 9))
+                self.assertFalse(report['regressed'])
+
     def test_full_baseline_emits_impact_and_coverage_gaps(self):
         with patch.object(run, 'git', return_value=b'path\0'), patch.object(
                 run, 'selection', return_value={'checks': {'probe': ['api']}}):

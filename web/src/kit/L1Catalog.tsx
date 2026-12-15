@@ -283,8 +283,8 @@ export function L1Catalog({
         <div>
           <h2>Extended Tools</h2>
           <p>
-            当前 Host
-            提供的通用服务与已注册扩展。项目权限由当前包的声明和项目策略决定。
+            L1 提供可复用的宿主能力。L2 领域服务按需使用这些能力，L3
+            领域前端负责业务交互。可用范围由领域包声明和项目策略决定。
           </p>
         </div>
         <ActionButton onClick={() => setRevision((n) => n + 1)}>

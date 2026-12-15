@@ -2,6 +2,8 @@
 
 [实现目录](../../plugins/domain-onboarding) · [日报 SDK 和部署依赖](../sdk/grouped-reports.md) · [阶段记录](../plans/domain-onboarding/EXECUTION.md)
 
+L2 负责访谈、业务定义、委托、签署和交接规则，L3 提供完整接入工作台。接入其他领域时，分别确认后台能独立完成的业务及各前端的用户操作。
+
 领域接入包 0.4.1 的新项目默认采用 `standard:7` 和 `domain-onboarding.onboarding:1`，由接入主管通过 `agent_auto` 组织四阶段接入。详见[实施和验证范围](../plans/domain-onboarding-orchestration/EXECUTION.md)。升级时一起更新 Host、Web Core 和 SDK，再安装并启用新包。原有事项和已冻结的执行继续引用原版本。
 
 接入包 0.4.0 起依赖随 Host 内嵌的 `core-v15` 工具目录。若审阅时提示缺少 `builtin-tool-package-prepare:2`，请先核对正在运行的 Host 所带的目录版本。仅更新领域 ZIP 无法补齐 Host 的内置工具。

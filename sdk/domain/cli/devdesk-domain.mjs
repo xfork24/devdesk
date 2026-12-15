@@ -638,8 +638,12 @@ try {
     const assembled = checkPackage(directory, sdk, {
       writeUsage: flag("--write"),
     });
+    const { requires, runtime, ui } = assembled.manifest;
+    const handlers = Object.keys(runtime?.handlers ?? {}).length;
+    const targets = ui?.targets?.length ?? 0;
     console.log(
-      `devdesk-domain: OK — ${assembled.sources.length} 个源定义，${assembled.manifest.requires.handlers.length} 个平台处理器，${assembled.manifest.requires.extensions.length} 个扩展组`,
+      `devdesk-domain: OK — ${assembled.sources.length} 个源定义，${requires.handlers.length} 个平台处理器，${requires.extensions.length} 个扩展组\n` +
+        `L2 领域处理器 ${handlers} 个，L3 自带前端目标 ${targets} 个`,
     );
   } else if (command === "test") {
     const sdk = targetSdk();

@@ -70,6 +70,7 @@ def current_documents() -> list[Path]:
         *sorted((ROOT / 'docs/web').rglob('*.md')),
         *sorted((ROOT / 'docs/benchmarks').glob('*.md')),
         ROOT / 'docs/plans/README.md',
+        *sorted((ROOT / 'docs/plans/domain-services').glob('*.md')),
         ROOT / 'docs/plans/architecture-review-2026-12-11/release-integrity/ACCEPTANCE.md',
         *sorted((ROOT / 'docs/plans/architecture-review-2026-12-11').rglob('PLAN.md')),
         *(ROOT / path for path in (

@@ -1,10 +1,11 @@
 # DevDesk 系统架构设计
 
-DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 与 Web Core 管理状态、权限、流程和客户端访问。L1 提供可注册的宿主能力，L2 以领域 ZIP 交付业务对象、流程、处理器和界面。新增领域通常只需要开发并安装一个 L2 包。
+DevDesk 以领域包为业务单元，以 Agent 和 Workflow 为执行机制。L0 通用内核管理状态、权限与执行，L1 提供可复用宿主能力，L2 领域服务负责业务规则与交付，L3 领域前端包含自带工作台和外部网站。统一的领域服务协议仍在设计中。
 
 ## 阅读路径
 
-- **按业务查能力**：[L0–L2 能力全景图](capability-map.md)覆盖四个领域包、宿主扩展、材料处理和通用内核，包含实际调用路径与源码入口。
+- **按业务查能力**：[L0–L3 能力全景图](capability-map.md)覆盖四个领域包、宿主扩展、材料处理和通用内核，包含实际调用路径与源码入口。
+- **理解对外服务的目标设计**：[领域服务与外部请求](domain-services.md)以外部网站上传图片为例，说明默认直接交付、可选异步送审和外部取消。已发布的接口仍以 [Host 协议](reference/rpc.md)为准。
 - **初次理解系统**：[系统总览](overview.md) → [分层与依赖](layers.md) → [领域中立数据模型](domain-model.md) → [配置生命周期](configuration.md) → [工作流执行模型](workflow.md)。
 - **理解 Agent 与工具协作**：[Agent 运行与通信](agent-runtime.md) → [工具与调用面](interfaces.md) → [权限与凭据](security.md)。
 | [发布与合入门禁](release-integrity.md) | 分支必过检查、可复建归档、官方签名和工程 PR 身份 |
@@ -17,13 +18,14 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 
 | 主题 | 核心内容 |
 |---|---|
 | [系统总览](overview.md) | 解决的问题、单 Host + SQLite + Docker 拓扑、本地/远程/纯 API 模式与核心取舍 |
-| [L0–L2 能力全景图](capability-map.md) | 领域功能、宿主操作、通用运行机制和跨层依赖 |
+| [L0–L3 能力全景图](capability-map.md) | 领域功能、宿主操作、通用运行机制和跨层依赖 |
+| [Domain Service 领域服务与外部请求](domain-services.md) | 目标设计，涵盖服务声明、后台执行、交互请求、请求级事件、文件交付和取消 |
 | [分层与依赖](layers.md) | 7 个 Rust Workspace Crate 的依赖图、SPI、端口装配与 Web 隔离 |
 | [领域中立数据模型](domain-model.md) | Project、领域对象与关系、Workflow/Step、Agent/Session/Turn、Delivery/Artifact/Material 及版本轴 |
 | [配置生命周期](configuration.md) | 15 类配置源、目录归属、不可变修订生命周期、模型服务商路由、停用与多库模板重置 |
 | [工作流执行模型](workflow.md) | 4 种步骤执行器、3 种驱动、状态机、预算与显式时间上限、重试草稿、返工、计划变更与恢复升级 |
 | [Agent 运行与通信](agent-runtime.md) | 6 种受管 Harness 与 Docker Sandbox、经理调度时序、协议桥接、结构化输出修复、角色讨论与经验子系统 |
-| [领域平台架构](domain-platform.md) | L0/L1/L2 的实现、制品与调用关系，领域分析、隐式 DSL 和平台与领域包的独立演进 |
+| [领域平台架构](domain-platform.md) | L0/L1/L2/L3 的实现、制品与调用关系，领域分析、隐式 DSL 和平台与领域包的独立演进 |
 | [工具与调用面](interfaces.md) | HTTP/JSON-RPC/SSE、Agent 工具面与 Rust 内部端口的职责边界及同步/异步执行模型 |
 | [存储、并发与恢复](data-and-recovery.md) | SQLite v65 通用扩展账本、旧库兼容门禁、冷历史、Work Pack、OCC 与重启恢复 |
 | [权限与凭据](security.md) | 6 条信任边界、双层权限模型与 8 个执行后端、系统凭据库、OAuth/外呼限制与远程认证 |

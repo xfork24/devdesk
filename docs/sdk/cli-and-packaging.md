@@ -110,6 +110,8 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
 - `--asset DIR:PREFIX`（可重复）：将外部构建目录 `DIR` 中的普通文件挂载到 ZIP 内的 `PREFIX` 路径下（与 `domain.json` 中 `assets` 数组叠加）；源目录本身会被排除出顶层遍历，避免重复收录。
 - `--no-ui`：剥离顶层 `ui` 声明及包内 `ui/` 下的所有文件，用于生成或检查纯运行时（runtime-only）领域包。
 
+校验成功后，CLI 按装配后的清单分别统计 L2 的 `runtime.handlers` 和自带 L3 的 `ui.targets`。使用 `--no-ui` 时前端目标为零。外部 L3 独立部署，不参与统计。处理器数量与公开的领域服务数量没有一一对应关系。
+
 #### 校验阶段
 
 `check`（以及 `build` 写入 ZIP 前）依次执行以下检查并汇总所有问题：

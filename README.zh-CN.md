@@ -11,7 +11,7 @@ DevDesk 把 Agent、确定性工具和人工决策组织成可追踪的业务流
 ## 目录
 
 - [DevDesk 能做什么](#devdesk-能做什么)
-- [L0-L2 三层架构](#l0-l2-三层架构)
+- [L0-L3 四层架构](#l0-l3-四层架构)
 - [快速开始](#快速开始)
 - [领域包开发与运行](#领域包开发与运行)
   - [开发领域包](#开发领域包)
@@ -30,33 +30,38 @@ DevDesk 把 Agent、确定性工具和人工决策组织成可追踪的业务流
 - **记录执行并支持恢复。** Host 先记录外部操作意图，结果不明时先核对再重试。项目状态、产物与归档随
   Host 数据集保存。
 
-两套内置领域包复用同一个内核，分别覆盖电商履约和软件交付。
+当前仓库提供以下三个领域包。独立维护的打桩日报与后续产品范围见[改造计划](docs/plans/domain-services/PLAN.md)。
 
 | 领域包 | 实现示例 |
 | --- | --- |
-| [电商出库](docs/plugins/ecommerce-outbound.md) | 仅用 L0 通用能力组织订单审核、库房处理和配送签收。 |
+| [领域接入](docs/plugins/domain-onboarding.md) | 在接入工作台完成业务访谈、定义、研发交接、试装和上线确认。 |
+| [电商出库](docs/plugins/ecommerce-outbound.md) | 仅用 L0 通用能力的扩展性样本，计划退役。 |
 | [软件开发](docs/plugins/software-development.md) | 软件工程「黑灯工厂」示例。团队主管 Agent 调度实现、独立测试、评审和 PR 合入，复用 L1 Git 与测试能力，并保留流程配置的人工审批。 |
 
-## L0-L2 三层架构
+## L0-L3 四层架构
 
 | 层 | 负责什么 | 边界与实现 |
 | --- | --- | --- |
-| **L0 · 通用内核** | Host 与 Web Core。管理项目状态、配置修订、流程调度、人工确认、证据核验、Agent/Harness 会话、凭据、存储、RPC/SSE 和浏览器外壳。 | 定义通用的执行与授权机制，注册 L1 能力、加载 L2 领域包、隔离其处理器与页面。主要源码在 `crates/{domain,spi,core,adapters,host}/`、`web/src/core/` 和 `kernel/core/`。 |
+| **L0 · 通用内核** | Host 与 Web Core。管理项目状态、配置修订、流程调度、人工确认、证据核验、Agent/Harness 会话、凭据、存储、RPC/SSE 和浏览器外壳。 | 定义通用的执行与授权机制，注册 L1 能力、加载领域包、隔离其处理器与页面。主要源码在 `crates/{domain,spi,core,adapters,host}/`、`web/src/core/` 和 `kernel/core/`。 |
 | **L1 · 宿主能力扩展** | 提供可复用的执行能力，例如工具、流程输入、工作区租约和生命周期钩子。 | `core.workspace/1` 提供通用文件工作区，`engineering.git/1` 提供 Git、Worktree 和 GitHub PR，`engineering.tests/1` 提供测试执行。Host 按领域包声明向其项目开放能力。新增原生能力也可通过审阅后独立注册的外部进程交付。 |
-| **L2 · 领域包** | 定义业务对象和关系、角色与 Agent、流程、交付标准、证据规则、集成模板，以及可选的处理器和页面。 | 在清单中声明所需 L0 接口及 L1 扩展，以独立版本的 ZIP 构建和安装，无需重编 Host。参考包位于 `plugins/`。 |
+| **L2 · 领域服务** | 定义业务对象与规则、Agent、流程、处理器、证据和交付条件。 | 在领域包中声明所需的 L0 接口和可选的 L1 能力。业务决策由服务负责，目标是脱离浏览器独立运行。 |
+| **L3 · 领域前端** | 在工作台、验证页、外部网站或移动端提交业务、查看进度、复核、取消和取件。 | 自带页面可随领域 ZIP 一起交付。外部前端独立部署。共享 Web Core、SDK 与 Kit 属于 L0。 |
+
+按[领域服务设计](docs/design/domain-services.md)，自带和外部前端都经 L0 Host 使用相同版本的 L2 业务契约。统一接口尚待实施，现有工作台仍直接调用部分底层 RPC。
 
 ```mermaid
 flowchart TB
-    SDK["领域 SDK"] -->|"构建"| ZIP["L2 · 领域 ZIP"]
+    SDK["领域 SDK"] -->|"构建"| ZIP["领域 ZIP · L2 与可选的自带 L3"]
     ZIP -->|"审阅与激活"| Host["L0 · Host"]
     Host -->|"派发工具"| Ext["L1 · 宿主扩展"]
     Host -->|"运行处理器"| Worker["L2 · ESM 或 WASM Worker"]
     Web["L0 · Web Core"] <-->|"RPC 与 SSE"| Host
-    Web <-->|"能力桥"| UI["L2 · 隔离领域页面"]
+    Web <-->|"能力桥"| UI["L3 · 自带领域页面"]
+    External["L3 · 外部网站"] -.->|"经网站后端 · 规划中的服务接口"| Host
 ```
 
 默认 Host 装配工程扩展。用 `--no-default-features` 构建可省去工程 crate，仍提供 `core.workspace/1`。
-领域 SDK 可独立构建 L2 包。新工程类领域可以直接采用现有的 Git、Worktree、测试和 PR 能力，在 L2 编写
+领域 SDK 可独立构建领域包。新工程类领域可以直接采用现有的 Git、Worktree、测试和 PR 能力，在 L2 编写
 自己的业务规则与流程。需要新增宿主能力时再实现 L1。参见[架构与源码位置](docs/design/domain-platform.md)
 和[外部扩展契约](docs/crates/devdesk-core/domain-protocol-and-extensions.md#5-外部-l1-扩展)。
 
@@ -158,7 +163,7 @@ domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
 | 目标 | 入口 |
 | --- | --- |
 | 开发或集成领域包 | [开发者上手指南](docs/onboard/README.md) · [领域 SDK](docs/sdk/README.md) · [内置领域包](docs/plugins/README.md) |
-| 理解或扩展平台 | [L0/L1/L2 架构](docs/design/domain-platform.md) · [Rust crate 手册](docs/crates/README.md) · [Web 架构](docs/web/README.md) |
+| 理解或扩展平台 | [L0/L1/L2/L3 架构](docs/design/domain-platform.md) · [Rust crate 手册](docs/crates/README.md) · [Web 架构](docs/web/README.md) |
 | 部署或接入客户端 | [运行指南](docs/design/run-binary.md) · [RPC 参考](docs/design/reference/rpc.md) · [权限与凭据](docs/design/security.md) |
 | 查找项目资料 | [文档总览](docs/README.md) · [测试索引](tests/README.md) · [仓库指南](AGENT.md) |
 

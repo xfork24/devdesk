@@ -17,7 +17,7 @@ const bundles = {
   "L0/kernel": "kernel/core",
   "L1/kernel": "kernel/engineering",
   "L2/software": `${software}/catalog`,
-  "fixture/ecommerce": `${demo}/catalog`,
+  "L2/ecommerce": `${demo}/catalog`,
 };
 const publicWeb = {
   "@devdesk/web-sdk": "web/src/sdk",
@@ -43,8 +43,8 @@ const files = [...new Set(tracked)].filter(
 const webLayer = (file) => {
   if (file === "web/package.json") return "L0/metadata";
   if (file.startsWith("web/src/")) return `L0/${file.split("/")[2]}`;
-  if (file.startsWith(`${software}/web/`)) return "L2/software";
-  if (file.startsWith(`${demo}/web/`)) return "fixture/ecommerce";
+  if (file.startsWith(`${software}/web/`)) return "L3/software";
+  if (file.startsWith(`${demo}/web/`)) return "L3/ecommerce";
   return null;
 };
 const boundary = (scope) => scope.split("/")[0];
@@ -151,7 +151,7 @@ function catalogReferences() {
     if (
       (from === "L0/kernel" && to !== from) ||
       (from === "L1/kernel" && !["L0/kernel", from].includes(to)) ||
-      (from === "L2/software" && to === "fixture/ecommerce")
+      (from === "L2/software" && to === "L2/ecommerce")
     )
       invalid.push(edge);
   }
@@ -162,7 +162,7 @@ const capabilities = readJson(process.argv[2]);
 const requirements = Object.fromEntries(
   [
     [software, "L2/software"],
-    [demo, "fixture/ecommerce"],
+    [demo, "L2/ecommerce"],
   ].map(([dir, scope]) => {
     const requires = readJson(`${dir}/domain.json`).requires;
     return [scope, { requires, violations: negotiate(capabilities, requires) }];

@@ -1,6 +1,6 @@
 # DevDesk 0.6 文档中心
 
-DevDesk 的 L0 内核负责项目、权限、流程和持久化，L1 为 Host 提供工作区、Git、测试等扩展能力，L2 以独立 ZIP 交付业务对象、规则、流程和工作台。同一 Host 可同时启用多个领域。快速了解[三层职责与源码](design/domain-platform.md#三层职责与源码)，或查看[接入新领域时改哪一层](design/domain-platform.md#接入新领域时改哪一层)。
+DevDesk 的 L0 通用内核负责项目、权限、流程和持久化，L1 提供工作区、Git、测试等宿主扩展，L2 领域服务定义业务规则、执行和交付，L3 领域前端可以是自带工作台，也可以是外部网站。同一 Host 可同时启用多个领域。查看[四层职责与源码](design/domain-platform.md#四层职责与源码)或[接入新领域时改哪一层](design/domain-platform.md#接入新领域时改哪一层)。
 
 ## 文档目录总览
 
@@ -11,7 +11,7 @@ DevDesk 的 L0 内核负责项目、权限、流程和持久化，L1 为 Host �
 | [领域插件上手指南](onboard/README.md) | 从零初始化、建模、编写 Worker 处理器、构建 Web 页面到调试发布的完整实战教程 | 领域插件开发者 |
 | [内核目录与权限资产](kernel/README.md) | `kernel/core` 通用配置、`kernel/engineering` 工程扩展工具及 `permissions/backends/` | 平台维护者、安全与运行环境维护者 |
 | [领域开发 SDK](sdk/README.md) | `@devdesk/domain-sdk`、内核 SDK 契约、`devdesk-domain` CLI、Worker 运行时协议与前端构建工具链 | 领域插件与构建工具开发者 |
-| [内置领域插件](plugins/README.md) | `software-development`（0.6.59）与 `ecommerce-outbound`（0.1.21）两个官方领域包的业务模型、流程、处理器与界面 | 领域用户、参考实现阅读者 |
+| [内置领域插件](plugins/README.md) | 仓内软件开发、领域接入和电商出库包的 L2 业务模型、流程与 L3 工作台 | 领域用户、参考实现阅读者 |
 | [Web 工作台与前端套件](web/README.md) | `web/src/core/` 工作台外壳、`@devdesk/web-sdk`、`@devdesk/web-kit` API 及前端构建与规范 | 前端与工作台开发者 |
 
 ## 按目标查找文档

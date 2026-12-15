@@ -21,9 +21,14 @@
 
 | 术语 | 含义 | 详见 |
 |---|---|---|
-| **L0 通用内核** | Host 与 Web Core 提供的项目、配置、工作流、权限、持久化与客户端基础能力 | [三层职责](domain-platform.md#三层职责与源码) |
-| **L1 宿主扩展** | Host 装配或独立登记的附加能力，例如通用工作区、Git 与测试执行 | [三层职责](domain-platform.md#三层职责与源码) |
-| **L2 领域包（Domain Package）** | 按格式 2 / 协议 3 独立发布的业务 ZIP，可含配置、实体 Schema、沙箱处理器、集成模板与前端贡献 | [领域平台架构](domain-platform.md) |
+| **L0 通用内核** | Host 与 Web Core 提供的项目、配置、工作流、权限、持久化与客户端基础能力 | [四层职责](domain-platform.md#四层职责与源码) |
+| **L1 宿主扩展** | Host 装配或独立登记的附加能力，例如通用工作区、Git 与测试执行 | [四层职责](domain-platform.md#四层职责与源码) |
+| **L2 领域服务层** | 集中定义领域对象、规则、流程、可执行操作与交付条件，按需使用 L1，由 L0 执行与记录 | [四层职责](domain-platform.md#四层职责与源码) |
+| **L3 领域前端层（Domain UI）** | 自带工作台、内部验证页或独立外部前端，承担业务展示和用户交互 | [前端边界](domain-platform.md#领域服务的目标分工) |
+| **领域包（Domain Package）** | 业务与版本化发布单元。格式 2 / 协议 3 的 ZIP 可交付 L2 配置、实体 Schema、沙箱处理器和集成模板，也可附带 L3 页面 | [领域平台架构](domain-platform.md) |
+| **Domain Service（领域服务）** | L2 声明、项目授权发布、L0 统一接入的一项有版本的业务服务 | [目标设计](domain-services.md#三个公开概念) |
+| **ServiceRequest（服务请求）** | 一次已受理的业务请求，关联执行、待办和文件，可跨连接恢复，未结束时可以取消 | [目标设计](domain-services.md#未结束的请求均可外部取消) |
+| **Interaction（交互请求）** | 服务执行中需要答复的具体待办，例如补件、复核或审批。直接交付无需等待答复 | [目标设计](domain-services.md#交互模式与审批要求) |
 | **Domain Entity（领域实体）** | 领域包通过 `entity_types` 声明的业务对象（如 Feature、Task、订单），由内核按 Schema 持久化 | [领域中立数据模型](domain-model.md) |
 | **Extension Group（扩展组）** | Host 提供的可选平台能力集合（如 `engineering.git/1`、`engineering.tests/1`），由领域包按需声明启用 | [领域平台架构](domain-platform.md) |
 | **Epoch（活动代次）** | 已启用领域的运行版本标识，用于约束项目、SSE 与页面资源访问。`/domain-events` 同时报告目录时钟和各领域代次 | [领域平台架构](domain-platform.md) |

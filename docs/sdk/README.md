@@ -60,7 +60,7 @@ flowchart LR
 
 ### 本目录
 
-- [内核 SDK 契约（`kernel-sdk.md`）](kernel-sdk.md)：L0/L1/L2 分层扩展模型、包格式与大小限制、`/capabilities` 能力协商与错误码、内核输入、`domain` 工具、`operation_evidence`、`entity_types` 与项目接入。
+- [内核 SDK 契约（`kernel-sdk.md`）](kernel-sdk.md)：L0/L1/L2/L3 分层扩展模型、包格式与大小限制、`/capabilities` 能力协商与错误码、内核输入、`domain` 工具、`operation_evidence`、`entity_types` 与项目接入。
 - [CLI 与打包参考（`cli-and-packaging.md`）](cli-and-packaging.md)：`devdesk-domain`（`init`、`check`、`build`、`verify`）与 `usage-index.mjs` 完整命令参数、校验阶段、目录转换规则、环境变量与退出码。
 - [Worker 运行时与沙箱契约（`worker-runtime.md`）](worker-runtime.md)：纯 ESM 入口规范、单次 JSON-RPC 2.0 协议、错误分类、Docker 沙箱隔离参数与本地测试方法。
 - [Web 工具链与 UI 契约（`web-tooling.md`）](web-tooling.md)：`ui` 清单声明、W1–W11 规则、`vite.mjs` 外部化机制、`eslint.mjs` 边界规则、`tsconfig.web.json` 与 `--devdesk-*` 设计令牌。

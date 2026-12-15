@@ -31,7 +31,7 @@
 | `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v16`，15 类共 122 条源定义，包含默认配置、空领域管理员、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、8 权限预设、60 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，9 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.65`，Engineering Standard v20，Feature v20 / Task v17，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/software-development` | 软件开发领域包（`0.6.66`，Engineering Standard v20，Feature v20 / Task v17，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
 | `plugins/domain-onboarding` | 领域接入包（`0.4.1`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
 | `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.21`，Standard v4，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
@@ -44,7 +44,7 @@
 ## 领域接入与架构演进
 
 - 先和业务人员核对对象与关系、职责、正常与异常流程、交付标准和人工决定，用实际场景确定验收。软件开发包是主要集成参考，电商包用于展示和验证领域中立性。逐个用真实业务检验公共抽象，记录每项需求可复用的能力及尚待讨论的缺口。
-- L0 持有领域中立的核心机制和权威状态。L1 通过公开 SPI 提供可复用宿主原语。L2 使用公开契约及显式声明的能力定义领域对象、规则、流程、处理器和界面。领域政策归 L2。缺少可复用宿主原语时扩展 L1，缺少通用语义或运行机制时扩展 L0。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
+- L0 持有通用机制、权威状态及共享 Web 基础设施。L1 通过公开 SPI 提供可复用宿主原语。L2 是领域服务层，定义业务对象、规则、流程、处理器、交互和交付条件。L3 是领域前端层，包含自带工作台、内部验证页和外部前端。领域 ZIP 可同时承载 L2 和可选的自带 L3。目标是内外前端共用 L2 业务契约，业务执行不依赖前端在线。当前统一服务协议仍待实施，参见[改造计划](docs/plans/domain-services/PLAN.md)。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
 - 新增或变更公开能力时，明确所属层、标识、版本、输入输出、作用域、权限、适用环境及验证入口。有副作用的操作同时定义回执和核对语义。以现有发行快照和目标 Host 协商核对可用性，随能力目录的建设保持定义、实现和验证可相互追踪。
 - 隐式 DSL 是演进目标。业务人员通过自然语言沟通并确认可读的规则与例子，领域分析师 Agent 在后台维护可校验描述。第一版用公共抽象和有类型的关系描述业务，编译到现有领域包与运行契约。新的领域概念先核对能否用现有契约表达，再根据实际缺口扩展相应层及 DSL 映射。参见 [领域分析与分层演进](docs/design/domain-platform.md#领域分析与分层演进)。
 - RSI 先应用于 Agent。团队主管提出 Workflow 修订，专职角色提出 Skill 或工作指导修订，DevDesk Manager 为已证实的平台缺口提交 Feature/Task。计划先为指定 Agent 配齐 Model、Harness、证据读取及候选输出能力，再接入流程失败和从 Agent 经验发起的人机反馈。记录每轮确切候选、独立验证、正式采用及实际使用，把拒绝或后继结果送回负责的 Agent。Workflow 调度已授予的能力。权限、人工决定和历史冻结按各自契约执行。参见 [三类 Agent 的改进闭环](docs/plans/architecture-quality-governance/RSI.md)。

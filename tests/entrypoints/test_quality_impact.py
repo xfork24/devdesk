@@ -1,5 +1,6 @@
 """Check production and public-entry ownership, selection closure and fallback."""
 from pathlib import Path
+import json
 import re
 import sys
 import unittest
@@ -112,7 +113,7 @@ class Ownership(unittest.TestCase):
                          ['-m', 'unittest', 'discover', '-s', 'tests/live', '-p', 'test_*.py'])
         for module, check in (('L0-HOST', 'rust-principals'), ('L0-HOST', 'docker-handoffs'),
                               ('L1-GIT', 'docker-handoffs'), ('L0-CONFIG', 'browser-configuration'),
-                              ('L2-SOFTWARE-UI', 'browser-configuration')):
+                              ('L3-SOFTWARE-UI', 'browser-configuration')):
             with self.subTest(module=module, check=check):
                 self.assertIn(check, MODULES[module]['checks'])
         self.assertEqual(len(STEPS['browser-configuration'].get('required_names', [])), 7)
@@ -150,12 +151,22 @@ class Ownership(unittest.TestCase):
         with patch.dict(PLAN['scenarios']['archive'], checks=['typo']):
             self.assertIn('invalid scenario archive', module_inventory()['violations'])
 
+    def test_domain_handlers_and_frontend_contributions_have_separate_owners(self):
+        manifest = json.loads((ROOT / 'plugins/software-development/domain.json').read_text())
+        handlers = manifest['runtime']['handlers']
+        bindings = [b['contribution'] for t in manifest['ui']['targets'] for b in t['bindings']]
+        self.assertEqual({owner(key) for key in handlers}, {'L2-SOFTWARE-POLICY'})
+        self.assertEqual({owner(key) for key in bindings}, {'L3-SOFTWARE-UI'})
+        self.assertIn('L2-SOFTWARE-POLICY', MODULES['L3-SOFTWARE-UI']['depends_on'])
+        self.assertNotIn('L3-SOFTWARE-UI', MODULES['L2-SOFTWARE-POLICY']['depends_on'])
+
     def test_layer_selection_and_prerequisite_order(self):
         for key, name, check in (
                 ('workflow.execution.reconcile', 'L0-WORKFLOW', 'rust-orchestration'),
                 ('tests.project', 'L1-TEST', 'docker-delivery'),
+                ('plugins/software-development/runtime/worker.mjs', 'L2-SOFTWARE-POLICY', 'node-delivery'),
                 ('plugins/software-development/web/src/workflow/manager/WorkflowController.tsx',
-                 'L2-SOFTWARE-UI', 'browser-recovery')):
+                 'L3-SOFTWARE-UI', 'browser-recovery')):
             with self.subTest(key=key):
                 result = selection([key])
                 self.assertEqual(result['owners'], {key: name})

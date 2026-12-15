@@ -217,7 +217,7 @@ function collect(out) {
       ? "L0-Web"
       : path.includes("/runtime/")
         ? "L2-Worker"
-        : "L2-Web";
+        : "L3-Web";
     const group = (groups[scope] ??= {
       lines: 0,
       covered: 0,
@@ -229,7 +229,7 @@ function collect(out) {
     group.files++;
     if (!file.hit.size) group.zeroOrUnmappedFiles++;
   }
-  for (const name of ["L0-Web", "L2-Web", "L2-Worker"])
+  for (const name of ["L0-Web", "L3-Web", "L2-Worker"])
     if (!groups[name]?.covered)
       throw new Error(`No mapped execution for ${name}`);
   return {

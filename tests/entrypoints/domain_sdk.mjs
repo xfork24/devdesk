@@ -129,7 +129,8 @@ test("init, check and build produce a package the catalog negotiates", async () 
   try {
     const pack = path.join(directory, "try-shop");
     await cli(["init", "try-shop", pack]);
-    await cli(["check", pack, "--sdk", sdk]);
+    const { stdout } = await cli(["check", pack, "--sdk", sdk]);
+    assert.match(stdout, /L2 领域处理器 1 个，L3 自带前端目标 0 个/);
     const out = path.join(directory, "try-shop.zip");
     await cli(["build", pack, "--sdk", sdk, "--out", out]);
     const { unzip } = await import("../../sdk/domain/lib/zip.mjs");
@@ -162,7 +163,9 @@ test("source checkout builds into ignored dist without repacking previous ZIPs",
   writeFileSync(ignore, "notes/");
   await cli(["init", "daily", pack]);
   assert.equal(readFileSync(ignore, "utf8"), "notes/\n/dist/\n");
-  assert.match(readFileSync(path.join(pack, "BUILD.md"), "utf8"), /\.\/build\.sh/);
+  const guide = readFileSync(path.join(pack, "BUILD.md"), "utf8");
+  assert.match(guide, /\.\/build\.sh/);
+  assert.match(guide, /L2 领域服务与 L3 领域前端/);
   if (process.platform === "win32") return;
   await run("git", ["init", "-q", pack]);
   await run("git", ["-C", pack, "add", "."]);
@@ -348,7 +351,10 @@ test("check requires every selector of a package's styles to carry its declared 
     // A shared class is allowed next to the package's own; the own one must be there.
     write(styled);
     writeFileSync(stylesheet, ".panel .shop-counter { gap: 0; }\n");
-    await cli(["check", pack, "--sdk", sdk]);
+    const check = ["check", pack, "--sdk", sdk];
+    assert.match((await cli(check)).stdout, /L2 领域处理器 1 个，L3 自带前端目标 1 个/);
+    const headless = await cli([...check, "--no-ui"]);
+    assert.match(headless.stdout, /L2 领域处理器 1 个，L3 自带前端目标 0 个/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
