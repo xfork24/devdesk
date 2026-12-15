@@ -93,6 +93,8 @@ RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 H
 
 Web Kit 的 `MaterialReview` 接受 `showScores`。给每个字段传入 `rect`、`confidence`、`confidenceSource`、`disagreement`，可在原图上显示或隐藏分值。设为 `status: "automatic"` 的字段不要求点击确认，编辑时包应把对应字段切回 `pending`。缩放和标注只影响预览。
 
+可选参数 `confidenceThreshold` 采用 0 到 1 之间的比值，须大于 0。传入该次识别使用的阈值后，原图框线、分值文字和候选文字按未舍入的置信度着色。达到阈值为蓝色，低于阈值或无评分为红色。手动确认、改值或留空不会改变原始置信度及其颜色。复核状态仍由业务包单独决定。
+
 `MaterialPicker` 和 `MaterialReview` 共享图片视窗。点按或长按加减按钮、滚动鼠标滚轮可缩放，拖动可平移，「查看全图」恢复初始视图。复核时可用「定位字段」居中显示当前选区。传入 `onRegion` 时，材料预览默认进入框选模式，切换到「移动图片」后可以平移。框选坐标始终以原始图片像素为准。
 
 ## 本地验证

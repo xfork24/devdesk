@@ -60,6 +60,22 @@
   border-radius: 2px;
   padding: 0 3px;
 }
+.material-review [data-meets-threshold="true"] {
+  --mr-region-color: #1556bf;
+}
+.material-review [data-meets-threshold="false"] {
+  --mr-region-color: #cc162b;
+}
+.material-review .mr-score[data-meets-threshold] > span {
+  background: white;
+  color: var(--mr-region-color);
+  box-shadow: 0 0 0 1px #0002;
+}
+.material-review
+  .mr-row[data-meets-threshold]
+  :is(.mr-candidate, input[data-ocr-value="true"]) {
+  color: var(--mr-region-color);
+}
 .material-review .mr-score[data-side="left"] > span {
   right: calc(100% + 3px);
 }
@@ -87,6 +103,10 @@
 .material-review .mr-row[data-current="true"] {
   background: #edf4ff;
   border-left-color: #2454b4;
+}
+.material-review .mr-row[data-current="true"][data-meets-threshold="false"] {
+  background: #fff2f3;
+  border-left-color: var(--mr-region-color);
 }
 .material-review .mr-row input {
   width: 100%;

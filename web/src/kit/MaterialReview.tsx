@@ -23,6 +23,8 @@ export interface MaterialReviewProps {
   onDecide: (key: string, decision: "confirmed" | "blank") => void;
   disabled?: boolean;
   showScores?: boolean;
+  /** Compare raw OCR scores (0–1) independently of later human decisions. */
+  confidenceThreshold?: number;
   onRetry?: () => void;
   onCancel?: () => void;
 }
@@ -42,20 +44,37 @@ function validBox(
 }
 const percent = (n: number) => n * 100 + "%";
 
-function score(field: MaterialReviewField) {
+function meetsThreshold(field: MaterialReviewField, threshold?: number) {
+  if (threshold == null || !(threshold > 0 && threshold <= 1)) return undefined;
+  const value = field.confidence;
+  return (
+    value != null && Number.isFinite(value) && value >= threshold && value <= 1
+  );
+}
+
+function score(field: MaterialReviewField, threshold?: number) {
   const value = field.confidence;
   if (value == null || !Number.isFinite(value) || value < 0 || value > 1)
     return "无评分";
   const prefix = field.confidenceSource === "model_estimate" ? "估 " : "";
-  return prefix + (value * 100).toFixed(1) + "%";
+  const display = (value * 100).toFixed(1);
+  // A score just below the cutoff can round up to the displayed threshold.
+  const below =
+    threshold != null &&
+    value < threshold &&
+    Number(display) / 100 >= threshold;
+  return prefix + (below ? "<" : "") + display + "%";
 }
 
-function ScoreMarks({ fields }: Pick<MaterialReviewProps, "fields">) {
+function ScoreMarks({
+  fields,
+  confidenceThreshold,
+}: Pick<MaterialReviewProps, "fields" | "confidenceThreshold">) {
   return fields.map((field) => {
     const box = field.rect;
     if (!validBox(box)) return null;
     const [x, y, width, height] = box;
-    const value = score(field);
+    const value = score(field, confidenceThreshold);
     const label =
       field.label + " · " + value + (field.disagreement ? " · 识别有分歧" : "");
     return (
@@ -63,6 +82,7 @@ function ScoreMarks({ fields }: Pick<MaterialReviewProps, "fields">) {
         key={field.key}
         className="mr-score"
         data-status={field.status ?? "pending"}
+        data-meets-threshold={meetsThreshold(field, confidenceThreshold)}
         data-side={
           Math.max(x, 1 - x - width) < 0.22
             ? "inside"
@@ -93,6 +113,7 @@ export function MaterialReview({
   onDecide,
   disabled,
   showScores,
+  confidenceThreshold,
   onRetry,
   onCancel,
 }: MaterialReviewProps) {
@@ -121,10 +142,19 @@ export function MaterialReview({
           <>
             <ImageViewport key={src} focus={valid ? box : undefined}>
               <img src={src} alt={name + " 原件"} draggable={false} />
-              {marked && !hideScores && <ScoreMarks fields={fields} />}
+              {marked && !hideScores && (
+                <ScoreMarks
+                  fields={fields}
+                  confidenceThreshold={confidenceThreshold}
+                />
+              )}
               {valid && (
                 <span
                   className="mr-region"
+                  data-meets-threshold={meetsThreshold(
+                    current,
+                    confidenceThreshold,
+                  )}
                   style={{
                     left: percent(box[0]),
                     top: percent(box[1]),
@@ -172,6 +202,7 @@ export function MaterialReview({
               key={f.key}
               className="mr-row"
               data-automatic={f.status === "automatic"}
+              data-meets-threshold={meetsThreshold(f, confidenceThreshold)}
               data-current={current === f}
               onFocus={select}
               onClick={select}
@@ -180,13 +211,17 @@ export function MaterialReview({
                 {f.label}
                 <input
                   disabled={disabled}
+                  data-ocr-value={!!f.candidate && f.value === f.candidate}
                   value={f.value}
                   onChange={(e) => onEdit(f.key, e.currentTarget.value)}
                 />
               </label>
               <small>
-                候选 {f.candidate || "未识别"}
-                {(f.confidence != null || showScores) && " · " + score(f)}
+                <span className="mr-candidate">
+                  候选 {f.candidate || "未识别"}
+                  {(f.confidence != null || showScores) &&
+                    " · " + score(f, confidenceThreshold)}
+                </span>
                 {f.disagreement && " · 识别有分歧"}
                 {f.status === "automatic"
                   ? " · 自动通过"
