@@ -50,9 +50,20 @@ try {
   assert(login.ok(), "Loopback test session failed");
   await page.goto(
     origin +
-      "/?domain=construction-daily&project_id=" +
+      "/?domain=" +
+      (hints === "multi" ? "stock-test" : "construction-daily") +
+      "&project_id=" +
       encodeURIComponent(project),
   );
+  // Recent Web Cores open the business directory first.
+  const open = frame.getByRole("button", { name: /^进入/ });
+  const enterReport = async () => {
+    const field = frame.getByLabel("业务日");
+    await open.or(field).first().waitFor({ timeout: 15000 });
+    if (await open.isVisible()) await open.click();
+    await field.waitFor({ timeout: 15000 });
+  };
+  await enterReport();
   const submit = frame.getByRole("button", { name: "生成报表" });
   const starts = [];
   page.on("request", (r) => {
@@ -66,7 +77,9 @@ try {
     await frame.getByLabel("业务日").fill(day);
     if (probe === "invalid") await frame.getByLabel("修订号").fill(revision);
     const states = [];
-    for (const name of ["工程量", "人工"]) {
+    for (const name of hints === "multi"
+      ? ["order", "delivery", "receipt"]
+      : ["工程量", "人工"]) {
       if (hints === "hints") {
         const empty =
           "请上传" +
@@ -261,6 +274,7 @@ try {
         assert.equal(await save.count(), 1);
       }
       await page.reload();
+      await enterReport();
       await save.waitFor();
       assert.equal(await save.count(), 1);
       if (probe === "recover")

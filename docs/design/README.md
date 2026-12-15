@@ -4,6 +4,7 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 
 
 ## 阅读路径
 
+- **按业务查能力**：[L0–L2 能力全景图](capability-map.md)覆盖四个领域包、宿主扩展、材料处理和通用内核，包含实际调用路径与源码入口。
 - **初次理解系统**：[系统总览](overview.md) → [分层与依赖](layers.md) → [领域中立数据模型](domain-model.md) → [配置生命周期](configuration.md) → [工作流执行模型](workflow.md)。
 - **理解 Agent 与工具协作**：[Agent 运行与通信](agent-runtime.md) → [工具与调用面](interfaces.md) → [权限与凭据](security.md)。
 | [发布与合入门禁](release-integrity.md) | 分支必过检查、可复建归档、官方签名和工程 PR 身份 |
@@ -16,6 +17,7 @@ DevDesk 0.6.0 是一个领域中立的工作流与 Agent 协同平台。L0 Host 
 | 主题 | 核心内容 |
 |---|---|
 | [系统总览](overview.md) | 解决的问题、单 Host + SQLite + Docker 拓扑、本地/远程/纯 API 模式与核心取舍 |
+| [L0–L2 能力全景图](capability-map.md) | 领域功能、宿主操作、通用运行机制和跨层依赖 |
 | [分层与依赖](layers.md) | 7 个 Rust Workspace Crate 的依赖图、SPI、端口装配与 Web 隔离 |
 | [领域中立数据模型](domain-model.md) | Project、领域对象与关系、Workflow/Step、Agent/Session/Turn、Delivery/Artifact/Material 及版本轴 |
 | [配置生命周期](configuration.md) | 15 类配置源、目录归属、不可变修订生命周期、模型服务商路由、停用与多库模板重置 |

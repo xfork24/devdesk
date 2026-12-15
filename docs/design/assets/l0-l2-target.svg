@@ -1,0 +1,471 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2480" height="3320" viewBox="0 0 2480 3320" role="img" aria-labelledby="title description" font-family="PingFang SC, Hiragino Sans GB, Noto Sans CJK SC, Microsoft YaHei, Heiti SC, sans-serif">
+<title id="title">DevDesk L0–L2 能力全景 · 增强后目标架构</title><desc id="description">2026-12-15 评审稿。领域接入与软件开发经 L0 项目委托协作。新领域经定义、交付、试装和上线首单四阶段。四种领域包使用 L0，按需使用 L1 的工作区、工程和材料处理。M1 到 M3 为计划增量，M4 文档转换可选。</desc>
+<rect x="0" y="0" width="2480" height="3320" rx="0" fill="#F5F8FB" stroke="none" stroke-width="1.5"/>
+<g id="legend">
+<text x="64" y="53" font-size="24" fill="#096A61" font-weight="600" text-anchor="start">DevDesk    /    目标架构</text>
+<text x="64" y="125" font-size="58" fill="#102E47" font-weight="700" text-anchor="start">L0–L2 能力全景</text>
+<text x="64" y="169" font-size="24" fill="#395268" font-weight="400" text-anchor="start">增强计划完成后的能力分布与业务路径  ·  2026-12-15  评审稿</text>
+<text x="2415" y="55" font-size="23" fill="#395268" font-weight="500" text-anchor="end">能力沿用与变更阶段</text>
+<rect x="2221" y="89" width="195" height="33" rx="7" fill="#FFF1DE" stroke="none" stroke-width="1.5"/>
+<text x="2318.5" y="113" font-size="20" fill="#985519" font-weight="600" text-anchor="middle">M4  可选转换</text>
+<rect x="2013" y="89" width="194" height="33" rx="7" fill="#F1E9FE" stroke="none" stroke-width="1.5"/>
+<text x="2110" y="113" font-size="20" fill="#663F99" font-weight="600" text-anchor="middle">M3  多表计算</text>
+<rect x="1805" y="89" width="194" height="33" rx="7" fill="#E2EFFF" stroke="none" stroke-width="1.5"/>
+<text x="1902" y="113" font-size="20" fill="#21589F" font-weight="600" text-anchor="middle">M2  明细提取</text>
+<rect x="1582" y="89" width="209" height="33" rx="7" fill="#DDF4EA" stroke="none" stroke-width="1.5"/>
+<text x="1686.5" y="113" font-size="20" fill="#146C5C" font-weight="600" text-anchor="middle">M1  表单与评分</text>
+<rect x="1456" y="89" width="112" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
+<text x="1512" y="113" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
+<text x="2416" y="166" font-size="22" fill="#395268" font-weight="400" text-anchor="end">各领域直接使用 L0 公开契约，按需调用 L1  ·  彩色阶段标签表示规划中的能力</text>
+</g>
+<g id="domains">
+<rect x="64" y="202" width="2352" height="60" rx="13" fill="#096A61" stroke="none" stroke-width="1.5"/>
+<text x="90" y="243" font-size="30" fill="#FFFFFF" font-weight="650" text-anchor="start" font-family="Menlo, Consolas, monospace">L2</text>
+<path d="M151 216v32" fill="none" stroke="#9FBFCD" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="177" y="243" font-size="31" fill="#FFFFFF" font-weight="650" text-anchor="start">领域包  /  业务规则与交付</text>
+<text x="2388" y="242" font-size="22" fill="#FFFFFF" font-weight="400" text-anchor="end">3 个随仓库维护的领域包   +   1 个独立领域包</text>
+<g id="onboard">
+<rect x="64" y="282" width="570" height="312" rx="16" fill="#FFFFFF" stroke="#C0D9D6" stroke-width="1.5"/>
+<g transform="translate(91 307)">
+<path d="M3 7H19V19H3ZM35 2H51V14H35ZM35 25H51V37H35ZM19 13H27V8H35M27 13V31H35M39 31L42 34L47 28" fill="none" stroke="#096A61" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="163" y="322" font-size="30" fill="#122C42" font-weight="650" text-anchor="start">领域接入</text>
+<text x="163" y="352" font-size="19" fill="#096A61" font-weight="450" text-anchor="start" font-family="Menlo, Consolas, monospace">domain-onboarding</text>
+<path d="M88 372h522" fill="none" stroke="#D3E6E1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="97" cy="404" r="3" fill="#096A61"/>
+<text x="113" y="412" font-size="23" fill="#395268" font-weight="400" text-anchor="start">新建或扩展 · 访谈建模 · 独立评审</text>
+<circle cx="97" cy="443" r="3" fill="#096A61"/>
+<text x="113" y="451" font-size="23" fill="#395268" font-weight="400" text-anchor="start">H1 需求确认 · 受管装配或委托研发</text>
+<circle cx="97" cy="482" r="3" fill="#096A61"/>
+<text x="113" y="490" font-size="23" fill="#395268" font-weight="400" text-anchor="start">隔离试装 · H2 验收 · H3 上线</text>
+<circle cx="97" cy="521" r="3" fill="#096A61"/>
+<text x="113" y="529" font-size="23" fill="#395268" font-weight="400" text-anchor="start">首单核验 · 版本交接与回退</text>
+<rect x="79" y="540" width="540" height="42" rx="9" fill="#E8F5F1" stroke="none" stroke-width="1.5"/>
+<text x="349" y="569" font-size="22" fill="#096A61" font-weight="550" text-anchor="middle">材料解析 · 能力发现 · 跨项目委托</text>
+</g>
+<g id="code">
+<rect x="658" y="282" width="570" height="312" rx="16" fill="#FFFFFF" stroke="#C0D9D6" stroke-width="1.5"/>
+<g transform="translate(685 307)">
+<path d="M8 9L2 19L8 29M44 9L51 19L44 29M20 8V33M20 24Q34 24 34 13V8M15 6a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M29 6a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M15 34a5 5 0 1 0 10 0a5 5 0 1 0 -10 0" fill="none" stroke="#096A61" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="757" y="322" font-size="30" fill="#122C42" font-weight="650" text-anchor="start">软件开发</text>
+<text x="757" y="352" font-size="19" fill="#096A61" font-weight="450" text-anchor="start" font-family="Menlo, Consolas, monospace">software-development</text>
+<path d="M682 372h522" fill="none" stroke="#D3E6E1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="691" cy="404" r="3" fill="#096A61"/>
+<text x="707" y="412" font-size="23" fill="#395268" font-weight="400" text-anchor="start">仓库连接 · 测试预检 · 需求与设计</text>
+<circle cx="691" cy="443" r="3" fill="#096A61"/>
+<text x="707" y="451" font-size="23" fill="#395268" font-weight="400" text-anchor="start">Feature 规划 · Task 依赖与实现</text>
+<circle cx="691" cy="482" r="3" fill="#096A61"/>
+<text x="707" y="490" font-size="23" fill="#395268" font-weight="400" text-anchor="start">独立红绿测试 · 回归 · 候选集成</text>
+<circle cx="691" cy="521" r="3" fill="#096A61"/>
+<text x="707" y="529" font-size="23" fill="#395268" font-weight="400" text-anchor="start">分支策略 · PR 合并 · 证据签收</text>
+<rect x="673" y="540" width="540" height="42" rx="9" fill="#E8F5F1" stroke="none" stroke-width="1.5"/>
+<text x="943" y="569" font-size="22" fill="#096A61" font-weight="550" text-anchor="middle">工程 Git · 测试 · 授权附件读取</text>
+</g>
+<g id="pile">
+<rect x="1252" y="282" width="570" height="312" rx="16" fill="#FFFFFF" stroke="#C0D9D6" stroke-width="1.5"/>
+<g transform="translate(1279 307)">
+<path d="M1 3H51V38H1ZM2 12H51M9 7H25M7 18H20M7 25H22M7 32H17M28 16H45V22H28ZM28 28H45V34H28Z" fill="none" stroke="#096A61" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1351" y="322" font-size="30" fill="#122C42" font-weight="650" text-anchor="start">打桩记录日报</text>
+<text x="1351" y="352" font-size="19" fill="#096A61" font-weight="450" text-anchor="start" font-family="Menlo, Consolas, monospace">pile-driving-report</text>
+<path d="M1276 372h522" fill="none" stroke="#D3E6E1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1285" cy="404" r="3" fill="#096A61"/>
+<text x="1301" y="412" font-size="23" fill="#395268" font-weight="400" text-anchor="start">归属日与批次 · 两种版面 · 七个字段</text>
+<circle cx="1285" cy="443" r="3" fill="#096A61"/>
+<text x="1301" y="451" font-size="23" fill="#395268" font-weight="400" text-anchor="start">项目阈值 · 人工纠正 · 异常分析</text>
+<circle cx="1285" cy="482" r="3" fill="#096A61"/>
+<text x="1301" y="490" font-size="23" fill="#395268" font-weight="400" text-anchor="start">工作台审批 · Excel 下载 · 历史修订</text>
+<circle cx="1285" cy="521" r="3" fill="#096A61"/>
+<text x="1301" y="529" font-size="23" fill="#096A61" font-weight="550" text-anchor="start">M1  改用通用定位，保留单位与复核规则</text>
+<rect x="1267" y="540" width="540" height="42" rx="9" fill="#E8F5F1" stroke="none" stroke-width="1.5"/>
+<text x="1537" y="569" font-size="22" fill="#096A61" font-weight="550" text-anchor="middle">表单定位 · OCR · 直接写工作簿</text>
+</g>
+<g id="shop">
+<rect x="1846" y="282" width="570" height="312" rx="16" fill="#FFFFFF" stroke="#C0D9D6" stroke-width="1.5"/>
+<g transform="translate(1873 307)">
+<path d="M3 12L26 1L49 12V30L26 41L3 30ZM3 12L26 23L49 12M26 23V41M15 6L37 17V25M10 24L18 28" fill="none" stroke="#096A61" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1945" y="322" font-size="30" fill="#122C42" font-weight="650" text-anchor="start">电商出库</text>
+<text x="1945" y="352" font-size="19" fill="#096A61" font-weight="450" text-anchor="start" font-family="Menlo, Consolas, monospace">ecommerce-outbound</text>
+<path d="M1870 372h522" fill="none" stroke="#D3E6E1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1879" cy="404" r="3" fill="#096A61"/>
+<text x="1895" y="412" font-size="23" fill="#395268" font-weight="400" text-anchor="start">下单校验 · 订单受理和授权</text>
+<circle cx="1879" cy="443" r="3" fill="#096A61"/>
+<text x="1895" y="451" font-size="23" fill="#395268" font-weight="400" text-anchor="start">库存分配 · 拣货 · 包装与交接</text>
+<circle cx="1879" cy="482" r="3" fill="#096A61"/>
+<text x="1895" y="490" font-size="23" fill="#395268" font-weight="400" text-anchor="start">选择承运商 · 发运 · 物流追踪</text>
+<circle cx="1879" cy="521" r="3" fill="#096A61"/>
+<text x="1895" y="529" font-size="23" fill="#395268" font-weight="400" text-anchor="start">签收回执 · 履约证据核验</text>
+<rect x="1861" y="540" width="540" height="42" rx="9" fill="#E8F5F1" stroke="none" stroke-width="1.5"/>
+<text x="2131" y="569" font-size="22" fill="#096A61" font-weight="550" text-anchor="middle">直达 L0 · 无工程扩展依赖</text>
+</g>
+</g>
+<g id="cross-domain">
+<text x="64" y="651" font-size="32" fill="#122C42" font-weight="650" text-anchor="start">跨领域互操作</text>
+<text x="317" y="650" font-size="23" fill="#096A61" font-weight="550" text-anchor="start">同一 Host · 项目各自授权，独立执行</text>
+<path d="M807 640H1700" fill="none" stroke="#CFDBE6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2416" y="650" font-size="24" fill="#395268" font-weight="500" text-anchor="end">已有协作路径  /  领域接入 ⇄ 软件开发</text>
+<rect x="64" y="676" width="617" height="210" rx="15" fill="#FFFFFF" stroke="#B6D5CB" stroke-width="1.8"/>
+<text x="90" y="719" font-size="27" fill="#096A61" font-weight="650" text-anchor="start">发起方  /  领域接入</text>
+<text x="656" y="718" font-size="20" fill="#395268" font-weight="550" text-anchor="end">L2 · 接入项目</text>
+<path d="M89 740h567" fill="none" stroke="#C9DED8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="90" y="777" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">确认 H1 后单独核对研发授权</text>
+<text x="90" y="817" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">提出需求、验收样例及允许共享的材料</text>
+<text x="90" y="857" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">按票据签收，原流程再进入试装</text>
+<rect x="889" y="676" width="702" height="210" rx="15" fill="#F2EEFA" stroke="#CEC2E4" stroke-width="1.8"/>
+<text x="915" y="719" font-size="27" fill="#624594" font-weight="650" text-anchor="start">跨项目工作流委托</text>
+<text x="1566" y="718" font-size="20" fill="#395268" font-weight="550" text-anchor="end">L0 · workflow.delegation</text>
+<path d="M914 740h652" fill="none" stroke="#DCD4E9" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="915" y="777" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">按入口核对来源项目、请求键与修订</text>
+<text x="915" y="817" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">关联双方执行编号 · 补问与答复 · 去重与恢复</text>
+<text x="915" y="857" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">按回报版本和摘要核验，签收前保留待办</text>
+<rect x="1799" y="676" width="617" height="210" rx="15" fill="#FFFFFF" stroke="#B6D5CB" stroke-width="1.8"/>
+<text x="1825" y="719" font-size="27" fill="#096A61" font-weight="650" text-anchor="start">接收方  /  软件开发</text>
+<text x="2391" y="718" font-size="20" fill="#395268" font-weight="550" text-anchor="end">L2 · 研发项目</text>
+<path d="M1824 740h567" fill="none" stroke="#C9DED8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1825" y="777" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">先发布入口并授权来源项目</text>
+<text x="1825" y="817" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">按自身配置自动或人工接单，运行 Feature</text>
+<text x="1825" y="857" font-size="23" fill="#122C42" font-weight="450" text-anchor="start">交付合入提交、构建来源和测试证据</text>
+<text x="785" y="727" font-size="22" fill="#096A61" font-weight="550" text-anchor="middle">发起委托</text>
+<path d="M697 747h176" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M865 739l8 8 -8 8" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="785" y="816" font-size="22" fill="#624594" font-weight="550" text-anchor="middle">回报签收</text>
+<path d="M697 836h176" fill="none" stroke="#624594" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M706 828l-9 8 9 8" fill="none" stroke="#624594" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1695" y="727" font-size="22" fill="#096A61" font-weight="550" text-anchor="middle">授权接单</text>
+<path d="M1607 747h176" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1775 739l8 8 -8 8" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1695" y="816" font-size="22" fill="#624594" font-weight="550" text-anchor="middle">回传证据</text>
+<path d="M1607 836h176" fill="none" stroke="#624594" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1616 828l-9 8 9 8" fill="none" stroke="#624594" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="64" y="905" width="2352" height="63" rx="11" fill="#E8F5F1" stroke="#7BAB9F" stroke-width="1.3" stroke-dasharray="8 5"/>
+<text x="88" y="945" font-size="24" fill="#096A61" font-weight="650" text-anchor="start">业务互操作示例  /  待配置</text>
+<text x="443" y="945" font-size="24" fill="#122C42" font-weight="500" text-anchor="start">电商出库发出运单明细   →   物资收货按单核对   →   回传实收量与差异   →   出库项目核验签收</text>
+<text x="2384" y="945" font-size="21" fill="#096A61" font-weight="550" text-anchor="end">需两端约定输入、结果和授权</text>
+</g>
+<g id="onboarding">
+<text x="64" y="1022" font-size="32" fill="#122C42" font-weight="650" text-anchor="start">新领域接入流程</text>
+<text x="346" y="1021" font-size="23" fill="#096A61" font-weight="550" text-anchor="start">以物资收货为例  ·  新建领域包或在已有包中新增业务</text>
+<path d="M1000 1011H1775" fill="none" stroke="#CFDBE6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2416" y="1021" font-size="24" fill="#395268" font-weight="500" text-anchor="end">四个阶段  /  三次人审  /  研发单独授权</text>
+<rect x="64" y="1049" width="546" height="249" rx="16" fill="#FFFFFF" stroke="#B6D5CB" stroke-width="1.5"/>
+<text x="89" y="1094" font-size="25" fill="#096A61" font-weight="650" text-anchor="start" font-family="Menlo, Consolas, monospace">01</text>
+<text x="145" y="1094" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">理解与定义</text>
+<text x="90" y="1140" font-size="23" fill="#395268" font-weight="450" text-anchor="start">提供单据样本，确认业务目标</text>
+<text x="90" y="1179" font-size="23" fill="#395268" font-weight="450" text-anchor="start">访谈、建模、异常与验收样例</text>
+<text x="90" y="1218" font-size="23" fill="#395268" font-weight="450" text-anchor="start">独立复核，扩展时核对旧业务</text>
+<rect x="79" y="1240" width="516" height="43" rx="8" fill="#DFF3EB" stroke="none" stroke-width="1.5"/>
+<text x="337" y="1270" font-size="23" fill="#096A61" font-weight="600" text-anchor="middle">H1  需求确认</text>
+<path d="M618 1171h39" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M649 1163l8 8 -8 8" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="666" y="1049" width="546" height="249" rx="16" fill="#FFFFFF" stroke="#B6D5CB" stroke-width="1.5"/>
+<text x="691" y="1094" font-size="25" fill="#096A61" font-weight="650" text-anchor="start" font-family="Menlo, Consolas, monospace">02</text>
+<text x="747" y="1094" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">实现与交付</text>
+<text x="692" y="1140" font-size="23" fill="#395268" font-weight="450" text-anchor="start">能力满足时由 SDK 直接装配</text>
+<text x="692" y="1179" font-size="23" fill="#395268" font-weight="450" text-anchor="start">需要代码时授权委托软件开发</text>
+<text x="692" y="1218" font-size="23" fill="#395268" font-weight="450" text-anchor="start">核对合入、来源、摘要与测试</text>
+<rect x="681" y="1240" width="516" height="43" rx="8" fill="#EBF0F5" stroke="none" stroke-width="1.5"/>
+<text x="939" y="1270" font-size="23" fill="#395268" font-weight="600" text-anchor="middle">两条路径汇合至同一候选</text>
+<path d="M1220 1171h39" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1251 1163l8 8 -8 8" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1268" y="1049" width="546" height="249" rx="16" fill="#FFFFFF" stroke="#B6D5CB" stroke-width="1.5"/>
+<text x="1293" y="1094" font-size="25" fill="#096A61" font-weight="650" text-anchor="start" font-family="Menlo, Consolas, monospace">03</text>
+<text x="1349" y="1094" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">隔离试装与验收</text>
+<text x="1294" y="1140" font-size="23" fill="#395268" font-weight="450" text-anchor="start">临时环境安装候选 ZIP</text>
+<text x="1294" y="1179" font-size="23" fill="#395268" font-weight="450" text-anchor="start">正例、反例、独立留样与回归</text>
+<text x="1294" y="1218" font-size="23" fill="#395268" font-weight="450" text-anchor="start">核对台账、差异及 Word 回执</text>
+<rect x="1283" y="1240" width="516" height="43" rx="8" fill="#DFF3EB" stroke="none" stroke-width="1.5"/>
+<text x="1541" y="1270" font-size="23" fill="#096A61" font-weight="600" text-anchor="middle">H2  业务验收</text>
+<path d="M1822 1171h39" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1853 1163l8 8 -8 8" fill="none" stroke="#096A61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1870" y="1049" width="546" height="249" rx="16" fill="#FFFFFF" stroke="#B6D5CB" stroke-width="1.5"/>
+<text x="1895" y="1094" font-size="25" fill="#096A61" font-weight="650" text-anchor="start" font-family="Menlo, Consolas, monospace">04</text>
+<text x="1951" y="1094" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">上线与首单交接</text>
+<text x="1896" y="1140" font-size="23" fill="#395268" font-weight="450" text-anchor="start">评估项目影响，准备回退方案</text>
+<text x="1896" y="1179" font-size="23" fill="#395268" font-weight="450" text-anchor="start">H3 通过后发布并核实激活版本</text>
+<text x="1896" y="1218" font-size="23" fill="#395268" font-weight="450" text-anchor="start">实际收货、下载与独立复算</text>
+<rect x="1885" y="1240" width="516" height="43" rx="8" fill="#DFF3EB" stroke="none" stroke-width="1.5"/>
+<text x="2143" y="1270" font-size="23" fill="#096A61" font-weight="600" text-anchor="middle">H3  上线确认  →  首单核验</text>
+<path d="M1535 1300v20H939v-14" fill="none" stroke="#915114" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 5"/>
+<path d="M931 1314l8 -9 8 9" fill="none" stroke="#915114" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="64" y="1361" font-size="23" fill="#915114" font-weight="650" text-anchor="start">异常与返工</text>
+<text x="234" y="1361" font-size="23" fill="#395268" font-weight="500" text-anchor="start">需求变化重新确认 H1    ·    试装失败退回实现    ·    平台能力缺口单列研发项、复验后继续    ·    首单失败暂停推广，核对后修复或回退</text>
+</g>
+<path d="M2131 595V617H2447V2574Q2447 2586 2435 2586H2422" fill="none" stroke="#624594" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="10 7"/>
+<path d="M2431 2578l-9 8 9 8" fill="none" stroke="#624594" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(0 780)">
+<path d="M1240 604v26" fill="none" stroke="#215D9E" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1232 621l8 9 8 -9" fill="none" stroke="#215D9E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<g id="services">
+<rect x="64" y="641" width="2352" height="60" rx="13" fill="#215D9E" stroke="none" stroke-width="1.5"/>
+<text x="90" y="682" font-size="30" fill="#FFFFFF" font-weight="650" text-anchor="start" font-family="Menlo, Consolas, monospace">L1</text>
+<path d="M151 655v32" fill="none" stroke="#9FBFCD" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="177" y="682" font-size="31" fill="#FFFFFF" font-weight="650" text-anchor="start">可复用宿主能力  /  注册扩展与材料服务</text>
+<text x="2388" y="681" font-size="22" fill="#FFFFFF" font-weight="400" text-anchor="end">公开契约  ·  能力协商  ·  项目授权  ·  受控执行</text>
+<g id="work">
+<rect x="64" y="721" width="768" height="166" rx="16" fill="#FFFFFF" stroke="#CFDBE6" stroke-width="1.5"/>
+<g transform="translate(90 742)">
+<path d="M1 34V6H20L25 11H50V34ZM2 17H49M9 23H25M9 28H37" fill="none" stroke="#215D9E" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="161" y="772" font-size="28" fill="#122C42" font-weight="650" text-anchor="start">通用工作区</text>
+<text x="804" y="771" font-size="21" fill="#215D9E" font-weight="500" text-anchor="end" font-family="Menlo, Consolas, monospace">core.workspace/1</text>
+<text x="92" y="824" font-size="24" fill="#395268" font-weight="400" text-anchor="start">准备目录 · 文件写入 · 有界快照 · 导出</text>
+<text x="92" y="862" font-size="23" fill="#395268" font-weight="400" text-anchor="start">工作区租约与输入边界，独立于 Git</text>
+</g>
+<g id="git">
+<rect x="856" y="721" width="768" height="166" rx="16" fill="#FFFFFF" stroke="#CFDBE6" stroke-width="1.5"/>
+<g transform="translate(882 742)">
+<path d="M12 9V31M38 9V12Q38 22 12 22M6 5a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M32 5a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M6 35a6 6 0 1 0 12 0a6 6 0 1 0 -12 0" fill="none" stroke="#215D9E" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="953" y="772" font-size="28" fill="#122C42" font-weight="650" text-anchor="start">工程 Git</text>
+<text x="1596" y="771" font-size="21" fill="#215D9E" font-weight="500" text-anchor="end" font-family="Menlo, Consolas, monospace">engineering.git/1</text>
+<text x="884" y="824" font-size="24" fill="#395268" font-weight="400" text-anchor="start">工作树 · 检查点 · 候选提交 · 发布分支</text>
+<text x="884" y="862" font-size="23" fill="#395268" font-weight="400" text-anchor="start">GitHub PR 创建与合并 · 状态核对 · 策略钩子</text>
+</g>
+<g id="test">
+<rect x="1648" y="721" width="768" height="166" rx="16" fill="#FFFFFF" stroke="#CFDBE6" stroke-width="1.5"/>
+<g transform="translate(1674 742)">
+<path d="M4 1H48V39H4ZM12 12L15 15L21 8M12 26L15 29L21 22M28 12H40M28 26H40" fill="none" stroke="#215D9E" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1745" y="772" font-size="28" fill="#122C42" font-weight="650" text-anchor="start">工程测试</text>
+<text x="2388" y="771" font-size="21" fill="#215D9E" font-weight="500" text-anchor="end" font-family="Menlo, Consolas, monospace">engineering.tests/1</text>
+<text x="1676" y="824" font-size="24" fill="#395268" font-weight="400" text-anchor="start">tests.run 独立测试 · tests.project 项目回归</text>
+<text x="1676" y="862" font-size="23" fill="#395268" font-weight="400" text-anchor="start">配置发现 · 容器运行 · 结果报告与证据</text>
+</g>
+<text x="64" y="946" font-size="32" fill="#122C42" font-weight="650" text-anchor="start">材料服务</text>
+<text x="221" y="945" font-size="26" fill="#215D9E" font-weight="550" text-anchor="start" font-family="Menlo, Consolas, monospace">material.process</text>
+<path d="M525 936H1520" fill="none" stroke="#CFDBE6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2415" y="944" font-size="24" fill="#395268" font-weight="500" text-anchor="end">现有 7 类、17 项操作  /  新修订按目标 Host 能力协商</text>
+<g id="stage-1">
+<rect x="64" y="973" width="570" height="594" rx="16" fill="#FFFFFF" stroke="#CFDBE6" stroke-width="1.5"/>
+<rect x="65" y="974" width="568" height="69" rx="14" fill="#DDEAF8" stroke="none" stroke-width="1.5"/>
+<rect x="65" y="1025" width="568" height="18" rx="0" fill="#DDEAF8" stroke="none" stroke-width="1.5"/>
+<text x="88" y="1020" font-size="24" fill="#215D9E" font-weight="600" text-anchor="start" font-family="Menlo, Consolas, monospace">01</text>
+<text x="146" y="1021" font-size="29" fill="#163F6C" font-weight="650" text-anchor="start">读取与预处理</text>
+<path d="M637 1008h17" fill="none" stroke="#215D9E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M646 1000l8 8 -8 8" fill="none" stroke="#215D9E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="88" y="1058" width="69" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
+<text x="122.5" y="1082" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
+<text x="172" y="1084" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">文档解析</text>
+<text x="90" y="1122" font-size="22" fill="#395268" font-weight="450" text-anchor="start">inspect · document_capabilities</text>
+<text x="90" y="1155" font-size="22" fill="#395268" font-weight="450" text-anchor="start">按格式预览，标明截断和可用依赖</text>
+<path d="M88 1173h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="88" y="1187" width="69" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
+<text x="122.5" y="1211" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
+<text x="172" y="1213" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">场景图片</text>
+<text x="90" y="1251" font-size="22" fill="#395268" font-weight="450" text-anchor="start">image_info · image_transform</text>
+<text x="90" y="1284" font-size="22" fill="#395268" font-weight="450" text-anchor="start">方向与选帧 · 透视校正 · 原图回映</text>
+<path d="M88 1302h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="88" y="1316" width="69" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
+<text x="122.5" y="1340" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
+<text x="172" y="1342" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">PDF 处理</text>
+<text x="90" y="1380" font-size="22" fill="#395268" font-weight="450" text-anchor="start">pdf_read · pdf_render · pdf_merge</text>
+<text x="90" y="1413" font-size="22" fill="#395268" font-weight="450" text-anchor="start">文本层读取 · 渲染为图片 · 合并</text>
+<path d="M88 1431h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="88" y="1445" width="69" height="33" rx="7" fill="#E2EFFF" stroke="none" stroke-width="1.5"/>
+<text x="122.5" y="1469" font-size="20" fill="#21589F" font-weight="600" text-anchor="middle">M2</text>
+<text x="172" y="1471" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">混排文档分流</text>
+<text x="90" y="1509" font-size="22" fill="#395268" font-weight="450" text-anchor="start">文本页直接取值 · 扫描页走项目 OCR</text>
+<text x="90" y="1542" font-size="22" fill="#395268" font-weight="450" text-anchor="start">保留页码、帧号、裁剪与变换依据</text>
+</g>
+<g id="stage-2">
+<rect x="658" y="973" width="570" height="594" rx="16" fill="#FFFFFF" stroke="#CFDBE6" stroke-width="1.5"/>
+<rect x="659" y="974" width="568" height="69" rx="14" fill="#DDEAF8" stroke="none" stroke-width="1.5"/>
+<rect x="659" y="1025" width="568" height="18" rx="0" fill="#DDEAF8" stroke="none" stroke-width="1.5"/>
+<text x="682" y="1020" font-size="24" fill="#215D9E" font-weight="600" text-anchor="start" font-family="Menlo, Consolas, monospace">02</text>
+<text x="740" y="1021" font-size="29" fill="#163F6C" font-weight="650" text-anchor="start">表单定位与评分</text>
+<path d="M1231 1008h17" fill="none" stroke="#215D9E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1240 1000l8 8 -8 8" fill="none" stroke="#215D9E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="682" y="1058" width="69" height="33" rx="7" fill="#DDF4EA" stroke="none" stroke-width="1.5"/>
+<text x="716.5" y="1082" font-size="20" fill="#146C5C" font-weight="600" text-anchor="middle">M1</text>
+<text x="766" y="1084" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">表单定位  /  layout</text>
+<text x="684" y="1122" font-size="22" fill="#395268" font-weight="450" text-anchor="start">边界检测 · 版式锚点 · 四角纠正</text>
+<text x="684" y="1155" font-size="22" fill="#395268" font-weight="450" text-anchor="start">未知版式或多解转人工定位</text>
+<path d="M682 1173h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="682" y="1187" width="69" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
+<text x="716.5" y="1211" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
+<text x="766" y="1213" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">OCR 识别</text>
+<text x="684" y="1251" font-size="22" fill="#395268" font-weight="450" text-anchor="start">ocr_options · recognize</text>
+<text x="684" y="1284" font-size="22" fill="#395268" font-weight="450" text-anchor="start">Apple Vision · Tesseract · 授权模型</text>
+<path d="M682 1302h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="682" y="1316" width="69" height="33" rx="7" fill="#DDF4EA" stroke="none" stroke-width="1.5"/>
+<text x="716.5" y="1340" font-size="20" fill="#146C5C" font-weight="600" text-anchor="middle">M1</text>
+<text x="766" y="1342" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">评分与校准</text>
+<text x="684" y="1380" font-size="22" fill="#395268" font-weight="450" text-anchor="start">原始分、来源、校准分分开保存</text>
+<text x="684" y="1413" font-size="22" fill="#395268" font-weight="450" text-anchor="start">按引擎修订、语言与字段类型盲测</text>
+<path d="M682 1431h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="682" y="1445" width="69" height="33" rx="7" fill="#DDF4EA" stroke="none" stroke-width="1.5"/>
+<text x="716.5" y="1469" font-size="20" fill="#146C5C" font-weight="600" text-anchor="middle">M1</text>
+<text x="766" y="1471" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">不确定性与回退</text>
+<text x="684" y="1509" font-size="22" fill="#395268" font-weight="450" text-anchor="start">无分、分歧、部分识别分别标记</text>
+<text x="684" y="1542" font-size="22" fill="#395268" font-weight="450" text-anchor="start">引擎策略控制回退，L2 决定是否通过</text>
+</g>
+<g id="stage-3">
+<rect x="1252" y="973" width="570" height="594" rx="16" fill="#FFFFFF" stroke="#CFDBE6" stroke-width="1.5"/>
+<rect x="1253" y="974" width="568" height="69" rx="14" fill="#DDEAF8" stroke="none" stroke-width="1.5"/>
+<rect x="1253" y="1025" width="568" height="18" rx="0" fill="#DDEAF8" stroke="none" stroke-width="1.5"/>
+<text x="1276" y="1020" font-size="24" fill="#215D9E" font-weight="600" text-anchor="start" font-family="Menlo, Consolas, monospace">03</text>
+<text x="1334" y="1021" font-size="29" fill="#163F6C" font-weight="650" text-anchor="start">结构化提取与追溯</text>
+<path d="M1825 1008h17" fill="none" stroke="#215D9E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1834 1000l8 8 -8 8" fill="none" stroke="#215D9E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1276" y="1058" width="69" height="33" rx="7" fill="#DDF4EA" stroke="none" stroke-width="1.5"/>
+<text x="1310.5" y="1082" font-size="20" fill="#146C5C" font-weight="600" text-anchor="middle">M1</text>
+<text x="1360" y="1084" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">固定字段  /  extract</text>
+<text x="1278" y="1122" font-size="22" fill="#395268" font-weight="450" text-anchor="start">按类型提取 · 保留原文和规范化值</text>
+<text x="1278" y="1155" font-size="22" fill="#395268" font-weight="450" text-anchor="start">锚点与字段描述由 L2 随包提供</text>
+<path d="M1276 1173h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1276" y="1187" width="69" height="33" rx="7" fill="#E2EFFF" stroke="none" stroke-width="1.5"/>
+<text x="1310.5" y="1211" font-size="20" fill="#21589F" font-weight="600" text-anchor="middle">M2</text>
+<text x="1360" y="1213" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">变长表格</text>
+<text x="1278" y="1251" font-size="22" fill="#395268" font-weight="450" text-anchor="start">识别表头与行界 · 跨页续行</text>
+<text x="1278" y="1284" font-size="22" fill="#395268" font-weight="450" text-anchor="start">歧义行单独复核，阻断静默漏行</text>
+<path d="M1276 1302h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1276" y="1316" width="69" height="33" rx="7" fill="#E2EFFF" stroke="none" stroke-width="1.5"/>
+<text x="1310.5" y="1340" font-size="20" fill="#21589F" font-weight="600" text-anchor="middle">M2</text>
+<text x="1360" y="1342" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">多格式定位</text>
+<text x="1278" y="1380" font-size="22" fill="#395268" font-weight="450" text-anchor="start">PDF 页码 · DOCX 段落与表格</text>
+<text x="1278" y="1413" font-size="22" fill="#395268" font-weight="450" text-anchor="start">XLSX 工作表与单元格 · 图片区域</text>
+<path d="M1276 1431h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1276" y="1445" width="69" height="33" rx="7" fill="#DDF4EA" stroke="none" stroke-width="1.5"/>
+<text x="1310.5" y="1469" font-size="20" fill="#146C5C" font-weight="600" text-anchor="middle">M1</text>
+<text x="1360" y="1471" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">字段证据</text>
+<text x="1278" y="1509" font-size="22" fill="#395268" font-weight="450" text-anchor="start">原件摘要 · 区域 · 引擎与规则版本</text>
+<text x="1278" y="1542" font-size="22" fill="#395268" font-weight="450" text-anchor="start">候选和人工决定分别留痕，按需回看</text>
+</g>
+<g id="stage-4">
+<rect x="1846" y="973" width="570" height="594" rx="16" fill="#FFFFFF" stroke="#CFDBE6" stroke-width="1.5"/>
+<rect x="1847" y="974" width="568" height="69" rx="14" fill="#DDEAF8" stroke="none" stroke-width="1.5"/>
+<rect x="1847" y="1025" width="568" height="18" rx="0" fill="#DDEAF8" stroke="none" stroke-width="1.5"/>
+<text x="1870" y="1020" font-size="24" fill="#215D9E" font-weight="600" text-anchor="start" font-family="Menlo, Consolas, monospace">04</text>
+<text x="1928" y="1021" font-size="29" fill="#163F6C" font-weight="650" text-anchor="start">计算与文件交付</text>
+<rect x="1870" y="1058" width="69" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
+<text x="1904.5" y="1082" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
+<text x="1954" y="1084" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">Excel 工作簿</text>
+<text x="1872" y="1122" font-size="22" fill="#395268" font-weight="450" text-anchor="start">sheet_read · sheet_write · workbook</text>
+<text x="1872" y="1155" font-size="22" fill="#395268" font-weight="450" text-anchor="start">workbook_read · 分区写入与回读核验</text>
+<path d="M1870 1173h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1870" y="1187" width="69" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
+<text x="1904.5" y="1211" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
+<text x="1954" y="1213" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">Word 文档</text>
+<text x="1872" y="1251" font-size="22" fill="#395268" font-weight="450" text-anchor="start">word_read · word_write</text>
+<text x="1872" y="1284" font-size="22" fill="#395268" font-weight="450" text-anchor="start">正文与表格读取 · 模板回执</text>
+<path d="M1870 1302h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1870" y="1316" width="69" height="33" rx="7" fill="#EDF2F7" stroke="none" stroke-width="1.5"/>
+<text x="1904.5" y="1340" font-size="20" fill="#456079" font-weight="600" text-anchor="middle">现有</text>
+<text x="1954" y="1342" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">双表报表  /  规则 v1</text>
+<text x="1872" y="1380" font-size="22" fill="#395268" font-weight="450" text-anchor="start">preview · render</text>
+<text x="1872" y="1413" font-size="22" fill="#395268" font-weight="450" text-anchor="start">分别聚合 · 严格配对 · 四则运算</text>
+<path d="M1870 1431h522" fill="none" stroke="#CFDBE6" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="1870" y="1445" width="69" height="33" rx="7" fill="#F1E9FE" stroke="none" stroke-width="1.5"/>
+<text x="1904.5" y="1469" font-size="20" fill="#663F99" font-weight="600" text-anchor="middle">M3</text>
+<text x="1954" y="1471" font-size="25" fill="#122C42" font-weight="650" text-anchor="start">通用计算  /  规则 v2</text>
+<text x="1872" y="1509" font-size="22" fill="#395268" font-weight="450" text-anchor="start">单表汇总 · 多源关联 · 差额与比率</text>
+<text x="1872" y="1542" font-size="22" fill="#395268" font-weight="450" text-anchor="start">单位与精度 · 异常键 · 独立复算</text>
+</g>
+<rect x="64" y="1587" width="2352" height="72" rx="13" fill="#FFFAF2" stroke="#C2986B" stroke-width="1.8" stroke-dasharray="8 5"/>
+<rect x="84" y="1606" width="130" height="33" rx="7" fill="#FFF1DE" stroke="none" stroke-width="1.5"/>
+<text x="149" y="1630" font-size="20" fill="#985519" font-weight="600" text-anchor="middle">M4  可选</text>
+<text x="239" y="1632" font-size="27" fill="#915114" font-weight="650" text-anchor="start">Office 转 PDF</text>
+<text x="482" y="1632" font-size="23" fill="#915114" font-weight="400" text-anchor="start">DOCX、XLSX → PDF  ·  独立探测转换器与字体  ·  核验中文、分页、表格边界和关键值  ·  失败保留原件</text>
+<text x="2381" y="1632" font-size="21" fill="#915114" font-weight="550" text-anchor="end">单独评估</text>
+<rect x="64" y="1678" width="2352" height="70" rx="11" fill="#E6EEF8" stroke="none" stroke-width="1.5"/>
+<text x="87" y="1722" font-size="25" fill="#215D9E" font-weight="650" text-anchor="start">跨场景验收</text>
+<text x="272" y="1722" font-size="24" fill="#122C42" font-weight="600" text-anchor="start">物资收货</text>
+<text x="426" y="1722" font-size="23" fill="#122C42" font-weight="400" text-anchor="start">送货单图片 / PDF   →   提取多行明细   →   订单、送货、实收三表对账   →   Excel 台账和 Word 回执</text>
+<text x="2384" y="1722" font-size="21" fill="#215D9E" font-weight="550" text-anchor="end">验收样例 · 未安装为领域包</text>
+</g>
+<path d="M1240 1751v20" fill="none" stroke="#624594" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1232 1762l8 9 8 -9" fill="none" stroke="#624594" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<g id="kernel">
+<rect x="64" y="1776" width="2352" height="60" rx="13" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="90" y="1817" font-size="30" fill="#FFFFFF" font-weight="650" text-anchor="start" font-family="Menlo, Consolas, monospace">L0</text>
+<path d="M151 1790v32" fill="none" stroke="#9FBFCD" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="177" y="1817" font-size="31" fill="#FFFFFF" font-weight="650" text-anchor="start">通用内核与共享界面  /  权威状态与执行机制</text>
+<text x="2388" y="1816" font-size="22" fill="#FFFFFF" font-weight="400" text-anchor="end">沿用现有机制  ·  工作台按需增强  ·  业务规则由领域包维护</text>
+<rect x="64" y="1856" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="86" y="1879" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="108" y="1903" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">Host 接入与项目隔离</text>
+<text x="88" y="1943" font-size="22" fill="#395268" font-weight="400" text-anchor="start">HTTP · JSON-RPC · SSE · 会话认证</text>
+<text x="88" y="1977" font-size="22" fill="#395268" font-weight="400" text-anchor="start">作用域 · 领域代次 · 事件重连</text>
+<rect x="658" y="1856" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="680" y="1879" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="702" y="1903" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">项目、实体与关系</text>
+<text x="682" y="1943" font-size="22" fill="#395268" font-weight="400" text-anchor="start">领域 Schema · 有类型的对象关系</text>
+<text x="682" y="1977" font-size="22" fill="#395268" font-weight="400" text-anchor="start">生命周期 · 资源版本 · 并发检查</text>
+<rect x="1252" y="1856" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="1274" y="1879" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="1296" y="1903" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">配置与版本冻结</text>
+<text x="1276" y="1943" font-size="22" fill="#395268" font-weight="400" text-anchor="start">角色 · 技能 · 能力 · 规范 · 标准</text>
+<text x="1276" y="1977" font-size="22" fill="#395268" font-weight="400" text-anchor="start">发布与采用 · 冻结修订 · 历史重放</text>
+<rect x="1846" y="1856" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="1868" y="1879" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="1890" y="1903" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">工作流与调度</text>
+<text x="1870" y="1943" font-size="22" fill="#395268" font-weight="400" text-anchor="start">依赖图 · 人工 / Rust / Agent / 自动规划</text>
+<text x="1870" y="1977" font-size="22" fill="#395268" font-weight="400" text-anchor="start">派发 · 接纳 · 返工 · 取消和恢复</text>
+<rect x="64" y="2016" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="86" y="2039" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="108" y="2063" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">Agent 与经验改进</text>
+<text x="88" y="2103" font-size="22" fill="#395268" font-weight="400" text-anchor="start">模型路由 · Harness · 会话和轮次</text>
+<text x="88" y="2137" font-size="22" fill="#395268" font-weight="400" text-anchor="start">角色讨论 · 经验提炼 · 评估与采用</text>
+<rect x="658" y="2016" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="680" y="2039" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="702" y="2063" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">跨项目委托</text>
+<text x="682" y="2103" font-size="22" fill="#395268" font-weight="400" text-anchor="start">同一 Host 的接单与授权 · 委托补问</text>
+<text x="682" y="2137" font-size="22" fill="#395268" font-weight="400" text-anchor="start">回报与签收 · 版本和结果摘要核对</text>
+<rect x="1252" y="2016" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="1274" y="2039" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="1296" y="2063" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">权限与人工决定</text>
+<text x="1276" y="2103" font-size="22" fill="#395268" font-weight="400" text-anchor="start">Harness 与沙箱隔离 · 凭据与外发</text>
+<text x="1276" y="2137" font-size="22" fill="#395268" font-weight="400" text-anchor="start">审批人身份 · 签署依据 · 审计记录</text>
+<rect x="1846" y="2016" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="1868" y="2039" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="1890" y="2063" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">工具与外部集成</text>
+<text x="1870" y="2103" font-size="22" fill="#395268" font-weight="400" text-anchor="start">工具绑定 · HTTP / OpenAPI / MCP</text>
+<text x="1870" y="2137" font-size="22" fill="#395268" font-weight="400" text-anchor="start">先记意图 · 事后核对 · 防止重复调用</text>
+<rect x="64" y="2176" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="86" y="2199" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="108" y="2223" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">材料、证据与交付</text>
+<text x="88" y="2263" font-size="22" fill="#395268" font-weight="400" text-anchor="start">上传与封存 · 原件摘要 · 来源索引</text>
+<text x="88" y="2297" font-size="22" fill="#395268" font-weight="400" text-anchor="start">交付规范 · 证据门禁 · 产物下载</text>
+<rect x="658" y="2176" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="680" y="2199" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="702" y="2223" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">存储与恢复</text>
+<text x="682" y="2263" font-size="22" fill="#395268" font-weight="400" text-anchor="start">SQLite 分库 · 原子提交 · 幂等回执</text>
+<text x="682" y="2297" font-size="22" fill="#395268" font-weight="400" text-anchor="start">历史归档 · 版本迁移 · 中断恢复</text>
+<rect x="1252" y="2176" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="1274" y="2199" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="1296" y="2223" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">SPI 与领域运行</text>
+<text x="1276" y="2263" font-size="22" fill="#395268" font-weight="400" text-anchor="start">扩展登记 · 能力协商 · 信任与装载</text>
+<text x="1276" y="2297" font-size="22" fill="#395268" font-weight="400" text-anchor="start">SDK 构建 · ZIP 激活 · ESM / WASM</text>
+<rect x="1846" y="2176" width="570" height="143" rx="13" fill="#FFFFFF" stroke="#DAD6EA" stroke-width="1.5"/>
+<rect x="1868" y="2199" width="6" height="28" rx="3" fill="#624594" stroke="none" stroke-width="1.5"/>
+<text x="1890" y="2223" font-size="27" fill="#122C42" font-weight="650" text-anchor="start">共享 Web 工作台</text>
+<text x="1870" y="2263" font-size="22" fill="#395268" font-weight="400" text-anchor="start">Web Core · SDK · Kit · 模块隔离</text>
+<text x="1870" y="2297" font-size="22" fill="#395268" font-weight="400" text-anchor="start">流程视图 · 图片缩放 · 标注与字段复核</text>
+</g>
+<g id="trace">
+<rect x="64" y="2345" width="2352" height="132" rx="16" fill="#102E47" stroke="none" stroke-width="1.5"/>
+<text x="94" y="2389" font-size="26" fill="#FFFFFF" font-weight="650" text-anchor="start">单个值的追溯路径</text>
+<text x="2385" y="2389" font-size="22" fill="#D0E3F2" font-weight="400" text-anchor="end">从原件到审批，保留每一次机器判断与人工改动</text>
+<text x="95" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L0  原件摘要</text>
+<path d="M333 2434h106" fill="none" stroke="#8BC0CF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M431 2426l8 8 -8 8" fill="none" stroke="#8BC0CF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="486" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L1  页码与区域</text>
+<path d="M724 2434h106" fill="none" stroke="#8BC0CF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M822 2426l8 8 -8 8" fill="none" stroke="#8BC0CF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="877" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L1  原文和分值</text>
+<path d="M1115 2434h106" fill="none" stroke="#8BC0CF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1213 2426l8 8 -8 8" fill="none" stroke="#8BC0CF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1268" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L2  复核决定</text>
+<path d="M1506 2434h106" fill="none" stroke="#8BC0CF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1604 2426l8 8 -8 8" fill="none" stroke="#8BC0CF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1659" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L1  输出单元格</text>
+<path d="M1897 2434h106" fill="none" stroke="#8BC0CF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1995 2426l8 8 -8 8" fill="none" stroke="#8BC0CF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2050" y="2443" font-size="25" fill="#FFFFFF" font-weight="550" text-anchor="start">L0  产物与签署</text>
+<text x="64" y="2517" font-size="21" fill="#395268" font-weight="500" text-anchor="start">M0  先冻结基线、样本和评测口径   /   M1–M3 为主计划，M4 独立决策。</text>
+<text x="2415" y="2517" font-size="21" fill="#395268" font-weight="500" text-anchor="end">DevDesk   ·   L1 通用材料处理与报表能力增强计划</text>
+</g>
+</g>
+</svg>

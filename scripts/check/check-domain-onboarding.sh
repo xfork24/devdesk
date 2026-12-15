@@ -8,6 +8,8 @@ out=target/web/domain-onboarding.zip
 mkdir -p target/web
 node --test tests/entrypoints/report_sdk.mjs
 "$DEVDESK_PYTHON" -B tests/entrypoints/report_materials.py
+"$DEVDESK_PYTHON" -B tests/entrypoints/material_v4.py
+"$DEVDESK_PYTHON" -B tests/entrypoints/report_package.py --multi --host "$host" --web web/dist/core
 "$DEVDESK_PYTHON" -B tests/entrypoints/report_samples.py Samples.test_holdout_comparison Samples.test_independent_errors
 "$DEVDESK_PYTHON" -B plugins/domain-onboarding/build.py "$out"
 "$DEVDESK_PYTHON" -B tests/entrypoints/domain_onboarding.py --host "$host" --archive "$out"

@@ -134,9 +134,21 @@ function Service({
       ) : (
         <p>本机已检测到材料处理器。使用时需声明接口并具有项目材料访问权限。</p>
       )}
+      {item.service === "report" && runtime?.report_versions && (
+        <p>本机支持的报表规则版本 {runtime.report_versions.join("、")}</p>
+      )}
       {item.service === "ocr" && (
         <>
           <h4>{options ? "项目识别方案" : "本机识别方案"}</h4>
+          {options && options.material_version >= 4 && (
+            <p>
+              {options.calibration_version
+                ? "项目校准表版本 " +
+                  options.calibration_version.slice(0, 12) +
+                  "。使用校准分时，缺分需复核。"
+                : "项目未配置校准表，保留引擎原始分和评分来源。"}
+            </p>
+          )}
           <p className="muted">{notice}</p>
           <ul>
             {profiles?.profiles?.map((profile: Row) => (

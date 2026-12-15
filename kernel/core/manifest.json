@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v15",
+  "bundle_version": "core-v16",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
@@ -117,7 +117,8 @@
       "tools/builtin-tool-package-prepare-v2.json",
       "tools/builtin-tool-package-release-v1.json",
       "tools/builtin-tool-material-process-v2.json",
-      "tools/builtin-tool-material-process-v3.json"
+      "tools/builtin-tool-material-process-v3.json",
+      "tools/builtin-tool-material-process-v4.json"
     ],
     "permission_profile": [
       "permissions/profiles/builtin-permission-harness-full-access-v2.json",

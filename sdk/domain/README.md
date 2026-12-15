@@ -37,3 +37,7 @@ node sdk/domain/cli/devdesk-domain.mjs compile-rules "$SESSION" --global --diges
 `compile-model` 携带 `--base-model`、`--url` 和 `--project` 时读取已保存的项目选择，以共同基线核对当前采用和新需求。固定流程通过 Host 核实 Standard 快照与覆盖项，将可精确表达的工具来源字段映射回模型。遇到同一字段双改、无法解释的结构变化或包含项目常量的改动时停止，避免覆盖现有规则。固定流程的上线继续使用对应的规范采用与发布流程。
 
 对无固定流程的目标团队，项目内的个人 Skill 保留原引用。生成包只记录这组引用的摘要。若岗位职责、运行授权或对应的生成技能冲突，需要先在当前项目核对。执行 `select-model` 查看预演时，`project_methods` 会列出待保留的引用。批准确切预演后，SDK 在项目内绑定新岗位和原 Skill，再切换项目选择。原选择可通过采用回执回退。具体演练见[改进与再生成试验](../../tests/live/domain_onboarding/RSI.md)。
+
+## 材料处理修订 4
+
+使用前从目标项目查询 `document_capabilities` 和 `ocr_options`，核对 `material_version`、`report_versions` 与授权修订。接口见[材料处理指南](../../docs/sdk/material-v4.md)。`process-materials` 可离线处理样例并评估校准表，`build-report` 可编译[多表规则 v2](lib/materials/plan-v2.schema.json)。项目内材料回执由 Host 按命令编号核对。

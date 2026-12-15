@@ -1,0 +1,128 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-material-process",
+  "revision": 4,
+  "name": "Process Project Materials",
+  "scope": "global",
+  "data": {
+    "qualified_name": "material.process",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "operation": {
+          "type": "string",
+          "enum": [
+            "inspect",
+            "preview",
+            "render",
+            "recognize",
+            "workbook",
+            "workbook_read",
+            "ocr_options",
+            "document_capabilities",
+            "pdf_read",
+            "word_read",
+            "sheet_read",
+            "image_info",
+            "pdf_merge",
+            "pdf_render",
+            "image_transform",
+            "word_write",
+            "sheet_write",
+            "layout",
+            "extract"
+          ]
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "minItems": 0,
+          "maxItems": 8
+        },
+        "plan": {
+          "type": "object"
+        },
+        "day": {
+          "type": "string"
+        },
+        "regions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {
+            "type": "object"
+          }
+        },
+        "workbook": {
+          "type": "object"
+        },
+        "range": {
+          "type": "object"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "document": {
+          "type": "object",
+          "description": "layout: templates, ocr_command, optional quad. extract: fields or table.columns, optional ocr_command, layout_command or scans. References are project-local command IDs."
+        },
+        "ocr": {
+          "type": "object",
+          "properties": {
+            "profile": {
+              "type": "string"
+            },
+            "policy_revision": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "profile",
+            "policy_revision"
+          ],
+          "additionalProperties": false
+        },
+        "calibration": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "language",
+            "script",
+            "fields"
+          ],
+          "properties": {
+            "version": {
+              "type": "string"
+            },
+            "language": {
+              "type": "string"
+            },
+            "script": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "object"
+            }
+          }
+        },
+        "expected_projection": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "operation",
+        "materials"
+      ]
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

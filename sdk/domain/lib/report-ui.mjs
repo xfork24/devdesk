@@ -147,7 +147,10 @@ function Feedback({ project_id, epoch, request, workbook }) {
 function screen({ project_id, epoch, request, report }) {
   const [day, setDay] = useState(localDateInputValue);
   const [revision, setRevision] = useState(1);
-  const [files, setFiles] = useState([[], [], []]);
+  const inputCount = report.labels.length;
+  const blank = () =>
+    Array.from({ length: inputCount + Number(!!report.template) }, () => []);
+  const [files, setFiles] = useState(blank);
   const [uploads, setUploads] = useState({});
   const [received, setReceived] = useState({});
   const [status, setStatus] = useState("");
@@ -162,7 +165,7 @@ function screen({ project_id, epoch, request, report }) {
   const unchanged =
     correction?.day === day &&
     correction.materials
-      .slice(0, 2)
+      .slice(0, inputCount)
       .every((file, i) => files[i][0]?.sha256 === file.sha256);
   const ready =
     day &&
@@ -173,7 +176,7 @@ function screen({ project_id, epoch, request, report }) {
     Number.isInteger(revision) &&
     revision > 0 &&
     labels.every((_, i) => files[i].length === 1) &&
-    (!report.template || files[2][0]?.sha256 === report.template);
+    (!report.template || files[inputCount][0]?.sha256 === report.template);
 
   useEffect(() => {
     let active = true;
@@ -262,7 +265,9 @@ function screen({ project_id, epoch, request, report }) {
             data.day,
             Math.max(data.revision, revisions.get(data.day) || 0),
           );
-          const prior = data.materials[2];
+          const prior = data.materials.find(
+            (f) => f.sha256 === report.template,
+          );
           if (prior && prior.sha256 === report.template) template = prior;
         }
         for (const r of rows) {
@@ -297,7 +302,11 @@ function screen({ project_id, epoch, request, report }) {
           }),
       );
       if (template)
-        setFiles((old) => (old[2].length ? old : [old[0], old[1], [template]]));
+        setFiles((old) =>
+          old[inputCount].length
+            ? old
+            : [...old.slice(0, inputCount), [template]],
+        );
     };
     let timer;
     const load = async () => {
@@ -321,9 +330,11 @@ function screen({ project_id, epoch, request, report }) {
     setDay(batch.day);
     setRevision(next);
     setError("");
-    setStatus("请重新上传两份完整原表，核对后生成新版。");
-    const t = batch.materials[2];
-    setFiles([[], [], t && t.sha256 === report.template ? [t] : []]);
+    setStatus("请重新上传全部原表，核对后生成新版。");
+    const t = batch.materials.find((f) => f.sha256 === report.template);
+    const nextFiles = blank();
+    if (t) nextFiles[inputCount] = [t];
+    setFiles(nextFiles);
   }
 
   async function submit(event) {
@@ -501,7 +512,7 @@ function screen({ project_id, epoch, request, report }) {
             { key: i },
             h(MaterialPicker, {
               projectId: project_id,
-              purpose: i === 2 ? "template" : "input",
+              purpose: i === inputCount ? "template" : "input",
               label: "上传 " + title,
               value: files[i],
               multiple: false,
@@ -513,7 +524,9 @@ function screen({ project_id, epoch, request, report }) {
             }),
           ),
         ),
-        report.template && files[2][0] && files[2][0].sha256 !== report.template
+        report.template &&
+          files[inputCount][0] &&
+          files[inputCount][0].sha256 !== report.template
           ? h("p", { role: "alert" }, "模板与已确认版本不同。")
           : null,
         h("button", { type: "submit", disabled: !ready }, "生成报表"),

@@ -9,7 +9,15 @@ import { digest } from "./model-revision.mjs";
 import { refreshCatalogDigest } from "./domain-model.mjs";
 
 export function processMaterials(sdk, input, local = false) {
-  const script = path.join(sdk.root, "lib/materials/run.py");
+  const v4 =
+    ["layout", "extract", "calibrate"].includes(input.operation) ||
+    input.plan?.version === 2 ||
+    input.calibration !== undefined;
+  const script = path.join(
+    sdk.root,
+    "lib/materials",
+    v4 ? "run_v4.py" : "run.py",
+  );
   const run = spawnSync(
     process.env.DEVDESK_PYTHON ?? "python3",
     ["-E", "-B", script, ...(local ? ["--local"] : [])],
@@ -39,6 +47,7 @@ export function reportModel(plan, mode = "rust") {
   const receipt = {
     output: "object",
     plan_digest: "string",
+    ...(plan.version === 2 ? { projection_digest: "string" } : {}),
     row_count: "integer",
     sha256: "string",
     verified: { type: "boolean", enum: [true] },
@@ -55,7 +64,12 @@ export function reportModel(plan, mode = "rust") {
       mode === "agent_auto"
         ? { reviewer: "核对成品来源，遇到错误退回责任岗位。" }
         : {},
-    bindings: { report: "builtin-tool-material-process:1" },
+    bindings: {
+      report:
+        plan.version === 2
+          ? "builtin-tool-material-process:4"
+          : "builtin-tool-material-process:1",
+    },
     entities: {
       batch: {
         name: "制表批次",
@@ -82,7 +96,9 @@ export function reportModel(plan, mode = "rust") {
         fields: receipt,
         producedBy: "report",
         acceptance:
-          "两表分别校验、聚合、按组一对一关联。核对工作簿回读及封存摘要。",
+          plan.version === 2
+            ? "各表分别校验、聚合、按组一对一关联。核对工作簿回读及封存摘要。"
+            : "两表分别校验、聚合、按组一对一关联。核对工作簿回读及封存摘要。",
       },
     },
     workflows: {
@@ -107,7 +123,7 @@ export function reportModel(plan, mode = "rust") {
       },
     },
   };
-  if (plan.compute.settlement) {
+  if (plan.compute?.settlement) {
     const steps = model.workflows.generate.steps;
     const render = steps[0];
     model.workers = {
@@ -223,7 +239,10 @@ function retainReports(files, archive, plan, proof) {
       if (
         source.identity !== id + ".generate" ||
         source.data.steps.length !== 1 ||
-        step.executor?.tool_ref !== "builtin-tool-material-process:1" ||
+        step.executor?.tool_ref !==
+          (oldPlan?.version === 2
+            ? "builtin-tool-material-process:4"
+            : "builtin-tool-material-process:1") ||
         oldPlan?.domain?.id !== id ||
         oldPlan.domain.revision !== rev
       )
@@ -237,7 +256,7 @@ function retainReports(files, archive, plan, proof) {
         },
         name: oldPlan.domain.name,
         plan_digest: digest(oldPlan),
-        labels: oldPlan.sources.map((s) => s.sheet),
+        labels: oldPlan.sources.map((s) => s.name ?? s.sheet),
         batch: id + ".batch:" + rev,
         workbook: id + ".workbook:" + rev,
         template: oldPlan.output.template_sha256 ?? null,
@@ -273,7 +292,7 @@ export function reportPage(files, plan, proof, previous) {
   const entry = "ui/web/reports.mjs";
   const contributions = "ui/contributions.json";
   const { id, name, revision } = plan.domain;
-  if (plan.compute.settlement) {
+  if (plan.compute?.settlement) {
     // The domain runtime mounts a single module. Leave explicit extension
     // points that cannot silently issue an unimplemented settlement report.
     files.set(
@@ -362,7 +381,7 @@ export function settleRight(value, rule) {
     },
     name,
     plan_digest: proof.plan_digest,
-    labels: plan.sources.map((s) => s.sheet),
+    labels: plan.sources.map((s) => s.name ?? s.sheet),
     batch: id + ".batch:" + revision,
     workbook: id + ".workbook:" + revision,
     template: plan.output.template_sha256 ?? null,
@@ -424,6 +443,16 @@ export function reportReceipt(plan, proof, result, sdk) {
         "trial-web.mjs",
         "plan.schema.json",
         "requirements.txt",
+        ...(plan.version === 2
+          ? [
+              "run_v4.py",
+              "layout.py",
+              "extract.py",
+              "calibration.py",
+              "report_v2.py",
+              "plan-v2.schema.json",
+            ]
+          : []),
       ].map((file) => [
         file,
         sha(readFileSync(path.join(sdk.root, "lib/materials", file))),

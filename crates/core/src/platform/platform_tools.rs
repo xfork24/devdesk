@@ -62,7 +62,9 @@ impl PlatformToolRequest {
                         | "pdf_read"
                         | "sheet_read"
                         | "word_read"
-                        | "image_info",
+                        | "image_info"
+                        | "layout"
+                        | "extract",
                     ) => true,
                     // A selected OCR profile can invoke a billable provider.
                     Some("recognize") => self.arguments.get("ocr").is_none(),

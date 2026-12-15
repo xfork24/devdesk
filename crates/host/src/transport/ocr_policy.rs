@@ -261,6 +261,14 @@ fn prepare(
     )
 }
 
+pub(super) fn validate_revision(project: &str, selector: &Value) -> Result<()> {
+    let policy = project_policy(project)?;
+    require(
+        selector["policy_revision"] == configuration_hash(&("ocr/1", project, &policy)),
+        "原 OCR 授权已变更，请核对识别回执",
+    )
+}
+
 pub(super) fn resolve(
     engine: &Engine,
     project: &str,
@@ -317,8 +325,20 @@ pub(super) fn resolve(
     )?;
     let concurrency = policy["concurrency"].as_u64().unwrap_or(1);
     require((1..=8).contains(&concurrency), "OCR 并发数须为 1 至 8")?;
-    let context = json!({"profiles":profiles,"selected":selected.unwrap_or("local"),
+    let mut context = json!({"profiles":profiles,"selected":selected.unwrap_or("local"),
         "metered":metered,"concurrency":concurrency,"policy_revision":revision,"batch_id":key});
+    if let Some(version) = policy["calibration"]["version"].as_str() {
+        context["calibration_version"] = json!(version);
+    }
+    if let Some(selection) = params.get("calibration") {
+        require(
+            selected.is_some()
+                && selection["version"].is_string()
+                && selection["version"] == context["calibration_version"],
+            "校准版本或项目授权不匹配",
+        )?;
+        context["calibration"] = policy["calibration"].clone();
+    }
     require(context.to_string().len() < 64 * 1024, "OCR 配置过大")?;
     Ok(context)
 }

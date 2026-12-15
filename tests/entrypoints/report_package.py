@@ -21,6 +21,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from domain_client import Client
+from material_v4 import reconciliation
 from openpyxl import load_workbook
 from report_materials import ROOT, Reports, digest
 
@@ -51,7 +52,7 @@ def upload(client, scope, m):
     return client.call("material.commit", **scope, upload_id=upload["upload_id"])
 
 
-def exercise(origin, archive, proof, output, browser=False):
+def exercise(origin, archive, proof, output, browser=False, multi=False):
     client = Client(origin)
     body = base64.b64encode(archive.read_bytes()).decode()
     review = client.call("domain.review", archive=body)
@@ -87,6 +88,10 @@ def exercise(origin, archive, proof, output, browser=False):
     )
     batch = Reports()
     batch.setUp()
+    if multi:
+        batch.request = reconciliation()
+        batch.day, batch.plan = batch.request["day"], batch.request["plan"]
+    domain = batch.plan["domain"]["id"]
     refs = [upload(client, scope, m) for m in batch.request["materials"]]
     preview = client.call(
         "material.process",
@@ -97,7 +102,10 @@ def exercise(origin, archive, proof, output, browser=False):
         day=batch.day,
         plan=batch.plan,
     )
-    assert preview["samples"][0]["values"][-3:] == ["30", "12", "2.50"], preview
+    if multi:
+        assert preview["samples"][0]["values"][5:7] == ["20", "3"]
+    else:
+        assert preview["samples"][0]["values"][-3:] == ["30", "12", "2.50"], preview
     assert preview["plan_digest"] == proof["plan_digest"]
     short = [{k: x[k] for k in ("material_id", "sha256")} for x in refs]
     assert (
@@ -132,7 +140,7 @@ def exercise(origin, archive, proof, output, browser=False):
             command_id=uuid4().hex,
             operation="render",
             materials=refs,
-            day="2026-12-15",
+            day="2026-11-01",
             plan=batch.plan,
         )
     except RuntimeError as failure:
@@ -144,7 +152,7 @@ def exercise(origin, archive, proof, output, browser=False):
         "domain.entity.put",
         **owner,
         expected_revision=0,
-        type_ref="construction-daily.batch:1",
+        type_ref=domain + ".batch:1",
         command_id=uuid4().hex,
         data={"materials": refs, "revision": 1, "day": batch.day},
     )
@@ -179,7 +187,7 @@ def exercise(origin, archive, proof, output, browser=False):
         "query.domain.entities",
         project_id=project,
         epoch=epoch,
-        types=["construction-daily.workbook:1"],
+        types=[domain + ".workbook:1"],
     )["records"]
     assert (
         len(submissions) == 1
@@ -192,13 +200,27 @@ def exercise(origin, archive, proof, output, browser=False):
     ) as file:
         data = file.read()
     assert digest(data) == result["sha256"] == result["output"]["sha256"]
-    assert [c.value for c in load_workbook(io.BytesIO(data))["日报"][3]] == [
-        "一",
-        "A",
-        30,
-        12,
-        2.5,
-    ]
+    if multi:
+        assert preview["projection_digest"] == result["projection_digest"]
+        assert [c.value for c in load_workbook(io.BytesIO(data))["Check"][3]] == [
+            "A",
+            "03",
+            100,
+            80,
+            77,
+            20,
+            3,
+            2,
+            0.77,
+        ]
+    else:
+        assert [c.value for c in load_workbook(io.BytesIO(data))["日报"][3]] == [
+            "一",
+            "A",
+            30,
+            12,
+            2.5,
+        ]
     if browser:
         second = client.call(
             "domain.project.create",
@@ -230,6 +252,7 @@ def exercise(origin, archive, proof, output, browser=False):
                 str(output),
                 batch.day,
                 "reject",
+                "multi" if multi else "",
             ],
             check=True,
             timeout=90,
@@ -256,6 +279,9 @@ def main():
     parser.add_argument(
         "--web", type=Path, help="Built Web Core. Also run the real browser path."
     )
+    parser.add_argument(
+        "--multi", action="store_true", help="Run named-source v2 reconciliation"
+    )
     args = parser.parse_args()
     output = (
         args.output.resolve()
@@ -275,6 +301,10 @@ def main():
     env["HOME"] = str(output)
     env["DEVDESK_ACCESS_TOKEN"] = secrets.token_hex(32)
     os.environ["DEVDESK_VERIFY_ACCESS_TOKEN"] = env["DEVDESK_ACCESS_TOKEN"]
+    source = ROOT / "tests/fixtures/domain-models/report-plan.json"
+    if args.multi:
+        source = output / "multi.json"
+        source.write_text(json.dumps(reconciliation()["plan"]))
     target = output / "report.zip"
     receipt = output / "manifest.json"
     subprocess.run(
@@ -282,7 +312,7 @@ def main():
             "node",
             str(args.sdk.resolve() / "cli/devdesk-domain.mjs"),
             "build-report",
-            str(ROOT / "tests/fixtures/domain-models/report-plan.json"),
+            str(source),
             "--out",
             str(target),
             "--manifest",
@@ -319,7 +349,9 @@ def main():
                 origin = re.search(r"http://127\.0\.0\.1:[1-9]\d*", log.read_text())
                 if origin:
                     try:
-                        exercise(origin[0], target, proof, output, bool(args.web))
+                        exercise(
+                            origin[0], target, proof, output, bool(args.web), args.multi
+                        )
                     except urllib.error.HTTPError as failure:
                         raise RuntimeError(failure.read().decode()) from None
                     return

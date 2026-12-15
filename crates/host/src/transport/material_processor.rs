@@ -13,14 +13,15 @@ use std::{
     time::{Duration, Instant},
 };
 
+#[path = "material_v4.rs"]
+mod material_v4;
 #[path = "ocr_policy.rs"]
 mod ocr_policy;
 
 /// Only the managed, deterministic report writer can resume an interrupted
 /// invocation. Inspection, plugin handlers and Agent tools cannot opt in.
 fn local_render(request: &devdesk_core::PlatformToolRequest) -> bool {
-    if request.definition_ref.as_deref() != Some("builtin-tool-material-process:1")
-        || request.definition.qualified_name != "material.process"
+    if request.definition.qualified_name != "material.process"
         || request.definition.implementation != "platform"
         || request.definition.handler.is_some()
         || request.caller.is_some()
@@ -36,7 +37,16 @@ fn local_render(request: &devdesk_core::PlatformToolRequest) -> bool {
     else {
         return false;
     };
-    (2..=3).contains(&pins.len())
+    let eligible = match request.definition_ref.as_deref() {
+        Some("builtin-tool-material-process:1") => {
+            (2..=3).contains(&pins.len()) && !material_v4::needed(&request.arguments)
+        }
+        Some("builtin-tool-material-process:4") => {
+            material_v4::render_pins(&request.arguments["plan"], &pins)
+        }
+        _ => false,
+    };
+    eligible
         && pins
             .iter()
             .all(|m| m.project_id == request.project_id && !m.purpose.starts_with("holdout:"))
@@ -69,11 +79,17 @@ pub(crate) fn recovery_fingerprint(request: &devdesk_core::PlatformToolRequest) 
             &std::fs::read(root.join("lib/materials").join(name)).ok()?,
         ));
     }
-    Some(configuration_hash(&(
-        "material-render/v1",
-        executable,
-        runtime,
-    )))
+    let tag = if material_v4::needed(&request.arguments) {
+        for name in material_v4::FILES {
+            runtime.push(MaterialRef::digest(
+                &std::fs::read(root.join("lib/materials").join(name)).ok()?,
+            ));
+        }
+        "material-render/v2"
+    } else {
+        "material-render/v1"
+    };
+    Some(configuration_hash(&(tag, executable, runtime)))
 }
 
 fn render_pin(project: &str, params: &Value, result: &Value) -> Result<MaterialRef> {
@@ -89,7 +105,14 @@ fn render_pin(project: &str, params: &Value, result: &Value) -> Result<MaterialR
             && result["day"] == params["day"]
             && result["row_count"].as_u64().is_some_and(|n| n > 0)
             && result["plan_digest"] == configuration_hash(plan)
-            && result["sha256"] == reference.sha256,
+            && result["sha256"] == reference.sha256
+            && (plan["version"] != 2
+                || (result["projection_digest"]
+                    .as_str()
+                    .is_some_and(devdesk_adapters::domain_packages::is_digest)
+                    && params
+                        .get("expected_projection")
+                        .is_none_or(|v| *v == result["projection_digest"]))),
         "原制表回执与项目、输入、规则或成品不符",
     )?;
     Ok(reference)
@@ -193,7 +216,11 @@ pub(crate) fn execute_with_timeout(
 
 fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
     let root = sdk_root()?;
-    let script = root.join("lib/materials/run.py");
+    let script = root.join(if material_v4::needed(input) {
+        "lib/materials/run_v4.py"
+    } else {
+        "lib/materials/run.py"
+    });
     require(script.is_file(), "当前 SDK 缺少材料处理器")?;
     let mut cmd = Command::new(python(&root));
     cmd.env_clear()
@@ -232,7 +259,24 @@ fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
         .with_context("material.process", failure.clone()));
     }
     require(value["result"].is_object(), "材料处理器没有返回结果")?;
-    Ok(value["result"].take())
+    let mut result = value["result"].take();
+    if matches!(
+        input["operation"].as_str(),
+        Some("document_capabilities" | "ocr_options")
+    ) {
+        let ready = material_v4::installed(&root);
+        result["material_version"] = json!(if ready { 4 } else { 3 });
+        if ready {
+            result["report_versions"] = json!([1, 2]);
+            if let Some(ops) = result["operations"].as_array_mut() {
+                ops.extend([json!("layout"), json!("extract")]);
+            }
+            if let Some(version) = context.and_then(|c| c.get("calibration_version")) {
+                result["calibration_version"] = version.clone();
+            }
+        }
+    }
+    Ok(result)
 }
 
 /// Discover the public local runtime only. No project policy, images, paths,
@@ -251,13 +295,13 @@ pub(crate) fn catalog(include_runtime: bool) -> Value {
         (
             "inspect",
             "文档解析",
-            "预览文本、CSV、JSON、图片和办公文档，保留材料摘要。",
-            &["inspect", "document_capabilities"][..],
+            "提取文本、图片和办公文档的字段、明细与来源，标记缺项及分页。",
+            &["inspect", "document_capabilities", "extract"][..],
         ),
         (
             "ocr",
             "OCR 识别",
-            "按区域提取原文、定位与候选。支持专用 OCR 模型、视觉 LLM、Apple Vision 和 Tesseract。外发须有项目授权。",
+            "按区域提取原文、候选、原始分及可选校准分。支持专用 OCR 模型、视觉 LLM、Apple Vision 和 Tesseract。外发须有项目授权。",
             &["ocr_options", "recognize"],
         ),
         (
@@ -281,17 +325,17 @@ pub(crate) fn catalog(include_runtime: bool) -> Value {
         (
             "image",
             "场景图片",
-            "检查尺寸与方向、选帧、纠偏、裁剪、透视校正并导出 PNG。",
-            &["image_info", "image_transform"],
+            "检查尺寸与方向、选帧、锚点定位、裁剪、透视校正并导出 PNG。",
+            &["image_info", "image_transform", "layout"],
         ),
         (
             "report",
             "报表生成",
-            "按声明的报表规则试算、生成工作簿并核验。",
+            "按业务日独立分组、多表对账、试算及回读核验。",
             &["preview", "render"],
         ),
     ];
-    let mut result = json!({"handler":"material.process","version":3,
+    let mut result = json!({"handler":"material.process","version":4,
         "services":services.iter().map(|(id,name,description,operations)|json!({
             "id":id,"name":name,"description":description,"operations":operations
         })).collect::<Vec<_>>()});
@@ -310,12 +354,35 @@ pub(crate) fn workflow_process(
     request: &devdesk_core::PlatformToolRequest,
 ) -> Result<Value> {
     let mut input = request.arguments.clone();
+    if material_v4::needed(&input) {
+        let reference = request
+            .caller
+            .as_ref()
+            .map(|c| c.tool_ref.as_str())
+            .or(request.definition_ref.as_deref());
+        require(
+            reference == Some("builtin-tool-material-process:4"),
+            "此材料能力需要工具修订 4",
+        )?;
+    }
     input["command_id"] = json!(configuration_hash(&(
         &request.execution_id,
         &request.arguments
     )));
     let issuer = (input["operation"] == "render").then(|| configuration_hash(request));
-    process_scoped(engine, &request.project_id, &input, issuer)
+    let mut result = process_scoped(engine, &request.project_id, &input, issuer)?;
+    if matches!(
+        input["operation"].as_str(),
+        Some("layout" | "recognize" | "pdf_render")
+    ) && (request.definition_ref.as_deref() == Some("builtin-tool-material-process:4")
+        || request
+            .caller
+            .as_ref()
+            .is_some_and(|c| c.tool_ref == "builtin-tool-material-process:4"))
+    {
+        result["command_id"] = input["command_id"].clone();
+    }
+    Ok(result)
 }
 
 fn process_scoped(
@@ -333,7 +400,8 @@ fn process_scoped(
         .ok_or_else(|| err("invalid_params", "需要材料操作"))?;
     let (minimum, maximum, extension) = match operation {
         "inspect" | "preview" | "render" | "recognize" => (1, 8, None),
-        "workbook_read" | "image_info" | "pdf_read" | "sheet_read" | "word_read" => (1, 1, None),
+        "layout" | "extract" | "workbook_read" | "image_info" | "pdf_read" | "sheet_read"
+        | "word_read" => (1, 1, None),
         "ocr_options" | "document_capabilities" => (0, 0, None),
         "workbook" => (0, 0, Some(".xlsx")),
         "pdf_merge" => (2, 8, Some(".pdf")),
@@ -354,6 +422,14 @@ fn process_scoped(
         params.get("document").is_none_or(Value::is_object),
         "文档参数须为对象",
     )?;
+    require(
+        params.get("calibration").is_none()
+            || (operation == "recognize"
+                && params["ocr"].is_object()
+                && params["calibration"].is_object()),
+        "校准须指定 OCR 方案",
+    )?;
+    require(params.get("_evidence").is_none(), "不可直接传入识别回执")?;
     let refs = raw.iter().map(|item| {
         // For inspection a model can use the exact immutable identity without
         // transcribing media types, purposes and sizes from an earlier turn.
@@ -399,7 +475,40 @@ fn process_scoped(
             context.as_ref(),
         );
     }
+    let evidence = if matches!(operation, "layout" | "extract") {
+        Some(material_v4::evidence(
+            engine,
+            &refs[0],
+            &params["document"],
+        )?)
+    } else {
+        None
+    };
+    if let Some(expected) = params.get("expected_projection") {
+        require(
+            operation == "render"
+                && params["plan"]["version"] == 2
+                && expected
+                    .as_str()
+                    .is_some_and(devdesk_adapters::domain_packages::is_digest),
+            "试算摘要只适用于报表规则 v2 的制表请求",
+        )?;
+    }
     let digest = match operation {
+        "render" if params.get("expected_projection").is_some() => configuration_hash(&(
+            operation,
+            &refs,
+            &params["plan"],
+            &params["day"],
+            &params["expected_projection"],
+        )),
+        "recognize" if params.get("calibration").is_some() => configuration_hash(&(
+            operation,
+            &refs,
+            &params["regions"],
+            &params["ocr"],
+            &params["calibration"],
+        )),
         "inspect" | "preview" | "render" => {
             configuration_hash(&(operation, &refs, &params["plan"], &params["day"]))
         }
@@ -452,10 +561,12 @@ fn process_scoped(
             engine.read_material(&output)?;
             return Ok(result.clone());
         }
-        if operation == "recognize" && params.get("ocr").is_some() {
+        if prior.get("result_digest").is_some()
+            || (operation == "recognize" && params.get("ocr").is_some())
+        {
             require(
                 prior["result_digest"] == configuration_hash(&prior["result"]),
-                "OCR 回执已损坏",
+                "材料回执已损坏",
             )?;
         }
         if let Some(value) = prior["result"].get("output") {
@@ -474,8 +585,19 @@ fn process_scoped(
         Ok(json!({"name":item.name,"sha256":item.sha256,"content_base64":STANDARD.encode(bytes)}))
     }).collect::<Result<Vec<_>>>()?;
     let mut input = json!({"operation":operation,"materials":materials});
+    if let Some(value) = evidence {
+        input["_evidence"] = value;
+    }
     for k in [
-        "plan", "day", "regions", "workbook", "range", "document", "filename",
+        "calibration",
+        "expected_projection",
+        "plan",
+        "day",
+        "regions",
+        "workbook",
+        "range",
+        "document",
+        "filename",
     ] {
         if let Some(v) = params.get(k) {
             input[k] = v.clone()
@@ -578,7 +700,20 @@ fn process_scoped(
         "分析结果超过限额，请拆分材料",
     )?;
     let mut record = json!({"digest":digest,"result":result});
-    if operation == "render" || (operation == "recognize" && params.get("ocr").is_some()) {
+    if matches!(operation, "recognize" | "layout" | "extract" | "pdf_render") {
+        record["sources"] = json!(refs);
+        record["operation"] = json!(operation);
+        if operation == "pdf_render" {
+            record["whole_page"] = json!(
+                params["document"].get("rect").is_none()
+                    && params["document"].get("quad").is_none()
+            );
+        }
+        if let Some(selector) = params.get("ocr") {
+            record["ocr"] = selector.clone();
+        }
+    }
+    if operation == "render" || record.get("operation").is_some() {
         record["result_digest"] = json!(configuration_hash(&result));
     }
     if operation == "render" {

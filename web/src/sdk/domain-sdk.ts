@@ -103,3 +103,5 @@ export {
   type MaterialRef,
   type MaterialUploadOptions,
 } from "./materials";
+
+export type * from "./material-processing";

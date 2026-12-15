@@ -37,6 +37,18 @@ fn only_local_workflow_render_can_request_reentry() {
     second.material_id = id();
     let r = request(&project, &[material, second]);
     assert!(local_render(&r));
+    let mut v4 = r.clone();
+    v4.definition_ref = Some("builtin-tool-material-process:4".into());
+    v4.arguments["plan"] =
+        json!({"version":2,"sources":[{"name":"first.xlsx"},{"name":"second.xlsx"}]});
+    assert!(!local_render(&v4)); // duplicate file names
+    v4.arguments["materials"][1]["name"] = json!("second.xlsx");
+    assert!(local_render(&v4));
+    v4.arguments["plan"]["output"] = json!({"template_sha256":"a".repeat(64)});
+    assert!(!local_render(&v4));
+    v4.arguments["plan"]["output"] = json!({});
+    v4.definition_ref = r.definition_ref.clone();
+    assert!(!local_render(&v4));
     let caller = json!({"execution_id":id(), "session_id":id(), "turn_id":id(),
         "operation_id":id(), "request_id":null, "call_id":id(), "tool_ref":"builtin-tool-material-process:1"});
     for (pointer, value) in [

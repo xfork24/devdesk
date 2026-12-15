@@ -262,6 +262,7 @@
     "builtin-tool-material-process:1": [],
     "builtin-tool-material-process:2": [],
     "builtin-tool-material-process:3": [],
+    "builtin-tool-material-process:4": [],
     "builtin-tool-materials-capture:2": [
       {
         "reference": "builtin-devdesk-workflow-smoke:1",
