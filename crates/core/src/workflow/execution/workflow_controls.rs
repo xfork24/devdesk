@@ -655,6 +655,9 @@ impl Engine {
     ) -> Result<Value> {
         crate::discussion_rules::require_current(&root.instance.plan.document)?;
         if root.record.id == root.instance.root_instance_id {
+            if let Some(reader) = &self.domain_reader {
+                commit.witness(reader.workflow_completion_reads(self, root)?)?;
+            }
             commit.witness([crate::workflow_delegation::completion_guard(
                 self,
                 &root.record.id,

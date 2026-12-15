@@ -28,13 +28,17 @@ pub(super) fn inspect(
     engine: &Engine,
     request: &devdesk_core::PlatformToolRequest,
 ) -> Result<Value> {
-    ledger::inspect_bound(
+    let mut result = ledger::inspect_bound(
         engine,
         &request.project_id,
         &request.owner_id,
         &request.instance_id,
         &request.arguments,
-    )
+    )?;
+    if request.arguments.get("delegation_id").is_none() {
+        super::release::lifecycle::inspect(engine, request, &mut result)?;
+    }
+    Ok(result)
 }
 
 pub(super) fn dispatch(
@@ -167,6 +171,10 @@ pub(super) fn dispatch(
             let materials: Vec<MaterialRef> =
                 serde_json::from_value(p.get("materials").cloned().unwrap_or(json!([])))
                     .map_err(|_| err("invalid_params", "补件引用无效"))?;
+            require(
+                basis.get("authorization_digest").is_none() || materials.is_empty(),
+                "本次研发只授权公开说明和合成样例，不能追加原件或留样",
+            )?;
             for material in &materials {
                 require(
                     material.project_id == project && !material.purpose.starts_with("holdout:"),

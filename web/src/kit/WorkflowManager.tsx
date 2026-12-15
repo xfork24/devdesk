@@ -128,6 +128,7 @@ export function WorkflowManager({
     [records, setRecords] = useState<Row[]>([]),
     [busy, setBusy] = useState(false),
     [validation, setValidation] = useState<Row>();
+  const [packageEntry, setPackageEntry] = useState<string>();
   const [authoring, setAuthoring] = useState<Row>();
   const [importText, setImportText] = useState("");
   const [showEditor, setShowEditor] = useState(false);
@@ -154,6 +155,7 @@ export function WorkflowManager({
     ]);
     if (epoch.current !== current) return;
     setAuthoring(defaults.authoring);
+    setPackageEntry(defaults.workflow_ref);
     setRecords(catalog);
     setRows(
       catalog.filter((r) => ["workflow", "workflow_draft"].includes(r.type)),
@@ -331,6 +333,73 @@ export function WorkflowManager({
   const selected = rows.find((row) => row.id === draft.selected);
   const domain = useContext(DomainProvider);
   const sandboxed = domain?.isolated === true;
+  const [statistics, setStatistics] = useState<Row>();
+  const projectId = project?.id;
+  const canReadUsage =
+    !!projectId &&
+    (!sandboxed || !!domain?.canRequest?.("query.project_workflow_summary"));
+  const canReadSelection =
+    !!projectId &&
+    (!sandboxed || !!domain?.canRequest?.("query.project_configuration"));
+  useEffect(() => {
+    setStatistics(undefined);
+    if (!canReadUsage && !canReadSelection) return;
+    const c = new AbortController();
+    const opts = { fresh: true, signal: c.signal };
+    void Promise.allSettled([
+      canReadUsage
+        ? request(
+            "query.project_workflow_summary",
+            { project_id: projectId, view: "usage" },
+            opts,
+          )
+        : undefined,
+      canReadSelection
+        ? request(
+            "query.project_configuration",
+            { project_id: projectId, view: "selection" },
+            opts,
+          )
+        : undefined,
+    ]).then(([runs, choice]) => {
+      if (c.signal.aborted) return;
+      setStatistics({
+        projectId,
+        ...(runs.status === "fulfilled" ? runs.value : {}),
+        selected:
+          choice.status === "fulfilled"
+            ? choice.value?.configuration?.data
+            : undefined,
+      });
+    });
+    return () => c.abort();
+  }, [projectId, canReadUsage, canReadSelection, request]);
+  const describe = (row: Row) => {
+    if (row.type !== "workflow") return null;
+    const ref = row.definition_id + ":" + row.version;
+    const data = statistics?.projectId === projectId ? statistics : undefined;
+    const used = data?.usage?.[ref];
+    const parts = [];
+    if (packageEntry === ref) parts.push("包默认入口");
+    if (data?.selected?.workflow_ref === ref)
+      parts.push("项目当前入口", data.selected.orchestration?.mode);
+    if (data?.usage) {
+      if (
+        used?.count &&
+        packageEntry !== ref &&
+        data?.selected?.workflow_ref &&
+        data.selected.workflow_ref !== ref
+      )
+        parts.push("历史执行");
+      parts.push("本项目可查 " + (used?.count ?? 0) + " 次");
+      if (used?.latest)
+        parts.push("最近 " + new Date(used.latest).toLocaleString());
+      if (data.missing) parts.push("另有 " + data.missing + " 条缺少流程引用");
+    }
+    return parts.length ? (
+      <span>{parts.filter(Boolean).join(" · ")}</span>
+    ) : null;
+  };
   const canAuthor =
     !sandboxed ||
     (!!project?.id &&
@@ -579,6 +648,7 @@ export function WorkflowManager({
                 !row.data?.published_revision_id,
             ),
           ]}
+          description={describe}
           selectedId={draft.selected}
           ready={records.length > 0}
           autoSelectFirst={false}
@@ -794,6 +864,20 @@ export function WorkflowManager({
               校验流程
             </ActionButton>
           </div>
+          {selected && !draft.editing && (
+            <div className="panel-body">
+              {describe(selected)}
+              <p>
+                {document.stages.map((stage: Row) => stage.name).join(" → ")}
+              </p>
+              {document.stages.map(
+                (stage: Row) =>
+                  stage.description && (
+                    <p key={stage.key}>{stage.description}</p>
+                  ),
+              )}
+            </div>
+          )}
           <div className="workflow-editor workflow-editor-v2">
             <aside className="workflow-stages">
               <ActionButton

@@ -287,3 +287,43 @@
 .work-row > p[role="alert"] {
   color: #ac3933;
 }
+
+.usage-scroll {
+  overflow: auto;
+  max-height: 58vh;
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-l);
+  margin-block: 12px;
+}
+.usage-rounds {
+  width: 100%;
+  border-spacing: 0;
+  font-size: var(--devdesk-font-l);
+  font-variant-numeric: tabular-nums;
+}
+.usage-rounds th,
+.usage-rounds td {
+  text-align: right;
+  white-space: nowrap;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--devdesk-border-soft);
+}
+.usage-rounds th:first-child {
+  text-align: left;
+}
+.usage-rounds th[scope="row"] {
+  font-weight: 400;
+}
+.usage-rounds thead th {
+  position: sticky;
+  top: 0;
+  background: var(--devdesk-surface-sunken, #f6f8fb);
+}
+.usage-rounds tbody tr:hover {
+  background: var(--devdesk-accent-soft);
+}
+.usage-rounds small {
+  display: block;
+  color: var(--devdesk-text-muted);
+  margin-top: 3px;
+}

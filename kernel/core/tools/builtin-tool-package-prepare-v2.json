@@ -1,0 +1,39 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-package-prepare",
+  "revision": 2,
+  "scope": "global",
+  "name": "领域候选构建与隔离核验",
+  "data": {
+    "qualified_name": "package.prepare",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "definition": {
+          "type": "object"
+        },
+        "implementation": {
+          "type": "object"
+        },
+        "review": {
+          "type": "object"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "definition",
+        "implementation",
+        "review",
+        "title"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

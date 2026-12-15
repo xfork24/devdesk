@@ -2106,8 +2106,13 @@ pre {
 }
 .workflow-step-inline-input {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--devdesk-space-5);
+}
+.workflow-step-inline-input > .action-control > .action-feedback {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
 }
 .workflow-step-inline-input label {
   display: flex;
@@ -2643,4 +2648,58 @@ pre {
 .workflow-delegations article {
   border-top: 1px solid var(--devdesk-border-soft);
   padding-block: var(--devdesk-space-5);
+}
+
+.workflow-reader {
+  width: min(1120px, 95vw);
+  max-width: 96vw;
+  max-height: 92dvh;
+  padding: 0;
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-xl);
+  box-shadow: 0 12px 48px #18213b26;
+  color: inherit;
+  overscroll-behavior: contain;
+}
+.workflow-reader[open] {
+  display: flex;
+  flex-direction: column;
+}
+.workflow-reader::backdrop {
+  background: #18213b66;
+}
+.workflow-reader-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--devdesk-border-soft);
+  background: white;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.workflow-reader-bar strong {
+  margin-right: auto;
+}
+.workflow-reader-content {
+  overflow: auto;
+  padding: 16px 20px 20px;
+  overflow-wrap: anywhere;
+}
+.workflow-reader-content .conversation-log {
+  height: auto;
+  resize: none;
+  min-height: 0;
+}
+.workflow-session-selectors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 14px;
+  margin-block: 12px;
+}
+.workflow-session-selectors label,
+.workflow-session-selectors select {
+  min-width: 0;
+  width: 100%;
 }

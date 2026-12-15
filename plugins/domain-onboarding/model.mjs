@@ -1,3 +1,4 @@
+import { publishLifecycle } from "./lifecycle.mjs";
 import { publishExpansion } from "./expansion.mjs";
 import { publishBlueprint } from "./blueprint.mjs";
 // Source of the onboarding team. The release build uses the installed SDK compiler.
@@ -21,7 +22,7 @@ const target = resolve(process.argv[2]);
 const domain = {
   id: "domain-onboarding",
   name: "领域接入",
-  version: "0.3.2",
+  version: "0.4.1",
   revision: 1,
 };
 const input = {
@@ -717,6 +718,7 @@ publishDiscovery(files, defaults);
 const blueprintModule = join(sdkRoot, "lib/team-definition.mjs");
 publishBlueprint(files, defaults, await import(blueprintModule));
 publishExpansion(files, defaults);
+publishLifecycle(files, defaults);
 files.set("ui/web/team-definition.mjs", readFileSync(blueprintModule, "utf8"));
 refreshCatalogDigest(files);
 for (const name of ["onboarding.css", "attachments.mjs", "target.mjs"]) {

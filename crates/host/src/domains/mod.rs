@@ -18,6 +18,14 @@ pub(super) struct ProjectReader {
 }
 
 impl DomainReader for ProjectReader {
+    fn workflow_completion_reads(
+        &self,
+        engine: &devdesk_core::Engine,
+        root: &devdesk_core::extension_runtime::WorkflowHeaderFacts,
+    ) -> devdesk_domain::Result<Vec<ResourceVersion>> {
+        release::lifecycle::completion(engine, root)
+    }
+
     fn workflow_service_status(
         &self,
         engine: &devdesk_core::Engine,
@@ -85,6 +93,7 @@ impl DomainReader for ProjectReader {
             "workflow.delegation.offer" => {
                 devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
                     if ticket["request"]["entry"] != handoff::ENTRY {
+                        release::check_other_entry(engine, request)?;
                         return Ok(None);
                     }
                     let approval = release::require_implementation_approval(engine, request)?;

@@ -43,6 +43,15 @@ export function workspacePages(spec, rpc, available) {
     new Set(spec.pages).size !== spec.pages.length
   )
     throw new Failure("workbench 需要首页名称和不重复的通用页面列表");
+  if (
+    spec.projectSettings !== undefined &&
+    (!spec.pages.includes("settings") ||
+      typeof spec.projectSettings?.export !== "string" ||
+      !/^[a-zA-Z_$][a-zA-Z_$0-9]*$/.test(spec.projectSettings.export))
+  )
+    throw new Failure(
+      "workbench.projectSettings 需要 settings 页面和组件导出名",
+    );
   const items = spec.pages.map((id) => {
     if (typeof id !== "string" || !Object.hasOwn(pages, id))
       throw new Failure("workbench.pages 未知页面 " + id);
@@ -194,6 +203,9 @@ export function assembleWorkbench(spec, manifest, files, sdk) {
   const layoutProps = layout
     ? `businessLayout: {label:${JSON.stringify(layout.label ?? "业务总览")}, receiver:"domain-onboarding", Page:${layoutPage}},`
     : "";
+  const settingsProps = spec.projectSettings
+    ? `projectSettings: home[${JSON.stringify(spec.projectSettings.export)}],`
+    : "";
   const imports = [],
     components = [];
   if (spec.businesses) {
@@ -337,7 +349,7 @@ export function Workspace() {
   if (!kit.DomainWorkspace) return h("p", { role: "alert" }, "此领域包需要支持 DomainWorkspace 的 Web Core，请更新工作台。");
   if (!home[${JSON.stringify(binding.export)}]) return h("p", {role:"alert"}, "领域首页导出不存在");
   ${layout ? `if (typeof ${layoutPage} !== "function") return h("p", {role:"alert"}, "缺少业务总览组件，请检查领域包和 Web Core 版本。");` : ""}
-  return h(kit.DomainWorkspace, { ...config, businesses, ${layoutProps} sealMaterials: home.sealMaterials }, h(home[${JSON.stringify(binding.export)}], config.items[0].workflowRefs ? {businessId:config.items[0].id, workflowRefs:config.items[0].workflowRefs} : {}));
+  return h(kit.DomainWorkspace, { ...config, businesses, ${layoutProps}${settingsProps} sealMaterials: home.sealMaterials }, h(home[${JSON.stringify(binding.export)}], config.items[0].workflowRefs ? {businessId:config.items[0].id, workflowRefs:config.items[0].workflowRefs} : {}));
 }
 `;
   files.set(path, Buffer.from(module));

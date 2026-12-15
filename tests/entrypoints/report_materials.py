@@ -17,6 +17,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sdk/domain/lib/materials"))
 from inputs import Invalid, digest
+from ocr_engines import candidate
 from run import process
 
 
@@ -42,6 +43,30 @@ def excel(title, rows, hide=False):
 
 
 class OfficeMaterials(unittest.TestCase):
+    def test_ocr_scores_require_complete_evidence_and_preserve_provenance(self):
+        for kind, source in (
+            ("apple_vision", "engine"),
+            ("vision_llm", "model_estimate"),
+        ):
+            row = candidate({"text": "A", "confidence": 0}, kind)
+            self.assertEqual((row["confidence"], row["confidence_source"]), (0, source))
+        for bad in (True, -0.1, 1.1, float("nan"), "0.9"):
+            with self.assertRaises(Invalid):
+                candidate({"text": "A", "confidence": bad}, "ocr_model")
+        for unit in ("words", "lines", "cells"):
+            parts = [
+                {"text": "A", "confidence": 0.94},
+                {"text": "B", "confidence": 0.81},
+            ]
+            row = candidate({"text": "A B", unit: parts}, "ocr_model")
+            self.assertEqual(
+                (row["confidence"], row["confidence_source"]), (0.81, "min_" + unit)
+            )
+            for incomplete in (parts[:1], [parts[0], {"text": "B"}], parts[::-1]):
+                row = candidate({"text": "A B", unit: incomplete}, "ocr_model")
+                self.assertIsNone(row["confidence"])
+                self.assertEqual(row["confidence_source"], "unavailable")
+
     def test_workbook_creation_and_range_read_use_typed_cells(self):
         request = {
             "operation": "workbook",
@@ -133,6 +158,9 @@ class OfficeMaterials(unittest.TestCase):
         self.assertEqual(
             [r["text"] for r in result["materials"][0]["regions"]], ["10", "10"]
         )
+        for region in result["materials"][0]["regions"]:
+            self.assertEqual(region["confidence"], 0.9)
+            self.assertEqual(region["confidence_source"], "min_words")
         for invalid in ("Rack/A", " ", "Rack\nB", "A" * 49):
             with self.subTest(key=invalid), self.assertRaisesRegex(Invalid, "标识"):
                 request["regions"][1]["key"] = invalid

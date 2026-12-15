@@ -58,6 +58,27 @@ test("工作台校验页面顺序、重复、依赖与权限声明", () => {
   );
   assert.throws(() => workspacePages(workbench, [], rpc), /requires.rpc/);
   assert.throws(() => workspacePages(workbench, rpc, []), /目标环境/);
+  const withSettings = {
+    ...workbench,
+    projectSettings: { export: "Preferences" },
+  };
+  assert.deepEqual(
+    workspacePages(withSettings, rpc, rpc),
+    workspacePages(workbench, rpc, rpc),
+  );
+  assert.throws(
+    () => workspacePages({ ...withSettings, pages: [] }, rpc, rpc),
+    /projectSettings/,
+  );
+  assert.throws(
+    () =>
+      workspacePages(
+        { ...workbench, projectSettings: { export: "a.b" } },
+        rpc,
+        rpc,
+      ),
+    /projectSettings/,
+  );
   for (const pages of [["unknown"], ["actors", "actors"], ["__proto__"]])
     assert.throws(() => workspacePages({ ...workbench, pages }, rpc, rpc));
 });

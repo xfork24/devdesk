@@ -115,7 +115,7 @@ pub(crate) fn page(
     let mut query=conn.prepare_cached(r#"
         WITH runs AS (
             SELECT t.rowid AS serial,t.id,t.status,t.started,t.finished,t.session_id,t.external_turn,
-                s.agent,coalesce((SELECT json_extract(o.data,'$.turn_thread') FROM governance_records o
+                s.owner_id,s.agent,coalesce((SELECT json_extract(o.data,'$.turn_thread') FROM governance_records o
                     WHERE o.type='conversation_open_intent' AND o.definition_id=t.id LIMIT 1),
                     s.external_session) AS external_session,s.harness,
                 json_extract(a.refs,'$.role_ref') AS role,
@@ -169,7 +169,7 @@ pub(crate) fn page(
                 )
             ) AS improvements FROM runs
         )
-        SELECT json_object('turn_id',id,'session_id',session_id,'status',status,'started',started,'finished',finished,
+        SELECT json_object('turn_id',id,'session_id',session_id,'owner_id',owner_id,'status',status,'started',started,'finished',finished,
             'external_turn',external_turn,'external_session',external_session,'agent',agent,'harness',harness,'agent_instance_id',agent_instance,
             'role_ref',role,'instance_id',instance,'root_instance_id',root,'step_execution_id',execution,'step',step,
             'plan_revision_id',plan,'improvement_request_id',coalesce(?7,json_extract(improvements,'$[0]')),
@@ -201,6 +201,7 @@ pub(crate) fn page(
     let mut start = cursor.is_none();
     let mut more = false;
     let mut session = String::new();
+    let mut session_round = 0usize;
     // Select a single owner before applying session, role or request filters.
     // A replay in a different session must not create another billable call.
     let mut replays = conn.prepare_cached(
@@ -230,8 +231,10 @@ pub(crate) fn page(
         let mut row: Value = serde_json::from_str(&raw.map_err(storage)?).map_err(storage)?;
         if row["session_id"] != session {
             session = row["session_id"].as_str().unwrap().into();
+            session_round = 0;
             counters.previous = None;
         }
+        session_round += 1;
         if row["model_revision_id"].is_null()
             && let Ok(agent) = catalog
                 .state
@@ -275,7 +278,19 @@ pub(crate) fn page(
         digest.update(serde_json::to_vec(&row).map_err(storage)?);
         if include {
             page_totals.add_turn(&totals)?;
+            // Use exactly the same accepted deltas as the ledger, even for
+            // providers without a price. Never sum cumulative counters in web.
+            totals.turn_count = 1;
+            row["totals"] = json!(totals);
+            row["session_round"] = json!(session_round);
+            row["agent_name"] = json!(
+                row["agent"]
+                    .as_str()
+                    .and_then(|id| catalog.record(id))
+                    .map(|a| &a.name)
+            );
             row["timing"] = timing(conn, row["turn_id"].as_str().unwrap(), &session)?;
+            row["interaction_wait_ms"] = json!(interaction_wait(conn, &row)?);
             turns.push(row);
         }
     }
@@ -558,6 +573,46 @@ fn duplicate_codex_counters_with_different_call_ids_block_complete_metering() {
 
 // Same Host clock and non-overlapping interval partition as workflow_costs.py.
 // The residual covers transport and polling too. Pure inference is unobservable.
+// Host interactions are timed independently of provider polling. A missing
+// tool observation must not erase an otherwise complete request/answer span.
+fn interaction_wait(conn: &Connection, turn: &Value) -> Result<Option<u64>> {
+    let (Some(started), Some(finished)) = (turn["started"].as_u64(), turn["finished"].as_u64())
+    else {
+        return Ok(None);
+    };
+    if finished < started {
+        return Ok(None);
+    }
+    let mut q = conn
+        .prepare_cached(
+            "SELECT created_at,answered_at FROM interactions
+        WHERE session_id=?1 AND turn_id=?2 ORDER BY created_at",
+        )
+        .map_err(storage)?;
+    let mut rows = q
+        .query(params![
+            turn["session_id"].as_str(),
+            turn["turn_id"].as_str()
+        ])
+        .map_err(storage)?;
+    let mut end = started;
+    let mut ms = 0;
+    while let Some(row) = rows.next().map_err(storage)? {
+        let (Some(a), Some(b)) = (
+            row.get::<_, Option<u64>>(0).map_err(storage)?,
+            row.get::<_, Option<u64>>(1).map_err(storage)?,
+        ) else {
+            return Ok(None);
+        };
+        if a < started || b < a || b > finished {
+            return Ok(None);
+        }
+        ms += b.saturating_sub(end.max(a));
+        end = end.max(b);
+    }
+    Ok(Some(ms))
+}
+
 fn timing(conn: &Connection, turn: &str, session: &str) -> Result<Value> {
     // A history entry can itself contain an external poll value. Resolve both
     // layers, but never fetch the frozen session, turn or authority bodies.
@@ -662,6 +717,7 @@ fn timing_restores_large_and_archived_tool_observations() {
         let query = json!({"project_id":"p","id":"s","view":"usage"});
         let ledger = page(conn, &catalog, "query.session", &query, 1).unwrap();
         assert_eq!(ledger["scope_totals"]["known_tokens"], 20);
+        assert_eq!(ledger["turns"][0]["interaction_wait_ms"], 20);
         assert!(!ledger.to_string().contains("xxxxx"));
         ledger["turns"][0]["timing"].clone()
     };

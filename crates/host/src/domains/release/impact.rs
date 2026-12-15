@@ -121,7 +121,10 @@ pub(super) fn validate_preflight(baseline: &Value, build: &Value) -> Result<()> 
             require(row["in_flight"] == false, "目标域存在在途工作，请先排空")?;
             require(
                 (choice.is_null() && row["project"] != baseline["pilot"])
-                    || (choice["mode"] == "rust"
+                    || ((choice["mode"] == "rust"
+                        || (build.get("retained").is_some()
+                            && choice["mode"] == build["defaults"]["orchestration"]["mode"]
+                            && matches!(choice["mode"].as_str(), Some("agent_auto" | "manual"))))
                         && build["previous"]["retained"]
                             .as_array()
                             .is_some_and(|items| {
@@ -182,6 +185,18 @@ pub(super) fn adopt(
             "extension_configurations",
         ] {
             if let Some(v) = old.data.get(key) {
+                if !restoring
+                    && key == "role_agent_bindings"
+                    && job["candidate"]["trial"]["definition_sha256"].is_string()
+                {
+                    // Preserve customized bindings and take defaults only for new roles.
+                    if let (Some(bindings), Some(existing)) =
+                        (payload[key].as_object_mut(), v.as_object())
+                    {
+                        bindings.extend(existing.clone());
+                        continue;
+                    }
+                }
                 payload[key] = v.clone();
             }
         }
@@ -221,7 +236,11 @@ pub(super) fn adopt(
 }
 
 pub(super) fn report_config(selection: &Value) -> Value {
-    json!({"workflow_ref":selection["workflow_ref"],"standard_ref":selection["standard_ref"],
+    let mut config = json!({"workflow_ref":selection["workflow_ref"],"standard_ref":selection["standard_ref"],
         "orchestration":selection.get("orchestration").cloned().unwrap_or(json!({"mode":"rust"})),
-        "role_agent_bindings":selection.get("role_agent_bindings").cloned().unwrap_or(json!({}))})
+        "role_agent_bindings":selection.get("role_agent_bindings").cloned().unwrap_or(json!({}))});
+    if let Some(role) = selection.get("orchestrator_role_ref") {
+        config["orchestrator_role_ref"] = role.clone();
+    }
+    config
 }

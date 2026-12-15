@@ -128,6 +128,7 @@ pub(super) mod extension;
 pub(crate) mod feedback;
 pub(crate) mod holdout;
 mod impact;
+pub(super) mod lifecycle;
 use impact::{fingerprint, report_config};
 
 fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value) -> Result<()> {
@@ -227,6 +228,9 @@ pub(super) fn preconfirm(
         )?;
         if needs_audit {
             coverage::check(engine, &h, step, decision)?;
+            if lifecycle::managed(&h) {
+                lifecycle::validate_definition(workspace, engine, step, decision)?;
+            }
             if h.instance.plan.document.steps.iter().any(|s| {
                 s.key == step.step && s.tags.iter().any(|t| t == "decision-extension:baseline")
             }) {
@@ -262,7 +266,8 @@ pub(super) fn preconfirm(
     {
         return Ok(Vec::new());
     }
-    let (proof, requirements) = approved(engine, root, "required-decision:requirements")?;
+    let managed = lifecycle::managed(&h);
+    let (proof, requirements) = approved(engine, root, lifecycle::decision_tag(managed))?;
     let build = candidates::bound(engine, &h, step)?;
     let candidate = &build.value;
     require(
@@ -278,13 +283,20 @@ pub(super) fn preconfirm(
             },
         "待签内容与受管候选不符，请重新核对",
     )?;
-    verify_audit(
-        &candidate["trial"],
-        &candidate["manifest"],
-        &requirements["materials"],
-        &requirements["day"],
-    )?;
-    let mut reads = holdout::require_passed(engine, root, &h, &proof, candidate)?;
+    let mut reads = if managed {
+        lifecycle::check_trial(engine, candidate, &requirements)?;
+        lifecycle::check_decision(tag, decision, candidate)?;
+        lifecycle::check_baseline(workspace, &requirements, candidate)?;
+        Vec::new()
+    } else {
+        verify_audit(
+            &candidate["trial"],
+            &candidate["manifest"],
+            &requirements["materials"],
+            &requirements["day"],
+        )?;
+        holdout::require_passed(engine, root, &h, &proof, candidate)?
+    };
     reads.push(decisions::active(engine, &proof)?);
     reads.push(ResourceVersion {
         resource: ResourceKey::extension_state(NS, &build.key),
@@ -303,12 +315,14 @@ pub(super) fn preconfirm(
         )?;
         return Ok(reads);
     }
-    if h.instance.plan.document.steps.iter().any(|s| {
-        s.key == step.step
-            && s.tags
-                .iter()
-                .any(|t| t == "decision-requirements:requirements")
-    }) {
+    if managed
+        || h.instance.plan.document.steps.iter().any(|s| {
+            s.key == step.step
+                && s.tags
+                    .iter()
+                    .any(|t| t == "decision-requirements:requirements")
+        })
+    {
         let basis = signed_requirements_input(engine, root, &step.id)?;
         require(
             basis["confirmation_id"] == proof
@@ -384,12 +398,21 @@ fn signed_definition_offer_checks_content_receipt_and_destination() {
     }
 }
 
+pub(super) fn check_other_entry(engine: &Engine, request: &PlatformToolRequest) -> Result<()> {
+    let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
+    let root = WorkflowHeaderFacts::read(engine, &member.instance.root_instance_id)?;
+    require(!lifecycle::managed(&root), "接入研发授权仅限领域包工程入口")
+}
+
 pub(super) fn require_implementation_approval(
     engine: &Engine,
     request: &PlatformToolRequest,
 ) -> Result<Option<devdesk_core::workflow_delegation::OfferBasis>> {
     let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
     let root = WorkflowHeaderFacts::read(engine, &member.instance.root_instance_id)?;
+    if lifecycle::managed(&root) {
+        return lifecycle::offer(engine, &member, &root, request).map(Some);
+    }
     if root
         .instance
         .plan
@@ -430,7 +453,7 @@ pub(super) fn require_implementation_approval(
         super::handoff::require_new_revision(engine, &root.record.id, &request.arguments, &value)?;
         return Ok(Some(devdesk_core::workflow_delegation::OfferBasis {
             value,
-            guard: decisions::active(engine, &id)?,
+            guards: vec![decisions::active(engine, &id)?],
         }));
     }
     if root
@@ -447,7 +470,7 @@ pub(super) fn require_implementation_approval(
         let guard = decisions::active(engine, text(&basis, "confirmation_id")?)?;
         return Ok(Some(devdesk_core::workflow_delegation::OfferBasis {
             value: basis,
-            guard,
+            guards: vec![guard],
         }));
     }
     Ok(None)
@@ -460,7 +483,8 @@ pub(super) fn signed_requirements_input(
     root: &str,
     execution: &str,
 ) -> Result<Value> {
-    let (confirmation_id, h1) = approved(engine, root, "required-decision:requirements")?;
+    let managed = lifecycle::managed(&WorkflowHeaderFacts::read(engine, root)?);
+    let (confirmation_id, h1) = approved(engine, root, lifecycle::decision_tag(managed))?;
     require(
         h1["complete"] == true && h1["open"].as_array().is_some_and(Vec::is_empty),
         "已签需求存在未决事项",
@@ -488,9 +512,16 @@ pub(super) fn signed_requirements_input(
             && receives_signed_value(&manifest.data, output, &digest),
         "原执行未收到本版完整签署需求，请复核后重新派发",
     )?;
-    Ok(
-        json!({"confirmation_id":confirmation_id,"output_id":output,"digest":configuration_hash(&h1)}),
-    )
+    let mut value = json!({"confirmation_id":confirmation_id,"output_id":output,"digest":digest});
+    if managed {
+        if let Some(extension) = h1.get("extension") {
+            value["extension"] = extension.clone();
+        }
+        if let Some(grant) = lifecycle::authorization(engine, root, &confirmation_id)? {
+            value["authorization_digest"] = json!(configuration_hash(&grant));
+        }
+    }
+    Ok(value)
 }
 
 // Agent inputs store the materialized digest. Tool arguments refer directly
@@ -926,20 +957,27 @@ fn verified(engine: &Engine, root: &str, candidate: &Value) -> Result<Value> {
         "候选已被替换",
     )?;
     super::handoff::require_current(engine, root, &candidate["implementation"])?;
-    let (h1, requirements) = approved(engine, root, "required-decision:requirements")?;
+    let h = WorkflowHeaderFacts::read(engine, root)?;
+    let managed = lifecycle::managed(&h);
+    let (h1, requirements) = approved(engine, root, lifecycle::decision_tag(managed))?;
     let (h2, acceptance) = approved(engine, root, "required-decision:acceptance")?;
     let (h3, release) = approved(engine, root, "required-decision:release")?;
-    let h = WorkflowHeaderFacts::read(engine, root)?;
     for tag in ["required-decision:acceptance", "required-decision:release"] {
         candidates::accepted(engine, &h, tag, candidate)?;
     }
-    verify_audit(
-        &candidate["trial"],
-        &candidate["manifest"],
-        &requirements["materials"],
-        &requirements["day"],
-    )?;
-    holdout::require_passed(engine, root, &h, &h1, candidate)?;
+    if managed {
+        lifecycle::check_trial(engine, candidate, &requirements)?;
+        lifecycle::check_decision("acceptance", &acceptance, candidate)?;
+        lifecycle::check_decision("release", &release, candidate)?;
+    } else {
+        verify_audit(
+            &candidate["trial"],
+            &candidate["manifest"],
+            &requirements["materials"],
+            &requirements["day"],
+        )?;
+        holdout::require_passed(engine, root, &h, &h1, candidate)?;
+    }
     let sha = &candidate["archive"]["sha256"];
     require(
         [&h1, &h2, &h3]
@@ -949,7 +987,11 @@ fn verified(engine: &Engine, root: &str, candidate: &Value) -> Result<Value> {
             == 3
             && candidate["requirements"] == h1
             && requirements["complete"] == true
-            && requirements["plan"] == candidate["plan"]
+            && (if managed {
+                &requirements["verification"]
+            } else {
+                &requirements["plan"]
+            }) == &candidate["plan"]
             && acceptance["passed"] == true
             && acceptance["checks"]
                 .as_array()
@@ -987,6 +1029,9 @@ pub(super) fn service(
         "受管构建和发布必须使用具名工作流操作",
     )?;
     if request.definition.qualified_name == "package.prepare" {
+        if lifecycle::managed(&WorkflowHeaderFacts::read(engine, &request.instance_id)?) {
+            return lifecycle::prepare(workspace, engine, request);
+        }
         return prepare(workspace, engine, request);
     }
     let root = &request.instance_id;
@@ -1106,14 +1151,14 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
             view["first"] = json!({"root":first["root"], "entity":first["entity"], "sha256":first["sha256"],
                 "received_at":first["received_at"],"verified_at":first["verified_at"]});
             json!(
-                "首单已核验并完成客户端取件交接。原不可变发布意图仍为 approved，以本条同一 release_id 的 handed_over 为交接凭证。核对原输出后接纳尚待验收的发布步骤并按原计划完成流程。不得重复发布或再次索取取件确认。"
+                "首单结果已核验并完成交接。原不可变发布意图仍为 approved，以本条同一 release_id 的 handed_over 为交接凭证。核对原输出后接纳尚待验收的发布步骤并按原计划完成流程。不得重复发布或再次索取取件确认。"
             )
         }
         Some("blocked" | "rolled_back") => {
             json!("发布受阻或已回退，勿宣称交接完成。请告知用户在发布页核对并处理。")
         }
         Some("awaiting_first") => json!(
-            "发布已生效，首单尚待核验与客户端取件。请告知用户在投产项目办理首单，登记 workflow.controller.wait 等待交接状态变更。不要重复发布或轮询。"
+            "发布已生效，首单尚待核验，交付文件时还须取件。请告知用户在投产项目办理首单，登记 workflow.controller.wait 等待交接状态变更。不要重复发布或轮询。"
         ),
         _ => json!(
             "发布意图 approved 不代表交接。用 workflow.controller.wait 等待状态变更。仅在 workflow.inspect 返回同一 release_id 的 service_status.state 为 handed_over 后报告首单交接完成。勿重复发布。"
@@ -1130,8 +1175,10 @@ pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
         items.retain(|r| r.value["root"] == root)
     }
     let mut decisions = vec![];
+    let mut unavailable_outputs = vec![];
     let mut questions = vec![];
     let mut holdout_view = Value::Null;
+    let mut progress = Value::Null;
     let builds = if let Some(root) = p["root"].as_str() {
         require(uuid::Uuid::parse_str(root).is_ok(), "无效的运行标识")?;
         let mut builds =
@@ -1169,6 +1216,7 @@ pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                     "workflow_driver_root",
                     &h.instance.root_instance_id,
                 )?;
+                progress = lifecycle::progress(&h, driver.value.as_ref().unwrap_or(&Value::Null));
                 let accept_result = driver
                     .value
                     .as_ref()
@@ -1198,8 +1246,15 @@ pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                         builds.insert(0, active);
                         builds.truncate(100);
                     }
-                    let doc =
-                        restored(&engine, &one(engine.store.as_ref(), "governance", output)?)?;
+                    let snapshot = one(engine.store.as_ref(), "governance", output)?;
+                    if snapshot.value.is_none() {
+                        // Preserve the other steps and questions. A missing output must
+                        // never be represented as a reviewable or signed decision.
+                        unavailable_outputs.push(json!({"name":definition.name,"output":output,
+                            "execution_id":step.id,"kind":tag}));
+                        continue;
+                    }
+                    let doc = restored(&engine, &snapshot)?;
                     require(
                         doc.r#type == "workflow_output"
                             && doc.immutable
@@ -1228,12 +1283,13 @@ pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                 let withdrawn = decisions
                     .iter()
                     .filter(|d| d["withdrawn"] == true)
+                    .chain(unavailable_outputs.iter())
                     .map(|d| d["kind"].clone())
                     .collect::<Vec<_>>();
                 for d in &mut decisions {
                     let upstream = match d["kind"].as_str() {
-                        Some("acceptance") => &["requirements"][..],
-                        Some("release") => &["requirements", "acceptance"][..],
+                        Some("acceptance") => &["requirements", "definition"][..],
+                        Some("release") => &["requirements", "definition", "acceptance"][..],
                         _ => &[][..],
                     };
                     d["invalidated"] = json!(
@@ -1242,7 +1298,19 @@ pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                             .any(|x| upstream.iter().any(|tag| x == *tag))
                     );
                 }
-                holdout_view = holdout::view(&engine, root, &h, &builds, &decisions)?;
+                if lifecycle::managed(&h) {
+                    for d in &mut decisions {
+                        if d["kind"] == "definition" {
+                            d["unified"] = json!(true);
+                            if let Some(id) = d["confirmation_id"].as_str() {
+                                d["authorization"] = lifecycle::authorization(&engine, root, id)?
+                                    .unwrap_or(Value::Null);
+                            }
+                        }
+                    }
+                } else {
+                    holdout_view = holdout::view(&engine, root, &h, &builds, &decisions)?;
+                }
             }
             // agent_auto reserves the root ID before it admits the plan.
             Err(e) if e.code == "not_found" => {}
@@ -1253,7 +1321,7 @@ pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
         Vec::new()
     };
     Ok(
-        json!({"items":items,"builds":builds,"decisions":decisions,"questions":questions,"holdout":holdout_view}),
+        json!({"progress":progress,"items":items,"builds":builds,"decisions":decisions,"questions":questions,"unavailable_outputs":unavailable_outputs,"holdout":holdout_view}),
     )
 }
 
@@ -1640,12 +1708,20 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             let revision = candidate["manifest"]["domain"]["revision"]
                 .as_u64()
                 .ok_or_else(|| err("storage", "缺少对象版本"))?;
+            let output_type = if candidate["trial"].get("definition_sha256").is_some() {
+                Some(text(&candidate["plan"], "output_type")?)
+            } else {
+                None
+            };
+            let requested = output_type
+                .map(String::from)
+                .unwrap_or_else(|| format!("{domain}.workbook:{revision}"));
             let mut after = Value::Null;
             loop {
                 let page = dispatch(
                     app,
                     "query.domain.entities",
-                    json!({"project_id":project,"epoch":job["epoch"],"types":[format!("{domain}.workbook:{revision}")],"limit":50,"after":after}),
+                    json!({"project_id":project,"epoch":job["epoch"],"types":[requested],"limit":50,"after":after}),
                     who,
                 );
                 let outputs = match page {
@@ -1653,6 +1729,24 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                     result => result?,
                 };
                 for result in outputs["records"].as_array().into_iter().flatten() {
+                    if output_type.is_some() {
+                        let Some(first) = lifecycle::first(&target, job, result)? else {
+                            continue;
+                        };
+                        require(
+                            verified(engine, root, candidate)? == job["approvals"],
+                            "首单交接前上线凭证已变化",
+                        )?;
+                        let current = fingerprint(&workspace, domain, title)?;
+                        require(
+                            current["active"]["digest"] == job["installed_digest"]
+                                && current["active"]["epoch"] == job["epoch"],
+                            "首单交接前活动包已变化",
+                        )?;
+                        impact::check_scope(&current, baseline, project, &job["adopted"])?;
+                        save(engine, row, "handed_over", json!({"first":first}))?;
+                        return packages.finish_release(domain, release);
+                    }
                     let data = &result["data"];
                     if data["verified"] != true
                         || data["plan_digest"] != candidate["manifest"]["plan_digest"]

@@ -83,6 +83,17 @@ export {
   ProjectSelector,
 } from "./slots";
 
+// A civil date for <input type="date">. An ISO timestamp represents UTC,
+// which may fall on a different calendar day in the user's time zone.
+export function localDateInputValue(date = new Date()): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return [
+    String(date.getFullYear()).padStart(4, "0"),
+    two(date.getMonth() + 1),
+    two(date.getDate()),
+  ].join("-");
+}
+
 export type Data = Record<string, unknown>;
 export {
   uploadMaterial,

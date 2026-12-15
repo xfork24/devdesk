@@ -74,9 +74,26 @@ RPC 同时传当前 `project_id` 和领域的 `domain_epoch`。工具调用由 H
 
 专用模型使用 JSON POST。请求包含 `model`、`revision`、`mime_type` 和 `image_base64`。服务返回相符的 `model`、`revision`、原文 `text` 和可选的 `confidence`、`box`、`words`、`lines`、`cells`、`usage`。评分取 0 至 1，位置为裁剪图像素坐标。每个词、行或单元格也使用 `text` 和可选的评分、位置。
 
-视觉模型使用兼容 Chat Completions 的图片消息及 JSON 对象输出。响应的 `model` 须与请求一致，消息内容应为 `{"text":"原文"}`。使用固定版本的模型名称，回执中的视觉模型 `revision` 来自项目配置。识别仅发送裁剪区域和固定的转写指令，不传文件名、区域名称和业务规则。模型返回内容始终作为数据。
+视觉模型使用兼容 Chat Completions 的图片消息及 JSON 对象输出。响应的 `model` 须与请求一致，消息内容形如 `{"text":"原文","confidence":0.86}`。允许省略评分或返回 `null`。使用固定版本的模型名称，回执中的视觉模型 `revision` 来自项目配置。识别仅发送裁剪区域和固定的转写指令，不传文件名、区域名称和业务规则。模型返回内容始终作为数据。
 
 回执包含 `profile`、`policy_revision`、`batch_id`、批次预算及预留费用。每份材料记录封存编号、修订、摘要、图像方向、尺寸、区域变换、各候选和分歧。每次尝试的 `request_id` 同时作为 HTTP 幂等键，`attempts` 记录实际引擎、模型、耗时、服务商提供的计量和回退原因。缺失的位置或置信度为 `null`，候选冲突时保留全部原文。调用方应把识别失败、缺失和分歧显式提供给业务复核。
+
+## L1 评分与复核
+
+`material.process` 的 `recognize` 操作在每个区域和候选上提供 `confidence`（0 至 1 或 `null`）和 `confidence_source`。分值与当前读数绑定。多引擎结果存在分歧时保留原文和各自的分值。存量回执可能没有来源字段。
+
+| 来源 | 评分依据 |
+| --- | --- |
+| `engine` | 引擎给出的区域分。Apple Vision 适配器取该区域各行首选读数的最低分。 |
+| `min_words`、`min_lines`、`min_cells` | 没有区域分时，依次检查词、行、单元格。整组文本按顺序拼接并去掉空白后必须与区域文本相符，且所有非空项都有分值，取最低分。Tesseract 先把百分制词分换算为 0 至 1。 |
+| `model_estimate` | 视觉模型给出的整段转写自评。展示时带“估”，不保证与其它引擎的分值等价。 |
+| `unavailable` | 缺少可用评分，保留 `null`，与零分区分。 |
+
+新增引擎在 [L1 识别适配器](../../sdk/domain/lib/materials/ocr_engines.py) 中将读数接入 `candidate`，统一校验取值和记录来源。引擎方案的 `min_confidence` 控制是否继续调用后备引擎。业务包按项目阈值和字段校验结果决定哪些值要人工复核。
+
+Web Kit 的 `MaterialReview` 接受 `showScores`。给每个字段传入 `rect`、`confidence`、`confidenceSource`、`disagreement`，可在原图上显示或隐藏分值。设为 `status: "automatic"` 的字段不要求点击确认，编辑时包应把对应字段切回 `pending`。缩放和标注只影响预览。
+
+`MaterialPicker` 和 `MaterialReview` 共享图片视窗。点按或长按加减按钮、滚动鼠标滚轮可缩放，拖动可平移，「查看全图」恢复初始视图。复核时可用「定位字段」居中显示当前选区。传入 `onRegion` 时，材料预览默认进入框选模式，切换到「移动图片」后可以平移。框选坐标始终以原始图片像素为准。
 
 ## 本地验证
 

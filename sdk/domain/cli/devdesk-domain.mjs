@@ -14,7 +14,7 @@
 //   devdesk-domain extend-team SOURCE --patch FILE --baseline-package ZIP --out DIR
 //   devdesk-domain merge-team BASE --patch FILE [--current FILE]
 //   devdesk-domain check-team DEFINITION [--before FILE] [--baseline-package ZIP] [--package DIR|ZIP] [--url HOST --project ID --execution IDS]
-//   devdesk-domain compile-model MODEL --out DIR [--definition FILE] [--workbench FILE] [--base-model FILE --project ID --url HOST]
+//   devdesk-domain compile-model MODEL --out DIR [--definition FILE] [--workbench FILE | --record-workbench] [--base-model FILE --project ID --url HOST]
 //   devdesk-domain process-materials REQUEST.json    run inspect/preview/render on local materials
 //   devdesk-domain build-report PLAN.json --out ZIP [--manifest RECEIPT] [--source-dir DIR] [--previous-archive ZIP]
 //   devdesk-domain select-model DIR --project ID --url HOST [--approve HASH] [--rollback FILE]
@@ -954,6 +954,11 @@ try {
     }
     const files = compileDomainModel(validate(model), sdk, preview, report);
     if (plan) reportPage(files, plan, proof,option("--previous-archive"));
+    if (command === "compile-model" && flag("--record-workbench")) {
+      if (flag("--workbench")) throw new Failure("只能指定一个工作台");
+      const {recordWorkbench}=await import("../lib/record-workbench.mjs");
+      recordWorkbench(files,model);
+    }
     if (command === "compile-model" && flag("--workbench")) {
       const { workbench, rpc } = readJson(option("--workbench"));
       if (!workbench || !Array.isArray(rpc) || rpc.some((v) => typeof v !== "string"))

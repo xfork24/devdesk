@@ -70,6 +70,17 @@ devdesk-domain build candidate --out candidate.zip
 
 `.model.json`、`.model-merge.json` 和 `.discussion-rules.json` 保留在编译目录，不进入 ZIP。请按原项目的材料权限保存。包内 `configurations/defaults.json` 记录来源摘要和变更路径。包摘要、激活和采用回执分别由 Host 返回。
 
+### 单一登记业务的直接装配
+
+对单个固定流程、标量字段和实体结果的模型，可用 `--record-workbench` 生成业务总览、登记表单和分页记录。表单根据输入实体字段生成。复杂交互、定制适配器及已有工程的增量交给领域仓库实现。该选项与自定义 `--workbench` 互斥。
+
+```bash
+node sdk/domain/cli/devdesk-domain.mjs compile-model tests/fixtures/domain-models/intake-register.json --out /tmp/incoming-register --record-workbench
+(cd /tmp/incoming-register && ./build.sh)
+```
+
+[隔离试装](../../sdk/domain/lib/materials/domain_trial.py)读取定义的 `verification`。提供正式 `workflow_ref`、`input_type`、`output_type`、`result_fields` 和 `cases`。每例包含 `kind`、`input`、`expected` 和 `reason`。正例和独立留样比对实际值，反例必须按指定原因拒绝且没有结果。原业务回归可用 `entry` 指定原规范、工作流、输入输出及核验字段。正式入口由 Agent 调度时，另需声明 `trial_entry`，包含固定试装用的 `standard_ref`、`workflow_ref`、`input_type` 和 `output_type`，保留正式项目的调度配置。文件输入用 `{"$file":{"name":"…","content_base64":"…","sha256":"…"}}`，文件预期用 `{"$sha256":"…"}`。平台从隔离项目回读实际字节核验并封存。参阅[登记示例和反例](../../tests/entrypoints/domain_trial.py)。
+
 ## 2. 子命令详解
 
 ### 2.1 `init <id> [DIR] [--runtime mjs|wasm]`
@@ -151,6 +162,8 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
 
 SDK 在构建时读取 `domain.json.workbench`，按声明顺序装配页面。必须有唯一的 `web.react` 首页、有效导出和明确的 `requires.rpc`。构建不会替包授予权限。省略 `workbench` 时保留原有入口。可选页面为 `components`、`actors`、`workflows`、`projects`、`execution`、`discussion`、`improvement`、`requests`、`history`、`settings`。项目设置首版展示当前选择。
 
+执行详情的「输出产物」从已完成步骤的结构化交付值中提取本项目的 `purpose: "result"` 材料引用。包需声明 `query.domain.workflow` 及材料读取和接收权限。交付值可嵌套完整的 `MaterialRef`，下载时由材料桥核对项目、版本、元数据和内容摘要。
+
 在 DevDesk 仓库根目录，用[制版示例](../../tests/fixtures/domain-teams/production.json)和[装配声明](../../tests/fixtures/domain-teams/production-workbench.json)检查一份非工程包。对独立 SDK，可将下列命令里的 `node sdk/domain/cli/devdesk-domain.mjs` 换成 `devdesk-domain`，并指定自己的输入路径。
 
 ```sh
@@ -210,6 +223,10 @@ SDK 默认将 `web.react` 首页装配为「业务总览」，每项业务对应
 「添加新业务」由工作台跳转到已启用并声明接收入口的领域接入包，携带来源领域和可选的项目标识。接入项目选择已有领域包进行扩展。新版本激活后，首页和标签栏从同一业务清单读取新增项。生成总览不增加 RPC 权限。
 
 需要定制文案时可在 `workbench.businessLayout` 指定 `label` 和首页模块的组件导出名 `export`，由该组件复用 Web Core 的 `BusinessDirectory`。`business-overview` 保留给总览。已自带完整导航的特殊包可显式设置 `workbench: false`，已有通用工作台且采用专用首页的包可设置 `workbench.businessLayout: false`。新布局需要包含 `BusinessDirectory` 的 Web Core。
+
+单日选择框默认使用浏览器所在时区的当天日期。自定义页面从 `/assets/devdesk-ui.mjs` 导入 `localDateInputValue`，用 `useState(localDateInputValue)` 在首次打开表单时初始化。已有记录、草稿和有效的指定日期优先。保留用户手动修改或清空后的值。日期范围、时间筛选不套用该默认值。SDK 生成的报表页已应用此规则，已发布的旧包需重新构建并启用。
+
+启用 `settings` 页后，业务包可在 `workbench` 中添加 `"projectSettings": {"export": "ProjectPreferences"}`。首页模块导出同名 React 组件，在当前项目的通用团队设置上方显示。组件通过 `useDomain()` 读取项目及代次，使用包已声明的 RPC 保存业务参数并回读核对。未选择项目时不会挂载。使用此入口需要支持 `projectSettings` 的 SDK 和 Web Core。
 
 手工维护的源码也可直接声明 `workbench.businesses`。第一项的 `id` 对应原首页，不重复写 `entry` 与 `export`。其余项各自声明页面，`workflows` 可包含多条精确入口流程引用，`required` 只检查已声明的 RPC。公共目录由 `pages` 统一装配。升级时用 `workbench.upgrade` 的 `digest` 和 `business` 指明基线 ZIP 和新增业务标识。Host 激活前会核对当前包、旧版契约、原入口和业务顺序。变更基线后必须重新比对，避免覆盖并行升级。
 

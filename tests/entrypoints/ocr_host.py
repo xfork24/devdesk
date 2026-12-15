@@ -57,13 +57,20 @@ class Provider(BaseHTTPRequestHandler):
                 ],
             }
         elif self.path == "/chat":
+            assert '"confidence"' in request["messages"][0]["content"]
             crop = request["messages"][1]["content"][0]["image_url"]["url"].split(",")[
                 1
             ]
             reply = {
                 "model": model,
                 "choices": [
-                    {"message": {"content": json.dumps({"text": "ALPHA 285"})}}
+                    {
+                        "message": {
+                            "content": json.dumps(
+                                {"text": "ALPHA 285", "confidence": 0.95}
+                            )
+                        }
+                    }
                 ],
                 "usage": {"prompt_tokens": 25, "completion_tokens": 7},
             }
@@ -207,12 +214,15 @@ def exercise(client, config, provider):
     region = page["regions"][0]
     assert region["disagreement"] and len(region["candidates"]) == 2
     assert region["candidates"][0]["words"][0]["box"] == [150, 30, 125, 65]
-    assert region["candidates"][1]["confidence"] is None
+    assert region["confidence"] == 0.4 and region["confidence_source"] == "engine"
+    assert region["candidates"][1]["confidence"] == 0.95
+    assert region["candidates"][1]["confidence_source"] == "model_estimate"
     for name, reason in [("fallback", "http_503"), ("broken", "invalid_response")]:
         row = read(name)["materials"][0]
         assert (
             row["engine"] == "vision_llm" and row["attempts"][0]["reason"] == reason
         ), row
+        assert row["regions"][0]["confidence_source"] == "model_estimate"
     limited = read("budget")["materials"][0]
     assert limited["attempts"][1]["reason"] == "budget_exceeded"
     assert len(Provider.events) == 7 and len({e[1] for e in Provider.events}) == 7
@@ -228,6 +238,7 @@ def exercise(client, config, provider):
             text = result["regions"][0]["text"]
             print("Local", p["id"], repr(text))
             assert text and result["engine"] == p["id"]
+            assert 0 <= result["regions"][0]["confidence"] <= 1
     assert len(Provider.events) == 7
     transformed = call("image_transform", [pin], document={}, filename="out.png")
     assert transformed["verified"] and "output_base64" not in transformed

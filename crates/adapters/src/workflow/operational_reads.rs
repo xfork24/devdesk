@@ -138,6 +138,33 @@ fn project_workflow_summary(
     else {
         return Ok(json!({"records":[],"total":0}));
     };
+    if p["view"] == "usage" {
+        let project = p["project_id"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "请选择项目"))?;
+        // Same owner and root boundary as the execution list. Aggregate inside
+        // one snapshot and avoid loading any delivery or conversation bodies.
+        let mut query = conn
+            .prepare_cached(
+                "SELECT data->>'$.workflow_ref',count(DISTINCT id),max(created_at)
+          FROM governance_records WHERE type='workflow_instance' AND owner_project=?1
+          AND data->>'$.root_instance_id'=id AND data->>'$.parent_execution_id' IS NULL
+          GROUP BY data->>'$.workflow_ref'",
+            )
+            .map_err(storage)?;
+        let mut usage = json!({});
+        let mut missing = 0;
+        let mut page = query.query([project]).map_err(storage)?;
+        while let Some(row) = page.next().map_err(storage)? {
+            let count = row.get::<_, u64>(1).map_err(storage)?;
+            if let Some(key) = row.get::<_, Option<String>>(0).map_err(storage)? {
+                usage[key] = json!({"count":count,"latest":row.get::<_,u64>(2).map_err(storage)?});
+            } else {
+                missing += count;
+            }
+        }
+        return Ok(json!({"usage":usage,"missing":missing}));
+    }
     let project_scope = p["project_id"].as_str().map(Scope::project).map(|s| s.0);
     let offset = p["offset"].as_u64().unwrap_or(0).min(i64::MAX as u64);
     let limit = p["limit"].as_u64().unwrap_or(50).clamp(1, 100);
@@ -218,6 +245,11 @@ pub(super) fn read(
         let result = if p["view"] == "operations" {
             operations::page(&tx, catalog, project, p)?
         } else {
+            if p["view"] == "usage"
+                && !project.is_some_and(|id| p["project_id"] == id && p["scope"].is_null())
+            {
+                return Err(err("project_required", "使用次数需要当前项目"));
+            }
             project_workflow_summary(&tx, catalog, p)?
         };
         tx.commit().map_err(storage)?;

@@ -1,3 +1,7 @@
+import {
+  WorkflowReaderContext,
+  type WorkflowLocation,
+} from "./workflow-reader-context";
 import { displayText } from "../sdk/display-text";
 import {
   executionUrl,
@@ -24,6 +28,40 @@ function workbenchHref(url: string, domain?: DomainContext) {
   return `/?${query}`;
 }
 
+function EvidenceLink({
+  projectId,
+  target,
+  children,
+}: {
+  projectId: string;
+  target: WorkflowLocation;
+  children: React.ReactNode;
+}) {
+  const open = useContext(WorkflowReaderContext);
+  const { kind, ...params } = target;
+  const href = useReadUrl(kind, { project_id: projectId, ...params });
+  return (
+    <a
+      href={href}
+      onClick={(event) => {
+        if (
+          !open ||
+          event.metaKey ||
+          event.ctrlKey ||
+          event.shiftKey ||
+          event.altKey ||
+          event.button !== 0
+        )
+          return;
+        event.preventDefault();
+        open(target);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
 export function ReadingLink({
   detail,
   projectId,
@@ -38,6 +76,35 @@ export function ReadingLink({
   children: React.ReactNode;
 }) {
   const domain = useContext(DomainProvider);
+  const reader = useContext(WorkflowReaderContext);
+  if (reader && target) {
+    const kind =
+      detail === "documents" && target.output_id
+        ? "delivery"
+        : detail === "context" && target.turn_id
+          ? "task-view"
+          : detail === "records" && target.execution_id
+            ? "step"
+            : undefined;
+    if (kind)
+      return (
+        <EvidenceLink
+          projectId={projectId}
+          target={{
+            kind,
+            owner_id: ownerId,
+            output_id: target.output_id,
+            execution_id: target.execution_id,
+            instance_id: target.instance_id,
+            session_id: target.session_id,
+            turn_id: target.turn_id,
+            session_missing: target.session_missing,
+          }}
+        >
+          {children}
+        </EvidenceLink>
+      );
+  }
   const url = workbenchHref(
     executionUrl(detail, projectId, ownerId, target),
     domain,
@@ -60,17 +127,44 @@ export function ReadingLink({
 export function WorkflowMaterialLink({
   direction,
   name,
+  onOpen,
   ...location
 }: {
   direction: "input" | "output";
+  onOpen?: (ownerId: string, outputId: string, title: string) => void;
   name: string;
   projectId: string;
   ownerId: string;
   target: Row;
 }) {
+  const label = `${direction === "input" ? "输入" : "输出"}：${name}`;
+  const href = useReadUrl("delivery", {
+    project_id: location.projectId,
+    owner_id: location.ownerId,
+    output_id: location.target.output_id,
+  });
+  if (onOpen)
+    return (
+      <a
+        href={href}
+        onClick={(event) => {
+          if (
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.button !== 0
+          )
+            return;
+          event.preventDefault();
+          onOpen(location.ownerId, location.target.output_id, label);
+        }}
+      >
+        {displayText(label)}
+      </a>
+    );
   return (
     <ReadingLink detail="documents" {...location}>
-      {`${direction === "input" ? "输入" : "输出"}：${name}`}
+      {label}
     </ReadingLink>
   );
 }
@@ -597,6 +691,21 @@ export function DiscussionLink({
   children: React.ReactNode;
 }) {
   const domain = useContext(DomainProvider);
+  const reader = useContext(WorkflowReaderContext);
+  if (reader)
+    return (
+      <EvidenceLink
+        projectId={projectId}
+        target={{
+          kind: "round",
+          owner_id: ownerId,
+          session_id: sessionId,
+          turn_id: turnId,
+        }}
+      >
+        {children}
+      </EvidenceLink>
+    );
   const p = new URLSearchParams(
     executionUrl("context", projectId, ownerId, { session_id: sessionId }),
   );

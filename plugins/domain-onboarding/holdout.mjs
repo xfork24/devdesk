@@ -1,4 +1,8 @@
-import { createElement as h, useState } from "/assets/devdesk-ui.mjs";
+import {
+  createElement as h,
+  localDateInputValue,
+  useState,
+} from "/assets/devdesk-ui.mjs";
 import { MaterialPicker, MaterialDownload } from "/assets/devdesk-kit.mjs";
 
 export function Holdout({
@@ -101,7 +105,7 @@ function Submission({
   optional,
 }) {
   const [optIn, setOptIn] = useState(false);
-  const [day, setDay] = useState("");
+  const [day, setDay] = useState(localDateInputValue);
   const [files, setFiles] = useState([[], [], []]);
   const [uploading, setUploading] = useState({});
   const [submitting, setSubmitting] = useState(false);

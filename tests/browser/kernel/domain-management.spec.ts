@@ -48,6 +48,45 @@ async function activate(kernel: Kernel, archive: Buffer) {
   expect(enabled.error).toBeUndefined();
 }
 
+test("审阅缺少内置工具的包时提示配套升级，保留普通配置错误", async ({
+  page,
+  kernel,
+}) => {
+  await page.route("**/rpc", async (route) => {
+    const call = route.request().postDataJSON();
+    if (call?.method !== "domain.review") return route.fallback();
+    await route.fulfill({
+      json: {
+        id: call.id,
+        jsonrpc: "2.0",
+        error: {
+          code: -32000,
+          data: { code: "not_found" },
+          message:
+            "配置不存在: " +
+            Buffer.from(call.params.archive, "base64").toString(),
+        },
+      },
+    });
+  });
+  await page.goto("/?view=packages");
+  await page.getByLabel("领域 ZIP").setInputFiles(
+    ["builtin-tool-package-prepare:2", "example.agent:1"].map((ref, i) => ({
+      name: `package-${i}.zip`,
+      mimeType: "application/zip",
+      buffer: Buffer.from(ref),
+    })),
+  );
+  await page.getByRole("button", { name: "审阅权限" }).click();
+  const errors = page.getByRole("alert", { name: "审阅失败的文件" });
+  await expect(errors).toContainText(
+    "当前 Host 缺少内置工具 builtin-tool-package-prepare:2",
+  );
+  await expect(errors).toContainText("重启工作台后重新审阅");
+  await expect(errors).toContainText("not_found · 配置不存在: example.agent:1");
+  expect((await kernel.rpc("query.domain.installed")).result).toEqual([]);
+});
+
 test("21 个已激活领域可在紧凑切换器中键盘搜索和切换", async ({
   page,
   kernel,

@@ -6,6 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
+| [领域接入统一主流程](domain-onboarding-orchestration/PLAN.md) | [验收与放行条件](domain-onboarding-orchestration/ACCEPTANCE.md) · [执行记录](domain-onboarding-orchestration/EXECUTION.md) | 2026-12-15 接入包 0.4.1 已在本地工作台启用并完成分项初验，待真实双包联跑。新建与扩展共用一条接入主流程，由接入主管组织研发、试装、验收、上线和首单核验。保留旧流程可追溯性。 |
 | [通用领域工作台与团队型领域包](domain-team-packages/PLAN.md) | [进度](domain-team-packages/EXECUTION.md) · [架构复查与 L1 方案](domain-team-packages/ARCHITECTURE.md) · [定义](domain-team-packages/DEFINITION.md) · [验收](domain-team-packages/ACCEPTANCE.md) | 2026-12-15 已有包扩展、L1 目录与材料能力、日报 0.2.0 已隔离联测。P6 回退演练通过，P7 已验证入口。真实签署、首单与改进效果待验。 |
 | [领域包接入工作流](domain-onboarding/PLAN.md) | [接入团队、隐式 DSL 与 RSI](domain-onboarding/WORKFLOW.md) · [平台与 Feature 契约](domain-onboarding/CONTRACTS.md) · [验收方案](domain-onboarding/ACCEPTANCE.md) | [开发与分项初验已收尾](domain-onboarding/EXECUTION.md)，[P5 隔离技术验收](domain-onboarding/P5-EXECUTION.md)。接入和软件研发默认全自动调度，精简原 Feature、Task 并修订 Standard。首轮验证同 Host 跨项目嵌套委托、三次接入人审、受管发布及固定工作流生成建筑日报和网页收发。 |
 | [RSI 增强计划](agent-rsi/PLAN.md) | [六条改进路径](agent-rsi/ACCEPTANCE.md) · [跨项目验收 E1–E8](agent-rsi/ACCEPTANCE.md#跨项目实测) | [执行中，未完成全量验收](agent-rsi/EXECUTION.md)。每个 Agent 默认继承内核 RSI，按自身运行配置学习。同一 Agent 默认跨项目参考通用经验，项目专用经验隔离，Skill 由各项目独立验收和采用。Skill、Workflow、平台均支持出错和聊天触发。 |

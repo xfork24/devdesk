@@ -280,7 +280,7 @@ pub(crate) fn inspect_offer(
 /// Optional evidence supplied by the source package, checked atomically with the offer.
 pub struct OfferBasis {
     pub value: Value,
-    pub guard: ResourceVersion,
+    pub guards: Vec<ResourceVersion>,
 }
 
 enum PreparedOffer {
@@ -384,7 +384,7 @@ fn prepare_offer(
         // This field comes only from the Host's source authority, never from
         // the delegated input. A replay keeps the original approval.
         ticket["source_basis"] = basis.value;
-        reads.push(basis.guard);
+        reads.extend(basis.guards);
     }
     // Bounded by the root's budget. A consumer can check freshness without
     // scanning a project-wide inbox or trusting a caller-provided sequence.

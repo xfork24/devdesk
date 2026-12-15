@@ -7,6 +7,7 @@ import {
 } from "./team-definition.mjs";
 import {
   createElement as h,
+  localDateInputValue,
   useDomain,
   uploadMaterial,
   useState,
@@ -19,8 +20,6 @@ import {
   WorkflowInstanceView,
   WorkflowStepInput,
   PlanningProgress,
-  ProjectImprovement,
-  RoleConversation,
 } from "/assets/devdesk-kit.mjs";
 
 export { sealAttachments as sealMaterials } from "./attachments.mjs";
@@ -40,7 +39,6 @@ const phases = [
   "业务说明与样例",
   "开发与验收",
   "上线与运行",
-  "团队改进",
 ];
 const status = {
   approved: "等待安装",
@@ -88,6 +86,62 @@ const show = (name, value) =>
 const download = (material) =>
   h(MaterialDownload, { key: material.material_id, material });
 function BatchEvidence({ trial }) {
+  if (trial?.cases)
+    return h(
+      "section",
+      null,
+      h(
+        "h4",
+        null,
+        "隔离核验 · " + (trial.trial_workflow_ref ?? trial.workflow_ref),
+      ),
+      trial.trial_workflow_ref &&
+        trial.trial_workflow_ref !== trial.workflow_ref &&
+        h(
+          "p",
+          null,
+          "以上为离线试装入口，正式业务 " +
+            trial.workflow_ref +
+            " 仍需单独核验。",
+        ),
+      ...trial.cases.map((c) =>
+        h(
+          "details",
+          { key: c.execution_id },
+          h(
+            "summary",
+            null,
+            {
+              positive: "正常输入",
+              negative: "异常拒收",
+              holdout: "独立留样",
+              regression: "原业务回归",
+            }[c.kind] +
+              " · " +
+              (c.passed ? "通过" : "需处理"),
+          ),
+          h("p", null, "执行编号 " + c.execution_id),
+          c.reason
+            ? h("p", null, c.reason)
+            : h(
+                "dl",
+                null,
+                ...Object.entries(c.actual ?? {}).flatMap(([key, v]) => [
+                  h("dt", { key }, key),
+                  h(
+                    "dd",
+                    { key: "value-" + key },
+                    c.products?.[key]
+                      ? download(c.products[key])
+                      : typeof v === "object"
+                        ? JSON.stringify(v)
+                        : String(v),
+                  ),
+                ]),
+              ),
+        ),
+      ),
+    );
   const evidence = trial?.batch_evidence;
   if (!evidence) return null;
   return h(
@@ -167,21 +221,34 @@ function Inspection({ result }) {
   );
 }
 
+const unifiedFlow = "domain-onboarding.onboarding:1";
+const legacyStandard = "domain-onboarding.standard:6";
+const legacyDiscovery = "domain-onboarding.discovery:2";
 const reportFlow = "domain-onboarding.intake:1";
 const handoffType = "domain-onboarding.handoff:1";
 const dispatchFlow = "domain-onboarding.engineering:3";
 const expansionType = "domain-onboarding.expansion:1";
 const generalType = "domain-onboarding.application:1";
-function NewMatter({ request, scope, open, busy, draft, close, launchError }) {
+function NewMatter({
+  unified,
+  request,
+  scope,
+  open,
+  busy,
+  draft,
+  close,
+  launchError,
+}) {
   const [id, setId] = useState(() => crypto.randomUUID());
   const [form, setForm] = useState(
-    draft?.data ?? {
-      title: "",
-      request: "",
-      day: "",
-      destination: "",
-      previous: "",
-    },
+    () =>
+      draft?.data ?? {
+        title: "",
+        request: "",
+        day: localDateInputValue(),
+        destination: "",
+        previous: "",
+      },
   );
   const { route } = useDomain();
   const [expanding, setExpanding] = useState(
@@ -316,9 +383,11 @@ function NewMatter({ request, scope, open, busy, draft, close, launchError }) {
           ...(draft && { draft, editCommand: id }),
           type_ref: report
             ? "domain-onboarding.matter:1"
-            : expanding
-              ? expansionType
-              : generalType,
+            : unified
+              ? unifiedFlow
+              : expanding
+                ? expansionType
+                : generalType,
           data,
         },
         true,
@@ -396,7 +465,8 @@ function NewMatter({ request, scope, open, busy, draft, close, launchError }) {
               "新建领域包 · 梳理业务并定义领域包",
             ),
             h("option", { value: "expansion" }, "向已有领域包新增业务"),
-            h("option", { value: "report" }, "双表制表 · 试装与上线"),
+            !unified &&
+              h("option", { value: "report" }, "双表制表 · 试装与上线"),
           ),
         ),
       report && input("day", "示例业务日（可选）", "date"),
@@ -672,16 +742,50 @@ function DefinitionPanel({
           ),
       ),
     ),
+    decision.data.verification &&
+      h(
+        "details",
+        null,
+        h("summary", null, "核对验收样例与首单判定"),
+        h(
+          "p",
+          null,
+          decision.data.verification.workflow_ref +
+            " · " +
+            decision.data.verification.result_fields.join("、"),
+        ),
+        ...decision.data.verification.cases.map((v, i) =>
+          h("div", { key: i }, show("样例 " + (i + 1) + " · " + v.kind, v)),
+        ),
+      ),
     show("查看结构化定义", plan),
     signed &&
       tasks.platform.length > 0 &&
       h(PlatformDraft, { decision, intake, key: decision.confirmation_id }),
     signed &&
+      decision.authorization &&
+      h(
+        "p",
+        { role: "status" },
+        "已授权研发项目 " +
+          decision.authorization.destination +
+          " · " +
+          decision.authorization.environment +
+          " · 仅公开说明和合成样例。若工程师正在等待补充，请到业务讨论答复原问题。",
+      ),
+    signed &&
+      !decision.authorization &&
       tasks.domain.length > 0 &&
       h(
         "details",
         null,
-        h("summary", null, "交给领域包工程师"),
+        h(
+          "summary",
+          null,
+          decision.unified
+            ? "研发授权 · 仅共享公开说明和合成样例"
+            : "交给领域包工程师",
+        ),
         h(
           "p",
           null,
@@ -716,7 +820,9 @@ function DefinitionPanel({
               onClick: () =>
                 handoff(decision, destination.trim(), environment.trim()),
             },
-            "启动或继续研发交接",
+            decision.unified
+              ? "授权此项目在当前接入中研发"
+              : "启动或继续研发交接",
           ),
         ),
       ),
@@ -772,6 +878,7 @@ function Decision({
   const [sent, markSent] = useState(false);
   const candidate = builds?.find(
     ({ value }) =>
+      (!data.build_id || value.build_id === data.build_id) &&
       value.archive.sha256 === data.archive_sha256 &&
       (kind === "acceptance"
         ? value.sample.sha256 === data.sample_sha256
@@ -1066,47 +1173,6 @@ function Decision({
     failure && h("p", { role: "alert" }, failure),
   );
 }
-function Team({ request, projectId, epoch, refresh }) {
-  const [selected, setProject] = useState(null);
-  const [error, fail] = useState("");
-  useEffect(() => {
-    let active = true;
-    request(
-      "query.workspace",
-      { project_id: projectId, domain_epoch: epoch },
-      fresh,
-    )
-      .then((v) => {
-        if (active) setProject(v.active_project);
-      })
-      .catch((e) => {
-        if (active) fail(e.message);
-      });
-    return () => {
-      active = false;
-    };
-  }, [projectId, epoch, request]);
-  return h(
-    "section",
-    null,
-    h(
-      "p",
-      null,
-      "这里讨论岗位经验和改进建议。当前事项的补充信息请在业务讨论中答复。",
-    ),
-    error && h("p", { role: "alert" }, error),
-    selected &&
-      h(RoleConversation, {
-        project: selected,
-        sealMaterials: sealAttachments,
-        initialOwner: projectId,
-        request,
-        refresh,
-        preferredAgentId: "domain-onboarding.agent.role.analyst",
-      }),
-    h(ProjectImprovement, { request, projectId }),
-  );
-}
 function Recovery({ request, projectId, record, refresh }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -1180,9 +1246,32 @@ function Recovery({ request, projectId, record, refresh }) {
     error && h("p", { role: "alert" }, error),
   );
 }
+function nextStep(progress) {
+  if (!progress) return "等待主管规划";
+  if (progress.paused) return "接入已暂停";
+  const labels = {
+    queued: "等待调度",
+    running: "执行中",
+    waiting_input: "等待补充",
+    waiting_confirmation: "等待人工确认",
+    awaiting_acceptance: "等待主管接纳",
+    failed: "执行失败",
+    cancelled: "已取消",
+    needs_reconciliation: "需要核对执行结果",
+  };
+  if (["failed", "cancelled"].includes(progress.status))
+    return labels[progress.status];
+  if (progress.status === "completed") return "接入已完成";
+  const step = progress.current;
+  if (!step) return "等待主管确认完成";
+  return [step.operation, step.role, labels[step.status] ?? step.status]
+    .filter(Boolean)
+    .join(" · ");
+}
 function Case({ request, scope }) {
   const projectId = scope.project_id;
   const [tab, change] = useState(0);
+  const [choice, setChoice] = useState();
   const [history, setHistory] = useState([]);
   const [draft, setDraft] = useState();
   const [active, setActive] = useState();
@@ -1197,6 +1286,13 @@ function Case({ request, scope }) {
     async function read() {
       try {
         if (tab === 0) {
+          const saved = await request(
+            "query.project_configuration",
+            { project_id: projectId, view: "selection" },
+            fresh,
+          );
+          if (!alive) return;
+          setChoice(saved.configuration ?? null);
           const items = [];
           let after;
           do {
@@ -1205,6 +1301,7 @@ function Case({ request, scope }) {
               {
                 ...scope,
                 types: [
+                  unifiedFlow,
                   generalType,
                   expansionType,
                   handoffType,
@@ -1235,6 +1332,7 @@ function Case({ request, scope }) {
                 .filter(
                   (x) =>
                     x.type_ref === "domain-onboarding.matter:1" ||
+                    x.type_ref === unifiedFlow ||
                     x.type_ref === generalType ||
                     x.type_ref === expansionType ||
                     x.type_ref === handoffType,
@@ -1305,13 +1403,18 @@ function Case({ request, scope }) {
             )
           ).configuration;
         const entry =
-          item.type_ref === handoffType
-            ? dispatchFlow
-            : item.type_ref === expansionType
-              ? expansionType
-              : item.type_ref === generalType
-                ? selection.workflow_ref
-                : reportFlow;
+          item.type_ref === unifiedFlow
+            ? unifiedFlow
+            : item.type_ref === handoffType
+              ? dispatchFlow
+              : item.type_ref === expansionType
+                ? expansionType
+                : item.type_ref === generalType
+                  ? choice?.data?.workflow_ref ===
+                    "domain-onboarding.discovery:1"
+                    ? choice.data.workflow_ref
+                    : legacyDiscovery
+                  : reportFlow;
         let current = await config();
         if (!current) {
           const project = (
@@ -1375,9 +1478,12 @@ function Case({ request, scope }) {
         // selected agents, runtime overrides, or prior executions.
         const base =
           current.data.base_workflow_ref ?? current.data.workflow_ref;
+        if (!execution && entry === unifiedFlow && base !== entry)
+          throw Error("项目的入口已变化，请核对项目设置后再提交。");
         if (
           !execution &&
           [
+            legacyDiscovery,
             reportFlow,
             dispatchFlow,
             expansionType,
@@ -1396,7 +1502,7 @@ function Case({ request, scope }) {
             command_id: "entry-" + entity_id,
             payload: {
               workflow_ref: entry,
-              standard_ref: selection.standard_ref,
+              standard_ref: legacyStandard,
             },
           });
           current = await config();
@@ -1438,6 +1544,33 @@ function Case({ request, scope }) {
   }
   async function handoff(decision, destination, environment) {
     if (busy) return;
+    if (decision.unified) {
+      setBusy(true);
+      setError("");
+      try {
+        await request("domain.entity.put", {
+          ...scope,
+          entity_id: decision.confirmation_id,
+          command_id: "authorize-" + decision.confirmation_id,
+          expected_revision: 0,
+          type_ref: "domain-onboarding.authorization:1",
+          data: {
+            root: decision.instance_id,
+            confirmation: decision.confirmation_id,
+            destination,
+            environment,
+            scope: "synthetic_only",
+            kind: "workflow.delegation.authorization",
+          },
+        });
+        await poll();
+      } catch (e) {
+        setError(e.message);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const existing = history.find(
       (x) =>
         x.type_ref === handoffType &&
@@ -1472,7 +1605,74 @@ function Case({ request, scope }) {
   }
   const engineering = active?.type_ref === handoffType;
   const job = release.items?.[0]?.value;
-  const general = [generalType, expansionType].includes(active?.type_ref);
+  const unified = active?.type_ref === unifiedFlow;
+  const general =
+    unified || [generalType, expansionType].includes(active?.type_ref);
+  const currentChoice = choice?.data ?? selection;
+  const newEntry = currentChoice.workflow_ref === unifiedFlow;
+  const progress = release.progress;
+  async function adopt() {
+    setBusy(true);
+    setError("");
+    try {
+      const project = (
+        await request(
+          "query.workspace",
+          { project_id: projectId, domain_epoch: scope.epoch },
+          fresh,
+        )
+      ).active_project;
+      const latest = (
+        await request(
+          "query.project_configuration",
+          { project_id: projectId, view: "selection" },
+          fresh,
+        )
+      ).configuration;
+      if (latest?.id !== choice.id)
+        throw Error("项目设置已经变更，请刷新并重新对比。");
+      const payload = { ...selection, source_configuration_id: choice.id };
+      for (const key of [
+        "harness_permission_ref",
+        "sandbox_ref",
+        "sandbox_permission_ref",
+        "manager_turn_timeout_minutes",
+        "role_runtime_bindings",
+        "extension_configurations",
+      ])
+        if (currentChoice[key] != null) payload[key] = currentChoice[key];
+      const applied = await request("project.configuration.update", {
+        project_id: projectId,
+        domain_epoch: scope.epoch,
+        target: projectId,
+        expected_revision: project.revision,
+        command_id: "adopt-" + choice.id,
+        payload,
+      });
+      const check = (
+        await request(
+          "query.project_configuration",
+          { project_id: projectId, view: "selection" },
+          fresh,
+        )
+      ).configuration;
+      if (
+        check?.id !== applied.id ||
+        check.data.workflow_ref !== unifiedFlow ||
+        check.data.standard_ref !== selection.standard_ref ||
+        check.data.orchestration?.mode !== selection.orchestration.mode ||
+        Object.entries(selection.role_agent_bindings).some(
+          ([k, v]) => check.data.role_agent_bindings?.[k] !== v,
+        )
+      )
+        throw Error("配置回读与保存版本不一致，请刷新项目核对。");
+      setChoice(check);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return h(
     "main",
     { className: "intake-page" },
@@ -1482,13 +1682,13 @@ function Case({ request, scope }) {
       { className: "intake-nav" },
       ...phases.map((name, i) =>
         (engineering && [2, 4].includes(i)) ||
-        ((general || !active) && [3, 4].includes(i))
+        (((!unified && general) || !active) && [3, 4].includes(i))
           ? null
           : h(
               "button",
               {
                 key: name,
-                disabled: busy || (!active && i > 0 && i < 5),
+                disabled: busy || (!active && i > 0),
                 "aria-pressed": tab === i,
                 onClick: () => {
                   change(i);
@@ -1499,24 +1699,135 @@ function Case({ request, scope }) {
             ),
       ),
     ),
+    unified &&
+      tab !== 0 &&
+      h(
+        "section",
+        { className: "intake-card intake-stack", "aria-label": "接入进度" },
+        h("strong", null, nextStep(progress)),
+        !progress &&
+          h(
+            "p",
+            null,
+            "主管提交计划后才计入执行次数，实际阶段以获准的计划为准。",
+          ),
+        h(
+          "ol",
+          { className: "intake-phases" },
+          ...[
+            "理解业务与确认定义",
+            "实现与工程交付",
+            "隔离试装与业务验收",
+            "上线与首单核验",
+          ].map((label, i) => {
+            const phase = progress?.stages?.[i];
+            return h(
+              "li",
+              { key: i, "aria-current": phase?.current ? "step" : undefined },
+              i + 1 + " · " + (phase?.name ?? label),
+              h(
+                "small",
+                null,
+                phase?.done ? "已完成" : phase?.current ? "当前阶段" : "待处理",
+              ),
+            );
+          }),
+        ),
+        progress &&
+          h(
+            "p",
+            null,
+            [
+              progress.standard_ref,
+              progress.workflow_ref,
+              progress.mode ?? "驱动未记录",
+              progress.coordinator,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+        job?.state === "awaiting_first" &&
+          h("button", { onClick: () => change(4) }, "已上线，待首单核验"),
+      ),
     error && tab !== 0 && h("p", { role: "alert" }, error),
     tab === 0 &&
       h(
         "section",
         null,
+        choice &&
+          !newEntry &&
+          h(
+            "details",
+            { className: "intake-card" },
+            h("summary", null, "当前项目沿用原规范 · 对比新版接入流程"),
+            h(
+              "p",
+              null,
+              "原有事项继续按原计划办理。采用新版后，新事项由同一主管跟进至首单核验。",
+            ),
+            ...["standard_ref", "workflow_ref", "orchestrator_role_ref"].map(
+              (k, i) =>
+                h(
+                  "p",
+                  { key: k },
+                  ["规范", "入口", "主管"][i] +
+                    "　" +
+                    (currentChoice[k] ?? "未记录") +
+                    " → " +
+                    selection[k],
+                ),
+            ),
+            h(
+              "p",
+              null,
+              "调度　" +
+                (currentChoice.orchestration?.mode ?? "未记录") +
+                " → " +
+                selection.orchestration.mode,
+            ),
+            h("p", null, "现有权限和运行时覆盖保留。下列角色采用新版绑定。"),
+            ...Object.entries(selection.role_agent_bindings)
+              .filter(([k, v]) => currentChoice.role_agent_bindings?.[k] !== v)
+              .map(([k, v]) =>
+                h(
+                  "p",
+                  { key: k },
+                  (currentChoice.role_agent_bindings?.[k] ?? "未绑定") +
+                    " → " +
+                    v,
+                ),
+              ),
+            h(
+              "p",
+              null,
+              "执行权限　" +
+                (currentChoice.harness_permission_ref ?? "项目默认") +
+                " · 沙箱权限　" +
+                (currentChoice.sandbox_permission_ref ?? "项目默认"),
+            ),
+            currentChoice.role_runtime_bindings &&
+              show("核对自定义绑定", currentChoice.role_runtime_bindings),
+            h(
+              "button",
+              { disabled: busy, onClick: adopt },
+              "仅对新事项采用新版配置",
+            ),
+          ),
         ...history.map((item) =>
           h(
             "div",
             { style: { ...panel, ...row }, key: item.id },
             item.data.title,
             " · ",
-            item.type_ref === expansionType
-              ? item.data.baseline.id + " · 新增业务 " + item.data.business
-              : item.type_ref === generalType
-                ? "领域包定义"
-                : item.type_ref === handoffType
-                  ? "研发交接"
-                  : item.data.day || "双表制表",
+            item.type_ref === unifiedFlow && !item.data.baseline
+              ? "新建领域包"
+              : item.type_ref === expansionType || item.type_ref === unifiedFlow
+                ? item.data.baseline.id + " · 新增业务 " + item.data.business
+                : item.type_ref === generalType
+                  ? "领域包定义"
+                  : item.type_ref === handoffType
+                    ? "研发交接"
+                    : item.data.day || "双表制表",
             h(
               "button",
               {
@@ -1534,16 +1845,45 @@ function Case({ request, scope }) {
             ),
           ),
         ),
-        h(NewMatter, {
-          key: draft?.id ?? "new",
-          launchError: error,
-          request,
-          scope,
-          open,
-          busy,
-          draft,
-          close: () => setDraft(undefined),
-        }),
+        newEntry &&
+          choice !== undefined &&
+          h(
+            "details",
+            { className: "intake-card" },
+            h("summary", null, "接入流程与人工确认"),
+            h(
+              "p",
+              null,
+              "新建领域和新增业务都从这里开始。主管先提交计划，再按同一事项组织业务定义、研发交付、试装验收、上线与首单。",
+            ),
+            h(
+              "p",
+              null,
+              "H1 确认需求。若需委托，再单独授权软件项目。H2 确认隔离验收结果。H3 确认目标和回退方案。上线后需要在目标业务页实际办理首单。",
+            ),
+            h(
+              "p",
+              null,
+              "旧版业务梳理与新增业务用于原事项签署，旧研发交接承接原签署，双表制表沿用原试装流程。可在执行与交付中查阅。",
+            ),
+          ),
+        choice === undefined
+          ? h(
+              "p",
+              { role: error ? "alert" : "status" },
+              error || "正在核对项目配置…",
+            )
+          : h(NewMatter, {
+              unified: newEntry,
+              key: draft?.id ?? "new",
+              launchError: error,
+              request,
+              scope,
+              open,
+              busy,
+              draft,
+              close: () => setDraft(undefined),
+            }),
       ),
     tab === 1 &&
       h(
@@ -1558,7 +1898,7 @@ function Case({ request, scope }) {
               ? "在这里跟进访谈、答复追问或补充材料。业务原文、独立复核结果和签署记录在「领域包定义」中。"
               : "在等待补充的环节答复或补件。完整需求、业务验收结果和上线范围需要您分别确认。",
         ),
-        !general &&
+        (!general || unified) &&
           h(WorkflowDelegations, {
             request,
             projectId,
@@ -1643,7 +1983,15 @@ function Case({ request, scope }) {
             refresh: poll,
           }),
         ),
-        !(release.decisions ?? []).length &&
+        ...(release.unavailable_outputs ?? []).map(({ name, output }) =>
+          h(
+            "p",
+            { key: output, role: "status" },
+            `「${name}」的历史交付正文缺失，无法复核。请从备份恢复交付 ${output}。`,
+          ),
+        ),
+        !release.unavailable_outputs?.length &&
+          !(release.decisions ?? []).length &&
           h(
             "p",
             null,
@@ -1675,7 +2023,15 @@ function Case({ request, scope }) {
       h(
         "article",
         { style: panel },
-        h("h3", null, job ? (status[job.state] ?? job.state) : "尚未提交上线"),
+        h(
+          "h3",
+          null,
+          job
+            ? unified && job.state === "awaiting_first"
+              ? "已上线，待首单核验"
+              : (status[job.state] ?? job.state)
+            : "尚未提交上线",
+        ),
         job &&
           h(
             "p",
@@ -1686,7 +2042,14 @@ function Case({ request, scope }) {
           h(
             "p",
             null,
-            "在目标领域选择项目 " + job.project + "，上传首单并下载成品。",
+            unified
+              ? job.first
+                ? "已核验首单 " +
+                  job.first.root +
+                  " · 结果摘要 " +
+                  job.first.sha256
+                : "在目标项目 " + job.project + " 办理首单，核对业务结果。"
+              : "在目标领域选择项目 " + job.project + "，上传首单并下载成品。",
           ),
         job && show("签署和执行记录", job),
         job &&
@@ -1697,7 +2060,7 @@ function Case({ request, scope }) {
             refresh: poll,
           }),
       ),
-    (tab === 1 || (!general && tab > 1 && tab < 5)) &&
+    (tab === 1 || (!general && tab > 1)) &&
       active &&
       h(
         PlanningProgress,
@@ -1710,6 +2073,7 @@ function Case({ request, scope }) {
           waitForPlanningStatus: true,
         },
         h(WorkflowInstanceView, {
+          inlineReferences: true,
           request,
           projectId,
           ownerId: active.id,
@@ -1717,8 +2081,6 @@ function Case({ request, scope }) {
           refresh: poll,
         }),
       ),
-    tab === 5 &&
-      h(Team, { request, projectId, epoch: scope.epoch, refresh: poll }),
   );
 }
 function CreateProject() {

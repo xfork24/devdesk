@@ -525,11 +525,40 @@ fn deleting_one_archived_run_keeps_its_sibling_and_shared_entity() {
         params![work, "domain_entity", work, project, entity.to_string()],
     )
     .unwrap();
+    let execution = id();
+    let output = id();
+    let session = id();
     for run in &roots {
-        let data = json!({"project_id":project,"root_instance_id":run,"owner_id":work,"steps":[],"status":"cancelled"});
+        let mut data = json!({"project_id":project,"root_instance_id":run,"owner_id":work,"steps":[],"status":"cancelled"});
+        if run == &roots[1] {
+            data["steps"] =
+                json!([{"id":execution,"session_id":session,"outputs":{"result":output}}]);
+        }
         db.execute(
             insert,
             params![run, "workflow_instance", work, project, data.to_string()],
+        )
+        .unwrap();
+    }
+    // A retry can point back to another run in provenance. Ownership
+    // still follows the actual execution, not that reference.
+    for (key, kind, definition, data) in [
+        (
+            &output,
+            "workflow_output",
+            &execution,
+            json!({"execution_id":execution,"provenance":{"source_id":roots[0]}}),
+        ),
+        (
+            &session,
+            "configured_session",
+            &session,
+            json!({"instance_id":roots[1],"execution_id":execution,"source_id":roots[0]}),
+        ),
+    ] {
+        db.execute(
+            insert,
+            params![key, kind, definition, project, data.to_string()],
         )
         .unwrap();
     }
@@ -588,6 +617,12 @@ fn deleting_one_archived_run_keeps_its_sibling_and_shared_entity() {
         strings(&db,"SELECT id FROM governance_records WHERE type IN ('workflow_instance','domain_entity') ORDER BY type").unwrap()
     };
     assert_eq!(remaining(), [work, roots[1].clone()]);
+    let evidence = || {
+        let db = Connection::open(root.join("project.sqlite3")).unwrap();
+        strings(&db, "SELECT id FROM governance_records WHERE type IN ('workflow_output','configured_session') ORDER BY type").unwrap()
+    };
+    assert_eq!(evidence(), [session, output]);
     remove(1, 1).unwrap();
+    assert!(evidence().is_empty());
     assert!(remaining().is_empty());
 }

@@ -38,7 +38,7 @@ const ROOTS: &str = r#"
     'control_version',i.data->>'$.control_version','workflow_ref',i.data->>'$.workflow_ref',
     'status',i.data->>'$.status','paused',json(coalesce(i.data->'$.paused','false')),
     'cancel_requested',json(coalesce(i.data->'$.cancel_requested','false')),
-    'driver_id',d.id,'driver_epoch',d.data->>'$.epoch','mode',coalesce(d.data->>'$.mode','manual'),'lease_until',d.data->>'$.expires_at',
+    'driver_id',d.id,'driver_epoch',d.data->>'$.epoch','mode',coalesce(d.data->>'$.mode','unknown'),'lease_until',d.data->>'$.expires_at',
     'accepted_at',c.created_at,'completion_id',c.id,'completion_decision',c.data->>'$.decision_id',
     'admission_id',a.id,'proposal_digest',a.data->>'$.proposal_digest',
     'initial_plan_revision_id',a.data->>'$.plan_revision_id','configuration_ref',a.data->>'$.configuration_ref','peer',
@@ -140,11 +140,54 @@ const WAITS: &str = r#"
    UNION SELECT definition_id FROM governance_records WHERE type='workflow_execution_history'
        AND owner_project=?1 AND data->>'$.workflow_instance_id' IN instances
  )
- SELECT json_object('id',id,'started',data->>'$.started','finished',data->>'$.finished','reason',data->>'$.reason')
+ SELECT json_object('id',id,'started',data->>'$.started','finished',data->>'$.finished','reason',data->>'$.reason',
+   'execution_id',CASE WHEN type='workflow_wait_interval' THEN definition_id END,
+   'turn_id',CASE WHEN type='workflow_wait_interval' THEN data->>'$.turn_id' END)
  FROM governance_records WHERE owner_project=?1 AND
  ((type='workflow_wait_interval' AND definition_id IN executions)
    OR (type='workflow_pause_interval' AND definition_id IN instances))
  ORDER BY data->>'$.started',id LIMIT ?3"#;
+
+// A pause belongs to the workflow. Only attach a step wait to its own
+// turn. Older acceptance intervals lack a turn id, but begin at the
+// recorded turn finish on that execution. Never charge a parallel agent.
+fn attribute_waits(task: &mut Value, now: u64) {
+    let waits = task["waits"].as_array().unwrap();
+    let mut by_turn = std::collections::BTreeMap::<String, Vec<Value>>::new();
+    for wait in waits {
+        let Some(execution) = wait["execution_id"].as_str() else {
+            continue;
+        };
+        let turn = wait["turn_id"].as_str().or_else(|| {
+            if wait["reason"] != "awaiting_acceptance" {
+                return None;
+            }
+            task["steps"]
+                .as_array()?
+                .iter()
+                .find(|step| step["id"] == execution)?["turn_id"]
+                .as_str()
+        });
+        if let Some(id) = turn {
+            by_turn.entry(id.to_owned()).or_default().push(wait.clone());
+        }
+    }
+    for turn in task["usage"]["turns"].as_array_mut().unwrap() {
+        let Some(execution) = turn["step_execution_id"].as_str() else {
+            continue;
+        };
+        let mut intervals = by_turn
+            .remove(turn["turn_id"].as_str().unwrap())
+            .unwrap_or_default();
+        intervals.retain(|wait| {
+            wait["execution_id"] == execution
+                && (wait["turn_id"].is_string()
+                    || (turn["finished"].is_u64() && wait["started"] == turn["finished"]))
+        });
+        turn["workflow_wait_ms"] = json!(duration(&intervals, now));
+        turn["workflow_waits"] = json!(intervals);
+    }
+}
 
 fn task_state(row: &mut Value, now: u64) {
     let active = !matches!(
@@ -288,6 +331,7 @@ pub(super) fn page(
             )?;
             if !truncated.contains(&"waits") {
                 item["wait_ms"] = json!(duration(item["waits"].as_array().unwrap(), now));
+                attribute_waits(item, now);
             }
         }
         item["truncated"] = json!(truncated);
@@ -310,4 +354,31 @@ fn page_size(p: &Value) -> Result<(u64, u64)> {
         "计量续页需要根工作",
     )?;
     Ok((offset, limit.min(25)))
+}
+
+#[test]
+fn turn_waits_preserve_attribution_across_parallel_and_older_runs() {
+    let mut task = json!({
+        "steps":[{"id":"step","turn_id":"last"}],
+        "waits":[
+            {"started":10,"finished":30,"turn_id":"prior","execution_id":"step"},
+            {"started":20,"finished":40,"turn_id":"prior","execution_id":"step"},
+            {"started":25,"finished":75,"reason":"pause"},
+            {"started":50,"finished":70,"reason":"awaiting_acceptance","execution_id":"step"},
+            {"started":75,"finished":80,"reason":"awaiting_acceptance","execution_id":"step"},
+            {"started":85,"finished":null,"turn_id":"parallel","execution_id":"other"}
+        ],
+        "usage":{"turns":[
+            {"step_execution_id":"step","turn_id":"prior","finished":10},
+            {"step_execution_id":"step","turn_id":"last","finished":50},
+            {"step_execution_id":"other","turn_id":"parallel","finished":50},
+            {"turn_id":"controller"}
+        ]}
+    });
+    attribute_waits(&mut task, 90);
+    let turns = &task["usage"]["turns"];
+    assert_eq!(turns[0]["workflow_wait_ms"], 30);
+    assert_eq!(turns[1]["workflow_wait_ms"], 20);
+    assert_eq!(turns[2]["workflow_wait_ms"], 5);
+    assert!(turns[3]["workflow_wait_ms"].is_null());
 }

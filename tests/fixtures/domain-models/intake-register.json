@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "domain": {
+    "id": "incoming-register",
+    "name": "来件分类登记",
+    "version": "1.0.0",
+    "revision": 1
+  },
+  "entry": { "workflow": "register", "mode": "rust" },
+  "roles": {},
+  "bindings": {},
+  "entities": {
+    "letter": {
+      "name": "待登记来件",
+      "fields": {
+        "title": "string",
+        "category": "string",
+        "confirmed": "boolean"
+      },
+      "workflows": { "register": "letter" },
+      "submissions": { "register": { "entity": "receipt" } }
+    },
+    "receipt": {
+      "name": "登记记录",
+      "fields": { "title": "string", "category": "string" }
+    }
+  },
+  "deliveries": {
+    "request": {
+      "name": "提交来件",
+      "fields": {
+        "title": "string",
+        "category": "string",
+        "confirmed": "boolean"
+      },
+      "acceptance": "标题和分类齐全，已经人工确认。"
+    },
+    "record": {
+      "name": "分类记录",
+      "fields": { "title": "string", "category": "string" },
+      "acceptance": "返回标题和已确认的分类。"
+    }
+  },
+  "workers": {
+    "save": {
+      "fields": {
+        "title": "string",
+        "category": "string",
+        "confirmed": "boolean"
+      },
+      "require": { "confirmed": true },
+      "output": "record",
+      "select": { "title": "title", "category": "category" }
+    }
+  },
+  "workflows": {
+    "register": {
+      "name": "来件分类登记",
+      "inputs": { "letter": "request" },
+      "steps": [
+        {
+          "id": "submit",
+          "name": "核对并登记",
+          "worker": "save",
+          "output": "record",
+          "arguments": {
+            "title": { "input": "letter", "pointer": "/title" },
+            "category": { "input": "letter", "pointer": "/category" },
+            "confirmed": { "input": "letter", "pointer": "/confirmed" }
+          }
+        }
+      ],
+      "result": "submit"
+    }
+  }
+}

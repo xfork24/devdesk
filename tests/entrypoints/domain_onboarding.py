@@ -36,6 +36,31 @@ def check(client, archive):
             "decision-source:definition"
             in workflows["domain-onboarding.engineering"]["data"]["steps"][0]["tags"]
         )
+        plan = workflows["domain-onboarding.onboarding"]["data"]
+        assert [s["key"] for s in plan["stages"]] == [
+            "define",
+            "develop",
+            "trial",
+            "promote",
+        ]
+        operations = {s["key"]: s for s in plan["steps"]}
+        assert [
+            s["key"] for s in plan["steps"] if s.get("confirmation") == "human"
+        ] == ["definition", "acceptance", "release"]
+        for stage in plan["stages"]:
+            dispatch = stage["dispatch"]
+            primary = operations[dispatch["primary"]]
+            for key in dispatch["reviews"]:
+                reviewer = operations[key]["executor"]
+                assert reviewer["type"] == "agent"
+                assert reviewer["role_ref"] != primary["executor"].get("role_ref")
+        assert plan["outputs"]["result"]["step"] == "handover"
+        assert (
+            operations["build"]["executor"]["tool_ref"]
+            == "builtin-tool-package-prepare:2"
+        )
+        assert "day" not in operations["build"]["executor"]["arguments"]
+        assert "decision-source:current-definition" in operations["implement"]["tags"]
         workflow = workflows["domain-onboarding.intake"]
         discovery = workflows["domain-onboarding.discovery"]["data"]["steps"]
         assert [s["key"] for s in discovery] == [
@@ -200,8 +225,8 @@ def check(client, archive):
     defaults = client.call("query.domain.active")["defaults"]
     assert defaults["orchestration"]["mode"] == "agent_auto"
     assert len(defaults["role_agent_bindings"]) == 7
-    assert defaults["workflow_ref"] == "domain-onboarding.discovery:2"
-    assert defaults["standard_ref"] == "domain-onboarding.standard:6"
+    assert defaults["workflow_ref"] == "domain-onboarding.onboarding:1"
+    assert defaults["standard_ref"] == "domain-onboarding.standard:7"
     project = client.call(
         "domain.project.create", epoch=epoch, title="接入初检", command_id=uuid4().hex
     )["id"]
@@ -231,7 +256,7 @@ def check(client, archive):
         **case,
         expected_revision=0,
         command_id=uuid4().hex,
-        type_ref="domain-onboarding.application:1",
+        type_ref="domain-onboarding.onboarding:1",
         data={
             "title": "现场记录",
             "request": "手写记录转成文本交付。需要的材料请先问我。",
@@ -262,7 +287,23 @@ def check(client, archive):
         record["data"].get("planning_instance_id"),
         record["data"].get("root_instance_id"),
     ), record
-    assert not client.call("query.workflow_release", **scope, root=execution)["items"]
+    state = client.call("query.workflow_release", **scope, root=execution)
+    assert not state["items"]
+    stats = client.call("query.project_workflow_summary", **scope, view="usage")
+    if record["data"].get("root_instance_id"):
+        assert (
+            len(state["progress"]["stages"]) == 4
+            and state["progress"]["mode"] == "agent_auto"
+        ), state["progress"]
+        assert stats["usage"][defaults["workflow_ref"]]["count"] == 1, stats
+    else:
+        # A reservation is not an executed workflow. No synthetic admission
+        # should be counted while the planning agent is still preparing it.
+        assert (
+            record["data"]["agent_revision_id"]
+            == defaults["role_agent_bindings"][defaults["orchestrator_role_ref"]]
+        )
+        assert not state["progress"] and not stats["usage"], (state, stats)
     link = client.call(
         "domain.entity.put",
         project_id=project,
@@ -304,7 +345,7 @@ def check(client, archive):
         expected_revision=item["revision"],
         command_id=uuid4().hex,
         payload={
-            "standard_ref": defaults["standard_ref"],
+            "standard_ref": "domain-onboarding.standard:6",
             "workflow_ref": "domain-onboarding.engineering:3",
         },
     )
@@ -318,10 +359,106 @@ def check(client, archive):
     print("PASS", project, execution, record["data"].get("status"))
 
 
+def upgrade(client, previous, archive):
+    """Upgrade a saved legacy project, then explicitly adopt and switch back."""
+
+    def activate(path):
+        binary = base64.b64encode(path.read_bytes()).decode()
+        review = client.call("domain.review", archive=binary)
+        installed = client.call(
+            "domain.install",
+            archive=binary,
+            approved_review_digest=review["review_digest"],
+        )
+        client.call(
+            "domain.activate",
+            digest=installed["digest"],
+            epoch=client.call("query.domain.active")["epoch"],
+        )
+        return client.call("query.domain.active")
+
+    def selection(epoch):
+        return client.call(
+            "query.project_configuration",
+            project_id=project,
+            domain_epoch=epoch,
+            view="selection",
+        )["configuration"]
+
+    def apply(active, source=None):
+        scope = {"project_id": project, "domain_epoch": active["epoch"]}
+        current = client.call("query.workspace", **scope)["active_project"]
+        desired = {
+            k: active["defaults"][k]
+            for k in (
+                "workflow_ref",
+                "standard_ref",
+                "orchestration",
+                "orchestrator_role_ref",
+                "role_agent_bindings",
+            )
+        }
+        if source:
+            desired["source_configuration_id"] = source["id"]
+        result = client.call(
+            "project.configuration.update",
+            **scope,
+            target=project,
+            expected_revision=current["revision"],
+            command_id=uuid4().hex,
+            payload=desired,
+        )
+        saved = selection(active["epoch"])
+        assert saved["id"] == result["id"]
+        for key in ("workflow_ref", "standard_ref", "role_agent_bindings"):
+            assert saved["data"][key] == desired[key]
+        return saved
+
+    legacy = activate(previous)
+    assert legacy["defaults"]["workflow_ref"] == "domain-onboarding.discovery:2"
+    project = client.call(
+        "domain.project.create",
+        epoch=legacy["epoch"],
+        title="旧版迁移",
+        command_id=uuid4().hex,
+    )["id"]
+    initial = apply(legacy)
+    item = {"project_id": project, "entity_id": str(uuid4())}
+    data = {"title": "旧业务草稿", "request": "待核实的原始说明", "materials": []}
+    client.call(
+        "domain.entity.put",
+        **item,
+        epoch=legacy["epoch"],
+        expected_revision=0,
+        command_id=uuid4().hex,
+        type_ref="domain-onboarding.application:1",
+        data=data,
+    )
+    active = activate(archive)
+    assert selection(active["epoch"]) == initial
+    assert active["defaults"]["workflow_ref"] == "domain-onboarding.onboarding:1"
+    before = client.call("query.domain.entity", **item, epoch=active["epoch"])
+    assert before["data"] == data
+    adopted = apply(active, initial)
+    assert client.call("query.domain.entity", **item, epoch=active["epoch"]) == before
+    apply({**legacy, "epoch": active["epoch"]}, adopted)
+    assert client.call("query.domain.entity", **item, epoch=active["epoch"]) == before
+    print(
+        "PASS upgrade, explicit adoption, saved selection rollback and original draft",
+        project,
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", type=Path, required=True)
     parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument(
+        "--previous", type=Path, help="Optional 0.3.3 archive for isolated migration"
+    )
     args = parser.parse_args()
+    if args.previous:
+        with isolated_host(args.host.resolve()) as client:
+            upgrade(client, args.previous, args.archive)
     with isolated_host(args.host.resolve()) as client:
         check(client, args.archive)

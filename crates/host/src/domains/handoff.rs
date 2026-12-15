@@ -186,7 +186,7 @@ fn path(data: &Value) -> Result<&str> {
     Ok(path)
 }
 
-pub(super) use build::attach;
+pub(super) use build::{archive, attach};
 mod build {
     use super::*;
     use crate::material_processor::{execute, python, sdk_root};
@@ -205,7 +205,7 @@ mod build {
 
     // The SDK performs schema validation with its own Python interpreter. It never
     // invokes a package build script. Limit Node's reads to the SDK and exported tree.
-    fn archive(
+    pub(in crate::domains) fn archive(
         source: &Path,
         out: &Path,
         signing_key: Option<&std::ffi::OsStr>,

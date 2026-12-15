@@ -1,6 +1,7 @@
 // Generated as a static iframe entry, with a JSON descriptor supplied by the SDK.
 import {
   createElement as h,
+  localDateInputValue,
   useEffect,
   useState,
   useDomain,
@@ -144,7 +145,7 @@ function Feedback({ project_id, epoch, request, workbook }) {
 }
 
 function screen({ project_id, epoch, request, report }) {
-  const [day, setDay] = useState("");
+  const [day, setDay] = useState(localDateInputValue);
   const [revision, setRevision] = useState(1);
   const [files, setFiles] = useState([[], [], []]);
   const [uploads, setUploads] = useState({});

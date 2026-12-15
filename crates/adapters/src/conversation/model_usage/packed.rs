@@ -90,6 +90,11 @@ fn packed_agent_providers_match_the_frozen_route_and_isolate_replays() {
         "builtin-model-glm-5-3-flash:1"
     );
     assert_eq!(ledger["scope_totals"]["known_tokens"], 40);
+    assert_eq!(turns[0]["totals"]["known_tokens"], 20);
+    assert_eq!(turns[0]["totals"]["cached_input_tokens"], 3);
+    assert_eq!(turns[0]["session_round"], 1);
+    assert_eq!(turns[2]["totals"]["known_tokens"], 0);
+    assert_eq!(turns[2]["totals"]["unknown_usage_turns"], 1);
     assert_eq!(ledger["scope_totals"]["observed_calls"], 2);
     assert_eq!(turns[2]["calls"][0]["valid"], false);
 }

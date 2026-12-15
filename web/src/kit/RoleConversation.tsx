@@ -72,6 +72,7 @@ type Props = {
     agent: string,
   ) => import("react").ReactNode;
   showWorkflowReferences?: boolean;
+  workflowReader?: boolean;
   workflowHref?: (session: Row) => string | undefined;
   configurations?: Row[];
   onLocateExperience?: (entry: Row) => void;
@@ -109,6 +110,7 @@ export function RoleConversation({
   renderReview,
   sealMaterials,
   showWorkflowReferences,
+  workflowReader = false,
   workflowHref,
   configurations = [],
   onLocateExperience,
@@ -268,6 +270,7 @@ export function RoleConversation({
   const global = owner === "global";
   const domain = useContext(DomainProvider);
   const canReadImprovement =
+    !workflowReader &&
     !global &&
     (!domain?.isolated || domain.canRequest?.("query.workflow_improvement"));
   const directory = useImprovementPolicies(
@@ -304,7 +307,7 @@ export function RoleConversation({
   const [exactCapability, setExactCapability] = useState<Row>();
   const capabilityRef = composite?.capability_ref;
   useEffect(() => {
-    if (!capabilityRef || capability?.skills) return;
+    if (workflowReader || !capabilityRef || capability?.skills) return;
     const controller = new AbortController();
     request(
       "query.configuration_records",
@@ -320,7 +323,14 @@ export function RoleConversation({
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [capabilityRef, capability?.skills, request, global, project.id]);
+  }, [
+    capabilityRef,
+    capability?.skills,
+    request,
+    global,
+    project.id,
+    workflowReader,
+  ]);
   const displayedCapability =
     exactCapability?.id === capabilityRef ? exactCapability : capability;
   const roles = useMemo(
@@ -405,6 +415,7 @@ export function RoleConversation({
       setAgent(detail.session.agent);
   }, [detail?.session.agent, detail?.session.id]);
   useEffect(() => {
+    if (workflowReader) return;
     const controller = new AbortController();
     void Promise.all([
       loadCatalog(
@@ -439,7 +450,7 @@ export function RoleConversation({
         if (!controller.signal.aborted) setError(String(e));
       });
     return () => controller.abort();
-  }, [request, project.id, global, setError]);
+  }, [request, project.id, global, setError, workflowReader]);
   const selectedAgentAvailable = availableAgents.some(
     (row) => row.id === agent,
   );
@@ -1095,6 +1106,258 @@ export function RoleConversation({
       receipt,
     ]),
   );
+  const sessionPicker = (
+    <>
+      {" "}
+      <label>
+        已有会话
+        <ActionSelect
+          aria-label="讨论会话"
+          disabled={busy}
+          value={sessionId}
+          onChange={(e) => {
+            captureFeedback();
+            manualSession.current = true;
+            setExperienceRefs([]);
+            return setSessionId(e.target.value);
+          }}
+        >
+          {!workflowReader && <option value="">选择会话</option>}
+          {sessions
+            .filter(
+              (s) =>
+                s.same_step_history || s.id === sessionId || s.agent === agent,
+            )
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {displayText(s.runtime_binding.installation.key.provider)} ·{" "}
+                {displayText(s.agent)} ·{" "}
+                {displayText(
+                  discussionExecutionStatus[s.execution_status] || s.lifecycle,
+                )}{" "}
+                · {displayText(shortId(s.id))} · {conversationTime(s)}
+              </option>
+            ))}
+        </ActionSelect>
+      </label>
+      {error && (
+        <div className="error" role="alert">
+          {displayText(error)}
+        </div>
+      )}
+      {sessionListError && (
+        <p className="error" role="alert">
+          读取会话列表失败 · {displayText(sessionListError)}
+        </p>
+      )}
+      {conversationReadError && (
+        <p className="error" role="alert">
+          读取会话失败 · {displayText(conversationReadError)}
+        </p>
+      )}
+      {sessionId && !detail && !conversationReadError && (
+        <p role="status">正在读取会话…</p>
+      )}
+    </>
+  );
+  const turnPicker = detail && (
+    <label>
+      <span>
+        讨论轮次
+        {switchingTurn && !conversationReadError && (
+          <small className="muted" role="status">
+            {" "}
+            · 正在读取所选轮次…
+          </small>
+        )}
+      </span>
+      <ActionSelect
+        aria-label="讨论轮次"
+        value={requestedTurnId}
+        onChange={(event) => setTurnId(event.target.value)}
+      >
+        <option value="">全部轮次</option>
+        {requestedTurnId &&
+          !(detail.turns || []).some(
+            (turn: Row) => turn.id === requestedTurnId,
+          ) && (
+            <option value={requestedTurnId}>
+              定位轮次 · {displayText(requestedTurnId)}
+            </option>
+          )}
+        {orderedTurns.map((turn) => (
+          <option key={turn.id} value={turn.id}>
+            {displayText(turn.id)} · {displayText(turn.status)} ·{" "}
+            {conversationTime(turn)}
+          </option>
+        ))}
+      </ActionSelect>
+    </label>
+  );
+  const stepLinks =
+    detail &&
+    (workflowContext?.step_instance_id && showWorkflowReferences ? (
+      <>
+        <p className="muted">
+          此会话绑定流程步骤；这里查看 Agent
+          对话，执行记录中可查看同一轮次的冻结输入、决定和回执。
+        </p>
+        <WorkflowReferences
+          source={{
+            ...executionSource.value?.record,
+            ...workflowContext,
+            execution_id: workflowContext.step_instance_id,
+            session_id: detail.session.id,
+            turn_id: turnId || executionSource.value?.record?.turn_id,
+            outputs: (executionSource.value?.record?.outputs || []).filter(
+              (output: Row) => !turnId || output.turn_id === turnId,
+            ),
+          }}
+          projectId={project.id}
+          ownerId={
+            detail.session.feature_id || detail.session.owner_id || project.id
+          }
+          current="discussion"
+        />
+      </>
+    ) : !workflowContext?.step_instance_id ? (
+      <p className="muted">
+        {displayText(
+          controller
+            ? "团队主管编排会话：用于统筹和人类交互，不是工作步骤的执行会话。"
+            : "独立角色讨论：未绑定流程步骤，因此没有对应的流程执行或步骤上下文。",
+        )}
+      </p>
+    ) : null);
+  const messages = detail && (
+    <div
+      role="log"
+      aria-label="讨论记录"
+      className="conversation-log"
+      inert={switchingTurn}
+    >
+      {timeline.map((item, index) => {
+        const itemTurn =
+          item.kind === "activity" ? item.turnId : item.event.turn_id;
+        const turn =
+          itemTurn && lastItemByTurn.get(itemTurn) === index
+            ? visibleTurns.get(itemTurn)
+            : undefined;
+        const result = turn && (
+          <>
+            {turn.materials?.length > 0 && (
+              <details open>
+                <summary>本轮材料（{turn.materials.length}）</summary>
+                {turn.materials.map((file: MaterialRef) => (
+                  <MaterialDownload key={file.material_id} material={file} />
+                ))}
+              </details>
+            )}
+            {turn.general_experience?.length > 0 && (
+              <details className="muted">
+                <summary>
+                  本轮已发送 {turn.general_experience.length} 条通用经验 ·
+                  仅供参考
+                </summary>
+                <p>这些观察来自同一 Agent，未改变本项目的 Skill 或授权。</p>
+                <ul>
+                  {turn.general_experience.map((item: Row) => (
+                    <li key={item.rsi_reference.digest}>
+                      {item.summary}{" "}
+                      <small>
+                        v{item.rsi_reference.revision} ·{" "}
+                        {item.rsi_reference.digest.slice(0, 12)}
+                      </small>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {workflowContext && (
+              <ConversationTurnResult
+                turn={turn}
+                receipt={deliveryReceipts.get(turn.id)}
+                messages={messagesByTurn.get(turn.id) || []}
+                projectId={project.id}
+              />
+            )}
+          </>
+        );
+        if (item.kind === "activity") {
+          return (
+            <Fragment key={`activity:${item.events[0].id}`}>
+              <ConversationTurnActivity
+                kind={item.activityKind}
+                turnId={item.turnId}
+                events={item.events}
+                projectId={global ? undefined : project.id}
+                sessionId={sessionId}
+                controller={controllerConversation}
+                controllerReplyName={controllerReplyName}
+              />
+              {result}
+            </Fragment>
+          );
+        }
+        const e = item.event;
+        return (
+          <Fragment key={e.id}>
+            <ConversationContent
+              event={e}
+              projectId={global ? undefined : project.id}
+              sessionId={sessionId}
+              controller={controllerConversation}
+              controllerReplyName={controllerReplyName}
+              ownerId={detail.session.owner_id || owner}
+              featureId={detail.session.feature_id}
+              inputMaterials={inputMaterials}
+              outputs={
+                lastReplyByTurn.get(e.turn_id) === e.id
+                  ? outputMaterials.filter(
+                      (output) =>
+                        output.turn_id === e.turn_id &&
+                        (!output.session_id || output.session_id === sessionId),
+                    )
+                  : undefined
+              }
+            />
+            {result}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+  // A workflow link pins a formal session. Keep the same timeline, receipts
+  // and round selector without exposing independent discussion commands.
+  if (workflowReader)
+    return (
+      <section className="conversation-panel" aria-label="流程会话">
+        <h3>
+          {displayText(
+            executionSource.value?.record?.actor?.name ||
+              composite?.name ||
+              detail?.session.agent ||
+              "会话记录",
+          )}
+          {controllerConversation ? " · 流程调度" : ""}
+        </h3>
+        <div className="workflow-session-selectors">
+          {sessionPicker}
+          {turnPicker}
+        </div>
+        {stepLinks}
+        {executionSource.error && (
+          <p role="alert">{displayText(executionSource.error)}</p>
+        )}
+        {detail &&
+          !switchingTurn &&
+          !timeline.length &&
+          !conversationReadError && (
+            <p role="status">此轮未留存可显示的消息。</p>
+          )}
+        {messages}
+      </section>
+    );
   return (
     <div className="panel conversation-panel">
       <div className="panel-heading">
@@ -1353,93 +1616,14 @@ export function RoleConversation({
           ))}
         </details>
       )}
-      <label>
-        已有会话
-        <ActionSelect
-          aria-label="讨论会话"
-          disabled={busy}
-          value={sessionId}
-          onChange={(e) => {
-            captureFeedback();
-            manualSession.current = true;
-            setExperienceRefs([]);
-            return setSessionId(e.target.value);
-          }}
-        >
-          <option value="">选择会话</option>
-          {sessions
-            .filter(
-              (s) =>
-                s.same_step_history || s.id === sessionId || s.agent === agent,
-            )
-            .map((s) => (
-              <option key={s.id} value={s.id}>
-                {displayText(s.runtime_binding.installation.key.provider)} ·{" "}
-                {displayText(s.agent)} ·{" "}
-                {displayText(
-                  discussionExecutionStatus[s.execution_status] || s.lifecycle,
-                )}{" "}
-                · {displayText(shortId(s.id))} · {conversationTime(s)}
-              </option>
-            ))}
-        </ActionSelect>
-      </label>
-      {error && (
-        <div className="error" role="alert">
-          {displayText(error)}
-        </div>
-      )}
-      {sessionListError && (
-        <p className="error" role="alert">
-          读取会话列表失败 · {displayText(sessionListError)}
-        </p>
-      )}
-      {conversationReadError && (
-        <p className="error" role="alert">
-          读取会话失败 · {displayText(conversationReadError)}
-        </p>
-      )}
-      {sessionId && !detail && !conversationReadError && (
-        <p role="status">正在读取会话…</p>
-      )}
+      {sessionPicker}
       {detail && (
         <>
           <section aria-label="会话与流程关联">
             <p>
               会话 ID：<code>{displayText(detail.session.id)}</code>
             </p>
-            <label>
-              <span>
-                讨论轮次
-                {switchingTurn && !conversationReadError && (
-                  <small className="muted" role="status">
-                    {" "}
-                    · 正在读取所选轮次…
-                  </small>
-                )}
-              </span>
-              <ActionSelect
-                aria-label="讨论轮次"
-                value={requestedTurnId}
-                onChange={(event) => setTurnId(event.target.value)}
-              >
-                <option value="">全部轮次</option>
-                {requestedTurnId &&
-                  !(detail.turns || []).some(
-                    (turn: Row) => turn.id === requestedTurnId,
-                  ) && (
-                    <option value={requestedTurnId}>
-                      定位轮次 · {displayText(requestedTurnId)}
-                    </option>
-                  )}
-                {orderedTurns.map((turn) => (
-                  <option key={turn.id} value={turn.id}>
-                    {displayText(turn.id)} · {displayText(turn.status)} ·{" "}
-                    {conversationTime(turn)}
-                  </option>
-                ))}
-              </ActionSelect>
-            </label>
+            {turnPicker}
             <div className="actions">
               <ActionButton
                 disabled={busy || !continuationReady}
@@ -1479,43 +1663,7 @@ export function RoleConversation({
                 此会话需要通过后继会话续聊。点击继续此会话会继承已保存的上下文。
               </p>
             )}
-            {workflowContext?.step_instance_id && showWorkflowReferences ? (
-              <>
-                <p className="muted">
-                  此会话绑定流程步骤；这里查看 Agent
-                  对话，执行记录中可查看同一轮次的冻结输入、决定和回执。
-                </p>
-                <WorkflowReferences
-                  source={{
-                    ...executionSource.value?.record,
-                    ...workflowContext,
-                    execution_id: workflowContext.step_instance_id,
-                    session_id: detail.session.id,
-                    turn_id: turnId || executionSource.value?.record?.turn_id,
-                    outputs: (
-                      executionSource.value?.record?.outputs || []
-                    ).filter(
-                      (output: Row) => !turnId || output.turn_id === turnId,
-                    ),
-                  }}
-                  projectId={project.id}
-                  ownerId={
-                    detail.session.feature_id ||
-                    detail.session.owner_id ||
-                    project.id
-                  }
-                  current="discussion"
-                />
-              </>
-            ) : !workflowContext?.step_instance_id ? (
-              <p className="muted">
-                {displayText(
-                  controller
-                    ? "团队主管编排会话：用于统筹和人类交互，不是工作步骤的执行会话。"
-                    : "独立角色讨论：未绑定流程步骤，因此没有对应的流程执行或步骤上下文。",
-                )}
-              </p>
-            ) : null}
+            {stepLinks}
           </section>
           {detail.session.predecessor &&
           detail.predecessor_available !== false ? (
@@ -1666,108 +1814,7 @@ export function RoleConversation({
             </p>
           )}
           {references}
-          <div
-            role="log"
-            aria-label="讨论记录"
-            className="conversation-log"
-            inert={switchingTurn}
-          >
-            {timeline.map((item, index) => {
-              const itemTurn =
-                item.kind === "activity" ? item.turnId : item.event.turn_id;
-              const turn =
-                itemTurn && lastItemByTurn.get(itemTurn) === index
-                  ? visibleTurns.get(itemTurn)
-                  : undefined;
-              const result = turn && (
-                <>
-                  {turn.materials?.length > 0 && (
-                    <details open>
-                      <summary>本轮材料（{turn.materials.length}）</summary>
-                      {turn.materials.map((file: MaterialRef) => (
-                        <MaterialDownload
-                          key={file.material_id}
-                          material={file}
-                        />
-                      ))}
-                    </details>
-                  )}
-                  {turn.general_experience?.length > 0 && (
-                    <details className="muted">
-                      <summary>
-                        本轮已发送 {turn.general_experience.length} 条通用经验 ·
-                        仅供参考
-                      </summary>
-                      <p>
-                        这些观察来自同一 Agent，未改变本项目的 Skill 或授权。
-                      </p>
-                      <ul>
-                        {turn.general_experience.map((item: Row) => (
-                          <li key={item.rsi_reference.digest}>
-                            {item.summary}{" "}
-                            <small>
-                              v{item.rsi_reference.revision} ·{" "}
-                              {item.rsi_reference.digest.slice(0, 12)}
-                            </small>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                  {workflowContext && (
-                    <ConversationTurnResult
-                      turn={turn}
-                      receipt={deliveryReceipts.get(turn.id)}
-                      messages={messagesByTurn.get(turn.id) || []}
-                      projectId={project.id}
-                    />
-                  )}
-                </>
-              );
-              if (item.kind === "activity") {
-                return (
-                  <Fragment key={`activity:${item.events[0].id}`}>
-                    <ConversationTurnActivity
-                      kind={item.activityKind}
-                      turnId={item.turnId}
-                      events={item.events}
-                      projectId={global ? undefined : project.id}
-                      sessionId={sessionId}
-                      controller={controllerConversation}
-                      controllerReplyName={controllerReplyName}
-                    />
-                    {result}
-                  </Fragment>
-                );
-              }
-              const e = item.event;
-              return (
-                <Fragment key={e.id}>
-                  <ConversationContent
-                    event={e}
-                    projectId={global ? undefined : project.id}
-                    sessionId={sessionId}
-                    controller={controllerConversation}
-                    controllerReplyName={controllerReplyName}
-                    ownerId={detail.session.owner_id || owner}
-                    featureId={detail.session.feature_id}
-                    inputMaterials={inputMaterials}
-                    outputs={
-                      lastReplyByTurn.get(e.turn_id) === e.id
-                        ? outputMaterials.filter(
-                            (output) =>
-                              output.turn_id === e.turn_id &&
-                              (!output.session_id ||
-                                output.session_id === sessionId),
-                          )
-                        : undefined
-                    }
-                  />
-                  {result}
-                </Fragment>
-              );
-            })}
-          </div>
+          {messages}
           {active && (
             <p role="status">
               当前轮次：{displayText(active.status)} · 输入

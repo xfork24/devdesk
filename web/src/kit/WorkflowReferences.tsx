@@ -1,11 +1,18 @@
-import { useContext } from "react";
+import { WorkflowReaderContext } from "./workflow-reader-context";
+import { useContext, useState } from "react";
+import { OutputFiles } from "./WorkflowOutputFiles";
+import { DeliveryOutput } from "./DeliveryContent";
+import { MarkdownPreview } from "./configuration-ui";
+import { displayText } from "../sdk/display-text";
+import { useReading } from "./reading-state";
 import { DomainProvider } from "../sdk/context";
-import { type Row } from "../sdk/rpc-types";
+import { type Request, type Row } from "../sdk/rpc-types";
 import {
   DiscussionLink,
   ExecutionConversationLink,
   FrozenInputLink,
   RawJsonLink,
+  ReadState,
   ReadingLink,
   RetryDraftLink,
   WorkflowMaterialLink,
@@ -23,6 +30,7 @@ export function WorkflowReferences({
   current,
   compact = false,
   platformExecution,
+  inlineRequest,
 }: {
   source: Row;
   projectId: string;
@@ -30,10 +38,21 @@ export function WorkflowReferences({
   current?: string;
   compact?: boolean;
   platformExecution?: Row;
+  inlineRequest?: Request;
 }) {
+  const [preview, setPreview] = useState<{
+    ownerId: string;
+    outputId: string;
+    title: string;
+  }>();
+  const openMaterial = inlineRequest
+    ? (ownerId: string, outputId: string, title: string) =>
+        setPreview({ ownerId, outputId, title })
+    : undefined;
   const stepExecution = source.kind !== "controller" && source.execution_id;
   const discussionOwner = source.owner_id || ownerId;
   const domain = useContext(DomainProvider);
+  const reader = useContext(WorkflowReaderContext);
   const route = new URLSearchParams(location.search);
   const featureId = domain?.isolated
     ? domain.project.id === projectId && domain.route.params.feature_id
@@ -54,7 +73,7 @@ export function WorkflowReferences({
   return (
     <div className="workflow-references">
       <nav className="reading-links" aria-label="关联视图">
-        {stepExecution && current !== "overview" && (
+        {!reader && stepExecution && current !== "overview" && (
           <ReadingLink
             detail="overview"
             {...{ projectId, ownerId }}
@@ -78,6 +97,7 @@ export function WorkflowReferences({
             return input.id ? (
               <WorkflowMaterialLink
                 key={input.port}
+                onOpen={openMaterial}
                 direction="input"
                 name={name}
                 projectId={projectId}
@@ -102,6 +122,7 @@ export function WorkflowReferences({
           outputs.map((output) => (
             <WorkflowMaterialLink
               key={output.id}
+              onOpen={openMaterial}
               direction="output"
               name={materialTitle(
                 output.name || source.output_names?.[output.id],
@@ -118,8 +139,12 @@ export function WorkflowReferences({
           (source.execution_available ?? source.status !== "queued") && (
             <ReadingLink
               detail="records"
-              {...{ projectId, ownerId }}
-              target={target}
+              projectId={projectId}
+              ownerId={discussionOwner}
+              target={{
+                ...target,
+                session_missing: source.session_missing ? "yes" : undefined,
+              }}
             >
               查看执行记录
             </ReadingLink>
@@ -151,23 +176,26 @@ export function WorkflowReferences({
             title="原始执行结果"
           />
         ) : null}
-        {!compact && source.session_id && current !== "discussion" && (
-          <DiscussionLink
-            projectId={projectId}
-            ownerId={discussionOwner}
-            taskId={
-              source.parent_execution_id &&
-              featureId &&
-              featureId !== discussionOwner
-                ? discussionOwner
-                : undefined
-            }
-            sessionId={source.session_id}
-            turnId={source.turn_id}
-          >
-            查看此轮会话
-          </DiscussionLink>
-        )}
+        {!compact &&
+          !source.session_missing &&
+          source.session_id &&
+          current !== "discussion" && (
+            <DiscussionLink
+              projectId={projectId}
+              ownerId={discussionOwner}
+              taskId={
+                source.parent_execution_id &&
+                featureId &&
+                featureId !== discussionOwner
+                  ? discussionOwner
+                  : undefined
+              }
+              sessionId={source.session_id}
+              turnId={source.turn_id}
+            >
+              查看此轮会话
+            </DiscussionLink>
+          )}
         {!compact &&
           current === "records" &&
           stepExecution &&
@@ -181,6 +209,66 @@ export function WorkflowReferences({
             />
           )}
       </nav>
+      {preview && inlineRequest && (
+        <MaterialPreview
+          key={JSON.stringify([projectId, preview.ownerId, preview.outputId])}
+          request={inlineRequest}
+          projectId={projectId}
+          {...preview}
+          close={() => setPreview(undefined)}
+        />
+      )}
     </div>
+  );
+}
+
+export function MaterialPreview({
+  request,
+  projectId,
+  ownerId,
+  outputId,
+  title,
+  close,
+}: {
+  request: Request;
+  projectId: string;
+  ownerId: string;
+  outputId: string;
+  title: string;
+  close?: () => void;
+}) {
+  const params = {
+    project_id: projectId,
+    owner_id: ownerId,
+    output_id: outputId,
+  };
+  const state = useReading(request, "query.workflow_materials", params);
+  const value = state.value;
+  return (
+    <section className="reading-body" aria-label="交付材料">
+      <div className="actions">
+        <strong>{displayText(title)}</strong>
+        {close && (
+          <button type="button" onClick={close}>
+            收起材料
+          </button>
+        )}
+        {value && <RawJsonLink inline source="material" params={params} />}
+      </div>
+      <ReadState {...state} />
+      {value?.output && (
+        <OutputFiles projectId={projectId} values={[value.output.value]} />
+      )}
+      {value?.document ? (
+        <MarkdownPreview text={value.document.body} />
+      ) : value?.output ? (
+        <DeliveryOutput
+          output={value.output}
+          definitions={value.definitions ?? {}}
+        />
+      ) : (
+        value && <p role="status">此记录没有可显示的交付正文。</p>
+      )}
+    </section>
   );
 }

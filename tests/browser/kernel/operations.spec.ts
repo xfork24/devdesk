@@ -325,6 +325,15 @@ test("项目独立翻页，委托和代理跟随各自主流程，未受理的�
           ...(p.root_instance_id
             ? {
                 mode: "manual",
+                controllers: [
+                  { id: "controller", session_id: "managed", epoch: 1 },
+                ],
+                actions: Array.from({ length: 11 }, (_, index) => ({
+                  id: String(index),
+                  operation: "操作记录" + index,
+                  actor: "operator",
+                  at: Date.now(),
+                })),
                 steps: Array.from({ length: 11 }, (_, index) => ({
                   id: String(index),
                   step: "流程步骤" + index,
@@ -341,6 +350,19 @@ test("项目独立翻页，委托和代理跟随各自主流程，未受理的�
                   turns: [
                     {
                       turn_id: "turn",
+                      session_round: 1,
+                      interaction_wait_ms: 2500,
+                      step_execution_id: "step",
+                      workflow_wait_ms: 18001,
+                      workflow_waits: [{ reason: "awaiting_acceptance" }],
+                      totals: {
+                        known_tokens: 1200,
+                        input_tokens: 1100,
+                        cached_input_tokens: 100,
+                        output_tokens: 100,
+                        observed_calls: 2,
+                      },
+                      unknown_reason: "price_unavailable",
                       status: "completed",
                       agent: p.cursor?.after === "50" ? "最后一轮" : "第一轮",
                     },
@@ -409,10 +431,24 @@ test("项目独立翻页，委托和代理跟随各自主流程，未受理的�
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "暂停工作" })).toHaveCount(0);
   await page.reload();
-  await page.getByText("执行与决定记录", { exact: true }).click();
-  await page.getByRole("button", { name: "下一页执行与决定记录" }).click();
-  await expect(page.getByText(/流程步骤10 ·/)).toBeVisible();
+  await expect(page.getByText("Agent 双向通信")).toHaveCount(0);
+  await expect(page.getByText("执行与决定记录")).toHaveCount(0);
+  await expect(page.getByText("步骤处理与原始交付")).toBeVisible();
+  await page.getByText("决定与操作记录", { exact: true }).click();
+  await page.getByRole("button", { name: "下一页决定与操作记录" }).click();
+  await expect(page.getByText(/操作记录10 ·/)).toBeVisible();
   await page.getByText(/用量与等待/).click();
+  const ledger = page.getByRole("table", { name: "逐轮用量与等待" });
+  for (const text of [
+    "第一轮 · 第 1 轮",
+    "1,200",
+    "缓存 100",
+    "2.5 秒",
+    "18.001 秒",
+    "等待验收",
+    "缺少单价",
+  ])
+    await expect(ledger).toContainText(text);
   await page.getByRole("button", { name: "下一页用量" }).click();
   await expect(page.getByText(/最后一轮/)).toBeVisible();
   await page.getByRole("button", { name: "上一页用量" }).click();

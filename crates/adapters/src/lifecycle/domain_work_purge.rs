@@ -675,10 +675,19 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
             let Some(owner) = row.data["payload"]["id"].as_str() else {
                 continue;
             };
-            let tracking = owner == id && row.data["payload"]["data"]["execution"] == id;
+            let payload = &row.data["payload"];
+            let tracking = owner == id && payload["data"]["execution"] == id;
+            // An explicit grant is owned by its root and keyed by the
+            // confirmation. Never infer ownership from the project alone.
+            let grant = payload["data"]["kind"] == "workflow.delegation.authorization"
+                && payload["data"]["root"] == id
+                && payload["data"]["confirmation"] == owner
+                && records
+                    .iter()
+                    .any(|r| r.kind == "workflow_confirmation" && r.id == owner);
             if owner != project
                 && uuid(owner)
-                && (tracking || owned.contains(owner))
+                && (tracking || grant || owned.contains(owner))
                 && !shared.contains(owner)
                 && !archived_elsewhere
                     .exists(params![owner, id])
@@ -746,6 +755,71 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
         (SELECT id FROM purge_work_ids WHERE kind='workflow')",
     )?);
 
+    // A link in an input, a retry or a controller message is not proof of
+    // ownership. Sibling runs of a shared entity can reference the deleted
+    // run. Keep their direct execution and conversation identities outside
+    // the reverse-link traversal, including when a pack was just restored.
+    let mut retained = BTreeSet::new();
+    for row in &records {
+        if row.kind == "workflow_instance" && workflow_ids.contains(&row.id) {
+            // Restoring an older pack may not restore the display index.
+            ids.extend(
+                row.data["steps"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|step| step["id"].as_str())
+                    .map(str::to_owned),
+            );
+        } else if row.kind == "workflow_instance" {
+            retained.insert(row.id.clone());
+            for step in row.data["steps"].as_array().into_iter().flatten() {
+                for field in ["id", "session_id", "turn_id"] {
+                    if let Some(value) = step[field].as_str() {
+                        retained.insert(value.to_owned());
+                    }
+                }
+                if let Some(outputs) = step["outputs"].as_object() {
+                    retained.extend(
+                        outputs
+                            .values()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned),
+                    );
+                }
+            }
+        }
+    }
+    for row in &records {
+        if matches!(
+            row.kind.as_str(),
+            "workflow_controller" | "workflow_execution_history"
+        ) && ["root_instance_id", "workflow_instance_id"]
+            .iter()
+            .any(|key| {
+                row.data[*key]
+                    .as_str()
+                    .is_some_and(|id| retained.contains(id))
+            })
+        {
+            retained.insert(row.id.clone());
+            if row.kind == "workflow_execution_history" {
+                retained.insert(row.definition.clone());
+            }
+        }
+    }
+    for row in &records {
+        if matches!(
+            row.kind.as_str(),
+            "configured_session" | "controller_session"
+        ) && ["instance_id", "controller_id"].iter().any(|key| {
+            row.data[*key]
+                .as_str()
+                .is_some_and(|id| retained.contains(id))
+        }) {
+            retained.insert(row.definition.clone());
+        }
+    }
     let mut reverse = BTreeMap::<String, Vec<usize>>::new();
     for (index, row) in records.iter().enumerate() {
         if row.kind == "workflow_instance" {
@@ -767,6 +841,21 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
             continue;
         }
         if !operational(&row.kind)
+            || retained.contains(&row.id)
+            || retained.contains(&row.definition)
+            || [
+                "instance_id",
+                "execution_id",
+                "step_execution_id",
+                "session_id",
+                "turn_id",
+            ]
+            .iter()
+            .any(|key| {
+                row.data[*key]
+                    .as_str()
+                    .is_some_and(|id| retained.contains(id))
+            })
             || row.data["root_instance_id"]
                 .as_str()
                 .is_some_and(|root| !workflow_ids.contains(root))
@@ -801,6 +890,7 @@ fn prepare(conn: &Connection, project: &str, request: &Value) -> Result<Value> {
     }
     let mut visited = BTreeSet::new();
     loop {
+        sessions.retain(|sid| !retained.contains(sid));
         for session in &sessions {
             if ids.insert(session.clone()) {
                 queue.push_back(session.clone());

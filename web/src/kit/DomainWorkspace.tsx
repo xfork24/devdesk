@@ -26,7 +26,9 @@ import { CallHistory } from "./Integrations";
 import { WorkflowDelegations } from "./WorkflowDelegations";
 import { WorkSummary } from "./WorkSummary";
 import { WorkPager } from "./WorkPager";
+import { WorkflowOutputFiles } from "./WorkflowOutputFiles";
 import { WorkflowInstanceView } from "./WorkflowInstanceView";
+import { WorkflowReader, StandaloneReader } from "./WorkflowReader";
 
 type Item = DomainSidebar["groups"][number]["items"][number] & {
   required: string[];
@@ -45,6 +47,7 @@ type Options = {
     ComponentType<{ businessId: string; workflowRefs: string[] }>
   >;
   createLabel?: string;
+  projectSettings?: ComponentType;
   preferredAgentId?: string;
   className?: string;
   catalogClassName?: string;
@@ -220,15 +223,21 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
     switch (tab) {
       case "discussion":
         return (
-          <RoleConversation
-            {...props}
-            initialOwner={projectId}
-            initialSession={route.params.session_id}
-            initialTurn={route.params.turn_id}
-            streamGeneration={streamGeneration}
-            preferredAgentId={options.preferredAgentId}
-            sealMaterials={options.sealMaterials}
-          />
+          <>
+            <RoleConversation
+              {...props}
+              initialOwner={projectId}
+              initialSession={route.params.session_id}
+              initialTurn={route.params.turn_id}
+              streamGeneration={streamGeneration}
+              preferredAgentId={options.preferredAgentId}
+              sealMaterials={options.sealMaterials}
+            />
+            {!options.items.some((item) => item.id === "improvement") &&
+              canRequest?.("query.workflow_improvement") && (
+                <ProjectImprovement request={request} projectId={project.id} />
+              )}
+          </>
         );
       case "improvement":
         return <ProjectImprovement request={request} projectId={project.id} />;
@@ -258,7 +267,11 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
                 <button onClick={() => route.push({ root: null })}>
                   返回工作列表
                 </button>
+                {current.data.status === "completed" && (
+                  <WorkflowOutputFiles executionId={current.id} />
+                )}
                 <WorkflowInstanceView
+                  inlineReferences
                   key={current.id}
                   request={request}
                   projectId={project.id}
@@ -320,11 +333,14 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
         );
       case "settings":
         return (
-          <DomainTeamSettings
-            project={props.project!}
-            selection={data!.selection}
-            refresh={props.refresh}
-          />
+          <>
+            {options.projectSettings && <options.projectSettings />}
+            <DomainTeamSettings
+              project={props.project!}
+              selection={data!.selection}
+              refresh={props.refresh}
+            />
+          </>
         );
       default:
         return <DomainCatalogPage tab={tab} {...props} />;
@@ -376,7 +392,16 @@ export function DomainWorkspace({
   children,
   ...options
 }: Options & { children: ReactNode }) {
-  const { route, project, navigate, contribution, epoch } = useDomain();
+  const { route, project, navigate, contribution, epoch, request } =
+    useDomain();
+  if (route.params.read && project.id)
+    return (
+      <StandaloneReader
+        request={request}
+        projectId={project.id}
+        params={route.params}
+      />
+    );
   const home = options.items[0];
   const layout = options.businessLayout;
   const overview: Item = {
@@ -491,29 +516,31 @@ export function DomainWorkspace({
         },
       }}
     >
-      <div className={options.className}>
-        {layout ? (
-          <div hidden={!inBusiness}>
-            <layout.Page
-              title={home.label}
-              receiver={layout.receiver}
-              overviewLabel={layout.label}
-              businesses={businessItems}
-              current={active.workflowRefs ? tab : undefined}
-              select={(id) => select(id ?? overview.id)}
-            >
-              {panes}
-            </layout.Page>
-          </div>
-        ) : (
-          panes
-        )}
-        {!inBusiness && (
-          <main className={options.catalogClassName}>
-            <WorkspacePage key={key} options={options} item={active} />
-          </main>
-        )}
-      </div>
+      <WorkflowReader key={project.id} request={request} projectId={project.id}>
+        <div className={options.className}>
+          {layout ? (
+            <div hidden={!inBusiness}>
+              <layout.Page
+                title={home.label}
+                receiver={layout.receiver}
+                overviewLabel={layout.label}
+                businesses={businessItems}
+                current={active.workflowRefs ? tab : undefined}
+                select={(id) => select(id ?? overview.id)}
+              >
+                {panes}
+              </layout.Page>
+            </div>
+          ) : (
+            panes
+          )}
+          {!inBusiness && (
+            <main className={options.catalogClassName}>
+              <WorkspacePage key={key} options={options} item={active} />
+            </main>
+          )}
+        </div>
+      </WorkflowReader>
     </DomainLayout>
   );
 }

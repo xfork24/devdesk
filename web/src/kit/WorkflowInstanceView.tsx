@@ -1,5 +1,6 @@
 import {
   type ReactNode,
+  useContext,
   useCallback,
   useEffect,
   useRef,
@@ -20,11 +21,13 @@ import { useRuntimeRefresh } from "./useRuntimeRefresh";
 import { WorkflowStepInput } from "./WorkflowStepInput";
 import { failureCodeLabel } from "./failure-labels";
 import { WorkflowReasonText } from "./WorkflowReasonText";
+import { WorkflowReaderContext } from "./workflow-reader-context";
 import { WorkflowReferences } from "./WorkflowReferences";
 import { WorkflowStageProgress } from "./WorkflowStageProgress";
 
 type Props = {
   nested?: boolean;
+  inlineReferences?: boolean;
   parentCancellationRequested?: boolean;
   request: Request;
   record: Row;
@@ -98,12 +101,14 @@ function StepReferences({
   projectId,
   ownerId,
   platform,
+  inlineReferences,
 }: {
   request: Request;
   source: Row;
   projectId: string;
   ownerId: string;
   platform: boolean;
+  inlineReferences: boolean;
 }) {
   const materials = useReading(
     request,
@@ -121,7 +126,7 @@ function StepReferences({
     request,
     "query.execution_task",
     { project_id: projectId, turn_id: source.turn_id },
-    Boolean(source.turn_id),
+    Boolean(source.turn_id && !source.session_missing),
   );
   const task = frozen.value?.task?.task || frozen.value?.task;
   const inputs = new Map<string, Row>(
@@ -160,8 +165,14 @@ function StepReferences({
         }}
         {...{ projectId, ownerId }}
         current="overview"
+        inlineRequest={inlineReferences ? request : undefined}
         platformExecution={platform ? materials.value : undefined}
       />
+      {source.session_missing && (
+        <p className="muted">
+          未保留此轮会话和冻结任务，可查看仍有记录的交付材料。
+        </p>
+      )}
       {materials.error && <ReadState {...materials} />}
       {frozen.error && <ReadState {...frozen} />}
     </>
@@ -183,11 +194,14 @@ function StepActions({
   onRework?: () => void;
   reworkUnavailable?: string;
 }) {
-  const discussionUnavailable = !execution.session_id
-    ? "此执行没有关联的 Agent 会话。"
-    : !onDiscussion
-      ? "当前页面无法打开 Agent 讨论。"
-      : undefined;
+  const reader = useContext(WorkflowReaderContext);
+  const discussionUnavailable = execution.session_missing
+    ? "历史归档未保留该轮会话。"
+    : !execution.session_id
+      ? "此执行没有关联的 Agent 会话。"
+      : !onDiscussion && !reader
+        ? "当前页面无法打开 Agent 讨论。"
+        : undefined;
   return (
     <div className="actions workflow-step-actions">
       {!platform && (
@@ -197,7 +211,14 @@ function StepActions({
           title={discussionUnavailable}
           aria-description={discussionUnavailable}
           onClick={() =>
-            onDiscussion?.(execution.session_id, ownerId, execution.turn_id)
+            onDiscussion
+              ? onDiscussion(execution.session_id, ownerId, execution.turn_id)
+              : reader?.({
+                  kind: "round",
+                  owner_id: ownerId,
+                  session_id: execution.session_id,
+                  turn_id: execution.turn_id,
+                })
           }
         >
           打开Agent讨论
@@ -227,6 +248,7 @@ export function WorkflowInstanceView({
   request,
   record,
   nested = false,
+  inlineReferences = false,
   parentCancellationRequested = false,
   projectId,
   refresh,
@@ -698,6 +720,7 @@ export function WorkflowInstanceView({
             projectId={projectId}
             ownerId={ownerId || runtime.owner_id}
             current="overview"
+            inlineRequest={inlineReferences ? request : undefined}
             platformExecution={
               platformStep(
                 historical.value.record,
@@ -1023,7 +1046,11 @@ export function WorkflowInstanceView({
                         </p>
                       )}
                       <StepActions
-                        execution={execution}
+                        execution={{
+                          ...execution,
+                          session_missing:
+                            activeData?.actors?.[execution.id]?.session_missing,
+                        }}
                         platform={platformStep(
                           execution,
                           activeData?.actors?.[execution.id]?.kind ||
@@ -1109,10 +1136,14 @@ export function WorkflowInstanceView({
                               </div>
                             )}
                           <StepReferences
+                            inlineReferences={inlineReferences}
                             key={`${execution.id}:${execution.status}`}
                             request={request}
                             source={{
                               owner_kind: record._reading?.owner_kind,
+                              session_missing:
+                                activeData?.actors?.[execution.id]
+                                  ?.session_missing,
                               ...execution,
                               step_name: definition.name,
                               output_names: activeData?.output_names,
@@ -1376,6 +1407,7 @@ export function WorkflowInstanceView({
                                 <div className="workflow-inline-subflow">
                                   <WorkflowInstanceView
                                     nested
+                                    inlineReferences={inlineReferences}
                                     parentCancellationRequested={
                                       cancellationRequested
                                     }

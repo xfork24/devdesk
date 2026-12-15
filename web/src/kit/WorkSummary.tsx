@@ -6,6 +6,7 @@ import type { Row, Request } from "../sdk/rpc-types";
 
 const modes: Record<string, string> = {
   manual: "人工控制",
+  unknown: "驱动未记录",
   rust: "内核自动",
   agent: "按工作流调度",
   agent_auto: "全自动调度",

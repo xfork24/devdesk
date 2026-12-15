@@ -298,6 +298,12 @@ pub(crate) fn unstarted_execution_actor(
 ) -> Value {
     let kind = step["executor"]["type"].as_str().unwrap_or("unknown");
     let tool_ref = step["executor"]["tool_ref"].as_str().unwrap_or("");
+    let missing = execution["session_id"].is_string();
+    let status = if missing {
+        "未保留会话"
+    } else {
+        "尚未启动"
+    };
     let assigned_agent_name = execution["agent_revision_id"]
         .as_str()
         .and_then(|id| {
@@ -305,7 +311,7 @@ pub(crate) fn unstarted_execution_actor(
                 .as_str()
                 .or_else(|| catalog.configuration(id).ok().map(|r| r.name.as_str()))
         })
-        .map(|name| format!("{name}（尚未启动）"));
+        .map(|name| format!("{name}（{status}）"));
     let name: String = definitions[tool_ref]["name"]
         .as_str()
         .or_else(|| {
@@ -316,13 +322,13 @@ pub(crate) fn unstarted_execution_actor(
         })
         .map(str::to_owned)
         .unwrap_or_else(|| match kind {
-            "agent" => assigned_agent_name.unwrap_or_else(|| "Agent 尚未启动".into()),
+            "agent" => assigned_agent_name.unwrap_or_else(|| format!("Agent {status}")),
             "workflow" => "子流程".into(),
             "control" => "流程控制".into(),
             "tool" => tool_ref.into(),
             _ => "未记录执行方式".into(),
         });
-    json!({"kind":kind,"name":name,"assigned_agent_ref":execution["agent_revision_id"],"role_ref":step["executor"]["role_ref"]})
+    json!({"kind":kind,"name":name,"session_missing":missing,"assigned_agent_ref":execution["agent_revision_id"],"role_ref":step["executor"]["role_ref"]})
 }
 impl Engine {
     pub(crate) fn workflow_contexts(&self, p: &Value) -> Result<Value> {

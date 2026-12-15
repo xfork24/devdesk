@@ -802,7 +802,7 @@ impl Engine {
                 }
                 match self.store.execution_task_detail(&turn) {
                     Ok(Some(task)) => Some(Ok(task)),
-                    Ok(None) => None,
+                    Ok(None) => Some(Err(err("not_found", "未保留此轮的冻结任务记录"))),
                     Err(error) => Some(Err(error)),
                 }
             }

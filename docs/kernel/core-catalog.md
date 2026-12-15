@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v14"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、120 条源定义**，包含 9 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v15"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、121 条源定义**，包含 9 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,7 +15,7 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 120 条）
+## 2. 分类总览（15 类 / 121 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -33,8 +33,8 @@
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
 | `permission_profile` | 8 | v2 不可变权限预设（Harness 5 条 + Sandbox 3 条） |
-| `tool` | 58 | 6 条 `harness.native` 原生工具 + 52 条通用 `platform` 平台工具 |
-| **合计** | **120** | |
+| `tool` | 59 | 6 条 `harness.native` 原生工具 + 53 条通用 `platform` 平台工具 |
+| **合计** | **121** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
@@ -148,9 +148,9 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，58 条）
+## 9. 工具定义（`tool`，59 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 52 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 53 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -163,7 +163,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，52 条）
+### 9.2 通用平台工具（`implementation: "platform"`，53 条）
 
 #### 同一 Host 内的讨论通信（1 条）
 
@@ -210,7 +210,8 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:1` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
 | `query.workflow_delegation` | `builtin-tool-workflow-delegation-inspect:1` | 读取本次根工作所属的委托、追问和结果摘要 |
 | `workflow.delegation.adopt` | `builtin-tool-workflow-delegation-adopt:1` | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
-| `package.prepare` | `builtin-tool-package-prepare:1` | 根据确认过的需求进行受管构建与独立试装 |
+| `package.prepare` | `builtin-tool-package-prepare:1` | 兼容双表项目，根据确认过的需求构建与试装 |
+| `package.prepare` | `builtin-tool-package-prepare:2` | 在同一接入事项中核实签署、候选来源和实际隔离试装结果，支持记录及文件交付 |
 | `package.release` | `builtin-tool-package-release:1` | 核对三份人工签署、可信签名和候选身份，提交发布意图 |
 
 各材料工具修订共享处理器，授权取决于冻结的 Tool 引用及其输入契约。仅授权分析时使用 `builtin-tool-material-inspect:1`。发布工具只接受具名工作流操作。详细约束见[OCR 与 Excel](../sdk/office-materials.md)及[双表日报接入指南](../sdk/grouped-reports.md)。

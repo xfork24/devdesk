@@ -2,7 +2,7 @@
 //! produce the same archive bytes from a different engineering revision.
 use super::*;
 use devdesk_core::workflow_delegation as ledger;
-use devdesk_domain::StepExecution;
+use devdesk_domain::{StepExecution, domain_entity_key};
 
 pub(super) fn bound(
     engine: &Engine,
@@ -27,7 +27,7 @@ pub(super) fn bound(
     for step in &h.instance.steps {
         if step.status != StepExecutionStatus::Completed
             || !h.instance.plan.document.steps.iter().any(|s| s.key == step.step && matches!(
-                &s.executor, devdesk_domain::StepExecutor::Tool{tool_ref,..} if tool_ref=="builtin-tool-package-prepare:1"
+                &s.executor, devdesk_domain::StepExecutor::Tool{tool_ref,..} if matches!(tool_ref.as_str(),"builtin-tool-package-prepare:1"|"builtin-tool-package-prepare:2")
             ))
         {
             continue;
@@ -98,6 +98,19 @@ pub(super) fn guards(engine: &Engine, root: &str, route: &Value) -> Result<Vec<R
             revision,
         });
     }
+    if route["route"] == "delegated" {
+        let ticket = ledger::item(engine, &format!("out:{}", text(route, "delegation_id")?))?.value;
+        let basis = &ticket["source_basis"];
+        if basis.get("authorization_digest").is_some() {
+            reads.push(ResourceVersion {
+                resource: ResourceKey::new(
+                    "governance",
+                    domain_entity_key(text(&ticket, "source")?, text(basis, "confirmation_id")?),
+                ),
+                revision: 1,
+            });
+        }
+    }
     ledger::require_settled(engine, root)?;
     super::super::handoff::require_current(engine, root, route)?;
     Ok(reads)
@@ -125,7 +138,10 @@ pub(super) fn check_release_summary(
         )
     };
     check(source)?;
-    if let Some(trial) = candidate["trial"]["trial"]["project_id"].as_str() {
+    if let Some(trial) = candidate["trial"]["trial"]["project_id"]
+        .as_str()
+        .or_else(|| candidate["trial"]["project"].as_str())
+    {
         check(trial)?;
     }
     let route = &candidate["implementation"];

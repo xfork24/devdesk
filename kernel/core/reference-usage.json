@@ -284,6 +284,7 @@
     "builtin-tool-mcode-native:2": [],
     "builtin-tool-opencode-native:2": [],
     "builtin-tool-package-prepare:1": [],
+    "builtin-tool-package-prepare:2": [],
     "builtin-tool-package-release:1": [],
     "builtin-tool-pi-native:2": [],
     "builtin-tool-project-artifact-read:2": [],

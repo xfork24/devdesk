@@ -1,3 +1,4 @@
+import { ImageViewport } from "./ImageViewport";
 import { DomainProvider } from "../sdk/context";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -59,6 +60,7 @@ function Preview({
 }) {
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
+  const [selecting, setSelecting] = useState(!!onRegion);
   const start = useRef<{ x: number; y: number } | null>(null);
   const [region, setRegion] = useState<MaterialRegion>();
   const [box, setBox] = useState<{
@@ -106,25 +108,25 @@ function Preview({
   if (!body) return <span role="status">正在读取…</span>;
   return (
     <div>
-      <div
-        style={{
-          position: "relative",
-          display: "inline-block",
-          maxWidth: "100%",
-        }}
+      <ImageViewport
+        key={body}
+        selecting={selecting}
+        tools={
+          <button
+            type="button"
+            aria-pressed={selecting}
+            onClick={() => setSelecting(!selecting)}
+          >
+            {selecting ? "移动图片" : "框选区域"}
+          </button>
+        }
       >
         <img
           src={body}
           alt={material.name}
-          style={{
-            display: "block",
-            maxWidth: "100%",
-            maxHeight: "24rem",
-            cursor: "crosshair",
-            touchAction: "none",
-          }}
           draggable={false}
           onPointerDown={(e) => {
+            if (!selecting || !e.isPrimary || e.button !== 0) return;
             const node = e.currentTarget;
             node.setPointerCapture(e.pointerId);
             const rect = node.getBoundingClientRect();
@@ -195,11 +197,13 @@ function Preview({
             }}
           />
         )}
-      </div>
+      </ImageViewport>
       <p>
         {region
           ? `原图区域 (${region.x}, ${region.y}) · ${region.width} × ${region.height}`
-          : "拖动框选原图区域"}
+          : selecting
+            ? "拖动框选原图区域"
+            : "拖动移动图片，长按加减按钮连续缩放"}
       </p>
     </div>
   );

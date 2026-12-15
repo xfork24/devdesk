@@ -1,3 +1,5 @@
+import { conversationTime } from "../sdk/conversation-time";
+import { displayText } from "../sdk/display-text";
 import { group, date } from "./work-status";
 import { WorkSummary } from "./WorkSummary";
 import {
@@ -15,8 +17,8 @@ import { WorkPager, WorkItems } from "./WorkPager";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import type { DomainRoute } from "../sdk/context";
 import { RpcError, type Row, type Request } from "../sdk/rpc-types";
-import { AgentMessages } from "./AgentMessages";
-import { ReadState } from "./reading";
+import { DiscussionLink, ReadState } from "./reading";
+import { WorkflowReader, StandaloneReader } from "./WorkflowReader";
 import { useReading } from "./reading-state";
 import { WorkflowInstanceView } from "./WorkflowInstanceView";
 
@@ -309,9 +311,15 @@ export function ProjectOperations({
                   ))}
               </WorkItems>
               {task.mode && (
-                <Evidence
-                  {...{ task, request, projectId, identity, refresh }}
-                />
+                <WorkflowReader
+                  key={task.root_instance_id}
+                  projectId={projectId}
+                  request={request}
+                >
+                  <Evidence
+                    {...{ task, request, projectId, identity, refresh }}
+                  />
+                </WorkflowReader>
               )}
               {!["completed", "cancelled"].includes(task.status) &&
                 !task.cancel_requested &&
@@ -503,11 +511,134 @@ function Decision({
   );
 }
 
+const usageReason: Record<string, string> = {
+  price_unavailable: "缺少单价",
+  unpriced_counter: "部分用量未定价",
+  invalid_or_incomplete_usage: "用量不完整",
+  duplicate_provider_response: "重复回执已排除",
+  unconfirmed_terminal_usage: "最终用量未确认",
+  usage_unreported: "模型未上报用量",
+};
+const waitReason: Record<string, string> = {
+  waiting_input: "等待补充",
+  awaiting_acceptance: "等待验收",
+  needs_manager: "等待主管",
+  child_idle: "等待子流程",
+};
+function duration(ms?: number) {
+  if (ms == null || ms < 0) return "未记录";
+  const h = Math.floor(ms / 3600000),
+    m = Math.floor((ms % 3600000) / 60000);
+  return [
+    h && h + " 时",
+    m && m + " 分",
+    Number(((ms % 60000) / 1000).toFixed(3)) + " 秒",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+function tokens(value?: number) {
+  return value == null ? "—" : value.toLocaleString("zh-CN");
+}
+
+function UsageRow({
+  turn,
+  task,
+  projectId,
+  operator,
+}: {
+  turn: Row;
+  task: Row;
+  projectId: string;
+  operator: boolean;
+}) {
+  const totals = turn.totals;
+  const known = totals?.observed_calls > 0;
+  const timed = turn.started != null && turn.finished != null;
+  const prices = Object.entries(totals?.known_micros_by_currency || {});
+  const controller = task.controllers?.some(
+    (c: Row) => c.session_id === turn.session_id,
+  );
+  const agent = turn.agent_name || (controller ? "流程调度" : turn.agent);
+  return (
+    <tr>
+      <th scope="row">
+        <strong>
+          {displayText(agent)}
+          {turn.session_round && " · 第 " + turn.session_round + " 轮"}
+        </strong>
+        <small>{conversationTime(turn)}</small>
+        <small>{displayText(turn.model)}</small>
+      </th>
+      <td>{tokens(totals?.observed_calls)}</td>
+      <td>
+        {tokens(known ? totals.input_tokens : undefined)}
+        <small>
+          缓存 {tokens(known ? totals.cached_input_tokens : undefined)}
+        </small>
+      </td>
+      <td>{tokens(known ? totals.output_tokens : undefined)}</td>
+      <td>
+        <strong>{tokens(known ? totals.known_tokens : undefined)}</strong>
+        {prices.map(([currency, micros]) => (
+          <small key={currency}>
+            {Number(micros) / 1e6} {currency}
+          </small>
+        ))}
+        {turn.unknown_reason && (
+          <small>{usageReason[turn.unknown_reason] || "核算不完整"}</small>
+        )}
+      </td>
+      <td>
+        {timed
+          ? duration(turn.finished - turn.started)
+          : turn.finished == null && turn.started != null
+            ? "进行中"
+            : "未记录"}
+        {turn.timing?.tool_ms != null && (
+          <small>工具 {duration(turn.timing.tool_ms)}</small>
+        )}
+      </td>
+      <td>{duration(turn.interaction_wait_ms ?? turn.timing?.wait_ms)}</td>
+      <td>
+        {turn.step_execution_id ? duration(turn.workflow_wait_ms) : "—"}
+        {Array.from(
+          new Set<string>(
+            (turn.workflow_waits || []).map(
+              (w: Row) => waitReason[w.reason] || "等待处理",
+            ),
+          ),
+        ).map((label) => (
+          <small key={label}>{label}</small>
+        ))}
+      </td>
+      {operator && (
+        <td>
+          {turn.session_id && turn.turn_id ? (
+            <DiscussionLink
+              projectId={projectId}
+              ownerId={turn.owner_id || task.owner_id || projectId}
+              sessionId={turn.session_id}
+              turnId={turn.turn_id}
+            >
+              查看此轮会话
+            </DiscussionLink>
+          ) : (
+            "—"
+          )}
+        </td>
+      )}
+    </tr>
+  );
+}
+
 function UsageRows({
+  operator,
   task,
   request,
   projectId,
 }: {
+  operator: boolean;
   task: Row;
   request: Request;
   projectId: string;
@@ -529,11 +660,38 @@ function UsageRows({
   return (
     <>
       <ReadState {...next} />
-      {usage?.turns.map((turn: Row) => (
-        <p key={turn.turn_id}>
-          {turn.agent} · {turn.turn_id} · {turn.unknown_reason || turn.status}
-        </p>
-      ))}
+      {!!usage?.turns?.length && (
+        <>
+          <div className="usage-scroll">
+            <table aria-label="逐轮用量与等待" className="usage-rounds">
+              <thead>
+                <tr>
+                  <th>Agent 与会话轮次</th>
+                  <th>调用</th>
+                  <th>输入</th>
+                  <th>输出</th>
+                  <th>已知 Token</th>
+                  <th>轮次耗时</th>
+                  <th>轮内交互等待</th>
+                  <th>交付后等待</th>
+                  {operator && <th>对话</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {usage.turns.map((turn: Row) => (
+                  <UsageRow
+                    key={turn.turn_id}
+                    {...{ turn, task, projectId, operator }}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="muted">
+            输入已含缓存读取。轮内交互等待计入轮次耗时，交付后等待按步骤关联。流程暂停单独统计，并行等待时段只计一次。横线表示不适用或没有可核算的值。
+          </p>
+        </>
+      )}
       {cursor && !next.loading && !usage && (
         <ActionButton onClick={() => setCursors([])}>返回用量首页</ActionButton>
       )}
@@ -562,6 +720,10 @@ function Evidence({
 }: Omit<Props, "route"> & { task: Row; refresh: () => Promise<void> }) {
   const [expanded, setExpanded] = useState(false);
   const totals = task.usage?.scope_totals;
+  const decisions =
+    task.decisions?.filter((d: Row) => d.status !== "pending") || [];
+  const steps = identity.operator ? [] : task.steps || [];
+  const auditLabel = steps.length ? "步骤与决定记录" : "决定与操作记录";
   return (
     <>
       <p>
@@ -582,48 +744,55 @@ function Evidence({
           </details>
         ))}
       </WorkItems>
-      <WorkItems label="调度记录">
-        {task.controllers?.map((c: Row) => (
-          <div key={c.id}>
-            <p>
+      {!["completed", "failed", "cancelled"].includes(task.status) && (
+        <WorkItems label="调度记录">
+          {task.controllers?.map((c: Row) => (
+            <p key={c.id}>
               调度者 {c.role} · 第 {c.epoch} 代 · {c.state || c.status}
             </p>
-            {c.session_id && permitted(identity, "query.agent_messages") && (
-              <AgentMessages
-                request={request}
-                project={projectId}
-                session={{ id: c.session_id, revision: c.epoch }}
-                name={(id) => id}
-                locate={(session, turn) =>
-                  window.location.assign(
-                    `/?view=core&tab=discussion&project_id=${encodeURIComponent(projectId)}&session_id=${encodeURIComponent(session)}&turn_id=${encodeURIComponent(turn)}`,
-                  )
-                }
-              />
-            )}
-          </div>
-        ))}
-      </WorkItems>
-      {task.peer && (
-        <details>
-          <summary>跨团队委托</summary>
-          <pre>{JSON.stringify(task.peer, null, 2)}</pre>
-        </details>
+          ))}
+        </WorkItems>
       )}
       {totals && (
         <details>
           <summary>
-            用量与等待 · {totals.turn_count} 轮 ·{" "}
-            {task.usage.complete ? "已估价" : "计价缺测"}
+            用量与等待 ·{" "}
+            {totals.turn_count
+              ? `${totals.turn_count} 轮 · ${task.usage.complete ? "已估价" : "计价不完整"}`
+              : "无轮次记录"}
           </summary>
+          {totals.turn_count ? (
+            <>
+              <p>
+                已观测 {totals.observed_calls} 次调用 · 已知{" "}
+                {tokens(totals.known_tokens)} tokens · 用量不完整{" "}
+                {totals.unknown_usage_turns ?? 0} 轮 · 费用不完整{" "}
+                {totals.unknown_cost_turns} 轮
+              </p>
+              {totals.input_tokens != null && (
+                <p>
+                  输入 {tokens(totals.input_tokens)}（含缓存读取{" "}
+                  {tokens(totals.cached_input_tokens)}） · 输出{" "}
+                  {tokens(totals.output_tokens)} tokens
+                </p>
+              )}
+              <p>
+                按本流程和子流程关联轮次的用量回执与冻结单价估算，缺失部分不计入已知费用。实际账单以供应商为准。
+              </p>
+            </>
+          ) : (
+            <p>
+              {task.steps?.some((s: Row) => s.turn_id)
+                ? "步骤保留了轮次编号，但没有可核算的会话记录。"
+                : "未找到关联的模型轮次。"}
+              无法据此推断实际消耗。
+            </p>
+          )}
           <p>
-            已观测 {totals.observed_calls} 次调用 · 已知 {totals.known_tokens}{" "}
-            tokens · 缺价或用量不全 {totals.unknown_cost_turns} 轮
-          </p>
-          <p>
-            等待 {task.wait_ms == null ? "区间不完整" : `${task.wait_ms} 毫秒`}{" "}
-            · 工作流验收{" "}
-            {task.delivery_ms == null ? "暂无" : `${task.delivery_ms} 毫秒`}
+            等待与暂停（重叠时段只计一次）{" "}
+            {task.wait_ms == null ? "区间不完整" : duration(task.wait_ms)} ·
+            启动至验收{" "}
+            {task.delivery_ms == null ? "暂无" : duration(task.delivery_ms)}
           </p>
           {Object.entries(totals.known_micros_by_currency || {}).map(
             ([currency, v]) => (
@@ -632,38 +801,45 @@ function Evidence({
               </p>
             ),
           )}
-          <p>只按冻结的用量与单价复算，实际账单以供应商为准。</p>
-          <UsageRows task={task} projectId={projectId} request={request} />
+          <UsageRows
+            operator={!!identity.operator}
+            task={task}
+            projectId={projectId}
+            request={request}
+          />
         </details>
       )}
-      <details>
-        <summary>执行与决定记录</summary>
-        <WorkItems label="执行与决定记录">
-          {task.steps.map((step: Row) => (
-            <p key={step.id}>
-              {step.step} · {step.status} · {step.reason} · {step.id}
-            </p>
-          ))}
-          {task.decisions
-            ?.filter((d: Row) => d.status !== "pending")
-            .map((d: Row) => (
+      {(steps.length > 0 ||
+        decisions.length > 0 ||
+        task.actions?.length > 0) && (
+        <details>
+          <summary>{auditLabel}</summary>
+          <WorkItems label={auditLabel}>
+            {steps.map((step: Row) => (
+              <p key={step.id}>
+                {step.step} · {step.status} · {step.reason} · {step.id}
+              </p>
+            ))}
+            {decisions.map((d: Row) => (
               <p key={d.id}>
                 {d.reason} · {d.status} · {d.approvals} / {d.minimum_approvals}{" "}
                 · {d.decision_ref || d.id}
               </p>
             ))}
-          {task.actions?.map((a: Row) => (
-            <p key={a.id}>
-              {date(a.at)} · {a.operation} · {a.actor} · {a.id}
-            </p>
-          ))}
-        </WorkItems>
-      </details>
+            {task.actions?.map((a: Row) => (
+              <p key={a.id}>
+                {date(a.at)} · {a.operation} · {a.actor} · {a.id}
+              </p>
+            ))}
+          </WorkItems>
+        </details>
+      )}
       {identity.operator && (
         <details onToggle={(e) => setExpanded(e.currentTarget.open)}>
           <summary>步骤处理与原始交付</summary>
           {expanded && (
             <WorkflowInstanceView
+              inlineReferences
               request={request}
               projectId={projectId}
               record={{
@@ -767,6 +943,14 @@ export function OperationsPage({
   if (!identity) return <p role="status">正在核对项目身份…</p>;
   if (!permitted(identity, query))
     return <p role="alert">当前身份没有任务查看权限。</p>;
+  if (route.params.read && project && identity.operator)
+    return (
+      <StandaloneReader
+        request={scoped}
+        projectId={project}
+        params={route.params}
+      />
+    );
   if (identity.operator && !identity.grant && !(project && route.params.root)) {
     return (
       <OperationsDirectory

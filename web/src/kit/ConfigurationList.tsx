@@ -14,6 +14,7 @@ type Props = {
   disabled?: boolean;
   newAction?: { label: string; onClick: () => void; selected: boolean };
   actions?: ReactNode;
+  description?: (row: Row) => ReactNode;
   rowActions?: (row: Row) => ReactNode;
   emptyMessage?: string;
   filterLabel?: string;
@@ -48,6 +49,7 @@ export function ConfigurationList({
   newAction,
   actions,
   rowActions,
+  description,
   emptyMessage,
   filterLabel = "搜索列表",
   filterPlaceholder = "搜索…",
@@ -122,6 +124,7 @@ export function ConfigurationList({
               {row.scope &&
                 ` · ${displayText(row.scope === "global" ? "Global" : "项目")}`}
             </span>
+            {description?.(row)}
           </ActionButton>
         );
         return action ? (

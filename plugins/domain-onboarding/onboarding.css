@@ -195,3 +195,24 @@
 .intake-shell .intake-guide p {
   margin-top: 8px;
 }
+.intake-shell .intake-phases {
+  list-style: none;
+  display: grid;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 10px;
+}
+.intake-shell .intake-phases li {
+  border-left: 3px solid var(--devdesk-border);
+  padding: 6px 12px;
+}
+.intake-shell .intake-phases [aria-current="step"] {
+  border-color: currentColor;
+  color: var(--devdesk-primary, #5240aa);
+  font-weight: 600;
+}
+.intake-shell .intake-phases small {
+  display: block;
+  margin-top: 4px;
+}

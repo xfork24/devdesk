@@ -57,6 +57,17 @@ const effectLabels: Record<string, string> = {
   unknown: "影响未知",
 };
 
+function packageError(error: unknown) {
+  if (error instanceof RpcError && error.code === "not_found") {
+    const ref = /^配置不存在[:：]\s*(builtin-tool-[\w.-]+:\d+)$/.exec(
+      error.detail,
+    )?.[1];
+    if (ref)
+      return `当前 Host 缺少内置工具 ${ref}。请更新配套的 Host、Web Core 和 SDK，重启工作台后重新审阅领域包。若仍失败，请检查包中引用的工具版本。`;
+  }
+  return message(error);
+}
+
 async function archive(file: File) {
   if (file.size > 2 * 1024 * 1024) throw new Error("领域 ZIP 超出大小限制");
   return await new Promise<string>((resolve, reject) => {
@@ -340,7 +351,10 @@ export function DomainManagementPage({
           ),
         );
       }
-      setErrors((previous) => ({ ...previous, [digest]: message(failure) }));
+      setErrors((previous) => ({
+        ...previous,
+        [digest]: packageError(failure),
+      }));
     } finally {
       busyRef.current.delete(digest);
       setBusy(new Set(busyRef.current));
@@ -376,7 +390,7 @@ export function DomainManagementPage({
         else
           rejected.push({
             name: files[index].name,
-            reason: message(outcome.reason),
+            reason: packageError(outcome.reason),
           });
       }
       setReviews((previous) =>

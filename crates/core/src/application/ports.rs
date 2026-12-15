@@ -330,6 +330,16 @@ pub struct DomainEntityTypeSpec {
 /// names no capability of its own: a package binds handlers to the hooks of an extension
 /// group, and publishes files in the collections that group declares.
 pub trait DomainReader: Send + Sync {
+    /// Some managed services settle asynchronously after submitting intent.
+    /// Pin their final evidence to the same commit that closes the root.
+    fn workflow_completion_reads(
+        &self,
+        _engine: &crate::Engine,
+        _root: &crate::extension_runtime::WorkflowHeaderFacts,
+    ) -> Result<Vec<crate::concurrency::ResourceVersion>> {
+        Ok(Vec::new())
+    }
+
     /// Bounded, read-only status of a managed operation on the authorized
     /// workflow. The caller cannot supply a service identifier or a project.
     fn workflow_service_status(

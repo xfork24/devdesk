@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v14",
+  "bundle_version": "core-v15",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
@@ -114,6 +114,7 @@
       "tools/builtin-tool-workflow-step-rework-v4.json",
       "tools/builtin-tool-zcode-native-v2.json",
       "tools/builtin-tool-package-prepare-v1.json",
+      "tools/builtin-tool-package-prepare-v2.json",
       "tools/builtin-tool-package-release-v1.json",
       "tools/builtin-tool-material-process-v2.json",
       "tools/builtin-tool-material-process-v3.json"

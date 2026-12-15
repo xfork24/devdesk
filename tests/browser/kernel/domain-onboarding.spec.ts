@@ -50,7 +50,10 @@ with zipfile.ZipFile(io.BytesIO(path.read_bytes())) as source, zipfile.ZipFile(p
   },
 });
 
-test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ page }) => {
+test("旧规范接入页在隔离环境处理工作簿并进入业务讨论", async ({
+  page,
+  kernel,
+}) => {
   const failures: string[] = [];
   let advertised: string[] = [];
   page.on("pageerror", (e) => failures.push(e.message));
@@ -71,16 +74,61 @@ test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ pa
     )
       failures.push(req.postDataJSON().method + " " + json.error.message);
   });
-  await page.goto("/?domain=domain-onboarding");
+  const domain_id = "domain-onboarding";
+  const { epoch, defaults } = (
+    await kernel.rpc("query.domain.active", { domain_id })
+  ).result as {
+    epoch: number;
+    defaults: {
+      standard_ref: string;
+      workflow_ref: string;
+      orchestration: { mode: string };
+      orchestrator_role_ref?: string;
+      role_agent_bindings: Record<string, string>;
+    };
+  };
+  const project_id = (
+    await kernel.rpc("domain.project.create", {
+      domain_id,
+      epoch,
+      title: "建筑施工",
+      command_id: crypto.randomUUID(),
+    })
+  ).result!.id;
+  const scope = { project_id, domain_epoch: epoch };
+  const project = (await kernel.rpc("query.workspace", scope)).result!
+    .active_project as { revision: number };
+  const payload = {
+    standard_ref: "domain-onboarding.standard:6",
+    workflow_ref: "domain-onboarding.discovery:2",
+    orchestration: defaults.orchestration,
+    orchestrator_role_ref: defaults.orchestrator_role_ref,
+    role_agent_bindings: defaults.role_agent_bindings,
+  };
+  expect(
+    (
+      await kernel.rpc("project.configuration.update", {
+        ...scope,
+        target: project_id,
+        expected_revision: project.revision,
+        command_id: crypto.randomUUID(),
+        payload,
+      })
+    ).error,
+  ).toBeUndefined();
+  await page.goto("/?domain=domain-onboarding&project_id=" + project_id);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await frame.getByLabel("项目名称").fill("建筑施工");
-  await frame.getByRole("button", { name: "新建接入项目" }).click();
   await frame.getByLabel("事项名称").fill("施工日报");
   const sample = JSON.parse(
     readFileSync(resolve(files, "expected.json"), "utf8"),
   );
   await frame.getByLabel("接入目标").selectOption("report");
-  await frame.getByLabel("示例业务日").fill(sample.day);
+  const day = frame.getByLabel("示例业务日");
+  const today = await page.evaluate(() =>
+    new Date().toLocaleDateString("sv-SE"),
+  );
+  await expect(day).toHaveValue(today);
+  await day.fill(sample.day);
   await frame
     .getByLabel("平时怎么做")
     .fill(readFileSync(resolve(files, "说明.txt"), "utf8"));
@@ -96,7 +144,8 @@ test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ pa
   }
   await frame.getByRole("button", { name: "检查材料" }).click();
   await frame.getByText("查看识别的内容和位置").click();
-  await expect(frame.locator("pre")).toContainText("工程量.xlsx");
+  await expect(frame.locator("form pre")).toContainText("工程量.xlsx");
+  await expect(day).toHaveValue(sample.day);
   await frame
     .getByLabel("成品样例、图片和说明")
     .setInputFiles(resolve(files, "口径示例.png"));
@@ -137,7 +186,9 @@ test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ pa
   ).toBeVisible();
   await expect(frame.getByText(/^接单入口（/)).toHaveCount(0);
   await expect(frame.getByText(/^收到的委托（/)).toHaveCount(0);
-  await frame.getByRole("button", { name: "团队改进" }).click();
+  await expect(frame.getByRole("button", { name: "团队改进" })).toHaveCount(0);
+  const nav = page.getByRole("navigation", { name: "领域接入导航" });
+  await nav.getByRole("button", { name: "角色讨论", exact: true }).click();
   await expect(frame.getByRole("heading", { name: "角色讨论" })).toBeVisible();
   await expect(frame.getByLabel("讨论角色")).toBeEnabled();
   await expect(frame.getByLabel("Agent", { exact: true })).toBeEnabled();
@@ -192,6 +243,7 @@ test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ pa
     ]),
   );
   await expect(frame.getByRole("alert")).toHaveCount(0);
+  await nav.getByRole("button", { name: "领域接入", exact: true }).click();
   await frame.getByRole("button", { name: "业务说明与样例" }).click();
   await expect(
     frame.getByText("分析师提交业务说明后，可在此核对依据和试算。"),
@@ -214,6 +266,23 @@ test("接入页在隔离环境处理工作簿并进入业务讨论", async ({ pa
   await expect(
     frame.getByRole("button", { name: "领域包定义", exact: true }),
   ).toBeEnabled();
+  await expect(frame.getByRole("button", { name: "开发与验收" })).toHaveCount(
+    0,
+  );
+  await frame.getByRole("button", { name: "我的接入" }).click();
+  await frame.getByText(/对比新版接入流程/).click();
+  await frame.getByRole("button", { name: "仅对新事项采用新版配置" }).click();
+  await expect(frame.getByLabel("接入目标").locator("option")).toHaveCount(2);
+  await page.reload();
+  await expect(frame.getByLabel("接入目标").locator("option")).toHaveCount(2);
+  await expect(frame.getByRole("button", { name: "继续办理" })).toHaveCount(2);
+  await frame
+    .getByText(/第二项业务 · 领域包定义/)
+    .getByRole("button", { name: "继续办理" })
+    .click();
+  await expect(
+    frame.getByRole("heading", { name: "第二项业务" }),
+  ).toBeVisible();
   await expect(frame.getByRole("button", { name: "开发与验收" })).toHaveCount(
     0,
   );
@@ -297,6 +366,9 @@ test.describe("接入工作台", () => {
     await expect(
       frame.getByRole("button", { name: /^业务梳理与领域包定义/ }),
     ).toBeVisible();
+    await expect(
+      frame.getByRole("button", { name: /^领域接入与首单交接/ }),
+    ).toContainText("包默认入口");
     await shot("flows");
     for (const name of ["Standard", "Delivery", "Spec"]) await tab(name);
     await section("基础组件");
@@ -375,6 +447,7 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   await fits();
   await frame.getByRole("button", { name: "新建接入项目" }).click();
   await frame.getByLabel("事项名称").fill("打桩报告");
+  await expect(frame.getByLabel("接入目标").locator("option")).toHaveCount(2);
   await frame
     .getByLabel("平时怎么做")
     .fill("整理手写数据为文本报告，请核对日期和异常。");
@@ -419,6 +492,11 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   await expect(frame.locator("pre")).toContainText("记录34");
   await frame.getByRole("button", { name: "提交给业务分析师" }).click();
   await expect(frame.getByRole("heading", { name: "打桩报告" })).toBeVisible();
+  await expect(
+    frame.getByRole("region", { name: "接入进度" }).locator("li"),
+  ).toHaveCount(4);
+  await expect(frame.getByRole("button", { name: "开发与验收" })).toBeEnabled();
+  await expect(frame.getByRole("button", { name: "上线与运行" })).toBeEnabled();
   // An older execution of the same matter can appear further down the list.
   let latest = "";
   await page.route("**/rpc", async (route) => {
@@ -467,3 +545,257 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   expect(readFileSync(await download.path())).toEqual(raw);
   await expect(frame.getByRole("alert")).toHaveCount(0);
 });
+
+for (const missing of [true, false])
+  test(
+    missing
+      ? "归档步骤缺少会话时，输入输出仍在当前步骤打开"
+      : "领域接入从步骤定位 Agent 会话、轮次及交付正文",
+    async ({ page }) => {
+      await page.goto("/?domain=domain-onboarding");
+      const frame = page.frameLocator("iframe.domain-sandbox-frame");
+      await frame.getByLabel("项目名称").fill("交付查阅");
+      await frame.getByRole("button", { name: "新建接入项目" }).click();
+      await expect(frame.getByLabel("事项名称")).toBeVisible();
+      const root = crypto.randomUUID(),
+        owner = crypto.randomUUID(),
+        execution = crypto.randomUUID();
+      const record = {
+        id: root,
+        name: "归档访谈",
+        revision: 3,
+        data: { owner_id: owner, status: "completed" },
+      };
+      const counts = {
+        total: 1,
+        completed: 1,
+        running: 0,
+        waiting: 0,
+        failed: 0,
+      };
+      const stage = { key: "start", name: "访谈", counts };
+      const input = crypto.randomUUID(),
+        output = crypto.randomUUID();
+      let taskReads = 0;
+      await page.context().route("**/rpc", (route) => {
+        const { id, method, params: p } = route.request().postDataJSON();
+        const ok = (result: unknown) =>
+          route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+        if (
+          method === "query.project_workflow_summary" &&
+          p.view === "execution"
+        )
+          return ok({ records: [record], total: 1 });
+        if (method === "query.workflow_progress")
+          return ok({
+            record,
+            project_id: p.project_id,
+            counts,
+            stages: [stage],
+          });
+        if (method === "query.workflow_instance")
+          return ok({
+            record,
+            plan: {
+              stages: [stage],
+              steps: [
+                {
+                  key: "ask",
+                  stage: "start",
+                  name: "访谈与材料核对",
+                  executor: { type: "agent" },
+                },
+              ],
+            },
+            runtime: {
+              ...record.data,
+              steps: [
+                {
+                  id: execution,
+                  step: "ask",
+                  round: 1,
+                  status: "completed",
+                  turn_id: "old-turn",
+                  session_id: "old-session",
+                  outputs: { result: output },
+                },
+              ],
+            },
+            actors: {
+              [execution]: {
+                kind: "agent",
+                name: "分析师",
+                session_missing: missing,
+              },
+            },
+            output_names: { [output]: "访谈结论" },
+          });
+        const session = {
+          id: "old-session",
+          owner_id: owner,
+          project_id: p.project_id,
+          agent: "test-agent:1",
+          runtime_binding: { installation: { key: { provider: "codex" } } },
+          revision: 1,
+          lifecycle: "idle",
+        };
+        if (method === "query.session")
+          return ok({
+            session,
+            events: [
+              {
+                id: "message",
+                time: 15,
+                sequence: 1,
+                kind: "assistant",
+                mode: "full",
+                turn_id: "old-turn",
+                content: "本轮确认的访谈结论",
+              },
+            ],
+            turns: [
+              {
+                id: "old-turn",
+                status: "completed",
+                started: 10,
+                finished: 20,
+              },
+            ],
+            interactions: [],
+            executions: [],
+            formal_execution: true,
+            workflow_context: {
+              instance_id: root,
+              step_instance_id: execution,
+              step: "ask",
+            },
+            next_cursor: 1,
+          });
+        if (method === "query.sessions") return ok({ sessions: [session] });
+        if (method === "query.agent_revision")
+          return ok({ name: "分析师", id: "test-agent:1", type: "agent" });
+        if (method === "query.execution_task") {
+          taskReads++;
+          return ok({});
+        }
+        if (method === "query.workflow_executions")
+          return ok({
+            record: {
+              id: execution,
+              instance_id: root,
+              step_name: "访谈与材料核对",
+              round: 1,
+              status: "completed",
+              session_id: "old-session",
+              turn_id: "old-turn",
+              actor: {
+                kind: "agent",
+                name: "分析师",
+                session_missing: missing,
+              },
+              outputs: [
+                {
+                  id: output,
+                  port: "result",
+                  name: "访谈结论",
+                  turn_id: "old-turn",
+                },
+              ],
+              input_materials: [
+                { id: input, port: "source", name: "原始记录" },
+              ],
+            },
+          });
+        if (method === "query.workflow_materials") {
+          if (!p.output_id) return ok({ records: [], total: 0 });
+          expect(p.owner_id).toBe(owner);
+          expect([input, output]).toContain(p.output_id);
+          return ok({
+            output: {
+              value: {
+                summary:
+                  p.output_id === input ? "原始样例正文" : "已核实的访谈正文",
+              },
+            },
+            definitions: {},
+          });
+        }
+        return route.fallback();
+      });
+      await page
+        .getByRole("navigation", { name: "领域接入导航" })
+        .getByRole("button", { name: "执行与交付" })
+        .click();
+      await frame.getByText("归档访谈", { exact: true }).click();
+      await frame.locator(".workflow-step-toggle").click();
+      const open = frame.getByRole("button", { name: "打开Agent讨论" });
+      if (missing) {
+        await expect(frame.getByText(/未保留此轮会话/)).toBeVisible();
+        await expect(open).toBeDisabled();
+        await expect(
+          frame.getByRole("link", { name: "查看此轮会话" }),
+        ).toHaveCount(0);
+      } else {
+        for (const entry of [
+          open,
+          frame.getByRole("link", { name: "查看此轮会话" }),
+        ]) {
+          await entry.click();
+          const chat = frame.getByRole("dialog", { name: "Agent 讨论" });
+          await expect(chat.getByRole("log")).toContainText(
+            "本轮确认的访谈结论",
+          );
+          await expect(
+            chat.getByLabel("讨论轮次", { exact: true }),
+          ).toHaveValue("old-turn");
+          await expect(chat.getByRole("button", { name: "发送" })).toHaveCount(
+            0,
+          );
+          const picker = chat.getByLabel("讨论轮次", { exact: true });
+          await picker.selectOption("");
+          await expect(picker).toHaveValue("");
+          await chat
+            .getByRole("link", { name: /^输出：/ })
+            .first()
+            .click();
+          await expect(
+            frame.getByRole("dialog", { name: "交付材料" }),
+          ).toContainText("已核实的访谈正文");
+          await frame.getByRole("button", { name: "返回上一级" }).click();
+          await expect(chat.getByRole("log")).toBeVisible();
+          await expect(picker).toHaveValue("");
+          await chat.getByRole("button", { name: "关闭" }).click();
+        }
+      }
+      await expect(page).toHaveURL(new RegExp("root=" + root));
+      const url = page.url();
+      await frame.getByRole("link", { name: /^输出：/ }).click();
+      const preview = frame.getByRole("region", { name: "交付材料" });
+      await expect(preview).toContainText("已核实的访谈正文");
+      const [reader] = await Promise.all([
+        page.context().waitForEvent("page"),
+        preview
+          .getByRole("link", { name: "查看原始 JSON", exact: true })
+          .click(),
+      ]);
+      await expect(
+        reader
+          .frameLocator("iframe.domain-sandbox-frame")
+          .locator(".raw-reader pre"),
+      ).toContainText("已核实的访谈正文");
+      await reader.close();
+      await frame.getByRole("link", { name: "查看执行记录" }).click();
+      const detail = frame.getByRole("dialog", { name: "执行记录" });
+      await expect(detail.getByText("执行身份与结果")).toBeVisible();
+      if (missing) await expect(detail).toContainText("未保留此轮会话");
+      await detail.getByRole("button", { name: "关闭" }).click();
+      await frame.getByRole("link", { name: /^输入：/ }).click();
+      await expect(preview).toContainText("原始样例正文");
+      await expect(preview).not.toContainText("已核实的访谈正文");
+      await preview.getByRole("button", { name: "收起材料" }).click();
+      await expect(preview).toHaveCount(0);
+      await expect(page).toHaveURL(url);
+      await expect(frame.getByRole("alert")).toHaveCount(0);
+      if (missing) expect(taskReads).toBe(0);
+    },
+  );
