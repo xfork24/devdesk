@@ -16,7 +16,7 @@ use std::{
 #[path = "material_v4.rs"]
 mod material_v4;
 #[path = "ocr_policy.rs"]
-mod ocr_policy;
+pub(crate) mod ocr_policy;
 
 /// Only the managed, deterministic report writer can resume an interrupted
 /// invocation. Inspection, plugin handlers and Agent tools cannot opt in.
@@ -183,6 +183,17 @@ pub(crate) fn execute_with_timeout(
     let diagnostic = read(Box::new(stderr), 4096);
     let deadline = Instant::now() + timeout;
     let status = loop {
+        if STOP.with_borrow(|v| {
+            v.as_ref()
+                .is_some_and(|b| b.load(std::sync::atomic::Ordering::Acquire))
+        }) {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = writer.join();
+            let _ = out.join();
+            let _ = diagnostic.join();
+            return Err(err("cancelled", "材料执行已停止"));
+        }
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(20)),
@@ -345,6 +356,25 @@ pub(crate) fn catalog(include_runtime: bool) -> Value {
     result
 }
 
+thread_local! {
+    static STOP: std::cell::RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicBool>>> = const { std::cell::RefCell::new(None) };
+}
+pub(crate) fn interruptible(
+    engine: &Engine,
+    project: &str,
+    params: &Value,
+    stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> Result<Value> {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            STOP.replace(None);
+        }
+    }
+    let _reset = Reset;
+    STOP.replace(Some(stop));
+    process(engine, project, params)
+}
 pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<Value> {
     process_scoped(engine, project, params, None)
 }
@@ -614,7 +644,7 @@ fn process_scoped(
                 "devdesk.ocr.intent.v1",
                 &key,
                 Some(0),
-                &json!({"digest":digest,"ocr":params["ocr"],"project":project}),
+                &json!({"digest":digest,"ocr":params["ocr"],"project":project,"images":refs.len(),"regions":params["regions"].as_array().map_or(1,Vec::len)}),
             )
             .map_err(|e| {
                 if e.retryable_conflict() {

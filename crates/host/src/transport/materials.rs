@@ -125,7 +125,7 @@ fn forget(dir: &FsPath, id: &str) -> Result<()> {
     }
     Ok(())
 }
-fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> Result<Value> {
+pub(crate) fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> Result<Value> {
     let command = text(p, "command_id")?;
     let name = text(p, "name")?;
     let purpose = text(p, "purpose")?;
@@ -214,7 +214,13 @@ fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> Result<Value
         json!({"upload_id":id,"offset":offset,"max_bytes":MaterialRef::MAX_BYTES,"chunk_size":CHUNK,"expires_at":current.expires_at}),
     )
 }
-fn append(engine: &Engine, owner: &str, project: &str, p: &Value, bytes: &[u8]) -> Result<Value> {
+pub(crate) fn append(
+    engine: &Engine,
+    owner: &str,
+    project: &str,
+    p: &Value,
+    bytes: &[u8],
+) -> Result<Value> {
     let id = text(p, "upload_id")?;
     let offset = p["offset"].as_u64().ok_or_else(invalid)?;
     require(
@@ -258,7 +264,13 @@ fn append(engine: &Engine, owner: &str, project: &str, p: &Value, bytes: &[u8]) 
     Ok(json!({"offset":length.max(offset+bytes.len() as u64)}))
 }
 
-fn finish(engine: &Engine, project: &str, owner: &str, p: &Value, cancel: bool) -> Result<Value> {
+pub(crate) fn finish(
+    engine: &Engine,
+    project: &str,
+    owner: &str,
+    p: &Value,
+    cancel: bool,
+) -> Result<Value> {
     let id = text(p, "upload_id")?;
     let _lock = staging_lock(project)?;
     let dir = staging_dir(engine)?;
@@ -434,7 +446,7 @@ fn authorized<T>(
         return Err(denied());
     }
     if let Some(token) = bridge {
-        domain_sandbox::authorize_rpc(app, &json!(token), method, p)?;
+        domain_sandbox::authorize_rpc(app, &json!(token), method, p, false)?;
     }
     let project = text(p, "project_id")?;
     let workspace = app.workspace()?;

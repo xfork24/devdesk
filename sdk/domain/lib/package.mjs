@@ -189,6 +189,21 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
   for (const body of Object.values(described.runtime?.handlers ?? {}))
     for (const field of ["input_schema", "output_schema"])
       if (body[field]) body[field] = dereference(body[field]);
+  const published = new Set();
+  if (described.services) described.services = dereference(described.services);
+  for (const service of described.services ?? []) {
+    const key = JSON.stringify([service.id, service.version]);
+    if (!service.id?.startsWith(declared.id + ".") || published.has(key))
+      throw new Failure("领域服务必须在本包命名空间中，服务与版本不能重复");
+    published.add(key);
+    if (service.handler && !Object.hasOwn(described.runtime?.handlers ?? {}, service.handler))
+      throw new Failure("领域服务处理器未注册");
+    if ((service.min_files ?? 0) > (service.max_files ?? 0))
+      throw new Failure("领域服务的最小文件数超过最大文件数");
+    for (const op of Object.values(service.operations ?? {}))
+      if (op.target?.startsWith("service.") || !requires.rpc?.includes(op.target))
+        throw new Failure("领域服务操作必须使用清单声明的底层能力");
+  }
   const manifest = {
     format: sdk.catalog.package_format,
     id: declared.id,
@@ -203,7 +218,7 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       ...(requires.rpc ? { rpc: [...requires.rpc].sort(byName) } : {}),
     },
     ...Object.fromEntries(
-      ["entity_types", "integration_templates", "extensions", "runtime", "ui"]
+      ["services", "entity_types", "integration_templates", "extensions", "runtime", "ui"]
         .filter((key) => key in described && !strip.includes(key))
         .map((key) => [key, described[key]]),
     ),

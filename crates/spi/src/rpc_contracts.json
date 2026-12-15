@@ -1572,19 +1572,19 @@
       ]
     },
     {
-      "method": "query.domain.l1_catalog",
+      "method": "query.domain.invoke",
       "access": "read",
-      "scope": "global",
-      "precondition": "none",
+      "scope": "explicit",
+      "precondition": "active_epoch",
       "sites": [
         "crates/host/src/domains.rs"
       ]
     },
     {
-      "method": "query.domain.invoke",
+      "method": "query.domain.l1_catalog",
       "access": "read",
-      "scope": "explicit",
-      "precondition": "active_epoch",
+      "scope": "global",
+      "precondition": "none",
       "sites": [
         "crates/host/src/domains.rs"
       ]
@@ -2355,6 +2355,159 @@
       "precondition": "catalog_and_head",
       "sites": [
         "crates/core/src/entity/governance.rs"
+      ]
+    },
+    {
+      "method": "service.acknowledge",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.cancel",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.command",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.describe",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.files",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.get",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.grant",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.list",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.list_requests",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.publish",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.query",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.respond",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.revoke",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.submit",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.upload.begin",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.upload.cancel",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.upload.commit",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
       ]
     },
     {
@@ -3190,6 +3343,8 @@
     }
   ],
   "non_methods": [
+    "build.sh",
+    "calibration.py",
     "candidate.zip",
     "catalog.compose",
     "catalog.filter_and_project",
@@ -3212,12 +3367,16 @@
     "decision.changed",
     "delegation.accepted",
     "delegation.v1",
+    "delivery.acknowledged",
     "delivery_assessment.finished",
     "devdesk.material.process.v1",
     "devdesk.material.received.v1",
+    "devdesk.ocr.intent.v1",
+    "devdesk.ocr.reconciliation.v1",
     "devdesk.release.holdout.v1",
     "devdesk.release.v1",
     "devdesk.workflow.delegation.v1",
+    "documents.py",
     "domain.entities",
     "domain.json",
     "domain.work.purged",
@@ -3229,6 +3388,8 @@
     "expected.xlsx",
     "experience.imported",
     "experience.lookup",
+    "extract.py",
+    "file.available",
     "global.sqlite3",
     "harness.native",
     "holdout.xlsx",
@@ -3238,6 +3399,10 @@
     "identity.logout",
     "identity.policy",
     "index.html",
+    "inputs.py",
+    "interaction.required",
+    "interaction.resolved",
+    "layout.py",
     "manifest.json",
     "material.available",
     "model.json",
@@ -3249,8 +3414,12 @@
     "native.platform.delivery",
     "native.platform.external",
     "native.platform.prepare",
+    "ocr_engines.py",
+    "office.py",
+    "office_documents.py",
     "orchestration.history_body",
     "package.zip",
+    "plan.schema.json",
     "platform.improvement.delivery",
     "previous.zip",
     "project.open",
@@ -3261,12 +3430,24 @@
     "query.workflow.change.preview",
     "query.workflow.completion",
     "query.workflow.readiness",
+    "recognize.swift",
+    "report.py",
+    "report_v2.py",
     "repository.completed",
     "repository.dispatched",
     "repository.needs_reconciliation",
+    "request.accepted",
+    "request.cancelled",
+    "request.cancelling",
+    "request.completed",
+    "request.failed",
+    "request.started",
+    "requirements.txt",
     "rpc.cancelled",
     "rpc.dispatch",
     "rpc.serialize",
+    "run.py",
+    "run_v4.py",
     "runtime.controller.finalize_replaced",
     "runtime.controller.observe",
     "runtime.controller.timeout_restart",
@@ -3301,13 +3482,16 @@
     "stream.ready",
     "stream.reset",
     "template.reset.active",
+    "trial.json",
     "trial.xlsx",
     "ui.bootstrap",
+    "verify.py",
     "worker.queue_wait",
     "workflow.changed",
     "workflow.compile",
     "workflow.decision",
     "workflow.delegation",
+    "workflow.delegation.authorization",
     "workflow.driver.recovery_handoff",
     "workflow.driver.retire_controller",
     "workflow.driver.selected",
@@ -3422,6 +3606,24 @@
       "path": "/sandbox-assets/{asset_token}/{*path}",
       "access": "read",
       "precondition": "sandbox_asset_lease"
+    },
+    {
+      "method": "POST",
+      "path": "/service/chunk",
+      "access": "mutation",
+      "precondition": "service_grant_or_session"
+    },
+    {
+      "method": "GET",
+      "path": "/service/file",
+      "access": "read",
+      "precondition": "service_grant_or_session"
+    },
+    {
+      "method": "GET",
+      "path": "/service/events",
+      "access": "read",
+      "precondition": "service_grant_or_session"
     }
   ]
 }

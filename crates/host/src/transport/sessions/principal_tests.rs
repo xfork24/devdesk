@@ -90,7 +90,7 @@ fn d13_invalid_duplicate_and_stale_policy_never_restores_a_lease() {
 }
 
 async fn call(app: &Arc<App>, lease: &Lease, method: &str, params: &Value) -> Value {
-    let response=crate::rpc(State(app.clone()),Extension(lease.clone()),HeaderMap::new(),
+    let response=crate::rpc(State(app.clone()),Some(Extension(lease.clone())),HeaderMap::new(),
         Ok(Json(json!({"jsonrpc":"2.0","method":method,"id":1,"operator_confirmed":true,"params":params})))).await;
     let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
         .await

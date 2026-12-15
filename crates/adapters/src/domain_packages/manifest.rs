@@ -11,6 +11,8 @@ pub(super) struct Manifest {
     pub(super) requires: devdesk_core::domain_protocol::Requires,
     pub(super) files: BTreeMap<String, String>,
     pub(super) runtime: Option<Runtime>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) services: Vec<Value>,
     pub(super) ui: Option<Ui>,
     pub(super) entity_types: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +98,7 @@ pub struct SandboxBinding {
     pub export: String,
     pub styles: Vec<String>,
     pub rpc: Vec<String>,
+    pub services: Vec<Value>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]

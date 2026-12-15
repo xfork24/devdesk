@@ -183,6 +183,37 @@ impl Package {
             return Err(invalid("领域文件与清单摘要不符"));
         }
         let prefix = format!("{}.", manifest.id);
+        let mut keys = BTreeSet::new();
+        for service in &manifest.services {
+            require(
+                service["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with(&prefix))
+                    && keys.insert((service["id"].as_str(), service["version"].as_u64()))
+                    && service["min_files"].as_u64().unwrap_or(0)
+                        <= service["max_files"].as_u64().unwrap_or(0),
+                "服务需要唯一的本包名称、版本及有效的文件限额",
+            )?;
+            if let Some(handler) = service["handler"].as_str() {
+                require(
+                    manifest
+                        .runtime
+                        .as_ref()
+                        .is_some_and(|r| r.handlers.contains_key(handler)),
+                    "服务处理器未注册",
+                )?;
+            }
+            if let Some(operations) = service["operations"].as_object() {
+                for op in operations.values() {
+                    let target = op["target"].as_str().unwrap_or_default();
+                    require(
+                        !target.starts_with("service.")
+                            && manifest.requires.rpc.iter().any(|s| s == target),
+                        "服务操作必须使用已声明的领域能力",
+                    )?;
+                }
+            }
+        }
         let mut entity_types: BTreeMap<String, EntityType> = BTreeMap::new();
         if let Some(path) = &manifest.entity_types {
             entity_types = decode_contract(

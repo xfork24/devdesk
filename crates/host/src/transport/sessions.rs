@@ -112,6 +112,12 @@ fn valid_subject(subject: &str) -> bool {
 }
 
 impl Sessions {
+    pub(crate) fn private_policy_active(&self) -> Result<bool> {
+        Ok(self.policy()?.is_some())
+    }
+}
+
+impl Sessions {
     pub(crate) fn new(
         port: u16,
         secure: bool,

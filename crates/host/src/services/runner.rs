@@ -1,0 +1,428 @@
+//! Durable one-effect-at-a-time scheduling. No client call drives a request.
+use super::*;
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicBool, Ordering},
+    time::Duration,
+};
+
+pub(super) fn command(r: &Value, kind: &str) -> Result<String> {
+    let h = hash(&(&r["id"], &r["step"], kind));
+    Uuid::parse_str(&h[..32])
+        .map(|x| x.to_string())
+        .map_err(|_| invalid())
+}
+pub(crate) async fn schedule(app: Arc<App>) {
+    let mut active = HashMap::<String, (Arc<AtomicBool>, tokio::task::JoinHandle<()>)>::new();
+    while !app.stopping.load(Ordering::Relaxed) {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        active.retain(|_, (_, handle)| !handle.is_finished());
+        let Ok(w) = app.workspace() else { continue };
+        if !std::path::Path::new(&w.global.root())
+            .join("domain-services.sqlite3")
+            .exists()
+        {
+            continue;
+        }
+        let Ok(db) = Ledger::open(&w) else { continue };
+        let tx = db.read();
+        for (id, (stop, _)) in &active {
+            if tx.load(id).is_ok_and(|r| r["status"] == "cancelling") {
+                stop.store(true, Ordering::Release)
+            }
+        }
+        for id in tx.runnable().unwrap_or_default() {
+            if active.len() >= 4 {
+                break;
+            }
+            if active.contains_key(&id) {
+                continue;
+            }
+            let stop = Arc::new(AtomicBool::new(false));
+            let (a, s, key) = (app.clone(), stop.clone(), id.clone());
+            let handle = tokio::task::spawn_blocking(move || {
+                if let Err(e) = run(&a, &key, s) {
+                    eprintln!("service scheduler: {}", e.code)
+                }
+            });
+            active.insert(id, (stop, handle));
+        }
+    }
+    for (_, (_, handle)) in active {
+        let _ = handle.await;
+    }
+}
+fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
+    let w = app.workspace()?;
+    let mut db = Ledger::open(&w)?;
+    for _ in 0..16 {
+        if app.stopping.load(Ordering::Relaxed) {
+            break;
+        }
+        let mut r = db.read().load(id)?;
+        let project = text(&r, "project_id")?.to_owned();
+        if r["status"] == "waiting_interaction" {
+            return db.write(|tx|{
+                let mut r=tx.load(id)?;
+                if r["status"]=="waiting_interaction" && r["interaction"]["expires_at"].as_u64().is_some_and(|t|t<=now()){
+                    let original=r["interaction"].take();
+                    let mut replacement=original.clone();
+                    replacement["interaction_id"]=json!(uid());
+                    replacement["revision"]=json!(r["revision"].as_u64().unwrap_or(0)+1);
+                    replacement["expires_at"]=json!(now()+original["ttl_seconds"].as_u64().unwrap_or(3600).clamp(1,2592000)*1000);
+                    replacement.as_object_mut().unwrap().remove("remaining");
+                    let detail=json!({"interaction_id":replacement["interaction_id"],"expired":original["interaction_id"]});
+                    r["interaction"]=replacement;
+                    tx.save(&mut r,"interaction.required",detail)?;
+                }
+                Ok(())
+            });
+        }
+        if r["status"] == "cancelling" {
+            let mut reconciled = None;
+            if !r["intent"].is_null() && uncertain(&w, &r)? {
+                let command = text(&r["intent"], "command_id")?;
+                let engine = w.project_engine(Some(&project))?;
+                let Some(usage) =
+                    material_processor::ocr_policy::reconcile(&engine, &project, command)?
+                else {
+                    return db.write(|tx| {
+                        if r["pending"] != "receipt_unknown" {
+                            r["pending"] = json!("receipt_unknown");
+                            tx.save(&mut r, "message", json!({"pending":"receipt_unknown"}))?;
+                        }
+                        tx.defer(id, now() + 1000)
+                    });
+                };
+                reconciled =
+                    Some(json!({"operation":"recognize","command_id":command,"usage":usage}));
+            }
+            if !workflow::stop(app, &r)? {
+                return db.write(|tx| tx.defer(id, now() + 300));
+            }
+            return db.write(|tx| {
+                let mut r = tx.load(id)?;
+                if let Some(effect) = reconciled {
+                    r["effects"].as_array_mut().unwrap().push(effect)
+                }
+                r["status"] = json!("cancelled");
+                r["pending"] = Value::Null;
+                r["intent"] = Value::Null;
+                tx.save(&mut r, "request.cancelled", json!({}))
+            });
+        }
+        if r["status"] == "queued" {
+            db.write(|tx| {
+                r = tx.load(id)?;
+                if r["status"] == "queued" {
+                    r["status"] = json!("running");
+                    tx.save(&mut r, "request.started", json!({}))?;
+                }
+                Ok(())
+            })?;
+        }
+        if r["status"] != "running" || r["wake_at"].as_u64().is_some_and(|v| v > now()) {
+            break;
+        }
+        let attempt = advance(app, &w, &mut db, &r, &project, stop.clone());
+        if let Err(e) = attempt {
+            if matches!(e.code.as_str(), "storage_busy" | "domain_busy") {
+                break;
+            }
+            eprintln!("service {id} step {}: {} {}", r["step"], e.code, e.message);
+            return db.write(|tx| {
+                let mut current = tx.load(id)?;
+                if current["status"] != "running" {
+                    return Ok(());
+                }
+                if e.code == "service_revision_unavailable" {
+                    current["status"] = json!("blocked");
+                    current["pending"] = json!("service_revision_unavailable");
+                } else if uncertain(&w, &current)? {
+                    current["status"] = json!("blocked");
+                    current["pending"] = json!("receipt_unknown");
+                } else {
+                    current["status"] = json!("failed");
+                }
+                let message = if e.code == "domain_service_rejected" {
+                    e.message
+                } else {
+                    "服务步骤未完成，请检查输入及执行记录".to_owned()
+                };
+                let detail = json!({"code":e.code,"message":message,"step":r["step"]});
+                current["error"] = detail.clone();
+                let event = if terminal(&current) {
+                    "request.failed"
+                } else {
+                    "message"
+                };
+                tx.save(&mut current, event, detail)
+            });
+        }
+    }
+    Ok(())
+}
+fn uncertain(w: &Workspace, r: &Value) -> Result<bool> {
+    let Some(cmd) = r["intent"]["command_id"].as_str() else {
+        return Ok(false);
+    };
+    let project = text(r, "project_id")?;
+    let e = w.project_engine(Some(project))?;
+    let key = hash(&(project, cmd));
+    Ok(e.store
+        .extension_state_get("devdesk.ocr.intent.v1", &key)?
+        .is_some()
+        && e.store
+            .extension_state_get("devdesk.material.process.v1", &key)?
+            .is_none())
+}
+fn exposed(f: &Value) -> Value {
+    let mut reference = f["reference"].clone();
+    reference["file_id"] = f["file_id"].clone();
+    reference
+}
+fn advance(
+    app: &App,
+    w: &Workspace,
+    db: &mut Ledger,
+    r: &Value,
+    project: &str,
+    stop: Arc<AtomicBool>,
+) -> Result<()> {
+    let id = text(r, "id")?;
+    let input_files = r["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["kind"] == "input")
+        .map(exposed)
+        .collect::<Vec<_>>();
+    let input = json!({"request_id":id,"mode":r["interaction_mode"],"input":r["input"],"files":input_files,"state":r["state"],"receipt":r["receipt"]});
+    let next = w.domain_packages()?.service_step(
+        project,
+        text(r, "digest")?,
+        text(&r["contract"], "handler")?,
+        input,
+    )?;
+    let effect = &next["effect"];
+    let kind = text(effect, "kind")?;
+    let step = r["step"].as_u64().ok_or_else(invalid)?;
+    require(step < 20000, "服务步骤超出限额")?;
+    let cmd = command(r, kind)?;
+    let ready = db.write(|tx| {
+        let mut current = tx.load(id)?;
+        if current["status"] != "running" || current["step"] != step {
+            return Ok(false);
+        }
+        let intent = json!({"command_id":cmd,"digest":hash(effect),"kind":kind});
+        if !current["intent"].is_null() {
+            require(current["intent"] == intent, "重放操作不一致")?;
+            return Ok(true);
+        }
+        current["intent"] = intent;
+        if next["progress"].is_object() {
+            current["progress"] = next["progress"].clone()
+        }
+        let detail = current["progress"].clone();
+        tx.save(&mut current, "progress", detail)?;
+        Ok(true)
+    })?;
+    if !ready {
+        return Ok(());
+    }
+    let mut output = None;
+    let mut receipt = Value::Null;
+    if kind == "material" {
+        let mut args = effect.clone();
+        let op = text(effect, "operation")?;
+        if !r["contract"]["materials"]
+            .as_array()
+            .is_some_and(|ops| ops.contains(&effect["operation"]))
+        {
+            return Err(denied());
+        }
+        let refs = effect["materials"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .iter()
+            .map(|id| requests::find(r, id).map(|f| f["reference"].clone()))
+            .collect::<Result<Vec<_>>>()?;
+        args["materials"] = json!(refs);
+        args["command_id"] = json!(cmd);
+        let engine = w.project_engine(Some(project))?;
+        if stop.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        receipt = material_processor::interruptible(&engine, project, &args, stop)?;
+        receipt["command_id"] = json!(cmd);
+        if receipt["output"].is_object() {
+            let f = requests::file(receipt["output"].clone(), "intermediate")?;
+            receipt["output"] = exposed(&f);
+            output = Some(f);
+        }
+        if op == "recognize" && receipt["usage"].is_object() {
+            db.write(|tx| {
+                let mut current = tx.load(id)?;
+                let detail = json!({"operation":op,"command_id":cmd,"usage":receipt["usage"]});
+                if !current["effects"].as_array().unwrap().contains(&detail) {
+                    current["effects"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(detail.clone());
+                    tx.save(&mut current, "message", detail)?;
+                }
+                Ok(())
+            })?;
+        }
+    } else if kind == "file" {
+        let content = &effect["content"];
+        let bytes = content
+            .as_str()
+            .map(str::as_bytes)
+            .map(Vec::from)
+            .unwrap_or_else(|| content.to_string().into_bytes());
+        let reference = w.project_engine(Some(project))?.seal_material(
+            project,
+            text(effect, "name")?,
+            "result",
+            &bytes,
+        )?;
+        let f = requests::file(json!(reference), "intermediate")?;
+        receipt = exposed(&f);
+        output = Some(f)
+    }
+    db.write(|tx|{
+        let mut current=tx.load(id)?;
+        if current["status"]!="running" || current["step"]!=step{return Ok(())}
+        let r=&mut current;
+        r["intent"]=Value::Null;
+        r["state"]=next["state"].clone();
+        r["wake_at"]=Value::Null;
+        match kind{
+            "workflow"=>receipt=workflow::execute(app,r,effect)?,
+            "business"=>{
+                receipt=workbench::execute(app,project,r,effect)?;
+                if receipt["execution_id"].is_string() && !r["workflows"].as_array().unwrap().contains(&receipt["execution_id"]){
+                    r["workflows"].as_array_mut().unwrap().push(receipt["execution_id"].clone());
+                }
+            }
+            "material"|"file"|"continue"=>(),
+            "wait"=>{
+                r["wake_at"]=json!(now()+effect["seconds"].as_u64().unwrap_or(1).clamp(1,600)*1000);
+                receipt=r["receipt"].clone();
+            }
+            "interaction"=>interaction(tx,r,effect)?,
+            "complete"=>finish(tx,r,effect)?,
+            "fail"=>return Err(err("domain_service_rejected",effect["message"].as_str().unwrap_or("领域服务拒绝请求"))),
+            _=>return Err(invalid())
+        }
+        r["receipt"]=receipt;
+        r["step"]=json!(step+1);
+        let (event,detail)=if let Some(f)=output{
+            let meta=requests::metadata(&f);
+            if requests::find(r,&f["file_id"]).is_err(){r["files"].as_array_mut().unwrap().push(f)}
+            ("file.available",meta)
+        }else if r["status"]=="waiting_interaction"{
+            ("interaction.required",json!({"interaction_id":r["interaction"]["interaction_id"],"role":r["interaction"]["role"]}))
+        }else if r["status"]=="completed"{
+            ("request.completed",json!({"files":effect["files"]}))
+        }else{("progress",r["progress"].clone())};
+        tx.save(r,event,detail)?;
+        if let Some(until)=r["wake_at"].as_u64(){tx.defer(id,until)?}
+        Ok(())
+    })
+}
+fn publication(tx: &Tx<'_>, r: &Value, key: &str) -> Result<Value> {
+    Ok(tx
+        .get("latest", &hash(&(&r["scope"], key)))?
+        .unwrap_or(Value::Null))
+}
+fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
+    require(
+        r["interaction_mode"] == "interactive"
+            && matches!(effect["role"].as_str(), Some("reviewer" | "approver"))
+            && effect["actions"].is_array()
+            && effect["schema"].is_object(),
+        "交互未授权",
+    )?;
+    if effect["role"] == "approver" {
+        let f = requests::find(r, &effect["data"]["file_id"])?;
+        require(
+            f["kind"] == "intermediate" && f["reference"]["sha256"] == effect["data"]["sha256"],
+            "送审稿不一致",
+        )?;
+    }
+    if let Some(key) = effect["publish_key"].as_str() {
+        r["base"] = publication(tx, r, key)?;
+        r["review"] = json!({"effect":effect,"state":r["state"]});
+    }
+    r["status"] = json!("waiting_interaction");
+    let mut prompt = effect.clone();
+    if let Some(ttl) = effect["ttl_seconds"].as_u64() {
+        prompt["expires_at"] = json!(now() + ttl.clamp(1, 2592000) * 1000);
+    }
+    if let Some(quorum) = effect.get("quorum") {
+        require(
+            effect["role"] == "approver" && quorum.as_u64().is_some_and(|q| (1..=25).contains(&q)),
+            "会签人数无效",
+        )?;
+    }
+    prompt["interaction_id"] = json!(uid());
+    prompt["revision"] = json!(r["revision"].as_u64().unwrap_or(0) + 1);
+    r["interaction"] = prompt;
+    Ok(())
+}
+fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
+    if let Some(schema) = r["contract"].get("output_schema") {
+        DomainPackages::validate_service(schema, &effect["result"])?
+    }
+    let ids = effect["files"].as_array().ok_or_else(invalid)?;
+    for id in ids {
+        require(
+            requests::find(r, id)?["kind"] == "intermediate",
+            "交付文件必须来自当前请求",
+        )?
+    }
+    if let Some(key) = effect["publish_key"].as_str() {
+        let decision = r["decisions"]
+            .as_array()
+            .and_then(|ds| ds.last())
+            .ok_or_else(denied)?;
+        require(
+            decision["role"] == "approver"
+                && decision["action"] == "approve"
+                && ids.contains(&decision["file_id"])
+                && r["review"]["effect"]["publish_key"] == key
+                && (r["workflows"].as_array().unwrap().is_empty()
+                    || r["signed"] == decision["interaction_id"]),
+            "缺少有效的签署",
+        )?;
+        let latest = publication(tx, r, key)?;
+        if latest != r["base"] {
+            let review = r["review"].clone();
+            r["state"] = review["state"].clone();
+            interaction(tx, r, &review["effect"])?;
+            r["interaction"]["conflict"] = json!(true);
+            return Ok(());
+        }
+        let revision = latest["revision"].as_u64().unwrap_or_default() + 1;
+        tx.put(
+            "latest",
+            &hash(&(&r["scope"], key)),
+            &json!({"revision":revision,"request_id":r["id"],"files":ids,"decision":decision}),
+        )?;
+        r["publication_revision"] = json!(revision);
+    }
+    for f in r["files"].as_array_mut().unwrap() {
+        if ids.contains(&f["file_id"]) {
+            f["kind"] = json!("final")
+        }
+    }
+    r["status"] = json!("completed");
+    r["result"] = effect["result"].clone();
+    if r["publication_revision"].is_number() {
+        r["result"]["publication_revision"] = r["publication_revision"].clone()
+    }
+    Ok(())
+}

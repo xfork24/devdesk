@@ -1,6 +1,41 @@
 use super::*;
 
 impl DomainPackages {
+    pub fn service_catalog(&self, project: &str) -> Result<(String, u64, Vec<Value>)> {
+        let (package, epoch) = self
+            .bound_package(project)?
+            .ok_or_else(|| err("domain_inactive", "项目没有领域包"))?;
+        Ok((
+            package.digest.clone(),
+            epoch,
+            package.manifest.services.clone(),
+        ))
+    }
+    pub fn validate_service(schema: &Value, input: &Value) -> Result<()> {
+        validate_exchange(Some(schema), input)
+    }
+    pub fn service_step(
+        &self,
+        project: &str,
+        digest: &str,
+        name: &str,
+        input: Value,
+    ) -> Result<Value> {
+        let (package, epoch) = self
+            .bound_package(project)?
+            .ok_or_else(|| err("domain_inactive", "项目没有领域包"))?;
+        // Old requests keep their immutable handler, including after an upgrade.
+        let package = if package.digest == digest {
+            package
+        } else {
+            let archive = self
+                .release_source(&package.manifest.id, digest)
+                .map_err(|_| err("service_revision_unavailable", "原服务包不可用"))?;
+            Arc::new(Package::read(&archive, Some(&self.root))?)
+        };
+        Self::run_handler(&package, name, input, None, epoch)
+    }
+
     pub fn contribution_projection(
         &self,
         domain_id: Option<&str>,

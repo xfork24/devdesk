@@ -176,6 +176,7 @@
       "families": [
         "settings",
         "material",
+        "service",
         "query.ui_bootstrap",
         "query.settings"
       ],

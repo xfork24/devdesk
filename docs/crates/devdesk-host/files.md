@@ -32,6 +32,13 @@
 | [src/domains/tests.rs](../../../crates/host/src/domains/tests.rs) | `multi_domain_archive`、`domain`、`four_domains_run_concurrently_with_hot_lifecycle_and_zero_global_pollution` |
 | [src/lifecycle/authority.rs](../../../crates/host/src/lifecycle/authority.rs) | Instance-scoped optimistic lifecycle admission; locks cover bookkeeping only. |
 | [src/main.rs](../../../crates/host/src/main.rs) | [HTTP、认证、SSE 与 CLI 入口](http-and-security.md)（路由、认证中间件与 CLI 子命令） |
+| [src/services/http.rs](../../../crates/host/src/services/http.rs) | `credential`、`external_rpc`、`args` |
+| [src/services/mod.rs](../../../crates/host/src/services/mod.rs) | Package-defined L2 operations. Outside callers never acquire a Host session. |
+| [src/services/requests.rs](../../../crates/host/src/services/requests.rs) | `file`、`metadata`、`find` |
+| [src/services/runner.rs](../../../crates/host/src/services/runner.rs) | Durable one-effect-at-a-time scheduling. No client call drives a request. |
+| [src/services/store.rs](../../../crates/host/src/services/store.rs) | One writer transaction orders receipt replay, cancellation, decisions and publication. |
+| [src/services/workbench.rs](../../../crates/host/src/services/workbench.rs) | Trusted workbench entry and package-defined intake effects. |
+| [src/services/workflow.rs](../../../crates/host/src/services/workflow.rs) | Narrow bindings from a package reducer to its own workflow tree. |
 | [src/transport/event_admission.rs](../../../crates/host/src/transport/event_admission.rs) | Authenticated event admission and the independent HTTP/1 browser safeguard. |
 | [src/transport/event_hub.rs](../../../crates/host/src/transport/event_hub.rs) | Shared, bounded invalidation tails and exact historical replay. |
 | [src/transport/material_processor.rs](../../../crates/host/src/transport/material_processor.rs) | Project-local material processing. No user-controlled executable, path or credentials. |

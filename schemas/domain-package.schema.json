@@ -18,6 +18,46 @@
       "propertyNames": { "$ref": "#/$defs/path" },
       "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
     },
+    "services": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "version", "title"],
+        "properties": {
+          "id": { "$ref": "#/$defs/identifier" },
+          "version": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "handler": { "$ref": "#/$defs/identifier" },
+          "input_schema": { "type": "object" },
+          "output_schema": { "type": "object" },
+          "modes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["none", "interactive"] } },
+          "materials": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+          "max_files": { "type": "integer", "minimum": 0, "maximum": 256 },
+          "min_files": { "type": "integer", "minimum": 0, "maximum": 256 },
+          "resources": {
+            "type": "object", "minProperties": 1, "maxProperties": 64,
+            "propertyNames": { "$ref": "#/$defs/identifier" },
+            "additionalProperties": {"type":"object"}
+          },
+          "operations": {
+            "type": "object", "minProperties": 1,
+            "propertyNames": { "$ref": "#/$defs/identifier" },
+            "additionalProperties": {
+              "type": "object", "additionalProperties": false,
+              "required": ["kind", "target"],
+              "properties": {
+                "kind": { "enum": ["query", "command"] },
+                "target": { "$ref": "#/$defs/identifier" },
+                "fixed": { "type": "object" },
+                "input_schema": { "type": "object" },
+                "effect": { "enum": ["intake", "start", "track", "status"] }
+              }
+            }
+          }
+        },
+        "anyOf": [{ "required": ["handler", "input_schema", "modes"] }, { "required": ["operations"] }]
+      }
+    },
     "extensions": { "$ref": "#/$defs/extensions" },
     "runtime": {
       "type": "object",

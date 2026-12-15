@@ -171,13 +171,13 @@
 | [tests/delivery_migration.rs](../../../crates/adapters/tests/delivery_migration.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（离线交付传输迁移校验） |
 | [tests/directory_publication.rs](../../../crates/adapters/tests/directory_publication.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（派生目录快照发布测试） |
 | [tests/docker_resources.rs](../../../crates/adapters/tests/docker_resources.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
-| [tests/ecommerce_outbound.rs](../../../crates/adapters/tests/ecommerce_outbound.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`ecommerce-outbound` 非工程领域端到端验证） |
 | [tests/entities_create.rs](../../../crates/adapters/tests/entities_create.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（内核平台工具 `entities.create` 集成测试） |
 | [tests/experience_directory.rs](../../../crates/adapters/tests/experience_directory.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md) |
 | [tests/experience_imports.rs](../../../crates/adapters/tests/experience_imports.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（只增历史经验导入测试） |
 | [tests/extension_spi.rs](../../../crates/adapters/tests/extension_spi.rs) | End-to-end verification of the executable L1 Platform Extension SPI. Exercises `PlatformExtension`, `WorkspaceLeaseProvider`, `ExtensionStateStore`, `CoreInputProvider`, `HookDispatcher`, `ProvidedInput`, and `core_adapters` without modifying `devdesk-core`. |
 | [tests/frozen_history_performance.rs](../../../crates/adapters/tests/frozen_history_performance.rs) | [存储生命周期、归档与维护](storage-lifecycle-and-maintenance.md)（只读冷历史编解码基准） |
 | [tests/governance.rs](../../../crates/adapters/tests/governance.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（配置治理集成测试） |
+| [tests/intake.rs](../../../crates/adapters/tests/intake.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（`intake-register` 非工程领域端到端验证） |
 | [tests/integration_operations.rs](../../../crates/adapters/tests/integration_operations.rs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md) |
 | [tests/manager_workspace.rs](../../../crates/adapters/tests/manager_workspace.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md)（经理工作台与脚本化编排测试） |
 | [tests/materialization_receipts.rs](../../../crates/adapters/tests/materialization_receipts.rs) | [SQLite、资源提交与产物文件](storage-and-source-codecs.md) |

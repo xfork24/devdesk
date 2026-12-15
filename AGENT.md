@@ -10,7 +10,7 @@
   - [领域插件上手指南](docs/onboard/README.md)（`docs/onboard/`）：从初始化到构建、调试、发布的领域开发实战。
   - [内核目录与权限资产](docs/kernel/README.md)（`docs/kernel/`）：`kernel/core`、`kernel/engineering` 与 `permissions/backends/`。
   - [领域开发 SDK](docs/sdk/README.md)（`docs/sdk/`）：`@devdesk/domain-sdk`、内核 SDK 契约、CLI、Worker 运行时与前端构建工具链。
-  - [内置领域插件](docs/plugins/README.md)（`docs/plugins/`）：`software-development`、`ecommerce-outbound` 与 `domain-onboarding`。
+  - [内置领域插件](docs/plugins/README.md)（`docs/plugins/`）：`software-development`、`pile-driving-report` 与 `domain-onboarding`。
   - [Web 工作台与前端套件](docs/web/README.md)（`docs/web/`）：`web/src/{core,sdk,kit}`、构建打包、边界守卫与前端规范。
   - 历史计划、合同与性能记录归档在 [docs/plans/](docs/plans/README.md) 和 [docs/benchmarks/](docs/benchmarks/README.md)。
 
@@ -24,16 +24,16 @@
 | `crates/engineering` | 零 I/O 的工程扩展组描述符（`engineering.git/1`、`engineering.tests/1`）、平台处理器语义与 `.git` 保护路径声明 |
 | `crates/adapters` | SQLite 存储与分层归档、产物封存、Docker、六种 Harness 协议、凭据、权限后端、外部集成、经验投影及领域包运行端；`build.rs` 编译嵌入 `kernel/core` 与 `kernel/engineering` |
 | `crates/engineering-adapters` | 工程扩展实现：`CliGit`、`CommandTests`（生产执行器位于 `src/execution/command_tests.rs`）、`GitHubPullRequests`、`CoreInputProvider`/`WorkspaceViewProvider` 及 `execution_adapters(root)` 装配入口 |
-| `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：18 条 HTTP/SSE 路由（16 个路径，含材料分块上传与取回）、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配 |
+| `crates/host` | 唯一二进制 `devdesk-host`（`#![forbid(unsafe_code)]`）：21 条 HTTP/SSE 路由（19 个路径，含领域服务事件、材料分块上传与取回）、认证、项目作用域、领域代次、后台 9 阶段调度、CLI 子命令与端口装配 |
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
 | `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v16`，15 类共 122 条源定义，包含默认配置、空领域管理员、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、8 权限预设、60 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，9 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.66`，Engineering Standard v20，Feature v20 / Task v17，6 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
-| `plugins/domain-onboarding` | 领域接入包（`0.4.1`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
-| `plugins/ecommerce-outbound` | 电商出库领域包（`0.1.21`，Standard v4，下单/库房/配送 3 流程，13 个处理器，4 个 Web 贡献），纯通用内核能力、零工程扩展依赖 |
+| `plugins/software-development` | 软件开发领域包（`0.6.67`，Engineering Standard v20，Feature v20 / Task v17，7 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/domain-onboarding` | 领域接入包（`0.4.2`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
+| `scripts/release/domains.json` | 三包发行清单。独立日报仓库通过 `DEVDESK_REPORT_SOURCE` 指定，复核提交、包标识、版本和内容摘要 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v65）结构及全局库 v24→v25 迁移脚本 |
 
@@ -43,7 +43,7 @@
 
 ## 领域接入与架构演进
 
-- 先和业务人员核对对象与关系、职责、正常与异常流程、交付标准和人工决定，用实际场景确定验收。软件开发包是主要集成参考，电商包用于展示和验证领域中立性。逐个用真实业务检验公共抽象，记录每项需求可复用的能力及尚待讨论的缺口。
+- 先和业务人员核对对象与关系、职责、正常与异常流程、交付标准和人工决定，用实际场景确定验收。软件开发包是主要集成参考，通用内核回归使用 `tests/fixtures/intake/` 生成的中立来件登记测试包。逐个用真实业务检验公共抽象，记录每项需求可复用的能力及尚待讨论的缺口。
 - L0 持有通用机制、权威状态及共享 Web 基础设施。L1 通过公开 SPI 提供可复用宿主原语。L2 是领域服务层，定义业务对象、规则、流程、处理器、交互和交付条件。L3 是领域前端层，包含自带工作台、内部验证页和外部前端。领域 ZIP 可同时承载 L2 和可选的自带 L3。目标是内外前端共用 L2 业务契约，业务执行不依赖前端在线。当前统一服务协议仍待实施，参见[改造计划](docs/plans/domain-services/PLAN.md)。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
 - 新增或变更公开能力时，明确所属层、标识、版本、输入输出、作用域、权限、适用环境及验证入口。有副作用的操作同时定义回执和核对语义。以现有发行快照和目标 Host 协商核对可用性，随能力目录的建设保持定义、实现和验证可相互追踪。
 - 隐式 DSL 是演进目标。业务人员通过自然语言沟通并确认可读的规则与例子，领域分析师 Agent 在后台维护可校验描述。第一版用公共抽象和有类型的关系描述业务，编译到现有领域包与运行契约。新的领域概念先核对能否用现有契约表达，再根据实际缺口扩展相应层及 DSL 映射。参见 [领域分析与分层演进](docs/design/domain-platform.md#领域分析与分层演进)。
@@ -92,7 +92,7 @@ python3 scripts/check/check-docs.py
 ```
 
 - 运行完整 `./scripts/check/check.sh` 前，在 Python 3.12 虚拟环境安装 `scripts/check/requirements.txt`，执行 `npm --prefix web ci` 并安装 Chromium（`npx playwright install chromium`）。
-- 正式制品通过 `./scripts/release/package.sh` 按 `host`、`web`、`sdk`、`software-development`、`ecommerce-outbound`、`domain-onboarding` 六个目标独立构建，产出及 `.sha256` 写入 `dist/`。
+- 正式制品通过 `./scripts/release/package.sh` 按 `host`、`web`、`sdk`、`software-development`、`pile-driving-report`、`domain-onboarding` 六个目标独立构建，产出及 `.sha256` 写入 `dist/`。
 - 浏览器与 HTTP 合同回归统一运行正式 `devdesk-host`、`web/dist/core` 与 `target/web/` 中的领域 ZIP；用例与夹具位于 `tests/`，生成物写入被忽略的 `target/web/`。跨端验收以正式制品为输入，见 [测试索引](tests/README.md)。
 - Rust 遵循 rustfmt、clippy `-D warnings` 与 [Rust 规范](docs/crates/standards/rust.md)；Web 遵循 ESLint（`--max-warnings 0`）、TypeScript strict、Prettier 与 [Web 构建与规范](docs/web/build-and-standards.md)。
 - 调整行为时同步更新 Schema 合同和对应文档。移动 Rust 文件时核对公开模块路径、`include_*`、架构守卫和源码指纹的引用。增删或移动 `crates/` 源码后运行 `python3 scripts/check/check-docs.py --write` 刷新 `docs/crates/devdesk-*/files.md` 索引。

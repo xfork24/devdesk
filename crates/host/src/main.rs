@@ -16,6 +16,7 @@ mod lifecycle;
 mod material_processor;
 #[path = "transport/materials.rs"]
 mod materials;
+mod services;
 #[path = "transport/sessions.rs"]
 mod sessions;
 #[cfg(test)]
@@ -132,7 +133,9 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
     {
         return (StatusCode::FORBIDDEN, "Origin rejected").into_response();
     }
-    let protected = path == "/rpc"
+    let scoped = path == "/rpc" || path.starts_with("/service/");
+    let external = scoped && services::credential(request.headers()).is_some();
+    let protected = scoped
         || path == "/session/audit"
         || path == "/events"
         || path == "/domain-events"
@@ -148,7 +151,7 @@ async fn guard(State(app): State<Arc<App>>, mut request: Request, next: Next) ->
         && path != "/connection"
         && path != "/session"
         && !path.contains('.');
-    if protected {
+    if protected && !external {
         let Some(lease) = app.sessions.lease(request.headers()) else {
             return (StatusCode::UNAUTHORIZED, "Host session required").into_response();
         };
@@ -445,7 +448,7 @@ impl Drop for ReadLifetime {
 }
 async fn rpc(
     State(app): State<Arc<App>>,
-    Extension(lease): Extension<sessions::Lease>,
+    lease: Option<Extension<sessions::Lease>>,
     headers: HeaderMap,
     request: std::result::Result<Json<Value>, axum::extract::rejection::JsonRejection>,
 ) -> Response {
@@ -476,7 +479,28 @@ async fn rpc(
     let submitted = std::time::Instant::now();
     let method = request["method"].as_str().unwrap().to_string();
     let mut params = request.get("params").cloned().unwrap_or(json!({}));
+    if let Some(secret) = services::credential(&headers) {
+        return services::external_rpc(app, secret, id, method, params).await;
+    }
+    let Some(Extension(lease)) = lease else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
     let bridge_token = request.get("domain_bridge").cloned();
+    let via_service = matches!(method.as_str(), "service.query" | "service.command")
+        && params.get("resource").is_none();
+    let method = if via_service {
+        match services::workbench::resolve(&app, &method, &params, bridge_token.as_ref()) {
+            Ok((target, input)) => {
+                params = input;
+                target
+            }
+            Err(e) => {
+                return Json(json!({"jsonrpc":"2.0","id":id,"error":failure(e)})).into_response();
+            }
+        }
+    } else {
+        method
+    };
     let operator_confirmed = request["operator_confirmed"] == true;
     let cancelled = Arc::new(AtomicBool::new(false));
     let _lifetime = ReadLifetime(cancelled.clone());
@@ -499,7 +523,7 @@ async fn rpc(
                 return Err(err("permission_denied","请求不能指定认证主体"));
             }
             let claims = bridge_token.as_ref()
-                .map(|token| domain_sandbox::authorize_rpc(&app, token, &method, &mut params))
+                .map(|token| domain_sandbox::authorize_rpc(&app, token, &method, &mut params,via_service))
                 .transpose()?;
             let invocation = if let Some(claims) = &claims {
                 if !lease.principal.operator && !domain_sandbox::client_read(&method) {
@@ -525,6 +549,9 @@ async fn rpc(
             };
             let mut outcome = if read && cancelled.load(Ordering::Relaxed) {
                 Err(devdesk_domain::err("cancelled", "读取已取消"))
+            } else if method.starts_with("service.") {
+                services::local(&app,&principal,claims.is_some(),&method,&params)
+                    .map(|value| workspace::RpcOutcome { value, commit: None })
             } else if method.starts_with("material.") {
                 materials::dispatch(&app, &lease, &method, &params, claims.is_some())
                     .map(|value| workspace::RpcOutcome { value, commit: None })
@@ -1247,6 +1274,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         url::Url::parse(&origin)?,
     )?;
     let router = router(app.clone());
+    let service_task = tokio::spawn(services::schedule(app.clone()));
     let task = tokio::spawn(scheduler_loop(app.clone()));
     let signal = termination_signal()?;
     println!(
@@ -1278,6 +1306,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
     app.stopping.store(true, Ordering::Relaxed);
     let _ = task.await;
+    let _ = service_task.await;
     if let Ok(workspace) = app.workspace() {
         tokio::task::spawn_blocking(move || {
             let stopped = workspace.stop_owned_runtime();
@@ -1449,6 +1478,9 @@ fn router(app: Arc<App>) -> Router {
             "/sandbox-assets/{asset_token}/{*path}",
             get(domain_sandbox::asset),
         )
+        .route("/service/chunk", post(services::chunk))
+        .route("/service/file", get(services::file))
+        .route("/service/events", get(services::events))
         .route("/materials/chunk", post(materials::chunk))
         .route("/materials/content", post(materials::content))
         .route("/artifacts/{id}", get(artifact))

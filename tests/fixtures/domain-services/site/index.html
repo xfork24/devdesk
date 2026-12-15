@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>项目交付台</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #16343c;
+        background: #f2f5f5;
+        font:
+          15px/1.6 system-ui,
+          sans-serif;
+      }
+      header {
+        padding: 14px 5%;
+        background: #10383a;
+        color: white;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      header b {
+        font-size: 19px;
+      }
+      main {
+        max-width: 1300px;
+        margin: 24px auto;
+        display: grid;
+        grid-template-columns: minmax(270px, 30%) 1fr;
+        gap: 20px;
+        padding: 0 22px;
+      }
+      section {
+        background: white;
+        border: 1px solid #dce6e4;
+        border-radius: 12px;
+        margin-bottom: 16px;
+        padding: 20px;
+        min-width: 0;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0 0 14px;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      h2 {
+        font-size: 18px;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      small,
+      output {
+        color: #45656b;
+        overflow-wrap: anywhere;
+      }
+      label {
+        display: block;
+        margin-bottom: 12px;
+      }
+      input,
+      textarea,
+      select,
+      button,
+      a {
+        font: inherit;
+        border: 1px solid #b5c9c7;
+        padding: 7px 12px;
+        border-radius: 6px;
+        color: inherit;
+        max-width: 100%;
+      }
+      input:not([type="checkbox"]),
+      textarea,
+      select {
+        display: block;
+        width: 100%;
+        background: white;
+        margin: 4px 0;
+      }
+      button,
+      a {
+        background: white;
+        cursor: pointer;
+        display: inline-block;
+        margin: 3px;
+        text-decoration: none;
+      }
+      button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      button:hover,
+      a:hover {
+        border-color: #07856e;
+      }
+      button.primary {
+        background: #08715f;
+        color: white;
+        border-color: #08715f;
+      }
+      button.warn {
+        color: #aa392c;
+      }
+      button.list {
+        text-align: left;
+        width: 100%;
+        margin: 0 0 6px;
+      }
+      #status {
+        background: #e1f3ef;
+        border-radius: 6px;
+        padding: 10px 14px;
+        margin: 12px 0;
+        color: #135448;
+        display: block;
+      }
+      #error {
+        white-space: pre-wrap;
+        color: #a72b1c;
+      }
+      #stream {
+        color: #b4e7d4;
+      }
+      #events {
+        max-height: 160px;
+        overflow: auto;
+        padding-left: 20px;
+        color: #52696e;
+      }
+      #evidence {
+        overflow: auto;
+        max-height: 440px;
+      }
+      table {
+        border-collapse: collapse;
+        font-size: 14px;
+        width: 100%;
+      }
+      td,
+      th {
+        padding: 6px;
+        border-bottom: 1px solid #dbe4e5;
+        text-align: left;
+      }
+      td input {
+        min-width: 108px;
+      }
+      .file {
+        border-top: 1px solid #e1ebe9;
+        padding: 9px 0;
+        overflow-wrap: anywhere;
+      }
+      .file small {
+        display: block;
+      }
+      article {
+        min-width: 0;
+      }
+      @media (max-width: 800px) {
+        main {
+          display: block;
+          margin: 12px auto;
+          padding: 0 10px;
+        }
+        section {
+          padding: 15px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header><b>项目交付台</b><span id="stream">外部协作网站</span></header>
+    <main>
+      <aside>
+        <section>
+          <h2>发起业务</h2>
+          <label>可用服务<select id="service"></select></label>
+          <form id="form">
+            <div id="input"></div>
+            <label id="images"
+              >原始材料<input id="files" type="file" multiple
+            /></label>
+            <label
+              ><input type="checkbox" id="interactive" /> 允许交互与审批</label
+            >
+            <button class="primary" id="submit">提交请求</button
+            ><output id="transfer"></output>
+          </form>
+        </section>
+        <section>
+          <h2>我的请求</h2>
+          <button id="refresh">刷新列表</button>
+          <div id="requests"></div>
+        </section>
+      </aside>
+      <article>
+        <section>
+          <h1 id="title">业务进度</h1>
+          <small id="id"></small>
+          <div id="status">请提交或选择一项请求</div>
+          <div id="error" role="alert"></div>
+          <div id="controls"></div>
+          <div id="prompt"></div>
+        </section>
+        <section>
+          <h2>结果和文件</h2>
+          <p id="result"></p>
+          <div id="artifacts"></div>
+          <div id="evidence"></div>
+        </section>
+        <section>
+          <h2>实时事件</h2>
+          <ol id="events"></ol>
+        </section>
+      </article>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
