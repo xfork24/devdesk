@@ -34,6 +34,7 @@ const groups = [
   "我的决定",
   "等待决定",
   "正在推进",
+  "取消中",
   "受阻",
   "已交付",
   "已取消",
@@ -313,6 +314,7 @@ export function ProjectOperations({
                 />
               )}
               {!["completed", "cancelled"].includes(task.status) &&
+                !task.cancel_requested &&
                 task.mode &&
                 permitted(
                   identity,
@@ -671,6 +673,7 @@ function Evidence({
                 data: {
                   steps: [],
                   status: task.status,
+                  cancel_requested: task.cancel_requested,
                   owner_id: task.owner_id,
                   paused: task.paused,
                 },

@@ -31,8 +31,10 @@ export function WorkSummary({
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const terminal = ["completed", "cancelled", "failed"].includes(task.status);
   const status = group(task);
+  const terminal =
+    status !== "取消中" &&
+    ["completed", "cancelled", "failed"].includes(task.status);
   const root = task.root_instance_id;
   async function remove() {
     if (pending || !terminal || !canDelete) return;
@@ -78,7 +80,11 @@ export function WorkSummary({
               className="work-remove"
               aria-label={"删除工作 · " + task.title}
               title={
-                terminal ? "永久删除此工作及专属数据" : "请先停止流程再删除"
+                terminal
+                  ? "永久删除此工作及专属数据"
+                  : status === "取消中"
+                    ? "等待取消完成后即可删除"
+                    : "请先停止流程再删除"
               }
               disabled={pending || !terminal}
               onClick={remove}

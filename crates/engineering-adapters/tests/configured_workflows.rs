@@ -5541,6 +5541,11 @@ fn saved_project_preflight_uses_the_registered_mainline_and_preserves_feature_de
 }
 
 #[test]
+fn cancelled_project_preflight_reconciles_the_original_late_result_without_dispatching_again() {
+    actual_git_candidate(false, false, false, false, false, Some("preflight-cancel"));
+}
+
+#[test]
 #[ignore = "requires a prepared Docker execution image"]
 fn saved_project_preflight_produces_a_real_project_receipt() {
     actual_git_candidate(false, false, false, false, false, Some("preflight-docker"));
@@ -5623,6 +5628,38 @@ fn preflight_project(
     };
     let result = &detail["record"]["data"];
     assert_eq!(detail["record"]["id"], run["id"]);
+    if tests.1.load(std::sync::atomic::Ordering::SeqCst) == 3 {
+        assert_eq!(result["steps"][1]["status"], "running");
+        command(engine, "workflow.cancel", run["id"].as_str(), json!({})).unwrap();
+        tests.1.store(4, std::sync::atomic::Ordering::SeqCst);
+        engine.drive_platform_tools().unwrap();
+        let state = engine.store.snapshot().unwrap();
+        let call = result["steps"][1]["tool_call_id"].as_str().unwrap();
+        assert_eq!(
+            state.configuration(call).unwrap().data["error"]["code"],
+            "receipt_conflict"
+        );
+        drive(engine, 8);
+        let after = instance(engine, &run["id"]);
+        assert_eq!(after["status"], "cancelled", "{}", after["steps"][1]);
+        assert_eq!(after["steps"][1]["status"], "cancelled");
+        assert_eq!(after["steps"][1]["outputs"], json!({}));
+        let state = engine.store.snapshot().unwrap();
+        assert_eq!(
+            state.configuration(call).unwrap().data["remote_effect"],
+            "applied"
+        );
+        assert_eq!(tests.0.lock().unwrap().len(), 1);
+        assert_eq!(
+            state
+                .governance
+                .iter()
+                .filter(|r| r.r#type == "workflow_reconciliation")
+                .count(),
+            1
+        );
+        return;
+    }
     assert_eq!(result["status"], "completed", "{}", result["steps"]);
     assert_eq!(result["inputs"]["test_configuration"], *recipe);
     let step = &result["steps"][1];
@@ -5672,6 +5709,7 @@ impl devdesk_engineering::ports::Tests for CandidateTests {
         let failure_type = match self.1.load(std::sync::atomic::Ordering::SeqCst) {
             1 => Some("environment"),
             2 => Some("assertion"),
+            3 => return Ok(None),
             _ => None,
         };
         let mut result = json!(TestResult {
@@ -5691,6 +5729,21 @@ impl devdesk_engineering::ports::Tests for CandidateTests {
         result["writer_revoked"] = json!(true);
         result["exit_code"] = json!(i32::from(failure_type.is_some()));
         Ok(Some(result))
+    }
+    fn inspect_test(
+        &self,
+        request: &devdesk_engineering::ports::TestRequest,
+    ) -> Result<devdesk_engineering::ports::TestExecutionObservation> {
+        use devdesk_engineering::ports::TestExecutionObservation;
+        match self.1.load(std::sync::atomic::Ordering::SeqCst) {
+            3 => Ok(TestExecutionObservation::Running { timed_out: false }),
+            4 => {
+                let mut result = CandidateTests::default().poll_test(request)?.unwrap();
+                result["log"] = json!("x".repeat(24000));
+                Ok(TestExecutionObservation::Completed { result })
+            }
+            _ => panic!("unexpected test inspection"),
+        }
     }
     fn cleanup_test(&self, _: &devdesk_engineering::ports::TestRequest) -> Result<()> {
         Ok(())
@@ -5738,6 +5791,7 @@ fn actual_git_candidate(
         match regression {
             Some("failed") => 1,
             Some("assertion") => 2,
+            Some("preflight-cancel") => 3,
             _ => 0,
         },
         std::sync::atomic::Ordering::SeqCst,
@@ -5899,7 +5953,7 @@ fn actual_git_candidate(
         reader.0 = Some(packages);
     }
     engine.domain_reader = Some(Arc::new(reader));
-    if regression == Some("preflight") || preflight_docker {
+    if matches!(regression, Some("preflight" | "preflight-cancel")) || preflight_docker {
         return preflight_project(&engine, &project, &base, &candidate_tests, preflight_docker);
     }
     std::fs::write(

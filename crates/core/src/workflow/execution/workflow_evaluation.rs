@@ -91,6 +91,78 @@ impl Engine {
         }
         Ok(row)
     }
+    // Cancellation can change the header between a test finishing and its
+    // receipt being admitted. The ordinary observation path no longer runs
+    // after a stop. Inspect the sealed result once through normal recovery,
+    // retaining its business guards and never authorizing another dispatch.
+    fn reconcile_stopped_test(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        root: &WorkflowHeaderFacts,
+        resources: &WorkflowResources,
+    ) -> Result<bool> {
+        let step = &resources.execution;
+        let Some(id) = step.tool_call_id.as_deref() else {
+            return Ok(false);
+        };
+        if !matches!(
+            step.status,
+            StepExecutionStatus::Running | StepExecutionStatus::NeedsReconciliation
+        ) || step.runtime_context["reconciliation_request_id"].is_string()
+        {
+            return Ok(false);
+        }
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let Some(raw) = selected.value.as_ref() else {
+            return Ok(false);
+        };
+        let data = &raw["data"];
+        if raw["type"] != "platform_call"
+            || data["issuer"] != "kernel_platform"
+            || data["status"] != "needs_reconciliation"
+            || data["cancel_requested"] != true
+            || data["error"]["code"] != "receipt_conflict"
+            || !data["handler"]
+                .as_str()
+                .and_then(crate::handler_semantics)
+                .is_some_and(|s| s.evaluates_external_test_failure)
+        {
+            return Ok(false);
+        }
+        let call = restored(self, &selected)?;
+        let request = &call.data["request"];
+        if request["execution_id"] != step.id
+            || request["instance_id"] != root.record.id
+            || request["definition"]["qualified_name"] != call.data["handler"]
+            || !request["caller"].is_null()
+            || call.scope != root.record.scope
+        {
+            return Ok(false);
+        }
+        let original = one(
+            self.store.as_ref(),
+            "governance",
+            &text(&call.data, "effect_id")?,
+        )?;
+        let effect = restored(self, &original)?;
+        let Some((proof, Ok(Some(_)))) = self.platform_observed(&effect, "result")? else {
+            return Ok(false);
+        };
+        if effect.definition_id != call.id || proof.resource.id != call.data["observation_id"] {
+            return Ok(false);
+        }
+        commit.witness([version(&selected), version(&original), proof])?;
+        if step.status == StepExecutionStatus::Running {
+            let mut next = step.clone();
+            next.status = StepExecutionStatus::NeedsReconciliation;
+            next.reason = "取消时收到测试结果，正在核对原测试回执".into();
+            commit.step(resources, &mut next)?;
+        } else {
+            self.prepare_native_execution_reconciliation(commit, root, resources, false)?;
+        }
+        Ok(true)
+    }
+
     fn native_workflow_step_observation(
         &self,
         root: &WorkflowHeaderFacts,
@@ -187,7 +259,7 @@ impl Engine {
                     )?
                 {
                     commit.step(resources, &mut next)?;
-                } else {
+                } else if !self.reconcile_stopped_test(&mut commit, root, resources)? {
                     next = commit.stop_execution(resources, "原流程或祖先已请求停止")?;
                 }
             }

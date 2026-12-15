@@ -37,6 +37,7 @@ const ROOTS: &str = r#"
     'revision',i.revision,'created_at',i.created_at,'plan_revision_id',i.data->>'$.active_plan_revision_id',
     'control_version',i.data->>'$.control_version','workflow_ref',i.data->>'$.workflow_ref',
     'status',i.data->>'$.status','paused',json(coalesce(i.data->'$.paused','false')),
+    'cancel_requested',json(coalesce(i.data->'$.cancel_requested','false')),
     'driver_id',d.id,'driver_epoch',d.data->>'$.epoch','mode',coalesce(d.data->>'$.mode','manual'),'lease_until',d.data->>'$.expires_at',
     'accepted_at',c.created_at,'completion_id',c.id,'completion_decision',c.data->>'$.decision_id',
     'admission_id',a.id,'proposal_digest',a.data->>'$.proposal_digest',
@@ -190,6 +191,7 @@ fn task_state(row: &mut Value, now: u64) {
         .count();
     if active
         && row["paused"] != true
+        && row["cancel_requested"] != true
         && pending == 0
         && !waiting
         && !alerts.contains("effect_unknown")

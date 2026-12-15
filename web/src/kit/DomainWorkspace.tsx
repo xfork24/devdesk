@@ -282,6 +282,7 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
                           title: record.name,
                           status: record.data.status,
                           paused: record.data.paused,
+                          cancel_requested: record.data.cancel_requested,
                           revision: record.revision,
                           created_at: record.created_at,
                           ...execution_info?.[record.id],

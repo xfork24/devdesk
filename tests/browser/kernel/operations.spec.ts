@@ -320,6 +320,8 @@ test("项目独立翻页，委托和代理跟随各自主流程，未受理的�
           root_instance_id: project + "-" + i,
           title: project + " 工作 " + i,
           status: "running",
+          cancel_requested: project === "id0" && i === 10,
+          revision: 1,
           ...(p.root_instance_id
             ? {
                 mode: "manual",
@@ -384,6 +386,10 @@ test("项目独立翻页，委托和代理跟随各自主流程，未受理的�
   );
   await expect(second.locator(".work-status")).toContainText("代理");
   await first.getByRole("button", { name: "下一页工作" }).click();
+  await expect(first.locator('[data-status="取消中"]')).toBeVisible();
+  await expect(
+    first.getByRole("button", { name: "删除工作 · id0 工作 10" }),
+  ).toBeDisabled();
   await expect(first.locator(".work-row")).toHaveCount(1);
   await expect(first.locator(".work-ticket > summary")).toContainText(
     "发往 项目1",
@@ -397,10 +403,11 @@ test("项目独立翻页，委托和代理跟随各自主流程，未受理的�
   await section(2).getByRole("button", { name: "受理委托" }).click();
   await expect.poll(() => accepted).toBe(true);
   await expect(section(2).locator(".work-ticket")).toHaveCount(0);
-  await first.getByRole("button", { name: "id0 工作 10" }).click();
+  await first.getByRole("button", { name: "id0 工作 10", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "id0 工作 10" }),
   ).toBeVisible();
+  await expect(page.getByRole("button", { name: "暂停工作" })).toHaveCount(0);
   await page.reload();
   await page.getByText("执行与决定记录", { exact: true }).click();
   await page.getByRole("button", { name: "下一页执行与决定记录" }).click();
@@ -412,7 +419,7 @@ test("项目独立翻页，委托和代理跟随各自主流程，未受理的�
   await expect(page.getByText(/第一轮/)).toBeVisible();
   await page.getByRole("button", { name: "返回工作列表" }).click();
   await expect(
-    first.getByRole("button", { name: "id0 工作 10" }),
+    first.getByRole("button", { name: "id0 工作 10", exact: true }),
   ).toBeVisible();
   await first.getByRole("button", { name: "上一页工作" }).click();
   await expect(first.locator(".work-row")).toHaveCount(10);

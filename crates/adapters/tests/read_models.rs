@@ -1740,6 +1740,13 @@ fn operations_reads_persisted_driver_and_reconciliation_state() {
     assert_eq!(item["driver_id"], "driver");
     assert_eq!(item["alerts"][0], "effect_unknown");
     assert_eq!(query()["actions"], item["actions"]);
+    assert_eq!(item["cancel_requested"], false);
+    conn.execute(
+        "UPDATE governance_records SET data=json_set(data,'$.cancel_requested',json('true')) WHERE id='root'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(query()["cancel_requested"], true);
 }
 
 #[test]
