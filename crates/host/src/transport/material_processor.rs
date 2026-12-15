@@ -237,12 +237,16 @@ fn run_with_context(input: &Value, context: Option<&Value>) -> Result<Value> {
 
 /// Discover the public local runtime only. No project policy, images, paths,
 /// network checks, or metered calls are needed to open the global catalog.
-pub(crate) fn catalog() -> Value {
-    let runtime = run_with_context(
-        &json!({"operation":"document_capabilities","materials":[]}),
-        None,
-    )
-    .ok();
+pub(crate) fn catalog(include_runtime: bool) -> Value {
+    // The static inventory is usable before the local Python probe finishes.
+    // Distinguish an omitted probe from an attempted but unavailable runtime.
+    let runtime = include_runtime.then(|| {
+        run_with_context(
+            &json!({"operation":"document_capabilities","materials":[]}),
+            None,
+        )
+        .ok()
+    });
     let services = [
         (
             "inspect",
@@ -287,10 +291,14 @@ pub(crate) fn catalog() -> Value {
             &["preview", "render"],
         ),
     ];
-    json!({"handler":"material.process","version":3,"runtime":runtime,
+    let mut result = json!({"handler":"material.process","version":3,
         "services":services.iter().map(|(id,name,description,operations)|json!({
             "id":id,"name":name,"description":description,"operations":operations
-        })).collect::<Vec<_>>()})
+        })).collect::<Vec<_>>()});
+    if let Some(probe) = runtime {
+        result["runtime"] = json!(probe);
+    }
+    result
 }
 
 pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<Value> {

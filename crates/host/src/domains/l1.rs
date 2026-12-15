@@ -3,7 +3,7 @@
 use super::*;
 use devdesk_core::domain_protocol::Capabilities;
 
-pub(super) fn catalog() -> Value {
+pub(super) fn catalog(include_runtime: bool) -> Value {
     let (host, discovery) = Capabilities::current_with_discovery();
     let mut discovery = json!(discovery);
     let mut rpc = discovery["rpc"].take();
@@ -30,6 +30,6 @@ pub(super) fn catalog() -> Value {
     }
     json!({
         "extensions":groups, "rpc":rpc,
-        "materials":materials.then(crate::material_processor::catalog)
+        "materials":materials.then(|| crate::material_processor::catalog(include_runtime))
     })
 }

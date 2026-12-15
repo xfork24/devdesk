@@ -4,6 +4,7 @@ import { DomainProvider } from "../sdk/context";
 import type { Request, Row } from "../sdk/rpc-types";
 import { ConfigurationList } from "./ConfigurationList";
 
+import { readToolRuntime } from "./tool-runtime";
 import toolNames from "./extended-tools.zh-CN.json";
 
 // Display labels never replace the protocol identifiers used for lookup.
@@ -96,6 +97,7 @@ function Service({
   notice: string;
 }) {
   const runtime = source.runtime;
+  const probing = !Object.hasOwn(source, "runtime");
   const profiles = options ?? runtime?.ocr;
   const support: Record<string, boolean> | undefined = runtime?.[item.service];
   const active = runtime?.operations;
@@ -121,7 +123,9 @@ function Service({
         由材料处理器提供 · <code>{source.handler}</code> · 工具修订 v
         {source.version}
       </p>
-      {!runtime ? (
+      {probing ? (
+        <p role="status">正在检测本机文档处理器…</p>
+      ) : !runtime ? (
         <p role="alert">
           无法探测本机材料处理器。请检查 Host 的 SDK 和 Python 环境。
         </p>
@@ -197,13 +201,38 @@ export function L1Catalog({
   const [catalog, setCatalog] = useState<Row>();
   const [selected, select] = useState("");
   const [error, setError] = useState("");
+  const rows = catalog ? entries(catalog) : [];
+  const item = rows.find((r) => r.id === selected) ?? rows[0];
+  const showOcr = item?.service === "ocr";
   const [options, setOptions] = useState<Row>();
   const [notice, setNotice] = useState("");
   useEffect(() => {
     const controller = new AbortController();
     const signal = controller.signal;
     setError("");
-    setCatalog(undefined);
+    void request(
+      "query.domain.l1_catalog",
+      { include_runtime: false },
+      { fresh: true, signal },
+    )
+      .then(async (data) => {
+        if (signal.aborted) return;
+        setCatalog(data);
+        // Older Hosts already include the probe on every directory request.
+        if (!data.materials || Object.hasOwn(data.materials, "runtime")) return;
+        const runtime = await readToolRuntime(request, revision > 0).catch(
+          () => null,
+        );
+        if (!signal.aborted)
+          setCatalog({ ...data, materials: { ...data.materials, runtime } });
+      })
+      .catch((e) => {
+        if (!signal.aborted) setError(String(e));
+      });
+    return () => controller.abort();
+  }, [request, revision]);
+  useEffect(() => {
+    if (!showOcr) return;
     setOptions(undefined);
     setNotice(
       !id
@@ -212,39 +241,30 @@ export function L1Catalog({
           ? "本包未声明材料处理接口，未读取项目策略。"
           : "正在读取项目策略…",
     );
-    void request("query.domain.l1_catalog", {}, { fresh: true, signal })
-      .then(async (data) => {
+    if (!mayProbe) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    void request(
+      "material.process",
+      {
+        project_id: id,
+        command_id: crypto.randomUUID(),
+        operation: "ocr_options",
+        materials: [],
+      },
+      { fresh: true, signal },
+    )
+      .then((profiles) => {
         if (signal.aborted) return;
-        setCatalog(data);
-        if (mayProbe && data.materials) {
-          try {
-            const profiles = await request(
-              "material.process",
-              {
-                project_id: id,
-                command_id: crypto.randomUUID(),
-                operation: "ocr_options",
-                materials: [],
-              },
-              { fresh: true, signal },
-            );
-            if (!signal.aborted) {
-              setOptions(profiles);
-              setNotice("按当前项目策略展示。未上传图片或调用付费模型。");
-            }
-          } catch (e) {
-            if (!signal.aborted)
-              setNotice("无法确认项目授权，仅显示本机方案。" + String(e));
-          }
-        }
+        setOptions(profiles);
+        setNotice("按当前项目策略展示。未上传图片或调用付费模型。");
       })
       .catch((e) => {
-        if (!signal.aborted) setError(String(e));
+        if (!signal.aborted)
+          setNotice("无法确认项目授权，仅显示本机方案。" + String(e));
       });
     return () => controller.abort();
-  }, [request, revision, id, mayProbe]);
-  const rows = catalog ? entries(catalog) : [];
-  const item = rows.find((r) => r.id === selected) ?? rows[0];
+  }, [showOcr, request, revision, id, mayProbe]);
   return (
     <section className="panel" aria-label="Extended Tools 目录">
       <div className="panel-heading">
@@ -259,13 +279,13 @@ export function L1Catalog({
           刷新能力目录
         </ActionButton>
       </div>
-      {error ? (
-        <p role="alert">读取能力目录失败。{error}</p>
-      ) : !catalog ? (
-        <p role="status">正在读取扩展能力…</p>
+      {error && <p role="alert">读取能力目录失败。{error}</p>}
+      {!catalog ? (
+        !error && <p role="status">正在读取扩展能力…</p>
       ) : (
         <div className="configuration-layout">
           <ConfigurationList
+            key={revision}
             records={rows}
             selectedId={item?.id}
             onSelect={(r) => select(r.id)}

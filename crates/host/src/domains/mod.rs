@@ -503,7 +503,14 @@ fn dispatch_inner(
     let domain_id = params["domain_id"].as_str();
     match name {
         "query.domain.active" => packages.status_for(domain_id),
-        "query.domain.l1_catalog" => Ok(l1::catalog()),
+        "query.domain.l1_catalog" => {
+            let include_runtime = match params.get("include_runtime") {
+                None => true,
+                Some(Value::Bool(value)) => *value,
+                _ => return Err(err("invalid_params", "include_runtime 必须为布尔值")),
+            };
+            Ok(l1::catalog(include_runtime))
+        }
         "query.domain.sandbox" => domain_sandbox::issue(app, packages, &params),
         "domain.sandbox.release" => domain_sandbox::release(app, text("bridge_token")?),
         "query.domain.extension_targets" => {

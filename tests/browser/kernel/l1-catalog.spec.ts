@@ -79,3 +79,50 @@ test.describe("包内基础组件", () => {
     ).toContainText("选定项目后");
   });
 });
+
+test("Extended Tools 在本机探测结束前可用，切换标签复用探测，显式刷新重新探测", async ({
+  page,
+  kernel,
+}) => {
+  const result = await kernel.rpc("query.domain.l1_catalog", {
+    include_runtime: false,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.result).toHaveProperty("materials.services");
+  expect(result.result).not.toHaveProperty("materials.runtime");
+  let probes = 0;
+  let resume!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route("**/rpc", async (route) => {
+    const { method, params } = route.request().postDataJSON();
+    if (
+      method === "query.domain.l1_catalog" &&
+      params?.include_runtime !== false
+    ) {
+      probes++;
+      if (probes === 1) await hold;
+    }
+    await route.continue();
+  });
+  await page.goto("/?view=core&config_tab=l1");
+  const tab = page.getByRole("tab", { name: "Extended Tools" });
+  await tab.click();
+  const probe = page.getByText("正在检测本机文档处理器…");
+  try {
+    await expect(probe).toBeVisible();
+    await page.getByLabel("搜索扩展能力").fill("pdf_merge");
+    await page.getByRole("button", { name: /PDF 处理/ }).click();
+    await expect(page.getByText("pdf_merge", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Internal Tools" }).click();
+    await tab.click();
+    await expect(probe).toBeVisible();
+    expect(probes).toBe(1);
+  } finally {
+    resume();
+  }
+  await expect(probe).toHaveCount(0);
+  await page.getByRole("button", { name: "刷新能力目录" }).click();
+  await expect.poll(() => probes).toBe(2);
+});
