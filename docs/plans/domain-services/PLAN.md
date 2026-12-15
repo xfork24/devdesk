@@ -1,6 +1,6 @@
 # L2 领域服务与 L3 领域前端改造计划
 
-**2026-12-15 · 首版已落地，隔离验收结果已记录。** 本文保留审查时的目标及基线。当前实现和验证范围见[执行记录](EXECUTION.md)，接口以[接入参考](../../design/reference/domain-service-api.md)为准。
+**2026-12-15 · 首版改造与本轮验收已收尾。** 软件开发和领域接入以内部工作台为主，外部网站重点验证打桩日报的两种交付模式与取消流程。本文保留审查时的目标及基线。最终验收范围与证据见[执行记录](EXECUTION.md)，接口见[接入参考](../../design/reference/domain-service-api.md)。
 
 [设计依据](../../design/domain-services.md) · [三包迁移与电商退役](PACKAGES.md) · [协议与状态约束](CONTRACTS.md) · [联合验收方案](ACCEPTANCE.md) · [计划索引](../README.md)
 
