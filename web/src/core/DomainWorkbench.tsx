@@ -592,11 +592,14 @@ export function AppRoot() {
           epoch: domain.epoch,
           goal: domain.contributions?.find((c) => c.id === domain.id + ".goal"),
         }))}
-        domainId={selectedDomain || ""}
         projectId={project}
         route={route}
-        selectProject={(id, domain) =>
-          navigate({ view: "operations", project: id, params: { domain } })
+        selectProject={(id, domain, params) =>
+          navigate({
+            view: "operations",
+            project: id,
+            params: { ...params, domain },
+          })
         }
       />
     </Suspense>
@@ -606,68 +609,68 @@ export function AppRoot() {
     operations || selected === "packages" || corePage
       ? undefined
       : activeDomain?.id;
-  const fallbackNavigation =
-    !activeDirectory || bound ? undefined : (
-      <nav aria-label="工作台导航">
-        {home && !contribution && (
-          <ActionButton className="nav" onClick={() => select(home)}>
-            <LayoutDashboard size={18} aria-hidden="true" /> 领域工作台
-          </ActionButton>
-        )}
-        {!activeDirectory.active &&
-          (
-            [
-              ["discussion", "角色讨论", MessagesSquare],
-              ["workflows", "流程与规范", Workflow],
-              ["actors", "角色与代理", UsersRound],
-            ] as const
-          ).map(([tab, title, Icon]) => (
-            <ActionButton
-              key={tab}
-              className="nav"
-              aria-current={corePage === tab ? "page" : undefined}
-              onClick={() => navigate({ view: "core", params: { tab } })}
-            >
-              <Icon size={18} aria-hidden="true" /> {title}
-            </ActionButton>
-          ))}
-        {(
+  // Package menus own only their subtree. Core destinations stay in place
+  // when a sandbox attaches, detaches or changes its active contribution.
+  const platformNavigation = (
+    <nav aria-label="工作台导航">
+      {!enabledDomains.length &&
+        (
           [
-            ["core", "基础组件", Library],
-            ["history", "历史记录", History],
-            ["settings", "设置", Settings],
+            ["discussion", "角色讨论", MessagesSquare],
+            ["workflows", "流程与规范", Workflow],
+            ["actors", "角色与代理", UsersRound],
           ] as const
-        ).map(([id, title, Icon]) => {
-          const active = corePage === id;
-          return (
-            <ActionButton
-              key={id}
-              className={active ? "nav active" : "nav"}
-              aria-current={active ? "page" : undefined}
-              onClick={() => select(id)}
-            >
-              <Icon size={18} /> {title}
-            </ActionButton>
-          );
-        })}
-        {!home && activeDirectory?.active && (
-          <ActionButton className="nav" onClick={() => select("workflow")}>
-            领域工作流
+        ).map(([tab, title, Icon]) => (
+          <ActionButton
+            key={tab}
+            className="nav"
+            aria-current={corePage === tab ? "page" : undefined}
+            onClick={() => navigate({ view: "core", params: { tab } })}
+          >
+            <Icon size={18} aria-hidden="true" /> {title}
           </ActionButton>
-        )}
-        {(!home || contribution) &&
-          contributions?.map((item) => (
-            <ActionButton
-              className="nav"
-              aria-current={selected === item.id ? "page" : undefined}
-              key={item.id}
-              onClick={() => select(item.id)}
-            >
-              {item.title}
-            </ActionButton>
-          ))}
-      </nav>
-    );
+        ))}
+      {(
+        [
+          ["core", "基础组件", Library],
+          ["history", "历史记录", History],
+          ["settings", "设置", Settings],
+        ] as const
+      ).map(([id, title, Icon]) => {
+        const active = corePage === id;
+        return (
+          <ActionButton
+            key={id}
+            aria-label={navigationDomain && bound ? "全局" + title : undefined}
+            className={active ? "nav active" : "nav"}
+            aria-current={active ? "page" : undefined}
+            onClick={() => select(id)}
+          >
+            <Icon size={18} /> {title}
+          </ActionButton>
+        );
+      })}
+    </nav>
+  );
+  const packageNavigation = !bound && navigationDomain && (
+    <>
+      {!home && (
+        <ActionButton className="nav" onClick={() => select("workflow")}>
+          领域工作流
+        </ActionButton>
+      )}
+      {contributions?.map((item) => (
+        <ActionButton
+          className="nav"
+          aria-current={selected === item.id ? "page" : undefined}
+          key={item.id}
+          onClick={() => select(item.id)}
+        >
+          {item.title}
+        </ActionButton>
+      ))}
+    </>
+  );
   return (
     <WorkbenchLayout
       navigation={(outlet) => (
@@ -675,7 +678,7 @@ export function AppRoot() {
           <ActionButton
             className={operations ? "nav active" : "nav"}
             aria-current={operations ? "page" : undefined}
-            onClick={() => navigate({ view: "operations", project })}
+            onClick={() => navigate({ view: "operations" })}
           >
             <LayoutDashboard size={18} aria-hidden="true" /> 工作与待办
           </ActionButton>
@@ -687,7 +690,7 @@ export function AppRoot() {
             onSelect={enterDomain}
             domainNavigation={
               <>
-                {fallbackNavigation}
+                {packageNavigation}
                 {outlet}
                 {navigationDomain &&
                   enabledDomains
@@ -714,9 +717,9 @@ export function AppRoot() {
               </>
             }
           />
+          {directory && platformNavigation}
         </>
       )}
-      fallbackNavigation={navigationDomain ? undefined : fallbackNavigation}
     >
       {error && <p role="alert">{error}</p>}
       {connectionError && <p role="alert">{connectionError}</p>}

@@ -1,8 +1,16 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useState } from "react";
 import { DomainProvider } from "../sdk/context";
-import type { Request, Row } from "../sdk/rpc-types";
+import {
+  useDelegationRecords,
+  type RecordRow,
+  type Submit,
+  type DelegationOptions,
+  type LinkedTicket,
+} from "./work-delegations";
+import type { Request } from "../sdk/rpc-types";
 import type { MaterialRef } from "../sdk/materials";
 import { standaloneRequest } from "../sdk/workbench-request";
+import { WorkPager } from "./WorkPager";
 import { MaterialPicker } from "./MaterialPicker";
 
 const labels: Record<string, string> = {
@@ -30,14 +38,6 @@ type Entry = {
   origin_field?: string | null;
   result_ports: string[];
 };
-type RecordRow = {
-  key: string;
-  revision: number;
-  value: Row;
-  updated_at: number;
-};
-type Lists = { entries: RecordRow[]; received: RecordRow[]; sent: RecordRow[] };
-type Submit = (action: string, params: Row) => Promise<boolean>;
 function words(input: string) {
   return [...new Set(input.split(/[,，\s]+/).filter(Boolean))];
 }
@@ -46,17 +46,21 @@ function Register({
   rows,
   submit,
   busy,
+  inline,
 }: {
+  inline?: boolean;
   rows: RecordRow[];
   submit: Submit;
   busy: boolean;
 }) {
   const [editing, setEditing] = useState<RecordRow>();
+  const [index, setPage] = useState(0);
+  const page = Math.min(index, Math.max(0, Math.ceil(rows.length / 10) - 1));
   const initial = editing?.value as Entry | undefined;
   return (
-    <details>
+    <details open={inline}>
       <summary>接单入口（{rows.length}）</summary>
-      {rows.map((row) => (
+      {rows.slice(page * 10, page * 10 + 10).map((row) => (
         <p key={row.key}>
           {row.value.name} · {row.value.automatic ? "自动受理" : "人工受理"} ·{" "}
           {row.value.workflow_ref}
@@ -65,6 +69,12 @@ function Register({
           </button>
         </p>
       ))}
+      <WorkPager
+        label="入口"
+        page={page}
+        count={Math.ceil(rows.length / 10)}
+        change={setPage}
+      />
       <form
         key={editing?.key ?? "new"}
         onSubmit={(event) => {
@@ -358,115 +368,15 @@ function Ticket({
   );
 }
 
-function Panel({
-  projectId,
-  request,
-  root,
-  questionsOnly,
-  managementOnly,
-}: {
-  projectId: string;
-  request: Request;
-  root?: string;
-  questionsOnly?: boolean;
-  managementOnly?: string;
-}) {
-  const [rows, setRows] = useState<Lists>();
-  const [version, refresh] = useState(0);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState("");
-  useEffect(() => {
-    const lifetime = new AbortController();
-    let timer: number;
-    async function load() {
-      try {
-        const read = async (view: string) =>
-          (
-            await request(
-              "query.workflow_delegation",
-              { project_id: projectId, view, ...(root ? { root } : {}) },
-              { fresh: true, signal: lifetime.signal },
-            )
-          ).items as RecordRow[];
-        const [entries, received, sent] = await Promise.all([
-          root ? [] : read("entries"),
-          root ? [] : read("received"),
-          read("sent"),
-        ]);
-        if (!lifetime.signal.aborted)
-          setRows({
-            entries,
-            received: managementOnly
-              ? received.filter((row) => {
-                  const entry = entries.find(
-                    (item) => item.value.name === row.value.request?.entry,
-                  );
-                  return (
-                    entry?.value.type_ref !== managementOnly ||
-                    ["rejected", "cancelled", "expired"].includes(
-                      row.value.status,
-                    )
-                  );
-                })
-              : received,
-            sent: questionsOnly
-              ? sent.filter((r) =>
-                  ["waiting_input", "answer_pending"].includes(r.value.status),
-                )
-              : sent,
-          });
-      } catch (error) {
-        if (!lifetime.signal.aborted) setError(String(error));
-      }
-      if (!lifetime.signal.aborted)
-        timer = window.setTimeout(() => void load(), 15000);
-    }
-    void load();
-    return () => {
-      lifetime.abort();
-      window.clearTimeout(timer);
-    };
-  }, [projectId, request, version, root, questionsOnly, managementOnly]);
-  const submit: Submit = async (action, params) => {
-    setError("");
-    setNotice("");
-    setBusy(true);
-    try {
-      await request("workflow.delegation." + action, {
-        project_id: projectId,
-        command_id: crypto.randomUUID(),
-        ...params,
-      });
-      setNotice(
-        action === "answer"
-          ? params.intent === "change_requirements"
-            ? "已请求停止旧委托，请在原事项重新确认业务需求"
-            : "答复已收件，等待接收方应用"
-          : "已提交，正在刷新委托状态",
-      );
-      refresh((n) => n + 1);
-      return true;
-    } catch (e) {
-      setError(String(e));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+function Panel(options: DelegationOptions) {
+  const { root, questionsOnly, managementOnly, projectId } = options;
+  const { rows, error, notice, busy, submit, reload } =
+    useDelegationRecords(options);
   if (questionsOnly && !rows?.sent.length && !error && !notice) return null;
   const views: ("received" | "sent")[] = root ? ["sent"] : ["received", "sent"];
   return (
     <>
-      <button
-        type="button"
-        disabled={busy}
-        onClick={() => {
-          setError("");
-          setNotice("");
-          refresh((n) => n + 1);
-        }}
-      >
+      <button type="button" disabled={busy} onClick={reload}>
         刷新委托
       </button>
       {error && <p role="alert">{error}</p>}
@@ -546,5 +456,73 @@ export function WorkflowDelegations({
       </summary>
       {open && panel}
     </details>
+  );
+}
+
+type InlineProps = {
+  state: ReturnType<typeof useDelegationRecords>;
+  projectId: string;
+};
+export function WorkRegistration({ state, projectId }: InlineProps) {
+  return state.rows ? (
+    <Register
+      inline
+      key={projectId}
+      rows={state.rows.entries}
+      submit={state.submit}
+      busy={state.busy}
+    />
+  ) : null;
+}
+
+export function WorkTickets({
+  state,
+  projectId,
+  tickets,
+  names,
+}: InlineProps & {
+  tickets: LinkedTicket[];
+  names?: ReadonlyMap<string, string>;
+}) {
+  const [page, setPage] = useState(0);
+  const current = Math.min(
+    page,
+    Math.max(0, Math.ceil(tickets.length / 5) - 1),
+  );
+  return (
+    <div className="work-tickets">
+      {tickets.slice(current * 5, current * 5 + 5).map(({ row, incoming }) => {
+        const { value } = row;
+        const other = incoming ? value.source : value.request?.destination;
+        return (
+          <details
+            key={row.key + ":" + (value.question?.id ?? "")}
+            className="work-ticket"
+          >
+            <summary>
+              <span className="work-tag">{incoming ? "受托" : "委托"}</span>
+              <span>
+                {incoming ? "来自" : "发往"} {names?.get(other) ?? other} ·{" "}
+                {value.request?.request_key ?? value.request?.entry}
+              </span>
+              <strong>{labels[value.status] ?? value.status}</strong>
+            </summary>
+            <Ticket
+              row={row}
+              incoming={incoming}
+              projectId={projectId}
+              submit={state.submit}
+              busy={state.busy}
+            />
+          </details>
+        );
+      })}
+      <WorkPager
+        label="委托"
+        page={current}
+        count={Math.ceil(tickets.length / 5)}
+        change={setPage}
+      />
+    </div>
   );
 }

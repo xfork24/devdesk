@@ -1,0 +1,272 @@
+.work-tree {
+  --work-pad: var(--devdesk-space-9);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-tree > .page-heading {
+  margin-bottom: 16px;
+  padding-inline: var(--work-pad);
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-l);
+}
+.work-tree .work-domain {
+  margin-bottom: 16px;
+}
+.work-domain > summary,
+.work-project > summary,
+.work-ticket > summary {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  list-style: none;
+  cursor: pointer;
+}
+.work-tree summary::marker {
+  color: var(--devdesk-text-muted);
+}
+.work-domain > summary::-webkit-details-marker,
+.work-project > summary::-webkit-details-marker,
+.work-ticket > summary::-webkit-details-marker {
+  display: none;
+}
+.work-domain > summary::before,
+.work-project > summary::before,
+.work-ticket > summary::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid var(--devdesk-text-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.work-tree
+  details[open]:is(.work-domain, .work-project, .work-ticket)
+  > summary::before {
+  transform: rotate(45deg) translate(-2px, -2px);
+}
+.work-domain > summary {
+  padding: 14px var(--work-pad);
+  font-size: 16px;
+}
+.work-domain > summary > span,
+.work-status,
+.work-pager {
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-m);
+  font-weight: 500;
+}
+.work-domain > summary > span,
+.work-ticket > summary > strong {
+  margin-left: auto;
+  flex: none;
+}
+.work-project {
+  padding: 0 var(--work-pad);
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.work-project > summary {
+  padding: 12px 0;
+  font-size: 14px;
+}
+.work-project[open] {
+  padding-bottom: 14px;
+}
+.work-tree .work-project[open] > summary {
+  padding-bottom: 8px;
+}
+.work-project > .work-goal {
+  display: inline-block;
+  margin-bottom: 10px;
+}
+.work-tree .operations-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.work-tree .operations-controls > label:has(> select) {
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+.work-tree .operations-controls > label > select:not([multiple]) {
+  width: 128px;
+}
+.work-tree .operations-controls button,
+.work-tree .operations-controls select:not([multiple]),
+.work-tree .operations-controls > .action-control > button {
+  min-height: 34px;
+  height: 34px;
+  padding-block: 3px;
+}
+.work-row {
+  padding: 12px 16px;
+  border: 1px solid var(--devdesk-border-soft);
+  border-radius: var(--devdesk-radius-m);
+  background: var(--devdesk-surface);
+  min-width: 0;
+}
+.work-row + .work-row {
+  margin-top: 8px;
+}
+.work-row-heading,
+.work-status,
+.work-pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.work-row-heading {
+  justify-content: space-between;
+}
+.work-row-heading > .action-control {
+  min-width: 0;
+  max-width: 100%;
+}
+.work-row-heading button {
+  text-align: left;
+  padding: 0;
+  color: #365895;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.work-row-heading button:hover {
+  text-decoration: underline;
+}
+.work-row:not(.work-detail) > p {
+  margin: 5px 0 0;
+  color: var(--devdesk-text-muted);
+  font-size: var(--devdesk-font-l);
+}
+.work-tag,
+.work-status > [data-status] {
+  font-size: var(--devdesk-font-m);
+  background: var(--devdesk-surface-sunken);
+  color: var(--devdesk-text-muted);
+  padding: 2px 8px;
+  border-radius: var(--devdesk-radius-m);
+  white-space: nowrap;
+}
+.work-tag,
+.work-status > [data-status="正在推进"] {
+  background: var(--devdesk-accent-soft);
+  color: var(--devdesk-accent-strong);
+}
+.work-status > [data-status="已交付"] {
+  background: #e6f5ee;
+  color: #17644b;
+}
+.work-status > [data-status="受阻"],
+.work-status > [data-status="我的决定"] {
+  background: #fff3d9;
+  color: #8a550d;
+}
+.work-ticket > summary {
+  padding: 8px 0;
+  font-size: var(--devdesk-font-l);
+  font-weight: 500;
+}
+.work-row-heading ~ .work-tickets {
+  border-top: 1px solid var(--devdesk-border-soft);
+  margin-top: 10px;
+}
+.work-ticket > article {
+  padding: 12px;
+  border-radius: var(--devdesk-radius-m);
+  background: #f8f9fc;
+}
+.work-ticket > article > :first-child {
+  margin-top: 0;
+}
+.work-ticket > article > :last-child {
+  margin-bottom: 0;
+}
+.work-tree .work-pager {
+  justify-content: flex-end;
+  padding-top: 12px;
+}
+.work-domain > .work-pager {
+  padding: 12px var(--work-pad);
+  border-top: 1px solid var(--devdesk-border-soft);
+}
+.work-tree .work-pager button {
+  padding: 4px 9px;
+  font-size: var(--devdesk-font-m);
+}
+.work-tree .operations-board > p[role="status"],
+.work-tree .work-empty {
+  color: var(--devdesk-text-muted);
+  margin-block: 8px;
+}
+.work-tree .operations-board > details fieldset {
+  min-width: 0;
+}
+.work-row-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: space-between;
+}
+.work-row-info time {
+  font-size: var(--devdesk-font-m);
+  font-variant-numeric: tabular-nums;
+}
+.work-domain > .work-project {
+  padding-inline-start: calc(var(--work-pad) + 18px);
+}
+.work-tree .operations-controls > label:has(> select) {
+  margin-right: auto;
+}
+
+@media (max-width: 740px) {
+  .work-tree {
+    --work-pad: 12px;
+  }
+  .work-tree > .page-heading {
+    align-items: center;
+    height: auto;
+    min-height: 62px;
+    padding-block: 8px;
+  }
+  .work-tree .operations-controls:has(> label) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .work-tree .operations-controls > label:has(> select) {
+    grid-column: 1/-1;
+    margin: 0;
+  }
+  .work-tree .operations-controls > label > select:not([multiple]) {
+    flex: 1;
+    min-width: 0;
+  }
+  .work-tree .operations-controls:has(> label) button {
+    width: 100%;
+  }
+  .work-tree .operations-controls:has(> label) > .action-control:only-of-type {
+    grid-column: 1/-1;
+  }
+  .work-row {
+    padding: 10px;
+  }
+  .work-tree .work-ticket > summary {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    row-gap: 5px;
+  }
+  .work-ticket > summary .work-tag {
+    justify-self: start;
+  }
+  .work-ticket > summary > span:nth-of-type(2) {
+    grid-area: 2/1/3/4;
+  }
+}

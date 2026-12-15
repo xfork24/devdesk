@@ -238,3 +238,183 @@ test("会签转交、撤回代理和逾期退回各用当前授权与版本", as
   await expect(page.getByText(/工作已处理/)).toBeVisible();
   expect(changed[2]).toEqual({ approved: false, reason: "已过期限，请重提" });
 });
+
+test("项目独立翻页，委托和代理跟随各自主流程，未受理的工作可以处理", async ({
+  page,
+}) => {
+  const projects = Array.from({ length: 7 }, (_, i) => ({
+    id: "id" + i,
+    title: "项目" + i,
+  }));
+  const ticket = {
+    key: "ticket",
+    revision: 3,
+    value: {
+      source: "id0",
+      root: "id0-10",
+      target_root: "id1-0",
+      status: "accepted",
+      id: "ticket",
+      request: { request_key: "交付清单", destination: "id1" },
+    },
+  };
+  let accepted = false;
+  await page.route("**/session/audit?self=1**", (route) =>
+    route.fulfill({ json: { operator: true, subject_id: "operator" } }),
+  );
+  await page.route("**/rpc", (route) => {
+    const { params: p, method, id } = route.request().postDataJSON();
+    const ok = (result: unknown) =>
+      route.fulfill({ json: { jsonrpc: "2.0", id, result } });
+    const project = p.project_id;
+    const start = p.offset ?? 0;
+    if (method === "query.project_directory")
+      return ok({
+        projects: projects.slice(p.project_offset, p.project_offset + p.limit),
+        total_projects: projects.length,
+      });
+    if (method === "query.workflow_delegation") {
+      if (project === "id0" && p.view === "sent")
+        return ok({ items: [ticket] });
+      if (project === "id1" && p.view === "received")
+        return ok({ items: [ticket] });
+      if (project === "id2" && p.view === "received" && !accepted)
+        return ok({
+          items: [
+            {
+              key: "pending",
+              revision: 1,
+              value: {
+                id: "pending",
+                source: "id1",
+                root: "id1-0",
+                status: "received",
+                request: { request_key: "新委托" },
+              },
+            },
+          ],
+        });
+      return ok({ items: [] });
+    }
+    if (method === "workflow.delegation.accept") {
+      expect(p.project_id).toBe("id2");
+      expect(p.delegation_id).toBe("pending");
+      expect(p.expected_revision).toBe(1);
+      accepted = true;
+      return ok({});
+    }
+    if (method === "query.project_workflow_summary") {
+      if (start) expect(p.snapshot).toBe(33);
+      const items = Array.from(
+        { length: project === "id0" ? 11 : 1 },
+        (_, i) => ({
+          root_instance_id: project + "-" + i,
+          title: project + " 工作 " + i,
+          status: "running",
+          ...(p.root_instance_id
+            ? {
+                mode: "manual",
+                steps: Array.from({ length: 11 }, (_, index) => ({
+                  id: String(index),
+                  step: "流程步骤" + index,
+                  status: "completed",
+                })),
+                usage: {
+                  scope_totals: {
+                    turn_count: 51,
+                    observed_calls: 51,
+                    known_tokens: 0,
+                    unknown_cost_turns: 0,
+                    known_micros_by_currency: {},
+                  },
+                  turns: [
+                    {
+                      turn_id: "turn",
+                      status: "completed",
+                      agent: p.cursor?.after === "50" ? "最后一轮" : "第一轮",
+                    },
+                  ],
+                  next_cursor: p.cursor
+                    ? null
+                    : { after: "50", through: 1, proof: "test" },
+                },
+              }
+            : {}),
+          decisions:
+            project === "id1"
+              ? [{ delegated_to: "审核人", status: "pending", id: "approval" }]
+              : [],
+        }),
+      );
+      return ok({
+        tasks: p.root_instance_id
+          ? items.filter((item) => item.root_instance_id === p.root_instance_id)
+          : items.slice(start, start + p.limit),
+        snapshot: 33,
+        next_offset: start + p.limit < items.length ? start + p.limit : null,
+      });
+    }
+    return route.fallback();
+  });
+  await page.goto("/?view=operations");
+  const section = (n: number) =>
+    page.locator(".work-project").filter({
+      has: page
+        .locator("summary")
+        .filter({ hasText: new RegExp("^项目" + n + "$") }),
+    });
+  const first = section(0),
+    second = section(1);
+  await expect(page.locator(".work-project")).toHaveCount(6);
+  await expect(page.getByText("跨项目委托与待办")).toHaveCount(0);
+  await expect(first.locator(".work-row")).toHaveCount(10);
+  await expect(first.locator(".work-ticket")).toHaveCount(0);
+  await expect(second.locator(".work-row")).toHaveCount(1);
+  await expect(second.locator(".work-ticket > summary")).toContainText(
+    "来自 项目0",
+  );
+  await expect(second.locator(".work-status")).toContainText("代理");
+  await first.getByRole("button", { name: "下一页工作" }).click();
+  await expect(first.locator(".work-row")).toHaveCount(1);
+  await expect(first.locator(".work-ticket > summary")).toContainText(
+    "发往 项目1",
+  );
+  await first.locator(":scope > summary").click();
+  await expect(first.locator(".work-row")).toBeHidden();
+  await first.locator(":scope > summary").click();
+  await expect(first.locator(".work-ticket > summary")).toBeVisible();
+  await expect(second.getByText("id1 工作 0")).toBeVisible();
+  await section(2).locator(".work-ticket > summary").click();
+  await section(2).getByRole("button", { name: "受理委托" }).click();
+  await expect.poll(() => accepted).toBe(true);
+  await expect(section(2).locator(".work-ticket")).toHaveCount(0);
+  await first.getByRole("button", { name: "id0 工作 10" }).click();
+  await expect(
+    page.getByRole("heading", { name: "id0 工作 10" }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByText("执行与决定记录", { exact: true }).click();
+  await page.getByRole("button", { name: "下一页执行与决定记录" }).click();
+  await expect(page.getByText(/流程步骤10 ·/)).toBeVisible();
+  await page.getByText(/用量与等待/).click();
+  await page.getByRole("button", { name: "下一页用量" }).click();
+  await expect(page.getByText(/最后一轮/)).toBeVisible();
+  await page.getByRole("button", { name: "上一页用量" }).click();
+  await expect(page.getByText(/第一轮/)).toBeVisible();
+  await page.getByRole("button", { name: "返回工作列表" }).click();
+  await expect(
+    first.getByRole("button", { name: "id0 工作 10" }),
+  ).toBeVisible();
+  await first.getByRole("button", { name: "上一页工作" }).click();
+  await expect(first.locator(".work-row")).toHaveCount(10);
+  await page.getByRole("button", { name: "下一页项目" }).click();
+  await expect(section(6)).toBeVisible();
+  await page.getByRole("button", { name: "上一页项目" }).click();
+  await expect(first).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});

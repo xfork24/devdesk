@@ -1,3 +1,4 @@
+import "./operations.css";
 import {
   useCallback,
   useEffect,
@@ -6,7 +7,10 @@ import {
   useState,
 } from "react";
 import { bindMaterialScope } from "../sdk/materials";
-import { WorkflowDelegations } from "./WorkflowDelegations";
+import { groupDelegations, useDelegationRecords } from "./work-delegations";
+import { WorkRegistration, WorkTickets } from "./WorkflowDelegations";
+import { OperationsDirectory } from "./OperationsDirectory";
+import { WorkPager, WorkItems } from "./WorkPager";
 import { ActionButton, ActionSelect } from "../sdk/ActionFeedback";
 import type { DomainRoute } from "../sdk/context";
 import { RpcError, type Row, type Request } from "../sdk/rpc-types";
@@ -31,6 +35,7 @@ const alertNames: Record<string, string> = {
 };
 const date = (t: number) =>
   new Date(t).toLocaleString("zh-CN", { hour12: false });
+const pageSize = 10;
 const groups = [
   "全部",
   "我的决定",
@@ -39,6 +44,8 @@ const groups = [
   "受阻",
   "已交付",
   "已取消",
+  "委托",
+  "代理",
 ];
 function group(task: Row) {
   if (task.pending)
@@ -97,6 +104,7 @@ type Props = {
   projectId: string;
   route: DomainRoute;
   identity: Row;
+  names?: ReadonlyMap<string, string>;
 };
 type Draft = {
   revision: number;
@@ -112,6 +120,7 @@ export function ProjectOperations({
   projectId,
   route,
   identity,
+  names,
 }: Props) {
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [busy, setBusy] = useState(false);
@@ -120,27 +129,66 @@ export function ProjectOperations({
   const attempts = useRef(new Map<string, string>());
   const category = groups.find((x) => x === route.params.group) || groups[0];
   const root = route.params.root;
-  const offset = Number(route.params.offset || 0);
+  const offset = root ? 0 : Math.max(0, Number(route.params.offset) || 0);
+  const operator = !!identity.operator && !identity.grant;
+  const [registration, setRegistration] = useState(false);
+  const [generation, refreshWork] = useState(0);
+  const tickets = useDelegationRecords({
+    request,
+    projectId,
+    enabled: operator,
+    embedded: true,
+    entriesEnabled: registration,
+    afterChange: () => refreshWork((v) => v + 1),
+  });
+  const { byRoot, awaiting } = groupDelegations(tickets.rows);
+  // Tickets without a receiving root occupy slots in the same paginated
+  // list until accepted. Never infer a missing root from just one page.
+  const unbound = root ? [] : awaiting.slice(offset, offset + pageSize);
+  const remaining = pageSize - unbound.length;
+  const start = Math.max(0, offset - awaiting.length);
   const list = useReading(
     request,
     query,
     {
       project_id: projectId,
       view: "operations",
-      limit: 20,
-      ...(offset ? { offset, snapshot: Number(route.params.snapshot) } : {}),
-      ...(root
-        ? { offset: 0, snapshot: undefined, root_instance_id: root }
+      limit: Math.max(1, remaining),
+      ...(start && !root
+        ? { offset: start, snapshot: Number(route.params.snapshot) }
         : {}),
+      ...(root ? { root_instance_id: root } : {}),
     },
-    true,
+    !operator || !!tickets.rows || !!tickets.error,
+    generation,
   );
   const reset = () =>
     route.replace({ root: null, offset: null, snapshot: null });
-  const visible = (list.value?.tasks || []).filter(
-    (t: Row) => root || category === "全部" || group(t) === category,
-  );
+  const delegated = (task: Row) =>
+    task.peer?.delegation_id || byRoot.has(task.root_instance_id);
+  const proxy = (task: Row) =>
+    task.decisions?.some((d: Row) => d.delegated_to || d.can_revoke);
+  const visible = (list.value?.tasks || [])
+    .slice(0, remaining)
+    .filter(
+      (t: Row) =>
+        root ||
+        category === "全部" ||
+        group(t) === category ||
+        (category === "委托" && delegated(t)) ||
+        (category === "代理" && proxy(t)),
+    );
+  const pending = unbound.filter(({ row }) => {
+    if (category === "全部" || category === "委托") return true;
+    const status = row.value.status;
+    if (["cancelled", "rejected", "expired"].includes(status))
+      return category === "已取消";
+    if (["failed", "blocked"].includes(status)) return category === "受阻";
+    if (status === "received") return category === "我的决定";
+    return category === "正在推进";
+  });
   const refresh = async () => {
+    if (operator) tickets.reload();
     list.retry();
   };
   const submit = async (
@@ -202,24 +250,58 @@ export function ProjectOperations({
             </ActionSelect>
           </label>
         )}
-        <ActionButton disabled={busy || list.loading} onClick={list.retry}>
+        {operator && !root && (
+          <ActionButton
+            aria-expanded={registration}
+            onClick={() => setRegistration((x) => !x)}
+          >
+            接单设置
+          </ActionButton>
+        )}
+        <ActionButton
+          disabled={busy || list.loading || tickets.busy}
+          onClick={refresh}
+        >
           刷新工作
         </ActionButton>
       </div>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
+      {registration && !root && (
+        <WorkRegistration state={tickets} projectId={projectId} />
+      )}
+      {tickets.error && (
+        <p role="alert">读取或处理委托失败 · {tickets.error}</p>
+      )}
+      {tickets.notice && <p role="status">{tickets.notice}</p>}
+      {operator && !tickets.rows && !tickets.error && (
+        <p role="status">正在读取工作…</p>
+      )}
       <ReadState {...list} />
       {list.error && offset > 0 && (
         <ActionButton onClick={reset}>读取最新首页</ActionButton>
       )}
-      {list.value && !visible.length && (
+      {pending.map((ticket) => (
+        <article className="work-row" key={ticket.row.key}>
+          <WorkTickets
+            tickets={[ticket]}
+            state={tickets}
+            projectId={projectId}
+            names={names}
+          />
+        </article>
+      ))}
+      {list.value && !visible.length && !pending.length && (
         <p role="status">
           {root ? "这项工作已处理或当前身份不再可见。" : "本页没有匹配的工作。"}
         </p>
       )}
       {visible.map((task: Row) => (
-        <article className="panel" key={task.root_instance_id}>
-          <div className="panel-heading">
+        <article
+          className={root ? "work-row work-detail" : "work-row"}
+          key={task.root_instance_id}
+        >
+          <div className="work-row-heading">
             {root ? (
               <h2>{task.title}</h2>
             ) : (
@@ -227,15 +309,33 @@ export function ProjectOperations({
                 {task.title}
               </ActionButton>
             )}
-            <span>
-              {group(task)}
-              {task.mode && ` · ${modes[task.mode] || task.mode}`}
-            </span>
+            <div className="work-status">
+              {task.peer?.delegation_id &&
+                !byRoot.has(task.root_instance_id) && (
+                  <span className="work-tag">委托</span>
+                )}
+              {proxy(task) && <span className="work-tag">代理</span>}
+              <span data-status={group(task)}>{group(task)}</span>
+              {task.mode && <span>{modes[task.mode] || task.mode}</span>}
+            </div>
           </div>
-          <p>
-            {nextAction(task)}
-            {task.deadline && ` · 截止 ${date(task.deadline)}`}
+          <p className="work-row-info">
+            <span>
+              {nextAction(task)}
+              {task.deadline && ` · 截止 ${date(task.deadline)}`}
+            </span>
+            {!root && !!task.created_at && (
+              <time>开始于 {date(task.created_at)}</time>
+            )}
           </p>
+          {byRoot.has(task.root_instance_id) && (
+            <WorkTickets
+              tickets={byRoot.get(task.root_instance_id)!}
+              state={tickets}
+              projectId={projectId}
+              names={names}
+            />
+          )}
           {task.alerts?.length > 0 && (
             <p className="notice">
               {task.alerts.map((a: string) => alertNames[a] || a).join(" · ")}
@@ -247,31 +347,35 @@ export function ProjectOperations({
                 工作编号 {task.root_instance_id}
                 {task.owner_id && ` · 对象 ${task.owner_id}`}
               </p>
-              {task.decisions
-                .filter((d: Row) => d.status === "pending")
-                .map((d: Row) => (
-                  <Decision
-                    key={d.id}
-                    decision={d}
-                    busy={busy}
-                    authorized={permitted(
-                      identity,
-                      "workflow.decision.resolve",
-                    )}
-                    draft={drafts[d.id] || { revision: d.revision, reason: "" }}
-                    write={(draft) =>
-                      setDrafts((prev) => ({ ...prev, [d.id]: draft }))
-                    }
-                    resolve={(revision, payload) =>
-                      void submit(
+              <WorkItems label="待处理决定">
+                {task.decisions
+                  .filter((d: Row) => d.status === "pending")
+                  .map((d: Row) => (
+                    <Decision
+                      key={d.id}
+                      decision={d}
+                      busy={busy}
+                      authorized={permitted(
+                        identity,
                         "workflow.decision.resolve",
-                        d.id,
-                        revision,
-                        payload,
-                      )
-                    }
-                  />
-                ))}
+                      )}
+                      draft={
+                        drafts[d.id] || { revision: d.revision, reason: "" }
+                      }
+                      write={(draft) =>
+                        setDrafts((prev) => ({ ...prev, [d.id]: draft }))
+                      }
+                      resolve={(revision, payload) =>
+                        void submit(
+                          "workflow.decision.resolve",
+                          d.id,
+                          revision,
+                          payload,
+                        )
+                      }
+                    />
+                  ))}
+              </WorkItems>
               {task.mode && (
                 <Evidence
                   {...{ task, request, projectId, identity, refresh }}
@@ -304,30 +408,22 @@ export function ProjectOperations({
           )}
         </article>
       ))}
-      {!root && (
-        <div className="actions">
-          {offset > 0 && (
-            <ActionButton
-              onClick={() =>
-                route.push({ offset: String(Math.max(0, offset - 20)) })
-              }
-            >
-              上一页工作
-            </ActionButton>
-          )}
-          {list.value?.next_offset != null && (
-            <ActionButton
-              onClick={() =>
-                route.push({
-                  offset: String(list.value?.next_offset),
-                  snapshot: String(list.value?.snapshot),
-                })
-              }
-            >
-              下一页工作
-            </ActionButton>
-          )}
-        </div>
+      {!root && list.value && (
+        <WorkPager
+          label="工作"
+          page={Math.floor(offset / pageSize)}
+          more={
+            awaiting.length > offset + pageSize ||
+            list.value.next_offset != null ||
+            list.value.tasks?.length > remaining
+          }
+          change={(page) =>
+            route.push({
+              offset: String(page * pageSize),
+              snapshot: page ? String(list.value?.snapshot) : null,
+            })
+          }
+        />
       )}
     </section>
   );
@@ -474,6 +570,56 @@ function Decision({
   );
 }
 
+function UsageRows({
+  task,
+  request,
+  projectId,
+}: {
+  task: Row;
+  request: Request;
+  projectId: string;
+}) {
+  const [cursors, setCursors] = useState<Row[]>([]);
+  const cursor = cursors.at(-1);
+  const next = useReading(
+    request,
+    query,
+    {
+      project_id: projectId,
+      view: "operations",
+      root_instance_id: task.root_instance_id,
+      cursor,
+    },
+    !!cursor,
+  );
+  const usage = cursor ? next.value?.tasks?.[0]?.usage : task.usage;
+  return (
+    <>
+      <ReadState {...next} />
+      {usage?.turns.map((turn: Row) => (
+        <p key={turn.turn_id}>
+          {turn.agent} · {turn.turn_id} · {turn.unknown_reason || turn.status}
+        </p>
+      ))}
+      {cursor && !next.loading && !usage && (
+        <ActionButton onClick={() => setCursors([])}>返回用量首页</ActionButton>
+      )}
+      <WorkPager
+        label="用量"
+        page={cursors.length}
+        more={!!usage?.next_cursor}
+        change={(i) =>
+          setCursors(
+            i < cursors.length
+              ? cursors.slice(0, i)
+              : [...cursors, usage.next_cursor],
+          )
+        }
+      />
+    </>
+  );
+}
+
 function Evidence({
   task,
   request,
@@ -492,35 +638,39 @@ function Evidence({
       {task.truncated?.length > 0 && (
         <p role="status">当前只展示部分明细，请按执行编号核对原件。</p>
       )}
-      {task.changes?.map((change: Row) => (
-        <details key={change.id}>
-          <summary>计划调整 · {change.reason}</summary>
-          <p>
-            {change.status} · {change.plan_revision_id}
-          </p>
-          <pre>{JSON.stringify(change.affected, null, 2)}</pre>
-        </details>
-      ))}
-      {task.controllers?.map((c: Row) => (
-        <div key={c.id}>
-          <p>
-            调度者 {c.role} · 第 {c.epoch} 代 · {c.state || c.status}
-          </p>
-          {c.session_id && permitted(identity, "query.agent_messages") && (
-            <AgentMessages
-              request={request}
-              project={projectId}
-              session={{ id: c.session_id, revision: c.epoch }}
-              name={(id) => id}
-              locate={(session, turn) =>
-                window.location.assign(
-                  `/?view=core&tab=discussion&project_id=${encodeURIComponent(projectId)}&session_id=${encodeURIComponent(session)}&turn_id=${encodeURIComponent(turn)}`,
-                )
-              }
-            />
-          )}
-        </div>
-      ))}
+      <WorkItems label="计划调整">
+        {task.changes?.map((change: Row) => (
+          <details key={change.id}>
+            <summary>计划调整 · {change.reason}</summary>
+            <p>
+              {change.status} · {change.plan_revision_id}
+            </p>
+            <pre>{JSON.stringify(change.affected, null, 2)}</pre>
+          </details>
+        ))}
+      </WorkItems>
+      <WorkItems label="调度记录">
+        {task.controllers?.map((c: Row) => (
+          <div key={c.id}>
+            <p>
+              调度者 {c.role} · 第 {c.epoch} 代 · {c.state || c.status}
+            </p>
+            {c.session_id && permitted(identity, "query.agent_messages") && (
+              <AgentMessages
+                request={request}
+                project={projectId}
+                session={{ id: c.session_id, revision: c.epoch }}
+                name={(id) => id}
+                locate={(session, turn) =>
+                  window.location.assign(
+                    `/?view=core&tab=discussion&project_id=${encodeURIComponent(projectId)}&session_id=${encodeURIComponent(session)}&turn_id=${encodeURIComponent(turn)}`,
+                  )
+                }
+              />
+            )}
+          </div>
+        ))}
+      </WorkItems>
       {task.peer && (
         <details>
           <summary>跨团队委托</summary>
@@ -550,35 +700,31 @@ function Evidence({
             ),
           )}
           <p>只按冻结的用量与单价复算，实际账单以供应商为准。</p>
-          {task.usage.turns.map((turn: Row) => (
-            <p key={turn.turn_id}>
-              {turn.agent} · {turn.turn_id} ·{" "}
-              {turn.unknown_reason || turn.status}
-            </p>
-          ))}
-          {task.usage.next_cursor && <p>仅列出前 50 轮，合计包含全部轮次。</p>}
+          <UsageRows task={task} projectId={projectId} request={request} />
         </details>
       )}
       <details>
         <summary>执行与决定记录</summary>
-        {task.steps.map((step: Row) => (
-          <p key={step.id}>
-            {step.step} · {step.status} · {step.reason} · {step.id}
-          </p>
-        ))}
-        {task.decisions
-          ?.filter((d: Row) => d.status !== "pending")
-          .map((d: Row) => (
-            <p key={d.id}>
-              {d.reason} · {d.status} · {d.approvals} / {d.minimum_approvals} ·{" "}
-              {d.decision_ref || d.id}
+        <WorkItems label="执行与决定记录">
+          {task.steps.map((step: Row) => (
+            <p key={step.id}>
+              {step.step} · {step.status} · {step.reason} · {step.id}
             </p>
           ))}
-        {task.actions?.map((a: Row) => (
-          <p key={a.id}>
-            {date(a.at)} · {a.operation} · {a.actor} · {a.id}
-          </p>
-        ))}
+          {task.decisions
+            ?.filter((d: Row) => d.status !== "pending")
+            .map((d: Row) => (
+              <p key={d.id}>
+                {d.reason} · {d.status} · {d.approvals} / {d.minimum_approvals}{" "}
+                · {d.decision_ref || d.id}
+              </p>
+            ))}
+          {task.actions?.map((a: Row) => (
+            <p key={a.id}>
+              {date(a.at)} · {a.operation} · {a.actor} · {a.id}
+            </p>
+          ))}
+        </WorkItems>
       </details>
       {identity.operator && (
         <details onToggle={(e) => setExpanded(e.currentTarget.open)}>
@@ -613,19 +759,21 @@ export function OperationsPage({
   route,
   selectProject,
   domains,
-  domainId,
 }: Omit<Props, "identity"> & {
-  selectProject: (project: string, domainId: string) => void;
+  selectProject: (
+    project: string,
+    domainId: string,
+    params: Record<string, string>,
+  ) => void;
   domains: {
     id: string;
     epoch: number;
     goal?: { id: string; title: string };
   }[];
-  domainId: string;
 }) {
   const [identity, setIdentity] = useState<Row>();
   const [error, setError] = useState("");
-  const [page, setPage] = useState(0);
+
   useEffect(() => {
     const control = new AbortController();
     let timer: number;
@@ -657,9 +805,8 @@ export function OperationsPage({
     };
   }, [projectId]);
   const project = identity?.grant?.project_id || projectId;
-  const selected = project ? identity?.domain_id : domainId;
-  const scope = domains.find((d) => d.id === selected);
-  const epoch = project ? identity?.domain_epoch : scope?.epoch;
+  const selected = identity?.domain_id;
+  const epoch = identity?.domain_epoch;
   useLayoutEffect(() => {
     if (!project || epoch == null) return;
     const lifetime = new AbortController();
@@ -677,16 +824,6 @@ export function OperationsPage({
       ),
     [epoch, request, selected],
   );
-  const directory = useReading(
-    scoped,
-    "query.project_directory",
-    {
-      limit: 100,
-      project_offset: page,
-      ...(epoch != null ? { domain_epoch: epoch } : {}),
-    },
-    !!identity?.operator,
-  );
   if (error)
     return (
       <p role="alert">
@@ -696,80 +833,31 @@ export function OperationsPage({
   if (!identity) return <p role="status">正在核对项目身份…</p>;
   if (!permitted(identity, query))
     return <p role="alert">当前身份没有任务查看权限。</p>;
+  if (identity.operator && !identity.grant && !(project && route.params.root)) {
+    return (
+      <OperationsDirectory
+        request={request}
+        domains={domains}
+        route={route}
+        projectId={projectId}
+        open={selectProject}
+        renderBoard={(props) => (
+          <ProjectOperations {...props} identity={identity} />
+        )}
+      />
+    );
+  }
   return (
-    <>
+    <div className="work-tree">
       <header className="page-heading">
         <h1>工作与待办</h1>
       </header>
-      {identity.operator ? (
-        <div className="actions operations-controls">
-          {domains.length > 0 && (
-            <label>
-              领域范围
-              <ActionSelect
-                value={selected || ""}
-                onChange={(e) => {
-                  setPage(0);
-                  selectProject("", e.currentTarget.value);
-                }}
-              >
-                <option value="">平台项目</option>
-                {domains.map((domain) => (
-                  <option key={domain.id} value={domain.id}>
-                    {domain.id}
-                  </option>
-                ))}
-              </ActionSelect>
-            </label>
-          )}
-          <label>
-            项目范围
-            <ActionSelect
-              value={project || ""}
-              onChange={(e) =>
-                selectProject(e.currentTarget.value, selected || "")
-              }
-            >
-              <option value="">请选择项目</option>
-              {directory.value?.projects?.map((p: Row) => (
-                <option key={p.id} value={p.id}>
-                  {p.title || p.id}
-                </option>
-              ))}
-            </ActionSelect>
-          </label>
-          <ReadState {...directory} />
-          {page > 0 && (
-            <ActionButton onClick={() => setPage(page - 100)}>
-              上一页项目
-            </ActionButton>
-          )}
-          {page + 100 < directory.value?.total_projects && (
-            <ActionButton onClick={() => setPage(page + 100)}>
-              下一页项目
-            </ActionButton>
-          )}
-          {project && scope?.goal && scope.epoch === epoch && (
-            <a
-              href={`/?${new URLSearchParams({ domain: scope.id, view: scope.goal.id, project_id: project })}`}
-            >
-              按目标开始 · {scope.goal.title}
-            </a>
-          )}
-        </div>
-      ) : (
+      {!identity.operator && (
         <p>
           {identity.subject_id} ·{" "}
           {identity.membership?.position_id || identity.grant?.role} · 项目{" "}
           {project}
         </p>
-      )}
-      {project && identity.operator && (
-        <WorkflowDelegations
-          key={project}
-          request={scoped}
-          projectId={project}
-        />
       )}
       {project && (
         <ProjectOperations
@@ -786,6 +874,6 @@ export function OperationsPage({
           projectId={project}
         />
       )}
-    </>
+    </div>
   );
 }

@@ -24,14 +24,14 @@ test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材�
     capabilities.extensions.map((g: { id: string }) => g.id),
   );
   await page.goto("/?view=core&config_tab=l1");
-  const tab = page.getByRole("tab", { name: "L1 扩展能力" });
+  const tab = page.getByRole("tab", { name: "Extended Tools" });
   if (!(await tab.isVisible()))
     await page
       .locator("aside.sidebar")
       .getByRole("button", { name: "基础组件", exact: true })
       .click();
   await tab.click();
-  const catalog = page.getByRole("region", { name: "L1 扩展能力目录" });
+  const catalog = page.getByRole("region", { name: "Extended Tools 目录" });
   for (const service of inventory.materials.services) {
     await catalog
       .getByRole("button", { name: new RegExp(service.name) })
@@ -41,11 +41,20 @@ test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材�
     );
   }
   for (const group of capabilities.extensions) {
-    await catalog.getByRole("button", { name: new RegExp(group.id) }).click();
+    await catalog.getByLabel("搜索扩展能力").fill(group.id);
+    const choice = catalog
+      .locator(".configuration-list button")
+      .filter({ hasText: /[一-龥]/ });
+    await choice.first().click();
     await expect(catalog.getByRole("article")).toContainText(
       group.id + "/" + group.version,
     );
   }
+  await catalog.getByLabel("搜索扩展能力").fill("合并文档");
+  await catalog.getByRole("button", { name: /PDF 处理/ }).click();
+  await expect(catalog.getByRole("article")).toContainText(
+    "合并文档 · pdf_merge",
+  );
   await catalog.getByLabel("搜索扩展能力").fill("pdf_merge");
   await expect(catalog.locator(".configuration-list button")).toHaveCount(1);
   await catalog.getByRole("button", { name: "刷新能力目录" }).click();
@@ -59,11 +68,11 @@ test.describe("包内基础组件", () => {
   test("隔离工作台可以读取公共能力，但不隐式获得项目授权", async ({ page }) => {
     await page.goto("/?domain=software-development");
     await page
-      .locator("aside.sidebar")
+      .locator("aside.sidebar .domain-sidebar-children")
       .getByRole("button", { name: "基础组件", exact: true })
       .click();
     const frame = page.frameLocator("iframe.domain-sandbox-frame");
-    await frame.getByRole("tab", { name: "L1 扩展能力" }).click();
+    await frame.getByRole("tab", { name: "Extended Tools" }).click();
     await frame.getByRole("button", { name: /OCR 识别/ }).click();
     await expect(
       frame.getByRole("article", { name: "扩展能力详情" }),

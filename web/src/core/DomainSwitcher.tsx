@@ -151,11 +151,7 @@ export function DomainSwitcher({
           </div>
         </div>
       )}
-      {choices(
-        domains.length > 4
-          ? domains.filter(({ id }) => id === activeId)
-          : domains,
-      )}
+      {choices(domains)}
     </nav>
   );
 }

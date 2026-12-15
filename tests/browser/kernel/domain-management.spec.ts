@@ -63,7 +63,7 @@ test("21 个已激活领域可在紧凑切换器中键盘搜索和切换", async
   const navigation = page.getByRole("navigation", { name: "工作台管理" });
   const switcher = navigation.getByRole("button", { name: "切换领域" });
   await expect(switcher).toContainText("已激活 21 个领域");
-  await expect(navigation.getByRole("button")).toHaveCount(2);
+  await expect(navigation.locator(".domain-sidebar-group")).toHaveCount(21);
 
   await switcher.focus();
   await page.keyboard.press("Enter");

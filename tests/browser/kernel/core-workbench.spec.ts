@@ -32,9 +32,8 @@ test("领域管理、工作与待办的同排控件对齐，窄屏可以换行",
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/?view=operations&project_id=${project.result!.id}`);
   await expect(page.getByLabel("本页筛选")).toBeVisible();
-  await expect(page.getByLabel("项目范围")).toHaveValue(
-    String(project.result!.id),
-  );
+  await expect(page.locator(".work-project > summary")).toHaveText("对齐检查");
+  await expect(page.getByLabel("项目范围")).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: "与领域业务分析师讨论" }),
   ).toHaveCount(0);

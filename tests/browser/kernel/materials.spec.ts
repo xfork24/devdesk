@@ -67,7 +67,8 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
   });
   await page.goto(`/?domain=${domain_id}&project_id=${project_id}`);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await frame.getByText("跨项目委托与待办").click();
+  await page.getByRole("button", { name: "项目管理", exact: true }).click();
+  await frame.getByText("委托入口与回报").click();
   await frame.getByText("接单入口（0）").click();
   await frame.getByLabel("入口名称").fill("engineering");
   await frame.getByLabel("工作类型引用").fill("software-development.feature:1");
@@ -77,6 +78,7 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
   await frame.getByLabel("允许的来源项目 ID").fill(source);
   await frame.getByRole("button", { name: "保存入口" }).click();
   await expect(frame.getByText("接单入口（1）")).toBeVisible();
+  await page.getByRole("button", { name: "工作总览", exact: true }).click();
   await frame.getByRole("button", { name: "新 Feature", exact: true }).click();
   const bytes = Buffer.alloc(1024 * 1024 + 63, 97);
   const digest = createHash("sha256").update(bytes).digest("hex");

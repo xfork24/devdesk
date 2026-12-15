@@ -134,6 +134,10 @@ test("领域目录在同一个左栏收起、展开和切换", async ({ page }) 
   await expect(frame.locator("aside.sidebar")).toHaveCount(0);
   await expect(directory).toBeVisible();
   await expect(project).toBeVisible();
+  const topNavigation = sidebar.getByRole("navigation", { name: "工作台导航" });
+  const destinations = ["基础组件", "历史记录", "设置"];
+  await expect(topNavigation.getByRole("button")).toHaveText(destinations);
+  await expect(sidebar.getByText("领域工作台", { exact: true })).toHaveCount(0);
   const frameUrl = await frame.locator("html").evaluate(() => location.href);
   const duplicateSettings = sidebar.getByRole("button", {
     name: "内核设置",
@@ -174,6 +178,8 @@ test("领域目录在同一个左栏收起、展开和切换", async ({ page }) 
 
   await sidebar.getByRole("button", { name: "领域管理" }).click();
   await expect(duplicateSettings).toHaveCount(0);
+  await expect(topNavigation.getByRole("button")).toHaveText(destinations);
+  await expect(sidebar.getByText("领域工作台", { exact: true })).toHaveCount(0);
   await sidebar.getByRole("button", { name: "设置", exact: true }).click();
   await expect(page.getByRole("heading", { name: "数据与运行" })).toBeVisible();
 });

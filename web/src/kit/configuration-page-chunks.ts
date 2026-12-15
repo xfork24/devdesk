@@ -42,7 +42,7 @@ const foundationTabs = [
   ["http", "Tools"],
   ["native", "Harness Tools"],
   ["internal", "Internal Tools"],
-  ["l1", "L1 扩展能力"],
+  ["l1", "Extended Tools"],
 ];
 
 export const configurationTabs = {

@@ -4,6 +4,14 @@ import { DomainProvider } from "../sdk/context";
 import type { Request, Row } from "../sdk/rpc-types";
 import { ConfigurationList } from "./ConfigurationList";
 
+import toolNames from "./extended-tools.zh-CN.json";
+
+// Display labels never replace the protocol identifiers used for lookup.
+const toolTitle = (id: string) =>
+  Object.hasOwn(toolNames, id) ? toolNames[id as keyof typeof toolNames] : id;
+const searchable = (ids: string[]) =>
+  ids.flatMap((id) => [toolTitle(id), id]).join(" ");
+
 function entries(catalog: Row) {
   const materials = catalog.materials;
   const rows: Row[] = (materials?.services ?? []).map((service: Row) => ({
@@ -12,11 +20,11 @@ function entries(catalog: Row) {
     service: service.id,
     version: materials.version,
     data: {
-      qualified_name: [
+      qualified_name: searchable([
         materials.handler,
         ...service.operations,
         service.description,
-      ].join(" "),
+      ]),
     },
   }));
   const methods = new Map(Object.entries<Row>(catalog.rpc ?? {}));
@@ -35,16 +43,16 @@ function entries(catalog: Row) {
     rows.push({
       ...group,
       rpc,
-      name: group.id,
+      name: toolTitle(group.id),
       id: group.reference,
       data: {
-        qualified_name: [
+        qualified_name: searchable([
           ...rpc,
           ...group.handlers,
           ...group.hooks,
           ...group.core_inputs,
           ...group.provided_inputs,
-        ].join(" "),
+        ]),
       },
     });
   }
@@ -53,7 +61,7 @@ function entries(catalog: Row) {
       name: "其他扩展接口",
       id: "rpc",
       rpc: [...methods.keys()],
-      data: { qualified_name: [...methods.keys()].join(" ") },
+      data: { qualified_name: searchable([...methods.keys()]) },
       version: 1,
     });
   return rows;
@@ -67,6 +75,7 @@ function List({ title, items }: { title: string; items?: string[] }) {
       <ul>
         {items.map((id) => (
           <li key={id}>
+            {toolTitle(id) !== id && <span>{toolTitle(id)} · </span>}
             <code>{id}</code>
           </li>
         ))}
@@ -237,10 +246,10 @@ export function L1Catalog({
   const rows = catalog ? entries(catalog) : [];
   const item = rows.find((r) => r.id === selected) ?? rows[0];
   return (
-    <section className="panel" aria-label="L1 扩展能力目录">
+    <section className="panel" aria-label="Extended Tools 目录">
       <div className="panel-heading">
         <div>
-          <h2>L1 扩展能力</h2>
+          <h2>Extended Tools</h2>
           <p>
             当前 Host
             提供的通用服务与已注册扩展。项目权限由当前包的声明和项目策略决定。
