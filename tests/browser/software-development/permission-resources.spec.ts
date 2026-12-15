@@ -324,6 +324,7 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
     "Tools",
     "Harness Tools",
     "Internal Tools",
+    "Extended Tools",
   ]);
   const editor = page.getByRole("region", {
     name: "Sandbox 管理",

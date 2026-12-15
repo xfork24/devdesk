@@ -1102,6 +1102,7 @@ test("配置页面保持 Tab 顺序，当前链接定位且 Tools 调用记录�
     "Tools",
     "Harness Tools",
     "Internal Tools",
+    "Extended Tools",
   ]);
   await page.getByRole("tab", { name: "Tools", exact: true }).click();
   await expect(
