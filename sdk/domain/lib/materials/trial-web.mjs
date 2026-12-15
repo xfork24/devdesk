@@ -79,7 +79,17 @@ try {
     return result;
   }
 
+  // A fresh project may open on its business directory. Keep direct-entry
+  // report packages compatible and choose only an unambiguous report.
+  async function enterReport() {
+    const dayField = frame.getByLabel("业务日");
+    const open = frame.getByRole("button", { name: /^进入/ });
+    await open.or(dayField).first().waitFor();
+    if (!(await dayField.isVisible())) await open.click();
+    await dayField.waitFor();
+  }
   await page.goto(url.href);
+  await enterReport();
   for (const item of inputs) {
     const { revision, files } = item;
     const submit = frame.getByRole("button", { name: "生成报表", exact: true });
@@ -122,6 +132,7 @@ try {
     results.push(proof);
   }
   await page.reload();
+  await enterReport();
   await entry(4).getByText("更正本日数据", { exact: true }).waitFor();
   assert.equal(await entry(5).count(), 0);
   assert.equal(starts.length, 3);

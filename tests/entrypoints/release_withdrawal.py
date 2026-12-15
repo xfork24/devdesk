@@ -91,8 +91,11 @@ def duplicate_request(client, scope, root, target, approval):
         execution_id=root,
     )["record"]
     plan_id = current["data"]["active_plan_revision_id"]
-    gate = client.call("query.workflow_release", **scope, root=root)["decisions"][0]
-    assert gate["signed"] and gate["status"] == "waiting_confirmation"
+    gates = client.call("query.workflow_release", **scope, root=root)["decisions"]
+    gate, = (g for g in gates if g["kind"] == "requirements")
+    assert gate["signed"] and gate["status"] == "waiting_confirmation", {
+        k: gate.get(k) for k in ("kind", "signed", "status", "accept_result", "invalidated")
+    }
     denied(
         client,
         "workflow.decision.request",
