@@ -465,6 +465,23 @@ fn requirements_name_what_the_host_lacks() {
 }
 
 #[test]
+fn singleton_commands_cannot_target_foreign_or_caller_selected_entities() {
+    for fixed in [
+        json!({"type_ref":"another.settings:1"}),
+        json!({"type_ref":"software-development.settings:1","entity_id":"chosen"}),
+        json!({}),
+    ] {
+        let error = software(|manifest| {
+            manifest["services"][0]["operations"]["saveSettings"] = json!({
+                "kind":"command", "target":"domain.entity.put", "fixed":fixed,
+                "project_entity":{"namespace":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","name_prefix":"pref:"}
+            });
+        }).unwrap_err();
+        assert!(error.message.contains("项目单例"), "{error:?}");
+    }
+}
+
+#[test]
 fn service_bindings_must_be_unique_local_and_declared() {
     for field in ["owner", "duplicate", "handler", "undeclared", "recursive"] {
         let error = software(|manifest| {

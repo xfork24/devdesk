@@ -50,7 +50,15 @@
                 "target": { "$ref": "#/$defs/identifier" },
                 "fixed": { "type": "object" },
                 "input_schema": { "type": "object" },
-                "effect": { "enum": ["intake", "start", "track", "status"] }
+                "project_entity": {
+                  "type": "object", "additionalProperties": false,
+                  "required": ["namespace", "name_prefix"],
+                  "properties": {
+                    "namespace": { "type": "string", "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$" },
+                    "name_prefix": { "type": "string", "minLength": 1, "maxLength": 160 }
+                  }
+                },
+                "effect": { "enum": ["intake", "start", "track", "status", "workflow"] }
               }
             }
           }

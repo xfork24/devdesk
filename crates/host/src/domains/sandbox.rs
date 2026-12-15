@@ -128,6 +128,33 @@ pub(super) fn client_read(method: &str) -> bool {
         && contract(method).is_some_and(|contract| contract.access == Access::Read)
 }
 
+// A reducer's workflow permission does not by itself grant the same capability
+// to the page. A separate, possibly narrower, workbench binding is explicit.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum ServiceTarget {
+    Unbound,
+    Workbench,
+    WorkflowOnly,
+}
+
+fn service_target(services: &[Value], method: &str) -> ServiceTarget {
+    let mut access = ServiceTarget::Unbound;
+    for op in services
+        .iter()
+        .filter_map(|s| s["operations"].as_object())
+        .flat_map(|ops| ops.values())
+        .filter(|op| op["target"] == method)
+    {
+        if op["effect"].is_null() {
+            return ServiceTarget::Workbench;
+        }
+        if op["effect"] == "workflow" {
+            access = ServiceTarget::WorkflowOnly;
+        }
+    }
+    access
+}
+
 fn method_allowed(method: &str, requested: &[String]) -> bool {
     use devdesk_core::rpc_contracts::{Access, contract};
     if blocked_method(method) {
@@ -242,7 +269,10 @@ pub(super) fn issue(app: &App, packages: &DomainPackages, params: &Value) -> Res
     let mut methods = binding
         .rpc
         .iter()
-        .filter(|method| method_allowed(method, &binding.rpc))
+        .filter(|method| {
+            method_allowed(method, &binding.rpc)
+                && service_target(&binding.services, method) != ServiceTarget::WorkflowOnly
+        })
         .cloned()
         .collect::<BTreeSet<_>>();
     methods.extend(SAFE_READS.iter().map(|method| (*method).to_owned()));
@@ -398,13 +428,11 @@ pub(super) fn authorize_rpc(
             return Err(permission());
         }
     } else if !method_allowed(method, &binding.rpc)
-        || (!via_service
-            && binding.services.iter().any(|s| {
-                s["operations"].as_object().is_some_and(|ops| {
-                    ops.values()
-                        .any(|op| op["effect"].is_null() && op["target"] == method)
-                })
-            }))
+        || match service_target(&binding.services, method) {
+            ServiceTarget::Workbench => !via_service,
+            ServiceTarget::WorkflowOnly => true,
+            ServiceTarget::Unbound => false,
+        }
     {
         // Migrated business calls must resolve through a declared operation.
         return Err(permission());
@@ -743,6 +771,31 @@ pub(super) async fn asset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workflow_operations_are_not_workbench_permissions() {
+        let services = [json!({"operations":{
+            "run":{"target":"domain.workflow.start","effect":"workflow"},
+            "create":{"target":"domain.entity.put","effect":"workflow"},
+            "preferences":{"target":"domain.entity.put","fixed":{"type_ref":"settings:1"}}
+        }})];
+        assert_eq!(
+            service_target(&services, "domain.workflow.start"),
+            ServiceTarget::WorkflowOnly
+        );
+        assert_eq!(
+            service_target(&services, "domain.entity.put"),
+            ServiceTarget::Workbench
+        );
+        assert_eq!(
+            service_target(&services, "query.workspace"),
+            ServiceTarget::Unbound
+        );
+        assert_eq!(
+            service_target(&[], "domain.entity.put"),
+            ServiceTarget::Unbound
+        );
+    }
 
     #[test]
     fn interrupted_lease_edit_keeps_only_published_claims_and_live_receivers() {

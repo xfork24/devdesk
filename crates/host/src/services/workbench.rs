@@ -68,6 +68,17 @@ fn bind(op: &Value, method: &str, p: &Value) -> Result<(String, Value)> {
             input.insert(key.clone(), value.clone());
         }
     }
+    if let Some(key) = op.get("project_entity") {
+        // A stable resource key, never an authentication or content digest.
+        // Clients may compare revisions but cannot select a different entity.
+        if target != "domain.entity.put" || input.contains_key("entity_id") {
+            return Err(denied());
+        }
+        let namespace = uuid::Uuid::parse_str(text(key, "namespace")?).map_err(|_| invalid())?;
+        let name = format!("{}{}", text(key, "name_prefix")?, text(p, "project_id")?);
+        let id = uuid::Uuid::new_v5(&namespace, name.as_bytes());
+        input.insert("entity_id".into(), json!(id.to_string()));
+    }
     let input = Value::Object(input);
     if let Some(schema) = op.get("input_schema") {
         DomainPackages::validate_service(schema, &input)?;
@@ -251,6 +262,22 @@ mod tests {
         assert!(approved_output(&view, &selector).unwrap()["delivery"].is_null());
     }
     #[test]
+    fn project_singleton_has_a_stable_server_owned_key() {
+        let op = json!({"target":"domain.entity.put","kind":"command",
+            "fixed":{"type_ref":"sample.settings:1"},
+            "project_entity":{"namespace":"6ba7b810-9dad-11d1-80b4-00c04fd430c8","name_prefix":"www."}});
+        let mut p = json!({"project_id":"example.org", "input":{}});
+        let id =
+            |p: &Value| bind(&op, "service.command", p).map(|(_, args)| args["entity_id"].clone());
+        let first = id(&p).unwrap();
+        assert_eq!(first, "74738ff5-5367-5958-9aee-98fffdcd1876");
+        p["project_id"] = json!("other");
+        assert_ne!(id(&p).unwrap(), first);
+        p["input"]["entity_id"] = first;
+        assert!(id(&p).is_err());
+    }
+
+    #[test]
     fn short_operations_preserve_authority_and_reject_effects() {
         let op = json!({"target":"domain.entity.put","kind":"command","fixed":{"type_ref":"sample.item:1"}});
         let p =
@@ -272,7 +299,9 @@ mod tests {
         }
         assert!(bind(&op, "service.query", &p).is_err());
         let mut effect = op;
-        effect["effect"] = json!("intake");
-        assert!(bind(&effect, "service.command", &p).is_err());
+        for kind in ["intake", "workflow"] {
+            effect["effect"] = json!(kind);
+            assert!(bind(&effect, "service.command", &p).is_err());
+        }
     }
 }

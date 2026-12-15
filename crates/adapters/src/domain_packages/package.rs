@@ -206,6 +206,18 @@ impl Package {
             if let Some(operations) = service["operations"].as_object() {
                 for op in operations.values() {
                     let target = op["target"].as_str().unwrap_or_default();
+                    if op.get("project_entity").is_some() {
+                        require(
+                            target == "domain.entity.put"
+                                && op["kind"] == "command"
+                                && op["effect"].is_null()
+                                && op["fixed"]["type_ref"]
+                                    .as_str()
+                                    .is_some_and(|id| id.starts_with(&prefix))
+                                && op["fixed"].get("entity_id").is_none(),
+                            "项目单例仅可用于固定本包对象类型的工作台写入",
+                        )?;
+                    }
                     require(
                         !target.starts_with("service.")
                             && manifest.requires.rpc.iter().any(|s| s == target),

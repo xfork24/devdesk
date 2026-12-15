@@ -6,6 +6,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -23,11 +24,14 @@ from workbench_release import start as start_clean
 
 REPORT = "pile-driving-report.generate"
 REGISTER = "intake-register.register"
+REPORT_GENERATOR = (
+    Path(os.getenv("DEVDESK_REPORT_SOURCE") or ROOT.parent / "chec-integration-test")
+    / "authoring/service_samples.py"
+)
 
 
 def start(host, dataset, web, output):
     # Keep the benchmark environment isolated while selecting the candidate SDK explicitly.
-    import os
     import shlex
 
     sdk = Path(os.environ.get("DEVDESK_SDK", ROOT / "sdk/domain")).resolve()
@@ -549,7 +553,7 @@ def main():
     parser.add_argument(
         "--generator",
         type=Path,
-        default=ROOT.parent / "chec-integration-test/authoring/service_samples.py",
+        default=REPORT_GENERATOR,
     )
     parser.add_argument("--smoke", choices=["input", "draft"])
     args = parser.parse_args()

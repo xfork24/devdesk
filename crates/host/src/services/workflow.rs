@@ -89,8 +89,31 @@ fn invoke(app: &App, r: &Value, method: &str, mut p: Value) -> Result<Value> {
 }
 pub(super) fn execute(app: &App, r: &mut Value, effect: &Value) -> Result<Value> {
     let name = text(effect, "operation")?;
-    let method = text(&r["contract"]["operations"][name], "target")?.to_owned();
+    let operations = r["contract"]["operations"]
+        .as_object()
+        .ok_or_else(invalid)?;
+    let operation = operations.get(name).ok_or_else(denied)?;
+    // Before dedicated workflow bindings, reducers used shared workbench
+    // operations. Keep those contracts executable, including frozen requests.
+    if operation["effect"] != "workflow"
+        && (!operation["effect"].is_null()
+            || operations.values().any(|op| op["effect"] == "workflow"))
+    {
+        return Err(denied());
+    }
+    let method = text(operation, "target")?.to_owned();
     let p = &effect["input"];
+    if operation["effect"] == "workflow" {
+        if operation["fixed"]
+            .as_object()
+            .is_some_and(|fixed| fixed.iter().any(|(k, v)| p.get(k) != Some(v)))
+        {
+            return Err(denied());
+        }
+        if let Some(schema) = operation.get("input_schema") {
+            DomainPackages::validate_service(schema, p)?;
+        }
+    }
     let jobs = r["jobs"].as_array().ok_or_else(invalid)?;
     let allowed = match method.as_str() {
         "domain.entity.put" => p["expected_revision"] == 0 && p["entity_id"].is_string(),

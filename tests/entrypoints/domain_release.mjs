@@ -9,7 +9,7 @@ import { access, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeF
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
 const execFile = promisify(call);
@@ -135,7 +135,12 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
       assert(!reply.error, JSON.stringify(reply.error));
       return reply.result;
     };
-    const install = async (zip) => result("domain.install", { archive: (await bytes(zip)).toString("base64") });
+    const install = async (zip) => {
+      const archive = (await bytes(zip)).toString("base64");
+      if (legacyHost) return result("domain.install", { archive });
+      const review = await result("domain.review", { archive });
+      return result("domain.install", { archive, approved_review_digest: review.review_digest });
+    };
     const active = (domainId) => result("query.domain.active", { domain_id: domainId });
     const activate = async (hash) => result("domain.activate", { digest: hash, epoch: (await active()).epoch });
     const native = async (action, ...args) => JSON.parse(
@@ -218,7 +223,7 @@ try {
   assert.deepEqual(Object.keys(discovery.rpc).sort(), [...basic.rpc].sort());
   await access(path.join(sdk, "web/sdk/domain-sdk.d.ts"));
   await access(path.join(sdk, "web/kit/kit-main.d.ts"));
-  pass.push("All five archive checksums and the packaged SDK capability catalog");
+  pass.push("All archive checksums and the packaged SDK capability catalog");
   await execFile("python3", [path.join(root, "tests/fixtures/domain-packages/build.py"), temp]);
   await execFile("python3", ["-c", `
 from zipfile import ZipFile, ZIP_DEFLATED
@@ -298,10 +303,26 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
         if (name !== "host_version") assert.deepEqual(online[name], value, name);
       }
     }
+    // The CI candidate precedes official signing. Review the original bytes,
+    // then exercise SDK signature verification on a disposable copy only.
+    const { generateKeyPair, signZip, SIGNATURE_FILE } =
+      await import(pathToFileURL(path.join(sdk, "lib/sign.mjs")));
+    const { unzip } = await import(pathToFileURL(path.join(sdk, "lib/zip.mjs")));
+    const { privateKeyPem, publicKeyBase64 } = generateKeyPair();
     for (const archive of archives) {
+      const raw = await bytes(archive);
+      const review = await client.result("domain.review", { archive: raw.toString("base64") });
+      assert.ok(review.review_digest);
+      let target = archive;
+      const keys = [];
+      if (!Object.hasOwn(unzip(raw), SIGNATURE_FILE)) {
+        target = path.join(temp, "test-" + path.basename(archive));
+        await writeFile(target, signZip(raw, { privateKeyPem, keyId: "test-only" }).archive);
+        keys.push("--public-key", publicKeyBase64);
+      }
       await execFile(process.execPath, [
-        path.join(sdk, "cli/devdesk-domain.mjs"), "verify", archive,
-        "--sdk", sdk, "--url", client.base,
+        path.join(sdk, "cli/devdesk-domain.mjs"), "verify", target,
+        "--sdk", sdk, "--url", client.base, ...keys,
       ], { cwd: temp });
     }
     const installed = await client.install(reportArchive);
@@ -313,10 +334,12 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     });
     await client.canRender("pile-driving-report.home", (page) =>
       page.getByRole("tab", { name: "打桩日报", exact: true }));
-    const batches = await client.result("query.domain.entities", {
-      epoch: active.epoch, project_id: project.id, types: ["pile-driving-report.batch:1"],
-    });
-    assert.deepEqual(batches.records, []);
+    const scope = { project_id: project.id, service: "pile-driving-report.generate", version: 1 };
+    const contract = await client.result("service.describe", scope);
+    assert.deepEqual(contract.modes, ["none", "interactive"]);
+    assert.equal(contract.operations, undefined);
+    const requests = await client.result("service.list_requests", scope);
+    assert.deepEqual(requests.items, []);
     assert.deepEqual((await client.result("query.domain.installed")).map((domain) => domain.id),
       ["pile-driving-report"]);
     pass.push("Packaged SDK verifies three archives and the report runs independently of both workbenches");

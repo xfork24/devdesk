@@ -3,9 +3,9 @@
   "domain-onboarding": {"builder":"plugins/domain-onboarding/build.py"},
   "pile-driving-report": {
     "repository":"xfork24/chec-integration-test",
-    "commit":"16e600992c2d3e0bddb94b2b3a11f821e614a636",
-    "version":"0.3.2",
-    "payload_sha256":"426d61dbb28c0ec07a74010fcf621b7727404d6e274537224b69ecfbf68c2a28",
+    "commit":"e9c713b918beaa563d9a89488a5f8efe2539e141",
+    "version":"0.4.0",
+    "payload_sha256":"9d625a29ca3aae7d3ff865dd4532a816ec7fae912b613592ef97987940d9c3ce",
     "builder":"build.sh"
   }
 }

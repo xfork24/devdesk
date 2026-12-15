@@ -20,7 +20,7 @@ axum = "0.8"
 tokio = { version = "1", features = ["full"] }
 futures-util = "0.3"
 mime_guess = "2"
-uuid.workspace = true
+uuid = { workspace = true, features = ["v5"] }
 base64 = "0.22"
 url = "2"
 sha2 = "0.10"

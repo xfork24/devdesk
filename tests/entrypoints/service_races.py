@@ -15,6 +15,7 @@ from pathlib import Path
 
 from domain_services import (
     REPORT,
+    REPORT_GENERATOR,
     ROOT,
     Client,
     Website,
@@ -89,7 +90,7 @@ def main():
     p.add_argument(
         "--generator",
         type=Path,
-        default=ROOT.parent / "chec-integration-test/authoring/service_samples.py",
+        default=REPORT_GENERATOR,
     )
     p.add_argument("--size", type=int, default=150)
     p.add_argument(

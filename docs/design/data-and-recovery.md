@@ -28,6 +28,7 @@ data/
 ├── core/
 │   ├── global.sqlite3                           # 全局配置源、默认选择、项目目录与全局设置 (v25)
 │   ├── domain-packages.sqlite3                  # 领域包安装登记、活动代次与 ZIP 索引
+│   ├── domain-services.sqlite3                  # 服务账本，按需创建，含请求与事件正文
 │   ├── conversations/global/project.sqlite3 # 全局讨论库 (v65，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
 │   └── projects/<project-id>/                   # 空领域 / Core 项目目录
 └── <domain-id>/
@@ -52,6 +53,10 @@ data/
 | `extension_state` | 保存扩展命名空间内的版本化状态。外部扩展可经 Host 回调在当前作用域内读写。 |
 
 L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Host 按归属带走相关操作、资源、状态和版本，清理时保留其他工作仍引用的记录。工程扩展的仓库操作已迁入此账本。`storage migrate` 离线迁移 v64 项目与全局讨论。终态封存包的原始字节和摘要保持不变，旧工程记录在打开该包的临时读取副本时转换。参见[项目基线 SQL](../../sql/project/schema.sql)和[扩展账本实现](../../crates/adapters/src/extensions/extension_ledger.rs)。
+
+### 客户数据隔离目标
+
+上述目录描述当前实现。项目分库、外部领域目录和独占锁分别解决存放与并发问题。服务账本仍位于数据集级目录，所以不能以项目分库证明客户内容已经隔离。目标是按[客户数据归属](organization-boundaries.md#存储与信息安全)分开保存正文与副本，公共索引只保留必要引用。自动重新接入项目、归档回读、缓存命中、备份恢复及清理都要沿用这一约束。旧数据归属不清时保留原范围核对，禁止按目录名猜测客户或自动向新组织开放。
 
 ## 存储分层与数据生命周期
 

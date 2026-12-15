@@ -15,6 +15,7 @@ from pathlib import Path
 
 from domain_services import (
     REPORT,
+    REPORT_GENERATOR,
     ROOT,
     Client,
     External,
@@ -247,6 +248,7 @@ def main():
         "--host", type=Path, default=ROOT / "target/release/devdesk-host"
     )
     parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--generator", type=Path, default=REPORT_GENERATOR)
     parser.add_argument("--web", type=Path, default=ROOT / "web/dist/core")
     parser.add_argument(
         "--out", type=Path, default=ROOT / "review/domain-services/handoff"
@@ -258,7 +260,7 @@ def main():
     subprocess.run(
         [
             sys.executable,
-            args.report.resolve().parents[1] / "authoring/service_samples.py",
+            args.generator,
             out / "samples",
         ],
         check=True,
