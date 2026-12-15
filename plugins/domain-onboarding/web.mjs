@@ -17,6 +17,7 @@ import {
   MaterialPicker,
   MaterialDownload,
   WorkflowDelegations,
+  ServiceRequests,
   WorkflowInstanceView,
   WorkflowStepInput,
   PlanningProgress,
@@ -1813,6 +1814,22 @@ function Case({ request, scope }) {
               "仅对新事项采用新版配置",
             ),
           ),
+        newEntry &&
+          h(ServiceRequests, {
+            key: projectId,
+            projectId,
+            service: "domain-onboarding.intake",
+            version: 1,
+            request,
+            onOpen: (id) => {
+              const item = history.find((record) => record.id === id);
+              if (item?.execution) void open(item);
+              else {
+                setError("接入事项尚未刷新，请稍后重试。");
+                void poll();
+              }
+            },
+          }),
         ...history.map((item) =>
           h(
             "div",

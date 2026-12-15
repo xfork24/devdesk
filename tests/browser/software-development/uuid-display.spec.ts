@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall, domainDefaults } from "../support/domain";
@@ -66,7 +67,7 @@ test("UUID 统一显示八位，同前缀轮次仍使用完整 ID 选择、请�
     resource: `custom-${snapshot}:2`,
   };
   await page.context().route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.sessions")
       return route.fulfill({
         json: { jsonrpc: "2.0", id: call.id, result: { sessions: [session] } },

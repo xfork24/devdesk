@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
@@ -501,7 +502,11 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   let latest = "";
   await page.route("**/rpc", async (route) => {
     const request = route.request().postDataJSON();
-    if (request.method !== "query.domain.entities") return route.continue();
+    if (
+      request.method !== "service.query" ||
+      request.params.operation !== "matter.list"
+    )
+      return route.continue();
     const response = await route.fetch();
     const json = await response.json();
     const records = json.result.records;
@@ -524,10 +529,11 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   const release = page.waitForRequest(
     (req) =>
       req.url().endsWith("/rpc") &&
-      req.postDataJSON()?.method === "query.workflow_release",
+      req.postDataJSON()?.method === "service.query" &&
+      req.postDataJSON()?.params.operation === "matter.execution.release",
   );
   await frame.getByRole("button", { name: "继续办理" }).click();
-  expect((await release).postDataJSON().params.root).toBe(latest);
+  expect((await release).postDataJSON().params.input.root).toBe(latest);
   expect(latest).toBeTruthy();
   await expect(frame.getByRole("region", { name: "全自动规划" })).toBeVisible();
   await frame.getByRole("button", { name: "领域包定义", exact: true }).click();
@@ -578,7 +584,7 @@ for (const missing of [true, false])
         output = crypto.randomUUID();
       let taskReads = 0;
       await page.context().route("**/rpc", (route) => {
-        const { id, method, params: p } = route.request().postDataJSON();
+        const { id, method, params: p } = operationCall(route.request());
         const ok = (result: unknown) =>
           route.fulfill({ json: { jsonrpc: "2.0", id, result } });
         if (

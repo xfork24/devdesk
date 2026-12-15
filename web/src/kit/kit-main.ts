@@ -22,6 +22,7 @@ export * from "./ProjectImprovement";
 export * from "./ProjectOperations";
 export * from "./PlanningProgress";
 export * from "./RoleManager";
+export * from "./ServiceRequests";
 export * from "./RoleConversation";
 export * from "./RuntimePreparationStatus";
 export * from "./RuntimeSettings";

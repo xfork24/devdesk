@@ -1,3 +1,4 @@
+import type { ServiceDescriptor } from "../sdk/domain-services";
 import type { Data } from "../sdk/context";
 import {
   RpcError,
@@ -40,6 +41,7 @@ export type DomainView = {
         renderer: string;
         sdk: number;
         kit?: string;
+        services?: ServiceDescriptor[];
         isolation?: "inline" | "iframe";
         bindings: Binding[];
         styles?: string[];
@@ -64,6 +66,7 @@ export type Directory = {
         renderer: string;
         sdk: number;
         kit?: string;
+        services?: ServiceDescriptor[];
         isolation?: "inline" | "iframe";
         bindings: Binding[];
         styles?: string[];

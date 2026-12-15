@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page, type Locator } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall, domainDefaults } from "../support/domain";
@@ -81,7 +82,7 @@ test("反馈位于当前行左侧且无背景框，新建入口位于左侧顶�
 }, info) => {
   await setup(page);
   await page.route("**/rpc", async (route) => {
-    const c = route.request().postDataJSON();
+    const c = operationCall(route.request());
     if (c.method === "codex.auth.status")
       return route.fulfill({
         json: { jsonrpc: "2.0", id: c.id, result: { authenticated: true } },
@@ -159,7 +160,7 @@ test("角色经验在同一角色切换 Agent 时保持展开，连续输入合�
   const second = await createGlobalAgent(page, "同角色的另一个 Agent");
   const queries: any[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.role_experience") return route.fallback();
     queries.push(call.params);
     await route.fulfill({
@@ -252,7 +253,7 @@ test("创建 Feature 提供全部同项目的前序选项，并说明关联语�
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const c = route.request().postDataJSON();
+    const c = operationCall(route.request());
     if (c.method === "query.domain.entities") {
       const { after, limit } = c.params;
       const start = after
@@ -351,7 +352,7 @@ test("切换 Agent 定义时隔离迟到的会话查询", async ({ page }) => {
     releaseSecondList = resolve;
   });
   await page.route("**/rpc", async (route) => {
-    const c = route.request().postDataJSON();
+    const c = operationCall(route.request());
     let result: any;
     if (c.method === "session.open") {
       requests.push(c);

@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -26,7 +27,7 @@ test("未配置项目打开已失效的规范链接时清理旧引用并显示�
   const reads: string[] = [];
   page.on("request", (request) => {
     if (!request.url().endsWith("/rpc")) return;
-    const call = request.postDataJSON();
+    const call = operationCall(request);
     if (["query.standard", "query.standard_usage"].includes(call.method))
       reads.push(call.params.id);
   });
@@ -51,7 +52,7 @@ test("未配置项目打开已失效的规范链接时清理旧引用并显示�
 test("规范目录为空时移除失效链接并显示空状态", async ({ page }) => {
   const project = await projectWithoutConfiguration(page);
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.configuration_index") return route.continue();
     const response = await route.fetch();
     const value = await response.json();
@@ -80,7 +81,7 @@ test("未配置项目的默认规范已失效时等待选择可用规范", async
     view: "selection",
   });
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.configuration_defaults") return route.continue();
     const response = await route.fetch();
     const value = await response.json();
@@ -149,7 +150,7 @@ test("清理未保存项目草稿中的失效规范，保留独立的测试配�
   const previews: string[] = [];
   page.on("request", (request) => {
     if (!request.url().endsWith("/rpc")) return;
-    const call = request.postDataJSON();
+    const call = operationCall(request);
     if (call.method === "query.project_standard_preview")
       previews.push(call.params.standard_ref);
   });

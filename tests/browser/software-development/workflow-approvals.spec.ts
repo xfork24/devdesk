@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -225,7 +226,7 @@ for (const nested of [false, true]) {
           request: import("@playwright/test").Request,
         ) => {
           if (!request.url().endsWith("/rpc")) return;
-          const call = request.postDataJSON();
+          const call = operationCall(request);
           if (call?.method === "query.orchestration")
             managerRequests.push(call.params);
         };

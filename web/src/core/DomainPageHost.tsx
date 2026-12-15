@@ -1,4 +1,4 @@
-import { bindMaterialScope } from "../sdk/materials";
+import { bindMaterialScope, transferMaterial } from "../sdk/materials";
 import { projectEvents, sharedEvents } from "./shared-events";
 import {
   Suspense,
@@ -19,7 +19,7 @@ import {
   type DomainRoute,
 } from "../sdk/context";
 import type { Request } from "../sdk/rpc-types";
-import { standaloneRequest } from "../sdk/workbench-request";
+import { createRequest, standaloneRequest } from "../sdk/workbench-request";
 import { PageBoundary } from "./PageBoundary";
 import { DomainSandboxHost } from "./DomainSandboxHost";
 import {
@@ -203,9 +203,26 @@ function DomainPage({
     return () => controller.abort();
   }, [lifetime, epoch]);
   // Share the core's own request boundary and cache, scoped to this domain, epoch and lifetime.
+  const services = target?.services;
+  const inlineRequest = useMemo(
+    () => (services ? createRequest(undefined, services) : standaloneRequest),
+    [services],
+  );
   const request = useCallback<Request>(
-    (method, params = {}, options = {}) =>
-      standaloneRequest(
+    (method, params = {}, options = {}) => {
+      if (method.startsWith("bridge.service.")) {
+        if (!lifetime.project || params.project_id !== lifetime.project)
+          return Promise.reject(new Error("材料传输必须属于当前项目"));
+        return transferMaterial(
+          method.slice("bridge.service.".length),
+          params,
+          standaloneRequest,
+          options.signal ?? AbortSignal.timeout(180000),
+          undefined,
+          true,
+        );
+      }
+      return inlineRequest(
         method,
         {
           ...params,
@@ -220,8 +237,9 @@ function DomainPage({
             ),
           ),
         },
-      ),
-    [domainId, epoch, lifetime],
+      );
+    },
+    [domainId, epoch, lifetime, inlineRequest],
   );
   // A handler call ends with the page.
   const invoke = useCallback(

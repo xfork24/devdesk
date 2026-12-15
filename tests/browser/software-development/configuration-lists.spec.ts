@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Locator } from "@playwright/test";
 import { test } from "./fixtures";
 import { rpc, workbenchCall } from "../support/domain";
@@ -38,7 +39,7 @@ test.describe("隔离的角色目录", () => {
     const saveResponse = (confirmed: boolean) =>
       page.waitForResponse((reply) => {
         if (!reply.url().endsWith("/rpc")) return false;
-        const request = reply.request().postDataJSON();
+        const request = operationCall(reply.request());
         return (
           request?.method === "role.revise" &&
           request.operator_confirmed === confirmed
@@ -88,7 +89,7 @@ test.describe("隔离的 Feature 页面", () => {
     const response = page.waitForResponse(
       (reply) =>
         reply.url().endsWith("/rpc") &&
-        reply.request().postDataJSON()?.method === "query.archived_work_cache",
+        operationCall(reply.request())?.method === "query.archived_work_cache",
     );
     await page.goto(
       `/?${new URLSearchParams({ project_id: project.id, feature_id: feature.id })}`,
@@ -112,7 +113,7 @@ for (const phase of ["目录", "详情"] as const) {
         ? "query.configuration_index"
         : "query.configuration_records";
     await page.route("**/rpc", async (route) => {
-      if (route.request().postDataJSON().method !== method)
+      if (operationCall(route.request()).method !== method)
         return route.fallback();
       loading = true;
       await pending;
@@ -126,7 +127,7 @@ for (const phase of ["目录", "详情"] as const) {
           ? page.waitForEvent("requestfailed", {
               predicate: (request) =>
                 request.url().endsWith("/rpc") &&
-                request.postDataJSON().method === "query.configuration_records",
+                operationCall(request).method === "query.configuration_records",
               timeout: 15000,
             })
           : Promise.resolve();
@@ -206,7 +207,7 @@ test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存�
   let release!: () => void;
   const pending = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/rpc", async (route) => {
-    if (route.request().postDataJSON().method !== "query.model_providers")
+    if (operationCall(route.request()).method !== "query.model_providers")
       return route.fallback();
     await pending;
     await route.fallback();
@@ -250,7 +251,7 @@ test("目录读取晚于 Role 详情时保留已加载的职责正文", async ({
   let release!: () => void;
   const pending = new Promise<void>((resolve) => (release = resolve));
   await page.route("**/rpc", async (route) => {
-    if (route.request().postDataJSON().method !== "query.model_providers")
+    if (operationCall(route.request()).method !== "query.model_providers")
       return route.fallback();
     await pending;
     await route.fallback();
@@ -638,7 +639,7 @@ test("MCP 与 HTTP 的接入源、绑定和动作共用排序与首项选择", a
       })),
     );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.integrations") {
       await route.fulfill({
         json: {

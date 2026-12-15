@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -58,7 +59,7 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
       const request = response.request();
       if (!request.url().endsWith("/rpc") || request.method() !== "POST")
         return false;
-      const call = request.postDataJSON();
+      const call = operationCall(request);
       return (
         call.method === "query.configuration_index" &&
         call.params.kind === kind &&
@@ -105,7 +106,7 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
   const starts: string[] = [];
   page.on("request", (request) => {
     if (!request.url().endsWith("/rpc") || request.method() !== "POST") return;
-    const method = request.postDataJSON().method;
+    const method = operationCall(request).method;
     if (
       [
         "manager.open",

@@ -1,3 +1,4 @@
+import { serviceEnvelope, type ServiceDescriptor } from "./domain-services";
 import {
   configurationMutation,
   configurationResponseOutdated,
@@ -24,7 +25,10 @@ import {
 } from "./rpc-types";
 
 let sequence = 0;
-export function createRequest(transport?: Request): Request {
+export function createRequest(
+  transport?: Request,
+  services?: readonly ServiceDescriptor[],
+): Request {
   return async function rpc(
     method: string,
     params: Row = {},
@@ -101,8 +105,11 @@ export function createRequest(transport?: Request): Request {
                     body: JSON.stringify({
                       jsonrpc: "2.0",
                       id,
-                      method,
-                      params,
+                      ...serviceEnvelope(
+                        params.project_id ? services : undefined,
+                        method,
+                        params,
+                      ),
                     }),
                     signal: AbortSignal.any([signal, timeout]),
                   });

@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -72,7 +73,7 @@ async function fixture(
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     switch (call.method) {
       case "query.domain.entities":
@@ -223,7 +224,7 @@ test("a project data error keeps the Host connected and clears after the read re
   const url = await fixture(page);
   let fail = true;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (!fail || call.method !== "query.execution_workspace")
       return route.fallback();
     await route.fulfill({
@@ -262,7 +263,7 @@ test("a manager material link keeps its Feature scope before workspace loading f
     release = resolve;
   });
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (
       ["query.workspace", "query.execution_workspace"].includes(call.method)
     ) {
@@ -321,7 +322,7 @@ test("a stalled domain module lets a material deep link recover at the same addr
     await route.continue();
   });
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.workflow_materials") return route.fallback();
     const result = call.params.output_id
       ? {
@@ -382,7 +383,7 @@ test("材料目录切换时保留原正文，直到所选材料到达", async ({
   const hold = new Promise<void>((resolve) => (release = resolve));
   const nextDetail = new Promise<void>((resolve) => (requested = resolve));
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.workflow_materials") return route.fallback();
     if (call.params.output_id === second.id) {
       requested();
@@ -466,7 +467,7 @@ test("continuous runtime events refresh the manager without starving or busy pol
   });
   let reads = 0;
   await page.route("**/rpc", async (route) => {
-    if (route.request().postDataJSON().method === "query.workflow_progress")
+    if (operationCall(route.request()).method === "query.workflow_progress")
       reads++;
     await route.fallback();
   });
@@ -492,7 +493,7 @@ test("clearing the Feature hides every execution view and ignores a late materia
     releaseMaterials = resolve;
   });
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (
       call.method.startsWith("query.workflow_") ||
       call.method === "query.orchestration"
@@ -567,7 +568,7 @@ test("another root's events do not reread the current Feature context workspace"
   await page.route("**/rpc", async (route) => {
     if (
       ["query.workspace", "query.execution_workspace"].includes(
-        route.request().postDataJSON().method,
+        operationCall(route.request()).method,
       )
     )
       reads++;
@@ -609,7 +610,7 @@ test("manager prepares exact materials and review evidence for a human decision"
     turn_id: "prd-turn",
   };
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.orchestration") {
       await route.fulfill({
         json: {
@@ -740,7 +741,7 @@ test("经理页刷新只展开当前待处理交互，历史折叠后仍可查�
     "补充：验证欢迎文字。",
   ];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.workflow_driver")
       return route.fulfill({
         json: {
@@ -965,7 +966,7 @@ test("manager scopes child confirmations and tool approvals, with errors beside 
     },
   };
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (
       ["query.workflow_instance", "query.workflow_management_summary"].includes(
@@ -1325,7 +1326,7 @@ test("slow controller polling renders its result without overlapping requests an
     maximum = 0,
     calls = 0;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.orchestration") return route.fallback();
     calls++;
     active++;
@@ -1465,7 +1466,7 @@ test("manager context pins its session through delayed role discovery and accept
     }));
   });
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     switch (call.method) {
       case "query.workflow_contexts":
@@ -1919,7 +1920,7 @@ test("manager shows the current blocker without scheduling configuration at desk
   const reason = `${"需要导出哪些字段？".repeat(28)}\n最后一项需要确认导出的时间范围。`;
   const driverReason = `${"正在处理经理的调度状态。".repeat(25)}\n请补充原任务信息。`;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (call.method === "query.orchestration")
       result = { record: { id: "controller", data: { status: "active" } } };
@@ -2007,7 +2008,7 @@ test("经理页区分平台材料与人工输入，并保留过期的人工回�
   let fail = true;
   const commands: any[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (call.method === "query.orchestration")
       result = {
@@ -2108,7 +2109,7 @@ test("Agent 模式在经理页展示步骤人工确认并保留失败结果给�
   const url = await fixture(page);
   let submitted: any;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (call.method === "query.orchestration")
       result = {
@@ -2241,7 +2242,7 @@ test("流程经理只保留审批入口和接管操作，状态刷新恢复后�
   let status = "active";
   const commands: { method: string; params: any }[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.orchestration") {
       expect(call.params.root_instance_id).toBe("read-instance");
       if (failRead)
@@ -2321,7 +2322,7 @@ test("paused root manager resumes its frozen sources without configuration contr
   const url = await fixture(page);
   let adopted: Record<string, unknown> | undefined;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (call.method === "query.orchestration") {
       result = {
@@ -2427,7 +2428,7 @@ test("a timed-out adopted configuration can be read again using its diagnostic I
   let trace: string | undefined;
   let reads = 0;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.work_configuration" && ++reads === 1) {
       expect(call.params.view).toBe("selection");
       trace = (await route.request().allHeaders())["x-devdesk-trace-id"];
@@ -2466,7 +2467,7 @@ test("Standard and authorization open independently on one row without compariso
   const reads: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/rpc"))
-      reads.push(request.postDataJSON().method);
+      reads.push(operationCall(request).method);
   });
   await page.goto(url);
   const standard = page
@@ -2537,7 +2538,7 @@ for (const catalogState of ["pending", "failed"] as const) {
       release = resolve;
     });
     await page.route("**/rpc", async (route) => {
-      const call = route.request().postDataJSON();
+      const call = operationCall(route.request());
       let result: any;
       if (call.method === "query.configuration_index") {
         if (catalogState === "pending") await blocked;
@@ -2708,7 +2709,7 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
     lifecycle: "idle",
   };
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     switch (call.method) {
       case "query.workflow_executions":
@@ -3468,7 +3469,7 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
   ];
   const executionReads: string[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result;
     if (call.method === "query.workflow_contexts") {
       const selected = entries.filter(
@@ -3737,7 +3738,7 @@ test("阶段目录分隔子任务，并展开链接指向的子任务和角色",
     },
   ];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.workflow_contexts") {
       return route.fulfill({
         json: { jsonrpc: "2.0", id: call.id, result: { agents: [] } },
@@ -3810,7 +3811,7 @@ test("workflow approval keeps its original draft versions and command identity a
   let revision = 5;
   const submitted: any[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "workflow.step.approve") {
       submitted.push(call.params);
       return route.fulfill({
@@ -3928,7 +3929,7 @@ test("a passing Red baseline shows manager recovery without approval controls", 
     "detail=overview",
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.workflow_instance") return route.fallback();
     const runtime = {
       owner_id: "read-feature",
@@ -4014,7 +4015,7 @@ test("parallel supplemental inputs retain separate drafts and original control v
   let revision = 5;
   const submitted: any[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "workflow.step.input") {
       submitted.push(call.params);
       return route.fulfill({
@@ -4117,7 +4118,7 @@ test("folded work configuration is lazy and Standard apply keeps its original re
   const defaults = new Promise<void>((resolve) => (releaseDefaults = resolve));
   let defaultsLoading = false;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (call.method === "query.project_configuration") {
       defaultsLoading = true;
@@ -4281,7 +4282,7 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
   }));
   const statusReads: any[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result;
     if (call.method === "query.workflow_executions") {
       result = { records: [] };
@@ -4385,7 +4386,7 @@ async function verifyWorkflowReconciliation(page: Page, cancelled: boolean) {
     ? "workflow.execution.reconcile"
     : "workflow.step.retry";
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === action) {
       if (cancelled) expect(call.params.payload.resolution).toBe("inspect");
       expect(call.params.payload).toMatchObject({
@@ -4570,7 +4571,7 @@ test("workflow overview opens stage progress and bounded step actions together",
   await page.goto("about:blank");
   const calls: { method: string; params: any }[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     calls.push(call);
     if (call.method === "query.workflow_executions") {
       return route.fulfill({
@@ -4684,7 +4685,7 @@ test("manual background bodies load only for the selected disclosure", async ({
   const url = await fixture(page, undefined, false, contexts);
   const bodies: string[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.workflow_contexts") return route.fallback();
     if (call.params.context_id) bodies.push(call.params.context_id);
     await route.fulfill({
@@ -4726,7 +4727,7 @@ test("经理待接纳产物与真正的人工确认分别展示", async ({ page 
   let pendingHuman = false;
   const accepted: any[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (call.method === "workflow.step.accept") {
       accepted.push(call.params);
@@ -4862,7 +4863,7 @@ test("经理待接纳产物与真正的人工确认分别展示", async ({ page 
 async function managerReviewLinks(page: Page, review: string) {
   const url = await fixture(page);
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.orchestration") return route.fallback();
     await route.fulfill({
       json: {

@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Response } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -8,11 +9,11 @@ test("配置页面用轻量启动和项目目录，配置变更通过 SSE 更新
   const methods: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/rpc"))
-      methods.push(request.postDataJSON().method);
+      methods.push(operationCall(request).method);
   });
   const isBootstrap = (response: Response) =>
     response.url().endsWith("/rpc") &&
-    response.request().postDataJSON()?.method === "query.ui_bootstrap";
+    operationCall(response.request())?.method === "query.ui_bootstrap";
   const [bootstrap] = await Promise.all([
     page.waitForResponse(isBootstrap),
     page.goto("/?tab=actors&feature_id=retained-selection"),
@@ -132,7 +133,7 @@ test("项目预览后台刷新保留可操作表单与角色绑定", async ({ pa
   });
   await page.route("**/rpc", async (route) => {
     if (
-      route.request().postDataJSON().method !== "query.project_standard_preview"
+      operationCall(route.request()).method !== "query.project_standard_preview"
     )
       return route.continue();
     const response = await route.fetch();
@@ -172,7 +173,7 @@ test("项目预览后台刷新保留可操作表单与角色绑定", async ({ pa
 test("配置索引跨页复用，仅读取默认或明确选中的配置正文", async ({ page }) => {
   const methods: string[] = [];
   page.on("request", (r) => {
-    if (r.url().endsWith("/rpc")) methods.push(r.postDataJSON().method);
+    if (r.url().endsWith("/rpc")) methods.push(operationCall(r).method);
   });
   await page.goto("/?tab=actors");
   const list = page
@@ -245,7 +246,7 @@ test("项目目录索引按范围复用，浏览器前进与后退保留选择",
   const reads: string[] = [];
   page.on("request", (request) => {
     if (!request.url().endsWith("/rpc")) return;
-    const call = request.postDataJSON();
+    const call = operationCall(request);
     if (
       call.method === "query.configuration_index" &&
       !call.params.kind &&
@@ -286,7 +287,7 @@ test("模型目录慢或失败时仍能编辑；切回复用，换账号隔离",
     fail = false;
   const held = new Promise<void>((done) => (release = done));
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.model_catalog_identity")
       return route.fulfill({
         json: {

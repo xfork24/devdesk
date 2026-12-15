@@ -282,6 +282,9 @@ impl DomainPackages {
                     .iter()
                     .map(|target| {
                         let mut value = json!(target);
+                        if allow_inline && !package.manifest.services.is_empty() {
+                            value["services"] = json!(package.manifest.services);
+                        }
                         value["isolation"] = json!(if allow_inline
                             && matches!(target.isolation, Some(UiIsolation::Inline))
                         {
@@ -385,6 +388,7 @@ impl DomainPackages {
             export: binding.export.clone(),
             styles: target.styles.clone(),
             rpc: package.manifest.requires.rpc.clone(),
+            services: package.manifest.services.clone(),
         })
     }
 

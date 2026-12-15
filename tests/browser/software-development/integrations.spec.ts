@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page, type Route } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -11,7 +12,7 @@ test("工具核对保留首次编辑版本、证据和冲突请求身份", async
   let readsAtNewRevision = 0;
   const attempts: any[] = [];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.history" && call.params.scope === "global") {
       if (revision === 2) readsAtNewRevision += 1;
       return route.fulfill({
@@ -372,7 +373,7 @@ test("接入源加载完成前不能把已有草稿作为新建提交", async ({
     release = resolve;
   });
   await page.route("**/rpc", async (route) => {
-    if (route.request().postDataJSON().method === "query.integrations")
+    if (operationCall(route.request()).method === "query.integrations")
       await loaded;
     await route.fallback();
   });
@@ -451,7 +452,7 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
   });
   await page.route("**/rpc", async (route) => {
     if (
-      route.request().postDataJSON().method === "query.configuration_defaults"
+      operationCall(route.request()).method === "query.configuration_defaults"
     ) {
       defaultsRequested();
       await defaultsGate;
@@ -486,7 +487,7 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
   ).toBeVisible({ timeout: 90000 });
   const discoveryRetries: any[] = [];
   const lostDiscoveryResponse = async (route: Route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "integration.discover") return route.fallback();
     discoveryRetries.push(call.params);
     return route.fulfill({
@@ -569,7 +570,7 @@ test("MCP 页面实际发现 stdio 服务、只授权选中工具并查看 Docke
     .toBe("succeeded");
   const retried: any[] = [];
   const lostCreationResponse = async (route: Route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "integration.test") return route.fallback();
     retried.push(call.params);
     return route.fulfill({

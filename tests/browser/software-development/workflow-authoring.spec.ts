@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall, domainDefaults } from "../support/domain";
@@ -536,7 +537,7 @@ test("基础组件、Capability 与 Agent 通过精确引用组合，跨 tab 保
   const runtimeRequests: string[] = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/rpc")) {
-      const { method } = request.postDataJSON();
+      const { method } = operationCall(request);
       if (["session.open", "conversation.send"].includes(method))
         runtimeRequests.push(method);
     }
@@ -1011,7 +1012,7 @@ test("项目默认绑定保存后按所选 Standard 冻结 Feature 执行配置"
   await page.route("**/rpc", async (route) => {
     if (
       !["query.workspace", "query.ui_bootstrap"].includes(
-        route.request().postDataJSON().method,
+        operationCall(route.request()).method,
       )
     )
       return route.fallback();

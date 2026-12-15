@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { mkdtempSync } from "node:fs";
@@ -51,7 +52,7 @@ test("待接单委托和本地 Feature 共用工作队列，接单后沿用来�
   };
   let accepted = false;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result;
     switch (call.method) {
       case "query.workspace":
@@ -149,7 +150,7 @@ async function creationFixture(
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (
       ["query.workspace", "query.execution_workspace"].includes(call.method)
@@ -478,7 +479,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     switch (call.method) {
       case "query.execution_workspace":
@@ -684,7 +685,7 @@ test("在工作总览展开分支并选择 Feature，在执行工作台显式启
   );
   let edited: any;
   const editRouting: Parameters<Page["route"]>[1] = async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.domain.entities") {
       await route.fulfill({
         json: {
@@ -856,7 +857,7 @@ test("工作总览在分页前按 Feature 创建顺序从新到旧排列", async
     route.fulfill({ json: { setup_required: false } }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result;
     if (call.method === "query.domain.entities") {
       result = call.params.after
@@ -922,7 +923,7 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
     route.fulfill({ json: { setup_required: false } }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.domain.entities") {
       const { after, filter, limit, types } = call.params;
       const window = filter?.window;
@@ -1169,7 +1170,7 @@ async function confirmationFixture(page: Page, delivery = false) {
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     switch (call.method) {
       case "query.execution_workspace":

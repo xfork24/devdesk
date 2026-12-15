@@ -69,6 +69,7 @@ export async function transferMaterial(
   request: Request,
   signal: AbortSignal,
   token?: string,
+  serviceTransfer = false,
 ) {
   const headers = new Headers();
   if (token) headers.set("x-devdesk-domain-bridge", token);
@@ -84,15 +85,60 @@ export async function transferMaterial(
         )?.[1]
       : undefined;
   if (scope) signal = AbortSignal.any([signal, scope.signal]);
+  const service = serviceTransfer
+    ? { service: params.service, version: params.version }
+    : {};
+  const prefix = serviceTransfer ? "service.upload." : "material.";
+  if (serviceTransfer && ["download", "preview"].includes(action)) {
+    const { request_id, file_id, revision } = params;
+    let cursor: number | null = 0;
+    let actual: Row | undefined;
+    do {
+      const page: { items: Row[]; next_cursor: number | null } = await request(
+        "service.files",
+        { ...service, project_id, request_id, cursor, limit: 256 },
+        { signal, fresh: true },
+      );
+      actual = page.items.find(
+        (entry) => entry.file_id === file_id && entry.revision === revision,
+      );
+      cursor = page.next_cursor;
+    } while (!actual && cursor !== null);
+    if (!actual || actual.size > limit)
+      throw new Error("交付文件不存在或修订已更改");
+    const query = new URLSearchParams({
+      project_id,
+      request_id,
+      file_id,
+      revision: String(revision),
+      service: params.service,
+      version: String(params.version),
+    });
+    const response = await checked(
+      await fetch("/service/file?" + query, { headers, signal }),
+    );
+    const bytes = await response.arrayBuffer();
+    if (
+      response.headers.get("etag") !== '"' + actual.sha256 + '"' ||
+      bytes.byteLength !== actual.size ||
+      (await sha(bytes)) !== actual.sha256
+    )
+      throw new Error("交付文件校验失败");
+    signal.throwIfAborted();
+    if (action === "preview") return { bytes, media_type: actual.media_type };
+    saveFile(bytes, actual.name, "application/octet-stream");
+    return { name: actual.name, sha256: actual.sha256 };
+  }
   if (action === "upload") {
     const file = params.file;
     if (!(file instanceof File) || file.size > limit)
       throw new Error("单个文件不能超过 64 MiB");
     const begin = {
+      ...service,
       project_id,
       domain_epoch,
       discussion_id,
-      command_id: params.command_id,
+      command_id: params.command_id ?? crypto.randomUUID(),
       purpose: params.purpose,
       parent: params.parent,
       name: file.name,
@@ -100,7 +146,7 @@ export async function transferMaterial(
       sha256: await sha(await file.arrayBuffer()),
     };
     const { upload_id, offset, chunk_size } = await request(
-      "material.begin",
+      prefix + "begin",
       begin,
       { signal },
     );
@@ -113,16 +159,23 @@ export async function transferMaterial(
           offset: String(next),
           sha256: await sha(bytes),
         });
+        if (serviceTransfer) {
+          query.set("service", params.service);
+          query.set("version", String(params.version));
+        }
         if (discussion_id) query.set("discussion_id", discussion_id);
         if (domain_epoch !== undefined)
           query.set("domain_epoch", String(domain_epoch));
         const response = await checked(
-          await fetch("/materials/chunk?" + query, {
-            method: "POST",
-            body: bytes,
-            headers,
-            signal,
-          }),
+          await fetch(
+            (serviceTransfer ? "/service/chunk?" : "/materials/chunk?") + query,
+            {
+              method: "POST",
+              body: bytes,
+              headers,
+              signal,
+            },
+          ),
         );
         const progress = (await response.json()).offset;
         if (
@@ -134,13 +187,14 @@ export async function transferMaterial(
         next = progress;
       }
       return await request(
-        "material.commit",
-        { project_id, upload_id, domain_epoch, discussion_id },
+        prefix + "commit",
+        { ...service, project_id, upload_id, domain_epoch, discussion_id },
         { signal },
       );
     } catch (error) {
       if (signal.aborted && signal.reason?.name === "AbortError")
-        await request("material.cancel", {
+        await request(prefix + "cancel", {
+          ...service,
           project_id,
           upload_id,
           domain_epoch,
@@ -209,18 +263,20 @@ export async function transferMaterial(
   if (action === "read") return new Uint8Array(body);
   const ticket = response.headers.get("x-devdesk-download");
   if (!ticket) throw new Error("下载回执缺少传输身份，请重试");
-  const anchor = document.createElement("a");
-  anchor.href = URL.createObjectURL(
-    new Blob([body], { type: actual.media_type }),
-  );
-  anchor.download = actual.name;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60000);
+  saveFile(body, actual.name, actual.media_type);
   await request(
     "material.received",
     { project_id, domain_epoch, discussion_id, reference: actual, ticket },
     { signal },
   );
+}
+
+function saveFile(body: ArrayBuffer, name: string, mediaType: string) {
+  const anchor = document.createElement("a");
+  anchor.href = URL.createObjectURL(new Blob([body], { type: mediaType }));
+  anchor.download = name;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(anchor.href), 60000);
 }
 
 function send(action: string, params: Row, signal?: AbortSignal) {

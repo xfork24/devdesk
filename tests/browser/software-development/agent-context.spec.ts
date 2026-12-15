@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { test } from "./fixtures";
@@ -211,7 +212,7 @@ test("来源不可用时明确显示经验目录为历史摘要", async ({ page 
   const agent =
     defaults.role_agent_bindings["software-development.role-analyst:2"];
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.role_experience") return route.fallback();
     return route.fulfill({
       json: {
@@ -318,7 +319,7 @@ test("经验分页、引用、展开、删除及来源会话", async ({ page }, 
   const requestLabel = `${sender.name} → ${sourceAgent}`;
   const replyLabel = `${sourceAgent} → ${sender.name}`;
   await page.route("**/rpc", async (route) => {
-    const { method, params, id } = route.request().postDataJSON();
+    const { method, params, id } = operationCall(route.request());
     let result;
     switch (method) {
       case "query.role_experience": {
@@ -670,7 +671,7 @@ test("从历史会话切换角色后归档 Agent 退出候选列表", async ({ p
     },
   };
   await page.route("**/rpc", async (route) => {
-    const { id, method, params } = route.request().postDataJSON();
+    const { id, method, params } = operationCall(route.request());
     let result;
     if (method === "query.agent_revision" && params.id === historical.id) {
       result = historical;
@@ -747,7 +748,7 @@ test("已结束的会话可继承续聊并可删除历史轮次或会话", async
   const writes: object[] = [];
   let sent: object | undefined;
   await page.route("**/rpc", async (route) => {
-    const { method, params, id } = route.request().postDataJSON();
+    const { method, params, id } = operationCall(route.request());
     let result;
     switch (method) {
       case "query.sessions":
@@ -952,7 +953,7 @@ test("固定合约下从当前项目经验提交改进反馈，重试复用请�
   });
   const sends: unknown[] = [];
   await page.route("**/rpc", async (route) => {
-    const { method, params, id } = route.request().postDataJSON();
+    const { method, params, id } = operationCall(route.request());
     let result;
     switch (method) {
       case "query.workflow_improvement":

@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -68,7 +69,7 @@ test("项目中替换共享 Standard 的 Spec 后生成命名项目快照，采�
   const capture = page.waitForResponse(
     (response) =>
       response.url().endsWith("/rpc") &&
-      response.request().postDataJSON()?.method === "standard.capture",
+      operationCall(response.request())?.method === "standard.capture",
   );
   await save.click();
   const result = await (await capture).json();

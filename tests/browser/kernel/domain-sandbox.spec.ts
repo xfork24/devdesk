@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { intakePackage, softwarePackage } from "../support/artifacts";
 import { expect, test } from "../support/kernel";
 
@@ -38,9 +39,9 @@ test("隔离工作流链接打开对应的原始事件、冻结输入和外部�
   );
   await page.context().route("**/rpc", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
-    const { id, method, params, domain_bridge } = route
-      .request()
-      .postDataJSON();
+    const { id, method, params, domain_bridge } = operationCall(
+      route.request(),
+    );
     const result =
       method === "query.session" && params.event_id === "linked-event"
         ? { event: { content: "原始事件正文" } }
@@ -248,7 +249,7 @@ test("隔离软件工作台未选项目时可以读取配置目录", async ({ pa
       .waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/rpc" &&
-          response.request().postDataJSON()?.method === method,
+          operationCall(response.request())?.method === method,
       )
       .then((response) => response.json());
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
@@ -361,7 +362,7 @@ test("隔离软件工作台读取所属项目的配置和历史，并链接到�
   const replyFor = (method: string) =>
     page.waitForResponse((response) => {
       if (new URL(response.url()).pathname !== "/rpc") return false;
-      const request = response.request().postDataJSON();
+      const request = operationCall(response.request());
       return (
         request?.method === method && request.params?.project_id === projectId
       );
@@ -433,7 +434,7 @@ test("隔离软件工作台可创建 Feature 和保存项目流程草稿", async
   // Exercise the real bridge and Host for all operations. Emulate only the
   // unrelated repository checkout completion without contacting GitHub.
   await page.route("**/rpc", async (route) => {
-    const method = route.request().postDataJSON()?.method;
+    const method = operationCall(route.request())?.method;
     if (!["query.ui_bootstrap", "query.workspace"].includes(method)) {
       return route.fallback();
     }
@@ -452,7 +453,7 @@ test("隔离软件工作台可创建 Feature 和保存项目流程草稿", async
     page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === "/rpc" &&
-        response.request().postDataJSON()?.method === method,
+        operationCall(response.request())?.method === method,
     );
   const sidebar = page.locator("aside.sidebar");
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
@@ -596,7 +597,7 @@ test("内核设置通过受信会话加载模型服务商和模板，并发起�
       .waitForResponse(
         (response) =>
           new URL(response.url()).pathname === "/rpc" &&
-          response.request().postDataJSON()?.method === method,
+          operationCall(response.request())?.method === method,
       )
       .then(async (response) => {
         expect(response.request().postDataJSON().domain_bridge).toBeUndefined();
@@ -642,7 +643,7 @@ test.describe("隔离讨论", () => {
         page.waitForResponse(
           (response) =>
             new URL(response.url()).pathname === "/rpc" &&
-            response.request().postDataJSON()?.method === method,
+            operationCall(response.request())?.method === method,
         );
       const { epoch } = (
         await kernel.rpc("query.domain.active", { domain_id: domain })
@@ -750,7 +751,23 @@ test("软件开发的隔离页面使用预期的浏览器与 RPC 权限", async 
       params: { project_id: project.result?.id },
     },
   });
-  expect((await signing.json()).error?.data?.code).toBe(
+  expect((await signing.json()).error?.data?.code).toBe("permission_denied");
+  const viaService = await page.request.post("/rpc", {
+    data: {
+      jsonrpc: "2.0",
+      id: 2,
+      method: "service.command",
+      domain_bridge: bridge_token,
+      params: {
+        project_id: project.result?.id,
+        service: "software-development.intake",
+        version: 1,
+        operation: "feature.execution.step.approve",
+        input: {},
+      },
+    },
+  });
+  expect((await viaService.json()).error?.data?.code).toBe(
     "operator_confirmation_required",
   );
   expect(methods).toEqual(

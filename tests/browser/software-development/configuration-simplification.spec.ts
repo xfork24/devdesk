@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall, domainDefaults } from "../support/domain";
@@ -65,7 +66,7 @@ test("OAuth 登录组件诊断与执行镜像分别展示", async ({
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "query.workspace") {
       const response = await route.fetch();
       const body = await response.json();
@@ -259,7 +260,7 @@ test("网页登录展示阶段并可在准备阶段取消", async ({ page }) => 
     finish = resolve;
   });
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "codex.auth.start") {
       await done;
       await route.fulfill({
@@ -327,7 +328,7 @@ test("授权地址返回后立即打开新页，工作区刷新不阻塞", async
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "codex.auth.start") {
       hold = true;
       await route.fulfill({
@@ -644,7 +645,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
     allEvents.find((event) => event.id === id);
   let questionAnswer: any;
   await context.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result;
     if (call.method === "session.open") result = { id: session.id };
     else if (call.method === "query.sessions")
@@ -1006,7 +1007,7 @@ test("流式与历史回复易读，工具摘要保留参数、结果和原始�
   await link.focus();
   await page.waitForResponse((response) => {
     if (!response.url().endsWith("/rpc")) return false;
-    const call = response.request().postDataJSON();
+    const call = operationCall(response.request());
     return call?.method === "query.session" && call.params.cursor > 0;
   });
   await page.evaluate(
@@ -1044,7 +1045,7 @@ test("刷新设置恢复同一待授权请求，取消仍指向原登录", async
   let cancelled = "";
   let starts = 0;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method === "codex.auth.start") starts += 1;
     if (call.method === "codex.auth.status") {
       await route.fulfill({
@@ -1094,7 +1095,7 @@ test("顶部授权等待提示在登录结束或取消后消失，刷新不恢�
     authUrl: "https://auth.openai.com/authorize?fixture=banner",
   };
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result;
     if (call.method === "runtime.preparation_status") {
       result = {
@@ -1261,7 +1262,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     const response = page.waitForResponse(
       (r) =>
         r.url().endsWith("/rpc") &&
-        r.request().postDataJSON()?.method === "project.configuration.update",
+        operationCall(r.request())?.method === "project.configuration.update",
     );
     await panel
       .getByRole("button", { name: "保存项目配置", exact: true })

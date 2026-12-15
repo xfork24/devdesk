@@ -1,0 +1,488 @@
+{
+  "id": "domain-onboarding.intake",
+  "version": 1,
+  "title": "领域接入与需求确认",
+  "handler": "domain-onboarding.intake",
+  "modes": [
+    "interactive"
+  ],
+  "max_files": 16,
+  "input_schema": {
+    "type": "object",
+    "required": [
+      "title",
+      "request"
+    ],
+    "properties": {
+      "title": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 200
+      },
+      "request": {
+        "type": "string",
+        "pattern": "\\S",
+        "maxLength": 6000
+      },
+      "target_digest": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "business": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,63}$"
+      },
+      "frontend": {
+        "enum": [
+          "external",
+          "internal",
+          "workbench",
+          "headless"
+        ]
+      },
+      "delivery_modes": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "enum": [
+            "none",
+            "interactive"
+          ]
+        },
+        "uniqueItems": true
+      }
+    },
+    "additionalProperties": false,
+    "dependentRequired": {
+      "target_digest": [
+        "business"
+      ],
+      "business": [
+        "target_digest"
+      ]
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": [
+      "stage",
+      "file_id",
+      "sha256",
+      "approval_digest"
+    ]
+  },
+  "operations": {
+    "matter.stopReply": {
+      "kind": "command",
+      "target": "conversation.cancel"
+    },
+    "matter.deleteReply": {
+      "kind": "command",
+      "target": "conversation.delete_turn"
+    },
+    "matter.reply": {
+      "kind": "command",
+      "target": "conversation.send"
+    },
+    "matter.purge": {
+      "kind": "command",
+      "target": "domain.entity.purge"
+    },
+    "matter.save": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "domain-onboarding.onboarding:1"
+      }
+    },
+    "matter.authorize": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "domain-onboarding.authorization:1"
+      }
+    },
+    "matter.track": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "domain-onboarding.tracking:1"
+      }
+    },
+    "matter.legacyReport": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "domain-onboarding.matter:1"
+      }
+    },
+    "matter.legacyRequest": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "domain-onboarding.application:1"
+      }
+    },
+    "matter.legacyExtension": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "domain-onboarding.expansion:1"
+      }
+    },
+    "matter.legacyDispatch": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "fixed": {
+        "type_ref": "domain-onboarding.handoff:1"
+      }
+    },
+    "matter.start": {
+      "kind": "command",
+      "target": "domain.workflow.start",
+      "input_schema": {
+        "type": "object",
+        "required": [
+          "entity_id",
+          "project_id",
+          "command_id",
+          "expected_revision"
+        ],
+        "not": {
+          "required": [
+            "workflow_ref"
+          ]
+        }
+      }
+    },
+    "matter.answer": {
+      "kind": "command",
+      "target": "interaction.answer"
+    },
+    "matter.orchestration.input": {
+      "kind": "command",
+      "target": "orchestration.input"
+    },
+    "matter.orchestration.resume": {
+      "kind": "command",
+      "target": "orchestration.resume"
+    },
+    "matter.orchestration.takeover": {
+      "kind": "command",
+      "target": "orchestration.takeover"
+    },
+    "matter.configure": {
+      "kind": "command",
+      "target": "project.configuration.update"
+    },
+    "matter.list": {
+      "kind": "query",
+      "target": "query.domain.entities"
+    },
+    "matter.detail": {
+      "kind": "query",
+      "target": "query.domain.entity"
+    },
+    "matter.targets": {
+      "kind": "query",
+      "target": "query.domain.extension_targets"
+    },
+    "matter.execution": {
+      "kind": "query",
+      "target": "query.domain.workflow"
+    },
+    "matter.task": {
+      "kind": "query",
+      "target": "query.execution_task"
+    },
+    "matter.history": {
+      "kind": "query",
+      "target": "query.history"
+    },
+    "matter.planning": {
+      "kind": "query",
+      "target": "query.orchestration"
+    },
+    "matter.settings": {
+      "kind": "query",
+      "target": "query.project_configuration"
+    },
+    "matter.experience": {
+      "kind": "query",
+      "target": "query.role_experience"
+    },
+    "matter.discussion": {
+      "kind": "query",
+      "target": "query.session"
+    },
+    "matter.discussions": {
+      "kind": "query",
+      "target": "query.sessions"
+    },
+    "matter.configuration": {
+      "kind": "query",
+      "target": "query.work_configuration"
+    },
+    "matter.execution.contexts": {
+      "kind": "query",
+      "target": "query.workflow_contexts"
+    },
+    "matter.execution.delegation": {
+      "kind": "query",
+      "target": "query.workflow_delegation"
+    },
+    "matter.execution.driver": {
+      "kind": "query",
+      "target": "query.workflow_driver"
+    },
+    "matter.execution.driver_summary": {
+      "kind": "query",
+      "target": "query.workflow_driver_summary"
+    },
+    "matter.execution.executions": {
+      "kind": "query",
+      "target": "query.workflow_executions"
+    },
+    "matter.execution.improvement": {
+      "kind": "query",
+      "target": "query.workflow_improvement"
+    },
+    "matter.execution.instance": {
+      "kind": "query",
+      "target": "query.workflow_instance"
+    },
+    "matter.execution.materials": {
+      "kind": "query",
+      "target": "query.workflow_materials"
+    },
+    "matter.execution.progress": {
+      "kind": "query",
+      "target": "query.workflow_progress"
+    },
+    "matter.execution.record": {
+      "kind": "query",
+      "target": "query.workflow_record"
+    },
+    "matter.execution.release": {
+      "kind": "query",
+      "target": "query.workflow_release"
+    },
+    "matter.workspace": {
+      "kind": "query",
+      "target": "query.workspace"
+    },
+    "matter.deleteDiscussion": {
+      "kind": "command",
+      "target": "session.delete"
+    },
+    "matter.discuss": {
+      "kind": "command",
+      "target": "session.open"
+    },
+    "matter.override": {
+      "kind": "command",
+      "target": "work.configuration.update"
+    },
+    "matter.execution.cancel": {
+      "kind": "command",
+      "target": "workflow.cancel"
+    },
+    "matter.execution.complete": {
+      "kind": "command",
+      "target": "workflow.complete"
+    },
+    "matter.execution.delegation.accept": {
+      "kind": "command",
+      "target": "workflow.delegation.accept"
+    },
+    "matter.execution.delegation.answer": {
+      "kind": "command",
+      "target": "workflow.delegation.answer"
+    },
+    "matter.execution.delegation.cancel": {
+      "kind": "command",
+      "target": "workflow.delegation.cancel"
+    },
+    "matter.execution.delegation.publish": {
+      "kind": "command",
+      "target": "workflow.delegation.publish"
+    },
+    "matter.execution.delegation.reject": {
+      "kind": "command",
+      "target": "workflow.delegation.reject"
+    },
+    "matter.execution.delegation.resume": {
+      "kind": "command",
+      "target": "workflow.delegation.resume"
+    },
+    "matter.execution.delegation.review": {
+      "kind": "command",
+      "target": "workflow.delegation.review"
+    },
+    "matter.execution.execution.reconcile": {
+      "kind": "command",
+      "target": "workflow.execution.reconcile"
+    },
+    "matter.execution.improvement.configure": {
+      "kind": "command",
+      "target": "workflow.improvement.configure"
+    },
+    "matter.execution.improvement.decide": {
+      "kind": "command",
+      "target": "workflow.improvement.decide"
+    },
+    "matter.execution.improvement.experience": {
+      "kind": "command",
+      "target": "workflow.improvement.experience"
+    },
+    "matter.execution.improvement.rollback": {
+      "kind": "command",
+      "target": "workflow.improvement.rollback"
+    },
+    "matter.execution.outputs.read": {
+      "kind": "query",
+      "target": "workflow.outputs.read"
+    },
+    "matter.execution.pause": {
+      "kind": "command",
+      "target": "workflow.pause"
+    },
+    "matter.execution.release.holdout": {
+      "kind": "command",
+      "target": "workflow.release.holdout"
+    },
+    "matter.execution.release.reconcile": {
+      "kind": "command",
+      "target": "workflow.release.reconcile"
+    },
+    "matter.execution.release.withdraw": {
+      "kind": "command",
+      "target": "workflow.release.withdraw"
+    },
+    "matter.execution.resume": {
+      "kind": "command",
+      "target": "workflow.resume"
+    },
+    "matter.execution.step.accept": {
+      "kind": "command",
+      "target": "workflow.step.accept"
+    },
+    "matter.execution.step.approve": {
+      "kind": "command",
+      "target": "workflow.step.approve"
+    },
+    "matter.execution.step.confirm": {
+      "kind": "command",
+      "target": "workflow.step.confirm"
+    },
+    "matter.execution.step.dispatch": {
+      "kind": "command",
+      "target": "workflow.step.dispatch"
+    },
+    "matter.execution.step.input": {
+      "kind": "command",
+      "target": "workflow.step.input"
+    },
+    "matter.execution.step.retry": {
+      "kind": "command",
+      "target": "workflow.step.retry"
+    },
+    "matter.execution.step.rework": {
+      "kind": "command",
+      "target": "workflow.step.rework"
+    },
+    "receive": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "effect": "intake",
+      "fixed": {
+        "type_ref": "domain-onboarding.onboarding:1"
+      }
+    },
+    "launch": {
+      "kind": "command",
+      "target": "domain.workflow.start",
+      "effect": "start"
+    },
+    "link": {
+      "kind": "command",
+      "target": "domain.entity.put",
+      "effect": "track",
+      "fixed": {
+        "type_ref": "domain-onboarding.tracking:1"
+      }
+    },
+    "evidence": {
+      "kind": "query",
+      "target": "query.workflow_instance",
+      "effect": "status",
+      "fixed": {
+        "step": "definition",
+        "approval": "definition",
+        "port": "result"
+      }
+    },
+    "inspectBaseline": {
+      "kind": "query",
+      "target": "query.domain.extension_targets",
+      "effect": "status"
+    }
+  },
+  "resources": {
+    "draft": {
+      "type": "object",
+      "required": [
+        "title",
+        "request"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 200
+        },
+        "request": {
+          "type": "string",
+          "pattern": "\\S",
+          "maxLength": 6000
+        },
+        "target_digest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "business": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{0,63}$"
+        },
+        "frontend": {
+          "enum": [
+            "external",
+            "internal",
+            "workbench",
+            "headless"
+          ]
+        },
+        "delivery_modes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "none",
+              "interactive"
+            ]
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false,
+      "dependentRequired": {
+        "target_digest": [
+          "business"
+        ],
+        "business": [
+          "target_digest"
+        ]
+      }
+    }
+  }
+}

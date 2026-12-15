@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { domainDefaults, workbenchCall } from "../support/domain";
@@ -29,7 +30,7 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
   const requested: string[] = [];
   let failZai = true;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (call.method === "settings.update")
       return route.fulfill({
@@ -285,7 +286,7 @@ test("项目与 Global 历史合并事件和工具调用，统一排序分页并
   };
   let approved = false;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     let result: any;
     if (call.method === "query.workspace")
       result = {
@@ -464,13 +465,13 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
   const request = page.waitForRequest(
     (request) =>
       request.url().endsWith("/rpc") &&
-      request.postDataJSON()?.method === "session.open",
+      operationCall(request)?.method === "session.open",
   );
   const permissionMessage =
     "「Codex」保存的权限绑定与当前版本的运行规则不一致。请在该组件重新应用权限。";
   let openAttempts = 0;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "session.open") return route.fallback();
     await route.fulfill({
       json: {
@@ -493,7 +494,7 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
     exact: true,
   });
   await openDiscussion.click();
-  expect((await request).postDataJSON().params.payload).toEqual({
+  expect(operationCall(await request).params.payload).toEqual({
     agent: agentId,
   });
   await expect(
@@ -510,7 +511,7 @@ test("角色讨论使用 Role 与 Agent 定义并直接选择开始讨论", asyn
 test("清理项目后旧链接返回可用工作台", async ({ page }) => {
   await setup(page);
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (
       call.method !== "project.open_github" ||
       call.params.target !== "deleted-project"

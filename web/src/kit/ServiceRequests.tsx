@@ -1,0 +1,265 @@
+import { useEffect, useState } from "react";
+import type { Request, Row } from "../sdk/rpc-types";
+
+const stages: Record<string, string> = {
+  queued: "已受理",
+  running: "办理中",
+  waiting_interaction: "待补充",
+  blocked: "待核对",
+  cancelling: "正在停止",
+  cancelled: "已取消",
+  completed: "已交付",
+  failed: "未完成",
+};
+
+type Props = {
+  request: Request;
+  projectId: string;
+  service: string;
+  version: number;
+  onOpen?: (id: string) => void;
+};
+
+/** A compact, opt-in inbox. A project switch remounts the component. Drafts
+ * are keyed by the immutable prompt so a refresh cannot apply a stale reply. */
+export function ServiceRequests({
+  request,
+  projectId,
+  service,
+  version,
+  onOpen,
+}: Props) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<Row[]>([]);
+  const [cursor, setCursor] = useState<number>();
+  const [history, setHistory] = useState<(number | undefined)[]>([]);
+  const [next, setNext] = useState<number>();
+  const [refresh, setRefresh] = useState(0);
+  const [failure, setFailure] = useState("");
+  const [offline, setOffline] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [cancel, setCancel] = useState("");
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const load = async () => {
+      try {
+        const page = await request(
+          "service.list_requests",
+          { project_id: projectId, service, version, cursor, limit: 10 },
+          { fresh: true, signal: controller.signal },
+        );
+        if (controller.signal.aborted) return;
+        setItems(page.items);
+        setNext(page.next_cursor ?? undefined);
+        setOffline("");
+      } catch (error) {
+        if (!controller.signal.aborted) setOffline(String(error));
+      }
+      if (!controller.signal.aborted) timer = setTimeout(load, 5000);
+    };
+    void load();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [open, request, projectId, service, version, refresh, cursor]);
+
+  async function act(method: string, id: string, payload: Row) {
+    if (busy) return;
+    setBusy(true);
+    setFailure("");
+    try {
+      await request(method, {
+        project_id: projectId,
+        service,
+        version,
+        request_id: id,
+        ...payload,
+      });
+      setCancel("");
+      setRefresh((n) => n + 1);
+    } catch (error) {
+      setFailure(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>服务请求与交付</summary>
+      {offline && <p role="alert">{offline}</p>}
+      {failure && <p role="alert">{failure}</p>}
+      {!offline && !items.length && <p>暂无服务请求</p>}
+      {items.map((item) => {
+        const id: string = item.request_id;
+        const prompt = item.interaction;
+        const active = ![
+          "completed",
+          "cancelled",
+          "failed",
+          "cancelling",
+        ].includes(item.status);
+        const fields = Object.keys(prompt?.schema?.properties ?? {});
+        const field = fields[0];
+        const canReply =
+          prompt?.role === "reviewer" &&
+          prompt.actions?.includes("confirm") &&
+          fields.length === 1 &&
+          prompt.schema.properties[field].type === "string";
+        const key = prompt?.interaction_id;
+        const answer = answers[key] ?? "";
+        return (
+          <article key={id}>
+            <p>
+              <strong>
+                {prompt?.data?.title ?? item.progress?.title ?? id.slice(0, 8)}
+              </strong>{" "}
+              · {stages[item.status] ?? item.status} {item.progress?.stage}
+            </p>
+            <small>{id}</small>
+            {item.error && (
+              <p role="alert">
+                {item.error.message} · {item.error.code}
+              </p>
+            )}
+            {canReply && (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void act("service.respond", id, {
+                    interaction_id: key,
+                    revision: prompt.revision,
+                    command_id: "reply-" + key,
+                    action: "confirm",
+                    answer: { [field]: answer.trim() },
+                  });
+                }}
+              >
+                <p>{prompt.data.request}</p>
+                <label>
+                  {prompt.data.question}
+                  <textarea
+                    value={answer}
+                    maxLength={prompt.schema.properties[field].maxLength}
+                    onChange={(event) =>
+                      setAnswers({ ...answers, [key]: event.target.value })
+                    }
+                  />
+                </label>
+                <button type="submit" disabled={busy || !answer.trim()}>
+                  确认受理并启动
+                </button>
+              </form>
+            )}
+            <div className="actions">
+              {onOpen && item.progress?.workflow_status && (
+                <button type="button" onClick={() => onOpen(id)}>
+                  查看办理记录
+                </button>
+              )}
+              {item.files?.map((file: Row) => (
+                <button
+                  type="button"
+                  key={file.file_id}
+                  disabled={busy}
+                  onClick={() =>
+                    void act("bridge.service.download", id, {
+                      file_id: file.file_id,
+                      revision: file.revision,
+                    })
+                  }
+                >
+                  下载 {file.name}
+                </button>
+              ))}
+              {item.files
+                ?.filter((file: Row) => file.kind === "final")
+                .map((file: Row) =>
+                  item.acknowledged?.[file.file_id] ? (
+                    <span key={"ack-" + file.file_id}>已签收 {file.name}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      key={"ack-" + file.file_id}
+                      disabled={busy}
+                      onClick={() =>
+                        void act("service.acknowledge", id, {
+                          command_id: "ack-" + file.file_id,
+                          file_id: file.file_id,
+                          revision: file.revision,
+                          sha256: file.sha256,
+                        })
+                      }
+                    >
+                      签收 {file.name}
+                    </button>
+                  ),
+                )}
+              {active &&
+                (cancel !== id ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setCancel(id)}
+                  >
+                    取消请求
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void act("service.cancel", id, {
+                          command_id: "cancel-" + id,
+                        })
+                      }
+                    >
+                      确认停止本次请求
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setCancel("")}
+                    >
+                      继续办理请求
+                    </button>
+                  </>
+                ))}
+            </div>
+          </article>
+        );
+      })}
+      <div className="actions">
+        {history.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setCursor(history.at(-1));
+              setHistory(history.slice(0, -1));
+            }}
+          >
+            上一页
+          </button>
+        )}
+        {next !== undefined && (
+          <button
+            type="button"
+            onClick={() => {
+              setHistory([...history, cursor]);
+              setCursor(next);
+            }}
+          >
+            下一页
+          </button>
+        )}
+        <button type="button" onClick={() => setRefresh((n) => n + 1)}>
+          刷新服务请求
+        </button>
+      </div>
+    </details>
+  );
+}

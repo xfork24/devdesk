@@ -22,7 +22,7 @@ const target = resolve(process.argv[2]);
 const domain = {
   id: "domain-onboarding",
   name: "领域接入",
-  version: "0.4.1",
+  version: "0.4.2",
   revision: 1,
 };
 const input = {
@@ -501,6 +501,26 @@ const rpc = [
 manifest.requires.rpc = [...new Set([...manifest.requires.rpc, ...rpc])].sort();
 for (const name of manifest.requires.rpc)
   if (!sdk.catalog.rpc.includes(name)) throw Error("SDK 缺少 " + name);
+const intake = JSON.parse(
+  readFileSync(join(import.meta.dirname, "intake.json"), "utf8"),
+);
+manifest.services = [intake];
+manifest.runtime = {
+  entry: "runtime/worker.mjs",
+  handlers: {
+    [intake.handler]: {
+      input_schema: {
+        type: "object",
+        required: ["input", "request_id", "files"],
+      },
+      output_schema: { type: "object", required: ["state", "effect"] },
+    },
+  },
+};
+files.set(
+  manifest.runtime.entry,
+  readFileSync(join(import.meta.dirname, "intake.mjs"), "utf8"),
+);
 manifest.workbench = {
   businessLayout: false,
   receiveAction: "新增业务",

@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -58,7 +59,7 @@ test("真实历史短事件不提供展开，长事件可展开收起且隔离�
     const event = list.records[longIndex].event;
     await expect(detail).toHaveCount(0);
     const expandedResponse = page.waitForResponse((response) => {
-      const call = response.request().postDataJSON();
+      const call = operationCall(response.request());
       return (
         response.url().endsWith("/rpc") &&
         call?.method === "query.history" &&
@@ -67,10 +68,10 @@ test("真实历史短事件不提供展开，长事件可展开收起且隔离�
     });
     await long.getByRole("button", { name: "展开事件", exact: true }).click();
     const response = await expandedResponse;
-    expect(response.request().postDataJSON().params).toMatchObject(params);
+    expect(operationCall(response.request()).params).toMatchObject(params);
     if (scope === "global")
       expect(
-        response.request().postDataJSON().params.project_id,
+        operationCall(response.request()).params.project_id,
       ).toBeUndefined();
     const exact = (await response.json()).result.events[0];
     expect(exact.id).toBe(event.id);
@@ -118,7 +119,7 @@ test("历史事件读取失败可重试，展开显示超出摘要的完整多�
     time: 1000,
   };
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (call.method !== "query.history") return route.fallback();
     if (call.params.event_id !== undefined) {
       expect(call.params).toMatchObject({

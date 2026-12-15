@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -49,7 +50,7 @@ test("frequent workflow events cannot starve a slower workspace response", async
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (!["query.workspace", "query.execution_workspace"].includes(call.method))
       return route.fallback();
     active++;
@@ -167,7 +168,7 @@ test("resource preference events refresh the configuration shell without changin
   let harness = "";
   let catalogVersion = "";
   await page.route("**/rpc", async (route) => {
-    if (route.request().postDataJSON().method !== "query.ui_bootstrap")
+    if (operationCall(route.request()).method !== "query.ui_bootstrap")
       return route.fallback();
     const response = await route.fetch();
     const body = await response.json();

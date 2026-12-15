@@ -13,6 +13,24 @@ use std::{
 const LEASE_TTL: Duration = Duration::from_secs(10 * 60);
 const MAX_LEASES: usize = 384;
 
+// A package can only act on its own projects. Service management stays in the
+// trusted shell. File bytes and chunk uploads have separate HTTP boundaries.
+const SERVICE_CALLS: &[&str] = &[
+    "service.list",
+    "service.query",
+    "service.command",
+    "service.describe",
+    "service.get",
+    "service.list_requests",
+    "service.submit",
+    "service.respond",
+    "service.files",
+    "service.acknowledge",
+    "service.cancel",
+    "service.upload.begin",
+    "service.upload.commit",
+    "service.upload.cancel",
+];
 const SAFE_READS: &[&str] = &[
     "query.configuration_defaults",
     "query.domain.active",
@@ -228,6 +246,9 @@ pub(super) fn issue(app: &App, packages: &DomainPackages, params: &Value) -> Res
         .cloned()
         .collect::<BTreeSet<_>>();
     methods.extend(SAFE_READS.iter().map(|method| (*method).to_owned()));
+    if !binding.services.is_empty() {
+        methods.extend(SERVICE_CALLS.iter().map(|s| (*s).to_owned()));
+    }
     let web_root = app
         .web_root
         .as_ref()
@@ -261,7 +282,8 @@ pub(super) fn issue(app: &App, packages: &DomainPackages, params: &Value) -> Res
         "src":format!("/domain-sandbox/{domain}/{epoch}/{digest}/{contribution}?asset_token={asset_token}"),
         "asset_token":asset_token,
         "bridge_token":bridge_token,
-        "methods":methods
+        "methods":methods,
+        "services":binding.services
     }))
 }
 
@@ -336,11 +358,26 @@ fn validate_projects(
     Ok(())
 }
 
+pub(crate) fn service_catalog(app: &App, token: &Value) -> Result<Vec<Value>> {
+    let claims = bridge_claims(app, token.as_str().ok_or_else(permission)?)?.claims;
+    Ok(app
+        .workspace()?
+        .domain_packages()?
+        .sandbox_binding(
+            &claims.domain,
+            claims.epoch,
+            &claims.digest,
+            &claims.contribution,
+        )?
+        .services)
+}
+
 pub(super) fn authorize_rpc(
     app: &App,
     token: &Value,
     method: &str,
     params: &mut Value,
+    via_service: bool,
 ) -> Result<Claims> {
     let claims = bridge_claims(app, token.as_str().ok_or_else(permission)?)?.claims;
     let workspace = app.workspace()?;
@@ -351,7 +388,25 @@ pub(super) fn authorize_rpc(
         &claims.digest,
         &claims.contribution,
     )?;
-    if !method_allowed(method, &binding.rpc) {
+    if SERVICE_CALLS.contains(&method) {
+        if binding.services.is_empty()
+            || (method != "service.list"
+                && !binding.services.iter().any(|service| {
+                    service["id"] == params["service"] && service["version"] == params["version"]
+                }))
+        {
+            return Err(permission());
+        }
+    } else if !method_allowed(method, &binding.rpc)
+        || (!via_service
+            && binding.services.iter().any(|s| {
+                s["operations"].as_object().is_some_and(|ops| {
+                    ops.values()
+                        .any(|op| op["effect"].is_null() && op["target"] == method)
+                })
+            }))
+    {
+        // Migrated business calls must resolve through a declared operation.
         return Err(permission());
     }
     let project = params["project_id"]

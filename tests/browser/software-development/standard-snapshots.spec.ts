@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall, domainDefaults, domainEpoch } from "../support/domain";
@@ -351,7 +352,7 @@ test("项目可以读取领域包 Standard v8 的使用位置和比较结果", a
     const request = reply.request();
     if (!reply.url().endsWith("/rpc") || request.method() !== "POST")
       return false;
-    const body = request.postDataJSON();
+    const body = operationCall(request);
     return (
       body.method === "query.standard_usage" &&
       body.params.project_id === project.id
@@ -846,7 +847,7 @@ test("同一 Feature 的 Task 实际采用不同 Standard 且切换保留执行�
   expect(oldOutput.value.inputs.marker).toBe("B");
   const entitiesAfterReload = page.waitForResponse((response) => {
     if (!response.url().endsWith("/rpc")) return false;
-    const request = response.request().postDataJSON();
+    const request = operationCall(response.request());
     return (
       request?.method === "query.domain.entities" &&
       request.params.project_id === project.id

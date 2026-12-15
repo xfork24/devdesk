@@ -33,6 +33,7 @@ import {
   RawJsonReader,
   MaterialPicker,
   WorkflowDelegations,
+  ServiceRequests,
   readingKeys,
   navigateReading,
   TemplateSettings,
@@ -2225,6 +2226,19 @@ function App({
                     </ActionButton>
                   </div>
                 )}
+                <ServiceRequests
+                  key={overviewProject}
+                  projectId={overviewProject}
+                  service="software-development.intake"
+                  version={1}
+                  request={rpc}
+                  onOpen={(id) => {
+                    setFeatureId(id);
+                    setTaskFilter("");
+                    setDetailPages({});
+                    setTab("execution");
+                  }}
+                />
                 {features.length === 0 && pendingDelegations.length === 0 ? (
                   <Empty>创建第一个 Feature，开始规划与交付。</Empty>
                 ) : (

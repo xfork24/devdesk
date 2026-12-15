@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -66,7 +67,7 @@ test("两个前端独立显示项目仓库位置，刷新继续使用标签页 U
   const opens: string[] = [];
   page.on("request", (request) => {
     if (request.url().endsWith("/rpc")) {
-      const method = request.postDataJSON()?.method;
+      const method = operationCall(request)?.method;
       if (["project.open", "project.open_github"].includes(method))
         opens.push(method);
     }

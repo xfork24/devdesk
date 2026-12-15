@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { expect, Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { workbenchCall } from "../support/domain";
@@ -40,7 +41,7 @@ async function githubFixture(page: Page) {
     }),
   );
   await page.route("**/rpc", async (route) => {
-    const request = route.request().postDataJSON();
+    const request = operationCall(route.request());
     let result: any;
     let error: any;
     switch (request.method) {
@@ -415,7 +416,7 @@ test("真实接入设置偏好、密钥表单与浏览器 OAuth 链接", async (
   await ensureSetup(page);
   let loginStarts = 0;
   await page.route("**/rpc", async (route) => {
-    const request = route.request().postDataJSON();
+    const request = operationCall(route.request());
     if (request.method === "query.workspace") {
       const response = await route.fetch();
       const body = await response.json();
@@ -563,7 +564,7 @@ test("凭据状态后台刷新期间仍可输入，并沿用编辑开始时的�
   const pending = new Promise<void>((resolve) => (release = resolve));
   let saved: any;
   await page.route("**/rpc", async (route) => {
-    const call = route.request().postDataJSON();
+    const call = operationCall(route.request());
     if (!call.method.startsWith("credentials.")) return route.continue();
     const revision = hold ? 1 : 0;
     if (call.method === "credentials.status" && hold) {

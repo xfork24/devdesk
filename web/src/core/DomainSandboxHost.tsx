@@ -1,3 +1,7 @@
+import {
+  serviceEnvelope,
+  type ServiceDescriptor,
+} from "../sdk/domain-services";
 import { DISCUSSION_NAMESPACE, transferMaterial } from "../sdk/materials";
 import {
   useCallback,
@@ -21,6 +25,7 @@ type Lease = {
   asset_token: string;
   bridge_token: string;
   methods: string[];
+  services?: ServiceDescriptor[];
 };
 type Shell = {
   project: string;
@@ -66,10 +71,22 @@ async function bridgeRpc(
   signal: AbortSignal,
   operatorConfirmed = false,
 ): Promise<Data> {
-  if (method.startsWith("bridge.material.")) {
-    const action = method.slice("bridge.material.".length);
-    const required =
-      action === "upload"
+  const serviceTransfer = method.startsWith("bridge.service.");
+  if (method.startsWith("bridge.material.") || serviceTransfer) {
+    const action = method.slice(
+      serviceTransfer ? "bridge.service.".length : "bridge.material.".length,
+    );
+    if (serviceTransfer && !["upload", "download", "preview"].includes(action))
+      throw new RpcError("permission_denied", "领域服务文件操作无效");
+    const required = serviceTransfer
+      ? action !== "upload"
+        ? ["service.files"]
+        : [
+            "service.upload.begin",
+            "service.upload.commit",
+            "service.upload.cancel",
+          ]
+      : action === "upload"
         ? ["material.begin", "material.commit", "material.cancel"]
         : action === "download"
           ? ["material.describe", "material.received"]
@@ -84,10 +101,13 @@ async function bridgeRpc(
           lease,
           name,
           args,
-          name === "material.cancel" ? AbortSignal.timeout(5000) : signal,
+          name === "material.cancel" || name === "service.upload.cancel"
+            ? AbortSignal.timeout(5000)
+            : signal,
         ),
       signal,
       lease.bridge_token,
+      serviceTransfer,
     );
   }
   if (!lease.methods.includes(method))
@@ -99,8 +119,7 @@ async function bridgeRpc(
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: crypto.randomUUID(),
-      method,
-      params,
+      ...serviceEnvelope(lease.services, method, params),
       domain_bridge: lease.bridge_token,
       operator_confirmed: operatorConfirmed,
     }),
@@ -285,7 +304,9 @@ export function DomainSandboxHost({
             });
             return;
           }
-          const binary = data.method.startsWith("bridge.material.");
+          const binary =
+            data.method.startsWith("bridge.material.") ||
+            data.method.startsWith("bridge.service.");
           if (
             binary &&
             data.params?.project_id !== DISCUSSION_NAMESPACE &&

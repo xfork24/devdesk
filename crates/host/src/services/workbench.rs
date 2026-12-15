@@ -1,0 +1,278 @@
+//! Trusted workbench entry and package-defined intake effects.
+//!
+//! An operation only selects capabilities declared by the installed package.
+//! The resolved call still passes through ordinary session admission, bridge
+//! authority, version checks, operator confirmation and command receipts.
+use super::{App, DomainPackages, Result, Value, denied, invalid, json, require, text};
+use crate::{domain_sandbox, domains, workspace::RequestOrigin};
+use devdesk_core::rpc_contracts::{Access, contract};
+
+fn operation<'a>(catalog: &'a [Value], p: &Value, name: &str) -> Result<&'a Value> {
+    catalog
+        .iter()
+        .find(|s| s["id"] == p["service"] && s["version"] == p["version"])
+        .and_then(|s| s["operations"].get(name))
+        .ok_or_else(denied)
+}
+
+fn bind(op: &Value, method: &str, p: &Value) -> Result<(String, Value)> {
+    let target = text(op, "target")?;
+    let expected = match contract(target).map(|c| c.access) {
+        Some(Access::Read) => "query",
+        Some(Access::Mutation) => "command",
+        _ => return Err(denied()),
+    };
+    if !op["effect"].is_null()
+        || op["kind"] != expected
+        || method.strip_prefix("service.") != Some(expected)
+        || target.starts_with("service.")
+    {
+        return Err(denied());
+    }
+    let mut input = p["input"].as_object().ok_or_else(invalid)?.clone();
+    for key in ["project_id", "command_id", "expected_revision"] {
+        if let Some(value) = p.get(key) {
+            if input.get(key).is_some_and(|v| v != value) {
+                return Err(denied());
+            }
+            input.insert(key.into(), value.clone());
+        }
+    }
+    if let Some(project) = input
+        .get("payload")
+        .and_then(|payload| payload.get("project_id"))
+        && !project.is_null()
+        && project != &p["project_id"]
+    {
+        return Err(denied());
+    }
+    if let Some(fixed) = op["fixed"].as_object() {
+        for (key, value) in fixed {
+            if matches!(
+                key.as_str(),
+                "project_id"
+                    | "command_id"
+                    | "expected_revision"
+                    | "domain_epoch"
+                    | "epoch"
+                    | "domain_id"
+                    | "actor"
+                    | "grant"
+                    | "subject_id"
+                    | "signer"
+                    | "operator"
+            ) || input.get(key).is_some_and(|v| v != value)
+            {
+                return Err(denied());
+            }
+            input.insert(key.clone(), value.clone());
+        }
+    }
+    let input = Value::Object(input);
+    if let Some(schema) = op.get("input_schema") {
+        DomainPackages::validate_service(schema, &input)?;
+    }
+    Ok((target.into(), input))
+}
+
+pub(crate) fn resolve(
+    app: &App,
+    method: &str,
+    p: &Value,
+    bridge: Option<&Value>,
+) -> Result<(String, Value)> {
+    let (catalog, epoch) = if let Some(token) = bridge {
+        (domain_sandbox::service_catalog(app, token)?, None)
+    } else {
+        let (_, epoch, catalog) = app
+            .workspace()?
+            .domain_packages()?
+            .service_catalog(text(p, "project_id")?)?;
+        (catalog, Some(epoch))
+    };
+    let op = operation(&catalog, p, text(p, "operation")?)?;
+    let (target, mut input) = bind(op, method, p)?;
+    if let Some(epoch) = epoch {
+        let project = text(p, "project_id")?;
+        let (domain, active_epoch) = app
+            .workspace()?
+            .domain_packages()?
+            .project_binding(project)?
+            .ok_or_else(denied)?;
+        if active_epoch != epoch {
+            return Err(denied());
+        }
+        for key in ["domain_epoch", "epoch"] {
+            if input.get(key).is_some_and(|v| v != epoch) {
+                return Err(devdesk_domain::err(
+                    "stale_domain_epoch",
+                    "领域已切换，请重新读取",
+                ));
+            }
+        }
+        input["domain_epoch"] = json!(epoch);
+        input["domain_id"] = json!(domain);
+        if target.starts_with("domain.") || target.starts_with("query.domain.") {
+            input["epoch"] = json!(epoch);
+        }
+    }
+    Ok((target, input))
+}
+
+// A handler may create a new item of its declared type and start its own
+// item's configured workflow. Neither the item identifier nor launch settings
+// come from the website. Every effect reuses a stable command on recovery.
+pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value) -> Result<Value> {
+    let w = app.workspace()?;
+    let packages = w.domain_packages()?;
+    let (digest, epoch, catalog) = packages.service_catalog(project)?;
+    require(
+        request["digest"] == digest && request["project_id"] == project,
+        "接单版本已变化",
+    )?;
+    packages.require_project_admission(project, false)?;
+    let name = text(effect, "operation")?;
+    let op = operation(&catalog, request, name)?;
+    let id = text(request, "id")?;
+    let (domain, active_epoch) = packages.project_binding(project)?.ok_or_else(denied)?;
+    if active_epoch != epoch {
+        return Err(denied());
+    }
+    let origin = RequestOrigin::DomainFrame(&domain);
+    let mut params = json!({"domain_id":domain,"epoch":epoch,"domain_epoch":epoch,"project_id":project,
+        "command_id":format!("service:{id}:{name}"),"entity_id":id});
+    let target = text(op, "target")?;
+    match (op["effect"].as_str(), target) {
+        (Some("intake"), "domain.entity.put") => {
+            params["expected_revision"] = json!(0);
+            params["type_ref"] = json!(text(&op["fixed"], "type_ref")?);
+            params["data"] = effect["data"].clone();
+            require(params["data"].is_object(), "接单需要业务内容")?;
+            let entity = domains::dispatch(app, target, params, origin)?;
+            Ok(json!({"entity_id":entity["id"],"revision":entity["revision"]}))
+        }
+        (Some("start"), "domain.workflow.start") => {
+            params["expected_revision"] = json!(1);
+            let result = domains::dispatch(app, target, params, origin)?;
+            Ok(
+                json!({"execution_id":result["execution_id"],"entity_id":id,"planning":result["planning"]}),
+            )
+        }
+        (Some("status"), "query.domain.extension_targets") => {
+            let digest = text(&request["input"], "target_digest")?;
+            let baseline = packages.extension_targets(&domain, Some(digest))?;
+            require(
+                baseline["active"] == true && baseline["digest"] == digest,
+                "领域包基线已变化，请重新选择并确认",
+            )?;
+            Ok(baseline)
+        }
+        (Some("status"), "query.workflow_instance") => {
+            let execution = text(effect, "execution_id")?;
+            require(
+                request["workflows"]
+                    .as_array()
+                    .is_some_and(|rows| rows.contains(&json!(execution))),
+                "执行不属于此请求",
+            )?;
+            let view = w.dispatch_http_rpc(
+                target,
+                json!({"domain_id":domain,"domain_epoch":epoch,"project_id":project,"id":execution}),
+                origin,
+            )?.value;
+            approved_output(&view, &op["fixed"])
+        }
+        (Some("track"), "domain.entity.put") => {
+            let execution = text(effect, "execution_id")?;
+            require(
+                request["workflows"].as_array().is_some_and(|rows| {
+                    rows.iter()
+                        .any(|r| r == execution || r["execution_id"] == execution)
+                }),
+                "执行不属于此请求",
+            )?;
+            params["entity_id"] = json!(execution);
+            params["expected_revision"] = json!(0);
+            params["type_ref"] = json!(text(&op["fixed"], "type_ref")?);
+            params["data"] = effect["data"].clone();
+            let entity = domains::dispatch(app, target, params, origin)?;
+            Ok(json!({"entity_id":entity["id"],"revision":entity["revision"]}))
+        }
+        _ => Err(denied()),
+    }
+}
+
+// Only expose the selected port, never the workflow, private discussion or
+// tool log. A human gate must refer to the exact current step and its outputs.
+fn approved_output(view: &Value, fixed: &Value) -> Result<Value> {
+    let runtime = &view["runtime"];
+    let pending = json!({"status":runtime["status"]});
+    let Some(steps) = runtime["steps"].as_array() else {
+        return Ok(pending);
+    };
+    let current = |key: &Value| steps.iter().rev().find(|s| s["step"] == *key);
+    let (Some(delivery), Some(gate)) = (current(&fixed["step"]), current(&fixed["approval"]))
+    else {
+        return Ok(pending);
+    };
+    let approval = &view["completion_status"][text(gate, "id")?]["confirmation"];
+    if delivery["status"] != "completed"
+        || gate["status"] != "completed"
+        || !approval.is_object()
+        || approval["outputs"] != gate["outputs"]
+        || approval["input_digest"] != gate["input_digest"]
+    {
+        return Ok(pending);
+    }
+    let selected = text(&delivery["outputs"], text(fixed, "port")?)?;
+    let output = &view["outputs"][selected];
+    require(
+        output["execution_id"] == delivery["id"] && !output["value"].is_null(),
+        "交付来源与执行不一致",
+    )?;
+    Ok(
+        json!({"status":runtime["status"],"delivery":output["value"],"approval_digest":super::hash(approval),"output_digest":super::hash(&output["value"])}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn delivery_is_bound_to_the_current_signed_output() {
+        let selector = json!({"step":"draft","approval":"gate","port":"result"});
+        let mut view = json!({"runtime":{"status":"running","steps":[{"id":"a","step":"draft","status":"completed","outputs":{"result":"o"}},
+            {"id":"b","step":"gate","status":"completed","outputs":{"result":"proof"},"input_digest":"digest"}]},
+            "completion_status":{"b":{"confirmation":{"input_digest":"digest","outputs":{"result":"proof"}}}},
+            "outputs":{"o":{"execution_id":"a","value":{"text":"signed"}}}});
+        let approved = approved_output(&view, &selector).unwrap();
+        assert_eq!(approved["delivery"]["text"], "signed");
+        view["completion_status"]["b"]["confirmation"]["input_digest"] = json!("stale");
+        assert!(approved_output(&view, &selector).unwrap()["delivery"].is_null());
+    }
+    #[test]
+    fn short_operations_preserve_authority_and_reject_effects() {
+        let op = json!({"target":"domain.entity.put","kind":"command","fixed":{"type_ref":"sample.item:1"}});
+        let p =
+            json!({"project_id":"p","command_id":"once","input":{"data":{},"expected_revision":0}});
+        let (target, args) = bind(&op, "service.command", &p).unwrap();
+        assert_eq!(target, "domain.entity.put");
+        assert_eq!(args["command_id"], "once");
+        assert_eq!(args["expected_revision"], 0);
+        assert_eq!(args["type_ref"], "sample.item:1");
+        for input in [
+            json!({"type_ref":"sample.unrelated:1"}),
+            json!({"project_id":"other"}),
+            json!({"command_id":"other"}),
+            json!({"payload":{"project_id":"other"}}),
+        ] {
+            let mut conflict = p.clone();
+            conflict["input"] = input;
+            assert!(bind(&op, "service.command", &conflict).is_err());
+        }
+        assert!(bind(&op, "service.query", &p).is_err());
+        let mut effect = op;
+        effect["effect"] = json!("intake");
+        assert!(bind(&effect, "service.command", &p).is_err());
+    }
+}
