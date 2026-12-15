@@ -416,6 +416,7 @@ fn read_snapshot(root: &Path, entry: &Value, snapshot_id: &str) -> Result<Value>
     let pid = devdesk_core::read_models::identifier(entry, "project_id")?;
     let path = experience_index::source_path(root, &pid)?;
     let conn = connection_pool::ManagedConnection::read_only(&path.join("project.sqlite3"))?;
+    feature_projection::mount(&conn)?;
     conn.execute_batch("BEGIN;").map_err(storage)?;
     let raw: Value = load_table_filtered_params(&conn, "snapshots", "id=?1", &[&snapshot_id])?
         .pop()
@@ -834,6 +835,7 @@ impl devdesk_core::ports::AgentContextReader for Reader {
             let path = experience_index::source_path(&self.root, project)?;
             let conn =
                 connection_pool::ManagedConnection::read_only(&path.join("project.sqlite3"))?;
+            feature_projection::mount(&conn)?;
             let artifact: Artifact =
                 load_table_filtered_params(&conn, "artifacts", "id=?1", &[&artifact])?
                     .pop()

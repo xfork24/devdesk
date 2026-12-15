@@ -477,6 +477,46 @@ fn identities_are_scoped_and_a_global_session_cannot_leak_through_a_controller_r
 }
 
 #[test]
+fn owner_lookup_prefers_the_newer_controller_after_archive_reordering() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, conn, _) = fixture(directory.path(), PROJECT, "Current");
+    conn.execute(
+        "UPDATE governance_records SET created_at=2 WHERE id='controller'",
+        [],
+    )
+    .unwrap();
+    // A former run can have a higher rowid in the reconstructed archive.
+    record(
+        &conn,
+        PROJECT,
+        "previous",
+        "workflow_controller",
+        "old-root",
+        json!({"project_id":PROJECT,"owner_id":PROJECT,"root_instance_id":"old-root",
+            "role_ref":"role:1","agent_revision_id":"agent:1","harness_permission_ref":"permission:1",
+            "epoch":7,"status":"closed"}),
+    );
+    for (selector, expected) in [
+        (
+            json!({"owner_id":PROJECT,"workspace_only":false}),
+            "controller",
+        ),
+        (json!({"root_instance_id":"old-root"}), "previous"),
+    ] {
+        let query = ControllerQuery::parse(&selector).unwrap();
+        assert_eq!(
+            store
+                .orchestration_summary(&query)
+                .unwrap()
+                .record
+                .unwrap()
+                .id,
+            expected
+        );
+    }
+}
+
+#[test]
 fn an_uncommitted_writer_does_not_hold_up_committed_summary_reads() {
     let directory = tempfile::tempdir().unwrap();
     let (store, conn, _) = fixture(directory.path(), PROJECT, "Committed");

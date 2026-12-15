@@ -4,7 +4,10 @@ cd "$(dirname "$0")/../.."
 
 usage() {
   printf 'Usage: %s TARGET [TARGET ...]\n' "$0"
-  printf 'Targets: host [--profile size|speed|symbols], web, sdk, or a plugin name\n'
+  printf 'Targets: all, host, web, sdk, or a plugin name\n'
+  printf '  all builds host, web, sdk and every plugin with plugins/<name>/build.py\n'
+  printf '  host and all accept --profile size|speed|symbols for the Host\n'
+  printf 'Example: %s all\n' "$0"
   printf 'Example: %s ecommerce-outbound web sdk\n' "$0"
 }
 
@@ -21,12 +24,33 @@ esac
 
 targets=()
 profiles=()
+add_target() {
+  local target="$1" profile="${2:-release}" index
+  case "$target" in
+    host|web|sdk) ;;
+    *)
+      if [[ ! "$target" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ || ! -f "plugins/$target/build.py" ]]; then
+        printf 'Unknown release target: %s\n' "$target" >&2
+        usage >&2
+        exit 2
+      fi
+      ;;
+  esac
+  for index in "${!targets[@]}"; do
+    if [[ "${targets[index]}" == "$target" && "${profiles[index]}" == "$profile" ]]; then
+      return 0
+    fi
+  done
+  targets+=("$target")
+  profiles+=("$profile")
+}
+
 while (( $# )); do
   target="$1"
   shift
   profile=release
   case "$target" in
-    host)
+    host|all)
       if [[ "${1:-}" == --profile ]]; then
         case "${2:-}" in
           size) ;;
@@ -39,17 +63,19 @@ while (( $# )); do
         shift 2
       fi
       ;;
-    web|sdk) ;;
-    *)
-      if [[ ! "$target" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ || ! -f "plugins/$target/build.py" ]]; then
-        printf 'Unknown release target: %s\n' "$target" >&2
-        usage >&2
-        exit 2
-      fi
-      ;;
   esac
-  targets+=("$target")
-  profiles+=("$profile")
+  if [[ "$target" == all ]]; then
+    add_target host "$profile"
+    add_target web
+    add_target sdk
+    for builder in plugins/*/build.py; do
+      [[ -f "$builder" ]] || continue
+      plugin="${builder%/build.py}"
+      add_target "${plugin#plugins/}"
+    done
+  else
+    add_target "$target" "$profile"
+  fi
 done
 
 output="${DEVDESK_RELEASE_OUT:-dist}"
@@ -58,6 +84,11 @@ output="$(cd "$output" && pwd)"
 build_root="$(mktemp -d "${TMPDIR:-/tmp}/devdesk-core.XXXXXX")"
 trap 'rm -rf "$build_root"' EXIT
 web_dependencies_ready=false
+sdk_host="${DEVDESK_SDK_HOST:-}"
+plugin_python="${DEVDESK_PYTHON:-python3}"
+if [[ -z "${DEVDESK_PYTHON:-}" && -z "${VIRTUAL_ENV:-}" && -x .venv/bin/python3 ]]; then
+  plugin_python="$PWD/.venv/bin/python3"
+fi
 
 prepare_web_dependencies() {
   if [[ "$web_dependencies_ready" == false ]]; then
@@ -76,6 +107,7 @@ package_target() {
       cargo build --profile "$profile" --locked -p devdesk-host
       binary="${CARGO_TARGET_DIR:-target}/$profile/devdesk-host"
       ./scripts/platform/macos/sign-macos.sh "$binary"
+      sdk_host="${sdk_host:-$binary}"
       version=$("$binary" --version)
       name="devdesk-core-host-${version##* }-$(rustc -vV | sed -n 's/^host: //p')${profile#release}"
       mkdir "$stage/$name"
@@ -97,7 +129,7 @@ package_target() {
       python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;
     sdk)
-      host="${DEVDESK_SDK_HOST:-}"
+      host="$sdk_host"
       if [[ -z "$host" ]]; then
         if ! command -v cargo >/dev/null && [ -f "$HOME/.cargo/env" ]; then source "$HOME/.cargo/env"; fi
         cargo build --locked -p devdesk-host
@@ -135,9 +167,9 @@ package_target() {
         npm --prefix "plugins/$target/web" ci --no-audit
       fi
       builder="plugins/$target/build.py"
-      version=$(python3 "$builder" --version)
+      version=$("$plugin_python" "$builder" --version)
       artifact="$target-$version.zip"
-      python3 "$builder" "$stage/$artifact"
+      "$plugin_python" "$builder" "$stage/$artifact"
       ;;
   esac
   (

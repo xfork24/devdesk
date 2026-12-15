@@ -17,7 +17,7 @@
 | `check/` | `check-*.py`、`configuration_usage.py`、`doctor.py` | 检查实现、配置引用索引与宿主诊断 |
 | `check/` | `measure-project-storage.py` | 测量项目数据库与内容归档 |
 | `release/` | [platform-release.mjs](release/platform-release.md) | 按签名委托领取、核验和恢复平台发布动作 |
-| `release/` | `package.sh` | 按 `host`、`web`、`sdk`、`software-development`、`ecommerce-outbound` 生成独立制品及 SHA-256 |
+| `release/` | `package.sh` | 按目标或用 `all` 一次生成 Host、Web Core、SDK 和内置插件的独立制品及 SHA-256 |
 | `release/` | `package-source.sh`、`package-source.py` | 打包当前工作区源码与文件清单，排除运行数据和构建产物 |
 | `platform/macos/` | `setup-macos-signing.sh` | 准备或导入 DevDesk 本地稳定签名身份 |
 | `platform/macos/` | `sign-macos.sh` | 对 Host 应用配置好的签名身份 |
@@ -31,17 +31,27 @@
 ./scripts/dev/build.sh
 ./scripts/dev/dev.sh --data ./data --port 4317
 ./scripts/check/check.sh
+./scripts/release/package.sh all
 ./scripts/release/package.sh host
 ./scripts/release/package.sh web
 ./scripts/release/package.sh sdk
 ./scripts/release/package.sh software-development
 ./scripts/release/package.sh ecommerce-outbound
+./scripts/release/package.sh domain-onboarding
 ./scripts/release/package-source.sh
 ```
 
 macOS 首次配置见 [Host 签名与钥匙串](../docs/crates/devdesk-adapters/signing-and-keychain.md)，软件交付验收见 [软件开发插件](../docs/plugins/software-development.md)，测试分层见 [测试索引](../tests/README.md)。旧版 `scripts/<文件名>.sh` 已移动到上表目录，历史执行报告保留当时的命令。
 
 文档检查：`python3 scripts/check/check-docs.py` 验证当前说明的本地链接和各 crate 的 `files.md` 索引；新增、删除或移动 crate 文件后运行 `python3 scripts/check/check-docs.py --write`。检查器回归为 `python3 tests/entrypoints/test_docs_checker.py`，已纳入 check.sh。原生配方导出由 `cargo run --quiet --locked -p devdesk-adapters --example export_runtime_recipes` 调用领域组合器，不复制另一份 Python 配方编译逻辑。
+
+## 全量打包
+
+`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和所有含 `plugins/<名称>/build.py` 的插件。每个制品及其 `.sha256` 默认写入 `dist/`，可通过 `DEVDESK_RELEASE_OUT` 指定输出目录。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
+
+`all --profile speed` 等选项只影响 Host。同一命令中重复指定的目标和配置只构建一次。
+
+插件构建需要安装 `scripts/check/requirements.txt` 中的依赖。可通过 `DEVDESK_PYTHON` 指定解释器。未指定时使用已激活的虚拟环境，否则优先使用仓库的 `.venv/bin/python3`，最后使用系统的 `python3`。
 
 ## Host 打包选项
 

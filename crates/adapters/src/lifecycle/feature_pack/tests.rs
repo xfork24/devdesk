@@ -149,6 +149,51 @@ fn improvement_schedule_and_archive_obey_the_same_lifecycle_after_reopen() {
 }
 
 #[test]
+fn experience_index_keeps_archived_and_live_work_visible_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = id();
+    let work = id();
+    let root = dir.path().join("projects").join(&project);
+    fs::create_dir_all(&root).unwrap();
+    let mut db = open_engineering_connection(&root.join("project.sqlite3")).unwrap();
+    initialize(&db).unwrap();
+    feature_projection::initialize(&db).unwrap();
+    db.execute("INSERT INTO projects(id,title,workspace,concurrency,execution_mode,revision) VALUES(?1,'test','unused',1,'live',1)", [&project]).unwrap();
+    let capture = |key: &str, owner: &str| {
+        let data = json!({"snapshot_id":key,"agent_instance_id":"agent","project_id":project});
+        (key.to_owned(), owner.to_owned(), data.to_string())
+    };
+    let insert = "INSERT INTO governance_records VALUES(?1,'experience',?2,'{}','capture',1,NULL,'hash','{}',?3,1,1,1)";
+    db.execute(insert, capture("before", &work)).unwrap();
+    db.execute(insert, capture("other", "unrelated")).unwrap();
+    let entries = |snapshot: Option<&str>| {
+        crate::experience_index::entries(
+            dir.path(),
+            Some(&project),
+            Some("agent"),
+            None,
+            snapshot,
+            None,
+            true,
+        )
+        .unwrap()
+    };
+    assert_eq!(entries(None).len(), 2);
+    package(&mut db, &root, &project, &work, &[], false).unwrap();
+    feature_projection::cut(&mut db, &root, &work).unwrap();
+    assert_eq!(
+        strings(
+            &db,
+            "SELECT id FROM governance_records WHERE type='experience'"
+        )
+        .unwrap(),
+        ["other"]
+    );
+    assert_eq!(entries(None).len(), 2);
+    assert_eq!(entries(Some("before"))[0]["snapshot_id"], "before");
+}
+
+#[test]
 fn snapshot_copies_extension_resources_and_their_operation_by_full_identity() {
     let dir = tempfile::tempdir().unwrap();
     let conn = open_engineering_connection(&dir.path().join("project.sqlite3")).unwrap();

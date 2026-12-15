@@ -823,7 +823,7 @@ function TeamQueue({
   );
   const rows: Row[] = page.value?.items || [];
   return (
-    <section aria-label="团队改进队列">
+    <section className="improvement-queue" aria-label="团队改进队列">
       <div className="panel-heading">
         <h3>团队改进队列</h3>
         <div className="actions">

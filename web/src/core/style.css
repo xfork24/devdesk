@@ -2490,6 +2490,18 @@ pre {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.panel.improvement-panel > :not(.panel-heading, .improvement-queue),
+.improvement-panel > .improvement-queue > :not(.panel-heading) {
+  margin-inline: 20px;
+  min-width: 0;
+}
+.improvement-panel > .improvement-queue > :not(.panel-heading) {
+  margin-block: 16px;
+}
+.improvement-panel .panel-heading {
+  flex-wrap: wrap;
+  padding-inline: 20px;
+}
 .business-rules pre,
 .improvement-panel pre {
   white-space: pre-wrap;

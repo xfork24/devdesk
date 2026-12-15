@@ -142,12 +142,12 @@ domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
 ## 从源码构建与验证
 
 使用 `rust-toolchain.toml`、`.nvmrc` 与 `.python-version` 固定的 Rust、Node.js 和 Python 版本。
-开发脚本从源码启动本地工作台，发行脚本构建五类独立制品。
+开发脚本从源码启动本地工作台。发行脚本的 `all` 目标会分别打包 Host、Web Core、SDK 和所有内置插件。
 
 ```bash
 ./scripts/dev/dev.sh --data ./data --port 4317
 
-./scripts/release/package.sh host web sdk software-development ecommerce-outbound
+./scripts/release/package.sh all
 ```
 
 发行脚本默认将归档与校验文件写入 `dist/`。[测试指南](tests/README.md)说明 Rust、SDK、HTTP 和浏览器

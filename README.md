@@ -161,13 +161,13 @@ use `devdesk-domain sign` and `devdesk-domain verify`.
 ## Build and test DevDesk
 
 Use the Rust, Node.js and Python versions pinned in `rust-toolchain.toml`, `.nvmrc` and
-`.python-version`. The development script starts DevDesk locally, and the release script builds
-the five independent distribution artifacts.
+`.python-version`. The development script starts DevDesk locally. The `all` release target builds
+the Host, Web Core, SDK and every built-in plugin as separate archives.
 
 ```bash
 ./scripts/dev/dev.sh --data ./data --port 4317
 
-./scripts/release/package.sh host web sdk software-development ecommerce-outbound
+./scripts/release/package.sh all
 ```
 
 The release script writes archives and checksum files under `dist/` by default. The
