@@ -13,26 +13,113 @@ fn same_set(actual: &Value, expected: &Value) -> bool {
     values(actual) == values(expected)
 }
 
-fn permitted(spec: &Value, approved: &Value) -> bool {
+fn normalize_schema(value: &Value, schema_node: bool) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                if !schema_node {
+                    out.insert(k.clone(), normalize_schema(v, true));
+                    continue;
+                }
+                if matches!(
+                    k.as_str(),
+                    "description" | "title" | "$comment" | "examples"
+                ) {
+                    continue;
+                }
+                let normalized = match k.as_str() {
+                    "properties" | "patternProperties" | "$defs" | "definitions"
+                    | "dependentSchemas" => normalize_schema(v, false),
+                    "items"
+                    | "additionalProperties"
+                    | "contains"
+                    | "not"
+                    | "if"
+                    | "then"
+                    | "else"
+                    | "propertyNames"
+                    | "unevaluatedProperties"
+                    | "unevaluatedItems" => normalize_schema(v, true),
+                    "allOf" | "anyOf" | "oneOf" | "prefixItems" => match v {
+                        Value::Array(items) => Value::Array(
+                            items
+                                .iter()
+                                .map(|item| normalize_schema(item, true))
+                                .collect(),
+                        ),
+                        other => other.clone(),
+                    },
+                    "required" => match v {
+                        Value::Array(items) if items.iter().all(Value::is_string) => {
+                            let mut names: Vec<_> = items
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .map(str::to_owned)
+                                .collect();
+                            names.sort();
+                            Value::Array(names.into_iter().map(Value::String).collect())
+                        }
+                        other => other.clone(),
+                    },
+                    _ => v.clone(),
+                };
+                out.insert(k.clone(), normalized);
+            }
+            Value::Object(out)
+        }
+        other => other.clone(),
+    }
+}
+
+fn schema_mismatch(spec: &Value, approved: &Value) -> Option<&'static str> {
     let fields = &approved["service_schema"];
-    spec["catalog"] != true
-        && spec["delegation_entry"].is_null()
-        && same_set(&spec["modes"], &approved["delivery_modes"])
-        && spec["input_schema"].is_object()
-        && spec["output_schema"].is_object()
-        && (!fields.is_object()
-            || ["input_schema", "output_schema"]
-                .iter()
-                .all(|k| fields[*k] == spec[*k]))
-        && ["materials", "dependencies"]
-            .iter()
-            .all(|k| same_set(&fields[*k], &spec[*k]))
-        && ["operations", "resources"]
-            .iter()
-            .all(|k| fields[*k] == spec[*k])
-        && ["min_files", "max_files"]
-            .iter()
-            .all(|k| fields[*k].as_u64().unwrap_or(0) == spec[*k].as_u64().unwrap_or(0))
+    if spec["catalog"] == true {
+        return Some("catalog");
+    }
+    if !spec["delegation_entry"].is_null() {
+        return Some("delegation_entry");
+    }
+    if !same_set(&spec["modes"], &approved["delivery_modes"]) {
+        return Some("modes");
+    }
+    if !spec["input_schema"].is_object() {
+        return Some("input_schema");
+    }
+    if !spec["output_schema"].is_object() {
+        return Some("output_schema");
+    }
+    if fields.is_object() {
+        if normalize_schema(&fields["input_schema"], true)
+            != normalize_schema(&spec["input_schema"], true)
+        {
+            return Some("input_schema");
+        }
+        if normalize_schema(&fields["output_schema"], true)
+            != normalize_schema(&spec["output_schema"], true)
+        {
+            return Some("output_schema");
+        }
+    }
+    if !same_set(&fields["materials"], &spec["materials"]) {
+        return Some("materials");
+    }
+    if !same_set(&fields["dependencies"], &spec["dependencies"]) {
+        return Some("dependencies");
+    }
+    if fields["operations"] != spec["operations"] {
+        return Some("operations");
+    }
+    if fields["resources"] != spec["resources"] {
+        return Some("resources");
+    }
+    if fields["min_files"].as_u64().unwrap_or(0) != spec["min_files"].as_u64().unwrap_or(0) {
+        return Some("min_files");
+    }
+    if fields["max_files"].as_u64().unwrap_or(0) != spec["max_files"].as_u64().unwrap_or(0) {
+        return Some("max_files");
+    }
+    None
 }
 
 pub(super) fn current(workspace: &Workspace, engine: &Engine, candidate: &Value) -> Result<()> {
@@ -97,33 +184,54 @@ pub(super) fn contract(manifest: &Value, definition: &Value, baseline: &Value) -
                         .is_some_and(|items| items.len() == 1))),
         "候选增加了未授权的业务、页面或平台权限",
     )?;
+    let mut mismatches: Vec<String> = Vec::new();
+    if manifest["id"] != definition["blueprint"]["domain"] {
+        mismatches.push("domain_id".into());
+    }
+    if !manifest["businesses"].as_array().is_some_and(|items| {
+        items.iter().any(|b| {
+            b["id"] == plan["business_id"]
+                && b["entry"].is_string() == page
+                && b["services"]
+                    .as_array()
+                    .is_some_and(|refs| refs.iter().any(identity))
+        })
+    }) {
+        mismatches.push("businesses".into());
+    }
+    match manifest["services"]
+        .as_array()
+        .and_then(|items| items.iter().find(|s| identity(s)))
+    {
+        None => mismatches.push("service_version".into()),
+        Some(s) => {
+            if !s["handler"].is_string() {
+                mismatches.push("handler".into());
+            }
+            if s["internal"] == true {
+                mismatches.push("internal".into());
+            }
+            if let Some(field) = schema_mismatch(s, signed) {
+                mismatches.push(format!("service.{field}"));
+            }
+        }
+    }
+    let upgrade_ok = if definition.get("extension").is_some() {
+        manifest["upgrade"]["digest"] == baseline["active"]["digest"]
+            && manifest["upgrade"]["intent"] == definition["extension"]["intent"]
+            && manifest["upgrade"]["business"] == plan["business_id"]
+    } else {
+        manifest["upgrade"].is_null()
+    };
+    if !upgrade_ok {
+        mismatches.push("upgrade".into());
+    }
     require(
-        manifest["id"] == definition["blueprint"]["domain"]
-            && manifest["businesses"].as_array().is_some_and(|items| {
-                items.iter().any(|b| {
-                    b["id"] == plan["business_id"]
-                        && b["entry"].is_string() == page
-                        && b["services"]
-                            .as_array()
-                            .is_some_and(|refs| refs.iter().any(identity))
-                })
-            })
-            && manifest["services"].as_array().is_some_and(|items| {
-                items.iter().any(|s| {
-                    identity(s)
-                        && s["handler"].is_string()
-                        && s["internal"] != true
-                        && permitted(s, signed)
-                })
-            })
-            && if definition.get("extension").is_some() {
-                manifest["upgrade"]["digest"] == baseline["active"]["digest"]
-                    && manifest["upgrade"]["intent"] == definition["extension"]["intent"]
-                    && manifest["upgrade"]["business"] == plan["business_id"]
-            } else {
-                manifest["upgrade"].is_null()
-            },
-        "业务、服务版本、处理器、权限或输入输出与签署计划不符",
+        mismatches.is_empty(),
+        format!(
+            "业务、服务版本、处理器、权限或输入输出与签署计划不符（差异项：{}）",
+            mismatches.join("、")
+        ),
     )?;
     for project in baseline["impacts"].as_array().into_iter().flatten() {
         for old in project["services"].as_array().into_iter().flatten() {
@@ -363,6 +471,24 @@ mod tests {
             "services":[{"id":"records.register","version":1,"modes":["none"],"handler":"records.run",
                 "input_schema":schema["input_schema"],"output_schema":schema["output_schema"]}],"requires":{"rpc":[]}});
         contract(&approved, &definition, &Value::Null)?;
+        // Non-behavioral JSON Schema annotations (description/title) must not block semantically identical schemas,
+        // while fields literally named "title"/"description" inside properties remain strictly enforced.
+        let mut annotated = approved.clone();
+        annotated["services"][0]["output_schema"]["properties"]["rows"] = json!({
+            "type": "array",
+            "description": "补充文档说明不应导致语义一致的 schema 被拒",
+            "items": { "type": "string" }
+        });
+        let mut annotated_def = definition.clone();
+        annotated_def["contract"]["service_schema"]["output_schema"]["properties"]["rows"] = json!({
+            "type": "array",
+            "items": { "type": "string" }
+        });
+        contract(&annotated, &annotated_def, &Value::Null)?;
+        let mut extra_title_prop = annotated.clone();
+        extra_title_prop["services"][0]["output_schema"]["properties"]["title"] =
+            json!({ "type": "string" });
+        assert!(contract(&extra_title_prop, &annotated_def, &Value::Null).is_err());
         for (pointer, patch) in [
             ("/services/0/input_schema", json!({"type":"string"})),
             ("/services/0/modes", json!(["none", "interactive"])),
