@@ -25,8 +25,9 @@ pub(crate) fn failure_evidence(step: &StepExecution) -> Value {
     let Some(f) = &step.failure else {
         return Value::Null;
     };
+    let diagnostic = crate::spec_lint::retry_diagnostic(&f.message);
     json!({"code":f.code,"source_ref":f.source_ref,"kind":f.kind,"effect":f.effect,
-        "message":f.message.chars().take(2048).collect::<String>()})
+        "message":diagnostic.as_deref().unwrap_or(&f.message).chars().take(2048).collect::<String>()})
 }
 
 /// Pending (execution id, step revision) and exhausted recovery executions.

@@ -1,5 +1,59 @@
 //! A single structural checker for authoring previews and accepted immutable values.
 use crate::*;
+
+const INVALID_DELIVERY: &str = "规范结构检查未通过: ";
+
+// Keep the original checker report on the execution. Its checks array can
+// consume the whole retry excerpt before the field error appears.
+pub(crate) fn retry_diagnostic(message: &str) -> Option<String> {
+    let report: Value = serde_json::from_str(message.strip_prefix(INVALID_DELIVERY)?).ok()?;
+    if report["checker"] != SPEC_CHECKER_ID || report["structure_valid"] != false {
+        return None;
+    }
+    let delivery = report["delivery_ref"].as_str()?;
+    let schema = report["format_schema_error"]["message"]
+        .as_str()
+        .unwrap_or_default();
+    let failed = report["checks"]
+        .as_array()?
+        .iter()
+        .filter(|check| check["passed"] == false)
+        .filter_map(|check| check["key"].as_str())
+        .take(16)
+        .collect::<Vec<_>>();
+    if schema.is_empty() && failed.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "请按冻结声明修正 outputs 中的交付值 {delivery}。分别核对交付值和外层封套各自的必填字段。{schema}{}",
+        if failed.is_empty() {
+            String::new()
+        } else {
+            format!(" 未通过的检查项：{}", failed.join("、"))
+        }
+    ))
+}
+
+#[test]
+fn retry_diagnostic_preserves_the_field_error_after_a_long_review() {
+    let report = json!({"checker":SPEC_CHECKER_ID,"delivery_ref":"sample.review:1",
+        "structure_valid":false,"checks":[{"name":"x".repeat(4096),"passed":null},{"key":"evidence","passed":false}],
+        "format_schema_error":{"message":"缺少必填字段 summary"}});
+    let message = format!("{INVALID_DELIVERY}{report}");
+    assert!(
+        !message
+            .chars()
+            .take(2048)
+            .collect::<String>()
+            .contains("summary")
+    );
+    let hint = retry_diagnostic(&message).unwrap();
+    for name in ["sample.review:1", "summary", "evidence", "outputs"] {
+        assert!(hint.contains(name));
+    }
+    assert!(!hint.contains("xxxx"));
+    assert_eq!(retry_diagnostic("plain failure"), None);
+}
 pub(crate) fn step_content_checks(
     instance: &ConfiguredWorkflowInstance,
     step: &StepDefinition,
@@ -92,7 +146,7 @@ impl Engine {
         let report = self.lint_delivery_value(s, delivery, value)?;
         require(
             report["structure_valid"] == true,
-            format!("规范结构检查未通过: {report}"),
+            format!("{INVALID_DELIVERY}{report}"),
         )?;
         Ok(report)
     }
