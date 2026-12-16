@@ -5,6 +5,8 @@ use devdesk_core::{Engine, workflow_delegation as ledger};
 use devdesk_domain::{Result, configuration_hash, require};
 
 pub(super) mod contract;
+pub(super) mod plan;
+pub(super) mod repair;
 pub(super) const ENTRY: &str = "sdk.domain-package.v1";
 pub(super) const SERVICE_ENTRY: &str = "sdk.domain-package.v2";
 pub(super) fn managed(name: &Value) -> bool {
@@ -258,7 +260,7 @@ fn path(data: &Value) -> Result<&str> {
     Ok(path)
 }
 
-pub(super) use build::{archive, attach};
+pub(super) use build::{archive, attach, check_candidate};
 mod build {
     use super::*;
     use crate::material_processor::{execute, python, sdk_root};
@@ -345,6 +347,124 @@ mod build {
         fs::read(out).map_err(storage)
     }
 
+    // Preview and final packaging execute the same SDK against separately
+    // exported immutable trees. Only the synchronized result may be signed.
+    fn build_tree(
+        w: &Workspace,
+        target: &Engine,
+        ticket: &Value,
+        tree: &Path,
+        scratch: &Path,
+        proof: &mut Value,
+        final_build: bool,
+    ) -> Result<Vec<u8>> {
+        let project = value(&ticket["request"], "destination")?;
+        let directory = path(&ticket["request"]["data"])?;
+        let signing = if final_build {
+            std::env::var_os("DEVDESK_DOMAIN_SIGN_KEY")
+        } else {
+            None
+        };
+        let sdk = sdk_root()?;
+        let release: Value =
+            serde_json::from_slice(&fs::read(sdk.join("package.json")).map_err(storage)?)
+                .map_err(storage)?;
+        proof["build"] = json!({"command":["devdesk-domain","build",directory,"--out","package.zip"],
+                "sdk_version":release["version"], "catalog_sha256":MaterialRef::digest(&fs::read(sdk.join("catalog.json")).map_err(storage)?)});
+        if ticket["request"]["entry"] == SERVICE_ENTRY {
+            // Stamp only the private export, after proving the actual merge.
+            // A commit cannot include its own future hash.
+            let path = tree.join(directory).join("domain.json");
+            devdesk_adapters::reject_symlink(&path)?;
+            let raw = fs::read(&path).map_err(storage)?;
+            let mut declared: Value = serde_json::from_slice(&raw).map_err(storage)?;
+            let connection = target
+                .store
+                .project_metadata()?
+                .connection
+                .unwrap_or_default();
+            let metadata = json!({"engineering":project,"repository":value(&connection,"repository")?,
+                    "commit":proof["commit"],"package_path":directory,
+                    "confirmation":ticket["source_basis"]["confirmation_id"],
+                    "blueprint":ticket["source_basis"]["public_blueprint"]});
+            require(
+                declared.is_object() && declared["id"] == metadata["blueprint"]["domain"],
+                "工程目录或签署领域不匹配",
+            )?;
+            declared["source"] = metadata.clone();
+            let stamped = serde_json::to_vec_pretty(&declared).map_err(storage)?;
+            fs::write(&path, &stamped).map_err(storage)?;
+            proof["build"]["source"] = metadata;
+            proof["build"]["original_sha256"] = json!(MaterialRef::digest(&raw));
+            proof["build"]["stamped_sha256"] = json!(MaterialRef::digest(&stamped));
+        }
+        let bytes = archive(
+            &tree.join(directory),
+            &scratch.join("package.zip"),
+            signing.as_deref(),
+        )?;
+        if let Some(change) = ticket["source_basis"].get("extension") {
+            w.domain_packages()?
+                .check_business_successor(change, &bytes)?;
+        }
+
+        if ticket["request"]["entry"] == SERVICE_ENTRY {
+            let manifest = w.domain_packages()?.service_manifest(&bytes)?;
+            contract::candidate(ticket, &manifest, proof)?;
+        }
+
+        Ok(bytes)
+    }
+
+    pub(in crate::domains) fn check_candidate(
+        w: &Workspace,
+        engine: &Engine,
+        owner: &str,
+        revision: &str,
+    ) -> Result<()> {
+        let Some(parent) = ledger::get(engine, &format!("parent:{owner}"))? else {
+            return Ok(());
+        };
+        let id = value(&parent.value, "id")?;
+        let incoming = ledger::item(engine, &format!("in:{id}"))?;
+        let ticket = &incoming.value;
+        if ticket["request"]["entry"] != SERVICE_ENTRY {
+            return Ok(());
+        }
+        let project = value(&ticket["request"], "destination")?;
+        require(
+            ticket["target_owner"] == owner
+                && engine.store.project_id().as_deref() == Some(project)
+                && ticket["id"] == id
+                && ticket["status"] == "running"
+                && ticket["service_stop"] != true,
+            "受托任务已停止或候选与原票不符",
+        )?;
+        let root = std::path::PathBuf::from(w.global.root());
+        let directory = path(&ticket["request"]["data"])?;
+        let scratch = tempfile::tempdir().map_err(storage)?;
+        let tree = scratch.path().join("source");
+        let export = provider(&ticket["request"]["entry"])?
+            .export_candidate(&root, project, revision, directory, &tree)?;
+        let mut proof =
+            json!({"commit":revision,"source_manifest_digest":export["report"]["manifest_digest"]});
+        build_tree(w, engine, ticket, &tree, scratch.path(), &mut proof, false)
+            .map_err(|e| e.with_context("candidate", json!({"revision":revision,"check":"sdk"})))?;
+        let key = format!("candidate:{id}:{}", configuration_hash(&proof));
+        if let Some(old) = ledger::get(engine, &key)? {
+            require(old.value == proof, "原候选核验凭据不匹配")?;
+        } else {
+            engine
+                .store
+                .extension_state_put(ledger::NAMESPACE, &key, Some(0), &proof)?;
+        }
+        let current = ledger::item(engine, &format!("in:{id}"))?;
+        require(
+            incoming.revision == current.revision,
+            "候选核验期间委托状态变化，请重新核对",
+        )
+    }
+
     pub(in crate::domains) fn attach(
         w: &Workspace,
         source: &Engine,
@@ -381,53 +501,8 @@ mod build {
             let tree = scratch.path().join("source");
             let mut proof = provider(&ticket["request"]["entry"])?
                 .export_package_source(&root, target, ticket, report, directory, &tree)?;
-            let sdk = sdk_root()?;
-            let release: Value =
-                serde_json::from_slice(&fs::read(sdk.join("package.json")).map_err(storage)?)
-                    .map_err(storage)?;
-            proof["build"] = json!({"command":["devdesk-domain","build",directory,"--out","package.zip"],
-                "sdk_version":release["version"], "catalog_sha256":MaterialRef::digest(&fs::read(sdk.join("catalog.json")).map_err(storage)?)});
-            if ticket["request"]["entry"] == SERVICE_ENTRY {
-                // Stamp only the private export, after proving the actual merge.
-                // A commit cannot include its own future hash.
-                let path = tree.join(directory).join("domain.json");
-                devdesk_adapters::reject_symlink(&path)?;
-                let raw = fs::read(&path).map_err(storage)?;
-                let mut declared: Value = serde_json::from_slice(&raw).map_err(storage)?;
-                let connection = target
-                    .store
-                    .project_metadata()?
-                    .connection
-                    .unwrap_or_default();
-                let metadata = json!({"engineering":project,"repository":value(&connection,"repository")?,
-                    "commit":proof["commit"],"package_path":directory,
-                    "confirmation":ticket["source_basis"]["confirmation_id"],
-                    "blueprint":ticket["source_basis"]["public_blueprint"]});
-                require(
-                    declared.is_object() && declared["id"] == metadata["blueprint"]["domain"],
-                    "工程目录或签署领域不匹配",
-                )?;
-                declared["source"] = metadata.clone();
-                let stamped = serde_json::to_vec_pretty(&declared).map_err(storage)?;
-                fs::write(&path, &stamped).map_err(storage)?;
-                proof["build"]["source"] = metadata;
-                proof["build"]["original_sha256"] = json!(MaterialRef::digest(&raw));
-                proof["build"]["stamped_sha256"] = json!(MaterialRef::digest(&stamped));
-            }
-            let bytes = archive(
-                &tree.join(directory),
-                &scratch.path().join("package.zip"),
-                std::env::var_os("DEVDESK_DOMAIN_SIGN_KEY").as_deref(),
-            )?;
-            if let Some(change) = ticket["source_basis"].get("extension") {
-                w.domain_packages()?
-                    .check_business_successor(change, &bytes)?;
-            }
+            let bytes = build_tree(w, target, ticket, &tree, scratch.path(), &mut proof, true)?;
             let review = w.domain_packages()?.review(&bytes)?;
-            if ticket["request"]["entry"] == SERVICE_ENTRY {
-                let manifest = w.domain_packages()?.service_manifest(&bytes)?;
-                contract::candidate(ticket, &manifest, &mut proof)?;
-            }
             let seal = target.seal_material(
                 project,
                 &format!("package-{id}.zip"),

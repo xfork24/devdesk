@@ -137,6 +137,7 @@ pub(crate) mod feedback;
 pub(crate) mod holdout;
 mod impact;
 pub(super) mod lifecycle;
+pub(crate) mod retests;
 mod service_trial;
 use impact::{fingerprint, report_config};
 

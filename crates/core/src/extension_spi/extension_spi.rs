@@ -114,6 +114,22 @@ pub trait PlatformExtension: Send + Sync {
     fn check_package_source(&self, _configuration: &Value) -> Result<()> {
         Err(err_code(ErrorCode::ExtensionUnavailable, "未配置制品来源"))
     }
+    fn verify_baseline(&self, _receipt: &Value, _revision: &str) -> Result<()> {
+        Err(err_code(
+            ErrorCode::ExtensionUnavailable,
+            "未配置开发起点核验",
+        ))
+    }
+    fn export_candidate(
+        &self,
+        _root: &Path,
+        _project: &str,
+        _revision: &str,
+        _directory: &str,
+        _destination: &Path,
+    ) -> Result<Value> {
+        Err(err_code(ErrorCode::ExtensionUnavailable, "未配置候选导出"))
+    }
     fn export_package_source(
         &self,
         _root: &Path,

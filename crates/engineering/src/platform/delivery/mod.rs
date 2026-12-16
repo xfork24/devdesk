@@ -951,6 +951,15 @@ impl Eng<'_> {
                     "源工作版本已变化，旧交付失效",
                 )?;
                 let request = delivery_merge_request(context, publication)?;
+                // Never repeat validation during reconciliation of an already
+                // granted merge. Inspecting its remote effect must remain possible.
+                if !inspect && let Some(reader) = &self.domain_reader {
+                    reader.check_delivery_candidate(
+                        self.0,
+                        &context.source.owner,
+                        &publication.revision,
+                    )?;
+                }
                 if stage(
                     "test-status",
                     PublishAction::DeliveryStatus(request.clone()),

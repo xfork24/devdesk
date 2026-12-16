@@ -71,7 +71,7 @@ fn validate_merge(merge: &Value) -> Result<&str> {
     Ok(commit)
 }
 
-fn validate_regression(test: &Value, revision: &str) -> Result<()> {
+pub(super) fn validate_regression(test: &Value, revision: &str) -> Result<()> {
     require(
         test["status"] == "succeeded"
             && test["origin"] == "external"
@@ -155,12 +155,28 @@ pub(super) fn export(
 ) -> Result<Value> {
     let mut proof = evidence(engine, ticket, report)?;
     let project = value(&ticket["request"], "destination")?;
+    let commit = value(&proof, "commit")?;
+    let export = export_tree(root, project, commit, directory, destination)?;
+    proof["source_manifest_digest"] = export["report"]["manifest_digest"].clone();
+    Ok(proof)
+}
+
+pub(super) fn export_tree(
+    root: &Path,
+    project: &str,
+    commit: &str,
+    directory: &str,
+    destination: &Path,
+) -> Result<Value> {
+    require(
+        matches!(commit.len(), 40 | 64) && commit.bytes().all(|b| b.is_ascii_hexdigit()),
+        "必须使用完整候选提交",
+    )?;
     let scope = if directory == "." {
         vec![]
     } else {
         vec![directory.to_owned()]
     };
-    let commit = value(&proof, "commit")?;
     let export = CliGit::new(root)?.export_project_tree(
         project,
         commit,
@@ -174,8 +190,7 @@ pub(super) fn export(
             .is_some_and(is_digest),
         "导出缺少确切来源清单",
     )?;
-    proof["source_manifest_digest"] = export["report"]["manifest_digest"].clone();
-    Ok(proof)
+    Ok(export)
 }
 
 #[cfg(test)]

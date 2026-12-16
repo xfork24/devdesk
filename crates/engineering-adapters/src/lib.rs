@@ -219,6 +219,19 @@ impl PlatformExtension for EngineeringPlatformExtension {
     fn check_package_source(&self, configuration: &Value) -> Result<()> {
         handoff::preflight(configuration)
     }
+    fn verify_baseline(&self, receipt: &Value, revision: &str) -> Result<()> {
+        handoff::validate_regression(receipt, revision)
+    }
+    fn export_candidate(
+        &self,
+        root: &Path,
+        project: &str,
+        revision: &str,
+        directory: &str,
+        destination: &Path,
+    ) -> Result<Value> {
+        handoff::export_tree(root, project, revision, directory, destination)
+    }
     fn export_package_source(
         &self,
         root: &Path,

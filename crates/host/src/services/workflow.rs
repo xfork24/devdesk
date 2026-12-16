@@ -6,6 +6,14 @@ use super::*;
 pub(super) fn validate_response(w: &Workspace, r: &Value, prompt: &Value) -> Result<()> {
     gates::validate_response(w, r, prompt)
 }
+pub(super) fn validate_retest(
+    w: &Workspace,
+    r: &Value,
+    prompt: &Value,
+    response: &Value,
+) -> Result<()> {
+    gates::validate_retest(w, r, prompt, response)
+}
 use crate::{domains, workspace::RequestOrigin};
 
 fn owned(r: &Value, id: &Value) -> bool {

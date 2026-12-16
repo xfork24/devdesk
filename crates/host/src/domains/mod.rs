@@ -18,6 +18,19 @@ pub(super) struct ProjectReader {
 }
 
 impl DomainReader for ProjectReader {
+    fn check_delivery_candidate(
+        &self,
+        engine: &devdesk_core::Engine,
+        owner: &str,
+        revision: &str,
+    ) -> devdesk_domain::Result<()> {
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "交付上下文已关闭"))?;
+        handoff::check_candidate(&workspace, engine, owner, revision)
+    }
+
     fn workflow_completion_reads(
         &self,
         engine: &devdesk_core::Engine,
@@ -61,6 +74,16 @@ impl DomainReader for ProjectReader {
         resources: &devdesk_core::extension_runtime::WorkflowResources,
         payload: &Value,
     ) -> devdesk_domain::Result<Vec<ResourceVersion>> {
+        if resources.instance.plan.document.steps.iter().any(|s| {
+            s.key == resources.execution.step
+                && s.tags.iter().any(|t| t == "delivery:verified-inputs")
+        }) {
+            let workspace = self
+                .workspace
+                .upgrade()
+                .ok_or_else(|| err("storage", "交付上下文已关闭"))?;
+            handoff::plan::preconfirm(&workspace, engine, resources)?;
+        }
         if !resources.instance.plan.document.steps.iter().any(|s| {
             s.key == resources.execution.step
                 && s.tags.iter().any(|t| t.starts_with("required-decision:"))
@@ -103,6 +126,7 @@ impl DomainReader for ProjectReader {
             }
             "material.process" => crate::material_processor::workflow_process(engine, request),
             "workflow.delegation.offer" => {
+                let request = &handoff::repair::resolve(engine, request)?;
                 devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
                     if !handoff::managed(&ticket["request"]["entry"]) {
                         release::check_other_entry(engine, request)?;
@@ -1481,7 +1505,7 @@ mod tests;
 
 #[cfg(test)]
 #[path = "tests.rs"]
-mod multi_domain_tests;
+pub(crate) mod multi_domain_tests;
 
 #[cfg(test)]
 mod report_dispatch_tests;

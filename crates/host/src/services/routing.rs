@@ -151,6 +151,12 @@ fn apply(
         workflow::validate_response(w, r, i)?
     }
     DomainPackages::validate_service(&i["schema"], &p["answer"])?;
+    if r["route"].is_null()
+        && i["schema"]["properties"]["retest"].is_object()
+        && p["answer"].get("retest").is_some()
+    {
+        workflow::validate_retest(w, r, i, p)?;
+    }
     let prior = decisions
         .iter()
         .filter(|d| d["interaction_id"] == i["interaction_id"])

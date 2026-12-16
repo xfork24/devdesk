@@ -68,6 +68,9 @@ pub(super) fn project(content: &mut Value, view: &Value, decision: &Value) {
         counts[kind] = json!({"total": group.clone().count(),"passed": group.filter(|c|c["passed"]==true).count()});
     }
     content["trial"] = json!({"passed":trial["passed"]==true,"cases":counts});
+    if let Some(refs) = trial["retests"].as_array() {
+        content["trial"]["retested"] = json!(refs.len());
+    }
     if let Some(files) = trial["first_files"].as_object() {
         for (field, hash) in files {
             if let Some(sha) = digest(hash) {

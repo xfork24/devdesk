@@ -362,6 +362,10 @@ def respond(args, client, scope, snapshot, out):
     if args.note and args.note.strip():
         # The website trims these form fields before creating the receipt.
         answer["input" if "input" in properties else "reason"] = args.note.strip()
+    if getattr(args, "retest", None):
+        if args.choice != "return" or "retest" not in properties:
+            raise ValueError("Only an H2 return may supply a repro case")
+        answer["retest"] = json.loads(Path(args.retest).read_text(encoding="utf-8"))
     if "intent" in properties:
         answer["intent"] = args.intent
     if args.suggestion and args.suggestion.strip():
@@ -1089,6 +1093,7 @@ if __name__ == "__main__":
         "--intent", choices=["supplement", "change_requirements"], default="supplement"
     )
     parser.add_argument("--note")
+    parser.add_argument("--retest", help="H2 public counterexample JSON file")
     parser.add_argument("--suggestion")
     parser.add_argument("--sha256")
     parser.add_argument("--interaction")

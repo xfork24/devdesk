@@ -344,11 +344,29 @@ function interact(r) {
           input: "答复内容",
           intent: "答复影响",
           reason: "审批意见",
+          retest: "退回实现并加入复测（可选 JSON）。仅补验收说明时留空。",
           suggestion: "自愿提交改进建议（与本次业务决定分开记录）",
         }[k] ?? k,
       );
       const control = el(def.enum ? "select" : "textarea");
       control.name = k;
+      if (k === "retest") {
+        control.rows = 5;
+        control.placeholder = JSON.stringify(
+          {
+            clause: "exceptions",
+            actual: "实际未拒绝",
+            case: {
+              kind: "negative",
+              input: { value: -1 },
+              expected: {},
+              reason: "已签错误码",
+            },
+          },
+          null,
+          2,
+        );
+      }
       for (const key of def.enum ?? [])
         control.add(
           new Option(
@@ -381,7 +399,14 @@ function interact(r) {
         async () => {
           const answer = {};
           for (const [k, field] of Object.entries(fields))
-            if (field.value.trim()) answer[k] = field.value.trim();
+            if (field.value.trim()) {
+              if (k === "retest" && action !== "return")
+                throw Error("有复测反例时请退回修改");
+              answer[k] =
+                props[k].type === "object"
+                  ? JSON.parse(field.value)
+                  : field.value.trim();
+            }
           if (action === "return" && !answer.reason)
             throw Error("请填写退回依据");
           const files = [];

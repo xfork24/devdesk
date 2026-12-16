@@ -727,6 +727,30 @@ function onboardingService({ request_id, input, files, receipt, state }) {
             type: "object",
             properties: {
               reason: { type: "string", maxLength: 2000 },
+              ...(d.kind === "acceptance"
+                ? {
+                    retest: {
+                      type: "object",
+                      required: ["clause", "actual", "case"],
+                      properties: {
+                        clause: { type: "string" },
+                        actual: { type: "string" },
+                        case: {
+                          type: "object",
+                          required: ["kind", "input", "expected"],
+                          properties: {
+                            kind: { enum: ["positive", "negative"] },
+                            input: { type: "object" },
+                            expected: { type: "object" },
+                            reason: { type: "string" },
+                          },
+                          additionalProperties: false,
+                        },
+                      },
+                      additionalProperties: false,
+                    },
+                  }
+                : {}),
               suggestion: { type: "string", maxLength: 1000 },
             },
             additionalProperties: false,

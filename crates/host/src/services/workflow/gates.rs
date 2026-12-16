@@ -256,6 +256,57 @@ pub(super) fn validate_response(w: &Workspace, r: &Value, prompt: &Value) -> Res
     Ok(())
 }
 
+pub(super) fn validate_retest(
+    w: &Workspace,
+    r: &Value,
+    prompt: &Value,
+    response: &Value,
+) -> Result<()> {
+    let view = release(w, r)?;
+    let gate = open(&view, &prompt["data"]["proof"])?;
+    let root = r["workflows"][0].as_str().ok_or_else(denied)?;
+    require(
+        response["action"] == "return" && prompt["data"]["binding"] == "decide",
+        "复测只适用于退回修改",
+    )?;
+    let engine = w.project_engine(Some(text(r, "project_id")?))?;
+    domains::release::retests::prepare_return(&engine, root, gate, &response["answer"], None)?;
+    Ok(())
+}
+
+fn repair_target<'a>(runtime: &'a Value, gate: &Value) -> Result<&'a str> {
+    let steps = runtime["steps"].as_array().ok_or_else(denied)?;
+    require(
+        steps.iter().any(|s| {
+            s["id"] == gate["execution_id"]
+                && s["step"] == gate["step"]
+                && s["status"] == "waiting_confirmation"
+                && s["inputs"]["candidate"]["build_id"] == gate["data"]["build_id"]
+                && gate["data"]["build_id"].is_string()
+        }),
+        "审批与原候选不符",
+    )?;
+    let defs = runtime["plan"]["document"]["steps"]
+        .as_array()
+        .ok_or_else(denied)?;
+    let mut producers = defs.iter().filter(|d| {
+        d["tags"]
+            .as_array()
+            .is_some_and(|a| a.iter().any(|t| t == "decision-source:current-definition"))
+    });
+    let producer = producers.next().ok_or_else(denied)?;
+    require(producers.next().is_none(), "修订步骤不唯一")?;
+    let target = steps
+        .iter()
+        .find(|s| {
+            s["step"] == producer["key"]
+                && s["status"] == "completed"
+                && s["outputs"]["result"].is_string()
+        })
+        .ok_or_else(denied)?;
+    text(target, "id")
+}
+
 fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
     let mut v = release(w, r)?;
     if v["progress"].is_null() {
@@ -538,11 +589,26 @@ pub(super) fn execute(
                 return Err(denied());
             }
             let instance = invoke(app, r, "query.workflow_instance", json!({"id":root}))?;
-            let step = return_target(&instance["runtime"], gate, fixed)?;
-            let reason = r["receipt"]["answer"]["reason"]
-                .as_str()
-                .filter(|str| !str.trim().is_empty())
-                .unwrap_or("退回当前审批稿，补充依据后重审");
+            let answer = &r["receipt"]["answer"];
+            let (step, reason) = if answer.get("retest").is_some() && gate["kind"] == "acceptance" {
+                let step = repair_target(&instance["runtime"], gate)?;
+                let engine = w.project_engine(Some(project))?;
+                let reason = domains::release::retests::prepare_return(
+                    &engine,
+                    root.as_str().ok_or_else(denied)?,
+                    gate,
+                    answer,
+                    Some(approval),
+                )?;
+                (step, reason)
+            } else {
+                let step = return_target(&instance["runtime"], gate, fixed)?;
+                let reason = answer["reason"]
+                    .as_str()
+                    .filter(|str| !str.trim().is_empty())
+                    .unwrap_or("退回当前审批稿，补充依据后重审");
+                (step, reason.to_owned())
+            };
             require(reason.chars().count() <= 2000, "退回说明过长")?;
             json!({"execution_id":step,"reason":reason,
                 "plan_revision_id":instance["runtime"]["active_plan_revision_id"],
@@ -566,6 +632,16 @@ pub(super) fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_structured_return_finds_the_original_producer_only() {
+        let gate = json!({"step":"judge","execution_id":"a","data":{"build_id":"b"}});
+        let mut runtime = json!({"plan":{"document":{"steps":[{"key":"source","tags":["decision-source:current-definition"]}]}},
+            "steps":[{"step":"judge","id":"a","status":"waiting_confirmation","inputs":{"candidate":{"build_id":"b"}}},
+                {"step":"source","id":"run","status":"completed","outputs":{"result":"result"}}]});
+        assert_eq!(repair_target(&runtime, &gate).unwrap(), "run");
+        runtime["steps"][0]["inputs"]["candidate"]["build_id"] = json!("stale");
+        assert!(repair_target(&runtime, &gate).is_err());
+    }
     #[test]
     fn return_resolves_only_the_declared_upstream_output() -> Result<()> {
         let gate = json!({"kind":"definition","execution_id":"check2","step":"check"});

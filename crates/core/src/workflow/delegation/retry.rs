@@ -12,11 +12,58 @@ fn receipt(root: &str, request_key: &str, latest: &Value, ticket: &Value) -> Res
             && ticket["request"]["revision"] == latest["revision"],
         "重试前的委托修订不匹配，请核对原票",
     )?;
-    Ok(
-        json!({"request_key":request_key,"request_revision":latest["revision"],"delegation_id":latest["id"],
+    let mut view = json!({"request_key":request_key,"request_revision":latest["revision"],"delegation_id":latest["id"],
         "status":ticket["status"],"service_stop":ticket["service_stop"].as_bool(),
-        "delivery":ticket["delivery"].as_str(),"report_digest":ticket["report_digest"]}),
-    )
+        "delivery":ticket["delivery"].as_str(),"report_digest":ticket["report_digest"]});
+    if ticket["status"] == "accepted" {
+        let report = &ticket["report"];
+        require(
+            report["status"] == "completed"
+                && ticket["report_digest"] == configuration_hash(report),
+            "已签收回报摘要不一致",
+        )?;
+        view["accepted_at"] = ticket["accepted_at"].clone();
+        // Only return references from the accepted delivery, never the
+        // recipient's artifacts, discussion, identity or raw tool payloads.
+        if let Some(ports) = report["outputs"].as_object() {
+            for (port, record) in ports {
+                view["outputs"][port] = json!({"execution_id":record["execution_id"],
+                    "output_id":record["output_id"],"input_digest":record["input_digest"]});
+            }
+        }
+    }
+    Ok(view)
+}
+
+/// A producer can finish hours before adoption. Freeze the receiver's
+/// actual receipt on the consuming step, including its very first attempt.
+pub(crate) fn attach_receipts(
+    commit: &mut WorkflowCommit<'_>,
+    resources: &WorkflowResources,
+    step: &StepDefinition,
+    context: &mut Value,
+) -> Result<()> {
+    if step.tags.iter().any(|t| t == "delegation-join") {
+        let mut observed = json!({});
+        record_latest(commit, resources, step, &mut observed)?;
+        if let Some(receipts) = observed.get("latest_delegations") {
+            context["delegation_receipts"] = receipts.clone();
+        }
+    }
+    if step.tags.iter().any(|t| t == "service-status:receipt")
+        && resources.record.id == resources.instance.root_instance_id
+        && let Some(reader) = commit.engine.domain_reader.as_ref()
+    {
+        let root = WorkflowHeaderFacts {
+            record: resources.record.clone(),
+            header: resources.header.clone(),
+            instance: resources.instance.clone(),
+        };
+        if let Some(view) = reader.workflow_service_status(commit.engine, &root)? {
+            context["service_status"] = view;
+        }
+    }
+    super::attach_service_results(commit, resources, context)
 }
 
 pub(crate) fn record_latest(
@@ -75,6 +122,18 @@ pub(crate) fn record_latest(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn adopted_ports_require_matching_report_and_omit_bodies() {
+        let report = json!({"status":"completed","outputs":{"result":{"output_id":"out","execution_id":"run","input_digest":"in","value":"private"}}});
+        let mut t = json!({"id":"d","root":"r","request":{"revision":2,"request_key":"k"},
+            "status":"accepted","report":report,"report_digest":configuration_hash(&report),"reviewer":"private"});
+        let latest = json!({"id":"d","revision":2});
+        let view = receipt("r", "k", &latest, &t).unwrap();
+        assert_eq!(view["outputs"]["result"]["output_id"], "out");
+        assert!(!view.to_string().contains("private"));
+        t["report"]["outputs"]["result"]["output_id"] = json!("other");
+        assert!(receipt("r", "k", &latest, &t).is_err());
+    }
     #[test]
     fn last_stopped_revision_is_visible_without_transferring_the_request() {
         let current = json!({"id":"new","revision":3});

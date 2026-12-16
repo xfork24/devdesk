@@ -32,7 +32,7 @@ pub(super) fn relevant(definition: &Value, method: &str) -> bool {
         })
 }
 
-fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
+pub(super) fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
     let service = plan["kind"] == "service";
     if service {
         text(plan, "business_id")?;
@@ -152,7 +152,7 @@ fn check_service_route(definition: &Value) -> Result<()> {
 
 // The trial matches a literal public error fragment. A delegated implementer
 // receives the signed contract, never the private examples or review notes.
-fn check_public_rejection_reasons(definition: &Value) -> Result<()> {
+pub(super) fn check_public_rejection_reasons(definition: &Value) -> Result<()> {
     if definition["delivery_route"] != "delegated" {
         return Ok(());
     }
@@ -428,7 +428,13 @@ pub(super) fn check_decision(tag: &str, decision: &Value, candidate: &Value) -> 
 }
 pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value) -> Result<()> {
     let trial = &candidate["trial"];
-    let plan = &definition["verification"];
+    let (effective, refs) =
+        retests::effective(engine, text(candidate, "requirements")?, definition)?;
+    require(
+        trial.get("retests").cloned().unwrap_or_else(|| json!([])) == refs,
+        "复测清单已变化，请按原签条款和新增反例重新试装",
+    )?;
+    let plan = &effective["verification"];
     let sample: MaterialRef =
         serde_json::from_value(candidate["sample"].clone()).map_err(storage)?;
     let bytes = engine.read_material(&sample)?;
@@ -442,7 +448,7 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
         )?;
         super::service_trial::check(candidate, plan, trial)?;
         require(
-            trial["first_files"] == super::service_trial::first_files(definition, trial)?,
+            trial["first_files"] == super::service_trial::first_files(&effective, trial)?,
             "首单文件摘要与实际试装证据不符",
         )?;
     }
@@ -463,7 +469,7 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
         trial["passed"] == true
             && trial["archive_sha256"] == candidate["archive"]["sha256"]
             && trial["definition_sha256"] == configuration_hash(definition)
-            && candidate["plan"] == *plan
+            && candidate["plan"] == definition["verification"]
             && trial["workflow_ref"] == plan["workflow_ref"]
             && trial["trial_workflow_ref"]
                 == plan.get("trial_entry").unwrap_or(plan)["workflow_ref"]
@@ -640,6 +646,7 @@ pub(super) fn prepare(
             "原构建依据已变化",
         )?;
         super::super::handoff::require_current(engine, run, &record.value["implementation"])?;
+        check_trial(engine, &record.value, &definition)?;
         return Ok(record.value);
     }
     let baseline = fingerprint(workspace, domain, title)?;
@@ -704,7 +711,8 @@ pub(super) fn prepare(
             packages.check_business_successor(change, &bytes)?;
         }
     }
-    let mut build = trial(&archive, &definition)?;
+    let (effective, retests) = retests::effective(engine, &proof, &definition)?;
+    let mut build = trial(&archive, &effective)?;
     require(
         build["archive_sha256"] == MaterialRef::digest(&bytes) && build["domain"]["id"] == domain,
         "实际试装归档与候选不符",
@@ -733,7 +741,7 @@ pub(super) fn prepare(
     // The trial project is disposable. Preserve verified file bytes as
     // new immutable material in the originating intake project.
     for (row, case) in result["cases"].as_array_mut().into_iter().flatten().zip(
-        definition["verification"]["cases"]
+        effective["verification"]["cases"]
             .as_array()
             .into_iter()
             .flatten(),
@@ -762,9 +770,12 @@ pub(super) fn prepare(
             row["products"][key] = json!(reference);
         }
     }
+    if retests != json!([]) {
+        result["retests"] = retests;
+    }
     result["definition_sha256"] = json!(configuration_hash(&definition));
     if plan["kind"] == "service" {
-        let files = super::service_trial::first_files(&definition, &result)?;
+        let files = super::service_trial::first_files(&effective, &result)?;
         if files.is_object() {
             result["first_files"] = files;
         }
@@ -785,8 +796,8 @@ pub(super) fn prepare(
         "manifest":build,"review_digest":review["review_digest"],"signature":review["signature"]["status"],
         "baseline":baseline,"trial":result,"sample":sample,"plan":definition["verification"],"implementation":p["implementation"]});
     check_baseline(workspace, &definition, &prepared)?;
-    check_trial(engine, &prepared, &definition)?;
     let _guard = decisions::guard(run)?;
+    check_trial(engine, &prepared, &definition)?;
     decisions::active(engine, &proof)?;
     Ok(engine
         .store

@@ -344,6 +344,17 @@ pub struct DomainEntityTypeSpec {
 /// names no capability of its own: a package binds handlers to the hooks of an extension
 /// group, and publishes files in the collections that group declares.
 pub trait DomainReader: Send + Sync {
+    /// Check a frozen candidate before a delegated delivery creates an
+    /// irreversible external effect. An ordinary owner has no extra gate.
+    fn check_delivery_candidate(
+        &self,
+        _engine: &crate::Engine,
+        _owner: &str,
+        _revision: &str,
+    ) -> Result<()> {
+        Ok(())
+    }
+
     /// Some managed services settle asynchronously after submitting intent.
     /// Pin their final evidence to the same commit that closes the root.
     fn workflow_completion_reads(
