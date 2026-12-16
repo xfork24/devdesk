@@ -3,6 +3,8 @@
 mod principals;
 use axum::http::{HeaderMap, HeaderValue, header};
 use devdesk_domain::{Error, Result, err};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fs::{self, OpenOptions},
@@ -10,7 +12,7 @@ use std::{
     net::IpAddr,
     path::{Path, PathBuf},
     sync::Mutex,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::watch;
 use uuid::Uuid;
@@ -59,7 +61,27 @@ impl Lease {
 
 struct Entry {
     lease: Lease,
+    expires_at_ms: u64,
     revoke: watch::Sender<bool>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PersistedSessions {
+    version: u32,
+    port: u16,
+    operator_key_digest: String,
+    client_key_digest: Option<String>,
+    leases: Vec<PersistedLease>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PersistedLease {
+    token_digest: String,
+    id: String,
+    expires_at_ms: u64,
+    subject: String,
+    source: String,
+    operator: bool,
 }
 
 struct State {
@@ -69,6 +91,7 @@ struct State {
     sources: HashMap<IpAddr, u16>,
 }
 pub(crate) struct Sessions {
+    port: u16,
     cookie: String,
     secure: bool,
     operator_key: String,
@@ -76,6 +99,7 @@ pub(crate) struct Sessions {
     client_key: Option<String>,
     state: Mutex<State>,
     directory: Option<principals::Directory>,
+    lease_store: Option<PathBuf>,
 }
 pub(crate) enum ExchangeError {
     Invalid,
@@ -90,6 +114,28 @@ fn matches_key(expected: &str, presented: &str) -> bool {
             .zip(presented.bytes())
             .fold(0, |difference, (a, b)| difference | (a ^ b))
             == 0
+}
+
+fn token_digest(value: &str) -> String {
+    format!("{:x}", Sha256::digest(value.as_bytes()))
+}
+
+fn epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis().min(u128::from(u64::MAX)) as u64)
+        .unwrap_or(0)
+}
+
+fn static_source(source: &str) -> Option<&'static str> {
+    match source {
+        "local_bootstrap" => Some("local_bootstrap"),
+        "configured_token" => Some("configured_token"),
+        "client_token" => Some("client_token"),
+        "test" => Some("test"),
+        "test_fixture" => Some("test_fixture"),
+        _ => None,
+    }
 }
 
 pub(crate) fn validate_key(value: &str) -> Result<()> {
@@ -140,6 +186,7 @@ impl Sessions {
             return Err(err("invalid_params", "无效的 DEVDESK_OPERATOR_ID"));
         }
         Ok(Self {
+            port,
             cookie: format!("devdesk_session_{port}"),
             secure,
             operator_key,
@@ -153,6 +200,7 @@ impl Sessions {
             },
             client_key,
             directory: None,
+            lease_store: None,
             state: Mutex::new(State {
                 active: HashMap::new(),
                 window: Instant::now(),
@@ -160,6 +208,172 @@ impl Sessions {
                 sources: HashMap::new(),
             }),
         })
+    }
+
+    pub(crate) fn with_lease_store(mut self, path: Option<PathBuf>) -> Result<Self> {
+        let Some(path) = path else {
+            return Ok(self);
+        };
+        self.lease_store = Some(path.clone());
+        self.load_persisted_leases(&path)?;
+        Ok(self)
+    }
+
+    fn load_persisted_leases(&self, path: &Path) -> Result<()> {
+        let metadata = match fs::symlink_metadata(path) {
+            Ok(meta) => meta,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(err("storage", format!("无法读取会话租约文件: {error}"))),
+        };
+        if !metadata.is_file() {
+            return Err(err("invalid_configuration", "会话租约文件必须是普通文件"));
+        }
+        private(&metadata).map_err(|e| err("invalid_configuration", e.to_string()))?;
+        let mut raw = String::new();
+        fs::File::open(path)
+            .and_then(|file| file.take(4 * 1024 * 1024).read_to_string(&mut raw))
+            .map_err(|e| err("storage", format!("读取会话租约失败: {e}")))?;
+        let Ok(persisted) = serde_json::from_str::<PersistedSessions>(&raw) else {
+            return Ok(());
+        };
+        if persisted.version != 1 || persisted.port != self.port {
+            return Ok(());
+        }
+        let op_digest = token_digest(&self.operator_key);
+        let client_digest = self.client_key.as_deref().map(token_digest);
+        let now_ms = epoch_ms();
+        let now_instant = Instant::now();
+        let max_ttl_ms = SESSION_LIFETIME.as_millis() as u64;
+        let Ok(mut state) = self.state.lock() else {
+            return Ok(());
+        };
+        for item in persisted.leases {
+            if state.active.len() >= MAX_SESSIONS {
+                break;
+            }
+            if item.token_digest.len() != 64
+                || !item.token_digest.bytes().all(|b| b.is_ascii_hexdigit())
+                || item.expires_at_ms <= now_ms
+            {
+                continue;
+            }
+            let Some(source) = static_source(&item.source) else {
+                continue;
+            };
+            let matches_credential = if item.operator {
+                persisted.operator_key_digest == op_digest
+                    && item.subject == self.operator.subject
+                    && source == self.operator.source
+            } else {
+                source == "client_token"
+                    && client_digest.is_some()
+                    && persisted.client_key_digest == client_digest
+                    && item.subject == "read-only-client"
+            };
+            if !matches_credential {
+                continue;
+            }
+            let Ok(id) = Uuid::parse_str(&item.id) else {
+                continue;
+            };
+            let remaining_ms = (item.expires_at_ms - now_ms).min(max_ttl_ms);
+            let (revoke, revoked) = watch::channel(false);
+            state.active.insert(
+                item.token_digest,
+                Entry {
+                    lease: Lease {
+                        id,
+                        principal: Principal {
+                            subject: item.subject,
+                            source,
+                            operator: item.operator,
+                            grant: None,
+                            membership: None,
+                            reviewers: None,
+                        },
+                        expires: now_instant + Duration::from_millis(remaining_ms),
+                        revoked,
+                    },
+                    expires_at_ms: now_ms.saturating_add(remaining_ms),
+                    revoke,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    fn persist_leases(&self, state: &State) {
+        let Some(path) = &self.lease_store else {
+            return;
+        };
+        let Some(parent) = path.parent() else {
+            return;
+        };
+        let mut dir = fs::DirBuilder::new();
+        dir.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            dir.mode(0o700);
+        }
+        if dir.create(parent).is_err() {
+            return;
+        }
+        let now_instant = Instant::now();
+        let now_ms = epoch_ms();
+        let leases = state
+            .active
+            .iter()
+            .filter(|(_, entry)| {
+                entry.lease.expires > now_instant
+                    && entry.expires_at_ms > now_ms
+                    && !*entry.lease.revoked.borrow()
+                    && entry.lease.principal.grant.is_none()
+                    && entry.lease.principal.membership.is_none()
+                    && entry.lease.principal.reviewers.is_none()
+                    && static_source(entry.lease.principal.source).is_some()
+            })
+            .map(|(digest, entry)| PersistedLease {
+                token_digest: digest.clone(),
+                id: entry.lease.id.to_string(),
+                expires_at_ms: entry.expires_at_ms,
+                subject: entry.lease.principal.subject.clone(),
+                source: entry.lease.principal.source.into(),
+                operator: entry.lease.principal.operator,
+            })
+            .collect();
+        let payload = PersistedSessions {
+            version: 1,
+            port: self.port,
+            operator_key_digest: token_digest(&self.operator_key),
+            client_key_digest: self.client_key.as_deref().map(token_digest),
+            leases,
+        };
+        let Ok(bytes) = serde_json::to_vec(&payload) else {
+            return;
+        };
+        if let Ok(meta) = fs::symlink_metadata(path)
+            && !meta.is_file()
+        {
+            return;
+        }
+        let staging = parent.join(format!(".sessions-{}.tmp", Uuid::new_v4()));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let wrote = (|| -> io::Result<()> {
+            let mut file = options.open(&staging)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            fs::rename(&staging, path)
+        })();
+        if wrote.is_err() {
+            let _ = fs::remove_file(staging);
+        }
     }
 
     fn token<'a>(&self, headers: &'a HeaderMap) -> Option<&'a str> {
@@ -173,11 +387,12 @@ impl Sessions {
 
     pub(crate) fn lease(&self, headers: &HeaderMap) -> Option<Lease> {
         let token = self.token(headers)?;
+        let digest = token_digest(token);
         self.state
             .lock()
             .ok()?
             .active
-            .get(token)
+            .get(&digest)
             .filter(|entry| entry.lease.valid())
             .map(|entry| entry.lease.clone())
     }
@@ -240,7 +455,7 @@ impl Sessions {
             .active
             .retain(|_, existing| existing.lease.expires > now);
         if let Some(previous) = self.token(previous)
-            && let Some(entry) = state.active.remove(previous)
+            && let Some(entry) = state.active.remove(&token_digest(previous))
         {
             entry.revoke.send_replace(true);
         }
@@ -250,9 +465,10 @@ impl Sessions {
         self.audit(Some(&principal), "identity.login", "accepted", None)
             .map_err(|_| ExchangeError::Full)?;
         let token = random_key();
+        let digest = token_digest(&token);
         let (revoke, revoked) = watch::channel(false);
         state.active.insert(
-            token.clone(),
+            digest,
             Entry {
                 lease: Lease {
                     id: Uuid::new_v4(),
@@ -260,18 +476,21 @@ impl Sessions {
                     expires: now + SESSION_LIFETIME,
                     revoked,
                 },
+                expires_at_ms: epoch_ms().saturating_add(SESSION_LIFETIME.as_millis() as u64),
                 revoke,
             },
         );
+        self.persist_leases(&state);
         Ok(self.cookie(&token, SESSION_LIFETIME.as_secs()))
     }
 
     pub(crate) fn revoke(&self, headers: &HeaderMap) -> HeaderValue {
         if let Some(token) = self.token(headers)
             && let Ok(mut state) = self.state.lock()
-            && let Some(entry) = state.active.remove(token)
+            && let Some(entry) = state.active.remove(&token_digest(token))
         {
             entry.revoke.send_replace(true);
+            self.persist_leases(&state);
         }
         self.cookie("", 0)
     }
@@ -401,5 +620,83 @@ mod tests {
             sessions.exchange("incorrect", new_peer, &headers),
             Err(ExchangeError::Invalid)
         ));
+    }
+
+    #[test]
+    fn persisted_leases_survive_restart_without_storing_plaintext_tokens_and_honor_key_rotation_and_logout()
+     {
+        let dir = tempfile::tempdir().unwrap();
+        let store_path = dir.path().join("sessions-56803.json");
+        let token = random_key();
+        let peer = IpAddr::from([127, 0, 0, 1]);
+
+        let first = Sessions::new(
+            56803,
+            false,
+            token.clone(),
+            "local-owner".into(),
+            "local_bootstrap",
+            None,
+        )
+        .unwrap()
+        .with_lease_store(Some(store_path.clone()))
+        .unwrap();
+        let cookie = first
+            .exchange(&token, peer, &HeaderMap::new())
+            .ok()
+            .unwrap();
+        let cookie_pair = cookie.to_str().unwrap().split(';').next().unwrap();
+        let raw_cookie_token = cookie_pair.split_once('=').unwrap().1;
+        let saved = fs::read_to_string(&store_path).unwrap();
+        assert!(!saved.contains(raw_cookie_token));
+        assert!(!saved.contains(&token));
+
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, HeaderValue::from_str(cookie_pair).unwrap());
+
+        // Restart with the same operator key -> existing cookie remains valid.
+        let restarted = Sessions::new(
+            56803,
+            false,
+            token.clone(),
+            "local-owner".into(),
+            "local_bootstrap",
+            None,
+        )
+        .unwrap()
+        .with_lease_store(Some(store_path.clone()))
+        .unwrap();
+        let restored = restarted.lease(&headers).expect("restored lease");
+        assert!(restored.principal.operator);
+        assert_eq!(restored.principal.subject, "local-owner");
+
+        // Restart with a rotated operator key -> old lease is NOT restored.
+        let rotated = Sessions::new(
+            56803,
+            false,
+            random_key(),
+            "local-owner".into(),
+            "local_bootstrap",
+            None,
+        )
+        .unwrap()
+        .with_lease_store(Some(store_path.clone()))
+        .unwrap();
+        assert!(rotated.lease(&headers).is_none());
+
+        // Logout revokes the lease on disk too.
+        restarted.revoke(&headers);
+        let after_logout = Sessions::new(
+            56803,
+            false,
+            token,
+            "local-owner".into(),
+            "local_bootstrap",
+            None,
+        )
+        .unwrap()
+        .with_lease_store(Some(store_path))
+        .unwrap();
+        assert!(after_logout.lease(&headers).is_none());
     }
 }

@@ -1237,6 +1237,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("本机连接密钥文件 · {}", path.display());
         (key, "local_bootstrap")
     };
+    let lease_store = workspace.as_ref().map(|w| {
+        PathBuf::from(devdesk_core::ResourceCommitStore::root(w.global.as_ref()))
+            .join(format!("sessions-{session_port}.json"))
+    });
     let sessions = sessions::Sessions::new(
         session_port,
         origin.starts_with("https://"),
@@ -1252,7 +1256,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         source,
         std::env::var("DEVDESK_CLIENT_ACCESS_TOKEN").ok(),
     )?
-    .with_principals(std::env::var_os("DEVDESK_PRINCIPALS_FILE").map(PathBuf::from))?;
+    .with_principals(std::env::var_os("DEVDESK_PRINCIPALS_FILE").map(PathBuf::from))?
+    .with_lease_store(lease_store)?;
     let app = Arc::new(App {
         lifecycle: lifecycle::Lifecycle::new(workspace.is_some()),
         workspace: RwLock::new(workspace),
