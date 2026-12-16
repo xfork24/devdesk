@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import { displayText } from "../sdk/display-text";
 import type { Row } from "../sdk/rpc-types";
 import { MarkdownPreview } from "./configuration-ui";
@@ -46,6 +46,15 @@ function isStreamingReasoning(event: Row, activeTurnId?: string) {
   return latest.mode === "delta";
 }
 
+const AUTO_SCROLL_THRESHOLD_PX = 24;
+
+function isNearBottom(element: HTMLElement) {
+  return (
+    element.scrollHeight - element.scrollTop - element.clientHeight <=
+    AUTO_SCROLL_THRESHOLD_PX
+  );
+}
+
 function ThinkingBlock({
   thinking,
   inline,
@@ -57,8 +66,16 @@ function ThinkingBlock({
   streaming: boolean;
   rawEvent?: ReactNode;
 }) {
+  const detailsRef = useRef<HTMLDetailsElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const stickToBottom = useRef(true);
   const content =
     typeof thinking.content === "string" ? thinking.content.trim() : "";
+  useEffect(() => {
+    if (!detailsRef.current?.open || !stickToBottom.current || !bodyRef.current)
+      return;
+    bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+  }, [content]);
   if (!content) return null;
   const chars = content.length;
   const summary = streaming
@@ -66,8 +83,17 @@ function ThinkingBlock({
     : `思考过程（${chars} 字）`;
   return (
     <details
+      ref={detailsRef}
       className={`conversation-thinking${inline ? " conversation-thinking-inline" : ""}`}
       aria-label="思考过程"
+      onToggle={(event) => {
+        if (!event.currentTarget.open || !stickToBottom.current) return;
+        window.requestAnimationFrame(() => {
+          if (bodyRef.current && stickToBottom.current) {
+            bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+          }
+        });
+      }}
     >
       <summary>
         <span>{displayText(summary)}</span>
@@ -75,7 +101,15 @@ function ThinkingBlock({
           <span className="conversation-thinking-raw">{rawEvent}</span>
         )}
       </summary>
-      <div className="conversation-thinking-text">{displayText(content)}</div>
+      <div
+        ref={bodyRef}
+        className="conversation-thinking-text"
+        onScroll={(event) => {
+          stickToBottom.current = isNearBottom(event.currentTarget);
+        }}
+      >
+        {displayText(content)}
+      </div>
     </details>
   );
 }

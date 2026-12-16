@@ -1068,11 +1068,25 @@ export function RoleConversation({
       ),
     [events, controllerConversation, materialIndex?.records],
   );
+  const logRef = useRef<HTMLDivElement | null>(null);
+  const stickLogToBottom = useRef(true);
   const timeline = conversation.filter(
     (item) =>
       !turnId ||
       (item.kind === "activity" ? item.turnId : item.event.turn_id) === turnId,
   );
+  const lastTimelineItem = timeline.at(-1);
+  const lastStreamSignature =
+    lastTimelineItem?.kind === "message"
+      ? `${timeline.length}:${lastTimelineItem.event.id}:${String(lastTimelineItem.event.content ?? "").length}:${String(lastTimelineItem.event.thinking?.content ?? "").length}`
+      : `${timeline.length}:${lastTimelineItem?.events?.length ?? 0}`;
+  useEffect(() => {
+    stickLogToBottom.current = true;
+  }, [sessionKey, turnId]);
+  useEffect(() => {
+    if (!stickLogToBottom.current || !logRef.current) return;
+    logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [lastStreamSignature, sessionKey, turnId]);
   const indexedOutputs: Row[] = materialIndex?.records || [];
   const outputMaterials: Row[] = indexedOutputs.length
     ? indexedOutputs
@@ -1241,10 +1255,16 @@ export function RoleConversation({
     ) : null);
   const messages = detail && (
     <div
+      ref={logRef}
       role="log"
       aria-label="讨论记录"
       className="conversation-log"
       inert={switchingTurn}
+      onScroll={(event) => {
+        const element = event.currentTarget;
+        stickLogToBottom.current =
+          element.scrollHeight - element.scrollTop - element.clientHeight <= 24;
+      }}
     >
       {timeline.map((item, index) => {
         const itemTurn =
