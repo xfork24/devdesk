@@ -64,6 +64,7 @@ impl Worker {
                 .unwrap_or(900),
         );
         self.activity = Some(Activity {
+            dsh: Default::default(),
             budget,
             deadline: std::time::Instant::now() + budget,
             turn: r.turn.id.clone(),
@@ -244,8 +245,29 @@ impl Worker {
                 continue;
             }
             if f.get("method").is_none() && a.wait.is_some_and(|id| f["id"] == id) {
-                require(f.get("error").is_none(), "DSH 静止核对失败")?;
-                if let Some((outcome, reason)) = a.terminal.take() {
+                if f.get("error").is_some() {
+                    return Err(a
+                        .dsh
+                        .failure(false)
+                        .unwrap_or_else(|| err("blocked", "DSH 静止核对失败")));
+                }
+                if let Some((outcome, mut reason)) = a.terminal.take() {
+                    if let Some(error) = a
+                        .dsh
+                        .failure(f["result"] == json!({}) && incoming.is_empty())
+                    {
+                        // Keep all earlier receipts and the terminal in the original poll.
+                        // Workflow observation reads typed failures from status events.
+                        reason = error.code.clone();
+                        out.push(Obs::Message {
+                            turn: a.turn.clone(),
+                            key: format!("{}:dsh:rate-limit", a.turn),
+                            content: serde_json::to_string(&error).map_err(storage)?,
+                            kind: ConversationEventKind::Status,
+                            mode: MessageMode::Full,
+                            item: "dsh:rate-limit".into(),
+                        });
+                    }
                     a.done = true;
                     terminal = Some(Obs::Terminal {
                         turn: a.turn.clone(),
@@ -258,6 +280,10 @@ impl Worker {
             }
             let method = f["method"].as_str().unwrap_or("");
             let p = &f["params"];
+            if self.provider == HarnessProvider::Dsh && f.get("id").is_some() {
+                // Tool requests and interactions are not session.event notifications.
+                a.dsh.invalidate();
+            }
             if f.get("id").is_some() && !method.is_empty() {
                 if a.external.is_none() {
                     require(a.buffered.len() < 256, "输入回执前交互过多")?;
@@ -455,6 +481,7 @@ impl Worker {
                 HarnessProvider::Dsh if method == "session.event" => {
                     let event = &p["event"];
                     let data = &event["data"];
+                    a.dsh.observe(event, a.external.as_deref().unwrap());
                     match event["type"].as_str().unwrap_or("") {
                         "agent/inbox/spliced"
                             if data["inserted"].as_array().is_some_and(|items| {
@@ -540,7 +567,13 @@ impl Worker {
                         _ => {}
                     }
                 }
-                _ => {}
+                HarnessProvider::Dsh => {
+                    if method != "session.status"
+                        || !matches!(p["status"].as_str(), Some("running" | "idle"))
+                    {
+                        a.dsh.invalidate();
+                    }
+                }
             }
         }
         if self.provider == HarnessProvider::Codex

@@ -79,6 +79,7 @@ fn foreign_tool_requests_are_denied_without_revoking_the_parent_turn() {
             requests: HashMap::new(),
         };
         let mut activity = Activity {
+            dsh: Default::default(),
             budget: Duration::from_secs(900),
             deadline: std::time::Instant::now() + Duration::from_secs(900),
             turn: "root-turn".into(),
@@ -167,6 +168,7 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
         requests: HashMap::new(),
     };
     let mut activity = Activity {
+        dsh: Default::default(),
         budget: Duration::from_secs(900),
         deadline: std::time::Instant::now() + Duration::from_secs(900),
         turn: "turn".into(),
@@ -279,6 +281,43 @@ fn codex_flushes_late_tool_and_usage_evidence_before_terminal() {
     assert_eq!(worker.requests.len(), 1);
 }
 
+fn dsh_worker(session: String) -> Worker {
+    let mut command = std::process::Command::new("/bin/cat");
+    command.arg("-u");
+    Worker {
+        acp: None,
+        workspace_dir: PathBuf::new(),
+        permissions: None,
+        wire: JsonlProcess::spawn(command).unwrap(),
+        provider: HarnessProvider::Dsh,
+        session,
+        operation: id(),
+        container: "fixture".into(),
+        image: "fixture".into(),
+        log: PathBuf::new(),
+        activity: None,
+        requests: HashMap::new(),
+    }
+}
+
+fn dsh_activity(request: u64) -> Activity {
+    Activity {
+        dsh: Default::default(),
+        budget: std::time::Duration::from_secs(900),
+        deadline: std::time::Instant::now() + std::time::Duration::from_secs(900),
+        turn: id(),
+        request,
+        external: None,
+        consumed: false,
+        terminal: None,
+        wait: None,
+        done: false,
+        buffered: vec![],
+        serial: 0,
+        assistant_item: 0,
+    }
+}
+
 #[test]
 fn dsh_fast_completion_replays_pre_admission_consumption_before_output() {
     let answer = QuestionAnswer {
@@ -302,36 +341,8 @@ fn dsh_fast_completion_replays_pre_admission_consumption_before_output() {
         .as_str()
         .unwrap()
         .to_string();
-    let mut command = std::process::Command::new("/bin/cat");
-    command.arg("-u");
-    let mut worker = Worker {
-        acp: None,
-        workspace_dir: PathBuf::new(),
-        permissions: None,
-        wire: JsonlProcess::spawn(command).unwrap(),
-        provider: HarnessProvider::Dsh,
-        session,
-        operation: id(),
-        container: "fixture".into(),
-        image: "fixture".into(),
-        log: PathBuf::new(),
-        activity: None,
-        requests: HashMap::new(),
-    };
-    let mut activity = Activity {
-        budget: std::time::Duration::from_secs(900),
-        deadline: std::time::Instant::now() + std::time::Duration::from_secs(900),
-        turn: id(),
-        request: 2,
-        external: None,
-        consumed: false,
-        terminal: None,
-        wait: None,
-        done: false,
-        buffered: vec![],
-        serial: 0,
-        assistant_item: 0,
-    };
+    let mut worker = dsh_worker(session);
+    let mut activity = dsh_activity(2);
     let observations = worker.project(&mut activity, frames).unwrap();
     assert!(
         observations
@@ -359,4 +370,217 @@ fn dsh_fast_completion_replays_pre_admission_consumption_before_output() {
     activity.deadline = std::time::Instant::now() - std::time::Duration::from_secs(1);
     worker.activity = Some(activity);
     assert_eq!(worker.poll().unwrap_err().code, "provider_timeout");
+}
+
+// DSH may splice the user input before session/prompt returns. Its internal
+// retries belong to one Step; no extra DevDesk dispatch or usage is implied.
+fn dsh_rejections() -> Vec<Value> {
+    let rejection = json!({"code":"RATE_LIMIT","message":r#"429: {"code":"1302","message":"private provider detail"}"#});
+    let mut seq = 63;
+    let mut event = |kind: &str, data: Value| {
+        let frame = json!({"method":"session.event","params":{"sessionId":"s",
+            "event":{"seq":seq,"type":kind,"data":data}}});
+        seq += 1;
+        frame
+    };
+    let user = json!({"role":"user","id":"message"});
+    let step = json!({"turn":4,"step":1});
+    let mut frames = vec![
+        event(
+            "agent/inbox/spliced",
+            json!({"target":"next-turn","inserted":[user]}),
+        ),
+        json!({"method":"session.status","params":{"sessionId":"s","status":"running"}}),
+        event("turn/start", json!({"turn":4})),
+        event(
+            "agent/inbox/spliced",
+            json!({"target":"next-turn","inserted":[],"removedCount":1}),
+        ),
+        json!({"id":0,"result":{"messageId":"message"}}),
+        event("step/start", step.clone()),
+        event("system/message", step.clone()),
+        event("user/message", user),
+        event("request/header", json!({"startsSeries":true})),
+    ];
+    for attempt in 1..=6 {
+        frames.push(event("assistant/attempt",json!({"turn":4,"step":1,"stream":[
+            {"type":"chunk","chunk":{"type":"usage","usage":{"inputTokens":0,"outputTokens":0,"totalTokens":0}}},
+            {"type":"chunk","chunk":{"type":"finish","reason":{"kind":"error","failure":rejection}}}
+        ]})));
+        if attempt < 6 {
+            let retry = json!({"turn":4,"step":1,"retry":attempt,"retryId":attempt.to_string()});
+            let mut scheduled = retry.clone();
+            scheduled["failure"] = rejection.clone();
+            frames.push(event("llm/retry", scheduled));
+            frames.push(event("llm/retry-started", retry));
+        }
+    }
+    frames.push(event("step/end", step));
+    frames.push(event(
+        "turn/end",
+        json!({"turn":4,"reason":{"kind":"error",
+        "error":{"code":"RATE_LIMIT","message":"private terminal detail"}}}),
+    ));
+    frames.push(json!({"method":"session.status","params":{"sessionId":"s","status":"idle"}}));
+    frames
+}
+
+fn dsh_finish(worker: &mut Worker, frames: Vec<Value>) -> Vec<Obs> {
+    // Reserve zero for the synthetic admission. The wire allocates wait IDs from 1.
+    let mut activity = dsh_activity(0);
+    let mut observed = vec![];
+    for batch in frames.chunks(4) {
+        observed.extend(worker.project(&mut activity, batch.to_vec()).unwrap());
+    }
+    assert!(matches!(
+        observed.as_slice(),
+        [Obs::Admitted { .. }, Obs::Consumed { .. }, ..]
+    ));
+    assert!(!observed.iter().any(|o| matches!(
+        o,
+        Obs::Terminal { .. }
+            | Obs::Message {
+                kind: ConversationEventKind::Status,
+                ..
+            }
+    )));
+    let wait = activity.wait.unwrap();
+    observed.extend(
+        worker
+            .project(&mut activity, vec![json!({"id":wait,"result":{}})])
+            .unwrap(),
+    );
+    assert!(activity.done);
+    observed
+}
+
+fn dsh_failure(observed: &[Obs]) -> &str {
+    let [
+        ..,
+        Obs::Message {
+            kind: ConversationEventKind::Status,
+            content,
+            ..
+        },
+        Obs::Terminal {
+            outcome: ProviderTerminal::Failed,
+            reason,
+            quiescent: true,
+            ..
+        },
+    ] = observed
+    else {
+        panic!("missing DSH diagnostic or failed terminal")
+    };
+    assert_eq!(reason, "rate_limited");
+    assert!(!content.contains("private"));
+    content
+}
+
+#[test]
+fn dsh_repeated_zero_usage_rejections_reach_the_workflow_only_after_wait() {
+    let mut worker = dsh_worker("s".into());
+    let observed = dsh_finish(&mut worker, dsh_rejections());
+    assert_eq!(observed.len(), 4);
+    let diagnostic = dsh_failure(&observed);
+    let conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch(include_str!("../../../../sql/project/schema.sql"))
+        .unwrap();
+    conn.execute_batch("PRAGMA foreign_keys=OFF;
+        INSERT INTO turns(id,project_id,session_id,client_message_id,input,input_digest,status,consumed,finished,revision,cancel_requested)
+        VALUES('turn','project','session','message','','digest','failed',1,10,1,0);").unwrap();
+    conn.execute("INSERT INTO conversation_events(id,session_id,turn_id,sequence,deduplication_key,kind,content,time)
+        VALUES('failure','session','turn',1,'failure','status',?1,10),
+              ('end','session','turn',2,'terminal','status','rate_limited',11)",[diagnostic]).unwrap();
+    let projection = crate::workflow_observations::turn(&conn, "turn")
+        .unwrap()
+        .unwrap();
+    let error: Error = serde_json::from_value(projection["failure"].clone()).unwrap();
+    assert_eq!(error.code, "rate_limited");
+    assert!(error.message.contains("HTTP 429") && error.message.contains("1302"));
+    let failure = WorkflowFailure::from_error(&error, "turn".into(), ExecutionFailureKind::Unknown);
+    assert_eq!(failure.kind, ExecutionFailureKind::Technical);
+    assert_eq!(failure.effect, ExecutionFailureEffect::NotApplied);
+}
+
+#[test]
+fn dsh_rate_limit_never_clears_an_earlier_effect_or_uncertain_attempt() {
+    let mut worker = dsh_worker("s".into());
+    let base = dsh_rejections();
+    for (n, field, value) in [
+        (5, "step", json!(2)),
+        (7, "id", json!("other")),
+        (9, "turn", json!(9)),
+        (9, "responseId", json!("billed")),
+        (9, "stream/0/chunk/usage/inputTokens", json!(1)),
+        (9, "stream/0/chunk/usage/totalTokens", Value::Null),
+        (9, "stream/0/chunk/usage/cacheReadTokens", json!(1)),
+        (9, "stream/0/chunk/usage/cost", json!(0.01)),
+        (
+            9,
+            "stream/1/chunk/reason/failure/message",
+            json!(r#"500: {"code":"1302"}"#),
+        ),
+        (
+            9,
+            "stream/1/chunk/reason/failure/message",
+            json!(r#"429: {"code":"other"}"#),
+        ),
+        (10, "failure/code", json!("TIMEOUT")),
+        (11, "retryId", json!("wrong")),
+    ] {
+        let mut frames = base.clone();
+        let (path, key) = field.rsplit_once('/').unwrap_or(("", field));
+        let data = &mut frames[n]["params"]["event"]["data"];
+        let parent = if path.is_empty() {
+            data
+        } else {
+            data.pointer_mut(&format!("/{path}")).unwrap()
+        };
+        parent[key] = value;
+        let observed = dsh_finish(&mut worker, frames);
+        let error: Error = serde_json::from_str(dsh_failure(&observed)).unwrap();
+        assert_eq!(
+            error.execution_failure.unwrap().effect,
+            ExecutionFailureEffect::Unknown,
+            "{field}"
+        );
+    }
+    for kind in [
+        "tool/call",
+        "tool/result",
+        "assistant/message",
+        "unexpected",
+    ] {
+        let mut frames = base.clone();
+        frames[6]["params"]["event"]["type"] = json!(kind);
+        let observed = dsh_finish(&mut worker, frames);
+        let error: Error = serde_json::from_str(dsh_failure(&observed)).unwrap();
+        assert_eq!(
+            error.execution_failure.unwrap().effect,
+            ExecutionFailureEffect::Unknown
+        );
+        if kind.starts_with("tool/") {
+            assert!(observed.iter().any(|o| matches!(
+                o,
+                Obs::Message {
+                    kind: ConversationEventKind::Tool,
+                    ..
+                }
+            )));
+        }
+    }
+    let mut frames = base.clone();
+    frames.insert(
+        10,
+        json!({"id":17,"method":"devdesk/tool/call","params":{
+        "sessionId":"s","callId":"call","tool":"test","arguments":{}}}),
+    );
+    let observed = dsh_finish(&mut worker, frames);
+    assert!(observed.iter().any(|o| matches!(o, Obs::ToolCall { .. })));
+    let error: Error = serde_json::from_str(dsh_failure(&observed)).unwrap();
+    assert_eq!(
+        error.execution_failure.unwrap().effect,
+        ExecutionFailureEffect::Unknown
+    );
 }

@@ -16,6 +16,7 @@ pub(crate) mod acp_setup;
 mod acp_usage;
 mod bridge;
 mod contract;
+mod dsh;
 pub(crate) mod egress;
 pub use egress::register_control_plane;
 mod pi;
@@ -33,6 +34,7 @@ use protocol::*;
 pub use routing::*;
 pub(crate) const DSH_STARTUP_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
 struct Activity {
+    dsh: dsh::RateLimit,
     budget: std::time::Duration,
     deadline: std::time::Instant,
     turn: Id,

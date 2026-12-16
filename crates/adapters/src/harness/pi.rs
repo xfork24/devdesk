@@ -556,6 +556,7 @@ mod tests {
             requests: HashMap::new(),
         };
         let mut activity = Activity {
+            dsh: Default::default(),
             budget: Duration::from_secs(60),
             deadline: std::time::Instant::now() + Duration::from_secs(60),
             turn: "fixture-turn".into(),

@@ -26,6 +26,9 @@ pub fn managed_adapter_identity(provider: HarnessProvider) -> String {
         hash.update(source);
     }
     hash.update(include_bytes!("pi.rs"));
+    if provider == HarnessProvider::Dsh {
+        hash.update(include_bytes!("dsh.rs"));
+    }
     if provider.traits().tool_transport == ToolTransport::HostMcp {
         hash.update(include_bytes!("acp.rs"));
         hash.update(include_bytes!("acp_setup.rs"));
