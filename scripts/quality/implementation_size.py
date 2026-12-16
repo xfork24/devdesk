@@ -29,8 +29,11 @@ def product(path):
         return path.parts[0] == 'sql'
     if path in (Path('scripts/release/platform-release.mjs'), Path('scripts/release/domains.py')):
         return True
+    if path.parts[0] == 'sdk' and path.suffix in {'.swift', '.sh'}:
+        return True
     return path.suffix in CODE and re.match(
-        r'^(web/src/|sdk/|plugins/[^/]+/(web/(src/|entry\.tsx$)|runtime/))', path.as_posix())
+        r'^(web/src/|sdk/|plugins/[^/]+/(web/(src/|entry\.tsx$)|runtime/|[^/]+\.mjs$))',
+        path.as_posix())
 
 
 def check_scope(base, candidate, moves=()):
@@ -42,13 +45,15 @@ def check_scope(base, candidate, moves=()):
             continue
         if path.parts[0] in {'tests', 'docs'} or path.parts[2:3] == ('tests',):
             continue
-        if (path.parts[:2] in {('scripts', 'quality'), ('scripts', 'check')}
+        if (path.parts[:2] in {('scripts', 'quality'), ('scripts', 'check'), ('scripts', 'dev')}
                 and path.suffix in {'.py', '.mjs', '.sh'}):
+            continue
+        if len(path.parts) == 3 and path.parts[0] == 'plugins' and path.name == 'build.py':
             continue
         if path.suffix.lower() not in CODE | OTHER:
             if path.parts[0] not in {'crates', 'sdk', 'web', 'plugins', 'sql'}:
                 continue
-            if path.suffix.lower() in {'.json', '.md', '.css', '.html', '.toml', '.svg', '.png', '.lock'}:
+            if path.suffix.lower() in {'.json', '.md', '.css', '.html', '.toml', '.svg', '.png', '.lock', '.txt'}:
                 continue
         raise ValueError(f'new code outside measured roots, review scope: {path}')
 

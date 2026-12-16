@@ -3411,6 +3411,7 @@
     "controller.wait.attempt",
     "decision.changed",
     "delegation.accepted",
+    "delegation.authorized",
     "delegation.v1",
     "delivery.acknowledged",
     "delivery_assessment.finished",

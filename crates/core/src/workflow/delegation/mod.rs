@@ -1,9 +1,12 @@
 //! Durable same-Host handoff. Each commit touches only the local project DB.
 //! The stable receiver identity and command keys allow the sender to redeliver.
 use crate::{
-    Engine, ExtensionRecord, PlatformToolRequest, concurrency::*, now,
+    Engine, ExtensionRecord, PlatformToolRequest,
+    concurrency::*,
+    now,
     platform_facts::{one, restored},
-    workflow_commits::WorkflowHeaderFacts, workflow_resources::version,
+    workflow_commits::WorkflowHeaderFacts,
+    workflow_resources::version,
 };
 use devdesk_domain::{
     Result, StepExecution, StepExecutionStatus, configuration_hash, err, require,
@@ -797,7 +800,12 @@ fn active_execution_matches(
     if target_execution.is_empty() {
         return Ok((false, Vec::new()));
     }
-    if active.instance.steps.iter().any(|s| s.id == target_execution) {
+    if active
+        .instance
+        .steps
+        .iter()
+        .any(|s| s.id == target_execution)
+    {
         return Ok((true, Vec::new()));
     }
     let mut guards = Vec::new();
@@ -862,8 +870,11 @@ pub fn resume_observation(
         key(&format!("job:{id}")),
     ])?;
     let active = WorkflowHeaderFacts::read(engine, field("member")?)?;
-    let (execution_active, retry_guards) =
-        active_execution_matches(engine, &active, original["execution"].as_str().unwrap_or(""))?;
+    let (execution_active, retry_guards) = active_execution_matches(
+        engine,
+        &active,
+        original["execution"].as_str().unwrap_or(""),
+    )?;
     let at = now();
     require(
         rows[0].revision == record.revision
@@ -997,8 +1008,11 @@ pub(crate) fn review_report(
         "回报版本、时限或执行状态不允许签收",
     )?;
     let active = WorkflowHeaderFacts::read(engine, original["member"].as_str().unwrap_or(""))?;
-    let (execution_active, retry_guards) =
-        active_execution_matches(engine, &active, original["execution"].as_str().unwrap_or(""))?;
+    let (execution_active, retry_guards) = active_execution_matches(
+        engine,
+        &active,
+        original["execution"].as_str().unwrap_or(""),
+    )?;
     require(
         active.instance.active_plan_revision_id == original["plan_revision"]
             && !active.instance.cancel_requested

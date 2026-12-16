@@ -135,9 +135,12 @@ export function WorkflowController({
         const controllerStatus = controllerRecord?.status;
         const managerSession =
           sessionId &&
-          ["paused", "needs_reconciliation", "failed", "budget_exhausted"].includes(
-            controllerStatus,
-          )
+          [
+            "paused",
+            "needs_reconciliation",
+            "failed",
+            "budget_exhausted",
+          ].includes(controllerStatus)
             ? await request(
                 "query.session",
                 { id: sessionId, project_id: projectId, limit: 1 },
@@ -146,7 +149,7 @@ export function WorkflowController({
             : undefined;
         const managerHandoffBlocked = Boolean(
           managerSession?.active_turn ||
-            managerSession?.executions?.some((e: Row) => !e.writer_revoked),
+          managerSession?.executions?.some((e: Row) => !e.writer_revoked),
         );
         const publish = (driver: Row) => {
           if (ticket !== epoch.current) return;
