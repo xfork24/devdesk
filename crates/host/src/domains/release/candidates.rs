@@ -208,23 +208,35 @@ mod tests {
         let ticket = json!({"id":current,"source":project["id"],"root":flow,"request":{
             "entry":handoff::ENTRY,"destination":"receiver","request_key":"task","revision":2,
             "data":{"request_revision":2,"repair_of":{"delegation_id":old,"report_digest":prior["report_digest"],"defect":"missing subtotal on the last page"}}}});
-        handoff::validate(&engine, &ticket, &entry).unwrap();
-        for (pointer, value) in [
-            ("/root", json!(id())),
-            ("/source", json!(id())),
-            ("/request/destination", json!(id())),
-            ("/request/request_key", json!(id())),
-            (
-                "/request/data/repair_of/report_digest",
-                json!(configuration_hash(&"wrong")),
-            ),
-            ("/request/data/repair_of/defect", json!("  ")),
-        ] {
-            let mut invalid = ticket.clone();
-            *invalid.pointer_mut(pointer).unwrap() = value;
-            assert!(
-                handoff::validate(&engine, &invalid, &entry).is_err(),
-                "{pointer}"
+        #[cfg(feature = "builtin-engineering")]
+        {
+            handoff::validate(&engine, &ticket, &entry).unwrap();
+            for (pointer, value) in [
+                ("/root", json!(id())),
+                ("/source", json!(id())),
+                ("/request/destination", json!(id())),
+                ("/request/request_key", json!(id())),
+                (
+                    "/request/data/repair_of/report_digest",
+                    json!(configuration_hash(&"wrong")),
+                ),
+                ("/request/data/repair_of/defect", json!("  ")),
+            ] {
+                let mut invalid = ticket.clone();
+                *invalid.pointer_mut(pointer).unwrap() = value;
+                assert!(
+                    handoff::validate(&engine, &invalid, &entry).is_err(),
+                    "{pointer}"
+                );
+            }
+        }
+        #[cfg(not(feature = "builtin-engineering"))]
+        {
+            assert_eq!(
+                handoff::validate(&engine, &ticket, &entry)
+                    .unwrap_err()
+                    .code,
+                "extension_unavailable"
             );
         }
         let state = json!({"latest_by_key":{"task":{"id":current,"revision":2,"entry":handoff::ENTRY}},"pending":[]});
