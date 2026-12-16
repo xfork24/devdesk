@@ -329,8 +329,13 @@ impl Engine {
                     next.status = StepExecutionStatus::Cancelled;
                 } else {
                     let assistant = observation["assistant"].as_str().unwrap_or("");
-                    let output = crate::agent_output::agent_output_envelope(assistant)?;
-                    crate::step_sessions::verify_resolutions(&next, &output.value)?;
+                    let mut output = crate::agent_output::agent_output_envelope(assistant)?;
+                    crate::step_sessions::check_round_output(
+                        &resources.instance,
+                        &next,
+                        assistant,
+                        &mut output,
+                    )?;
                     if recheck_output {
                         require(
                             observation["turn"]["session_id"] == attempt.data["session_id"]

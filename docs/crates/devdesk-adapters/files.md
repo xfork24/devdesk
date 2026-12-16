@@ -71,6 +71,7 @@
 | [src/harness/contract.rs](../../../crates/adapters/src/harness/contract.rs) | `managed_adapter_contract`、`managed_adapter_identity`、`validate_managed_adapter` |
 | [src/harness/docker.rs](../../../crates/adapters/src/harness/docker.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness/docker_tests.rs](../../../crates/adapters/src/harness/docker_tests.rs) | `storage_maintenance_requires_an_authoritative_empty_container_list`、`runtime_space_is_checked_and_project_caches_are_separate_by_default`、`runtime_downloads_builds_and_temporary_files_are_outside_source_and_private_state` |
+| [src/harness/dsh.rs](../../../crates/adapters/src/harness/dsh.rs) | DSH retries inside a single Turn. A final RATE_LIMIT alone says nothing about earlier attempts, tool effects, or whether the provider billed a call. |
 | [src/harness/egress.rs](../../../crates/adapters/src/harness/egress.rs) | Managed workers use an isolated Docker network. A small relay serves exactly the approved host/port pairs and has no worker mounts or credentials. |
 | [src/harness/jsonl.rs](../../../crates/adapters/src/harness/jsonl.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md) |
 | [src/harness/mod.rs](../../../crates/adapters/src/harness/mod.rs) | [Harness 协议与 Docker 容器](harness-and-protocols.md)（6 种提供方 `RoutingHarness`） |

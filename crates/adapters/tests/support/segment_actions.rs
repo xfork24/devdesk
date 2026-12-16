@@ -933,6 +933,26 @@ fn step_session_resumes_after_restart_with_two_failures_and_their_feedback() {
     assert_eq!(tasks.len(), 3);
     let prior = &tasks[2]["runtime_context"]["step_session"]["prior_rounds"];
     assert_eq!(prior.as_array().unwrap().len(), 2);
+    let check = &tasks[2]["runtime_context"]["step_session"]["completion_check"];
+    assert_eq!(
+        check["execution_ids"],
+        json!([prior[0]["execution_id"], prior[1]["execution_id"]])
+    );
+    assert_eq!(
+        check["execution_ids"],
+        tasks[2]["output_contract"]["properties"]["failure_resolutions"]["required"]
+    );
+    assert!(
+        check["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("failure_resolutions")
+    );
+    assert!(
+        tasks[0]["runtime_context"]["step_session"]
+            .get("completion_check")
+            .is_none()
+    );
     assert_eq!(prior[0]["failure"]["message"], "Missing source reference");
     assert_eq!(prior[1]["failure"]["code"], "output_invalid");
     assert_eq!(prior[0]["calls"].as_array().unwrap().len(), 2);

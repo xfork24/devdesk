@@ -17,6 +17,58 @@ pub struct FormatEdit {
     byte_offset: usize,
 }
 
+impl AgentOutput {
+    /// A final envelope sibling can reveal which of the two closing braces
+    /// was missing. Never reparent a valid JSON value, infer text, or combine
+    /// edits. Prove the alternative by parsing the actual Turn again.
+    pub(crate) fn close_outputs_before_resolutions(&mut self, raw: &str) -> bool {
+        if !matches!(
+            self.repairs.as_slice(),
+            [FormatEdit {
+                rule: "insert_missing_outer_closing_brace",
+                ..
+            }]
+        ) || self.value.get("failure_resolutions").is_some()
+            || !self.value["outputs"]["failure_resolutions"].is_object()
+        {
+            return false;
+        }
+        let mut markers = raw.match_indices("\"failure_resolutions\"");
+        let Some((start, _)) = markers.next() else {
+            return false;
+        };
+        if markers.next().is_some() {
+            return false;
+        }
+        let Some(before) = raw[..start].trim_end().strip_suffix(',') else {
+            return false;
+        };
+        let mut fixed = raw.to_owned();
+        fixed.insert(before.len(), '}');
+        let Ok(parsed) = agent_output_envelope(&fixed) else {
+            return false;
+        };
+        if !parsed.repairs.is_empty() {
+            return false;
+        }
+        let mut expected = self.value.clone();
+        expected["failure_resolutions"] = expected["outputs"]
+            .as_object_mut()
+            .unwrap()
+            .remove("failure_resolutions")
+            .unwrap();
+        if expected != parsed.value {
+            return false;
+        }
+        self.value = parsed.value;
+        self.repairs[0] = FormatEdit {
+            rule: "insert_missing_outputs_closing_brace",
+            byte_offset: before.len(),
+        };
+        true
+    }
+}
+
 pub fn agent_output_envelope(raw: &str) -> Result<AgentOutput> {
     let trimmed = raw.trim();
     let start = raw.len() - raw.trim_start().len();
@@ -249,6 +301,43 @@ fn decode_candidate(
         )));
     }
     Err(invalid(error))
+}
+
+#[test]
+fn one_missing_close_before_the_last_resolution_map_is_repaired_without_rewriting_data() {
+    let source = r#"已核实
+{"status":"completed","summary":"done","outputs":{"result":{"checks":[{"approved":false}]} , "failure_resolutions":{"attempt":{"change":"c","verification":"v","result":"r"}}}"#;
+    let mut parsed = agent_output_envelope(source).unwrap();
+    let old = parsed.value["outputs"]["result"].clone();
+    assert!(parsed.close_outputs_before_resolutions(source));
+    assert_eq!(parsed.value["outputs"], json!({"result":old}));
+    assert_eq!(
+        parsed.value["failure_resolutions"]["attempt"]["verification"],
+        "v"
+    );
+    assert_eq!(
+        parsed.repairs[0].rule,
+        "insert_missing_outputs_closing_brace"
+    );
+    assert_eq!(
+        parsed.repairs[0].byte_offset,
+        source.find(", \"failure_resolutions\"").unwrap()
+    );
+    assert!(
+        agent_output_envelope(&source.replace("\"done\"", "\"done\",\"failure_resolutions\":{}"))
+            .is_err()
+    );
+    for wrong in [
+        format!("{source}}}"),
+        source.replace("\"attempt\"", "\"failure_resolutions\""),
+        source.replace("\"r\"}", "\"r\",}"),
+        source.replace("\"r\"}}}", "\"r\"}},\"other\":1}"),
+    ] {
+        let mut value = agent_output_envelope(&wrong).unwrap();
+        let original = value.value.clone();
+        assert!(!value.close_outputs_before_resolutions(&wrong));
+        assert_eq!(value.value, original);
+    }
 }
 
 #[test]

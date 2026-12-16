@@ -27,6 +27,33 @@ pub(crate) enum WorkflowOutputProof {
     },
 }
 
+fn output_port_error<'a>(
+    outputs: &serde_json::Map<String, Value>,
+    declared: impl Iterator<Item = &'a String>,
+) -> Option<String> {
+    if outputs.len() > 64 {
+        return Some(format!(
+            "outputs 实际有 {} 个输出端口，最多允许 64 个",
+            outputs.len()
+        ));
+    }
+    let ports: Vec<_> = declared.collect();
+    let key = outputs.keys().find(|key| !ports.contains(key))?;
+    // Name the field without including its value or arbitrary long model text.
+    let key: String = key.chars().take(96).collect();
+    let allowed = ports
+        .iter()
+        .take(8)
+        .map(|name| format!("outputs.{name}"))
+        .collect::<Vec<_>>()
+        .join("、");
+    Some(format!(
+        "outputs 下出现未声明端口 {:?}。请核对 JSON 括号层级，将交付字段放在对应端口的对象内。声明端口（最多显示 8 项）为 {}",
+        key,
+        if allowed.is_empty() { "无" } else { &allowed }
+    ))
+}
+
 fn validate_pre_red_test_design(next: &Value) -> std::result::Result<(), String> {
     let Some(cases) = next["cases"].as_array() else {
         return Err("缺少非空 cases 数组".into());
@@ -520,8 +547,8 @@ impl Engine {
             };
             err(code, message)
         };
-        if !(outputs.len() <= 64 && outputs.keys().all(|n| step.outputs.contains_key(n))) {
-            return Err(agent_output_err("输出端口超过预算或未在原步骤声明".into()));
+        if let Some(message) = output_port_error(outputs, step.outputs.keys()) {
+            return Err(agent_output_err(message));
         }
         if result.to_string().len() > SPEC_VALUE_LIMIT {
             return Err(agent_output_err("一次执行的原始输出超过内容预算".into()));
@@ -863,6 +890,29 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_diagnostic_distinguishes_nesting_from_the_port_limit() {
+        let ports = ["result".to_owned()];
+        let mut outputs = json!({"result":{"decisions":[]},"examples":["private content"]});
+        let values = outputs.as_object_mut().unwrap();
+        let msg = output_port_error(values, ports.iter()).unwrap();
+        assert!(
+            msg.contains("examples")
+                && msg.contains("outputs.result")
+                && !msg.contains("private content")
+        );
+        values.remove("examples");
+        assert!(output_port_error(values, ports.iter()).is_none());
+        for number in 0..64 {
+            values.insert(number.to_string(), Value::Null);
+        }
+        assert!(
+            output_port_error(values, ports.iter())
+                .unwrap()
+                .contains("65 个")
+        );
+    }
 
     #[test]
     fn frozen_sources_follow_the_object_across_paths_and_reject_foreign_projects() {

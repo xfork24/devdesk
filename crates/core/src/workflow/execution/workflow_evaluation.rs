@@ -547,7 +547,7 @@ impl Engine {
                                         observed_effect = Some(ExecutionFailureEffect::Applied);
                                         let assistant =
                                             observed["assistant"].as_str().unwrap_or("");
-                                        let result =
+                                        let mut result =
                                             match crate::agent_output::agent_output_envelope(
                                                 assistant,
                                             ) {
@@ -567,9 +567,11 @@ impl Engine {
                                                     return Err(error);
                                                 }
                                             };
-                                        crate::step_sessions::verify_resolutions(
+                                        crate::step_sessions::check_round_output(
+                                            &resources.instance,
                                             &next,
-                                            &result.value,
+                                            assistant,
+                                            &mut result,
                                         )?;
                                         if self.repair_unlinked_review(
                                             &mut commit,

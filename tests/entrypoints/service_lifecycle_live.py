@@ -568,22 +568,47 @@ def technical_evidence(client, scope, proof, snapshot, out):
             seen.append(row)
 
     def verified(check):
-        evidence = [item for item in seen if check(item)]
-        assert len({e["activity"] for e in evidence}) >= 2, evidence
-        assert len({e["question_id"] for e in evidence}) == 1
-        return evidence[-1]
+        # A prototype and its independent review must belong to one revision.
+        # A changed sample can produce the same total after a collision.
+        pairs = defaultdict(list)
+        for item in seen:
+            if check(item):
+                pairs[item["question_id"], item["model_revision"]].append(item)
+        evidence = [
+            rows[-1]
+            for rows in pairs.values()
+            if len({row["activity"] for row in rows}) >= 2
+            and all(row["cases"] == rows[0]["cases"] for row in rows)
+        ]
+        assert evidence and len({e["question_id"] for e in evidence}) == 1, pairs
+        return max(evidence, key=lambda item: item["model_revision"])
+
+    expected_groups = {
+        "groups": {
+            row["area"]: int(row["quantity"])
+            for row in csv.DictReader(io.StringIO(PROBE))
+        }
+    }
 
     numeric = verified(
         lambda x: (
             x["conclusion"] == "refuted"
-            and any(case["actual"] == {"groups": {"7": 5}} for case in x["cases"])
+            and any(
+                case["actual"] == {"groups": {"7": 5}}
+                and case["expected"] == expected_groups
+                and case["passed"] is False
+                for case in x["cases"]
+            )
         )
     )
     text = verified(
         lambda x: (
             x["conclusion"] == "supported"
-            and {"groups": {"007": 2, "7": 3}}
-            in [case["actual"] for case in x["cases"]]
+            and any(
+                case["actual"] == case["expected"] == expected_groups
+                and case["passed"] is True
+                for case in x["cases"]
+            )
             and {"status": "needs_input"} in [case["actual"] for case in x["cases"]]
         )
     )

@@ -294,7 +294,14 @@ fn session_context(
     let mut result = json!({"id":current.step_session_id,"round":current.session_round,
         "previous_execution_id":current.previous_execution_id,
         "root_instance_id":instance.root_instance_id,"steps":directory(instance,can_read.then_some(step)),"prior_rounds":prior,
-        "instructions":"Prior rounds are historical evidence. Before acting, check unresolved failures, feedback, counterexamples and actual effects. Reconcile unknown effects and reuse applied receipts. In the summary account for each outstanding issue with the change, verification and result or the remaining blocker. Only current authorization, input and decisions apply."});
+        "instructions":"Prior rounds are historical evidence. Before acting, check unresolved failures, feedback, counterexamples and actual effects. Reconcile unknown effects and reuse applied receipts. Only current authorization, input and decisions apply."});
+    let ids = unresolved_rounds(&result["prior_rounds"]);
+    if !ids.is_empty() {
+        result["completion_check"] = json!({
+            "execution_ids": ids,
+            "instructions":"For status completed, include a top-level failure_resolutions object alongside status, summary and outputs. Use each listed execution_id as a key. Each value must contain exactly three non-empty strings: change, verification and result. A summary alone does not resolve failures. If still blocked, report the remaining issue without claiming completion."
+        });
+    }
     if can_read {
         result["history_read"] = json!({"tool":"workflow.outputs.read","arguments":{"ids":["<read_id>"],"offset":0,"max_bytes":65536},
             "instructions":"Use a prior_rounds read_id for that execution's transcript and receipts. Read entries marked supplements_in_original or reads_in_original before acting. Follow next_offset to the end. Drafts are unapproved."});
@@ -599,12 +606,12 @@ pub(crate) fn guard_operation(
 }
 
 fn unresolved(e: &StepExecution) -> Vec<&str> {
+    unresolved_rounds(&e.runtime_context["step_session"]["prior_rounds"])
+}
+
+fn unresolved_rounds(prior: &Value) -> Vec<&str> {
     let mut ids = Vec::new();
-    for row in e.runtime_context["step_session"]["prior_rounds"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
+    for row in prior.as_array().into_iter().flatten() {
         if row["status"] == "completed" {
             ids.clear();
         } else if row["failure"].is_object()
@@ -639,7 +646,32 @@ pub(crate) fn repair_contract(e: &StepExecution, contract: &mut Value) {
     ));
 }
 
-pub(crate) fn verify_resolutions(e: &StepExecution, result: &Value) -> Result<()> {
+pub(crate) fn check_round_output(
+    instance: &ConfiguredWorkflowInstance,
+    e: &StepExecution,
+    raw: &str,
+    parsed: &mut crate::agent_output::AgentOutput,
+) -> Result<()> {
+    if parsed.value["status"] == "completed"
+        && parsed.value["outputs"].get("failure_resolutions").is_some()
+        && !unresolved(e).is_empty()
+        && instance
+            .plan
+            .document
+            .steps
+            .iter()
+            .any(|step| step.key == e.step && !step.outputs.contains_key("failure_resolutions"))
+        && !parsed.close_outputs_before_resolutions(raw)
+    {
+        return Err(err(
+            "output_invalid",
+            "failure_resolutions 位于错误的 outputs.failure_resolutions。先闭合 outputs 对象，再把 failure_resolutions 与 status、summary、outputs 同级提交，保留已写的逐项修复说明。",
+        ));
+    }
+    verify_resolutions(e, &parsed.value)
+}
+
+fn verify_resolutions(e: &StepExecution, result: &Value) -> Result<()> {
     let ids = unresolved(e);
     if ids.is_empty()
         || result["status"] != "completed"
