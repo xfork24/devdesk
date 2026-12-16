@@ -65,6 +65,7 @@
 | [src/platform/platform_runtime.rs](../../../crates/core/src/platform/platform_runtime.rs) | Once-granted platform effects. Physical observations are immutable and survive rejection by the original resource-level admission conditions. |
 | [src/platform/platform_tools.rs](../../../crates/core/src/platform/platform_tools.rs) | Managed platform tool requests and dynamic handler registry facade. |
 | [src/platform/resource_receipts.rs](../../../crates/core/src/platform/resource_receipts.rs) | `materialization_receipt`、`import_experience`、`record_harness_materialization` |
+| [src/platform/workflow_lint.rs](../../../crates/core/src/platform/workflow_lint.rs) | A workflow can check a draft against a frozen Delivery only. The management workspace can also check proposed definitions, using the full source schema. |
 | [src/runtime/bootstrap_recovery.rs](../../../crates/core/src/runtime/bootstrap_recovery.rs) | Opening a dataset publishes only missing configuration sources and marks disconnected original Turns unknown. It never reissues external operations. |
 | [src/runtime/in_flight.rs](../../../crates/core/src/runtime/in_flight.rs) | In-process technical attempt registry; persistent intents retain authority. |
 | [src/runtime/runtime_callbacks.rs](../../../crates/core/src/runtime/runtime_callbacks.rs) | Bounded recovery of already granted operations. A persisted observation can be admitted again; absence of an observation never grants external I/O. |

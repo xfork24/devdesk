@@ -1496,6 +1496,9 @@ mod active_frontend_performance;
 #[cfg(test)]
 #[path = "diagnostics/loading_performance.rs"]
 mod loading_performance;
+#[cfg(all(test, feature = "builtin-engineering"))]
+#[path = "diagnostics/workflow_snapshot.rs"]
+mod workflow_snapshot;
 
 fn performance_logging() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();

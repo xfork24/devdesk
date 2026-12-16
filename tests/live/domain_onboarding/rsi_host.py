@@ -156,7 +156,7 @@ def start(out, args, *, extra_env=None, harness_ids=None):
                     "--host",
                     "127.0.0.1",
                     "--port",
-                    "0",
+                    str(getattr(args, "port", 0)),
                     "--data",
                     str(out / "data"),
                 ],

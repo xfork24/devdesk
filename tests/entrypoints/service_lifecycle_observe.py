@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from domain_services import SITE
 from server import HIDDEN, PRIVATE, UNSAFE
-from service_lifecycle_live import check_root, load, visit_as
+from service_lifecycle_live import check_root, load, trial_root, visit_as
 
 ASSETS = SITE
 
@@ -48,6 +48,7 @@ class Journal:
         self.seen = set()
         self.latest = {}
         self.error = False
+        self.snapshot_at = None
         self.add(
             "business",
             "service.submit",
@@ -176,18 +177,39 @@ class Journal:
                 "counts": totals,
                 "rows": rows[offset : offset + 30],
                 "snapshot": self.latest,
+                "snapshot_at": self.snapshot_at,
                 "reconnecting": self.error,
             }
 
 
-def serve(root, out, port):
+def serve(root, out, port, *, snapshot=False):
+    trial_root(root)
     with tempfile.TemporaryFile() as store:
-        run(root, out, port, Journal(out, store))
+        run(root, out, port, Journal(out, store), snapshot=snapshot)
 
 
-def run(root, out, port, journal):
-    root, client = check_root(root)
-    scope = load(root / "lifecycle/scope.json")
+def run(root, out, port, journal, *, snapshot=False):
+    events_path = out / "website-events.ndjson"
+    latest_path = out / "observer-snapshot.json"
+    if snapshot:
+        path = max(
+            (p for p in (latest_path, out / "snapshot.json") if p.is_file()),
+            key=lambda p: p.stat().st_mtime_ns,
+        )
+        data = load(path)
+        if data["request_id"] != journal.rid:
+            raise ValueError("snapshot request mismatch")
+        journal.latest = public(data)
+        journal.snapshot_at = path.stat().st_mtime_ns // 1_000_000
+    else:
+        root, client = check_root(root)
+        scope = load(root / "lifecycle/scope.json")
+    for event in lines(events_path):
+        if event["request_id"] != journal.rid or event["seq"] != journal.events + 1:
+            raise ValueError("event order or request mismatch")
+        if snapshot and event["seq"] > data["cursor"]:
+            break
+        journal.add("event", event["type"], event["time_ms"], event)
     stopped = threading.Event()
 
     def alive():
@@ -218,6 +240,10 @@ def run(root, out, port, journal):
                             or e["seq"] != journal.events + 1
                         ):
                             raise ValueError("event order")
+                        with events_path.open("a") as stream_out:
+                            stream_out.write(
+                                json.dumps(public(e), ensure_ascii=False) + "\n"
+                            )
                         journal.add("event", e["type"], e["time_ms"], e)
                         if e["type"] in (
                             "request.completed",
@@ -277,6 +303,10 @@ def run(root, out, port, journal):
         host = "127.0.0.1:" + str(server.server_port)
         server.timeout = 1
         print("http://" + host + "/", flush=True)
+        if snapshot:
+            while not (out / "stop-snapshot-observer").exists():
+                server.handle_request()
+            return
         t = threading.Thread(target=replay, daemon=True)
         t.start()
         try:
@@ -288,9 +318,14 @@ def run(root, out, port, journal):
                     while alive() and time.monotonic() - start < 720:
                         if time.monotonic() - latest > 10:
                             try:
-                                snapshot = person.rpc("get", request_id=journal.rid)
+                                current = person.rpc("get", request_id=journal.rid)
                                 journal.sync()
-                                journal.latest = public(snapshot)
+                                journal.latest = public(current)
+                                temp = latest_path.with_suffix(".tmp")
+                                temp.write_text(
+                                    json.dumps(journal.latest, ensure_ascii=False)
+                                )
+                                temp.replace(latest_path)
                                 journal.error = False
                             except (RuntimeError, KeyError, OSError, ValueError):
                                 journal.error = True
@@ -305,10 +340,21 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--engineering-root", type=Path, required=True)
     p.add_argument("--case", choices=["A", "B", "C", "D"], default="A")
-    p.add_argument("--port", type=int, default=0)
+    p.add_argument(
+        "--snapshot",
+        action="store_true",
+        help="Read only saved site records, without any Host connection or grants",
+    )
+    p.add_argument(
+        "--port",
+        type=int,
+        default=52435,
+        help="Loopback observer port (0 for a parallel trial)",
+    )
     args = p.parse_args()
     serve(
         args.engineering_root,
         args.engineering_root / "lifecycle" / args.case,
         args.port,
+        snapshot=args.snapshot,
     )

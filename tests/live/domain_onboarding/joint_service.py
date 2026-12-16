@@ -36,6 +36,12 @@ GLM = "builtin-model-glm-5-3-flash:1"
 def add_arguments(parser):
     parser.add_argument("--output", type=Path)
     parser.add_argument(
+        "--port",
+        type=int,
+        default=56803,
+        help="Loopback Host port for host-v2 (0 for a parallel trial)",
+    )
+    parser.add_argument(
         "--host", type=Path, default=ROOT / "target/release/devdesk-host"
     )
     parser.add_argument(

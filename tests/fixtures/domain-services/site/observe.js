@@ -99,14 +99,17 @@ async function refresh(reset = false) {
     p = v.progress ?? {};
   text(
     "time",
-    data.reconnecting
-      ? "只读观察 · 正在重连"
-      : "只读观察 · " + fmt(Date.now()) + " 更新",
+    data.snapshot_at
+      ? "停机快照 · " + fmt(data.snapshot_at) + " · 已暂停调度"
+      : data.reconnecting
+        ? "只读观察 · 正在重连"
+        : "只读观察 · " + fmt(Date.now()) + " 更新",
   );
   text("title", (p.title ?? v.input?.title ?? "业务") + " · 接入进度");
   text(
     "phase",
-    (status[v.status] ?? v.status ?? "连接中") +
+    (data.snapshot_at ? "快照时状态　" : "") +
+      (status[v.status] ?? v.status ?? "连接中") +
       "　" +
       (p.stage ?? p.activity ?? ""),
   );

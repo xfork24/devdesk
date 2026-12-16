@@ -52,7 +52,7 @@ def load(path):
     return json.loads(path.read_text())
 
 
-def check_root(path):
+def trial_root(path):
     root = path.absolute()
     if (
         root.parent != ROOT / "target/domain-onboarding"
@@ -61,6 +61,11 @@ def check_root(path):
         or root.stat().st_mode & 0o077
     ):
         raise ValueError("Use a private isolated joint_engineering host-v2 run")
+    return root
+
+
+def check_root(path):
+    root = trial_root(path)
     url = load(root / "host/ready.json")["url"]
     assert re.fullmatch(r"http://127\.0\.0\.1:\d+", url)
     client = Client(url)
