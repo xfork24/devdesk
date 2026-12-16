@@ -76,6 +76,20 @@ pub(super) fn argument_schema_message(
     if let Some(hint) = length_hint(schema, error) {
         message.push_str(&hint);
     }
+    if location.ends_with("/type")
+        && let Some(expected) = schema.pointer(location).and_then(Value::as_str)
+        && !(instance.is_empty() && expected == "object")
+    {
+        let actual = match error.instance().as_ref() {
+            Value::Null => "null",
+            Value::Bool(_) => "boolean",
+            Value::Number(_) => "number",
+            Value::String(_) => "string",
+            Value::Array(_) => "array",
+            Value::Object(_) => "object",
+        };
+        message.push_str(&format!("。要求 {expected}，实际 {actual}"));
+    }
     // Use only the required keys declared at this exact schema location.
     // Never print unknown properties, supplied values or raw instance paths.
     if location.ends_with("/required")
@@ -123,10 +137,6 @@ pub(super) fn argument_schema_message(
             .iter()
             .take(16)
             .filter_map(|choice| {
-                let properties = choice["properties"].as_object()?;
-                let (key, value) = properties
-                    .iter()
-                    .find_map(|(key, rule)| rule["const"].as_str().map(|value| (key, value)))?;
                 let required = choice["required"]
                     .as_array()
                     .into_iter()
@@ -136,6 +146,13 @@ pub(super) fn argument_schema_message(
                     .map(|name| name.chars().take(40).collect::<String>())
                     .collect::<Vec<_>>()
                     .join(",");
+                if choice.as_object()?.len() == 1 && !required.is_empty() {
+                    return Some(format!("requires [{required}]"));
+                }
+                let (key, value) = choice["properties"]
+                    .as_object()?
+                    .iter()
+                    .find_map(|(key, rule)| rule["const"].as_str().map(|value| (key, value)))?;
                 Some(format!(
                     "{}={} requires [{}]",
                     key.chars().take(40).collect::<String>(),
@@ -145,12 +162,55 @@ pub(super) fn argument_schema_message(
             })
             .collect::<Vec<_>>();
         if !variants.is_empty() {
-            message.push_str("; schema alternatives: ");
+            message.push_str("。oneOf 恰好满足一组要求 ");
             message.push_str(&variants.join("; "));
         }
     }
     // Bound even schema-derived hints.
     message.chars().take(1536).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn required_only_alternatives_and_nested_types_explain_what_to_fix() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = NativeTools::new(directory.path()).unwrap();
+    let schema = json!({"type":"object","required":["value"],
+        "oneOf":[{"required":["delivery_ref"]},{"required":["specification"]}]});
+    for arguments in [
+        json!({"value":"private"}),
+        json!({"value":{},"delivery_ref":"private","specification":{}}),
+    ] {
+        let message = tools
+            .validate_arguments(&schema, &arguments)
+            .unwrap_err()
+            .message;
+        assert!(
+            message.contains("requires [delivery_ref]")
+                && message.contains("requires [specification]"),
+            "{message}"
+        );
+        assert!(!message.contains("private"));
+    }
+    tools
+        .validate_arguments(&schema, &json!({"delivery_ref":"private","value":{}}))
+        .unwrap();
+    let schema = json!({"type":"object","properties":{
+        "items":{"type":"array","items":{"properties":{"acceptance":{"type":"string"}}}},
+        "workflows":{"type":"array","minItems":1}}});
+    let items = vec![json!({"acceptance":["private"]}); 12];
+    let error = tools
+        .validate_arguments(&schema, &json!({"items":items,"workflows":[]}))
+        .unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("/items/0/acceptance。要求 string，实际 array"),
+        "{}",
+        error.message
+    );
+    assert!(error.message.contains("/workflows"), "{}", error.message);
+    assert!(!error.message.contains("private") && !error.message.contains("/items/1/"));
 }
 
 #[cfg(test)]

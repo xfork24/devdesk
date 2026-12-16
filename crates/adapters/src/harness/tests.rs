@@ -1,8 +1,7 @@
 use super::*;
 
 #[cfg(test)]
-#[test]
-fn a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool() {
+fn tool_binding() -> RuntimeBinding {
     let mut binding: RuntimeBinding = serde_json::from_value(json!({
         "installation":{"id":"fixture","key":{"provider":"codex","version":"fixture","os":"linux","arch":"aarch64"},"artifact":{"kind":"docker_image","image_id":format!("sha256:{}","a".repeat(64))},"source":"fixture","license":"test"},
         "adapter_version":"codex-app-server/v1+build.0000000000000000","model":"fixture",
@@ -33,6 +32,13 @@ fn a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool() {
         model_parameters: Default::default(),
         tool_revisions: vec![],
     });
+    binding
+}
+
+#[test]
+fn a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool() {
+    let mut binding = tool_binding();
+    let schema = json!({"type":"object"});
     let advertised = dynamic_tools(&binding).unwrap();
     assert_eq!(advertised.len(), 1);
     // The provider function name uses portable characters, as for a kernel tool.
@@ -61,6 +67,59 @@ fn a_domain_tool_is_advertised_to_the_provider_like_a_kernel_tool() {
     );
     binding.installation.key.provider = HarnessProvider::Dsh;
     assert_eq!(dynamic_tools(&binding).unwrap(), workflow_tools);
+}
+
+#[test]
+fn workflow_lint_advertises_only_the_frozen_draft_contract_to_pi_and_dsh() {
+    let mut binding = tool_binding();
+    let source: Value = serde_json::from_str(include_str!(
+        "../../../../kernel/core/tools/builtin-tool-spec-lint-v2.json"
+    ))
+    .unwrap();
+    let lock = binding
+        .agent_configuration
+        .as_mut()
+        .unwrap()
+        .integration_lock
+        .as_mut()
+        .unwrap();
+    let mut record = lock.domain_tools.pop().unwrap();
+    record.data = source["data"].clone();
+    record.id = "builtin-tool-spec-lint:2".to_string();
+    record.name = "Validate Specification".into();
+    lock.platform_tools.push(record);
+    let frozen = binding.agent_configuration.clone();
+    for provider in [HarnessProvider::Pi, HarnessProvider::Dsh] {
+        binding.installation.key.provider = provider;
+        binding.work_type = WorkType::Workflow;
+        let tools = if provider == HarnessProvider::Pi {
+            pi::tool_definitions(&binding).unwrap()
+        } else {
+            dynamic_tools(&binding).unwrap()
+        };
+        let tool = &tools[0];
+        assert_eq!(tool["name"], "devdesk_spec_lint");
+        assert!(
+            tool["description"]
+                .as_str()
+                .unwrap()
+                .contains("delivery_ref")
+        );
+        let schema = &tool["inputSchema"];
+        assert_eq!(schema["required"], json!(["delivery_ref", "value"]));
+        assert!(schema.get("oneOf").is_none());
+        assert_eq!(schema["properties"].as_object().unwrap().len(), 2);
+        assert_eq!(schema["additionalProperties"], false);
+        assert!(schema["properties"]["value"]["description"].is_string());
+        for role in [WorkType::Orchestration, WorkType::Discussion] {
+            binding.work_type = role;
+            assert_eq!(
+                dynamic_tools(&binding).unwrap()[0]["inputSchema"],
+                source["data"]["input_schema"]
+            );
+        }
+    }
+    assert_eq!(json!(binding.agent_configuration), json!(frozen));
 }
 
 #[cfg(test)]

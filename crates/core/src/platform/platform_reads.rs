@@ -63,7 +63,7 @@ impl Engine {
                 p.keys()
                     .all(|k| ["delivery_ref", "value"].contains(&k.as_str()))
             }),
-            "业务步骤只能检查冻结交付类型与草稿",
+            crate::workflow_lint::guidance(&step.outputs),
         )?;
         let reference = text(&request.arguments, "delivery_ref")?;
         let mut reads = resources.reads.clone();
@@ -109,7 +109,15 @@ impl Engine {
             };
             authorized |= delivery.as_deref() == Some(reference.as_str());
         }
-        require(authorized, "只能检查当前步骤声明的输入或输出 Delivery")?;
+        if !authorized {
+            return Err(err(
+                "blocked",
+                format!(
+                    "只能检查当前步骤声明的输入或输出 Delivery。{}",
+                    crate::workflow_lint::guidance(&step.outputs)
+                ),
+            ));
+        }
         let delivery = instance
             .plan
             .definitions

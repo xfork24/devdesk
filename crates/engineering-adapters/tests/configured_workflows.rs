@@ -7129,6 +7129,7 @@ struct PlatformCallingAgent {
     replies: Mutex<Vec<ToolReceipt>>,
     call_tool: Option<String>,
     call_arguments: Option<Value>,
+    next_lint_calls: Vec<Value>,
     final_outputs: Option<Value>,
     repair_locations: bool,
     report_read_failure: bool,
@@ -7279,10 +7280,34 @@ impl ports::Harness for PlatformCallingAgent {
         request: &Value,
         receipt: &ToolReceipt,
     ) -> Result<()> {
-        assert!(*request == json!(47) || (self.repair_locations && *request == json!(48)));
+        assert!(
+            *request == json!(47)
+                || (self.repair_locations && *request == json!(48))
+                || !self.next_lint_calls.is_empty()
+        );
         self.replies.lock().unwrap().push(receipt.clone());
         let calls = self.base.calls.lock().unwrap();
         let turn = &calls.last().unwrap().turn;
+        if !self.next_lint_calls.is_empty() {
+            let index = usize::try_from(request.as_u64().unwrap() - 47).unwrap();
+            if let Some(arguments) = self.next_lint_calls.get(index) {
+                let next = 48 + index;
+                self.base.pending.lock().unwrap().insert(
+                    session.id.clone(),
+                    vec![ports::ConversationObservation::ToolCall {
+                        turn: turn.id.clone(),
+                        request: json!(next),
+                        thread: format!("fixture-{}", session.id),
+                        external_turn: format!("fixture-{}", turn.id),
+                        call: format!("native-call-{next}"),
+                        tool: "devdesk_spec_lint".into(),
+                        arguments: arguments.clone(),
+                        workspace_dir: String::new(),
+                    }],
+                );
+                return Ok(());
+            }
+        }
         let mut final_outputs = self.final_outputs.clone().unwrap_or_else(|| json!({}));
         if self.repair_locations {
             assert!(receipt.success);
@@ -7995,7 +8020,9 @@ fn spec_lint_and_output_admission_share_machine_checks_and_frozen_receipts() {
         .specification_lint(&json!({"delivery_ref":delivery["id"],"value":valid}))
         .unwrap();
     assert_eq!(lint["structure_valid"], true);
-    harness.responses.lock().unwrap().push(json!({"status":"completed","summary":"Actual checked content","outputs":{"document":valid}}));
+    let rejected = failed["steps"][0]["id"].as_str().unwrap();
+    harness.responses.lock().unwrap().push(json!({"status":"completed","summary":"Actual checked content","outputs":{"document":valid},
+        "failure_resolutions":{(rejected):{"change":"Added the missing Conclusion and Evidence headings","verification":"Checked the corrected draft with the same Delivery revision","result":"Both machine checks passed"}}}));
     command(
         &e,
         "workflow.step.retry",
@@ -9013,6 +9040,84 @@ fn fixture_binding_for_platform_agent(e: &Engine, c: &Command) -> RuntimeBinding
     runtime::set_permissions(&mut binding, permissions);
     binding
 }
+#[test]
+fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_drafts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let delivery = command(
+        &e,
+        "delivery_type.create",
+        None,
+        json!({
+            "name":"Structured draft","spec_refs":["fixture-spec:1"],
+            "data":{"format":"json","content_schema":{"type":"object","required":["summary"]}}
+        }),
+    )
+    .unwrap();
+    let reference = &delivery["id"];
+    let valid = json!({"summary":"corrected"});
+    let harness = Arc::new(PlatformCallingAgent {
+        call_tool: Some("devdesk_spec_lint".into()),
+        call_arguments: Some(
+            json!({"delivery_ref":reference,"value":json!({"summary":"private one"}).to_string()}),
+        ),
+        next_lint_calls: vec![
+            json!({"delivery":{"summary":"private two"}}),
+            json!({"delivery_ref":reference,"value":json!({"summary":"private three"}).to_string()}),
+            json!({"delivery":{"summary":"private four"}}),
+            json!({"delivery_ref":reference,"value":{}}),
+            json!({"delivery_ref":reference,"value":valid}),
+        ],
+        final_outputs: Some(json!({"draft":valid})),
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let (role, agent) = research_agent_with_tools(&e, &["builtin-tool-spec-lint:2"]);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({
+            "access":{"tool_refs":["builtin-tool-spec-lint:2"]},
+            "outputs":{"draft":{"delivery_ref":reference}}
+        }),
+    );
+    drive_platform_fixture(&e, 30);
+    let receipts = harness.replies.lock().unwrap();
+    assert_eq!(receipts.len(), 6);
+    for (i, r) in receipts.iter().take(4).enumerate() {
+        assert!(!r.success);
+        let error = &r.error.as_ref().unwrap()["error"];
+        assert_eq!(
+            error["code"],
+            if i < 2 {
+                "schema_validation"
+            } else {
+                "duplicate_repair_action"
+            },
+            "{error}"
+        );
+        let message = error["message"].as_str().unwrap();
+        assert!(
+            message.contains(reference.as_str().unwrap()) && !message.contains("private"),
+            "{message}"
+        );
+        assert!(message.contains(if i % 2 == 0 {
+            "JSON 对象"
+        } else {
+            "缺少必填字段 value"
+        }));
+    }
+    for (receipt, valid) in receipts[4..].iter().zip([false, true]) {
+        assert!(receipt.success);
+        assert_eq!(
+            receipt.structured_content.as_ref().unwrap()["structure_valid"],
+            valid
+        );
+    }
+    assert_eq!(instance(&e, &run["id"])["status"], "completed");
+}
+
 #[test]
 fn ordinary_agents_lint_drafts_without_sealing_them_or_querying_other_deliveries() {
     for mode in ["assigned", "other_delivery", "not_granted"] {

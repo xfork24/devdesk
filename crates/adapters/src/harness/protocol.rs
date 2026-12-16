@@ -93,7 +93,13 @@ pub(super) fn dynamic_tools(binding: &RuntimeBinding) -> Result<Vec<Value>> {
                 continue;
             }
             let definition: ToolDefinition = tool.decode()?;
-            dynamic.push(json!({"type":"function","name":definition.call_name(),"description":tool.name,"inputSchema":definition.input_schema}));
+            let scoped = devdesk_core::workflow_lint_schema(&definition, binding.work_type);
+            let schema = scoped.as_ref().unwrap_or(&definition.input_schema);
+            let description = scoped
+                .as_ref()
+                .and_then(|s| s["description"].as_str())
+                .unwrap_or(&tool.name);
+            dynamic.push(json!({"type":"function","name":definition.call_name(),"description":description,"inputSchema":schema}));
         }
     }
     if binding

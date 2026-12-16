@@ -543,7 +543,17 @@ pub(crate) fn guard_operation(
     let Some(session) = e.step_session_id.as_deref() else {
         return Ok(());
     };
-    let operation = configuration_hash(&(&request.definition_ref, &request.arguments));
+    let operation = if rejection
+        .as_ref()
+        .is_none_or(|error| error.code == "schema_validation")
+        && let Some((digest, error)) =
+            crate::workflow_lint::invalid_call(&resources.instance, e, request)
+    {
+        *rejection = Some(error);
+        digest
+    } else {
+        configuration_hash(&(&request.definition_ref, &request.arguments))
+    };
     let grants = one(engine.store.as_ref(), "workflow_material_inputs", &e.id)?;
     let materials: std::collections::BTreeSet<_> = grants
         .value

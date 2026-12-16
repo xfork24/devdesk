@@ -587,12 +587,25 @@ impl ports::ToolExecutor for NativeTools {
             "校验内容超过 8 MiB",
         )?;
         data_budget(value, 0, &mut 100000)?;
-        validator(schema)?.validate(value).map_err(|e| {
-            err(
+        // Surface independent corrections together. A repeated item constraint
+        // only needs one example. Keep both work and feedback bounded.
+        let checker = validator(schema)?;
+        let mut seen = std::collections::BTreeSet::new();
+        let messages = checker
+            .iter_errors(value)
+            .take(32)
+            .filter(|e| seen.insert(e.schema_path().as_str().to_owned()))
+            .take(4)
+            .map(|e| argument_schema::argument_schema_message(schema, &e))
+            .collect::<Vec<_>>();
+        if messages.is_empty() {
+            Ok(())
+        } else {
+            Err(err(
                 "schema_validation",
-                argument_schema::argument_schema_message(schema, &e),
-            )
-        })
+                messages.join("。").chars().take(1536).collect::<String>(),
+            ))
+        }
     }
     fn start(&self, i: &ToolInvocation) -> Result<()> {
         require(
