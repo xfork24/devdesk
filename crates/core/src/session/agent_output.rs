@@ -285,6 +285,11 @@ fn decode_candidate(
             return Ok(AgentOutput { value, repairs });
         }
     }
+    if error.is_syntax() && error.to_string().starts_with("trailing characters") {
+        return Err(invalid(format!(
+            "{error}。在 JSON 封套结束后发现其他内容。只提交一个完整对象，将补充说明写进顶层 summary，末尾不要再追加提交说明或其他结果。"
+        )));
+    }
     // serde_json reports a byte column. For a long multilingual review
     // expose the actual punctuation and a character position, never a
     // substring of potentially confidential output. Do not infer a verdict
@@ -301,6 +306,14 @@ fn decode_candidate(
         )));
     }
     Err(invalid(error))
+}
+
+#[test]
+fn unapproved_postscript_is_diagnosed_without_repeating_its_content() {
+    let raw = "{\"status\":\"completed\",\"summary\":\"ready\",\"outputs\":{\"result\":true}}\n\n私密结论";
+    let error = agent_output_envelope(raw).unwrap_err();
+    assert!(error.message.contains("顶层 summary"));
+    assert!(!error.message.contains("私密结论"));
 }
 
 #[test]

@@ -485,6 +485,12 @@ export function publishServiceFlow(files, defaults) {
   const verified = append("workflow", "onboarding", 2, 3, (row) => {
     row.name = "领域服务接入、复测与首单交接";
     for (const step of row.data.steps) {
+      if (["outline", "review", "definition"].includes(step.key)) {
+        step.task_instructions = step.task_instructions.replace(
+          "无工作流的服务 workflows=[]。",
+          "设计与定义中的顶层 workflows 至少填写一条业务流程说明，描述如何发起、处理、交付或退回。即使直接调用服务也有业务流程。仅在增设或修改时，extension.workflows 列新业务可启动的工作流修订，无此类修订的服务填写 extension.workflows=[]，无需虚构工作流。",
+        );
+      }
       if (step.key === "interview") {
         step.task_instructions +=
           '\n每次 needs_input 都要填写顶层 input_kind。请人提供事实用 human_fact，在 summary 逐项问出问题。须先验证备选方案再请业务方取舍时，按访谈规范提交 {"status":"needs_input","input_kind":"business_decision","outputs":{},"summary":"@study <技术问题 JSON 字符串>"}，将占位部分换成实际内容并转义。等待服务返回结果。未收到该问题和该模型修订的独立回报之前，不得把推算或本岗试算称为已完成的技术验证。技术假设被否定后先等业务决定，再对选定方案复验。';

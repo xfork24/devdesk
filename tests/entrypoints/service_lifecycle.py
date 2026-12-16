@@ -124,6 +124,11 @@ def basic(binary, archive, out, site=False):
                 "/delivery_route",
                 "/verification",
             }
+            for key in ("outline", "review", "definition"):
+                instructions = steps[key]["task_instructions"]
+                assert "顶层 workflows 至少填写一条业务流程说明" in instructions
+                assert "extension.workflows=[]" in instructions
+                assert "无工作流的服务 workflows=[]" not in instructions
             rules = steps["definition"]["completion"]["rules"]
             assert {
                 r["left"]["pointer"] for r in rules if r["op"] == "same"
