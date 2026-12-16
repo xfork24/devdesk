@@ -1,8 +1,8 @@
 # Domain Service 嵌套调用契约
 
-**待审查，尚未实施。** [主计划](PLAN.md) · [建模与研发](COLLABORATION.md) · [两包应用](CONTRACTS.md) · [实施步骤](IMPLEMENTATION.md) · [本轮验收](ACCEPTANCE.md)
+**已进入统一验收，尚未放行。** [进展与放行记录](EXECUTION.md) · [主计划](PLAN.md) · [建模与研发](COLLABORATION.md) · [两包应用](CONTRACTS.md) · [实施步骤](IMPLEMENTATION.md) · [本轮验收](ACCEPTANCE.md)
 
-首版限定同一 Host 内获授权的项目间调用。以下字段和动作均为提案。用 A 调 B、B 调 C、A 同时调 D 说明规则。任一级都能继续调用，受同一组深度、额度、期限和项目范围限制。业务方始终跟踪 A，B、C、D 各自有独立请求和执行边界。
+首版限定同一 Host 内获授权的项目间调用。本文保留原设计约束，已落地字段见[接入参考](../../design/reference/domain-service-api.md#服务之间的调用)。用 A 调 B、B 调 C、A 同时调 D 说明规则。任一级都能继续调用，受同一组深度、额度、期限和项目范围限制。业务方始终跟踪 A，B、C、D 各自有独立请求和执行边界。
 
 ## 注册、发现与执行位置
 

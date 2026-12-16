@@ -129,6 +129,10 @@ export function WorkflowManager({
     [busy, setBusy] = useState(false),
     [validation, setValidation] = useState<Row>();
   const [packageEntry, setPackageEntry] = useState<string>();
+  const domain = useContext(DomainProvider);
+  const serviceIntake = !!domain?.intakeServices?.some(
+    (service) => service.workflowReplies,
+  );
   const [authoring, setAuthoring] = useState<Row>();
   const [importText, setImportText] = useState("");
   const [showEditor, setShowEditor] = useState(false);
@@ -146,21 +150,27 @@ export function WorkflowManager({
   }, []);
   const load = useCallback(async () => {
     const current = ++epoch.current;
-    const [catalog, defaults] = await Promise.all([
+    const [catalog, defaults, revisions] = await Promise.all([
       loadCatalog(request, project?.id),
       request("query.configuration_defaults", {
         project_id: project?.id,
         view: "selection",
       }),
+      serviceIntake
+        ? loadCatalog(request, project?.id, false, "workflow", true)
+        : [],
     ]);
     if (epoch.current !== current) return;
     setAuthoring(defaults.authoring);
     setPackageEntry(defaults.workflow_ref);
-    setRecords(catalog);
+    const complete = revisions.length
+      ? mergeConfigurationRecords(catalog, revisions)
+      : catalog;
+    setRecords(complete);
     setRows(
-      catalog.filter((r) => ["workflow", "workflow_draft"].includes(r.type)),
+      complete.filter((r) => ["workflow", "workflow_draft"].includes(r.type)),
     );
-  }, [request, project?.id]);
+  }, [request, project?.id, serviceIntake]);
   useEffect(() => {
     void load().catch((error) => setError(String(error)));
     return () => {
@@ -331,7 +341,6 @@ export function WorkflowManager({
     (row) => row.type === "workflow" && !row.retired,
   );
   const selected = rows.find((row) => row.id === draft.selected);
-  const domain = useContext(DomainProvider);
   const sandboxed = domain?.isolated === true;
   const [statistics, setStatistics] = useState<Row>();
   const projectId = project?.id;
@@ -374,6 +383,22 @@ export function WorkflowManager({
     });
     return () => c.abort();
   }, [projectId, canReadUsage, canReadSelection, request]);
+  const visibleWorkflows = latest(workflows);
+  // A service may launch a newer revision of a project's selected workflow.
+  // Keep the exact package and project entries visible alongside that revision.
+  if (serviceIntake) {
+    const selectedRef =
+      statistics?.projectId === projectId
+        ? statistics?.selected?.workflow_ref
+        : undefined;
+    for (const ref of [packageEntry, selectedRef]) {
+      const entry =
+        ref &&
+        workflows.find((row) => row.definition_id + ":" + row.version === ref);
+      if (entry && !visibleWorkflows.includes(entry))
+        visibleWorkflows.push(entry);
+    }
+  }
   const describe = (row: Row) => {
     if (row.type !== "workflow") return null;
     const ref = row.definition_id + ":" + row.version;
@@ -641,7 +666,7 @@ export function WorkflowManager({
       {!showEditor ? (
         <ConfigurationList
           records={[
-            ...latest(workflows),
+            ...visibleWorkflows,
             ...rows.filter(
               (row) =>
                 row.type === "workflow_draft" &&

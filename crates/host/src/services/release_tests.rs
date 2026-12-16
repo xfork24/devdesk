@@ -1,0 +1,104 @@
+use super::*;
+
+fn fixture() -> Value {
+    json!({"release_id":"release","installed_digest":"candidate","epoch":3,"opened_at":now(),"project":"pilot",
+    "candidate":{"domain":"demo","plan":{"kind":"service","service":"demo.record","version":1,
+        "pilot":{"source":"client","organization":"org","subject":"pilot"},
+        "first":{"input":{"name":"trial"},"expected":{"name":"trial","detail":{"$sha256":"content"}}}},
+        "baseline":{"pilot":"pilot","impacts":[{"project":"pilot","services":[
+            {"scope":"retained","visible":true,"published":"previous","in_flight":0,"audiences":[]},
+            {"scope":"disabled","visible":false,"published":null,"in_flight":0,"audiences":[]}
+        ]}]}}})
+}
+
+#[test]
+fn managed_service_rejects_ambiguous_scope_and_unsettled_work() -> Result<()> {
+    let job = fixture();
+    let plan = &job["candidate"]["plan"];
+    let baseline = &job["candidate"]["baseline"];
+    preflight(baseline, plan)?;
+    for (path, value) in [
+        ("/impacts/0/project", json!("other")),
+        ("/impacts/0/services/0/in_flight", json!(1)),
+        ("/impacts/0/services/0/audiences", json!(["other-customer"])),
+    ] {
+        let mut changed = baseline.clone();
+        *changed.pointer_mut(path).unwrap() = value;
+        assert!(preflight(&changed, plan).is_err(), "{path}");
+    }
+    Ok(())
+}
+
+#[test]
+fn managed_service_pilot_tracks_the_exact_download_and_public_listing() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let workspace = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut job = fixture();
+    let (key, channel) = pilot_spec(&job)?;
+    let mut grant = job["candidate"]["plan"]["pilot"].clone();
+    grant["scope"] = json!(key);
+    grant["role"] = json!("requester");
+    grant["expires_at"] = json!(now() + 300_000);
+    let file = json!({"file_id":"file","kind":"final","reference":{"sha256":"content"}});
+    let mut request = json!({"id":"first","project_id":"pilot","scope":key,
+        "digest":"candidate","owner":channel["owner"],"organization":"org","source":"client",
+        "service":"demo.record","version":1,"input":{"name":"trial"},"result":{"name":"trial"},
+        "files":[file],"status":"completed","created_at":now()});
+    let mut db = Ledger::open(&workspace)?;
+    let a = db.write(|tx| {
+        tx.put("published", "retained", &json!("previous"))?;
+        tx.put("pilot", &key, &channel)?;
+        tx.put("grant", "test", &grant)?;
+        let a = Access::authorize(tx, &Credential::Bearer("test".into()), &request)?;
+        bind_request(tx, &a, &mut request)?;
+        tx.save(&mut request, "request.completed", json!({}))?;
+        Ok(a)
+    })?;
+    assert!(matching(&channel, &a, "candidate"));
+    let mut second = request.clone();
+    second["id"] = json!("second");
+    assert!(db.write(|tx| bind_request(tx, &a, &mut second)).is_err());
+    assert!(!matching(&channel, &a, "other"));
+    let mut expired = channel.clone();
+    expired["expires_at"] = json!(0);
+    assert!(!matching(&expired, &a, "candidate"));
+    let other = db.write(|tx| {
+        let mut different = grant.clone();
+        different["organization"] = json!("other");
+        tx.put("grant", "wrong", &different)?;
+        Access::authorize(tx, &Credential::Bearer("wrong".into()), &request)
+    })?;
+    assert!(!matching(&channel, &other, "candidate"));
+    db.write(|tx| tx.put("grant", "wrong", &Value::Null))?;
+    readback(&db.read(), &a, &request)?;
+    discover(&db.read(), &a, "candidate")?;
+    download(&db.read(), &other, &request, &file)?;
+    assert!(first(&workspace, &job)?.is_none());
+    download(&db.read(), &a, &request, &file)?;
+    db.write(|tx| tx.put("grant", "test", &Value::Null))?;
+    assert!(first(&workspace, &job).is_err());
+    assert!(db.read().get("published", &key)?.is_none());
+    db.write(|tx| tx.put("grant", "replacement", &grant))?;
+    let evidence = first(&workspace, &job)?.unwrap();
+    assert_eq!(evidence["request_id"], "first");
+    assert_eq!(evidence["sha256"], "content");
+    assert_eq!(first(&workspace, &job)?.unwrap(), evidence);
+    assert_eq!(
+        db.read().get("published", "retained")?.unwrap(),
+        "candidate"
+    );
+    assert!(db.read().get("published", "disabled")?.is_none());
+    job["first"] = evidence;
+    assert!(discovered(&workspace, &job)?.is_none());
+    discover(&db.read(), &other, "candidate")?;
+    assert!(discovered(&workspace, &job)?.is_none());
+    discover(&db.read(), &a, "candidate")?;
+    assert!(discovered(&workspace, &job)?.is_some());
+    db.write(|tx| tx.put("grant", "replacement", &Value::Null))?;
+    restore(&workspace, &job)?;
+    restore(&workspace, &job)?;
+    assert_eq!(db.read().get("published", "retained")?.unwrap(), "previous");
+    assert_eq!(db.read().get("published", &key)?, Some(Value::Null));
+    assert_eq!(db.read().get("grant", "replacement")?, Some(Value::Null));
+    Ok(())
+}

@@ -333,6 +333,9 @@ def check(client, source, target, nested=False, *, restart=None):
             time.sleep(0.04)
         client = restart("target_started", source, root)
     result = wait_for(client, source, root, "reported")
+    # The original resolution is immutable even after the receiver has run.
+    assert accepted_offer["value"]["status"] == "ready"
+    assert client.call("workflow.delegation.accept", **admit) == accepted_offer
     row = result["value"]
     if restart:
         client = restart("reported", source, root)

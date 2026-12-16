@@ -65,7 +65,9 @@ def revision(c):
     return c.rpc("query.workspace")["active_project"]["revision"]
 
 
-def workflow(c, role, job, extra):
+def workflow(
+    c, role, job, extra, *, output_instructions="", result_fields=None, input_fields=()
+):
     engineering = role.endswith(".engineer:1")
     spec = [
         c.command(
@@ -105,6 +107,8 @@ def workflow(c, role, job, extra):
         "extra_check": {"type": "boolean"},
         "reason": {"type": "string"},
     }
+    columns.extend(input_fields)
+    results.update(result_fields or {})
     operation = ""
     if engineering:
         columns.extend(["old_column", "expected_target", "current_target"])
@@ -181,6 +185,7 @@ def workflow(c, role, job, extra):
                                 if engineering
                                 else "extra_check 为布尔值，reason 为 20 字以内的说明。"
                             )
+                            + output_instructions
                         ),
                     }
                 ],

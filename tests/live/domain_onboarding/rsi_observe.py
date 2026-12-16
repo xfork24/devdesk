@@ -23,7 +23,7 @@ def actor(out, proof, revision_id=None):
     assert proof["output_id"] and proof["native_session"]
 
 
-def paired(out, state, *, audit_failure=None, client=None):
+def paired(out, state, *, audit_failure=None, client=None, method_terms=None):
     if audit_failure:
         assert state["status"] == "finished"
         assert state["outcome"] in {"inconclusive", "rejected"}
@@ -40,7 +40,8 @@ def paired(out, state, *, audit_failure=None, client=None):
     changes = state["candidate"]
     if personal and not audit_failure:
         assert changes["classification"] == "project"
-        assert changes["body"] and TASKS[out.name][2] in changes["body"]
+        terms = method_terms or (TASKS[out.name][2],)
+        assert changes["body"] and all(term in changes["body"] for term in terms)
     elif not personal and not audit_failure:
         assert changes["replacements"] == [{"path": FIELD, "value": "/receipt"}]
     seen = set()
@@ -68,7 +69,7 @@ def paired(out, state, *, audit_failure=None, client=None):
             runs.add(sample["run_id"])
             assert m["tokens"] is not None and not m["interventions"]
             assert m["passed"] == sample["passed"]
-            if not audit_failure:
+            if not audit_failure and method_terms is None:
                 assert sample["passed"] == (
                     new or sample["case"] not in {"case-0", "case-1"}
                 )
@@ -163,8 +164,8 @@ def paired(out, state, *, audit_failure=None, client=None):
     return summary
 
 
-def inspect(out, state, project, request, *, client=None):
-    paired(out, state, client=client)
+def inspect(out, state, project, request, *, client=None, method_terms=None):
+    paired(out, state, client=client, method_terms=method_terms)
     assert state["evaluation_report"]["decision"] == "eligible"
     review = state["independent_review"]
     receipt = review["receipt"]

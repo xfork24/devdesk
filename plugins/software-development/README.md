@@ -1,6 +1,8 @@
 # 软件开发领域 ZIP
 
-软件开发包 `0.6.67` 提供 Engineering Standard v20，包含 Feature v20、Task v17、Repository Preflight v1、Project Test Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 默认负责根工作流的全自动规划和调度。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
+软件开发包 `0.6.68` 提供 Engineering Standard v20，包含 Feature v20、Task v17、Repository Preflight v1、Project Test Preflight v1、7 个通用角色、Agent、Skill、Spec、Delivery 和工程工具。项目为通用角色绑定 Agent，通过它的 Capability 选择 Harness 和模型。ZCode 提供 GLM 组合，MCode 提供 MiniMax 组合，DSH、OpenCode 和 Pi 提供 GLM、MiniMax 和 DeepSeek 组合。Team Manager 默认负责根工作流的全自动规划和调度。 [出厂目录](catalog/manifest.json) · [默认绑定](catalog/defaults.json) · [插件详细文档](../../docs/plugins/software-development.md)
+
+七项[内部研发服务](../../docs/plugins/software-development.md#内部研发服务)分别授权。调研、设计、原型和验证只接收受限结构化输入。正式交付、修改和修复经 `sdk.domain-package.v2` 绑定原委托，复用 Feature、Task、独立测试和合入流程。原委托入口 v1 继续可用。
 
 项目可发布 `software-development.intake` 版本 1，工作台在「服务请求与交付」核对外部申请。实际受理进入同一 Feature 队列。服务交付范围为已确认的设计文档，详见[受理和交付说明](../../docs/plugins/software-development.md#服务受理和设计交付)。
 

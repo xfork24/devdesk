@@ -1,0 +1,613 @@
+//! Service interactions are offers of an existing workflow decision. A caller
+//! supplies neither a workflow id nor an operator identity or execution version.
+use super::*;
+
+fn release(w: &Workspace, r: &Value) -> Result<Value> {
+    let root = r["workflows"]
+        .as_array()
+        .filter(|v| v.len() == 1)
+        .and_then(|v| v[0].as_str())
+        .ok_or_else(denied)?;
+    domains::release::query(w, &json!({"project_id":text(r,"project_id")?,"root":root}))
+}
+fn active(d: &Value) -> bool {
+    d["withdrawn"] != true
+        && d["invalidated"] != true
+        && (d["status"] == "waiting_confirmation"
+            || (d["signed"] == true && d["confirmation_id"].is_string()))
+}
+fn proof(d: &Value) -> String {
+    hash(&(
+        &d["instance_id"],
+        &d["execution_id"],
+        &d["input_digest"],
+        &d["outputs"],
+        &d["confirmation_id"],
+        &d["data"],
+    ))
+}
+fn document(d: &Value, role: &str) -> Value {
+    let data = &d["data"];
+    let mut visible = json!({});
+    // Never expose build paths, source code, the private holdout answers,
+    // internal owners or temporary environment credentials to a service client.
+    for k in [
+        "summary",
+        "title",
+        "contract",
+        "model_revision",
+        "changes",
+        "complete",
+        "open",
+        "acceptance",
+        "checks",
+        "passed",
+        "archive_sha256",
+        "sample_sha256",
+        "review_digest",
+        "impact",
+        "rollback",
+        "risks",
+        "scope",
+        "notes",
+    ] {
+        if let Some(v) = data.get(k) {
+            visible[k] = v.clone();
+        }
+    }
+    if data["extension"].is_object() {
+        for k in [
+            "intent",
+            "business",
+            "retained",
+            "added",
+            "changed",
+            "regression",
+        ] {
+            visible["extension"][k] = data["extension"][k].clone();
+        }
+    }
+    if let Some(cases) = data["verification"]["cases"].as_array() {
+        visible["cases"] = json!(
+            cases
+                .iter()
+                .filter(|c| c["kind"] != "holdout")
+                .map(|c| json!({"kind":c["kind"],"expected":c["expected"],"reason":c["reason"]}))
+                .collect::<Vec<_>>()
+        );
+    }
+    json!({"decision":d["kind"],"proof":proof(d),"role":role,"content":visible})
+}
+fn definition<'a>(view: &'a Value, d: &'a Value) -> Option<&'a Value> {
+    if d["kind"] == "definition" {
+        return Some(d);
+    }
+    view["decisions"]
+        .as_array()?
+        .iter()
+        .find(|row| row["kind"] == "definition" && active(row) && row["signed"] == true)
+}
+fn pilot_matches(r: &Value, d: &Value) -> bool {
+    let plan = &d["data"]["verification"];
+    plan["kind"] != "service"
+        || r["source"] == "host"
+        || (plan["pilot"]["source"] == r["source"]
+            && plan["pilot"]["organization"] == r["organization"])
+}
+fn review(view: &Value, d: &Value, role: &str) -> Value {
+    let mut doc = document(d, role);
+    if let Some(h1) = definition(view, d) {
+        let data = &h1["data"];
+        let plan = &data["verification"];
+        if plan["kind"] == "service" {
+            doc["content"]["definition_proof"] = json!(proof(h1));
+            match role {
+                "developer_authorizer" => {
+                    doc["content"]["transfer"] = json!({"scope":"synthetic_only","environment":"managed",
+                        "service":data["contract"]["service"],"version":data["contract"]["version"]});
+                }
+                _ if d["kind"] == "definition" || d["kind"] == "release" => {
+                    let pilot = &plan["pilot"];
+                    doc["content"]["pilot"] = json!({"service":plan["service"],"version":plan["version"],
+                        "subject":pilot["subject"],"source":pilot["source"],"organization":pilot["organization"],
+                        "ttl_seconds":pilot["ttl_seconds"],"rollback_on_failure":plan["rollback_on_failure"]==true});
+                }
+                _ => (),
+            }
+        }
+    }
+    doc
+}
+
+fn review_for(r: &Value, view: &Value, d: &Value, role: &str) -> Value {
+    let mut doc = review(view, d, role);
+    if matches!(d["kind"].as_str(), Some("acceptance" | "release")) {
+        public_review::project(&mut doc["content"], view, d);
+    }
+    if role == "approver"
+        && d["kind"] == "definition"
+        && r["contract"]["operations"].as_object().is_some_and(|ops| {
+            ops.values().any(|op| {
+                let fixed = &op["fixed"];
+                op["effect"] == "workflow"
+                    && op["target"] == "workflow.step.confirm"
+                    && fixed["binding"] == "decide"
+                    && fixed["decision"] == d["kind"]
+                    && fixed["role"] == role
+                    && fixed["include_resolutions"] == true
+            })
+        })
+        && let Some(rows) = d["data"]["resolutions"].as_array()
+    {
+        let visible = rows
+            .iter()
+            .filter_map(|row| {
+                Some(
+                    json!({"id":row["id"].as_str()?,"topic":row["topic"].as_str()?,
+                "resolution":row["resolution"].as_str()?}),
+                )
+            })
+            .collect::<Vec<_>>();
+        doc["content"]["resolutions"] = json!(visible);
+    }
+    doc
+}
+// A previously issued decision may still be pending on upgrade. Compare the
+// exact old digest only for a saved prompt/receipt. Never issue that document.
+fn matches_review(r: &Value, view: &Value, d: &Value, role: &str, digest: &Value) -> bool {
+    *digest == hash(&review_for(r, view, d, role))
+        || (matches!(d["kind"].as_str(), Some("acceptance" | "release"))
+            && *digest == hash(&review(view, d, role)))
+}
+// Only the immutable package may choose a return port. Resolve it against
+// the frozen workflow, never against a step name from a handler or browser.
+fn return_target<'a>(runtime: &'a Value, gate: &'a Value, fixed: &Value) -> Result<&'a str> {
+    let Some(port) = fixed["return_inputs"].get(text(gate, "kind")?) else {
+        return text(gate, "execution_id");
+    };
+    let steps = runtime["steps"].as_array().ok_or_else(denied)?;
+    let current = steps
+        .iter()
+        .find(|s| {
+            s["step"] == gate["step"]
+                && s["id"] == gate["execution_id"]
+                && s["status"] == "waiting_confirmation"
+        })
+        .ok_or_else(denied)?;
+    let def = runtime["plan"]["document"]["steps"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|row| row["key"] == current["step"]))
+        .ok_or_else(denied)?;
+    let edge = &def["inputs"][port.as_str().ok_or_else(denied)?];
+    let source = &edge["source"];
+    if edge["type"] != "source" || source["step"] == current["step"] {
+        return Err(denied());
+    }
+    let target = steps
+        .iter()
+        .find(|s| s["step"] == source["step"] && s["status"] == "completed")
+        .ok_or_else(denied)?;
+    if !target["outputs"][text(source, "port")?].is_string() {
+        return Err(denied());
+    }
+    text(target, "id")
+}
+fn open<'a>(view: &'a Value, token: &Value) -> Result<&'a Value> {
+    view["decisions"]
+        .as_array()
+        .and_then(|ds| ds.iter().find(|d| active(d) && token == &proof(d)))
+        .ok_or_else(|| err("interaction_closed", "原始审批依据已变化，请刷新"))
+}
+fn question<'a>(view: &'a Value, token: &Value) -> Result<&'a Value> {
+    view["questions"]
+        .as_array()
+        .and_then(|qs| {
+            qs.iter()
+                .find(|q| token == &hash(&(&q["execution_id"], &q["turn_id"], &q["text"])))
+        })
+        .ok_or_else(|| err("interaction_closed", "原始问题已变化，请刷新"))
+}
+fn role<'a>(r: &'a Value, d: &Value, binding: &str) -> Result<&'a str> {
+    let fixed = r["contract"]["operations"]
+        .as_object()
+        .and_then(|ops| {
+            ops.values().find(|op| {
+                op["effect"] == "workflow"
+                    && op["fixed"]["binding"] == binding
+                    && op["fixed"]["decision"] == d["kind"]
+            })
+        })
+        .ok_or_else(denied)?;
+    let value = text(&fixed["fixed"], "role")?;
+    require(
+        matches!(
+            value,
+            "approver" | "developer_authorizer" | "release_approver"
+        ),
+        "工作流决定需要专用签署角色",
+    )?;
+    Ok(value)
+}
+
+pub(super) fn validate_response(w: &Workspace, r: &Value, prompt: &Value) -> Result<()> {
+    let data = &prompt["data"];
+    match data["binding"].as_str() {
+        Some("decide" | "authorize") => {
+            let view = release(w, r)?;
+            let d = open(&view, &data["proof"])?;
+            let binding = text(data, "binding")?;
+            let signer = role(r, d, binding)?;
+            require(
+                prompt["role"] == signer
+                    && matches_review(r, &view, d, signer, &data["sha256"])
+                    && if binding == "authorize" {
+                        d["signed"] == true && d["authorization"].is_null()
+                    } else {
+                        d["status"] == "waiting_confirmation" && d["signed"] != true
+                    },
+                "当前待办、签署身份或审批稿与原决定不一致",
+            )?;
+        }
+        Some("respond") => {
+            question(&release(w, r)?, &data["proof"])?;
+        }
+        _ => (),
+    }
+    Ok(())
+}
+
+fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
+    let mut v = release(w, r)?;
+    if v["progress"].is_null() {
+        let root = r["workflows"][0].as_str().ok_or_else(denied)?;
+        let engine = w.project_engine(Some(text(r, "project_id")?))?;
+        let waiting = engine.planning_requires_recovery(planning_owner(r, root)?, root)?;
+        v["progress"] = json!({"status":"planning","waiting_recovery":waiting});
+    }
+    let questions=v["questions"].as_array().ok_or_else(invalid)?.iter().map(|q|
+        json!({"text":q["text"],"proof":hash(&(&q["execution_id"],&q["turn_id"],&q["text"]))})).collect::<Vec<_>>();
+    let mut decisions = Vec::new();
+    for d in v["decisions"].as_array().ok_or_else(invalid)? {
+        if !active(d) {
+            continue;
+        }
+        let mut row = json!({"kind":d["kind"],"proof":proof(d),"signed":d["signed"],"authorized":d["authorization"].is_object(),
+            "confirmation_id":d["confirmation_id"],"status":d["status"],"contract":d["data"]["contract"],"model_revision":d["data"]["model_revision"],
+            "mode":d["data"]["delivery_route"],"domain":d["data"]["blueprint"]["domain"]});
+        if d["signed"] != true {
+            let signer = role(r, d, "decide")?;
+            row["audit_ready"] = d["audit"]["ready"].clone();
+            row["document"] = review_for(r, &v, d, signer);
+            row["scope_valid"] = json!(definition(&v, d).is_some_and(|h1| pilot_matches(r, h1)));
+        } else if d["authorization"].is_null()
+            && let Ok(signer) = role(r, d, "authorize")
+        {
+            row["document"] = review_for(r, &v, d, signer);
+        }
+        decisions.push(row);
+    }
+    let jobs=v["items"].as_array().ok_or_else(invalid)?.iter().map(|entry|{
+        let job=&entry["value"];
+        json!({"state":job["state"],"release_id":job["release_id"],"version":job["candidate"]["manifest"]["domain"]["version"],
+                    "digest":job["installed_digest"],"first":job["first"]["root"],"sha256":job["first"]["sha256"],
+                    "service":job["candidate"]["plan"]["service"], "service_version":job["candidate"]["plan"]["version"]})
+    }).collect::<Vec<_>>();
+    let bindings = r["contract"]["dependencies"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|d| {
+            let svc = d["service"].as_str()?;
+            super::super::registry::destination(w, r, svc, d["version"].as_u64()?)
+                .ok()
+                .map(|_| svc)
+        })
+        .collect::<Vec<_>>();
+    Ok(
+        json!({"bindings":bindings,"progress":v["progress"],"questions":questions,"decisions":decisions,"jobs":jobs}),
+    )
+}
+fn principal(app: &App, r: &Value, subject: &str) -> Result<sessions::Principal> {
+    if app.sessions.private_policy_active()? || r["status"] != "running" {
+        return Err(denied());
+    }
+    Ok(sessions::Principal {
+        subject: subject.into(),
+        source: "domain_service",
+        operator: true,
+        grant: None,
+        membership: None,
+        reviewers: None,
+    })
+}
+pub(super) fn execute(
+    app: &App,
+    r: &mut Value,
+    target: &str,
+    fixed: &Value,
+    p: &Value,
+) -> Result<Value> {
+    let w = app.workspace()?;
+    let project = text(r, "project_id")?;
+    let root = r["workflows"][0].clone();
+    if !owned(r, &root) || r["workflows"].as_array().is_none_or(|v| v.len() != 1) {
+        return Err(denied());
+    }
+    let binding = text(fixed, "binding")?;
+    match (binding, target) {
+        ("snapshot", "query.workflow_release") => return snapshot(&w, r),
+        ("tickets", "query.workflow_delegation") => {
+            let result = invoke(app, r, target, json!({"root":root}))?;
+            let items=result["items"].as_array().ok_or_else(invalid)?.iter().map(|row|{
+                let v=&row["value"];let q=&v["request"];
+                json!({"delegation_id":v["id"],"status":v["status"],"entry":q["entry"],
+                    "definition":v["source_basis"]["confirmation_id"],"request_key":q["request_key"],
+                    "request_revision":q["revision"],"service":q["data"]["service"]})
+            }).collect::<Vec<_>>();
+            return Ok(json!({"items":items}));
+        }
+        ("respond", "workflow.step.input") => {
+            let view = release(&w, r)?;
+            let q = question(&view, &p["proof"])?;
+            let mut body = json!({"plan_revision_id":q["plan_revision_id"],"control_version":q["control_version"],
+                "expected_step_revision":q["step_revision"],"step":q["step"],"execution_id":q["execution_id"],"input":p["input"].as_str().filter(|v|!v.trim().is_empty() && v.len()<=65536).ok_or_else(invalid)?});
+            if let Some(files) = p["files"].as_array() {
+                let refs = files
+                    .iter()
+                    .map(|id| {
+                        let file = requests::find(r, id)?;
+                        if file["kind"] != "input" {
+                            return Err(denied());
+                        }
+                        Ok(file["reference"].clone())
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                if !refs.is_empty() {
+                    body["materials"] = json!(refs);
+                }
+            }
+            // Bind the relay to the actual respondent, or to this service for
+            // the bounded analytical job. Neither identity may sign a decision.
+            let actor = if q["text"].as_str().is_some_and(|v| v.contains("@study ")) {
+                format!("service:{}", text(r, "service")?)
+            } else {
+                let decision = r["decisions"]
+                    .as_array()
+                    .and_then(|a| a.last())
+                    .ok_or_else(denied)?;
+                if decision["role"] != "requester"
+                    || decision["action"] != "answer"
+                    || decision["answer_digest"] != hash(&r["receipt"]["answer"])
+                    || r["receipt"]["answer"]["input"] != body["input"]
+                {
+                    return Err(denied());
+                }
+                text(decision, "subject")?.to_owned()
+            };
+            if let Some(note) = r["receipt"]["answer"]["suggestion"]
+                .as_str()
+                .filter(|v| !v.trim().is_empty() && v.chars().count() <= 1000)
+            {
+                body["input"] = json!(format!(
+                    "{}\n\n独立改进建议，未经评审不得纳入本次业务规则或视为批准。\n{}",
+                    body["input"].as_str().unwrap_or_default(),
+                    note
+                ));
+            }
+            let sender = principal(app, r, &actor)?;
+            let (_, epoch) = w
+                .domain_packages()?
+                .project_binding(project)?
+                .ok_or_else(denied)?;
+            w.dispatch_http_rpc(target,json!({"project_id":project,"domain_epoch":epoch,"target":root,
+                "command_id":super::super::runner::command(r,target)?,"expected_revision":q["revision"],"payload":body}),
+                RequestOrigin::Operator(&sender))?;
+            return Ok(json!({"answered":true}));
+        }
+        ("authorize", "domain.entity.put")
+        | ("decide", "workflow.step.confirm")
+        | ("rework", "workflow.step.rework") => (),
+        _ => return Err(denied()),
+    }
+    let view = release(&w, r)?;
+    let gate = open(&view, &p["proof"])?;
+    let approval = r["decisions"]
+        .as_array()
+        .and_then(|a| a.last())
+        .ok_or_else(denied)?;
+    let signer = role(
+        r,
+        gate,
+        if binding == "authorize" {
+            "authorize"
+        } else {
+            "decide"
+        },
+    )?;
+    if approval["role"] != signer
+        || !matches_review(r, &view, gate, signer, &approval["sha256"])
+        || r["signed"] == approval["interaction_id"]
+        || (binding != "rework"
+            && (approval["action"] != "approve"
+                || gate["kind"] != fixed["decision"]
+                || fixed["role"] != signer))
+    {
+        return Err(denied());
+    }
+    if binding != "rework" {
+        require(
+            gate["audit"]["ready"] != false,
+            "当前审批稿尚未通过独立核对，请退回重审",
+        )?;
+        require(
+            definition(&view, gate).is_some_and(|d| pilot_matches(r, d)),
+            "当前业务定义的试点来源或组织与原申请不符，请退回重审",
+        )?;
+    }
+    let actor = principal(app, r, text(approval, "subject")?)?;
+    let command = super::super::runner::command(r, target)?;
+    let origin = RequestOrigin::Operator(&actor);
+    let (domain, epoch) = w
+        .domain_packages()?
+        .project_binding(project)?
+        .ok_or_else(denied)?;
+    if binding == "authorize" {
+        require(
+            gate["signed"] == true
+                && gate["authorization"].is_null()
+                && gate["data"]["delivery_route"] == "delegated"
+                && fixed["services"][text(&r["input"], "intent")?] == p["service"],
+            "未签署或已有授权",
+        )?;
+        let dest = super::super::registry::destination(&w, r, text(p, "service")?, 1)?;
+        let id = text(gate, "confirmation_id")?;
+        domains::dispatch(
+            app,
+            target,
+            json!({"project_id":project,"domain_id":domain,"epoch":epoch,
+            "entity_id":id,"expected_revision":0,"command_id":command,"type_ref":text(fixed,"type_ref")?,
+            "data":{"root":root,"confirmation":id,"destination":dest,"environment":"managed",
+            "scope":"synthetic_only","kind":"workflow.delegation.authorization"}}),
+            origin,
+        )?;
+    } else {
+        if gate["signed"] == true || gate["status"] != "waiting_confirmation" {
+            return Err(denied());
+        }
+        let payload = if binding == "rework" {
+            if approval["action"] != "return"
+                || approval["answer_digest"] != hash(&r["receipt"]["answer"])
+            {
+                return Err(denied());
+            }
+            let instance = invoke(app, r, "query.workflow_instance", json!({"id":root}))?;
+            let step = return_target(&instance["runtime"], gate, fixed)?;
+            let reason = r["receipt"]["answer"]["reason"]
+                .as_str()
+                .filter(|str| !str.trim().is_empty())
+                .unwrap_or("退回当前审批稿，补充依据后重审");
+            require(reason.chars().count() <= 2000, "退回说明过长")?;
+            json!({"execution_id":step,"reason":reason,
+                "plan_revision_id":instance["runtime"]["active_plan_revision_id"],
+                "control_version":instance["runtime"]["control_version"],
+                "expected_step_revision":instance["step_revisions"][step]})
+        } else {
+            json!({"step":gate["step"],"execution_id":gate["execution_id"],"input_digest":gate["input_digest"],
+                "outputs":gate["outputs"],"accept_result":gate["accept_result"],"reason":gate["name"]})
+        };
+        w.dispatch_http_rpc(
+            target,
+            json!({"project_id":project,"domain_epoch":epoch,"target":root,
+            "expected_revision":gate["revision"],"command_id":command,"payload":payload}),
+            origin,
+        )?;
+    }
+    r["signed"] = approval["interaction_id"].clone();
+    Ok(json!({"applied":true}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn return_resolves_only_the_declared_upstream_output() -> Result<()> {
+        let gate = json!({"kind":"definition","execution_id":"check2","step":"check"});
+        let fixed = json!({"return_inputs":{"definition":"draft"}});
+        let mut rt = json!({"steps":[{"id":"author2","step":"author","outputs":{"result":"sealed"},"status":"completed"},
+            {"id":"check2","step":"check","status":"waiting_confirmation"}],
+            "plan":{"document":{"steps":[{"key":"check","inputs":{"draft":{"type":"source","source":{"step":"author","port":"result"}}}}]}}});
+        assert_eq!(return_target(&rt, &gate, &fixed)?, "author2");
+        assert_eq!(return_target(&rt, &gate, &json!({}))?, "check2");
+        assert!(
+            return_target(
+                &rt,
+                &gate,
+                &json!({"return_inputs":{"definition":"author"}})
+            )
+            .is_err()
+        );
+        rt["steps"][0]["status"] = json!("running");
+        assert!(return_target(&rt, &gate, &fixed).is_err());
+        rt["steps"][0]["status"] = json!("completed");
+        rt["steps"][1]["id"] = json!("check3");
+        assert!(return_target(&rt, &gate, &fixed).is_err());
+        Ok(())
+    }
+    #[test]
+    fn pilot_scope_is_bound_to_the_owner_and_signed_on_release() {
+        let d = json!({"kind":"definition","signed":true,"confirmation_id":"c",
+            "data":{"verification":{"kind":"service","service":"example","version":1,"rollback_on_failure":true,
+            "pilot":{"source":"site","organization":"customer","subject":"person","ttl_seconds":1800}}}});
+        let release = json!({"kind":"release"});
+        let view = json!({"decisions":[d]});
+        let doc = review(&view, &release, "release_approver");
+        assert_eq!(doc["content"]["pilot"]["rollback_on_failure"], true);
+        assert_eq!(doc["content"]["pilot"]["source"], "site");
+        assert!(!pilot_matches(
+            &json!({"source":"site","organization":"other"}),
+            &d
+        ));
+        assert!(!pilot_matches(
+            &json!({"source":"other","organization":"customer"}),
+            &d
+        ));
+        assert!(pilot_matches(
+            &json!({"source":"site","organization":"customer"}),
+            &d
+        ));
+    }
+
+    #[test]
+    fn signed_clarifications_are_opt_in_and_exclude_internal_evidence() {
+        let d = json!({"kind":"definition","data":{"resolutions":[{"id":"M4","topic":"exceptions",
+            "resolution":"Reject missing values","evidence":"not for distribution","source":"private"}]}});
+        let r = json!({"contract":{"operations":{"confirm":{"effect":"workflow","target":"workflow.step.confirm",
+            "fixed":{"binding":"decide","role":"approver","decision":"definition","include_resolutions":true}}}}});
+        let view = json!({});
+        let doc = review_for(&r, &view, &d, "approver");
+        assert_eq!(
+            doc["content"]["resolutions"][0],
+            json!({"id":"M4","topic":"exceptions","resolution":"Reject missing values"})
+        );
+        assert_eq!(
+            review_for(&json!({}), &view, &d, "approver"),
+            review(&view, &d, "approver")
+        );
+        assert!(
+            review_for(&r, &view, &d, "developer_authorizer")["content"]["resolutions"].is_null()
+        );
+    }
+
+    #[test]
+    fn new_documents_hide_private_review_text_but_existing_receipts_remain_bound() {
+        let r = json!({});
+        let view = json!({});
+        let mut gate = json!({"kind":"acceptance","input_digest":"first",
+            "data":{"summary":"private trial","checks":["private answer"],"passed":true}});
+        let old = json!(hash(&review(&view, &gate, "approver")));
+        let doc = review_for(&r, &view, &gate, "approver");
+        assert_eq!(doc["content"], json!({"passed":true}));
+        assert!(!doc.to_string().contains("private"));
+        assert!(matches_review(&r, &view, &gate, "approver", &old));
+        assert!(!matches_review(&r, &view, &gate, "release_approver", &old));
+        let now = json!(hash(&doc));
+        assert_ne!(old, now);
+        assert!(matches_review(&r, &view, &gate, "approver", &now));
+        gate["data"]["checks"] = json!(["changed"]);
+        for digest in [old, now] {
+            assert!(!matches_review(&r, &view, &gate, "approver", &digest));
+        }
+    }
+
+    #[test]
+    fn a_signature_binds_the_real_output_and_distinct_authority() {
+        let d = json!({"kind":"d","instance_id":"i","execution_id":"e","input_digest":"a","outputs":{"result":"o"},
+            "data":{"summary":"example","verification":{"cases":[{"kind":"holdout","expected":"sealed"}]}}});
+        let a = document(&d, "approver");
+        assert!(!a.to_string().contains("sealed"));
+        assert_ne!(hash(&a), hash(&document(&d, "developer_authorizer")));
+        let mut stale = d;
+        stale["input_digest"] = json!("new");
+        assert_ne!(hash(&a), hash(&document(&stale, "approver")));
+    }
+}

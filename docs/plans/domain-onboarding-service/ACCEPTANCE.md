@@ -1,6 +1,6 @@
 # 领域服务嵌套调用与外部接入的本轮验收
 
-**待审查，尚未执行。** [主计划](PLAN.md) · [通用调用契约](COMPOSITION.md) · [多轮协作](COLLABORATION.md) · [接入与研发契约](CONTRACTS.md) · [分步实施](IMPLEMENTATION.md)
+**已进入统一验收，尚未放行。** [进展与放行记录](EXECUTION.md) · [主计划](PLAN.md) · [通用调用契约](COMPOSITION.md) · [多轮协作](COLLABORATION.md) · [接入与研发契约](CONTRACTS.md) · [分步实施](IMPLEMENTATION.md)
 
 ## 验收原则
 

@@ -30,6 +30,8 @@ import {
   observeRuntimeEvent,
 } from "@devdesk/web-sdk";
 import {
+  WorkflowPicker,
+  WorkflowTabs,
   RawJsonReader,
   MaterialPicker,
   WorkflowDelegations,
@@ -425,7 +427,7 @@ const executionTabs = [
   ["overview", "工作流程"],
   ["documents", "材料"],
   ["records", "执行记录"],
-];
+] as const;
 function executionTabFromRoute(
   detail: string | undefined,
   fallback = defaultExecutionTab,
@@ -2312,30 +2314,19 @@ function App({
             </div>
           )}
           {loadedData && tab === "execution" && (
-            <div className="sd-feature-picker">
-              <label>
-                当前 Feature
-                <ActionSelect
-                  aria-label="当前 Feature"
-                  value={featureId}
-                  onChange={(e) => {
-                    setFeatureId(e.target.value);
-                    setReadingTarget({});
-                    setTaskFilter("");
-                    setDetailPages({});
-                  }}
-                >
-                  <option value="">请选择 Feature</option>
-                  {f && !features.some((x) => x.id === f.id) && (
-                    <option value={f.id}>{displayText(f.title)}</option>
-                  )}
-                  {features.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {displayText(x.title)}
-                    </option>
-                  ))}
-                </ActionSelect>
-              </label>
+            <WorkflowPicker
+              label="当前 Feature"
+              placeholder="请选择 Feature"
+              value={featureId}
+              current={f}
+              items={features}
+              onSelect={(id) => {
+                setFeatureId(id);
+                setReadingTarget({});
+                setTaskFilter("");
+                setDetailPages({});
+              }}
+            >
               {f && (
                 <>
                   <Badge value={f.status} />
@@ -2345,7 +2336,7 @@ function App({
                   </span>
                 </>
               )}
-            </div>
+            </WorkflowPicker>
           )}
           {data && tab === "discussion" && (
             <RoleConversation
@@ -2453,25 +2444,14 @@ function App({
               }
             >
               {f && <h2>{displayText(f.title)}</h2>}
-              <div
-                className="sd-detail-tabs"
-                role="tablist"
-                aria-label="执行详情"
-              >
-                {executionTabs.map(([key, label]) => (
-                  <ActionButton
-                    key={key}
-                    role="tab"
-                    aria-selected={executionTab === key}
-                    onClick={() => {
-                      setReadingTarget({});
-                      setExecutionTab(key);
-                    }}
-                  >
-                    {displayText(label)}
-                  </ActionButton>
-                ))}
-              </div>
+              <WorkflowTabs
+                tabs={executionTabs}
+                value={executionTab}
+                onSelect={(key) => {
+                  setReadingTarget({});
+                  setExecutionTab(key);
+                }}
+              />
               {(!featureId ||
                 (!f && ["manager", "overview"].includes(executionTab))) && (
                 <p className="muted" role="status">

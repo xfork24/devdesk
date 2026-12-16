@@ -487,7 +487,8 @@ async fn rpc(
     };
     let bridge_token = request.get("domain_bridge").cloned();
     let via_service = matches!(method.as_str(), "service.query" | "service.command")
-        && params.get("resource").is_none();
+        && params.get("resource").is_none()
+        && !(method == "service.query" && params["operation"] == "targets");
     let method = if via_service {
         match services::workbench::resolve(&app, &method, &params, bridge_token.as_ref()) {
             Ok((target, input)) => {

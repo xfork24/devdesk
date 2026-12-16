@@ -44,6 +44,24 @@ def check(client, archive):
             "promote",
         ]
         operations = {s["key"]: s for s in plan["steps"]}
+        coordinator = next(
+            r["data"]["body"]
+            for r in definitions("skill")
+            if r["identity"] == "domain-onboarding.skill.coordinator"
+            and r["revision"] == 4
+        )
+        for field in ("technical_recovery", "continue_operation", "dispatch_required"):
+            assert field in coordinator
+        handoff = operations["implement"]["task_instructions"]
+        for field in (
+            "retry_instruction.latest_delegations",
+            "repair_history",
+            "data.repair_of",
+            "delegation_id",
+            "report_digest",
+            "defect",
+        ):
+            assert field in handoff
         assert [
             s["key"] for s in plan["steps"] if s.get("confirmation") == "human"
         ] == ["definition", "acceptance", "release"]
@@ -173,8 +191,30 @@ def check(client, archive):
             assert not Draft202012Validator(
                 deliveries["domain-onboarding." + key]["properties"][field]
             ).is_valid([])
-        roles = definitions("capability")
+        capabilities = definitions("capability")
+        suffixes = (".pi", ".dsh")
+        roles = [r for r in capabilities if not r["identity"].endswith(suffixes)]
+        alternatives = [r for r in capabilities if r["identity"].endswith(suffixes)]
         assert len({r["identity"] for r in roles}) == 7
+        assert len(alternatives) == 7
+        assert {r["identity"].rsplit(".", 1)[0] for r in alternatives} == {
+            r["identity"] for r in roles
+        }
+        for cap in alternatives:
+            name, profile = cap["identity"].rsplit(".", 1)
+            confined = name.split(".")[-1] in ("analyst", "architect", "engineer")
+            assert profile == ("dsh" if confined else "pi")
+            assert cap["harness_ref"] == (
+                "builtin-harness-dsh-multi-provider:3"
+                if confined
+                else "builtin-harness-pi-managed:2"
+            )
+            assert cap["model_ref"] == "builtin-model-glm-5-3-flash:1"
+            original = max(
+                (r for r in roles if r["identity"] == name), key=lambda r: r["revision"]
+            )
+            for field in ("skills", "spec_refs", "tools", "data"):
+                assert cap.get(field) == original.get(field), (cap["identity"], field)
         analyst = next(
             r
             for r in roles

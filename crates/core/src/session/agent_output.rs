@@ -233,7 +233,41 @@ fn decode_candidate(
             return Ok(AgentOutput { value, repairs });
         }
     }
+    // serde_json reports a byte column. For a long multilingual review
+    // expose the actual punctuation and a character position, never a
+    // substring of potentially confidential output. Do not infer a verdict
+    // by inserting an inner delimiter.
+    if error.is_syntax()
+        && let Some(line) = candidate.split('\n').nth(error.line().saturating_sub(1))
+        && let Some(offset) = error.column().checked_sub(1)
+        && let Some(&close @ (b']' | b'}')) = line.as_bytes().get(offset)
+    {
+        let column = line[..offset].chars().count() + 1;
+        return Err(invalid(format!(
+            "{error}。该行第 {column} 个字符为 `{}`，请检查此处前的嵌套对象和数组是否逐层闭合。保留已核实的依据，重新提交完整 JSON 封套。",
+            char::from(close)
+        )));
+    }
     Err(invalid(error))
+}
+
+#[test]
+fn malformed_nested_review_reports_character_position_without_copying_content() {
+    let output = "{\n  \"核实\":[{\"引用\":{\"位置\":\"保密\"}]}";
+    let error = agent_output_envelope(output).unwrap_err();
+    let column = output
+        .lines()
+        .nth(1)
+        .unwrap()
+        .split(']')
+        .next()
+        .unwrap()
+        .chars()
+        .count()
+        + 1;
+    assert_eq!(error.code, "output_invalid");
+    assert!(error.message.contains(&format!("第 {column} 个字符为 `]`")));
+    assert!(!error.message.contains("保密"));
 }
 
 fn completed_fields(value: &Value) -> bool {

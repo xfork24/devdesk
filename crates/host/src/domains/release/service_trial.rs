@@ -1,0 +1,280 @@
+//! The H1 plan describes observable operations. H2 checks evidence generated
+//! by the isolated Host, never assertions supplied in the candidate archive.
+use super::*;
+
+fn same_set(actual: &Value, expected: &Value) -> bool {
+    let values = |v: &Value| {
+        v.as_array()
+            .into_iter()
+            .flatten()
+            .map(configuration_hash)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    values(actual) == values(expected)
+}
+
+fn permitted(spec: &Value, approved: &Value) -> bool {
+    let fields = &approved["service_schema"];
+    spec["catalog"] != true
+        && spec["delegation_entry"].is_null()
+        && same_set(&spec["modes"], &approved["delivery_modes"])
+        && spec["input_schema"].is_object()
+        && spec["output_schema"].is_object()
+        && (!fields.is_object()
+            || ["input_schema", "output_schema"]
+                .iter()
+                .all(|k| fields[*k] == spec[*k]))
+        && ["materials", "dependencies"]
+            .iter()
+            .all(|k| same_set(&fields[*k], &spec[*k]))
+        && ["operations", "resources"]
+            .iter()
+            .all(|k| fields[*k] == spec[*k])
+        && ["min_files", "max_files"]
+            .iter()
+            .all(|k| fields[*k].as_u64().unwrap_or(0) == spec[*k].as_u64().unwrap_or(0))
+}
+
+pub(super) fn current(workspace: &Workspace, engine: &Engine, candidate: &Value) -> Result<()> {
+    let reference: MaterialRef =
+        serde_json::from_value(candidate["archive"].clone()).map_err(storage)?;
+    require(
+        reference.purpose == "package"
+            && engine.store.project_id().as_ref() == Some(&reference.project_id),
+        "候选制品或项目归属已变化",
+    )?;
+    let bytes = engine.read_material(&reference)?;
+    reference.verify(&bytes)?;
+    let packages = workspace.domain_packages()?;
+    let review = packages.review(&bytes)?;
+    require(
+        review["review_digest"] == candidate["review_digest"]
+            && review["signature"]["status"] == "trusted"
+            && candidate["signature"] == "trusted"
+            && review["package"]["id"] == candidate["domain"]
+            && review["package"]["version"] == candidate["manifest"]["domain"]["version"],
+        "受管候选的审批、签名信任或版本发生变化",
+    )?;
+    if let Some(previous) = candidate["baseline"]["active"]["digest"].as_str() {
+        packages.check_release_successor(text(candidate, "domain")?, previous, &bytes)?;
+    }
+    Ok(())
+}
+
+pub(super) fn contract(manifest: &Value, definition: &Value, baseline: &Value) -> Result<()> {
+    let plan = &definition["verification"];
+    let id = text(plan, "service")?;
+    let identity = |s: &Value| s["id"] == id && s["version"] == plan["version"];
+    let signed = &definition["contract"];
+    let page = matches!(signed["frontend"].as_str(), Some("internal" | "workbench"));
+    let first_package = definition.get("extension").is_none();
+    let old = baseline["impacts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|project| project["services"].as_array().into_iter().flatten())
+        .collect::<Vec<_>>();
+    require(
+        same_set(&manifest["requires"]["rpc"], &signed["requires_rpc"])
+            && manifest["services"].as_array().is_some_and(|items| {
+                items.iter().all(|s| {
+                    identity(s)
+                        || old.iter().any(|prior| {
+                            prior["service"] == s["id"] && prior["version"] == s["version"]
+                        })
+                })
+            })
+            && (!first_package
+                || (manifest["has_ui"] == page
+                    && manifest["businesses"]
+                        .as_array()
+                        .is_some_and(|items| items.len() == 1))),
+        "候选增加了未授权的业务、页面或平台权限",
+    )?;
+    require(
+        manifest["id"] == definition["blueprint"]["domain"]
+            && manifest["businesses"].as_array().is_some_and(|items| {
+                items.iter().any(|b| {
+                    b["id"] == plan["business_id"]
+                        && b["entry"].is_string() == page
+                        && b["services"]
+                            .as_array()
+                            .is_some_and(|refs| refs.iter().any(identity))
+                })
+            })
+            && manifest["services"].as_array().is_some_and(|items| {
+                items.iter().any(|s| {
+                    identity(s)
+                        && s["handler"].is_string()
+                        && s["internal"] != true
+                        && permitted(s, signed)
+                })
+            })
+            && if definition.get("extension").is_some() {
+                manifest["upgrade"]["digest"] == baseline["active"]["digest"]
+                    && manifest["upgrade"]["intent"] == definition["extension"]["intent"]
+                    && manifest["upgrade"]["business"] == plan["business_id"]
+            } else {
+                manifest["upgrade"].is_null()
+            },
+        "业务、服务版本、处理器、权限或输入输出与签署计划不符",
+    )?;
+    for project in baseline["impacts"].as_array().into_iter().flatten() {
+        for old in project["services"].as_array().into_iter().flatten() {
+            if old["external"] == false {
+                continue;
+            }
+            require(
+                plan["cases"].as_array().is_some_and(|cases| {
+                    cases.iter().any(|case| {
+                        let entry = case.get("entry").unwrap_or(plan);
+                        case["kind"] == "regression"
+                            && entry["service"] == old["service"]
+                            && entry["version"] == old["version"]
+                    })
+                }),
+                "缺少既有服务的真实回归入口",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()> {
+    require(
+        trial["kind"] == "service"
+            && trial["service"] == plan["service"]
+            && trial["version"] == plan["version"]
+            && trial["business_id"] == plan["business_id"]
+            && trial["project"].is_string()
+            && trial["digest"] == candidate["archive"]["sha256"],
+        "试装服务或版本不匹配",
+    )?;
+    let mut ids = std::collections::BTreeSet::new();
+    for (row, case) in trial["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .zip(plan["cases"].as_array().into_iter().flatten())
+    {
+        let entry = case.get("entry").unwrap_or(plan);
+        let operations = row["operations"]
+            .as_array()
+            .ok_or_else(|| err("invalid_params", "缺少试装操作序列"))?;
+        require(
+            row["service"] == entry["service"]
+                && row["version"] == entry["version"]
+                && row["project"] == trial["project"]
+                && row["input"] == case["input"]
+                && row["expected"] == case["expected"]
+                && row["digest"] == trial["digest"]
+                && ids.insert(text(row, "request_id")?)
+                && operations.iter().any(|op| op == "service.submit")
+                && operations.iter().any(|op| op == "service.get"),
+            "隔离试装请求未绑定本次输入、候选或服务",
+        )?;
+        if case["kind"] == "negative" {
+            require(
+                row["status"] == "failed"
+                    && text(row, "reason")?.contains(text(case, "reason")?)
+                    && row["actual"].is_null()
+                    && row["products"].is_null(),
+                "反例未按预期拒绝",
+            )?;
+        } else {
+            require(
+                row["status"] == "completed"
+                    && case["expected"].as_object().is_some_and(|fields| {
+                        fields.iter().all(|(key, value)| {
+                            if let Some(sha) = value.get("$sha256") {
+                                row["actual"][key]["sha256"] == *sha
+                                    && row["products"][key]["sha256"] == *sha
+                                    && operations.iter().any(|op| op == "service.file")
+                            } else {
+                                row["actual"].get(key) == Some(value)
+                            }
+                        })
+                    }),
+                "试装实际结果、下载或独立预期不一致",
+            )?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn managed_service_h1_rejects_contract_permission_and_frontend_drift() -> Result<()> {
+        let schema = json!({"input_schema":{"type":"object"},"output_schema":{"type":"object"}});
+        let definition = json!({"blueprint":{"domain":"records"},"verification":{"kind":"service","business_id":"record",
+            "service":"records.register","version":1},"contract":{"frontend":"external","delivery_modes":["none"],
+                "service_schema":schema,"requires_rpc":[]}});
+        let approved = json!({"id":"records","has_ui":false,"businesses":[{"id":"record","services":[{"id":"records.register","version":1}]}],
+            "services":[{"id":"records.register","version":1,"modes":["none"],"handler":"records.run",
+                "input_schema":schema["input_schema"],"output_schema":schema["output_schema"]}],"requires":{"rpc":[]}});
+        contract(&approved, &definition, &Value::Null)?;
+        for (pointer, patch) in [
+            ("/services/0/input_schema", json!({"type":"string"})),
+            ("/services/0/modes", json!(["none", "interactive"])),
+            ("/services/0/version", json!(2)),
+            ("/requires/rpc", json!(["domain.entity.put"])),
+            ("/businesses/0/id", json!("other")),
+            ("/has_ui", json!(true)),
+        ] {
+            let mut candidate = approved.clone();
+            *candidate.pointer_mut(pointer).unwrap() = patch;
+            assert!(
+                contract(&candidate, &definition, &Value::Null).is_err(),
+                "{pointer}"
+            );
+        }
+        for (key, extra) in [
+            ("max_files", json!(20)),
+            ("materials", json!(["recognize"])),
+            ("catalog", json!(true)),
+            ("resources", json!({"private":{}})),
+            (
+                "dependencies",
+                json!([{"service":"other.call","version":1}]),
+            ),
+        ] {
+            let mut candidate = approved.clone();
+            candidate["services"][0][key] = extra;
+            assert!(
+                contract(&candidate, &definition, &Value::Null).is_err(),
+                "{key}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn managed_service_rejects_mismatched_or_replayed_trial_evidence() -> Result<()> {
+        let candidate = json!({"archive":{"sha256":"zip"}});
+        let plan = json!({"service":"demo.echo","version":1,"business_id":"demo",
+            "cases":[{"kind":"positive","input":{"in":1},"expected":{"out":1}},
+                {"kind":"holdout","input":{"in":2},"expected":{"out":2}}]});
+        let rows=(1..=2).map(|i|json!({"request_id":format!("r{i}"),"digest":"zip","project":"isolated",
+            "service":"demo.echo","version":1,"status":"completed","input":{"in":i},"expected":{"out":i},
+            "actual":{"out":i},"operations":["service.submit","service.get"]})).collect::<Vec<_>>();
+        let trial = json!({"kind":"service","service":"demo.echo","version":1,"business_id":"demo",
+            "digest":"zip","project":"isolated","cases":rows});
+        check(&candidate, &plan, &trial)?;
+        for (path, value) in [
+            ("/digest", json!("other")),
+            ("/cases/0/project", json!("another")),
+            ("/cases/0/operations", json!(["worker.invoke"])),
+            ("/cases/1/request_id", json!("r1")),
+            ("/cases/1/actual/out", json!(3)),
+            ("/cases/1/expected/out", json!(1)),
+        ] {
+            let mut changed = trial.clone();
+            *changed.pointer_mut(path).unwrap() = value;
+            assert!(check(&candidate, &plan, &changed).is_err(), "{path}");
+        }
+        Ok(())
+    }
+}

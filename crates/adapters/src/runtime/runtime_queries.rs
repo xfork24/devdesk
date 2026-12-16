@@ -23,7 +23,10 @@ pub(super) const CONTROLLER_REJECTED_REVIEWS: &str = "
      WHERE delivered.id='controller-review-delivery:'||c.id||':'||human.id)";
 
 // Shared by admission hints and cursor pages. An active authorization alone
-// must not restore a waiting controller on every scheduler pass.
+// must not restore a waiting controller on every scheduler pass. Delegation
+// reports and release transitions are extension writes, not workflow events.
+// Admit only registered watches for rechecking. The controller compares them
+// with its observed facts before it can dispatch a model turn.
 pub(super) const CONTROLLER_READY: &str = "(
  coalesce(json_extract(c.data,'$.run_state'),'') IN ('','runnable','running')
  OR EXISTS(SELECT 1 FROM turns t WHERE t.session_id=json_extract(c.data,'$.session_id')
@@ -34,6 +37,10 @@ pub(super) const CONTROLLER_READY: &str = "(
        WHERE root.id=json_extract(c.data,'$.root_instance_id') AND root.type='workflow_instance'
          AND json_extract(root.data,'$.status') IN ('completed','cancelled'))))
  OR json_extract(c.data,'$.wait_deadline')<=CAST(strftime('%s','now') AS INTEGER)*1000
+ OR (coalesce(json_extract(c.data,'$.workspace_only'),0)=0
+     AND json_type(c.data,'$.root_instance_id')='text'
+     AND (json_array_length(c.data,'$.checkpoint.delegations')>0
+       OR json_extract(c.data,'$.checkpoint.service_watch.awaiting_update')=1))
  OR EXISTS(SELECT 1 FROM governance_records u WHERE u.type='controller_input' AND u.definition_id=c.id AND json_extract(u.data,'$.consumed')=0)
  OR EXISTS(SELECT 1 FROM events e WHERE e.kind='workflow.runtime' AND e.id>coalesce(json_extract(c.data,'$.source_cursor'),0)
    AND json_extract(CASE WHEN e.kind='workflow.runtime' THEN e.detail ELSE '{}' END,'$.root_instance_id')=json_extract(c.data,'$.root_instance_id'))
@@ -540,6 +547,34 @@ mod tests {
         );
         assert!(!controllers(&conn).unwrap());
         assert_eq!(scheduling_read::running(&conn).unwrap(), 0);
+    }
+
+    #[test]
+    fn external_watches_reach_controller_without_a_workflow_event() {
+        let conn = database();
+        let mut c = json!({"status":"active","run_state":"waiting","root_instance_id":"root",
+            "epoch":6,"bootstrap_epoch":6,"source_cursor":100});
+        record(&conn, "ctl", "workflow_controller", "root", c.clone());
+        assert!(!controllers(&conn).unwrap());
+        for (watch, expected) in [
+            (
+                json!({"delegations":[{"id":"original","status":"in_flight"}]}),
+                true,
+            ),
+            (json!({"service_watch":{"awaiting_update":true}}), true),
+            (
+                json!({"delegations":[],"service_watch":{"awaiting_update":false}}),
+                false,
+            ),
+        ] {
+            c["checkpoint"] = watch;
+            conn.execute(
+                "UPDATE governance_records SET data=?1 WHERE id='ctl'",
+                [c.to_string()],
+            )
+            .unwrap();
+            assert_eq!(controllers(&conn).unwrap(), expected);
+        }
     }
 
     #[test]

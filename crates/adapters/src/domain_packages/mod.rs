@@ -32,6 +32,7 @@ mod project_scope;
 mod registry;
 mod release_gate;
 mod release_trust;
+mod service_upgrade;
 
 use lifecycle::next_epoch;
 pub(crate) use manifest::experience_domains;

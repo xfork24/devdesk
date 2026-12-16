@@ -335,10 +335,15 @@ if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Do not disable the synthetic Host checks")
     parser.add_argument("--host", required=True, type=Path)
+    parser.add_argument("--out", type=Path, help="New directory for this isolated run")
     args = parser.parse_args()
-    parent = ROOT / "target/domain-onboarding/a23-check"
-    parent.mkdir(parents=True, exist_ok=True)
-    out = Path(tempfile.mkdtemp(dir=parent, prefix="race-"))
+    if args.out:
+        out = args.out.resolve()
+        out.mkdir(parents=True, mode=0o700)
+    else:
+        parent = ROOT / "target/domain-onboarding/a23-check"
+        parent.mkdir(parents=True, exist_ok=True)
+        out = Path(tempfile.mkdtemp(dir=parent, prefix="race-"))
     print(out, flush=True)
     try:
         run(out, args.host.resolve())

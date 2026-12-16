@@ -182,6 +182,7 @@ impl Package {
         {
             return Err(invalid("领域文件与清单摘要不符"));
         }
+        super::service_upgrade::validate(&manifest)?;
         let prefix = format!("{}.", manifest.id);
         let mut keys = BTreeSet::new();
         for service in &manifest.services {
@@ -193,6 +194,14 @@ impl Package {
                     && service["min_files"].as_u64().unwrap_or(0)
                         <= service["max_files"].as_u64().unwrap_or(0),
                 "服务需要唯一的本包名称、版本及有效的文件限额",
+            )?;
+            require(
+                (service["delegation_entry"].is_null() || service["internal"] == true)
+                    && (service["handler"].is_string()
+                        || (service["internal"] != true
+                            && service["dependencies"].is_null()
+                            && service["catalog"] != true)),
+                "受托服务必须限定内部访问，声明内部调用需要执行处理器",
             )?;
             if let Some(handler) = service["handler"].as_str() {
                 require(
@@ -739,8 +748,18 @@ impl Package {
             "ui_targets": ui_targets,
             "risk_flags": risk_flags.into_iter().collect::<Vec<_>>(),
         });
-        let review_digest = digest(body.to_string().as_bytes());
         let mut out = body;
+        if !self.manifest.businesses.is_empty() {
+            out["businesses"] = json!(self.manifest.businesses);
+            out["service_permissions"]=json!(self.manifest.services.iter().map(|s|json!({
+                "id":s["id"],"version":s["version"],"internal":s["internal"]==true,
+                "modes":s["modes"],"materials":s["materials"],"dependencies":s["dependencies"],
+                "min_files":s["min_files"],"max_files":s["max_files"],
+                "operations":s["operations"].as_object().into_iter().flatten()
+                    .map(|(id,op)|json!({"id":id,"kind":op["kind"],"target":op["target"]})).collect::<Vec<_>>()
+            })).collect::<Vec<_>>());
+        }
+        let review_digest = digest(out.to_string().as_bytes());
         out["review_digest"] = json!(review_digest);
         out
     }

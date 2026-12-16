@@ -38,6 +38,13 @@ export type DomainContext = {
   isolated?: boolean;
   /** Whether the isolated bridge advertises a method. The Host still checks its scope. */
   canRequest?: (method: string) => boolean;
+  /** Services that receive an entity. Only a declared workflow reply handler can receive supplements. */
+  intakeServices?: ReadonlyArray<{
+    type: string;
+    workflowReplies: boolean;
+    service: string;
+    version: number;
+  }>;
   contribution: string;
   project: DomainProject;
   route: DomainRoute;

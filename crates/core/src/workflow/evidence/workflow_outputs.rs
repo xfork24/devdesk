@@ -213,7 +213,11 @@ impl Engine {
                 let outcome = if self_repair {
                     let action = text(&result["recovery"], "proposed_action")?;
                     match self.schedule_workflow_self_repair(
-                        commit, resources, next, &diagnosis, &action,
+                        commit,
+                        resources,
+                        next,
+                        &format!("{diagnosis}\n已尝试：{attempted}"),
+                        &action,
                     )? {
                         None => return Ok(vec![]),
                         Some(reason) => format!("\n自修未派发：{reason}"),

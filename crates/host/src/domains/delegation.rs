@@ -9,6 +9,9 @@ use devdesk_core::{
 use devdesk_domain::{MaterialRef, Result, StepExecutionStatus, configuration_hash, require};
 use uuid::Uuid;
 
+mod service;
+pub(crate) use service::{check_service_ticket, service_answer, service_binding, service_stop};
+
 fn field<'a>(input: &'a Value, key: &str) -> Result<&'a str> {
     input[key]
         .as_str()
@@ -37,6 +40,20 @@ pub(super) fn inspect(
     )?;
     if request.arguments.get("delegation_id").is_none() {
         super::release::lifecycle::inspect(engine, request, &mut result)?;
+    } else {
+        // Read only the link to a previously signed candidate. Do not grant the
+        // recipient's project view or copy the original request into the tool.
+        let row = ledger::item(engine, &format!("out:{}", id(&request.arguments)?))?;
+        require(
+            result["revision"] == row.revision,
+            "原委托已有进展，请按原票刷新，勿重发",
+        )?;
+        if row.value["request"]["entry"] == super::handoff::SERVICE_ENTRY {
+            let prior = &row.value["request"]["data"]["repair_of"];
+            if prior.is_object() {
+                result["repair_of"] = json!({"delegation_id":prior["delegation_id"],"report_digest":prior["report_digest"]});
+            }
+        }
     }
     Ok(result)
 }
@@ -100,11 +117,19 @@ pub(super) fn dispatch(
     let row = ledger::item(&engine, &format!("{prefix}:{id}"))?;
     let command = field(p, "command_id")?;
     let receipt = json!({"id":command,"digest":configuration_hash(&(method,p,subject))});
+    let admission_patch =
+        || json!({"operator_command":receipt,"operator":subject,"reason":p["reason"]});
     if row.value["operator_command"]["id"] == command {
         require(
             row.value["operator_command"] == receipt,
             "同一命令不能提交不同的委托决定",
         )?;
+        if method == "workflow.delegation.accept"
+            && let Some(original) =
+                ledger::admission_receipt(&engine, &row.key, expected, &admission_patch())?
+        {
+            return Ok(original);
+        }
         return Ok(json!(row));
     }
     require(row.revision == expected, "委托状态已变化，请刷新")?;
@@ -149,7 +174,7 @@ pub(super) fn dispatch(
                 &engine,
                 &row,
                 if accepted { "ready" } else { "rejected" },
-                json!({"operator_command":receipt,"operator":subject,"reason":p["reason"]}),
+                admission_patch(),
             )?
         }
         "workflow.delegation.answer" if state == "waiting_input" => {
@@ -240,7 +265,9 @@ fn handoff(engine: &Engine, target: &Engine, materials: &Value, id: &str) -> Res
 }
 fn request_data(o: &Value, entry: &Value) -> Result<Value> {
     let mut data = o["request"]["data"].clone();
-    if let Some(change) = o["source_basis"].get("extension") {
+    if entry["name"] == super::handoff::SERVICE_ENTRY {
+        super::handoff::contract::feature(o, &mut data)?;
+    } else if let Some(change) = o["source_basis"].get("extension") {
         let context = &data["implementation_context"];
         let instructions = context
             .as_str()
@@ -268,7 +295,11 @@ pub(super) fn validate_package_request(
     let project = field(&ticket["request"], "destination")?;
     w.require_listed_project(project)?;
     let target = w.project_engine(Some(project))?;
-    let entry = ledger::item(&target, &format!("entry:{}", super::handoff::ENTRY))?.value;
+    let entry = ledger::item(
+        &target,
+        &format!("entry:{}", field(&ticket["request"], "entry")?),
+    )?
+    .value;
     require(
         entry["sources"]
             .as_array()
@@ -280,7 +311,27 @@ pub(super) fn validate_package_request(
     let (_, epoch) = packages
         .project_binding(project)?
         .ok_or_else(|| err("domain_inactive", "接收方领域未启用"))?;
-    let data = request_data(ticket, &entry)?;
+    if entry["name"] == super::handoff::SERVICE_ENTRY {
+        let (_, _, services) = packages.service_catalog(project)?;
+        require(
+            services.iter().any(|service| {
+                service["internal"] == true
+                    && service["version"] == 1
+                    && service["delegation_entry"] == entry["name"]
+                    && service["id"] == ticket["request"]["data"]["service"]
+            }),
+            "受托项目未注册本次工程服务与入口",
+        )?;
+    }
+    // Include the Host-selected revision in the schema and size checks
+    // before the offer consumes a revision or binds the actual ticket.
+    let data = if entry["name"] == super::handoff::SERVICE_ENTRY {
+        let mut preview = ticket.clone();
+        preview["service_baseline"] = service::baseline(source, ticket)?;
+        request_data(&preview, &entry)?
+    } else {
+        request_data(ticket, &entry)?
+    };
     packages.validate_entity(
         project,
         epoch,
@@ -351,8 +402,9 @@ fn begin(
     let revision = saved["revision"]
         .as_u64()
         .ok_or_else(|| err("storage", "工作未返回修订"))?;
+    let digest = packages.with_project(project, epoch, |digest| Ok(digest.to_owned()))?;
     Ok(
-        json!({"selection":selected,"target_epoch":epoch,"target_domain":domain,"owner_revision":revision}),
+        json!({"selection":selected,"target_epoch":epoch,"target_domain":domain,"owner_revision":revision,"start_digest":digest}),
     )
 }
 fn start_reserved(workspace: &Workspace, row: &ExtensionRecord) -> Result<Value> {
@@ -665,6 +717,28 @@ fn observe(target: &Engine, root: &str, ports: &Value) -> Result<Value> {
 }
 
 pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
+    // The Host scheduler and the service cancellation path may both drive this
+    // outbox. Exclude an in-flight start before checking for an absent receipt.
+    // Recovery after a process loss uses only the durable command and inbox.
+    static DRIVING: std::sync::Mutex<std::collections::BTreeSet<String>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    struct Driving<'a>(&'a str);
+    impl Drop for Driving<'_> {
+        fn drop(&mut self) {
+            DRIVING
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(self.0);
+        }
+    }
+    if !DRIVING
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(id.to_owned())
+    {
+        return Ok(());
+    }
+    let _guard = Driving(id);
     let out = ledger::item(source, &format!("out:{id}"))?;
     let o = &out.value;
     let status = field(o, "status")?;
@@ -739,26 +813,79 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
         if value["status"] == "starting" {
             // An interrupted start may already have admitted the target.
             // Do not issue a new start just to discover its identity.
-            let selection = target.query(
-                "query.orchestration",
-                &json!({"owner_id":value["target_owner"],"view":"current","workspace_only":false}),
-                1,
-            )?;
-            let controller = &selection["record"]["data"];
-            let Some(root) = controller["root_instance_id"]
-                .as_str()
-                .or_else(|| controller["planning_instance_id"].as_str())
-            else {
-                return Err(err(
-                    "needs_reconciliation",
-                    "启动结果待核对，不能断言已停止",
-                ));
+            let digest = match value["start_digest"].as_str() {
+                Some(digest) => digest.to_owned(),
+                None => w.domain_packages()?.with_project(
+                    destination,
+                    value["target_epoch"]
+                        .as_u64()
+                        .ok_or_else(|| err("needs_reconciliation", "缺少原启动代次"))?,
+                    |digest| Ok(digest.to_owned()),
+                )?,
             };
-            ledger::update(&target, &local, "running", json!({"target_root":root}))?;
+            let (command, fingerprint) = super::configured_start_key(
+                &digest,
+                &format!("delegation-start:{id}"),
+                (
+                    destination,
+                    field(value, "target_owner")?,
+                    value["owner_revision"]
+                        .as_u64()
+                        .ok_or_else(|| err("needs_reconciliation", "缺少原启动修订"))?,
+                ),
+                (Some(field(value, "selection")?), None),
+                (&json!({}), None),
+            );
+            if let Some(receipt) = target.store.replay_commit(&command, &fingerprint)? {
+                let started = target.store.restore_runtime_record(&receipt.result)?;
+                let root = field(&started, "id")?;
+                ledger::update(&target, &local, "running", json!({"target_root":root}))?;
+            } else {
+                require(
+                    value["target_root"].is_null() && o["target_root"].is_null(),
+                    "已交付委托缺少原启动凭证",
+                )?;
+                let proof = json!({"delivery":"not_started","start_command":command});
+                ledger::update(&target, &local, "cancelled", proof.clone())?;
+                ledger::update(source, &out, "cancelled", proof)?;
+            }
+            return Ok(());
+        }
+        if value["status"] == "cancelled"
+            && matches!(
+                value["delivery"].as_str(),
+                Some("not_started" | "planning_cancelled")
+            )
+        {
+            ledger::update(
+                source,
+                &out,
+                "cancelled",
+                json!({"delivery":value["delivery"],"start_command":value["start_command"],"target_root":value["target_root"]}),
+            )?;
             return Ok(());
         }
         if let Some(root) = value["target_root"].as_str() {
-            let h = WorkflowHeaderFacts::read(&target, root)?;
+            let h = match WorkflowHeaderFacts::read(&target, root) {
+                Err(error) if error.code == "not_found" => {
+                    let context = InvocationContext::operator(
+                        Some(destination.into()),
+                        field(o, "operator")?.into(),
+                        "delegated_cancel",
+                    );
+                    if target.stop_reserved_workflow(
+                        field(value, "target_owner")?,
+                        root,
+                        &context,
+                    )? {
+                        let proof = json!({"delivery":"planning_cancelled","target_root":root});
+                        ledger::update(&target, &local, "cancelled", proof.clone())?;
+                        ledger::update(source, &out, "cancelled", proof)?;
+                    }
+                    return Ok(());
+                }
+                other => other?,
+            };
             if !matches!(
                 h.instance.status,
                 StepExecutionStatus::Cancelled | StepExecutionStatus::Completed
@@ -769,7 +896,7 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
                 return Ok(());
             }
             if h.instance.status == StepExecutionStatus::Completed
-                && o["change_request"].is_object()
+                && (o["change_request"].is_object() || o["service_stop"] == true)
             {
                 // A concurrent finish remains visible to the original project.
                 // Do not grant access to or sign for the stale deliverable.
@@ -789,6 +916,9 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
                 h.instance.status == StepExecutionStatus::Cancelled,
                 "目标已完成，需核对已生效操作",
             )?;
+            if !target.workflow_controller_stopped(root)? {
+                return Ok(());
+            }
         }
         if value["status"] != "cancelled" {
             ledger::update(&target, &local, "cancelled", json!({}))?;
@@ -800,6 +930,13 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
         &target,
         &format!("entry:{}", field(&o["request"], "entry")?),
     )?;
+    if o["request"]["entry"] == super::handoff::SERVICE_ENTRY {
+        if o["service_binding"].is_null() {
+            return Ok(());
+        }
+        require(o["entry_version"] == entry.revision, "受理后委托权限已变化")?;
+        super::handoff::validate(source, o, &entry.value)?;
+    }
     let local = ledger::receive(&target, o, &entry, &Uuid::new_v4().to_string())?;
     let value = &local.value;
     let patch =
@@ -867,7 +1004,7 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
                 }
                 other => other?,
             };
-            if report["status"] == "completed" && entry.value["name"] == super::handoff::ENTRY {
+            if report["status"] == "completed" && super::handoff::managed(&entry.value["name"]) {
                 super::handoff::attach(w, source, &target, value, &mut report)?;
             }
             let status = match report["status"].as_str() {
@@ -888,12 +1025,21 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
     Ok(())
 }
 
+// Only this specific condition is recoverable. In particular, a generic
+// "blocked" error may indicate an actual withdrawal or cancellation.
+pub(crate) fn when_source_ready<T>(result: Result<T>) -> Result<Option<T>> {
+    match result {
+        Err(e) if e.code == super::release::SOURCE_RECOVERY => Ok(None),
+        other => other.map(Some),
+    }
+}
+
 pub(crate) fn deliver_pending(w: &Workspace, source: &Engine) -> Result<()> {
     for job in ledger::list(source, "job:")? {
         let Some(id) = job.value.as_str() else {
             continue;
         };
-        if let Err(error) = advance(w, source, id) {
+        if let Err(error) = when_source_ready(advance(w, source, id)) {
             if error.retryable_conflict() {
                 continue;
             }

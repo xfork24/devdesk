@@ -9,13 +9,14 @@ import os
 import re
 import sqlite3
 import subprocess
+import tarfile
 import tempfile
 from pathlib import Path
 from uuid import uuid4
 from zipfile import ZipFile
 
 import engineering_trial as trial
-from engineering_approval import context
+from engineering_approval import context, digest
 from engineering_evidence import value_digest
 from export_evidence import feature_database, read_payload, record_reader
 from verify_project_regression import check_frozen_test, check_merge, read_output
@@ -60,7 +61,7 @@ def audit_agent_reads(out, project, tree):
                 for color in ("red", "green"):
                     expected[task[color]["id"]] = task[color]["value_digest"]
             fragments = {}
-            for call, row in by_agent[(review["session_id"], review["id"])]:
+            for call, row in by_agent.get((review["session_id"], review["id"]), []):
                 assert row["request"]["instance_id"] == key
                 reply = read_payload(db, records, project, row["receipt"])
                 assert row["receipt_digest"] == value_digest(reply)
@@ -75,8 +76,17 @@ def audit_agent_reads(out, project, tree):
             for proof, digest in expected.items():
                 body = bytearray()
                 calls = []
+                parts = fragments.get(proof, {})
+                total = parts[0][1]["total_bytes"] if 0 in parts else "unknown"
                 while True:
-                    call, chunk = fragments[proof][len(body)]
+                    if len(body) not in parts:
+                        raise ValueError(
+                            f"{review['step']} {review['id']} did not read all of {proof}. "
+                            f"Missing offset {len(body)} of {total} bytes. "
+                            "Return this review for a complete read before approving."
+                        )
+                    call, chunk = parts[len(body)]
+                    assert chunk["total_bytes"] == total
                     calls.append(call)
                     assert chunk["value_chunk"]
                     body.extend(chunk["value_chunk"].encode())
@@ -140,6 +150,10 @@ def collect_agents(client, out, tree, *, recovery_driver=None):
     config = trial.load(out / "saved.json")["data"]
     fixed = out.name.startswith("p5-j2-fixed-")
     assert config["orchestration"]["mode"] == ("rust" if fixed else "agent_auto")
+    glm_team = (
+        out.name.startswith("service-live-")
+        and not trial.load(out / "trial.json")["mixed"]
+    )
     actors = []
 
     def record(role, agent, session, operation, turn=None):
@@ -149,7 +163,7 @@ def collect_agents(client, out, tree, *, recovery_driver=None):
             binding["agent_revision_id"] == config["role_agent_bindings"][role] == agent
         )
         key = role.split("role-")[-1].split(":")[0]
-        major = key in ("team-manager", "analyst", "architect")
+        major = not glm_team and key in ("team-manager", "analyst", "architect")
         assert binding["model_revision_id"] == (
             "builtin-model-gpt-6-2-sol-high:1"
             if major
@@ -157,6 +171,10 @@ def collect_agents(client, out, tree, *, recovery_driver=None):
         )
         if major:
             assert binding["harness_revision_id"] == "builtin-harness-codex-managed:2"
+        if glm_team:
+            from joint_service import harness_for_role
+
+            assert binding["harness_revision_id"] == harness_for_role(role)
         if turn:
             assert any(
                 row["id"] == turn and row["status"] == "completed" for row in q["turns"]
@@ -282,7 +300,10 @@ def run_tests(out, repository, revision, image, *, modules=2):
         for name in files
         if re.fullmatch(r"tests/[a-zA-Z0-9_.-]+\.(?:mjs|js|cjs)", name)
     ]
-    assert len(files) == 2 + modules, files
+    if modules is None:
+        assert out.name.startswith("service-live-") and len(files) >= 3, files
+    else:
+        assert len(files) == 2 + modules, files
     with tempfile.TemporaryDirectory(dir=out) as scratch:
         archive = subprocess.check_output(
             ["git", "-C", repository, "archive", revision]
@@ -399,7 +420,16 @@ def check_baseline_registration(out, repository, revision):
 
 
 def audit_instance(
-    client, out, repository, identity, view, root, *, preview=False, repair_base=None
+    client,
+    out,
+    repository,
+    identity,
+    view,
+    root,
+    *,
+    preview=False,
+    repair_base=None,
+    service_tasks=None,
 ):
     runtime = view["runtime"]
     print("Checking", identity, runtime["status"], flush=True)
@@ -481,7 +511,11 @@ def audit_instance(
         )
     else:
         assert "current" not in advisory
-        assert len(advisory["children"]) == (1 if repair_base else 2)
+        if service_tasks is not None:
+            assert out.name.startswith("service-live-") and service_tasks >= 1
+            assert len(advisory["children"]) == service_tasks
+        else:
+            assert len(advisory["children"]) == (1 if repair_base else 2)
         for member in advisory["children"]:
             assert member["green_matches_child_source"]
             assert member["merged_revision_in_parent_source"]
@@ -576,7 +610,12 @@ def audit_instance(
         changed = subprocess.check_output(
             ["git", "-C", repository, "diff", "--name-only", parent, source], text=True
         ).splitlines()
-        if out.name.startswith("p5-j2-"):
+        if service_tasks is not None:
+            assert any(
+                re.fullmatch(r"tests/[a-zA-Z0-9_.-]+\.test\.mjs", f) for f in changed
+            )
+            assert any(not f.startswith("tests/") for f in changed)
+        elif out.name.startswith("p5-j2-"):
             (test,) = [
                 f
                 for f in changed
@@ -600,6 +639,8 @@ def audit_instance(
                 f"tests/.devdesk/{runtime['owner_id']}/{module}-hint.test.mjs",
             }
         modules = 2
+    if service_tasks is not None:
+        modules = None
     run_tests(
         out,
         repository,
@@ -634,11 +675,141 @@ def audit_instance(
     }
 
 
-def audit(args):
+def check_service_source(out, repository, commit, sdk, ticket):
+    """Review the exact PR tree with the installed SDK, without executing project code."""
+    if not sdk or not re.fullmatch("[a-f0-9]{40}", commit):
+        raise ValueError("A full candidate commit and --sdk are required")
+    sdk = sdk.resolve(strict=True)
+    source = subprocess.check_output(
+        ["git", "-C", repository, "archive", "--format=tar", commit]
+    )
+    with tempfile.TemporaryDirectory(dir=out) as scratch:
+        with tarfile.open(fileobj=io.BytesIO(source)) as tree:
+            if not all(item.isdir() or item.isfile() for item in tree):
+                raise ValueError("Unexpected non-regular file in the candidate")
+            tree.extractall(scratch, filter="data")
+        result = subprocess.run(
+            ["node", sdk / "cli/devdesk-domain.mjs", "check", "."],
+            cwd=scratch,
+            env={
+                k: os.environ[k] for k in ("PATH", "DEVDESK_PYTHON") if k in os.environ
+            },
+            timeout=60,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode:
+            raise ValueError(f"SDK rejected {commit}: {result.stderr[:600]}")
+        domain = trial.load(Path(scratch) / "domain.json")
+    basis = ticket["source_basis"]
+    signed = basis["contract"]
+    assert domain["id"] == ticket["request"]["request_key"]
+    ref = {"id": signed["service"], "version": signed["version"]}
+    (service,) = [
+        item for item in domain["services"] if all(item[k] == v for k, v in ref.items())
+    ]
+    (business,) = [b for b in domain["businesses"] if b["id"] == signed["business_id"]]
+    assert ref in business["services"]
+    assert service["handler"] and not service.get("internal")
+    assert sorted(service["modes"]) == sorted(signed["delivery_modes"])
+    if signed["frontend"] in ("headless", "external"):
+        assert not business.get("entry")
+    return {
+        "commit": commit,
+        "delegation": ticket["id"],
+        "confirmation": basis["confirmation_id"],
+        "schema_sha256": hashlib.sha256(
+            (sdk / "schemas/domain-package.schema.json").read_bytes()
+        ).hexdigest(),
+    }
+
+
+def service_approvals(client, out, root, runtime):
+    """Bind each current Feature gate to its own signed Host decision and snapshot."""
+    gates = ("requirements_review", "design_review", "plan_review", "approval")
+    current = {s["step"]: s for s in runtime["steps"] if s["step"] in gates}
+    assert set(current) == set(gates)
+    assert (
+        runtime["project_id"] == client.project and runtime["root_instance_id"] == root
+    )
+    found = {}
+    query = {"view": "history", "root_instance_id": root}
+    while True:
+        page = client.rpc("query.orchestration", query)
+        for row in page["records"]:
+            gate = row["step"]
+            if (
+                row["instance_id"] != root
+                or row["status"] != "approved"
+                or gate not in current
+            ):
+                continue
+            request_id = row["id"]
+            signed = client.rpc(
+                "query.orchestration",
+                {"view": "decision", "root_instance_id": root, "id": request_id},
+            )
+            data = signed["data"]
+            request = data["request"]
+            step = current[gate]
+            args = request["arguments"]
+            if (
+                request["operation"] != "workflow.step.confirm"
+                or args["execution_id"] != step["id"]
+            ):
+                continue  # Keep previous executions in history only.
+            assert gate not in found and step["status"] == "completed"
+            assert signed["definition_id"] == args["instance_id"] == root
+            assert (
+                args["step"] == gate
+                and step["plan_revision_id"] == args["plan_revision_id"]
+            )
+            assert (
+                step["outputs"] == args["outputs"]
+                and step["input_digest"] == args["input_digest"]
+            )
+            receipt = trial.load(out / "approvals" / (request_id + "-receipt.json"))
+            result = receipt["result"]
+            assert result["id"] == receipt["request"] == signed["id"] == request_id
+            assert result["status"] == data["status"] == "approved"
+            assert signed["signed_reason"] == receipt["opinion"]
+            assert row["signed_decision_id"] and (
+                result["decision_ref"]
+                == data["decision_ref"]
+                == row["signed_decision_id"]
+            )
+            token = receipt["snapshot"]
+            assert re.fullmatch(r"[a-f0-9]{64}", token)
+            snapshot = trial.load(out / "approvals" / (token + ".json"))
+            assert digest(snapshot) == token and snapshot["project"] == client.project
+            assert snapshot["epoch"] == client.domain_epoch
+            assert snapshot["request"]["id"] == request_id
+            assert snapshot["request"]["data"]["request"] == request
+            found[gate] = receipt
+        before = page["next_decision_before"]
+        if before is None:
+            break
+        assert before > 0 and before < query.get("decision_before", before + 1)
+        query = {**query, "decision_before": before}
+    assert set(found) == set(gates), set(gates) - found.keys()
+    assert len({r["result"]["decision_ref"] for r in found.values()}) == len(gates)
+    return [found[gate] for gate in gates]
+
+
+def audit(args, *, service=None):
     if not __debug__:
         raise RuntimeError("Evidence verification requires Python assertions")
     out, client, tree, pending = context()
-    assert len(pending) == int(args.candidate) and len(tree) == 3
+    assert len(pending) == int(args.candidate)
+    if service:
+        assert (
+            out.name.startswith("service-live-")
+            and len(tree) >= 2
+            and not args.review_digest
+        )
+    else:
+        assert len(tree) == 3
     root = next(iter(tree))
     repository = (
         out / "host/data/software-development/projects" / client.project / "repository"
@@ -653,10 +824,11 @@ def audit(args):
             view,
             root,
             preview=args.candidate and identity == root,
+            service_tasks=len(tree) - 1 if service else None,
         )
         for identity, view in tree.items()
     ]
-    assert len({row["pull_number"] for row in rows}) == 3
+    assert len({row["pull_number"] for row in rows}) == len(tree)
     # The last child merge is already the parent's source. Verify official
     # tests for the first child's distinct merge commit as well.
     covered = {item["source"] for item in rows}
@@ -665,13 +837,18 @@ def audit(args):
         if merged not in covered:
             outputs = trial.load(out / (child["instance"] + "-outputs.json"))
             image = outputs["merge_regression"]["image_digest"]
-            run_tests(out, repository, merged, image, modules=1)
+            run_tests(out, repository, merged, image, modules=None if service else 1)
             covered.add(merged)
     commit = rows[0]["candidate"]
+    sdk_check = {}
+    if service:
+        sdk_check["sdk_check"] = check_service_source(
+            out, repository, commit, args.sdk, trial.current_ticket()["value"]
+        )
     if args.candidate:
         trial.write(
             out / "candidate-proof.json",
-            {"instances": rows, "request": pending[0]["id"]},
+            {"instances": rows, "request": pending[0]["id"], **sdk_check},
         )
         print("Verified candidate, no approval sent", commit)
         return
@@ -681,7 +858,11 @@ def audit(args):
         ).strip()
         == commit
     )
-    receipts = [trial.load(file) for file in (out / "approvals").glob("*-receipt.json")]
+    receipts = (
+        service_approvals(client, out, root, tree[root]["runtime"])
+        if service
+        else [trial.load(file) for file in (out / "approvals").glob("*-receipt.json")]
+    )
     assert len(receipts) >= 4
     actors = collect_agents(client, out, tree)
     assert set(actors["signed_gates"]) == {
@@ -690,7 +871,14 @@ def audit(args):
         "plan_review",
         "approval",
     }
-    assert len({a["harness"] for a in actors["actors"]}) == 5
+    if service:
+        if not service["mixed"]:
+            assert {a["harness"] for a in actors["actors"]} == {
+                "builtin-harness-pi-managed:2",
+                "builtin-harness-dsh-multi-provider:3",
+            }
+    else:
+        assert len({a["harness"] for a in actors["actors"]}) == 5
     source = trial.load(out / "sender.json")
     host = trial.connect()
     trial.observe(host)
@@ -702,7 +890,11 @@ def audit(args):
     )
     proof = ticket["report"]["package"]
     assert proof["commit"] == commit and proof["signature"]["status"] == "trusted"
-    assert proof["signature"]["publisher"] == "construction-daily"
+    assert proof["signature"]["publisher"] == (
+        service["domain"] if service else "construction-daily"
+    )
+    if service:
+        assert ticket["status"] == "accepted" and ticket["service_binding"]
     assert proof["source_regression"]["candidate"] == rows[0]["source"]
     assert proof["candidate_regression"]["candidate"] == commit
     steps = {s["step"]: s for s in tree[root]["runtime"]["steps"]}
@@ -736,9 +928,17 @@ def audit(args):
         and check["signature"] == proof["signature"]
     )
     with ZipFile(io.BytesIO(binary)) as package:
-        assert json.loads(package.read("manifest.json"))["id"] == "construction-daily"
+        manifest = json.loads(package.read("manifest.json"))
+        assert manifest["id"] == proof["signature"]["publisher"]
         paths = ("ui/web/quantity.mjs", "ui/web/labour.mjs")
-        if out.name.startswith("p5-j2-"):
+        if service:
+            assert manifest["source"]["commit"] == commit
+            assert manifest["source"]["repository"] == trial.REPO
+            assert manifest["source"]["engineering"] == client.project
+            assert manifest["source"]["package_path"] == "."
+            assert manifest["services"] and manifest["businesses"]
+            paths = ("runtime/worker.mjs",)
+        elif out.name.startswith("p5-j2-"):
             paths = ("runtime/worker.mjs",)
             worker = package.read(paths[0])
             assert (
@@ -774,6 +974,9 @@ def audit(args):
         "decisions": [r["request"] for r in receipts],
     }
     trial.write(out / "engineering-proof.json", report)
+    if service:
+        trial.write(out / ("engineering-proof-" + ref["sha256"] + ".json"), report)
+        (out / ("delivered-" + ref["sha256"] + ".zip")).write_bytes(binary)
     print("Verified returned archive", ref["sha256"])
     if args.review_digest:
         assert (

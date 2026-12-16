@@ -92,7 +92,7 @@ impl DomainReader for ProjectReader {
             "material.process" => crate::material_processor::workflow_process(engine, request),
             "workflow.delegation.offer" => {
                 devdesk_core::workflow_delegation::offer(engine, request, |ticket| {
-                    if ticket["request"]["entry"] != handoff::ENTRY {
+                    if !handoff::managed(&ticket["request"]["entry"]) {
                         release::check_other_entry(engine, request)?;
                         return Ok(None);
                     }
@@ -101,10 +101,7 @@ impl DomainReader for ProjectReader {
                         .workspace
                         .upgrade()
                         .ok_or_else(|| err("storage", "项目已关闭"))?;
-                    if let Some(proof) = approval
-                        .as_ref()
-                        .filter(|a| a.value["extension"].is_object())
-                    {
+                    if let Some(proof) = approval.as_ref() {
                         let mut signed = ticket.clone();
                         signed["source_basis"] = proof.value.clone();
                         release::extension::recheck(&workspace, &signed)?;
@@ -255,6 +252,30 @@ fn project_directory_change(
         .map(|receipt| receipt.result)
 }
 
+fn configured_start_key(
+    digest: &str,
+    command: &str,
+    (project, entity, revision): (&str, &str, u64),
+    (expected_configuration, mode_override): (Option<&str>, Option<&str>),
+    (inputs, rule_handoff): (&Value, Option<&Value>),
+) -> (String, String) {
+    let identity = devdesk_domain::configuration_hash(&(digest, command));
+    let fingerprint = devdesk_domain::configuration_hash(&(
+        "domain-configured-start/v1",
+        project,
+        entity,
+        revision,
+        expected_configuration,
+        inputs,
+        rule_handoff,
+    ));
+    let fingerprint = match mode_override {
+        Some(mode) => devdesk_domain::configuration_hash(&(fingerprint, mode)),
+        None => fingerprint,
+    };
+    (format!("domain-configured-start:{identity}"), fingerprint)
+}
+
 fn start_configured_domain_work(
     workspace: &Workspace,
     packages: &DomainPackages,
@@ -266,21 +287,13 @@ fn start_configured_domain_work(
 ) -> devdesk_domain::Result<Value> {
     let digest = packages.with_project(project, epoch, |digest| Ok(digest.to_owned()))?;
     let engine = workspace.project_engine(Some(project))?;
-    let identity = devdesk_domain::configuration_hash(&(&digest, command));
-    let command_id = format!("domain-configured-start:{identity}");
-    let fingerprint = devdesk_domain::configuration_hash(&(
-        "domain-configured-start/v1",
-        project,
-        entity,
-        revision,
-        expected_configuration,
-        &inputs,
-        rule_handoff,
-    ));
-    let fingerprint = match mode_override {
-        Some(mode) => devdesk_domain::configuration_hash(&(fingerprint, mode)),
-        None => fingerprint,
-    };
+    let (command_id, fingerprint) = configured_start_key(
+        &digest,
+        command,
+        (project, entity, revision),
+        (expected_configuration, mode_override),
+        (&inputs, rule_handoff),
+    );
     let result = |record: &Value| json!({"project_id":project,"execution_id":record["id"],"owner_id":entity});
     if let Some(receipt) = engine.store.replay_commit(&command_id, &fingerprint)? {
         return Ok(result(

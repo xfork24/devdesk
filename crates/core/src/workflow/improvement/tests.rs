@@ -322,3 +322,64 @@ fn workflow_handoff_requires_a_specific_manager_and_authorized_source() {
             .unwrap();
     assert_eq!(matches(policy, ImprovementAsset::Workflow), 0);
 }
+
+#[test]
+fn platform_handoff_is_separate_from_workflow_feedback_and_requires_its_own_receipt() {
+    let (_, mut workflow, _) = fixture();
+    workflow.delegation = Some(json!({"manager":{"agent_ref":"manager:1"}}));
+    workflow.matching.accept_handoff = true;
+    let mut platform = workflow.clone();
+    platform.policy_id = "parser".into();
+    platform.platform = Some(serde_json::from_value(json!({
+        "entity_type_ref":"repair:1", "delivery_workflow_ref":"delivery:1", "package_digest":"frozen"
+    })).unwrap());
+    let mut policies = [workflow, platform].map(|p| {
+        (
+            ResourceSnapshot {
+                resource: ResourceKey::new("governance", policy_key("project", &p.policy_id)),
+                revision: 1,
+                value: None,
+            },
+            p,
+        )
+    });
+    let trigger = |asset| Trigger::Handoff {
+        asset,
+        role_ref: "author:1".into(),
+    };
+    let missing_rule = trigger(ImprovementAsset::Workflow);
+    let parser_defect = trigger(ImprovementAsset::Platform);
+    let selected = |rules: &[matching::Policy], t: &Trigger| {
+        groups(rules, t)
+            .into_iter()
+            .map(|g| g.selected.unwrap().1.policy_id.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        selected(&policies, &missing_rule),
+        vec![matching::default_id()]
+    );
+    assert_eq!(selected(&policies, &parser_defect), vec!["parser"]);
+    let target = policies[1].1.platform.as_ref().unwrap();
+    let entry = json!({"type_ref":"repair:1","work_ref":{"kind":"entity","id":"single"}});
+    let receipt = json!({"created":[entry]});
+    assert_eq!(target.registered_work(&receipt).unwrap(), entry["work_ref"]);
+    assert!(
+        target
+            .registered_work(&json!({"created":[entry,entry]}))
+            .is_err()
+    );
+    assert!(
+        target
+            .registered_work(
+                &json!({"created":[{"type_ref":"business:1","work_ref":entry["work_ref"]}]})
+            )
+            .is_err()
+    );
+    policies[1].1.enabled = false;
+    assert!(selected(&policies, &parser_defect).is_empty());
+    assert_eq!(
+        selected(&policies, &missing_rule),
+        vec![matching::default_id()]
+    );
+}

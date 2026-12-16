@@ -933,6 +933,11 @@ try {
       model = readJson(input);
     }
     const validate = (instance) => {
+      if (instance.kind === "service" && command === "compile-model") {
+        if (flag("--base-model") || flag("--workbench") || flag("--record-workbench"))
+          throw new Failure("服务模型使用独立的业务变更和验证页面声明");
+        return instance;
+      }
       const [problem] = schemaChecks(sdk, [{schema:"domain-model-v1.schema.json",instance}]);
       if (problem) throw new Failure(problem);
       return instance;

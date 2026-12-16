@@ -1,3 +1,4 @@
+import { workflowRecordStatus } from "./workflow-record-data";
 import {
   useContext,
   useLayoutEffect,
@@ -32,19 +33,6 @@ const names = {
   step: "执行记录",
   delivery: "交付材料",
   "task-view": "冻结输入",
-};
-const status: Record<string, string> = {
-  completed: "已完成",
-  running: "执行中",
-  failed: "失败",
-  queued: "等待前置",
-  cancelled: "已取消",
-  waiting_input: "等待输入",
-  waiting_confirmation: "待确认",
-  awaiting_acceptance: "待接纳",
-  needs_reconciliation: "待核对",
-  skipped: "已跳过",
-  blocked: "受阻",
 };
 const time = (ms?: number) =>
   ms == null
@@ -158,13 +146,15 @@ function StepRecord(props: Detail) {
     target.session_missing === "yes" || row.actor?.session_missing;
   const turnId = target.turn_id || row.turn_id;
   return (
-    <article className="reading-body">
+    <article className="reading-body" aria-label="选中执行记录">
       <h3>
         {displayText(row.step_name)} · 第 {row.round} 轮
       </h3>
       <p>
-        {displayText(row.instance_name)} ·{" "}
-        {displayText(status[row.status] || row.status)}
+        {row.instance_name && <>{displayText(row.instance_name)} · </>}
+        {row.historical && "历史记录 · "}
+        {displayText(workflowRecordStatus[row.status] || row.status)}
+        {row.attempt > 1 && <> · 本轮第 {row.attempt} 次尝试</>}
       </p>
       <h4>执行身份与结果</h4>
       <p>
@@ -215,7 +205,12 @@ function StepRecord(props: Detail) {
   );
 }
 
-function Content(props: Detail) {
+export function WorkflowReaderContent({
+  onWorkflowSelection,
+  ...props
+}: Detail & {
+  onWorkflowSelection?: (session: string, turn: string) => void;
+}) {
   const { projectId, request, target } = props;
   const domain = useContext(DomainProvider);
   switch (target.kind) {
@@ -223,6 +218,7 @@ function Content(props: Detail) {
       return (
         <RoleConversation
           workflowReader
+          onWorkflowSelection={onWorkflowSelection}
           project={{ id: projectId }}
           request={request}
           initialOwner={target.owner_id}
@@ -289,7 +285,7 @@ function ReaderDialog({
             className="workflow-reader-content"
             hidden={target !== current}
           >
-            <Content {...scope} target={target} />
+            <WorkflowReaderContent {...scope} target={target} />
           </div>
         ) : null,
       )}
@@ -339,7 +335,10 @@ export function StandaloneReader({
     return <p role="alert">链接缺少记录编号。</p>;
   return (
     <WorkflowReader {...scope}>
-      <Content {...scope} target={{ ...params, kind } as WorkflowLocation} />
+      <WorkflowReaderContent
+        {...scope}
+        target={{ ...params, kind } as WorkflowLocation}
+      />
     </WorkflowReader>
   );
 }

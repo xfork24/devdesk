@@ -1,6 +1,6 @@
 # 外部接入服务与内部研发委托契约
 
-**待审查，以下新增标识、字段和行为均为拟议设计。** [主计划](PLAN.md) · [通用调用契约](COMPOSITION.md) · [多轮协作](COLLABORATION.md) · [实施步骤](IMPLEMENTATION.md) · [本轮验收](ACCEPTANCE.md)
+**已进入统一验收，尚未放行。** [进展与放行记录](EXECUTION.md) · [主计划](PLAN.md) · [通用调用契约](COMPOSITION.md) · [多轮协作](COLLABORATION.md) · [实施步骤](IMPLEMENTATION.md) · [本轮验收](ACCEPTANCE.md)
 
 ## 1. 对外只需一个接入事项
 

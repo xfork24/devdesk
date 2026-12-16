@@ -2367,6 +2367,15 @@
       ]
     },
     {
+      "method": "service.bind",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
       "method": "service.cancel",
       "access": "mutation",
       "scope": "explicit",
@@ -2479,6 +2488,24 @@
       "access": "mutation",
       "scope": "explicit",
       "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.target",
+      "access": "mutation",
+      "scope": "explicit",
+      "precondition": "resource_read_set",
+      "sites": [
+        "crates/host/src/services/mod.rs"
+      ]
+    },
+    {
+      "method": "service.trace",
+      "access": "read",
+      "scope": "explicit",
+      "precondition": "none",
       "sites": [
         "crates/host/src/services/mod.rs"
       ]

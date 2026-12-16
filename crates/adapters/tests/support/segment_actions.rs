@@ -1,6 +1,52 @@
 use super::*;
 
 #[test]
+fn unowned_result_requires_acceptance_before_the_manager_can_sleep() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let harness = Arc::new(NativeManager {
+        delegate_children_before_waiting: true,
+        segment_wait: true,
+        ..Default::default()
+    });
+    e.harness = harness.clone();
+    let root = start(&e, document());
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"one"}),
+    )
+    .unwrap();
+    let before = runtime(&e, &root);
+    let first = &before["runtime"]["steps"][0];
+    assert_eq!(first["status"], "awaiting_acceptance");
+    cmd(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    for _ in 0..24 {
+        drive_manager_cycle(&e, true, false);
+        if !harness.deliveries.lock().unwrap().is_empty() {
+            break;
+        }
+    }
+    let deliveries = harness.deliveries.lock().unwrap();
+    let steps = &deliveries.values().next().unwrap()["pending_dispatch"][0]["steps"];
+    assert_eq!(steps.as_array().unwrap().len(), 1);
+    assert_eq!(steps[0]["execution_id"], first["id"]);
+    assert_eq!(steps[0]["action"], "accept");
+    assert_eq!(
+        runtime(&e, &root)["runtime"]["steps"][0]["status"],
+        "awaiting_acceptance"
+    );
+}
+
+#[test]
 fn delegated_completion_must_fit_the_finite_operation_budget() {
     let directory = tempfile::tempdir().unwrap();
     let e = engine(directory.path());
@@ -517,5 +563,132 @@ fn delegated_preparation_cannot_offer_confirmation_for_failed_completion_checks(
             .any(|r| r.r#type == "workflow_segment"
                 && r.definition_id == root
                 && r.data["status"] == "stopped")
+    );
+}
+
+#[derive(Default)]
+struct FactRequester {
+    pending: std::sync::Mutex<BTreeMap<Id, (Id, Value)>>,
+}
+impl ports::Harness for FactRequester {
+    fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
+        runtime::IdleHarness.open_session(r)
+    }
+    fn stop_session(&self, _: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
+        Ok(ports::WorkerStop {
+            operation_id: e.operation_id.clone(),
+            writer_revoked: true,
+            mode: "fixture".into(),
+            requires_successor: false,
+        })
+    }
+    fn inspect_worker_stop(
+        &self,
+        s: &Session,
+        e: &RuntimeExecution,
+    ) -> Result<Option<ports::WorkerStop>> {
+        self.stop_session(s, e).map(Some)
+    }
+    fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
+        let task = &r.configured_task.as_ref().unwrap().task;
+        let output = if task["supplemental_input"].is_null() {
+            json!({"status":"needs_input","input_kind":"human_fact","summary":"Which timezone?", "outputs":{}})
+        } else {
+            assert!(
+                task["supplemental_input"]
+                    .as_str()
+                    .unwrap()
+                    .contains("UTC+8")
+            );
+            json!({"status":"completed","summary":"Resolved","outputs":{"result":{"zone":"UTC+8"}}})
+        };
+        self.pending
+            .lock()
+            .unwrap()
+            .insert(r.session.id.clone(), (r.turn.id.clone(), output));
+        Ok(())
+    }
+    fn poll_session(&self, session: &Session) -> Result<Vec<ports::ConversationObservation>> {
+        use ports::ConversationObservation as O;
+        let Some((turn, body)) = self.pending.lock().unwrap().remove(&session.id) else {
+            return Ok(vec![]);
+        };
+        Ok(vec![
+            O::Admitted {
+                turn: turn.clone(),
+                message: None,
+                external_turn: Some(format!("fixture-intake-{turn}")),
+            },
+            O::Consumed {
+                turn: turn.clone(),
+                message: None,
+            },
+            O::Message {
+                turn: turn.clone(),
+                key: format!("{turn}:reply"),
+                kind: ConversationEventKind::Assistant,
+                mode: MessageMode::Full,
+                item: "reply".into(),
+                content: body.to_string(),
+            },
+            O::Terminal {
+                turn,
+                outcome: ports::ProviderTerminal::Completed,
+                reason: "answered".into(),
+                quiescent: true,
+            },
+        ])
+    }
+}
+
+#[test]
+fn ordinary_input_wait_keeps_the_original_segment_without_answering() {
+    let d = tempfile::tempdir().unwrap();
+    let mut e = engine(d.path());
+    e.harness = Arc::new(FactRequester::default());
+    let mut doc = document();
+    let step = &mut doc["steps"][0];
+    step["executor"] = json!({"type":"agent","role_ref":"software-development.role-analyst:2"});
+    step["task_instructions"] = json!("Ask which timezone to use.");
+    step["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    let root = start(&e, doc);
+    let grant = cmd(&e, "workflow.segment.dispatch", Some(&root),
+        json!({"steps":["one","two"],"reason":"Run until an input is needed and resume after its receipt"})).unwrap();
+    let current = || {
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(grant["id"].as_str().unwrap())
+            .unwrap()
+            .data
+            .clone()
+    };
+    for _ in 0..20 {
+        drive_manager(&e);
+    }
+    let w = runtime(&e, &root);
+    assert_eq!(
+        w["runtime"]["steps"][0]["status"], "waiting_input",
+        "{}",
+        w["runtime"]["steps"][0]["reason"]
+    );
+    assert_eq!(w["runtime"]["steps"][1]["status"], "queued");
+    assert_eq!(current()["status"], "active");
+    assert_eq!(current()["operations"], 1);
+    cmd(
+        &e,
+        "workflow.step.input",
+        Some(&root),
+        json!({"step":"one","input":"UTC+8"}),
+    )
+    .unwrap();
+    for _ in 0..20 {
+        drive_manager(&e);
+    }
+    assert_eq!(
+        current()["status"],
+        "completed",
+        "{}",
+        runtime(&e, &root)["runtime"]["steps"][0]["reason"]
     );
 }

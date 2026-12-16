@@ -1,6 +1,6 @@
 # 分步实施与回退
 
-**待审查，尚未实施。** [主计划](PLAN.md) · [通用调用契约](COMPOSITION.md) · [多轮协作](COLLABORATION.md) · [接入与研发契约](CONTRACTS.md) · [本轮验收](ACCEPTANCE.md)
+**已进入统一验收，尚未放行。** [进展与放行记录](EXECUTION.md) · [主计划](PLAN.md) · [通用调用契约](COMPOSITION.md) · [多轮协作](COLLABORATION.md) · [接入与研发契约](CONTRACTS.md) · [本轮验收](ACCEPTANCE.md)
 
 ## 执行顺序
 

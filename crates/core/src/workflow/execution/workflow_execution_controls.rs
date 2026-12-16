@@ -9,6 +9,66 @@ use crate::{
     *,
 };
 impl WorkflowCommit<'_> {
+    // Cancellation can revoke workflow authority between an observation and
+    // its admission. Discard only a proven, finished, read-only call. Keep
+    // the original rejection and observation, without admitting the output.
+    fn discard_stopped_read(
+        &mut self,
+        resources: &WorkflowResources,
+        selected: &ResourceSnapshot,
+    ) -> Result<()> {
+        use crate::platform_facts::{PlatformAction, PlatformPlan};
+        let call = restored(self.engine, selected)?;
+        let data = &call.data;
+        if call.r#type != "platform_call"
+            || data["issuer"] != "kernel_platform"
+            || data["status"] != "needs_reconciliation"
+            || data["error"]["code"] != "receipt_conflict"
+            || data["request"]["execution_id"] != resources.execution.id
+            || data["request"]["instance_id"] != resources.record.id
+            || !data["request"]["caller"].is_null()
+            || call.scope != resources.record.scope
+            || resources.execution.runtime_context["reconciliation_request_id"].is_string()
+        {
+            return Ok(());
+        }
+        let original = one(
+            self.engine.store.as_ref(),
+            "governance",
+            &text(data, "effect_id")?,
+        )?;
+        let effect = restored(self.engine, &original)?;
+        let plan: PlatformPlan = serde_json::from_value(effect.data["plan"].clone())
+            .map_err(|e| err("storage", e.to_string()))?;
+        let PlatformAction::ProjectService { request } = &plan.action else {
+            return Ok(());
+        };
+        if !request.read_only_call()
+            || effect.r#type != "platform_effect_intent"
+            || !effect.immutable
+            || effect.definition_id != call.id
+            || effect.data["request_digest"] != configuration_hash(request)
+            || data["request"] != json!(request)
+            || !plan.changes.is_empty()
+            || plan.head.is_some()
+            || plan.fence.is_some()
+        {
+            return Ok(());
+        }
+        let Some((proof, Ok(Some(_)))) = self.engine.platform_observed(&effect, "result")? else {
+            return Ok(());
+        };
+        if proof.resource.id != data["observation_id"] {
+            return Ok(());
+        }
+        self.witness([version(&original), proof])?;
+        let mut stopped = data.clone();
+        stopped["status"] = json!("cancelled");
+        stopped["remote_effect"] = json!("not_applied");
+        stopped["finished"] = json!(now());
+        stopped["discarded_observation_id"] = data["observation_id"].clone();
+        self.replace_record(selected, call, stopped)
+    }
     /// A direct answer (including a delegated answer) supersedes the proposal to
     /// forward text. It never constitutes an approval of the proposed text.
     fn withdraw_input_requests(
@@ -184,7 +244,11 @@ impl WorkflowCommit<'_> {
             let Some(raw) = &original.value else {
                 continue;
             };
-            if !matches!(
+            if raw["data"]["cancel_requested"] == true
+                && raw["data"]["status"] == "needs_reconciliation"
+            {
+                self.discard_stopped_read(resources, &original)?;
+            } else if !matches!(
                 raw["data"]["status"].as_str(),
                 Some("succeeded" | "failed" | "cancelled")
             ) && raw["data"]["cancel_requested"] != true
@@ -536,15 +600,23 @@ impl Engine {
                     next.reason.clear();
                 }
                 if technical {
-                    let history = self.prepare_workflow_repair_attempt(
+                    let (history, mut instruction) = self.prepare_workflow_repair_attempt(
                         &mut commit,
                         resources,
                         &next,
                         &input,
                         "manager",
+                        None,
                     )?;
                     if next.runtime_context["repair_protocol"] == 1 {
+                        crate::workflow_delegation::record_latest(
+                            &mut commit,
+                            resources,
+                            step,
+                            &mut instruction,
+                        )?;
                         next.runtime_context["repair_history"] = json!(history);
+                        next.runtime_context["retry_instruction"] = instruction;
                     }
                     next.failure = None;
                     next.finished = None;

@@ -2650,6 +2650,233 @@ pre {
   padding-block: var(--devdesk-space-5);
 }
 
+.execution-originals {
+  border-bottom: 1px solid var(--devdesk-border);
+  padding-bottom: 20px;
+  margin-bottom: 10px;
+}
+.execution-originals details {
+  margin: 12px 0;
+}
+.execution-originals details p {
+  white-space: pre-wrap;
+}
+.execution-originals button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.wf-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 18px;
+  margin-bottom: 21px;
+}
+.wf-picker label {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.wf-picker select {
+  margin: 0;
+  max-width: 100%;
+}
+.wf-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--devdesk-space-2);
+  border-bottom: 1px solid var(--border, #dfe3e7);
+  margin: var(--devdesk-space-8) 0 22px;
+  padding-bottom: 9px;
+}
+.wf-tabs [aria-selected="true"] {
+  color: #19674f;
+  background: #e7f2ec;
+  border-color: #98c3ad;
+}
+.wf-workflow-materials {
+  margin-bottom: 24px;
+}
+.wf-material-search {
+  margin-bottom: 16px;
+}
+/* Focused readers: directory first, one selected body. */
+.wf-reading-layout {
+  display: grid;
+  grid-template-columns: minmax(230px, 30%) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.wf-reading-directory {
+  display: flex;
+  flex-direction: column;
+  gap: var(--devdesk-space-3);
+  max-height: 72vh;
+  overflow: auto;
+  padding-right: 10px;
+}
+.wf-reading-directory button {
+  text-align: left;
+  width: 100%;
+  padding: var(--devdesk-space-7);
+  white-space: normal;
+}
+.wf-reading-directory button[aria-current="true"] {
+  border-color: var(--accent, #6455df);
+  background: rgba(110, 90, 240, 0.09);
+}
+.wf-reading-directory small {
+  display: block;
+  margin-top: 4px;
+  opacity: 0.7;
+}
+.wf-reading-pane {
+  position: relative;
+  min-width: 0;
+  min-height: 10rem;
+}
+.wf-reading-pending {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  margin: 0;
+  padding: var(--devdesk-space-2) var(--devdesk-space-4);
+  background: var(--surface, #fff);
+  color: var(--muted, #687083);
+  border: 1px solid var(--border, #dbe2e8);
+  border-radius: var(--devdesk-radius-m);
+  font-size: var(--devdesk-font-xs);
+  pointer-events: none;
+}
+.wf-reading-directory button.wf-reading-entry {
+  display: grid;
+  justify-content: stretch;
+  gap: var(--devdesk-space-2);
+  overflow-wrap: anywhere;
+}
+.wf-reading-entry small {
+  margin-top: 0;
+}
+:is(
+  .wf-execution-stage,
+  .wf-execution-task,
+  .wf-execution-role,
+  .wf-material-group
+) {
+  min-width: 0;
+  border: 1px solid var(--border, #dbe2e8);
+  border-radius: var(--devdesk-radius-l);
+}
+:is(
+    .wf-execution-stage,
+    .wf-execution-task,
+    .wf-execution-role,
+    .wf-material-group
+  )
+  > summary {
+  cursor: pointer;
+  padding: var(--devdesk-space-5) var(--devdesk-space-7);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+:is(
+    .wf-execution-stage,
+    .wf-execution-task,
+    .wf-execution-role,
+    .wf-material-group
+  )
+  > summary
+  span {
+  margin-inline-start: var(--devdesk-space-4);
+  color: var(--muted, #687083);
+  font-size: 0.85em;
+  font-weight: 400;
+  white-space: nowrap;
+}
+:is(.wf-execution-group-entries, .wf-material-group-entries) {
+  display: grid;
+  gap: var(--devdesk-space-2);
+  padding: 0 var(--devdesk-space-3) var(--devdesk-space-3);
+}
+.wf-execution-group-entries > .muted {
+  margin: var(--devdesk-space-3);
+}
+@media (max-width: 850px) {
+  .wf-reading-layout {
+    grid-template-columns: 1fr;
+  }
+  .wf-reading-directory {
+    max-height: 32vh;
+  }
+}
+.wf-reading-directory section {
+  min-width: 0;
+}
+.wf-reading-directory small {
+  overflow-wrap: anywhere;
+}
+
+.wf-picker select {
+  min-width: 0;
+}
+.wf-picker label {
+  white-space: nowrap;
+}
+.wf-picker,
+.wf-tabs,
+.wf-reading-layout,
+.wf-reading-directory,
+.wf-reading-pane {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wf-reading-directory .pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.wf-reading-directory .pager button {
+  width: auto;
+}
+:root
+  :is(.wf-material-search, .wf-picker)
+  > label:has(> :is(select, input[type="search"])) {
+  flex: 0 1 auto;
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .wf-picker label {
+    width: 100%;
+  }
+}
+.execution-workspace {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.execution-workspace > .panel,
+.wf-overview-heading,
+.wf-conversation {
+  padding: var(--devdesk-space-9) 21px;
+  margin-bottom: 18px;
+}
+.execution-workspace .wf-workflow-materials .panel-heading {
+  padding: 0 0 17px;
+  margin-bottom: 18px;
+}
+@media (max-width: 760px) {
+  .execution-workspace > .panel,
+  .wf-overview-heading,
+  .wf-conversation {
+    padding: 16px 15px;
+  }
+}
+.execution-originals h3,
+.execution-originals h4 {
+  margin: 6px 0;
+}
 .workflow-reader {
   width: min(1120px, 95vw);
   max-width: 96vw;
@@ -2702,4 +2929,72 @@ pre {
 .workflow-session-selectors select {
   min-width: 0;
   width: 100%;
+}
+
+.wf-overview-heading {
+  margin-bottom: 22px;
+}
+.wf-reading-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: var(--devdesk-space-6) 0;
+}
+.wf-execution-fact {
+  border-top: 1px solid var(--devdesk-border);
+  padding: var(--devdesk-space-7) 0;
+}
+
+.wf-original-group {
+  padding: 14px;
+  margin: 0 0 20px;
+  border: 1px solid var(--devdesk-border);
+  border-radius: var(--devdesk-radius-l);
+}
+.wf-original-group summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.wf-original-group .execution-originals {
+  margin-top: 14px;
+  padding: 0;
+  border: none;
+}
+.wf-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid #e5e8ee;
+  border-radius: var(--devdesk-radius-s);
+  background: #f5f6f9;
+  color: #566378;
+  font-size: var(--devdesk-font-xs);
+  white-space: nowrap;
+  line-height: 1.7;
+}
+.wf-status[data-status="running"] {
+  background: #eef1fd;
+  color: #485a9a;
+  border-color: #dce3fa;
+}
+.wf-status:is(
+  [data-status="paused"],
+  [data-status="waiting_input"],
+  [data-status="waiting_confirmation"],
+  [data-status="awaiting_acceptance"],
+  [data-status="needs_reconciliation"]
+) {
+  background: #fff7e9;
+  color: #845e20;
+  border-color: #f5e8cd;
+}
+.wf-status[data-status="completed"] {
+  background: #eef7f2;
+  color: #336e56;
+  border-color: #d9ebe2;
+}
+.wf-status[data-status="failed"] {
+  background: #fff1ee;
+  color: #9d584a;
+  border-color: #f3dcd6;
 }

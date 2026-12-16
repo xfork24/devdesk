@@ -76,6 +76,24 @@ pub(super) fn argument_schema_message(
     if let Some(hint) = length_hint(schema, error) {
         message.push_str(&hint);
     }
+    // Use only the required keys declared at this exact schema location.
+    // Never print unknown properties, supplied values or raw instance paths.
+    if location.ends_with("/required")
+        && let Some(required) = schema.pointer(location).and_then(Value::as_array)
+        && let Some(fields) = error.instance().as_object()
+    {
+        let missing = required
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|key| !fields.contains_key(*key))
+            .take(16)
+            .map(|key| key.chars().take(64).collect::<String>())
+            .collect::<Vec<_>>();
+        if !missing.is_empty() {
+            message.push_str("。缺少必填字段 ");
+            message.push_str(&missing.join(", "));
+        }
+    }
     if instance.is_empty() {
         let keyword = location.rsplit('/').next().unwrap_or_default();
         match keyword {
@@ -152,6 +170,32 @@ fn root_schema_errors_explain_encoded_drafts_and_wrappers() {
         assert_eq!(error.code, "schema_validation");
         assert!(error.message.contains(hint), "{}", error.message);
         assert!(!error.message.contains("internal sample"));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn missing_required_keys_name_only_the_schema_fields_at_the_failing_level() {
+    let directory = tempfile::tempdir().unwrap();
+    let tools = NativeTools::new(directory.path()).unwrap();
+    let schema = json!({"type":"object","required":["definition"],
+        "properties":{"definition":{"type":"object","required":["scope","revision","summary"]}}});
+    for (invalid, hint) in [
+        (
+            json!({"private key":"private value"}),
+            "$。缺少必填字段 definition",
+        ),
+        (
+            json!({"definition":{"summary":"private value","private key":42}}),
+            "/definition。缺少必填字段 scope, revision",
+        ),
+    ] {
+        let message = tools
+            .validate_arguments(&schema, &invalid)
+            .unwrap_err()
+            .message;
+        assert!(message.contains(hint), "{message}");
+        assert!(!message.contains("private") && !message.contains("summary"));
     }
 }
 

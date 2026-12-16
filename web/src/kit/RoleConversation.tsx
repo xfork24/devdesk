@@ -73,6 +73,7 @@ type Props = {
   ) => import("react").ReactNode;
   showWorkflowReferences?: boolean;
   workflowReader?: boolean;
+  onWorkflowSelection?: (session: string, turn: string) => void;
   workflowHref?: (session: Row) => string | undefined;
   configurations?: Row[];
   onLocateExperience?: (entry: Row) => void;
@@ -112,6 +113,7 @@ export function RoleConversation({
   showWorkflowReferences,
   workflowReader = false,
   workflowHref,
+  onWorkflowSelection,
   configurations = [],
   onLocateExperience,
   onDiscussionDeleted,
@@ -1119,6 +1121,7 @@ export function RoleConversation({
             captureFeedback();
             manualSession.current = true;
             setExperienceRefs([]);
+            onWorkflowSelection?.(e.target.value, "");
             return setSessionId(e.target.value);
           }}
         >
@@ -1174,7 +1177,10 @@ export function RoleConversation({
       <ActionSelect
         aria-label="讨论轮次"
         value={requestedTurnId}
-        onChange={(event) => setTurnId(event.target.value)}
+        onChange={(event) => {
+          setTurnId(event.target.value);
+          onWorkflowSelection?.(sessionId, event.target.value);
+        }}
       >
         <option value="">全部轮次</option>
         {requestedTurnId &&

@@ -11,6 +11,7 @@ impl Eng<'_> {
     pub(super) fn delegated_package_path(
         &self,
         owner: &str,
+        target: &str,
         plan: &mut PlatformPlan,
     ) -> Result<Option<String>> {
         let mut read = |key: &str| -> Result<Value> {
@@ -25,13 +26,22 @@ impl Eng<'_> {
             return Ok(None);
         };
         let ticket = read(&format!("in:{id}"))?;
-        if ticket["request"]["entry"] != "sdk.domain-package.v1" {
+        if !matches!(
+            ticket["request"]["entry"].as_str(),
+            Some("sdk.domain-package.v1" | "sdk.domain-package.v2")
+        ) {
             return Ok(None);
         }
         require(
             ticket["target_owner"] == owner && ticket["id"] == id,
             "委托交付归属不符",
         )?;
+        if ticket["request"]["entry"] == "sdk.domain-package.v2" {
+            require(
+                ticket["service_binding"].is_string() && ticket["service_baseline"] == target,
+                "目标提交与受托服务的签署或修复基线不符，请核对变更",
+            )?;
+        }
         Ok(Some(
             ticket["request"]["data"]["implementation_context"]["package_path"]
                 .as_str()

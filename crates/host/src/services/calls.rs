@@ -1,0 +1,414 @@
+//! Child acceptance and its parent receipt are committed by one Host writer.
+//! Only the logical dependency is supplied by a reducer.
+use super::*;
+use crate::domains::delegation;
+
+pub(super) fn edges(r: &Value) -> impl Iterator<Item = &Value> {
+    r["calls"].as_array().into_iter().flatten()
+}
+fn current(r: &Value, e: &Value) -> Result<usize> {
+    let key = text(e, "call_key")?;
+    let (index, edge) = edges(r)
+        .enumerate()
+        .filter(|(_, c)| c["call_key"] == key)
+        .last()
+        .ok_or_else(denied)?;
+    require(
+        edge["call_revision"] == e["call_revision"],
+        "调用修订已变化",
+    )?;
+    Ok(index)
+}
+pub(super) fn child(tx: &Tx<'_>, r: &Value, edge: &Value) -> Result<Value> {
+    let c = tx.load(text(edge, "child")?)?;
+    require(
+        c["parent_request_id"] == r["id"]
+            && c["call_id"] == edge["call_id"]
+            && c["organization"] == r["organization"]
+            && c["root_request_id"] == r["root_request_id"],
+        "调用归属不符",
+    )?;
+    Ok(c)
+}
+pub(super) fn authorize(tx: &Tx<'_>, w: &Workspace, r: &Value, edge: &Value) -> Result<()> {
+    let (b, _) = registry::binding(tx, w, r, edge)?;
+    require(
+        b["binding_id"] == edge["binding_id"],
+        "内部调用授权已被替换",
+    )
+}
+pub(super) fn active(tx: &Tx<'_>, w: &Workspace, r: &Value) -> Result<()> {
+    if let Some(id) = r["parent_request_id"].as_str() {
+        let parent = tx.load(id)?;
+        let edge = edges(&parent)
+            .find(|c| c["child"] == r["id"])
+            .ok_or_else(denied)?;
+        require(
+            !terminal(&parent)
+                && parent["deadline"].as_u64().is_none_or(|t| t > now())
+                && parent["status"] != "cancelling"
+                && parent["organization"] == r["organization"],
+            "上级请求已停止",
+        )?;
+        authorize(tx, w, &parent, edge)?;
+        active(tx, w, &parent)?;
+    }
+    Ok(())
+}
+
+pub(super) fn copy_file(
+    w: &Workspace,
+    from: &Value,
+    to: &str,
+    id: &Value,
+    kind: &str,
+) -> Result<Value> {
+    let f = requests::find(from, id)?;
+    let reference: MaterialRef =
+        serde_json::from_value(f["reference"].clone()).map_err(|_| invalid())?;
+    require(
+        reference.project_id == text(from, "project_id")?
+            && (kind == "input" || f["kind"] != "input"),
+        "文件用途不符",
+    )?;
+    let bytes = w
+        .project_engine(Some(&reference.project_id))?
+        .read_material(&reference)?;
+    require(
+        MaterialRef::digest(&bytes) == reference.sha256,
+        "文件已更改",
+    )?;
+    let target = w.project_engine(Some(to))?.seal_material(
+        to,
+        &reference.name,
+        if kind == "input" { "input" } else { "result" },
+        &bytes,
+    )?;
+    let mut copy = requests::file(json!(target), kind)?;
+    copy["origin"] = json!({"request_id":from["id"],"file_id":id,"sha256":reference.sha256});
+    Ok(copy)
+}
+
+pub(super) fn limits(r: &Value, e: &Value, target: &Value) -> Result<(u64, u64)> {
+    let chain = r["chain"].as_array().ok_or_else(denied)?;
+    let budget = e
+        .get("budget")
+        .map(|v| v.as_u64().ok_or_else(invalid))
+        .transpose()?
+        .unwrap_or(1);
+    let remaining = r["remaining_budget"].as_u64().unwrap_or_default();
+    let limit = r["deadline"].as_u64().ok_or_else(denied)?;
+    let deadline = e
+        .get("deadline")
+        .map(|v| v.as_u64().ok_or_else(invalid))
+        .transpose()?
+        .unwrap_or(limit);
+    require(
+        chain.len() < 8
+            && !chain.contains(&target["project_id"])
+            && budget > 0
+            && budget <= remaining
+            && deadline <= limit
+            && deadline > now(),
+        "调用环、深度、预算或期限超限",
+    )?;
+    Ok((budget, deadline))
+}
+fn start(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<()> {
+    let key = text(e, "call_key")?;
+    let rev = e["call_revision"].as_u64().ok_or_else(invalid)?;
+    let (b, def) = registry::binding(tx, w, r, e)?;
+    let target = &b["target"];
+    let project = text(target, "project_id")?;
+    let signature = hash(e);
+    if let Some(old) = edges(r).filter(|c| c["call_key"] == key).last() {
+        if old["call_revision"] == rev {
+            if old["signature"] != signature {
+                return Err(err("idempotency_conflict", "同一调用修订的输入不一致"));
+            }
+            return authorize(tx, w, r, old);
+        }
+        require(
+            rev == old["call_revision"].as_u64().unwrap() + 1 && terminal(&child(tx, r, old)?),
+            "须在上一修订结束后递增",
+        )?;
+    } else {
+        require(rev == 1, "调用须从第一版开始")?;
+    }
+    let (budget, deadline) = limits(r, e, target)?;
+    let remaining = r["remaining_budget"].as_u64().ok_or_else(denied)?;
+    let mut chain = r["chain"].as_array().ok_or_else(denied)?.clone();
+    let mut pending = 0;
+    for c in edges(r) {
+        if !terminal(&child(tx, r, c)?) {
+            pending += 1
+        }
+    }
+    require(pending < 8, "并发调用超限")?;
+    chain.push(target["project_id"].clone());
+    let call = uid();
+    let access = Access {
+        subject: text(r, "subject")?.to_owned(),
+        source: text(r, "source")?.to_owned(),
+        organization: r["organization"].as_str().map(str::to_owned),
+        scope: scope(target)?,
+        role: "requester".into(),
+        local: false,
+        owner: hash(&(&r["owner"], &call)),
+    };
+    let mut submission = target.clone();
+    submission["input"] = e["input"].clone();
+    submission["request_key"] = json!(call);
+    submission["interaction_mode"] = e
+        .get("interaction_mode")
+        .unwrap_or(&r["interaction_mode"])
+        .clone();
+    let mut ids = vec![];
+    for id in e["files"].as_array().into_iter().flatten() {
+        let f = copy_file(w, r, project, id, "input")?;
+        tx.put("upload", &hash(&(&access.owner, &f["file_id"])), &f)?;
+        ids.push(f["file_id"].clone());
+    }
+    submission["files"] = json!(ids);
+    let receipt = requests::submit(tx, w, &access, &submission, text(&b, "digest")?, &def)?;
+    let mut c = tx.load(text(&receipt, "request_id")?)?;
+    if def["delegation_entry"].is_string() {
+        require(
+            e["workflow_id"].is_string()
+                && r["workflows"]
+                    .as_array()
+                    .is_some_and(|v| v.contains(&e["workflow_id"])),
+            "委托不属于本请求",
+        )?;
+        let ticket = text(e, "delegation_id")?;
+        let k = hash(&(&r["project_id"], ticket));
+        let source = w.project_engine(Some(text(r, "project_id")?))?;
+        delegation::check_service_ticket(
+            &source,
+            text(e, "workflow_id")?,
+            ticket,
+            project,
+            text(&def, "delegation_entry")?,
+            text(e, "service")?,
+            &e["input"],
+        )?;
+        require(tx.get("ticket", &k)?.is_none(), "该委托已被其他调用占用")?;
+        tx.put("ticket", &k, &json!(call))?;
+        c["ticket"] =
+            json!({"source":r["project_id"],"workflow_id":e["workflow_id"],"delegation_id":ticket});
+    } else if !e["delegation_id"].is_null() {
+        return Err(denied());
+    }
+    c["parent_request_id"] = r["id"].clone();
+    c["root_request_id"] = r["root_request_id"].clone();
+    c["call_id"] = json!(call);
+    c["chain"] = json!(chain);
+    c["remaining_budget"] = json!(budget - 1);
+    c["deadline"] = json!(deadline);
+    tx.save(&mut c, "call.accepted", json!({"call_id":call}))?;
+    r["remaining_budget"] = json!(remaining - budget);
+    let edge = json!({"call_id":call,"call_key":key,"call_revision":rev,"service":e["service"],"version":e["version"],
+        "binding_id":b["binding_id"],"signature":signature,"child":c["id"],"budget":budget,"cursor":0,"required":e["required"]!=false});
+    r["calls"].as_array_mut().ok_or_else(invalid)?.push(edge);
+    Ok(())
+}
+
+pub(super) fn execute(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<Value> {
+    let kind = text(e, "kind")?;
+    if kind == "call" {
+        start(tx, w, r, e)?
+    }
+    let index = current(r, e)?;
+    let edge = &r["calls"][index].clone();
+    let mut c = child(tx, r, edge)?;
+    if kind != "cancel_call" {
+        authorize(tx, w, r, edge)?
+    }
+    let mut copied = vec![];
+    match kind {
+        "cancel_call" => {
+            cancel(tx, &mut c, "supervisor", &e["reason"])?;
+            r["calls"][index]["withdrawn"] = json!(true);
+        }
+        "adopt" => {
+            require(
+                c["status"] == "completed" && edge["withdrawn"] != true,
+                "调用没有可采纳的结果",
+            )?;
+            offers::review(tx, w, r, &c, edge, e)?;
+            if edge["adopted"] == true {
+                require(edge["adoption"] == hash(e), "采纳命令不一致")?;
+                return Ok(edge["receipt"].clone());
+            }
+            for id in e["files"].as_array().into_iter().flatten() {
+                require(
+                    requests::find(&c, id)?["kind"] == "final",
+                    "只能采纳正式交付件",
+                )?;
+                let f = copy_file(w, &c, text(r, "project_id")?, id, "intermediate")?;
+                copied.push(requests::metadata(&f));
+                r["files"].as_array_mut().unwrap().push(f);
+            }
+            r["calls"][index]["adopted"] = json!(true);
+            r["calls"][index]["adoption"] = json!(hash(e));
+        }
+        "forward" | "answer" => routing::route(tx, w, r, &mut c, e, edge)?,
+        "observe" | "call" => (),
+        _ => return Err(invalid()),
+    }
+    let mut view = json!({"call_key":edge["call_key"],"call_revision":edge["call_revision"],"status":c["status"],"revision":c["revision"],"report_digest":c["report_digest"],
+        "progress":c["progress"],"interaction":c["interaction"],"result":c["result"],"error_code":c["error"]["code"],
+        "files":c["files"].as_array().unwrap().iter().filter(|f|f["kind"]=="final").map(requests::metadata).collect::<Vec<_>>()});
+    if kind == "adopt" {
+        view["files"] = json!(copied);
+        r["calls"][index]["receipt"] = view.clone();
+    }
+    project(tx, r)?;
+    Ok(view)
+}
+
+/// The durable child event log is authoritative. Never advance a cursor over
+/// a gap. One parent event can carry a contiguous range of child updates.
+pub(super) fn project(tx: &Tx<'_>, r: &mut Value) -> Result<()> {
+    for index in 0..edges(r).count() {
+        let edge = r["calls"][index].clone();
+        let id = text(&edge, "child")?;
+        let mut cursor = edge["cursor"].as_u64().unwrap_or_default();
+        let branch = hash(&(&r["id"], &edge["call_id"]));
+        loop {
+            let events = tx.events(id, cursor)?;
+            if events.is_empty() {
+                break;
+            }
+            let first = cursor + 1;
+            let mut changes = vec![];
+            let mut status = Value::Null;
+            for event in &events {
+                require(event["seq"] == cursor + 1, "子事件不连续")?;
+                cursor += 1;
+                status = event["status"].clone();
+                if event["type"] == "progress" {
+                    let detail = &event["detail"];
+                    let mut summary = json!({});
+                    for k in ["stage", "completed", "total", "percent"] {
+                        if let Some(v) = detail.get(k).filter(|v| {
+                            v.is_number()
+                                || v.as_str().is_some_and(|s| {
+                                    s.len() <= 256 && !s.contains('/') && !s.contains("ds_")
+                                })
+                        }) {
+                            summary[k] = v.clone();
+                        }
+                    }
+                    if r["branches"][&branch]["progress"] != summary {
+                        r["branches"][&branch]["progress"] = summary.clone();
+                        changes.push(json!({"seq":cursor,"progress":summary}));
+                    }
+                }
+            }
+            r["branches"][&branch]["status"] = status.clone();
+            r["branches"][&branch]["cursor"] = json!(cursor);
+            r["calls"][index]["cursor"] = json!(cursor);
+            r["calls"][index]["status"] = status.clone();
+            tx.save(r,"call.progress",json!({"branch":branch,"from":first,"revision":cursor,"status":status,"changes":changes}))?;
+            if events.len() < 128 {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn settled(tx: &Tx<'_>, r: &Value, complete: bool) -> Result<bool> {
+    for edge in edges(r) {
+        if !terminal(&child(tx, r, edge)?) {
+            return Ok(false);
+        }
+        if complete
+            && edge["required"] == true
+            && edge["adopted"] != true
+            && !edges(r).any(|later| {
+                later["call_key"] == edge["call_key"]
+                    && later["call_revision"].as_u64() > edge["call_revision"].as_u64()
+                    && later["adopted"] == true
+            })
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+pub(super) fn cancel(tx: &Tx<'_>, r: &mut Value, subject: &str, reason: &Value) -> Result<()> {
+    if terminal(r) || r["status"] == "cancelling" {
+        return Ok(());
+    }
+    let pending = r["interaction"].take();
+    r["route"] = Value::Null;
+    r["status"] = json!("cancelling");
+    r["pending"] = json!("stopping");
+    r["cancelled_by"] = json!(subject);
+    for edge in edges(r) {
+        cancel(tx, &mut child(tx, r, edge)?, subject, reason)?;
+    }
+    tx.save(
+        r,
+        "request.cancelling",
+        json!({"interaction_id":pending["interaction_id"],"reason":reason}),
+    )
+}
+pub(super) fn stop(w: &Workspace, r: &Value) -> Result<bool> {
+    let t = &r["ticket"];
+    if t.is_null() {
+        return Ok(true);
+    }
+    let source = w.project_engine(Some(text(t, "source")?))?;
+    delegation::service_stop(
+        w,
+        &source,
+        text(t, "workflow_id")?,
+        text(t, "delegation_id")?,
+    )
+}
+
+pub(super) fn ticket(w: &Workspace, r: &Value) -> Result<Option<Value>> {
+    let t = &r["ticket"];
+    if t.is_null() {
+        return Ok(Some(Value::Null));
+    }
+    let source = w.project_engine(Some(text(t, "source")?))?;
+    let root = text(t, "workflow_id")?;
+    let id = text(t, "delegation_id")?;
+    let status = || {
+        delegation::service_binding(
+            w,
+            &source,
+            root,
+            id,
+            text(r, "project_id")?,
+            text(&r["contract"], "delegation_entry")?,
+            text(r, "service")?,
+            &r["input"],
+        )
+    };
+    // Do not run a handler or relay an answer while the source is paused or
+    // repairing its own delivery. The scheduler will recheck the same ticket.
+    let Some(v) = delegation::when_source_ready(status())? else {
+        return Ok(None);
+    };
+    let decision = &r["receipt"];
+    if let Some(q) = decision["question_id"].as_str() {
+        if !delegation::service_answer(
+            w,
+            &source,
+            root,
+            id,
+            q,
+            text(decision, "subject")?,
+            &decision["answer"],
+        )? {
+            return Ok(None);
+        }
+        return delegation::when_source_ready(status());
+    }
+    Ok(Some(v))
+}

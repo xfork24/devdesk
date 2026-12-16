@@ -42,13 +42,24 @@ export function extendTeam(source, patch, zip, out, sdk, check) {
     "目标包与基线 ZIP 不一致",
   );
   const input = teamArchive(base, sdk);
+  // The trusted packager freezes provenance after resolving the merge commit.
+  const comparable = (manifest) => {
+    if (!manifest.businesses) return manifest;
+    const { source, ...contract } = manifest;
+    return contract;
+  };
   requireThat(
-    digest(input.manifest) === digest(prior.manifest),
+    digest(comparable(input.manifest)) === digest(comparable(prior.manifest)),
     "当前源码与签署基线不一致，请重新合并",
   );
   const { business } = delta;
+  const service =
+    Array.isArray(business?.services) && business.services.length > 0;
   requireThat(
-    business && Array.isArray(business.workflows) && business.workflows.length,
+    service ||
+      (business &&
+        Array.isArray(business.workflows) &&
+        business.workflows.length),
     "请声明新增业务和入口流程",
   );
   mkdirSync(path.dirname(output), { recursive: true });
@@ -90,26 +101,82 @@ export function extendTeam(source, patch, zip, out, sdk, check) {
     };
     const manifest = read("domain.json");
     manifest.version = delta.version;
-    // An implicitly wrapped home is present in the frozen package index even
-    // when no workbench declaration was needed in the source.
-    const index = prior.files.get("ui/web/devdesk-businesses.json");
-    const first = index && JSON.parse(index.toString())[0];
-    const spec = (manifest.workbench ??= delta.workbench ?? (first && {
-      home: first.id, label: first.label, pages: [],
-    }));
-    requireThat(spec, "旧版包须提供 workbench 声明以保留原页面");
-    spec.businesses ??= [
-      {
-        id: spec.home ?? "overview",
-        label: spec.label,
-        workflows: first?.workflows ?? delta.original_workflows ?? [],
-      },
-    ];
-    spec.businesses.push(business);
-    spec.upgrade = { digest: delta.digest, business: business.id };
-    // Never present a previous publisher's commit as the new release's source.
-    if (delta.source) spec.source = delta.source;
-    else delete spec.source;
+    if (service) {
+      const intent = delta.intent ?? "extend";
+      const index = manifest.businesses?.findIndex((b) => b.id === business.id);
+      requireThat(
+        Array.isArray(manifest.businesses) &&
+          ["extend", "modify"].includes(intent) &&
+          (intent === "modify") === index >= 0,
+        "增设需要新业务标识，修改需要原业务标识",
+      );
+      if (index >= 0) manifest.businesses[index] = business;
+      else manifest.businesses.push(business);
+      manifest.upgrade = {
+        intent,
+        digest: delta.digest,
+        business: business.id,
+      };
+      if (delta.source) manifest.source = delta.source;
+      else delete manifest.source;
+      for (const item of delta.services ?? []) {
+        requireThat(
+          business.services.some(
+            (ref) => ref.id === item.id && ref.version === item.version,
+          ),
+          "不得通过当前增量修改无关服务",
+        );
+        const old = manifest.services.findIndex(
+          (s) => s.id === item.id && s.version === item.version,
+        );
+        if (old < 0) manifest.services.push(item);
+        else manifest.services[old] = item;
+      }
+      // A reviewed JS module supplies all old handlers and the new code.
+      // It is copied as data only. Never execute patch code in this process.
+      if (delta.runtime) {
+        const file = delta.runtime.entry;
+        requireThat(
+          /^runtime\/.+[.]mjs$/.test(file) && file.split("/").every(safe),
+          "处理器入口应为包内 MJS",
+        );
+        const origin = realpathSync(path.join(dir, file));
+        requireThat(
+          inside(dir, origin) &&
+            (file === manifest.runtime.entry ||
+              !existsSync(path.join(root, file))),
+          "处理器入口越界或覆盖无关文件",
+        );
+        write(file, readFileSync(origin));
+        manifest.runtime.entry = file;
+        Object.assign(manifest.runtime.handlers, delta.runtime.handlers ?? {});
+      }
+    } else {
+      // An implicitly wrapped home is present in the frozen package index even
+      // when no workbench declaration was needed in the source.
+      const index = prior.files.get("ui/web/devdesk-businesses.json");
+      const first = index && JSON.parse(index.toString())[0];
+      const spec = (manifest.workbench ??=
+        delta.workbench ??
+        (first && {
+          home: first.id,
+          label: first.label,
+          pages: [],
+        }));
+      requireThat(spec, "旧版包须提供 workbench 声明以保留原页面");
+      spec.businesses ??= [
+        {
+          id: spec.home ?? "overview",
+          label: spec.label,
+          workflows: first?.workflows ?? delta.original_workflows ?? [],
+        },
+      ];
+      spec.businesses.push(business);
+      spec.upgrade = { digest: delta.digest, business: business.id };
+      // Never present a previous publisher's commit as the new release's source.
+      if (delta.source) spec.source = delta.source;
+      else delete spec.source;
+    }
     if (delta.rpc) {
       manifest.requires ??= {};
       manifest.requires.rpc = [
@@ -206,6 +273,9 @@ export function extendTeam(source, patch, zip, out, sdk, check) {
       digest: delta.digest,
       version: prior.manifest.version,
       business: business.id,
+      ...(service
+        ? { intent: manifest.upgrade.intent, services: business.services }
+        : {}),
       workflows: business.workflows,
     });
     renameSync(root, output);

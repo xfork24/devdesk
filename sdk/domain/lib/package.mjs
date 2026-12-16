@@ -1,6 +1,6 @@
 // A domain package is a directory. domain.json says what it is, catalog/ holds its
 // configuration sources, and the other files it carries are taken as they are.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { Failure, readJson } from "./sdk.mjs";
@@ -179,8 +179,13 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
   // file, relative to the package root, when the manifest is written.
   const dereference = (value) => {
     if (value && typeof value === "object" && !Array.isArray(value)) {
-      if (typeof value.$file === "string")
-        return JSON.parse(readFileSync(path.join(directory, value.$file), "utf8"));
+      if (typeof value.$file === "string") {
+        const file = realpathSync(path.resolve(directory, value.$file));
+        const relative = path.relative(realpathSync(directory), file);
+        if (!relative || relative.split(path.sep)[0] === ".." || path.isAbsolute(relative))
+          throw new Failure("Schema 引用必须在包内");
+        return JSON.parse(readFileSync(file, "utf8"));
+      }
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, dereference(item)]));
     }
     if (Array.isArray(value)) return value.map(dereference);
@@ -196,6 +201,9 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
     if (!service.id?.startsWith(declared.id + ".") || published.has(key))
       throw new Failure("领域服务必须在本包命名空间中，服务与版本不能重复");
     published.add(key);
+    if ((service.delegation_entry && service.internal !== true) ||
+        (!service.handler && (service.internal === true || service.dependencies || service.catalog === true)))
+      throw new Failure("受托服务必须限定内部访问，声明内部调用需要执行处理器");
     if (service.handler && !Object.hasOwn(described.runtime?.handlers ?? {}, service.handler))
       throw new Failure("领域服务处理器未注册");
     if ((service.min_files ?? 0) > (service.max_files ?? 0))
@@ -204,6 +212,23 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       if (op.target?.startsWith("service.") || !requires.rpc?.includes(op.target))
         throw new Failure("领域服务操作必须使用清单声明的底层能力");
   }
+  const ids = new Set();
+  const assigned = new Set();
+  for (const business of described.businesses ?? []) {
+    if (ids.has(business.id)) throw new Failure("业务标识重复");
+    ids.add(business.id);
+    for (const ref of business.services ?? []) {
+      const key = JSON.stringify([ref.id, ref.version]);
+      if (assigned.has(key) || !published.has(key)) throw new Failure("业务引用了未声明或已归属其他业务的服务");
+      assigned.add(key);
+    }
+    if (business.entry && !strip.includes("ui") &&
+        (!files.has(business.entry) || !described.ui?.targets?.some(t => t.bindings.some(b => b.entry === business.entry))))
+      throw new Failure("业务页面没有绑定到对应入口");
+    if (strip.includes("ui")) delete business.entry;
+  }
+  if (described.upgrade && !ids.has(described.upgrade.business))
+    throw new Failure("业务升级目标不在清单中");
   const manifest = {
     format: sdk.catalog.package_format,
     id: declared.id,
@@ -218,7 +243,7 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
       ...(requires.rpc ? { rpc: [...requires.rpc].sort(byName) } : {}),
     },
     ...Object.fromEntries(
-      ["services", "entity_types", "integration_templates", "extensions", "runtime", "ui"]
+      ["businesses", "source", "upgrade", "services", "entity_types", "integration_templates", "extensions", "runtime", "ui"]
         .filter((key) => key in described && !strip.includes(key))
         .map((key) => [key, described[key]]),
     ),

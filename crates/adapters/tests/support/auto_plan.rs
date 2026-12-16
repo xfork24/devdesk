@@ -226,12 +226,34 @@ fn auto_plan_missing_obligation_never_creates_root() {
 }
 
 #[test]
+fn stop_reserved_workflow_matches_both_owner_and_unstarted_root() {
+    let dir = tempfile::tempdir().unwrap();
+    let e = engine(dir.path());
+    let initial = request(&e, true);
+    let owner = initial.target.as_deref().unwrap();
+    let result = reserve(&e, initial.clone());
+    let root = result["id"].as_str().unwrap();
+    let context = InvocationContext::operator(
+        Some(owner.into()),
+        "service-subject".into(),
+        "domain_service",
+    );
+    assert!(e.stop_reserved_workflow(owner, &id(), &context).is_err());
+    assert!(!e.stop_reserved_workflow(owner, root, &context).unwrap());
+    assert!(e.stop_reserved_workflow(owner, root, &context).unwrap());
+    assert_eq!(result, e.execute("workflow.start", initial).unwrap());
+}
+
+#[test]
 fn auto_plan_can_pause_cancel_and_restart_without_stealing_the_reserved_root() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let initial = request(&e, true);
     let result = reserve(&e, initial.clone());
     let controller = result["data"]["controller_id"].as_str();
+    let owner = initial.target.as_deref().unwrap();
+    let root = result["id"].as_str().unwrap();
+    assert!(!e.planning_requires_recovery(owner, root).unwrap());
     let query = || {
         e.query(
             "query.orchestration",
@@ -250,6 +272,8 @@ fn auto_plan_can_pause_cancel_and_restart_without_stealing_the_reserved_root() {
     assert!(e.execute("workflow.start", other.clone()).is_err());
     cmd(&e, "orchestration.takeover", controller, json!({})).unwrap();
     assert_eq!(query()["record"]["data"]["status"], "paused");
+    assert!(e.planning_requires_recovery(owner, root).unwrap());
+    assert!(!e.planning_requires_recovery(owner, &id()).unwrap());
     cmd(
         &e,
         "orchestration.takeover",

@@ -95,7 +95,14 @@ def main():
     p.add_argument("--size", type=int, default=150)
     p.add_argument(
         "--case",
-        choices=["all", "volume", "recovery", "races", "browser-cancel"],
+        choices=[
+            "all",
+            "volume",
+            "recovery",
+            "races",
+            "browser-cancel",
+            "organizations",
+        ],
         default="all",
     )
     args = p.parse_args()
@@ -158,8 +165,8 @@ def main():
                     **({"interaction_mode": "interactive"} if interactive else {}),
                 )["request_id"]
 
-            def decide(person, rid, action):
-                i = wait(alice, rid, ["waiting_interaction"], 180)["interaction"]
+            def decide(person, rid, action, requester=alice):
+                i = wait(requester, rid, ["waiting_interaction"], 180)["interaction"]
                 args = {
                     "request_id": rid,
                     "command_id": uid(),
@@ -172,6 +179,40 @@ def main():
                 result = person.rpc("respond", **args)
                 assert result == person.rpc("respond", **args)
                 return result
+
+            if args.case in ("all", "organizations"):
+                revisions = []
+                for org, key in [
+                    ("alpha", "day"),
+                    ("beta", "day"),
+                    ("alpha", "second"),
+                ]:
+                    actors = grants(admin, {REPORT: scope}, organization=org)
+                    who = actors["alice"][REPORT]
+                    file_id = who.upload(
+                        "record.png",
+                        (samples / expected[0]["path"]).read_bytes(),
+                        uid(),
+                    )["file_id"]
+                    rid = who.rpc(
+                        "submit",
+                        request_key=key,
+                        input={"day": "2026-02-02"},
+                        files=[file_id],
+                        interaction_mode="interactive",
+                    )["request_id"]
+                    decide(actors["editor"][REPORT], rid, "confirm", who)
+                    decide(actors["manager"][REPORT], rid, "approve", who)
+                    done = wait(who, rid, ["completed"])
+                    revisions.append(done["result"]["publication_revision"])
+                assert revisions == [1, 1, 2], revisions
+                write(out, "organization-revisions.json", revisions)
+                print(
+                    "PASS O3 separate publication revisions for identical keys",
+                    flush=True,
+                )
+                if args.case == "organizations":
+                    return
 
             def until(rid, condition, timeout=180):
                 limit = time.monotonic() + timeout

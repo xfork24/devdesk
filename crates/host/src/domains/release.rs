@@ -68,6 +68,11 @@ fn confirmation(
 
 fn approved(engine: &Engine, root: &str, tag: &str) -> Result<(String, Value)> {
     let h = WorkflowHeaderFacts::read(engine, root)?;
+    require_active(&h)?;
+    signed_output(engine, &h, tag)
+}
+
+fn require_active(h: &WorkflowHeaderFacts) -> Result<()> {
     require(
         !h.instance.paused
             && !h.instance.cancel_requested
@@ -76,7 +81,10 @@ fn approved(engine: &Engine, root: &str, tag: &str) -> Result<(String, Value)> {
                 StepExecutionStatus::Cancelled | StepExecutionStatus::Failed
             ),
         "执行已停止或暂停",
-    )?;
+    )
+}
+
+fn signed_output(engine: &Engine, h: &WorkflowHeaderFacts, tag: &str) -> Result<(String, Value)> {
     let mut selected = h
         .instance
         .plan
@@ -114,8 +122,8 @@ fn approved(engine: &Engine, root: &str, tag: &str) -> Result<(String, Value)> {
             && output.data["execution_id"] == execution.id,
         "签署输出来源不符",
     )?;
-    if coverage::required(&h, execution) {
-        coverage::check(engine, &h, execution, &output.data["value"])?;
+    if coverage::required(h, execution) {
+        coverage::check(engine, h, execution, &output.data["value"])?;
     }
     Ok((text(&proof, "id")?.to_owned(), output.data["value"].clone()))
 }
@@ -129,6 +137,7 @@ pub(crate) mod feedback;
 pub(crate) mod holdout;
 mod impact;
 pub(super) mod lifecycle;
+mod service_trial;
 use impact::{fingerprint, report_config};
 
 fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value) -> Result<()> {
@@ -284,6 +293,9 @@ pub(super) fn preconfirm(
         "待签内容与受管候选不符，请重新核对",
     )?;
     let mut reads = if managed {
+        if candidate["plan"]["kind"] == "service" {
+            service_trial::current(workspace, engine, candidate)?;
+        }
         lifecycle::check_trial(engine, candidate, &requirements)?;
         lifecycle::check_decision(tag, decision, candidate)?;
         lifecycle::check_baseline(workspace, &requirements, candidate)?;
@@ -332,7 +344,11 @@ pub(super) fn preconfirm(
         )?;
     }
     candidates::check_release_summary(engine, project, candidate, decision)?;
-    impact::check_pilot_driver(workspace, &candidate["baseline"])?;
+    if candidate["plan"]["kind"] == "service" {
+        crate::services::release::preflight(&candidate["baseline"], &candidate["plan"])?;
+    } else {
+        impact::check_pilot_driver(workspace, &candidate["baseline"])?;
+    }
     let (h2, accepted) = approved(engine, root, "required-decision:acceptance")?;
     candidates::accepted(engine, &h, "required-decision:acceptance", candidate)?;
     reads.push(decisions::active(engine, &h2)?);
@@ -365,20 +381,7 @@ fn verify_definition_offer(
             && input["definition"] == *definition
             && definition["complete"] == true
             && definition["open"].as_array().is_some_and(Vec::is_empty)
-            && definition["blueprint"]["items"]
-                .as_array()
-                .is_some_and(|items| {
-                    items.iter().any(|item| {
-                        item["method"] == "domain"
-                            && definition.get("extension").is_none_or(|change| {
-                                ["added", "changed"].iter().any(|key| {
-                                    change[key]
-                                        .as_array()
-                                        .is_some_and(|ids| ids.contains(&item["id"]))
-                                })
-                            })
-                    })
-                })
+            && lifecycle::relevant(definition, "domain")
             && text(input, "destination")? == text(arguments, "destination")?,
         "委托须匹配已签署的完整领域定义、待开发项和目标项目",
     )
@@ -483,8 +486,77 @@ pub(super) fn signed_requirements_input(
     root: &str,
     execution: &str,
 ) -> Result<Value> {
-    let managed = lifecycle::managed(&WorkflowHeaderFacts::read(engine, root)?);
-    let (confirmation_id, h1) = approved(engine, root, lifecycle::decision_tag(managed))?;
+    let h = WorkflowHeaderFacts::read(engine, root)?;
+    require_active(&h)?;
+    signed_input(engine, &h, execution)
+}
+
+pub(super) const SOURCE_RECOVERY: &str = "delegation_source_recovery";
+
+// A step may fail to deliver its own output after issuing an offer. Only the
+// scheduler can wait for recovery, never a new offer, signature or release.
+pub(super) fn validate_ticket_source(
+    engine: &Engine,
+    root: &str,
+    execution: &str,
+    ticket: &Value,
+) -> Result<()> {
+    let h = WorkflowHeaderFacts::read(engine, root)?;
+    let run = &h.instance;
+    let basis = signed_input(engine, &h, execution)?;
+    check_ticket_authority(
+        ticket,
+        &basis,
+        &run.status,
+        run.paused,
+        run.cancel_requested,
+    )
+}
+
+fn check_ticket_authority(
+    ticket: &Value,
+    basis: &Value,
+    status: &StepExecutionStatus,
+    paused: bool,
+    cancelling: bool,
+) -> Result<()> {
+    require(ticket["source_basis"] == *basis, "签署依据或授权已失效")?;
+    require(
+        !cancelling && *status != StepExecutionStatus::Cancelled,
+        "执行已停止",
+    )?;
+    if paused
+        || matches!(
+            status,
+            StepExecutionStatus::Failed | StepExecutionStatus::NeedsReconciliation
+        )
+    {
+        require(
+            matches!(
+                ticket["status"].as_str(),
+                Some(
+                    "offered"
+                        | "received"
+                        | "ready"
+                        | "starting"
+                        | "running"
+                        | "blocked"
+                        | "waiting_input"
+                        | "answer_pending"
+                        | "reported"
+                        | "accepted"
+                )
+            ) && ticket["deadline"].as_u64().is_some_and(|d| d > now()),
+            "委托已停止或过期",
+        )?;
+        return Err(err(SOURCE_RECOVERY, "接入流程待恢复，暂缓委托"));
+    }
+    Ok(())
+}
+
+fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Result<Value> {
+    let managed = lifecycle::managed(h);
+    let (confirmation_id, h1) = signed_output(engine, h, lifecycle::decision_tag(managed))?;
     require(
         h1["complete"] == true && h1["open"].as_array().is_some_and(Vec::is_empty),
         "已签需求存在未决事项",
@@ -514,10 +586,15 @@ pub(super) fn signed_requirements_input(
     )?;
     let mut value = json!({"confirmation_id":confirmation_id,"output_id":output,"digest":digest});
     if managed {
+        if let Some(contract) = h1.get("contract") {
+            value["contract"] = contract.clone();
+            value["public_blueprint"] =
+                super::handoff::contract::public_blueprint(&h1["blueprint"]);
+        }
         if let Some(extension) = h1.get("extension") {
             value["extension"] = extension.clone();
         }
-        if let Some(grant) = lifecycle::authorization(engine, root, &confirmation_id)? {
+        if let Some(grant) = lifecycle::authorization(engine, &h.record.id, &confirmation_id)? {
             value["authorization_digest"] = json!(configuration_hash(&grant));
         }
     }
@@ -581,7 +658,7 @@ fn implementation(engine: &Engine, request: &PlatformToolRequest) -> Result<Opti
             require(
                 ticket["root"] == *root
                     && ticket["source"] == request.project_id
-                    && ticket["request"]["entry"] == super::handoff::ENTRY
+                    && super::handoff::managed(&ticket["request"]["entry"])
                     && ticket["report_digest"] == configuration_hash(report)
                     && report["status"] == "completed"
                     && artifact["archive_sha256"] == artifact["archive"]["sha256"]
@@ -589,7 +666,8 @@ fn implementation(engine: &Engine, request: &PlatformToolRequest) -> Result<Opti
                     && artifact["commit"].is_string(),
                 "受托制品、原请求或工程证据不一致",
             )?;
-            if ticket["status"] == "reported" {
+            if ticket["status"] == "reported" && ticket["request"]["entry"] == super::handoff::ENTRY
+            {
                 ledger::review(
                     engine,
                     id,
@@ -1125,7 +1203,9 @@ fn controller_attention(root: &str, observed: &Value, row: &ExtensionRecord) -> 
         && job["state"] != observed["state"]
         && matches!(
             job["state"].as_str(),
-            Some("awaiting_first" | "blocked" | "rolled_back" | "handed_over")
+            Some(
+                "awaiting_first" | "awaiting_discovery" | "blocked" | "rolled_back" | "handed_over"
+            )
         )
 }
 
@@ -1137,6 +1217,11 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
     let mut view = json!({"kind":"package.release", "release_id":release,
         "state":job["state"], "domain":job["candidate"]["domain"], "project":job["project"],
         "epoch":job["epoch"], "awaiting_update": !matches!(job["state"].as_str(),Some("handed_over"|"rolled_back"))});
+    if job["candidate"]["plan"]["kind"] == "service" {
+        let plan = &job["candidate"]["plan"];
+        view["service"] = json!({"id":plan["service"],"version":plan["version"],"business_id":plan["business_id"],
+            "digest":job["installed_digest"],"project_id":job["project"],"opened_at":job["opened_at"]});
+    }
     view["guidance"] = match job["state"].as_str() {
         Some("handed_over") => {
             let first = &job["first"];
@@ -1157,6 +1242,12 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
         Some("blocked" | "rolled_back") => {
             json!("发布受阻或已回退，勿宣称交接完成。请告知用户在发布页核对并处理。")
         }
+        Some("awaiting_discovery") => {
+            json!("首单核验完成，请用原试点账号从正式服务目录重新发现当前版本。")
+        }
+        Some("awaiting_first") if job["candidate"]["plan"]["kind"] == "service" => {
+            json!("请获准的试点人员在网站提交约定首单，读取结果并下载全部正式文件。")
+        }
         Some("awaiting_first") => json!(
             "发布已生效，首单尚待核验，交付文件时还须取件。请告知用户在投产项目办理首单，登记 workflow.controller.wait 等待交接状态变更。不要重复发布或轮询。"
         ),
@@ -1167,7 +1258,7 @@ fn controller_projection(root: &str, release: &str, job: &Value) -> Result<Value
     Ok(view)
 }
 
-pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
+pub(crate) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
     let project = text(p, "project_id")?;
     let engine = workspace.project_engine(Some(project))?;
     let mut items = decisions::jobs(&engine)?;
@@ -1217,6 +1308,9 @@ pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                     &h.instance.root_instance_id,
                 )?;
                 progress = lifecycle::progress(&h, driver.value.as_ref().unwrap_or(&Value::Null));
+                progress["waiting_recovery"] = json!(
+                    engine.workflow_controller_requires_recovery(&h.instance.root_instance_id,)?
+                );
                 let accept_result = driver
                     .value
                     .as_ref()
@@ -1269,7 +1363,20 @@ pub(super) fn query(workspace: &Workspace, p: &Value) -> Result<Value> {
                         .flatten();
                     let signed = id.is_some() && withdrawal.is_none();
                     let audit = if coverage::required(&h, step) {
-                        let check = coverage::check(&engine, &h, step, &doc.data["value"]);
+                        let decision = &doc.data["value"];
+                        let check = coverage::check(&engine, &h, step, decision).and_then(|_| {
+                            // Apply the same definition checks before offering the
+                            // signature. Do not reinterpret a historical approval
+                            // against the baseline that replaced it.
+                            if id.is_none()
+                                && tag == "definition"
+                                && step.status == StepExecutionStatus::WaitingConfirmation
+                                && lifecycle::managed(&h)
+                            {
+                                lifecycle::validate_definition(workspace, &engine, step, decision)?;
+                            }
+                            Ok(())
+                        });
                         json!({"findings":step.inputs.get("findings"),"ready":check.is_ok(),"reason":check.err().map(|e|e.message)})
                     } else {
                         Value::Null
@@ -1378,7 +1485,7 @@ pub(super) fn reconcile(
         "rollback"
             if matches!(
                 job["state"].as_str(),
-                Some("blocked" | "handed_over" | "awaiting_first")
+                Some("blocked" | "handed_over" | "awaiting_first" | "awaiting_discovery")
             ) =>
         {
             require(
@@ -1447,6 +1554,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
         return Ok(());
     }
     let baseline = &candidate["baseline"];
+    let service = candidate["plan"]["kind"] == "service";
     if state == "rolling_back" {
         let previous = &candidate["baseline"]["active"]["digest"];
         let current = fingerprint(&workspace, domain, title)?;
@@ -1463,6 +1571,24 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                 return Err(err("revision_conflict", "回退锁定时活动版本已变化"));
             }
             let current = fenced;
+            if service {
+                crate::services::release::stop_pilot(&workspace, job)?;
+            }
+            if service
+                && current["impacts"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .any(|entry| {
+                        entry["services"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .any(|s| s["in_flight"] != 0)
+                    })
+            {
+                return Ok(());
+            }
             let prior = impact::pilot(baseline);
             let prior_data = prior.map(|p| &p["selection"]);
             let restored = prior_data.is_some_and(|prior| {
@@ -1500,6 +1626,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             };
             check(packages.projects(domain)?)?;
             if let Some(prior) = prior_data
+                && !service
                 && !restored
             {
                 let selection = impact::adopt(
@@ -1542,6 +1669,9 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             };
             publish(app, epoch);
         }
+        if service {
+            crate::services::release::restore(&workspace, job)?;
+        }
         let result = fingerprint(&workspace, domain, title)?;
         require(
             result["active"]["digest"] == *previous,
@@ -1558,7 +1688,7 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
         return packages.finish_release(domain, release);
     }
     let who = workspace::RequestOrigin::DomainFrame(domain);
-    if state == "awaiting_first" {
+    if matches!(state, "awaiting_first" | "awaiting_discovery") {
         decisions::check_job(engine, job)?;
     } else {
         require(
@@ -1597,6 +1727,9 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             save(engine, row, "activating", json!({"locked_at":now()}))
         }
         "activating" => {
+            if service {
+                service_trial::current(&workspace, engine, candidate)?;
+            }
             // Only a job with a recorded, exact pre-switch snapshot may
             // recover an already-applied activation after a Host restart.
             packages.require_admission(domain, None, Some(release))?;
@@ -1646,7 +1779,15 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                 let current = fingerprint(&workspace, domain, title)?;
                 require(
                     current["active"]["digest"] == job["installed_digest"]
-                        && current["impacts"] == baseline["impacts"],
+                        && (if service {
+                            current["projects"] == baseline["projects"]
+                                && impact::pilot(&current).is_some_and(|p| {
+                                    p["selection"] == pilot["selection"]
+                                        && p["revision"] == pilot["revision"]
+                                })
+                        } else {
+                            current["impacts"] == baseline["impacts"]
+                        }),
                     "激活后项目配置发生变化",
                 )?;
                 json!({"id":pilot["project"]})
@@ -1659,14 +1800,22 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
                     Some(release),
                 )?
             };
-            let current = workspace.dispatch_http_rpc(
-                "query.workspace",
-                json!({"project_id":project["id"],"domain_epoch":epoch}),
-                who,
-            )?;
-            let revision = current.value["active_project"]["revision"]
-                .as_u64()
-                .ok_or_else(|| err("storage", "新项目缺少配置修订"))?;
+            let revision = if service {
+                workspace
+                    .project_engine(Some(text(&project, "id")?))?
+                    .store
+                    .project_metadata()?
+                    .revision
+            } else {
+                let current = workspace.dispatch_http_rpc(
+                    "query.workspace",
+                    json!({"project_id":project["id"],"domain_epoch":epoch}),
+                    who,
+                )?;
+                current.value["active_project"]["revision"]
+                    .as_u64()
+                    .ok_or_else(|| err("storage", "新项目缺少配置修订"))?
+            };
             save(
                 engine,
                 row,
@@ -1681,7 +1830,17 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             let revision = job["revision"]
                 .as_u64()
                 .ok_or_else(|| err("storage", "缺少试点项目修订"))?;
-            let adopted = impact::adopt(&workspace, engine, job, &config, revision, false)?;
+            let adopted = if service {
+                let project = workspace.project_engine(Some(target))?;
+                let choice = impact::selection(&project, target)?;
+                require(
+                    impact::pilot(baseline).is_none_or(|pilot| pilot["selection"] == choice),
+                    "试点原项目选择已变化",
+                )?;
+                choice
+            } else {
+                impact::adopt(&workspace, engine, job, &config, revision, false)?
+            };
             let configured_revision = workspace
                 .project_engine(Some(target))?
                 .store
@@ -1697,13 +1856,50 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             )?;
             packages.release_gate(domain, release, Some(target))
         }
-        "awaiting_first" => {
+        "awaiting_first" | "awaiting_discovery" => {
             let project = text(job, "project")?;
             let target = workspace.project_engine(Some(project))?;
             require(
                 impact::selection(&target, project)? == job["adopted"],
                 "首单核验前项目配置已变化",
             )?;
+            if service {
+                let current = fingerprint(&workspace, domain, title)?;
+                require(
+                    current["active"]["digest"] == job["installed_digest"]
+                        && current["active"]["epoch"] == job["epoch"]
+                        && target.store.project_metadata()?.revision == job["configured_revision"],
+                    "试点包或项目配置已变化",
+                )?;
+                impact::check_scope(&current, baseline, project, &job["adopted"])?;
+                packages.release_gate(domain, release, Some(project))?;
+                if state == "awaiting_discovery" {
+                    if let Some(discovery) = crate::services::release::discovered(&workspace, job)?
+                    {
+                        require(
+                            verified(engine, root, candidate)? == job["approvals"],
+                            "正式交接前上线凭证已变化",
+                        )?;
+                        save(engine, row, "handed_over", json!({"discovery":discovery}))?;
+                        return packages.finish_release(domain, release);
+                    }
+                    return Ok(());
+                }
+                crate::services::release::open(&workspace, job)?;
+                require(
+                    verified(engine, root, candidate)? == job["approvals"],
+                    "首单交接前上线凭证已变化",
+                )?;
+                if let Some(first) = crate::services::release::first(&workspace, job)? {
+                    save(
+                        engine,
+                        row,
+                        "awaiting_discovery",
+                        json!({"first":first,"published_at":now()}),
+                    )?;
+                }
+                return Ok(());
+            }
             packages.release_gate(domain, release, Some(project))?;
             let revision = candidate["manifest"]["domain"]["revision"]
                 .as_u64()
@@ -1929,10 +2125,85 @@ pub(crate) fn tick(app: &App, engine: &Engine) -> Result<()> {
             save(
                 engine,
                 &row,
-                "blocked",
+                if epoch.is_u64()
+                    && row.value["state"] != "rolling_back"
+                    && row.value["candidate"]["plan"]["kind"] == "service"
+                    && row.value["candidate"]["plan"]["rollback_on_failure"] == true
+                {
+                    "rolling_back"
+                } else {
+                    "blocked"
+                },
                 json!({"failed_at":row.value["state"],"resume_at":resume_at,"epoch":epoch,"error":error}),
             )?;
         }
     }
     Ok(())
+}
+
+/// Called by the cancellation coordinator before stopping the original workflow.
+/// An activation may have committed before the job recorded its epoch.
+pub(crate) fn cancel_service(app: &App, engine: &Engine, root: &str) -> Result<bool> {
+    let _guard = decisions::guard(root)?;
+    let workspace = app.workspace()?;
+    let packages = workspace.domain_packages()?;
+    let mut reconciled = true;
+    for row in decisions::jobs(engine)? {
+        let job = &row.value;
+        if job["root"] != root
+            || job["candidate"]["plan"]["kind"] != "service"
+            || job["state"] == "rolled_back"
+        {
+            continue;
+        }
+        let domain = text(&job["candidate"], "domain")?;
+        let release = text(job, "release_id")?;
+        let actual = fingerprint(&workspace, domain, text(&job["candidate"], "title")?)?;
+        if job["state"] == "rolling_back" {
+            reconciled = false;
+            continue;
+        }
+        if job["installed_digest"].is_string()
+            && actual["active"]["digest"] == job["installed_digest"]
+        {
+            if job["epoch"].is_u64() && actual["active"]["epoch"] != job["epoch"] {
+                return Ok(false);
+            }
+            if job["epoch"].is_null() {
+                packages.require_admission(domain, None, Some(release))?;
+            }
+            if job["candidate"]["plan"]["rollback_on_failure"] != true {
+                packages.suspend_release(domain, release)?;
+                if job["state"] != "blocked" {
+                    save(
+                        engine,
+                        &row,
+                        "blocked",
+                        json!({"failed_at":job["state"],"epoch":actual["active"]["epoch"],
+                    "error":{"code":"rollback_required","message":"取消需要独立回退批准"}}),
+                    )?;
+                }
+                return Ok(false);
+            }
+            packages.release_gate(domain, release, None)?;
+            save(
+                engine,
+                &row,
+                "rolling_back",
+                json!({"epoch":actual["active"]["epoch"],"cancelled":true}),
+            )?;
+            reconciled = false;
+        } else if job["epoch"].is_null() {
+            save(
+                engine,
+                &row,
+                "rolled_back",
+                json!({"cancelled":true,"activated":false}),
+            )?;
+            packages.finish_release(domain, release)?;
+        } else {
+            return Ok(false);
+        }
+    }
+    Ok(reconciled)
 }

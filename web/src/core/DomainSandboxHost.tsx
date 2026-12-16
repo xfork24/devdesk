@@ -568,7 +568,33 @@ export function DomainSandboxHost({
         {
           type: "devdesk-domain-init",
           token: lease.asset_token,
-          state: { ...initial.current, rpcMethods: lease.methods },
+          state: {
+            ...initial.current,
+            rpcMethods: lease.methods,
+            intakeServices: lease.services?.flatMap(
+              ({ id, version, operations }) => {
+                const bindings = Object.values(operations ?? {});
+                const workflowReplies = bindings.some(
+                  (op) =>
+                    op.effect === "workflow" &&
+                    op.target === "workflow.step.input",
+                );
+                return bindings
+                  .filter(
+                    (op) =>
+                      op.effect === "intake" &&
+                      op.target === "domain.entity.put" &&
+                      typeof op.fixed?.type_ref === "string",
+                  )
+                  .map((op) => ({
+                    type: op.fixed!.type_ref,
+                    workflowReplies,
+                    service: id,
+                    version,
+                  }));
+              },
+            ),
+          },
         },
         "*",
         [channel.port2],

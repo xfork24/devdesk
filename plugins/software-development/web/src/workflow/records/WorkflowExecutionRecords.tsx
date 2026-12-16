@@ -20,16 +20,17 @@ import { WorkflowBackground, WorkflowFrozenInputs } from "./WorkflowContexts";
 import {
   WorkflowControllerDirectory,
   WorkflowControllerRecord,
-} from "./WorkflowControllerRecords";
-import { WorkflowExecutionDirectory } from "./WorkflowExecutionDirectory";
+} from "@devdesk/web-kit";
+import { WorkflowExecutionDirectory } from "@devdesk/web-kit";
 import {
   contextEntries,
+  executionGroups,
   executionAttempt,
   executionDirectoryParams,
   readingTime,
 } from "./workflow-record-data";
-import { WorkflowReadingPane } from "../WorkflowReadingPane";
-import { useRetainedReading } from "../useRetainedReading";
+import { WorkflowReadingPane } from "@devdesk/web-kit";
+import { useRetainedReading } from "@devdesk/web-kit";
 const emptyTarget: Row = {};
 const labels: Record<string, string> = {
   completed: "已完成",
@@ -394,8 +395,8 @@ export function WorkflowExecutionRecords({
       <h3>执行记录</h3>
       <ReadState {...state} loading={state.loading && !directory} />
       <ReadState {...controllerState} />
-      <div className="sd-reading-layout">
-        <nav className="sd-reading-directory" aria-label="执行轮次目录">
+      <div className="wf-reading-layout">
+        <nav className="wf-reading-directory" aria-label="执行轮次目录">
           {(controllerRows.length > 0 ||
             controllerState.loading ||
             controllerOffset > 0) && (
@@ -422,6 +423,7 @@ export function WorkflowExecutionRecords({
             />
           )}
           <WorkflowExecutionDirectory
+            groups={executionGroups}
             records={records}
             ownerId={ownerId}
             selectedId={selected?.id}
@@ -446,6 +448,13 @@ export function WorkflowExecutionRecords({
           {shown?.kind === "controller" ? (
             <WorkflowControllerRecord
               row={shown.row}
+              actorName={
+                shown.row.actor?.role_ref?.startsWith(
+                  "software-development.role-project-manager:",
+                )
+                  ? `Team Manager（旧称 ${shown.row.actor.name}）`
+                  : shown.row.actor?.name
+              }
               {...{ projectId, ownerId }}
               stepNames={steps}
               materialNames={

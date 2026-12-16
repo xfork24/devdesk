@@ -12,6 +12,7 @@ export function TargetPicker({
   desired,
   update,
   business,
+  modify = false,
   edit,
 }) {
   const [targets, list] = useState([]);
@@ -97,15 +98,29 @@ export function TargetPicker({
       h(
         "label",
         null,
-        "新增业务标识",
-        h("input", {
-          value: business,
-          required: true,
-          disabled,
-          placeholder: "例如 inspection",
-          pattern: "[a-z][a-z0-9_\\-]*",
-          onChange: (e) => edit(e.target.value),
-        }),
+        modify ? "修改业务" : "新增业务标识",
+        modify
+          ? h(
+              "select",
+              {
+                value: business,
+                required: true,
+                disabled,
+                onChange: (e) => edit(e.target.value),
+              },
+              h("option", { value: "" }, "选择现有业务"),
+              ...(info?.businesses ?? []).map((b) =>
+                h("option", { key: b.id, value: b.id }, b.title ?? b.id),
+              ),
+            )
+          : h("input", {
+              value: business,
+              required: true,
+              disabled,
+              placeholder: "例如 inspection",
+              pattern: "[a-z][a-z0-9_\\-]*",
+              onChange: (e) => edit(e.target.value),
+            }),
       ),
       h(
         "button",

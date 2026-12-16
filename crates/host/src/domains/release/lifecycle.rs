@@ -15,7 +15,7 @@ pub(super) fn decision_tag(unified: bool) -> &'static str {
         "required-decision:requirements"
     }
 }
-fn relevant(definition: &Value, method: &str) -> bool {
+pub(super) fn relevant(definition: &Value, method: &str) -> bool {
     definition["blueprint"]["items"]
         .as_array()
         .into_iter()
@@ -33,8 +33,25 @@ fn relevant(definition: &Value, method: &str) -> bool {
 }
 
 fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
-    for k in ["workflow_ref", "input_type", "output_type"] {
-        text(plan, k)?;
+    let service = plan["kind"] == "service";
+    if service {
+        text(plan, "business_id")?;
+        text(plan, "service")?;
+        text(&plan["pilot"], "source")?;
+        text(&plan["pilot"], "subject")?;
+        require(
+            plan["version"].as_u64().is_some_and(|v| v > 0)
+                && plan["first"]["input"].is_object()
+                && plan["first"]["expected"].is_object()
+                && plan["pilot"]
+                    .get("ttl_seconds")
+                    .is_none_or(|v| v.as_u64().is_some_and(|n| (60..=86400).contains(&n))),
+            "试点服务版本、期限或首单预期无效",
+        )?;
+    } else {
+        for k in ["workflow_ref", "input_type", "output_type"] {
+            text(plan, k)?;
+        }
     }
     let cases = plan["cases"]
         .as_array()
@@ -49,6 +66,14 @@ fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
                 .all(|s| s.as_str().is_some_and(|k| !k.trim().is_empty())),
         "需要实际结果字段",
     )?;
+    if service {
+        require(
+            fields
+                .iter()
+                .all(|key| !plan["first"]["expected"][key.as_str().unwrap()].is_null()),
+            "首单预期必须逐项覆盖核验字段",
+        )?;
+    }
     for kind in ["positive", "negative", "holdout", "regression"] {
         if kind == "regression" && !extension {
             continue;
@@ -64,8 +89,16 @@ fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
                 case["kind"] == "regression" && extension,
                 "仅扩展回归允许指定原业务入口",
             )?;
-            for k in ["standard_ref", "workflow_ref", "input_type", "output_type"] {
-                text(entry, k)?;
+            if service {
+                text(entry, "service")?;
+                require(
+                    entry["version"].as_u64().is_some_and(|n| n > 0),
+                    "原业务服务版本无效",
+                )?;
+            } else {
+                for k in ["standard_ref", "workflow_ref", "input_type", "output_type"] {
+                    text(entry, k)?;
+                }
             }
         }
         let keys = if case.get("entry").is_some() {
@@ -81,7 +114,9 @@ fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
                 case["kind"].as_str(),
                 Some("positive" | "negative" | "holdout" | "regression")
             ) && case["input"].is_object()
-                && !cases[..i].iter().any(|v| v["input"] == case["input"])
+                && !cases[..i].iter().any(|v| {
+                    v["input"] == case["input"] && (!service || v["entry"] == case["entry"])
+                })
                 && if case["kind"] == "negative" {
                     case["expected"] == json!({}) && text(case, "reason").is_ok()
                 } else {
@@ -96,6 +131,72 @@ fn validate_cases(plan: &Value, extension: bool) -> Result<()> {
     }
     Ok(())
 }
+fn check_service_route(definition: &Value) -> Result<()> {
+    require(
+        !relevant(definition, "platform"),
+        "先核对本次变更依赖的平台能力，补齐后重新复核",
+    )?;
+    let development = relevant(definition, "domain");
+    match definition["delivery_route"].as_str() {
+        Some("delegated") => require(
+            development,
+            "委托研发须在本次设计的新增或变更范围列明实际待开发领域项（method=domain）",
+        ),
+        Some("direct") => require(
+            !development && definition.get("extension").is_none(),
+            "直接装配仅适用于无待开发领域项的新包，增量业务须复核实际变更和研发路线",
+        ),
+        _ => Err(err("invalid_params", "未选择受管交付路线")),
+    }
+}
+
+// The trial matches a literal public error fragment. A delegated implementer
+// receives the signed contract, never the private examples or review notes.
+fn check_public_rejection_reasons(definition: &Value) -> Result<()> {
+    if definition["delivery_route"] != "delegated" {
+        return Ok(());
+    }
+    let public = definition["contract"]["exceptions"]
+        .as_str()
+        .unwrap_or_default();
+    for case in definition["verification"]["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+    {
+        if case["kind"] != "negative" {
+            continue;
+        }
+        require(
+            case["reason"]
+                .as_str()
+                .is_some_and(|fragment| !fragment.trim().is_empty() && public.contains(fragment)),
+            "反例 reason 须是签署契约 exceptions 中对外返回的错误码或原文片段。核验说明和内部引用请留在复核记录",
+        )?;
+    }
+    Ok(())
+}
+
+fn check_service_draft(draft: &Value, definition: &Value) -> Result<()> {
+    let changed = [
+        "blueprint",
+        "contract",
+        "model_revision",
+        "changes",
+        "delivery_route",
+    ]
+    .into_iter()
+    .filter(|k| draft[*k] != definition[*k])
+    .collect::<Vec<_>>();
+    require(
+        changed.is_empty(),
+        format!(
+            "签署稿与独立复核的设计不一致，请核对 {}",
+            changed.join("、")
+        ),
+    )
+}
+
 pub(super) fn validate_definition(
     workspace: &Workspace,
     engine: &Engine,
@@ -116,6 +217,30 @@ pub(super) fn validate_definition(
             }),
         "验收约定或增量范围与独立复核的设计不一致，请退回设计和复核",
     )?;
+    if definition["verification"]["kind"] == "service" {
+        let contract = &definition["contract"];
+        check_service_draft(&step.inputs["draft"], definition)?;
+        check_service_route(definition)?;
+        check_public_rejection_reasons(definition)?;
+        require(
+            ["business_id", "service", "version"]
+                .iter()
+                .all(|k| contract[*k] == definition["verification"][*k])
+                && (brief.get("intent").is_none()
+                    || (brief["frontend"] == contract["frontend"]
+                        && brief["delivery_modes"] == contract["delivery_modes"]
+                        && matches!(
+                            (
+                                brief["intent"].as_str(),
+                                definition["extension"]["intent"].as_str()
+                            ),
+                            (Some("create"), None)
+                                | (Some("add"), Some("extend"))
+                                | (Some("modify"), Some("modify"))
+                        ))),
+            "服务契约、意图、变更或模型修订与复核依据不符",
+        )?;
+    }
     if extend {
         extension::preconfirm(workspace, engine, step, definition)?;
     }
@@ -182,13 +307,22 @@ fn authorize_offer(grant: &Value, def: &Value, args: &Value) -> Result<()> {
     )?;
     require(
         grant["destination"] == args["destination"]
-            && args["entry"] == super::super::handoff::ENTRY
-            && args["request_key"] == def["blueprint"]["domain"]
-            && args["data"]["materials"] == json!([])
+            && super::super::handoff::managed(&args["entry"])
+            && (def["verification"]["kind"] != "service" || def["delivery_route"] == "delegated")
+            && (args["entry"] == super::super::handoff::SERVICE_ENTRY)
+                == def["contract"].is_object()
             && def
                 .get("extension")
                 .is_none_or(|ext| ext["engineering"] == grant["destination"]),
-        "请按本次授权使用原目标、领域请求键及公开合成说明，禁止转交原件和留样",
+        "请按本次授权使用原目标项目和已签定义对应的研发入口",
+    )?;
+    require(
+        args["request_key"] == def["blueprint"]["domain"],
+        "request_key 必须使用本次已签 blueprint.domain 的实际值",
+    )?;
+    require(
+        args["data"]["materials"] == json!([]),
+        "data.materials 必须显式提供空数组 []，只允许公开合成说明，禁止转交原件和留样",
     )?;
     Ok(())
 }
@@ -299,6 +433,15 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
         serde_json::from_value(candidate["sample"].clone()).map_err(storage)?;
     let bytes = engine.read_material(&sample)?;
     sample.verify(&bytes)?;
+    if plan["kind"] == "service" {
+        require(
+            candidate["manifest"]["contract_sha256"] == configuration_hash(&definition["contract"])
+                && candidate["manifest"]["permission_digest"] == candidate["review_digest"]
+                && definition["delivery_route"] == candidate["implementation"]["route"],
+            "试装契约、权限或研发路径与已签定义不符",
+        )?;
+        super::service_trial::check(candidate, plan, trial)?;
+    }
     for row in trial["cases"].as_array().into_iter().flatten() {
         for (field, reference) in row["products"].as_object().into_iter().flatten() {
             let material: MaterialRef =
@@ -414,10 +557,11 @@ fn compile(model: &Value, root: &std::path::Path, archive: &std::path::Path) -> 
         .current_dir(root)
         .arg(sdk.join("cli/devdesk-domain.mjs"))
         .arg("compile-model")
-        .arg(path)
-        .arg("--record-workbench")
-        .arg("--out")
-        .arg(&source);
+        .arg(path);
+    if model["kind"] != "service" {
+        cmd.arg("--record-workbench");
+    }
+    cmd.arg("--out").arg(&source);
     execute(cmd, vec![], 128 * 1024)?;
     super::super::handoff::archive(
         &source,
@@ -475,6 +619,8 @@ pub(super) fn prepare(
             && p["definition"] == definition
             && proof == basis["confirmation_id"]
             && p["review"]["passed"] == true
+            && (definition["verification"]["kind"] != "service"
+                || definition["delivery_route"] == p["implementation"]["route"])
             && !relevant(&definition, "platform"),
         "请复核已签定义、平台依赖和工程交付",
     )?;
@@ -517,6 +663,8 @@ pub(super) fn prepare(
         let model = &p["implementation"]["model"];
         require(
             !extend
+                && (definition["verification"]["kind"] == "service")
+                    == (model["kind"] == "service")
                 && !relevant(&definition, "domain")
                 && model["domain"]["id"] == domain
                 && model["domain"]["revision"] == definition["blueprint"]["revision"],
@@ -528,11 +676,25 @@ pub(super) fn prepare(
     if let Some(prior) = baseline["active"]["digest"].as_str() {
         packages.check_release_successor(domain, prior, &bytes)?;
     }
+    let plan = &definition["verification"];
+    if plan["kind"] == "service" {
+        crate::services::release::preflight(&baseline, plan)?;
+        let contract = packages.service_manifest(&bytes)?;
+        super::service_trial::contract(&contract, &definition, &baseline)?;
+        if let Some(change) = definition.get("extension") {
+            packages.check_business_successor(change, &bytes)?;
+        }
+    }
     let mut build = trial(&archive, &definition)?;
     require(
         build["archive_sha256"] == MaterialRef::digest(&bytes) && build["domain"]["id"] == domain,
         "实际试装归档与候选不符",
     )?;
+    if plan["kind"] == "service" {
+        build["permissions"] = review["service_permissions"].clone();
+        build["permission_digest"] = review["review_digest"].clone();
+        build["contract_sha256"] = json!(configuration_hash(&definition["contract"]));
+    }
     if let Some(package) = &artifact {
         bind_delegated_archive(&mut build, package, &bytes, &review)?;
     }
@@ -543,7 +705,9 @@ pub(super) fn prepare(
     build["previous"] =
         json!({"archive_sha256":baseline["active"]["digest"],"retained":build["retained"]});
     impact::validate_preflight(&baseline, &build)?;
-    impact::check_pilot_driver(workspace, &baseline)?;
+    if plan["kind"] != "service" {
+        impact::check_pilot_driver(workspace, &baseline)?;
+    }
     let mut result = build["trial"].take();
     // The trial project is disposable. Preserve verified file bytes as
     // new immutable material in the originating intake project.
@@ -732,6 +896,63 @@ mod tests {
     }
 
     #[test]
+    fn service_route_requires_development_in_the_current_scope_before_signature() {
+        let mut definition = json!({"delivery_route":"delegated","blueprint":{"items":[
+            {"id":"old","method":"workflow"},{"id":"new","method":"na"}]}});
+        assert!(check_service_route(&definition).is_err());
+        definition["delivery_route"] = json!("direct");
+        check_service_route(&definition).unwrap();
+        definition["blueprint"]["items"][0]["method"] = json!("domain");
+        assert!(check_service_route(&definition).is_err());
+        definition["delivery_route"] = json!("delegated");
+        check_service_route(&definition).unwrap();
+        definition["extension"] = json!({"added":["new"],"changed":[]});
+        assert!(check_service_route(&definition).is_err());
+        definition["blueprint"]["items"][1]["method"] = json!("domain");
+        check_service_route(&definition).unwrap();
+        definition["blueprint"]["items"][1]["method"] = json!("platform");
+        assert!(check_service_route(&definition).is_err());
+    }
+
+    #[test]
+    fn delegated_trial_errors_must_be_public_before_signature() {
+        let mut definition = json!({
+            "delivery_route":"delegated",
+            "contract":{"exceptions":"Invalid rows report INVALID_ROW with a row number"},
+            "verification":{"cases":[
+                {"kind":"positive"},
+                {"kind":"negative","reason":"INVALID_ROW"},
+                {"kind":"negative","reason":"Internal reviewer note 459"}
+            ]}
+        });
+        let error = check_public_rejection_reasons(&definition).unwrap_err();
+        assert!(!error.message.contains("459"));
+        definition["verification"]["cases"][2]["reason"] = json!("Invalid rows");
+        check_public_rejection_reasons(&definition).unwrap();
+        definition["verification"]["cases"][1]["reason"] = json!(" ");
+        assert!(check_public_rejection_reasons(&definition).is_err());
+        definition["delivery_route"] = json!("direct");
+        check_public_rejection_reasons(&definition).unwrap();
+    }
+
+    #[test]
+    fn signature_preflight_rejects_rewritten_blueprint_contract_or_change_log() {
+        let draft = json!({"contract":{"exceptions":"Reject invalid rows"},"changes":["Group by area"],"model_revision":3,"delivery_route":"delegated"});
+        let mut signed = draft.clone();
+        signed["resolutions"] =
+            json!([{"id":"M4","topic":"exceptions","resolution":"No partial delivery"}]);
+        check_service_draft(&draft, &signed).unwrap();
+        signed["blueprint"] = json!({"items":[{"id":"new","method":"domain"}]});
+        let error = check_service_draft(&draft, &signed).unwrap_err();
+        assert!(error.message.contains("blueprint"));
+        signed.as_object_mut().unwrap().remove("blueprint");
+        signed["contract"]["exceptions"] = json!("Different internal text");
+        signed["changes"] = json!(["Added new clause"]);
+        let error = check_service_draft(&draft, &signed).unwrap_err();
+        assert!(error.message.contains("contract、changes") && !error.message.contains("internal"));
+    }
+
+    #[test]
     fn independent_cases_and_old_business_regression() {
         let mut plan = json!({"workflow_ref":"pkg.register:1","input_type":"pkg.letter:1","output_type":"pkg.record:1",
             "result_fields":["category"],"cases":[
@@ -772,6 +993,22 @@ mod tests {
             let mut wrong = request.clone();
             wrong[key] = value;
             assert!(authorize_offer(&grant, &definition, &wrong).is_err());
+        }
+        for (field, bad) in [
+            ("data.materials", json!({})),
+            ("data.materials", json!({"materials":["private-case"]})),
+            ("request_key", json!("private-case")),
+        ] {
+            let mut wrong = request.clone();
+            wrong[if field == "request_key" {
+                field
+            } else {
+                "data"
+            }] = bad;
+            let diagnostic = authorize_offer(&grant, &definition, &wrong)
+                .unwrap_err()
+                .message;
+            assert!(diagnostic.contains(field) && !diagnostic.contains("private-case"));
         }
         definition["blueprint"]["items"][0]["method"] = json!("platform");
         assert!(authorize_offer(&grant, &definition, &request).is_err());

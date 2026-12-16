@@ -35,7 +35,7 @@ def connect():
     return Client(url)
 
 
-def setup(client, *, mode="agent_auto"):
+def setup(client, *, mode="agent_auto", bindings=None):
     active = client.call("query.domain.active", domain_id="software-development")
     assert active["active"]["id"] == "software-development"
     defaults = active["defaults"]
@@ -85,6 +85,9 @@ def setup(client, *, mode="agent_auto"):
             "sandbox_ref",
         ]
     }
+    if bindings is not None:
+        assert OUTPUT.name.startswith("service-live-")
+        config["role_agent_bindings"] = bindings
     assert config["orchestration"]["mode"] == "agent_auto"
     if mode == "rust":
         assert OUTPUT.name.startswith("p5-j2-fixed-")
@@ -191,6 +194,9 @@ def submit(client):
 
 def current_ticket():
     records = load(OUTPUT / "ticket.json")["items"]
+    if OUTPUT.name.startswith("service-live-"):
+        selected = load(OUTPUT / "selected-ticket.json")["id"]
+        records = [row for row in records if row["value"]["id"] == selected]
     (selected,) = [
         row
         for row in records
@@ -199,7 +205,7 @@ def current_ticket():
     return selected
 
 
-def observe(client):
+def observe(client, *, delegation_id=None):
     src = load(OUTPUT / "sender.json")
     target = load(TARGET)
     source_root = load(OUTPUT / "launch.json")["execution_id"]
@@ -207,6 +213,10 @@ def observe(client):
     write(OUTPUT / "ticket.json", out)
     for ticket in out["items"]:
         row = ticket["value"]
+        # Keep the whole ledger for audit. Fetch execution details only for
+        # the reviewed revision so old runs cannot replace its snapshots.
+        if delegation_id is not None and row["id"] != delegation_id:
+            continue
         print(
             "Delegation",
             row["status"],

@@ -12,6 +12,9 @@ from pathlib import Path
 import engineering_approval
 import engineering_evidence_run
 import engineering_trial as trial
+import joint_service
+
+setup_onboarding_v2 = joint_service.setup_onboarding_v2
 
 
 def main():
@@ -20,12 +23,23 @@ def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "task", choices=("observe", "review", "approve", "candidate", "audit")
+        "task",
+        choices=(
+            "observe",
+            "review",
+            "approve",
+            "candidate",
+            "audit",
+            *joint_service.TASKS,
+        ),
     )
     parser.add_argument("--token")
     parser.add_argument("--opinion")
     parser.add_argument("--acknowledgements", type=Path)
+    joint_service.add_arguments(parser)
     args = parser.parse_args()
+    if args.task in joint_service.TASKS:
+        return joint_service.run(args)
     root = trial.ROOT / "target/domain-onboarding/joint-live"
     assert root.stat().st_mode & 0o077 == 0
     trial.OUTPUT = root

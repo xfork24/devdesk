@@ -206,6 +206,11 @@ export function assembleWorkbench(spec, manifest, files, sdk) {
   const settingsProps = spec.projectSettings
     ? `projectSettings: home[${JSON.stringify(spec.projectSettings.export)}],`
     : "";
+  // Optional domain-specific actions on the shared manager page. The
+  // execution page and its RPCs still have to be declared by the package.
+  const managerProps = items.some((item) => item.id === "execution")
+    ? "workflowManagerPage: home.WorkflowManagerPage,"
+    : "";
   const imports = [],
     components = [];
   if (spec.businesses) {
@@ -349,7 +354,7 @@ export function Workspace() {
   if (!kit.DomainWorkspace) return h("p", { role: "alert" }, "此领域包需要支持 DomainWorkspace 的 Web Core，请更新工作台。");
   if (!home[${JSON.stringify(binding.export)}]) return h("p", {role:"alert"}, "领域首页导出不存在");
   ${layout ? `if (typeof ${layoutPage} !== "function") return h("p", {role:"alert"}, "缺少业务总览组件，请检查领域包和 Web Core 版本。");` : ""}
-  return h(kit.DomainWorkspace, { ...config, businesses, ${layoutProps}${settingsProps} sealMaterials: home.sealMaterials }, h(home[${JSON.stringify(binding.export)}], config.items[0].workflowRefs ? {businessId:config.items[0].id, workflowRefs:config.items[0].workflowRefs} : {}));
+  return h(kit.DomainWorkspace, { ...config, businesses, ${layoutProps}${settingsProps}${managerProps} sealMaterials: home.sealMaterials }, h(home[${JSON.stringify(binding.export)}], config.items[0].workflowRefs ? {businessId:config.items[0].id, workflowRefs:config.items[0].workflowRefs} : {}));
 }
 `;
   files.set(path, Buffer.from(module));

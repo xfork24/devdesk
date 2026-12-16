@@ -164,14 +164,86 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
         }
         (Some("start"), "domain.workflow.start") => {
             params["expected_revision"] = json!(1);
+            // A package may publish a new entry without silently changing the
+            // selected agents, orchestration mode or historical project default.
+            if let Some(workflow) = op["fixed"]["workflow_ref"].as_str() {
+                let standard = text(&op["fixed"], "standard_ref")?;
+                let engine = w.project_engine(Some(project))?;
+                let selection = || {
+                    engine.query(
+                        "query.work_configuration",
+                        &json!({"owner_id":id,"view":"start"}),
+                        1,
+                    )
+                };
+                let selected = selection()?;
+                let selected = &selected["configuration"];
+                require(selected.is_object(), "请先选择项目执行配置")?;
+                if selected["data"]["workflow_ref"] != workflow
+                    || selected["data"]["standard_ref"] != standard
+                {
+                    require(
+                        selected["type"] != "work_configuration",
+                        "事项已经选择其他执行配置",
+                    )?;
+                    // Only the freshly created item can adopt this package's
+                    // published entry; never change project or operator settings.
+                    if app.sessions.private_policy_active()? {
+                        return Err(denied());
+                    }
+                    let principal = crate::sessions::Principal {
+                        subject: format!("service:{}", text(request, "service")?),
+                        source: "domain_service",
+                        operator: true,
+                        grant: None,
+                        membership: None,
+                        reviewers: None,
+                    };
+                    w.dispatch_http_rpc("work.configuration.update", json!({
+                        "project_id":project,"domain_epoch":epoch,"target":id,
+                        "command_id":format!("service:{id}:entry"),
+                        "expected_revision":1,"payload":{"workflow_ref":workflow,"standard_ref":standard}
+                    }),RequestOrigin::Operator(&principal))?;
+                }
+                let frozen = selection()?;
+                let config = &frozen["configuration"];
+                require(
+                    config["data"]["workflow_ref"] == workflow
+                        && config["data"]["standard_ref"] == standard,
+                    "未采用本服务指定的工作入口",
+                )?;
+                params["work_configuration_ref"] = json!(text(config, "id")?);
+                params["expected_revision"] = engine.read_domain_entity(id)?["revision"].clone();
+            }
             let result = domains::dispatch(app, target, params, origin)?;
             Ok(
                 json!({"execution_id":result["execution_id"],"entity_id":id,"planning":result["planning"]}),
             )
         }
         (Some("status"), "query.domain.extension_targets") => {
-            let digest = text(&request["input"], "target_digest")?;
+            let input = &request["input"];
+            let digest = if request["contract"]["catalog"] == true {
+                text(&input["target"], "baseline_ref")?
+            } else {
+                text(input, "target_digest")?
+            };
             let baseline = packages.extension_targets(&domain, Some(digest))?;
+            if request["contract"]["catalog"] == true {
+                super::registry::check_target(&w, request, text(&baseline, "id")?)?;
+                let business = text(&input["target"], "business_id")?;
+                let exists = baseline["businesses"]
+                    .as_array()
+                    .ok_or_else(invalid)?
+                    .iter()
+                    .any(|row| row["id"] == business);
+                require(
+                    matches!(
+                        (input["intent"].as_str(), exists),
+                        (Some("add"), false) | (Some("modify"), true)
+                    ),
+                    "业务标识与变更意图不一致",
+                )?;
+            }
             require(
                 baseline["active"] == true && baseline["digest"] == digest,
                 "领域包基线已变化，请重新选择并确认",

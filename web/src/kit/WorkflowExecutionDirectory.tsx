@@ -1,12 +1,11 @@
-import { displayText, type Row } from "@devdesk/web-sdk";
+import { displayText } from "../sdk/display-text";
+import type { Row } from "../sdk/rpc-types";
 import { useEffect, useRef, type ReactNode } from "react";
 import {
-  byStartTime,
   executionAttempt,
-  executionGroups,
+  byStartTime,
   readingTime,
 } from "./workflow-record-data";
-
 export function ExecutionGroup({
   label,
   count,
@@ -36,7 +35,7 @@ export function ExecutionGroup({
           </span>
         )}
       </summary>
-      <div className="sd-execution-group-entries">{children}</div>
+      <div className="wf-execution-group-entries">{children}</div>
     </details>
   );
 }
@@ -117,7 +116,7 @@ function ExecutionRows({
     const buttons = role.records.map((record) => (
       <button
         key={record.id}
-        className="sd-reading-entry"
+        className="wf-reading-entry"
         aria-current={selectedId === record.id}
         onClick={() => onSelect(record)}
       >
@@ -141,7 +140,7 @@ function ExecutionRows({
     ) : (
       <ExecutionGroup
         key={key}
-        className="sd-execution-role"
+        className="wf-execution-role"
         label={role.name}
         count={role.records.length}
         reveal={
@@ -159,8 +158,16 @@ function ExecutionRows({
 export function WorkflowExecutionDirectory({
   records,
   ownerId,
+  groups: executionGroups,
   ...selection
-}: ExecutionRowsProps & { records: Row[]; ownerId: string }) {
+}: ExecutionRowsProps & {
+  records: Row[];
+  ownerId: string;
+  groups: (
+    rows: Row[],
+    nested?: boolean,
+  ) => { id: string; name: string; entries: Row[] }[];
+}) {
   const { selectedId, linkedId } = selection;
   const groups = executionGroups([...records].sort(byStartTime));
   return groups.map(({ id: stage, name, entries }) => {
@@ -169,7 +176,7 @@ export function WorkflowExecutionDirectory({
     return (
       <ExecutionGroup
         key={stage}
-        className="sd-execution-stage"
+        className="wf-execution-stage"
         label={name}
         count={entries.length}
         reveal={selected ? selectedId : undefined}
@@ -179,7 +186,7 @@ export function WorkflowExecutionDirectory({
         {[...subtasks].map(([key, task]) => (
           <ExecutionGroup
             key={key}
-            className="sd-execution-task"
+            className="wf-execution-task"
             label={task.name}
             count={task.records.length}
             reveal={
@@ -198,7 +205,7 @@ export function WorkflowExecutionDirectory({
               ) : (
                 <ExecutionGroup
                   key={phase.id}
-                  className="sd-execution-task"
+                  className="wf-execution-task"
                   label={phase.name}
                   count={phase.entries.length}
                   reveal={

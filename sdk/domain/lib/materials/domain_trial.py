@@ -18,6 +18,8 @@ def inspect_archive(path, verification, domain):
     with ZipFile(path) as archive:
         manifest = json.loads(archive.read("manifest.json"))
         require(manifest["id"] == domain, "候选包与签署的领域不同")
+        if verification.get("kind") == "service":
+            return manifest, None, []
         types = json.loads(archive.read(manifest["entity_types"]))
         flow = verification["workflow_ref"]
         binding = types[verification["input_type"]]["workflows"][flow]
@@ -202,6 +204,10 @@ def run(request):
             digest=receipt["digest"],
             epoch=client.call("query.domain.active")["epoch"],
         )["epoch"]
+        if contract.get("kind") == "service":
+            from service_trial import run_services
+
+            return run_services(client, manifest, contract, digest(raw), epoch, capture)
         defaults = client.call("query.domain.active")["defaults"]
         require(
             defaults["workflow_ref"] == contract["workflow_ref"],

@@ -5232,6 +5232,76 @@ fn platform_receipt_retains_original_contract_witness() {
 fn platform_receipt_retains_original_cancellation_witness() {
     platform_receipt_race("cancel");
 }
+
+// A service may finish a read concurrently with cancellation. Make the
+// version change deterministic by stopping the workflow inside the port.
+#[test]
+fn platform_receipt_discards_only_confirmed_reads_on_stop() {
+    struct StopOnRead;
+    impl ports::DomainReader for StopOnRead {
+        fn read(&self, _: &str, _: &str, _: Value) -> Result<Value> {
+            unreachable!()
+        }
+        fn project_service(&self, e: &Engine, r: &PlatformToolRequest) -> Result<Value> {
+            command(e, "workflow.cancel", Some(&r.instance_id), json!({}))?;
+            Ok(json!({"materials":[{"text":"read once"}]}))
+        }
+    }
+    for (operation, expected) in [("inspect", "cancelled"), ("render", "needs_reconciliation")] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = engine(dir.path());
+        e.domain_reader = Some(Arc::new(StopOnRead));
+        let workflow = publish(
+            &e,
+            json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],
+          "steps":[{"key":"process","name":"Process","stage":"work","executor":{"type":"tool",
+          "tool_ref":"builtin-tool-material-process:1","arguments":{
+          "operation":{"type":"constant","value":operation},
+          "materials":{"type":"constant","value":[{"name":"rows.txt"}]}}},
+          "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+        );
+        let project = command(
+            &e,
+            "project.create",
+            None,
+            json!({"title":"Concurrent stop"}),
+        )
+        .unwrap();
+        let root = command(
+            &e,
+            "workflow.start",
+            project["id"].as_str(),
+            json!({"workflow_ref":workflow["id"],"role_agent_bindings":{}}),
+        )
+        .unwrap();
+        drive(&e, 12);
+        let state = e.store.snapshot().unwrap();
+        let call = state
+            .governance
+            .iter()
+            .find(|r| r.r#type == "platform_call")
+            .unwrap();
+        assert_eq!(
+            call.data["status"], expected,
+            "{} {:?}",
+            operation, call.data["error"]
+        );
+        assert!(call.data["receipt"].is_null());
+        assert_eq!(
+            state
+                .governance
+                .iter()
+                .filter(|r| r.r#type == "platform_effect_observation")
+                .count(),
+            1
+        );
+        if operation == "inspect" {
+            assert!(call.data["discarded_observation_id"].is_string());
+            let run = state.configuration(root["id"].as_str().unwrap()).unwrap();
+            assert_eq!(run.data["status"], "cancelled");
+        }
+    }
+}
 #[test]
 fn platform_receipt_retains_original_header_control_witness() {
     platform_receipt_race("control");
@@ -8276,6 +8346,20 @@ fn agent_self_repair_succeeds_in_the_original_session() {
             .input
             .contains("Reconstruct the mapping from the frozen input")
     );
+    let sent: Value = serde_json::from_str(&calls[1].turn.input).unwrap();
+    let instruction = &sent["runtime_context"]["retry_instruction"];
+    assert_eq!(instruction["source_turn_id"], calls[0].turn.id);
+    assert_eq!(instruction["phase"], "agent");
+    assert!(
+        instruction["source_failure"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Read the frozen input")
+    );
+    assert_eq!(
+        instruction["action"],
+        "Reconstruct the mapping from the frozen input"
+    );
     let inspected = e
         .query("workflow.inspect", &json!({"id":run["id"]}), 4)
         .unwrap();
@@ -8600,6 +8684,28 @@ fn manager_recovery_counts_started_attempts_across_replacements_and_restart() {
     let continued = readiness(&e);
     assert_eq!(continued["execution"]["id"], first["execution"]["id"]);
     assert_eq!(continued["execution"]["sequence"], 3);
+    let sent: Value =
+        serde_json::from_str(&harness.calls.lock().unwrap().last().unwrap().turn.input).unwrap();
+    let recovery = &sent["runtime_context"];
+    assert_eq!(recovery["retry_instruction"]["phase"], "manager");
+    assert_eq!(
+        recovery["retry_instruction"]["source_failure"]["code"],
+        "needs_manager"
+    );
+    assert_eq!(
+        recovery["retry_instruction"]["action"],
+        "Use the diagnosed original input mapping."
+    );
+    assert!(
+        recovery["retry_instruction"]["source_failure"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Checked the local configuration")
+    );
+    assert_eq!(
+        recovery["repair_history"][0]["record"]["action"],
+        "Inspect the actual input mapping"
+    );
     assert_eq!(continued["recovery"]["status"], "needs_manager");
     assert_eq!(continued["retry_count"], 2);
     assert_eq!(
@@ -13508,6 +13614,13 @@ fn step_round_reflects_only_its_own_executions_and_never_inherits_parent_or_unst
     .unwrap();
     let after_rework = instance(&e, &run["id"]);
     assert_eq!(after_rework["steps"][0]["round"], 2);
+    assert_eq!(after_rework["steps"][0]["rework"]["reason"], "返工前置步骤");
+    for downstream in &after_rework["steps"].as_array().unwrap()[1..] {
+        assert!(
+            downstream["rework"].is_null(),
+            "new downstream work must not inherit the upstream repair instruction"
+        );
+    }
     assert_eq!(
         after_rework["steps"][1]["round"], 1,
         "unstarted downstream step must remain round 1"

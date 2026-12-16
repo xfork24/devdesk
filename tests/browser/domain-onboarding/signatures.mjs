@@ -91,6 +91,17 @@ page.on("response", async (response) => {
   }
 });
 const button = (name) => frame.getByRole("button", { name, exact: true });
+async function verifyManager() {
+  await page.waitForURL(
+    (url) =>
+      url.searchParams.get("tab") === "execution" &&
+      url.searchParams.get("detail") === "manager" &&
+      !!url.searchParams.get("root"),
+  );
+  await button("补充与确认").waitFor();
+  assert.equal(await frame.getByLabel("事项名称").isVisible(), false);
+  assert.equal(await frame.getByRole("tab", { name: "角色讨论" }).count(), 0);
+}
 async function submit(label, method = "workflow.step.confirm") {
   active = method;
   const ack = page.waitForResponse(
@@ -199,13 +210,18 @@ try {
     } else {
       await button("提交给业务分析师").click();
     }
+    await verifyManager();
     await button("业务说明与样例").click();
     await button("按本版业务说明试算").waitFor({ timeout: 90000 });
+    await frame.getByRole("tab", { name: "工作流程", exact: true }).click();
     await frame
-      .getByLabel("阶段进度")
+      .getByLabel("阶段进度", { exact: true })
       .getByText(/步骤已完成/)
       .first()
       .waitFor();
+    await frame.getByRole("tab", { name: "团队主管", exact: true }).click();
+    await verifyManager();
+    await button("业务说明与样例").click();
     assert.equal(await frame.getByText(/领域页面未声明此 RPC 权限/).count(), 0);
     assert(await button("确认本版完整需求").isDisabled());
     await button("按本版业务说明试算").click();
@@ -299,6 +315,7 @@ try {
     await upload("第二份输入", "corrected", "人工.xlsx");
     await screenshot("revision");
     await button("确认提交关联修订").click();
+    await verifyManager();
     await button("业务说明与样例").click();
     await frame
       .getByText(/请核对跨日班组。/)
@@ -311,7 +328,11 @@ try {
     await screenshot("reopened");
   } else {
     assert.equal(stage, "verify");
-    await button("继续办理").click();
+    await button("查看详情").waitFor();
+    assert.equal(await button("上线与运行").count(), 0);
+    assert.equal(await button("业务说明与样例").count(), 0);
+    await button("查看详情").click();
+    await verifyManager();
     await button("上线与运行").click();
     await frame.getByText("首单已核验，交接完成", { exact: true }).waitFor();
     await screenshot("handed-over");

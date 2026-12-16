@@ -1,10 +1,10 @@
 # Domain Service 领域服务与外部请求
 
-**架构设计与首版接入 · 2026-12-15**
+**架构设计与同 Host 服务组合 · 2026-12-16**
 
 首版 Host 已接入 `service.*`、请求事件及文件传输。具体权限、可调用字段与恢复限制见[接入参考](reference/domain-service-api.md)。设计目标的分项验证见[执行记录](../plans/domain-services/EXECUTION.md)。
 
-领域包可以提供服务，也可以作为调用方。外部 L3、内置 L3 和内部 L2 共享服务定义及请求语义，各自使用独立身份与授权。统一注册与嵌套调用是[本轮目标](../plans/domain-onboarding-service/PLAN.md)。在计划实施前，现有接口仍按上述接入参考使用。
+领域包可以提供服务，也可以作为调用方。外部 L3、内置 L3 和内部 L2 共享服务定义及请求语义，各自使用独立身份与授权。[统一注册与嵌套调用](../../crates/host/src/services/registry.rs)采用项目间显式绑定。实际范围和验收证据见[本轮记录](../plans/domain-onboarding-service/EXECUTION.md)。
 
 外部网站可以提交一次完整的业务请求，拿到编号后立即离开。DevDesk 负责在后台完成工作，按请求提供进度、交互待办、过程文件和最终结果。用户可以稍后回来取件，也可以在请求结束前取消。DevDesk 工作台保留现有功能，与外部系统共用业务实现和决定记录。
 
@@ -66,7 +66,7 @@ sequenceDiagram
 
 ## 服务注册与调用范围
 
-**目标设计。** L0 从包清单及项目当前激活的版本生成统一的领域服务注册表。复用项目的[服务目录与发布记录](../../crates/host/src/services/mod.rs)及[委托入口](../../crates/host/src/domains/delegation.rs)。注册表提供查找与解析，包、授权、委托和执行账本各自保留权威记录。避免要求管理员为同一业务维护两套版本和目标。
+**同 Host 实现。** L0 从包清单及项目当前激活的版本生成统一的领域服务注册表。复用项目的[服务目录与发布记录](../../crates/host/src/services/mod.rs)及[委托入口](../../crates/host/src/domains/delegation.rs)。注册表提供查找与解析，包、授权、委托和执行账本各自保留权威记录。避免要求管理员为同一业务维护两套版本和目标。
 
 先核实[组织和业务范围](organization-boundaries.md#从接入到交接的边界)，再在范围内解析服务。运营方的同一接入服务可以为多家企业办理事项。根请求代表的客户、下游服务的提供方及实际操作人分别记录。每一跳核对委托目的和数据去向，不能凭同一根请求扩大权限。用量从[实际消耗回执](organization-boundaries.md#嵌套调用的用量与成本)归集，普通进度事件不携带内部计价和其他客户明细。
 
@@ -211,9 +211,9 @@ stateDiagram-v2
 
 ## 现有基础与验收边界
 
-当前[清单](../../schemas/domain-package.schema.json)已支持 `services`。[服务运行时](../../crates/host/src/services/)提供按项目和版本发布、受理、待办、事件和文件等能力。日报新请求可由服务独立执行。工作台会话不授予外部服务权限。[同 Host 委托](../../crates/core/src/workflow/delegation/mod.rs)已有来源、预算、补问与签收约束。现有外部接入请求在 H1 交付定义，后续阶段由内部流程跟进。统一注册、嵌套服务调用及全流程根请求尚待实施。
+当前[清单](../../schemas/domain-package.schema.json)已支持 `services`。[服务运行时](../../crates/host/src/services/)提供按项目和版本发布、受理、待办、事件和文件等能力。日报新请求可由服务独立执行。工作台会话不授予外部服务权限。[同 Host 委托](../../crates/core/src/workflow/delegation/mod.rs)已有来源、预算、补问与签收约束。保留 `domain-onboarding.intake` v1 在 H1 交付定义的历史语义。新服务 `domain-onboarding.lifecycle` v1 跟踪建模、授权研发、验证、发布和首单交接。外部始终使用同一个接入请求号，试点业务和后续独立变更各有新请求号。具体授权和示例见[接入参考](reference/domain-service-api.md#领域接入与交接)。
 
-下列条件用于评估设计。逐项实际结果和范围见[统一验收记录](../plans/domain-services/EXECUTION.md)。
+下列条件用于评估设计。已有日报与工作台见[统一验收记录](../plans/domain-services/EXECUTION.md)。嵌套调用、实际接入、研发委托及发布分别见[本轮放行记录](../plans/domain-onboarding-service/EXECUTION.md)。中立业务的独立发布演练与接入团队从零完成新业务的证据分开记录。
 
 | 核心场景 | 必须观察到的结果 |
 |---|---|

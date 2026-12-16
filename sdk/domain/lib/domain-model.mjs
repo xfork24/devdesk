@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { digest } from "./model-revision.mjs";
+import { compileService } from "./service-model.mjs";
 import { goalPage } from "./model-goal.mjs";
 import { team, workers, child, validateNesting } from "./model-team.mjs";
 import { Failure } from "./sdk.mjs";
@@ -176,6 +177,7 @@ function catalogDigest(catalog) {
 // The pilot emits only configuration sources. Executable implementations stay in
 // the regular SDK/Host contracts; the compiler has no model or network calls.
 export function compileDomainModel(model, sdk, proof, report) {
+  if (model.kind === "service") return compileService(model);
   const { domain, entities, deliveries, workflows, bindings } = model;
   const ref = (key) => `${domain.id}.${key}:${domain.revision}`;
   const shapes = object(deliveries, ([key, d]) => [

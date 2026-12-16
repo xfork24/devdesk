@@ -1,10 +1,12 @@
-import { type Row, conversationTime, displayText } from "@devdesk/web-sdk";
+import type { Row } from "../sdk/rpc-types";
+import { conversationTime } from "../sdk/conversation-time";
+import { displayText } from "../sdk/display-text";
 import {
   DiscussionLink,
   RawJsonLink,
   ReadingLink,
   WorkflowMaterialLink,
-} from "@devdesk/web-kit";
+} from "./reading";
 import { useEffect, useRef } from "react";
 import { readingTime } from "./workflow-record-data";
 import { ExecutionGroup } from "./WorkflowExecutionDirectory";
@@ -158,14 +160,14 @@ export function WorkflowControllerDirectory({
   return (
     <ExecutionGroup
       label="编排控制"
-      className="sd-execution-stage sd-controller-directory"
+      className="wf-execution-stage wf-controller-directory"
       reveal={selectedTurn}
     >
       <ExecutionGroup
         label="团队主管"
         count={rows.length}
         countLabel={offset || nextOffset ? "轮 · 当前页" : "轮"}
-        className="sd-execution-role"
+        className="wf-execution-role"
         reveal={linkedTurn}
       >
         {rows.map((row) => {
@@ -173,7 +175,7 @@ export function WorkflowControllerDirectory({
           return (
             <button
               key={row.turn_id}
-              className="sd-reading-entry"
+              className="wf-reading-entry"
               aria-current={row.turn_id === selectedTurn}
               onClick={() => onSelect(row)}
             >
@@ -207,11 +209,13 @@ export function WorkflowControllerRecord({
   ownerId,
   stepNames,
   materialNames,
+  actorName,
 }: {
   row: Row;
   projectId: string;
   ownerId: string;
   stepNames: Map<string, string>;
+  actorName?: string;
   materialNames: Map<string, string>;
 }) {
   const anchor = useRef<HTMLElement>(null);
@@ -226,18 +230,14 @@ export function WorkflowControllerRecord({
       <h3>团队主管 · 编排控制</h3>
       <section
         aria-label={displayText(`编排轮次 ${turnId}`)}
-        className="sd-execution-fact"
+        className="wf-execution-fact"
       >
         <h4>{readingTime(row.started)}</h4>
         <p className="muted">
           {displayText(
             [
               row.instance_name,
-              row.actor?.role_ref?.startsWith(
-                "software-development.role-project-manager:",
-              )
-                ? `Team Manager（旧称 ${row.actor.name}）`
-                : row.actor?.name,
+              actorName ?? row.actor?.name,
               row.finished && `结束 ${readingTime(row.finished)}`,
             ]
               .filter(Boolean)
@@ -251,7 +251,7 @@ export function WorkflowControllerRecord({
               <p>{displayText(triggerTitle(row.trigger))}</p>
               {displayText(triggerLabels(row.trigger, stepNames).join("；"))}
               {row.trigger?.events?.map((event: Row, index: number) => (
-                <div className="sd-reading-links" key={index}>
+                <div className="wf-reading-links" key={index}>
                   {event.execution_id && (
                     <ReadingLink
                       detail="records"

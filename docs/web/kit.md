@@ -1,18 +1,18 @@
 # Web Kit 组件参考（`@devdesk/web-kit`）
 
-`web/src/kit/`（共 **56 个源文件**：入口 `kit-main.ts` + **47 个公开导出模块** + **8 个内部实现模块**）封装了所有内核级概念的通用 UI 组件与 Hooks。它被 Web Core 构建为固定模块 `/assets/devdesk-kit.mjs`，版本与 Web Core 同步（当前 `kit: "0.6"`），既服务于空领域核心页，也供所有领域插件按需复用，从而使不同业务领域共享同一套配置管理、工作流监控、角色讨论、运行环境与材料阅读体验。
+`web/src/kit/` 封装各领域共享的界面和 Hooks。Web Core 从 [kit-main.ts](../../web/src/kit/kit-main.ts) 构建 `/assets/devdesk-kit.mjs`。公开接口以该入口导出为准，当前版本为 `0.6`。
 
 ---
+
+启用 `workbench.pages` 中的 `execution` 后，领域包首页模块可选择导出 `WorkflowManagerPage`，在「执行与交付」的「团队主管」中提供本领域的办理界面。SDK 生成入口沿用原包声明的 RPC 权限。缺少该导出的包继续使用通用工作台。材料和执行记录沿用共享阅读布局。流程会话链接定位到左侧「角色讨论」的具体会话和轮次。
 
 ## 模块分类与公开/内部边界
 
-`web/src/kit/` 按 5 大功能域组织；以下 **8 个模块仅作为内部实现**，不经 `kit-main.ts` 对外暴露：
-- 角色讨论与经验内部拆分（7 个）：`ConversationContent.tsx`、`conversation-events.ts`、`conversation-reply.ts`、`conversation-tools.ts`、`RoleExperience.tsx`、`ExperienceSnapshot.tsx`、`experience-reference.ts`
-- 测试报告渲染内部组件（1 个）：`TestReport.tsx`（由 `DeliveryContent.tsx` 内部调用）
+以下按使用场景列出主要模块。领域前端通过 `@devdesk/web-kit` 使用共享组件。角色讨论、测试报告和通用工作台内部使用的子组件由各自入口装配。
 
 ---
 
-## A. 配置管理框架与编辑器（14 文件）
+## A. 配置管理框架与编辑器
 
 用于全局与项目级配置目录的浏览、创建、修订、差异比较、规范校验与引用追踪：
 
@@ -30,12 +30,17 @@
 
 ---
 
-## B. 工作流编排与执行视图（13 文件）
+## B. 工作流编排与执行视图
 
 覆盖声明式工作流的 authoring（编写/草稿/发布）与运行期实例监控、人工输入/确认及失败解释：
 
 | 模块 | 主要导出与职责 |
 | --- | --- |
+| `DomainWorkspace.tsx`、`WorkflowExecutionPages.tsx` | 按页面声明与 RPC 权限装配工作台、当前工作选择、详情和跳转 |
+| `WorkflowNavigation.tsx` | 工作选择器和页签导航 |
+| `WorkflowReadingPane.tsx`、`useRetainedReading.ts` | 左侧目录、右侧正文及阅读状态 |
+| `WorkflowMaterials.tsx`、`WorkflowSourceMaterials.tsx` | 材料目录、来源与正文阅读 |
+| `WorkflowExecutionDirectory.tsx`、`WorkflowControllerRecords.tsx`、`workflow-record-data.ts` | 按阶段和角色组织执行记录，定位主管轮次和执行回执 |
 | `WorkflowManager.tsx` | 声明式 Workflow 编辑、草稿保存/升级/删除、依赖图校验、发布与停用 |
 | `WorkflowInstanceView.tsx` | 工作流实例完整运行视图：阶段进度、步骤列表、执行回执、人工确认/拒绝、人工补充输入、异常核对与返工操作 |
 | `WorkflowStageProgress.tsx` | 按 `stages` 聚合展示工作流阶段进度条与当前阻塞点 |
@@ -52,7 +57,7 @@
 
 ---
 
-## C. 角色讨论与经验沉淀（1 公开 + 7 内部）
+## C. 角色讨论与经验沉淀
 
 对外仅通过 **`RoleConversation.tsx`** 暴露统一的角色讨论工作台（支持按项目或全局作用域开启/切换/删除会话、指定 `preferredAgentId`、深度定位至特定 `session_id` / `turn_id` 以及经验回溯回调 `onLocateExperience`），内部拆分 7 个专用模块：
 
@@ -64,7 +69,7 @@
 
 ---
 
-## D. 设置、内核连接、运行环境、权限、模板与集成（13 文件）
+## D. 设置、内核连接、运行环境、权限、模板与集成
 
 | 模块 | 主要导出与职责 |
 | --- | --- |
@@ -79,7 +84,7 @@
 
 ---
 
-## E. 材料阅读、交付内容、Markdown 与测试报告（5 公开 + 1 内部）
+## E. 材料阅读、交付内容、Markdown 与测试报告
 
 | 模块 | 主要导出与职责 |
 | --- | --- |

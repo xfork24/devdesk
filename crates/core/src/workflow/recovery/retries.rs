@@ -536,7 +536,10 @@ impl Engine {
                 };
                 next.inputs.clear();
                 next.input_digest.clear();
-                next.rework = Some(StepReworkContext {
+                next.rework = (current.id == execution.id
+                    || crate::workflow_rework::has_prior_attempt(current)
+                    || !outputs.is_empty())
+                .then(|| StepReworkContext {
                     assessment: if let Some(assessment) = assessment {
                         if current.id == execution.id {
                             assessment.clone()
@@ -622,6 +625,10 @@ impl Engine {
             next.budget_waited_ms = 0;
             next.reason.clear();
             next.runtime_context = Value::Null;
+            if rework && current.failure.is_some() && next.rework.is_some() {
+                next.runtime_context =
+                    json!({"rework_failure":crate::workflow_recovery::failure_evidence(current)});
+            }
             if !rework && current.id == execution.id {
                 super::retry_drafts::freeze(
                     self,
@@ -666,7 +673,9 @@ impl Engine {
                 } else {
                     "manager"
                 };
-                self.prepare_workflow_repair_attempt(commit, &selected, &next, &action, phase)?;
+                self.prepare_workflow_repair_attempt(
+                    commit, &selected, &next, &action, phase, None,
+                )?;
             }
             commit.replace_step(&selected, &mut next)?;
             if current.id == execution.id {

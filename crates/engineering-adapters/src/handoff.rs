@@ -124,6 +124,13 @@ fn evidence(target: &Engine, ticket: &Value, report: &Value) -> Result<Value> {
         Ok(pin)
     };
     let publication = &merge["publication"];
+    if ticket["request"]["entry"] == "sdk.domain-package.v2" {
+        require(
+            ticket["service_binding"].is_string()
+                && value(ticket, "service_baseline")? == value(publication, "target_revision")?,
+            "合并目标与本次服务的授权基线不一致",
+        )?;
+    }
     let source = regression("source_regression", value(publication, "source_revision")?)?;
     let candidate = regression("candidate_regression", value(publication, "revision")?)?;
     require(

@@ -1,3 +1,8 @@
+import {
+  lifecycleService,
+  publishServiceFlow,
+  publishGlmAlternatives,
+} from "./service-contract.mjs";
 import { publishLifecycle } from "./lifecycle.mjs";
 import { publishExpansion } from "./expansion.mjs";
 import { publishBlueprint } from "./blueprint.mjs";
@@ -22,7 +27,7 @@ const target = resolve(process.argv[2]);
 const domain = {
   id: "domain-onboarding",
   name: "领域接入",
-  version: "0.4.2",
+  version: "0.5.0",
   revision: 1,
 };
 const input = {
@@ -504,7 +509,8 @@ for (const name of manifest.requires.rpc)
 const intake = JSON.parse(
   readFileSync(join(import.meta.dirname, "intake.json"), "utf8"),
 );
-manifest.services = [intake];
+const lifecycle = lifecycleService(intake);
+manifest.services = [intake, lifecycle];
 manifest.runtime = {
   entry: "runtime/worker.mjs",
   handlers: {
@@ -517,9 +523,14 @@ manifest.runtime = {
     },
   },
 };
+manifest.runtime.handlers[lifecycle.handler] = structuredClone(
+  manifest.runtime.handlers[intake.handler],
+);
 files.set(
   manifest.runtime.entry,
-  readFileSync(join(import.meta.dirname, "intake.mjs"), "utf8"),
+  readFileSync(join(import.meta.dirname, "intake.mjs"), "utf8") +
+    "\n" +
+    readFileSync(join(import.meta.dirname, "service-worker.mjs"), "utf8"),
 );
 manifest.workbench = {
   businessLayout: false,
@@ -739,6 +750,8 @@ const blueprintModule = join(sdkRoot, "lib/team-definition.mjs");
 publishBlueprint(files, defaults, await import(blueprintModule));
 publishExpansion(files, defaults);
 publishLifecycle(files, defaults);
+publishServiceFlow(files, defaults);
+publishGlmAlternatives(files, defaults);
 files.set("ui/web/team-definition.mjs", readFileSync(blueprintModule, "utf8"));
 refreshCatalogDigest(files);
 for (const name of ["onboarding.css", "attachments.mjs", "target.mjs"]) {

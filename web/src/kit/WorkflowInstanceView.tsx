@@ -27,6 +27,7 @@ import { WorkflowStageProgress } from "./WorkflowStageProgress";
 
 type Props = {
   nested?: boolean;
+  showRecoveryDetails?: boolean;
   inlineReferences?: boolean;
   parentCancellationRequested?: boolean;
   request: Request;
@@ -71,6 +72,25 @@ const stateLabels: Record<string, string> = {
   needs_reconciliation: "需要核对",
 };
 const approvalStatuses = ["waiting_confirmation", "awaiting_acceptance"];
+
+// Rework advances round. Technical retries keep the round and replace the
+// execution. Only a readiness receipt can tell us the remaining allowance.
+function recoveryLabel(recovery: Row) {
+  const { kind, remaining, status } = recovery;
+  const stopped = status === "exhausted";
+  const technical = ["technical_failure", "agent_diagnosis"].includes(kind);
+  if (technical && Number.isSafeInteger(remaining)) {
+    if (!stopped || remaining === 0)
+      return "自动技术重试剩余 " + remaining + " 次";
+    return "自动恢复已停止，技术重试剩余 " + remaining + " 次";
+  }
+  if (stopped) {
+    if (kind === "review_rework") return "自动返工已停止";
+    if (kind === "agent_output_repair") return "自动修订已停止";
+    return "自动恢复已停止";
+  }
+  return status === "needs_manager" ? "待团队主管恢复" : "";
+}
 const waitingStatuses = ["waiting_input", ...approvalStatuses];
 const qualificationStatuses = [
   ...waitingStatuses,
@@ -248,6 +268,7 @@ export function WorkflowInstanceView({
   request,
   record,
   nested = false,
+  showRecoveryDetails = false,
   inlineReferences = false,
   parentCancellationRequested = false,
   projectId,
@@ -801,6 +822,10 @@ export function WorkflowInstanceView({
                   ].includes(execution.reconciliation?.resolution);
                   const unmet = completion?.satisfied === false;
                   const recovery = completion?.recovery;
+                  const past =
+                    showRecoveryDetails &&
+                    (["completed", "cancelled"].includes(runtime.status) ||
+                      ["completed", "skipped"].includes(execution.status));
                   const managerRecovering =
                     ["needs_manager", "in_flight"].includes(recovery?.status) &&
                     (completion?.manager_assigned === true ||
@@ -919,12 +944,15 @@ export function WorkflowInstanceView({
                           className={`workflow-badge workflow-status-${execution.status}`}
                         >
                           {displayText(
-                            recovery?.status === "exhausted"
-                              ? "自动重试额度已用完"
-                              : recovery?.status === "needs_manager"
-                                ? "待团队主管恢复"
-                                : stateLabels[execution.status] ||
-                                  execution.status,
+                            showRecoveryDetails
+                              ? stateLabels[execution.status] ||
+                                  execution.status
+                              : recovery?.status === "exhausted"
+                                ? "自动重试额度已用完"
+                                : recovery?.status === "needs_manager"
+                                  ? "待团队主管恢复"
+                                  : stateLabels[execution.status] ||
+                                    execution.status,
                           )}
                         </span>
                       </ActionButton>
@@ -937,7 +965,19 @@ export function WorkflowInstanceView({
                             definition.executor?.type ||
                             "执行方式未记录",
                         )}{" "}
-                        · 第 {displayText(execution.round)} 轮
+                        · {showRecoveryDetails ? "步骤第 " : "第 "}
+                        {displayText(execution.round)} 轮
+                        {showRecoveryDetails && (
+                          <>
+                            {execution.retry_of && " · 本轮重试"}
+                            {execution.round > 1 &&
+                              "（返工进入新一轮，技术重试沿用本轮）"}
+                            {!past &&
+                              recovery &&
+                              recoveryLabel(recovery) &&
+                              " · " + recoveryLabel(recovery)}
+                          </>
+                        )}
                         {execution.status === "completed" &&
                         workflowReceiptSummary(execution.outcome) ? (
                           <>
@@ -1327,25 +1367,28 @@ export function WorkflowInstanceView({
                               }}
                             />
                           ) : null}
-                          {platformMaterial && (
+                          {platformMaterial && !past && (
                             <p role="status">
                               {recovery?.status === "exhausted"
                                 ? "原会话的补充轮次已用完，请核对调度 Agent 的恢复记录。"
                                 : "等待平台材料。调度 Agent 转交已封存的原始材料后继续执行。"}
                             </p>
                           )}
-                          {recovery && !platformMaterial && !reconciling && (
-                            <p role="status">
-                              {recovery.reason
-                                ? `${displayText(recovery.reason)} `
-                                : ""}
-                              {recovery.status === "exhausted"
-                                ? "请核对失败回执和已尝试的修复。"
-                                : recovery.reason
-                                  ? ""
-                                  : "调度 Agent 将核对执行记录并安排修复和重试。"}
-                            </p>
-                          )}
+                          {recovery &&
+                            !past &&
+                            !platformMaterial &&
+                            !reconciling && (
+                              <p role="status">
+                                {recovery.reason
+                                  ? `${displayText(recovery.reason)} `
+                                  : ""}
+                                {recovery.status === "exhausted"
+                                  ? "请核对失败回执和已尝试的修复。"
+                                  : recovery.reason
+                                    ? ""
+                                    : "调度 Agent 将核对执行记录并安排修复和重试。"}
+                              </p>
+                            )}
                           {showApproval && (
                             <>
                               {unmet ? (
@@ -1407,6 +1450,7 @@ export function WorkflowInstanceView({
                                 <div className="workflow-inline-subflow">
                                   <WorkflowInstanceView
                                     nested
+                                    showRecoveryDetails={showRecoveryDetails}
                                     inlineReferences={inlineReferences}
                                     parentCancellationRequested={
                                       cancellationRequested

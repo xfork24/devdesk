@@ -207,6 +207,14 @@ export function listBranches({ feature_id }, core) {
 
 export const handlers = {
   "software-development.intake": intake,
+  "software-development.feasibility": technicalTask("software-development.feasibility"),
+  "software-development.solution-design": technicalTask("software-development.solution-design"),
+  "software-development.prototype": technicalTask("software-development.prototype"),
+  "software-development.verification": technicalTask("software-development.verification"),
+  "software-development.package-delivery": observeDelivery("software-development.package-delivery"),
+  "software-development.package-change": observeDelivery("software-development.package-change"),
+  "software-development.package-repair": observeDelivery("software-development.package-repair"),
+
   [planBranch]: (input) => worktreeBranch(input),
   ["software-development.delivery.authorize"]: (input) => authorizeDelivery(input),
   [connect]: (input) => connectProject(input),
@@ -399,4 +407,377 @@ function intake({ input, files, receipt, state, request_id }) {
   return advance("delivered",{kind:"complete",files:[receipt.file_id],result:{
     stage:"design_approved",file_id:receipt.file_id,sha256:receipt.sha256,output_digest:state.output_digest,approval_digest:state.approval_digest,
   }},"设计文档已确认，工程交付另行核对");
+}
+
+// Internal research is deterministic work inside the read-only Worker. A task
+// has no repository, production tools, mutable module state or filesystem.
+const technicalFailure = (message) => {
+  throw refuse("invalid_experiment", message);
+};
+function canonical(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
+  if (!value || typeof value !== "object") return JSON.stringify(value);
+  return (
+    "{" +
+    Object.keys(value)
+      .sort()
+      .map((key) => JSON.stringify(key) + ":" + canonical(value[key]))
+      .join(",") +
+    "}"
+  );
+}
+async function digest(value) {
+  const bytes = new TextEncoder().encode(canonical(value));
+  const hash = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(hash)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+function technicalTask(service) {
+  return async ({ request_id, input, files, state }) => {
+    if (files.length) technicalFailure("技术任务仅接收获准的结构化样例");
+    const { question_id, model_revision, clauses, question } = input;
+    const scope = { question_id, model_revision, clauses };
+    if (!state)
+      return {
+        state: { phase: "run" },
+        effect: { kind: "continue" },
+        progress: { stage: "核对技术问题", question_id, model_revision },
+      };
+    const common = {
+      service,
+      ...scope,
+      question,
+      execution: request_id,
+      limitations: [],
+      unknowns: [],
+    };
+    const experiment =
+      service.endsWith(".prototype") || service.endsWith(".verification");
+    const result = experiment
+      ? await runExperiment(service, input, scope)
+      : investigate(service, input);
+    return {
+      state: { phase: "reported" },
+      progress: {
+        stage: "技术回报已封存",
+        question_id,
+        model_revision,
+        conclusion: result.conclusion,
+      },
+      effect: { kind: "complete", files: [], result: { ...common, ...result } },
+    };
+  };
+}
+function investigate(service, input) {
+  const samples = input.examples ?? [];
+  const collisions = [];
+  const numericKeys = new Map();
+  for (const key of samples) {
+    if (key.trim() === "" || !Number.isFinite(Number(key))) continue;
+    const normalized = String(Number(key));
+    if (numericKeys.has(normalized) && numericKeys.get(normalized) !== key)
+      collisions.push({ keys: [numericKeys.get(normalized), key], normalized });
+    else numericKeys.set(normalized, key);
+  }
+  const limitations = [
+    "只核对声明的能力和获准样例，未执行正式研发或业务验收。",
+  ];
+  const explanation = collisions.length
+    ? [
+        "数值解释会合并不同原文。已丢失的编码不能由数值唯一还原，须补充可信文本来源。",
+      ]
+    : [];
+  if (service.endsWith(".feasibility")) {
+    const evidence = input.constraints.map((constraint) => ({
+      constraint,
+      available: input.capabilities.includes(constraint),
+      layer: /^(?:L[0-3])\b/.exec(constraint)?.[0] ?? "unknown",
+      verify: "使用正反例单独验证该约束",
+    }));
+    const unknowns = evidence
+      .filter((item) => !item.available)
+      .map((item) => item.constraint);
+    return {
+      conclusion: !input.capabilities.length
+        ? "insufficient"
+        : unknowns.length || collisions.length
+          ? "conditional"
+          : "supported",
+      evidence,
+      collisions,
+      findings: explanation,
+      unknowns,
+      limitations,
+    };
+  }
+  const evidence = input.alternatives.map((option) => ({
+    option,
+    constraints: input.constraints,
+    compatibility: "保留原样例，按原版和新版分别核对识别结果",
+    impact: "输入校验、标识归一与已有记录的可追溯性",
+  }));
+  return {
+    conclusion: "conditional",
+    evidence,
+    collisions,
+    findings: explanation,
+    interface: {
+      input: "保留原始标识的记录",
+      output: "按已确认规则返回结果或提出补件",
+    },
+    unknowns: [input.question],
+    limitations,
+    decisions: input.alternatives,
+  };
+}
+
+function groupRows(input) {
+  if (input?.source_lost === true) return null;
+  if (
+    !["number", "text"].includes(input?.key_type) ||
+    !Array.isArray(input.rows) ||
+    !input.rows.length ||
+    input.rows.length > 512
+  )
+    technicalFailure("请提供有界记录及明确键类型");
+  return input.rows.map(({ key, value }) => {
+    if (typeof key !== "string" || !key.trim() || !Number.isFinite(value))
+      technicalFailure("记录须含非空原始键和有限数值");
+    if (input.key_type === "number" && !Number.isFinite(Number(key)))
+      technicalFailure("键不是有效数值");
+    return [input.key_type === "number" ? String(Number(key)) : key, value];
+  });
+}
+function sum(items) {
+  if (
+    !Array.isArray(items) ||
+    items.length > 512 ||
+    !items.every(Number.isFinite)
+  )
+    technicalFailure("需要有界的数值样本");
+  const total = items.reduce((n, v) => n + v, 0);
+  if (!Number.isFinite(total)) technicalFailure("总和超出数值范围");
+  return total;
+}
+function evaluate(transform, input) {
+  if (transform === "identity") return input;
+  if (transform === "trim" && typeof input === "string") return input.trim();
+  if (transform === "sum") return sum(input);
+  if (transform !== "group_sum") technicalFailure("不支持的实验方法或输入");
+  const rows = groupRows(input);
+  if (!rows) return { status: "needs_input" };
+  const totals = new Map();
+  for (const [key, value] of rows)
+    totals.set(key, sum([totals.get(key) ?? 0, value]));
+  return { groups: Object.fromEntries(totals) };
+}
+// A separate reference calculation never reads the prototype's output or
+// trusts a supplied "actual"/"passed" value. The verification service repeats
+// the candidate calculation and compares both with the frozen expectation.
+function reference(transform, input) {
+  if (transform === "trim") return input.replace(/^\s+|\s+$/gu, "");
+  if (transform === "sum") return input.reduceRight((a, b) => a + b, 0);
+  if (transform === "identity") return input;
+  const rows = groupRows(input);
+  if (!rows) return { status: "needs_input" };
+  const keys = [...new Set(rows.map((row) => row[0]))];
+  return {
+    groups: Object.fromEntries(
+      keys.map((key) => [
+        key,
+        sum(rows.filter((row) => row[0] === key).map((row) => row[1])),
+      ]),
+    ),
+  };
+}
+async function runExperiment(service, input, scope) {
+  const { transform = "identity", stop_after, cases } = input;
+  const verification = service.endsWith(".verification");
+  if (
+    canonical(cases).length > 65536 ||
+    !cases.length ||
+    stop_after < 1 ||
+    stop_after > 32
+  )
+    technicalFailure("样例或停止条件超出试验预算");
+  const modes =
+    transform === "group_sum"
+      ? [
+          ...new Set(
+            cases
+              .filter((row) => !row.input?.source_lost)
+              .map((row) => row.input.key_type),
+          ),
+        ]
+      : [];
+  if (modes.length > 1) technicalFailure("同一试验不能混用多种键解释");
+  const recipe = {
+    runtime: "isolated-js-v1",
+    transform,
+    key_type: modes[0] ?? null,
+    ...scope,
+  };
+  const candidate_sha256 = await digest({
+    recipe,
+    implementation: [evaluate, groupRows, sum].map(String),
+  });
+  if (verification && input.candidate_sha256 !== candidate_sha256)
+    technicalFailure("独立验证须绑定相同问题、模型、依赖和实验方法");
+  const outcomes = [];
+  for (const [index, item] of cases.slice(0, stop_after).entries()) {
+    const actual = evaluate(transform, item.input);
+    const expected = item.expected;
+    const verified =
+      !verification ||
+      canonical(actual) === canonical(reference(transform, item.input));
+    outcomes.push({
+      index,
+      expected,
+      actual,
+      passed: verified && canonical(actual) === canonical(expected),
+    });
+  }
+  const unexpected = outcomes.filter((row) => !row.passed);
+  const unverified = cases.length - outcomes.length;
+  const conclusion = unexpected.length
+    ? "refuted"
+    : unverified
+      ? "insufficient"
+      : "supported";
+  const findings = unexpected.map(
+    (row) => "样例 " + (row.index + 1) + " 的实际结果与预期不一致。",
+  );
+  if (modes.length || transform === "group_sum")
+    findings.push("原始键缺失时无法可靠还原，须要求提供可信来源。");
+  return {
+    verdict: conclusion,
+    conclusion,
+    status: "completed",
+    candidate_sha256,
+    evidence: [
+      {
+        recipe,
+        algorithm: verification ? "independent_replay" : "prototype",
+        input_sha256: await digest(cases),
+        stop_after,
+        executed: outcomes.length,
+        unverified,
+        hypothesis: input.hypothesis ?? null,
+      },
+    ],
+    cases: outcomes,
+    findings,
+    unknowns: unverified ? ["额度内未验证全部样例"] : [],
+    limitations: ["只适用于绑定版本和获准样例，技术结论不授予验收或上线权限。"],
+    cleanup: { status: "released", scope: "worker-local", retained_files: 0 },
+  };
+}
+
+// The Host supplies the authoritative, freshly checked original ticket.
+// No child service is allowed to create, sign for or merge a Feature itself.
+function observeDelivery(service) {
+  return ({ delegation, mode }) => {
+    if (
+      !delegation ||
+      delegation.service !== service ||
+      !delegation.delegation_id
+    )
+      throw refuse("invalid_delegation", "缺少本次服务的正式委托");
+    const {
+      delegation_id,
+      status,
+      report_digest,
+      target_owner,
+      target_root,
+      report,
+      question,
+    } = delegation;
+    const state = { delegation_id, status, revision: delegation.revision };
+    const progress = { stage: "研发受理", status, ...delegation.progress };
+    if (status === "waiting_input" && question?.id && mode === "interactive")
+      return {
+        state,
+        progress: { stage: "研发需要补充事实" },
+        effect: {
+          kind: "interaction",
+          relay: true,
+          allow_supervisor: question.allow_supervisor === true,
+          role: "requester",
+          actions: ["answer"],
+          data: { question_id: question.id, question: question.text },
+          schema: {
+            type: "object",
+            additionalProperties: false,
+            required: ["input"],
+            properties: {
+              input: { type: "string", pattern: "\\S", maxLength: 8192 },
+              intent: { enum: ["supplement", "change_requirements"] },
+            },
+          },
+        },
+      };
+    if (["cancelled", "rejected", "failed", "expired"].includes(status))
+      return {
+        state,
+        progress,
+        effect: {
+          kind: "fail",
+          message: "本次研发委托未完成，需核对状态或重新授权",
+        },
+      };
+    if (status === "reported")
+      return {
+        state,
+        progress: { stage: "等待主管核对并签收", status, report_digest },
+        effect: { kind: "wait", seconds: 5 },
+      };
+    if (status !== "accepted")
+      return {
+        state,
+        progress: {
+          ...progress,
+          stage:
+            progress.status === "needs_reconciliation"
+              ? "等待核对研发执行结果"
+              : status === "blocked" || progress.status === "failed" || progress.waiting_recovery
+                ? "等待研发恢复"
+                : progress.status === "planning"
+                  ? "研发规划中"
+                  : target_root
+                    ? "研发执行中"
+                    : "等待研发受理",
+        },
+        effect: { kind: "wait", seconds: 5 },
+      };
+    const pkg = report?.package;
+    if (
+      !target_owner ||
+      !target_root ||
+      !report_digest ||
+      !pkg?.candidate ||
+      pkg.archive?.sha256 !== pkg.archive_sha256 ||
+      pkg.candidate.commit !== pkg.commit
+    )
+      throw refuse("candidate_missing", "受托回报缺少受管候选及其来源");
+    return {
+      state,
+      progress: { stage: "研发交付已回报" },
+      effect: {
+        kind: "complete",
+        files: [],
+        result: {
+          service,
+          delegation_id,
+          status,
+          feature_id: target_owner,
+          workflow_id: target_root,
+          report_digest,
+          request_key: delegation.request_key,
+          request_revision: pkg.request_revision,
+          candidate: { ...pkg.candidate, archive_sha256: pkg.archive_sha256 },
+        },
+      },
+    };
+  };
 }

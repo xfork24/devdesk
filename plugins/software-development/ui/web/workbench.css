@@ -457,23 +457,6 @@
   color: #b68a58;
   border-color: #f1e2cc;
 }
-.sd-feature-picker {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 18px;
-  margin-bottom: 21px;
-}
-.sd-feature-picker label {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-.sd-feature-picker select {
-  margin: 0;
-  max-width: 100%;
-}
 .sd-toolbar {
   padding: 17px 20px;
   display: flex;
@@ -846,13 +829,6 @@
   .sd-feature-branch-queue ul {
     margin-inline-start: 5px;
   }
-  .sd-feature-picker {
-    flex-wrap: wrap;
-  }
-  .sd-feature-picker label {
-    min-width: 0;
-    width: 100%;
-  }
   .sd-run-row {
     gap: var(--devdesk-space-5);
   }
@@ -975,19 +951,6 @@
 .sd-workflow-node.sd-status-failed,
 .sd-workflow-node.sd-status-blocked {
   border-top-color: var(--devdesk-status-danger);
-}
-.sd-detail-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--devdesk-space-2);
-  border-bottom: 1px solid var(--border, #dfe3e7);
-  margin: var(--devdesk-space-8) 0 22px;
-  padding-bottom: 9px;
-}
-.sd-detail-tabs [aria-selected="true"] {
-  color: #19674f;
-  background: #e7f2ec;
-  border-color: #98c3ad;
 }
 .sd-object-heading {
   display: flex;
@@ -1386,12 +1349,6 @@
   margin-bottom: 12px;
 }
 /* Workflow outputs stay sealed; this is a second read-only presentation. */
-.sd-workflow-materials {
-  margin-bottom: 24px;
-}
-.sd-material-search {
-  margin-bottom: 16px;
-}
 .sd-workflow-material {
   margin: var(--devdesk-space-7) 0;
   padding: var(--devdesk-space-7);
@@ -1403,121 +1360,11 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-/* Focused readers: directory first, one selected body. */
-.sd-reading-layout {
-  display: grid;
-  grid-template-columns: minmax(230px, 30%) minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-.sd-reading-directory {
-  display: flex;
-  flex-direction: column;
-  gap: var(--devdesk-space-3);
-  max-height: 72vh;
-  overflow: auto;
-  padding-right: 10px;
-}
-.sd-reading-directory button {
-  text-align: left;
-  width: 100%;
-  padding: var(--devdesk-space-7);
-  white-space: normal;
-}
-.sd-reading-directory button[aria-current="true"] {
-  border-color: var(--accent, #6455df);
-  background: rgba(110, 90, 240, 0.09);
-}
-.sd-reading-directory small {
-  display: block;
-  margin-top: 4px;
-  opacity: 0.7;
-}
-.sd-reading-pane {
-  position: relative;
-  min-width: 0;
-  min-height: 10rem;
-}
-.sd-reading-pending {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  margin: 0;
-  padding: var(--devdesk-space-2) var(--devdesk-space-4);
-  background: var(--surface, #fff);
-  color: var(--muted, #687083);
-  border: 1px solid var(--border, #dbe2e8);
-  border-radius: var(--devdesk-radius-m);
-  font-size: var(--devdesk-font-xs);
-  pointer-events: none;
-}
-.sd-reading-directory button.sd-reading-entry {
-  display: grid;
-  justify-content: stretch;
-  gap: var(--devdesk-space-2);
-  overflow-wrap: anywhere;
-}
-.sd-reading-entry small {
-  margin-top: 0;
-}
-:is(
-  .sd-execution-stage,
-  .sd-execution-task,
-  .sd-execution-role,
-  .sd-material-group
-) {
-  min-width: 0;
-  border: 1px solid var(--border, #dbe2e8);
-  border-radius: var(--devdesk-radius-l);
-}
-:is(
-    .sd-execution-stage,
-    .sd-execution-task,
-    .sd-execution-role,
-    .sd-material-group
-  )
-  > summary {
-  cursor: pointer;
-  padding: var(--devdesk-space-5) var(--devdesk-space-7);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-:is(
-    .sd-execution-stage,
-    .sd-execution-task,
-    .sd-execution-role,
-    .sd-material-group
-  )
-  > summary
-  span {
-  margin-inline-start: var(--devdesk-space-4);
-  color: var(--muted, #687083);
-  font-size: 0.85em;
-  font-weight: 400;
-  white-space: nowrap;
-}
-:is(.sd-execution-group-entries, .sd-material-group-entries) {
-  display: grid;
-  gap: var(--devdesk-space-2);
-  padding: 0 var(--devdesk-space-3) var(--devdesk-space-3);
-}
-.sd-execution-group-entries > .muted {
-  margin: var(--devdesk-space-3);
-}
 .sd-reading-links {
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
   margin: var(--devdesk-space-6) 0;
-}
-@media (max-width: 850px) {
-  .sd-reading-layout {
-    grid-template-columns: 1fr;
-  }
-  .sd-reading-directory {
-    max-height: 32vh;
-  }
 }
 .sd-workflow-step-summary {
   margin: var(--devdesk-space-1) 14px 8px 36px;
@@ -1528,12 +1375,6 @@
 .sd-execution-fact {
   border-top: 1px solid rgba(128, 128, 128, 0.2);
   padding: var(--devdesk-space-7) 0;
-}
-.sd-reading-directory section {
-  min-width: 0;
-}
-.sd-reading-directory small {
-  overflow-wrap: anywhere;
 }
 .sd-workflow-references {
   min-width: 0;
@@ -1633,8 +1474,6 @@
     .sd-project-configuration-row,
     .actions,
     .sd-toolbar,
-    .sd-material-search,
-    .sd-feature-picker,
     .model-selection-row
   )
   > label:has(

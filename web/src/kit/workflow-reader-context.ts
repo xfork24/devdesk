@@ -16,3 +16,30 @@ export type WorkflowLocation = {
 export const WorkflowReaderContext = createContext<
   ((location: WorkflowLocation) => void) | undefined
 >(undefined);
+
+export type Params = Record<string, string | null>;
+export const resetConversation = {
+  discussion_owner: null,
+  origin_session: null,
+  origin_turn: null,
+};
+export function returnToWorkflow(params: Params) {
+  return {
+    ...resetConversation,
+    tab: "execution",
+    session_id: params.origin_session || null,
+    turn_id: params.origin_turn || null,
+    detail: params.detail === "discussion" ? null : params.detail || null,
+  };
+}
+
+export function discussionTarget(params: Params, location: WorkflowLocation) {
+  return {
+    tab: "discussion",
+    discussion_owner: location.owner_id,
+    session_id: location.session_id || null,
+    turn_id: location.turn_id || null,
+    origin_session: params.session_id || null,
+    origin_turn: params.turn_id || null,
+  };
+}

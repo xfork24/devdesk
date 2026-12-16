@@ -15,6 +15,12 @@ impl DomainPackages {
             .map_err(storage)
     }
 
+    pub fn is_release_pilot(&self, domain: &str, release: &str, project: &str) -> Result<bool> {
+        Ok(self
+            .active_gate(domain)?
+            .is_some_and(|(id, target)| id == release && target.as_deref() == Some(project)))
+    }
+
     pub fn release_gate(&self, domain: &str, release: &str, pilot: Option<&str>) -> Result<()> {
         if self
             .active_gate(domain)?
@@ -117,6 +123,18 @@ impl DomainPackages {
     pub fn check_release_successor(&self, domain: &str, prior: &str, bytes: &[u8]) -> Result<()> {
         let previous = Package::read(&self.release_source(domain, prior)?, Some(&self.root))?;
         let next = Package::read(bytes, Some(&self.root))?;
+        if next.manifest.upgrade.is_some() || !previous.manifest.businesses.is_empty() {
+            let keys = self.trusted_keys()?;
+            require(
+                [&previous, &next].iter().all(|p| {
+                    p.signature_report(self.release_trust.keys(domain, &keys))
+                        .status
+                        == "trusted"
+                }),
+                "服务升级要求原包与候选均为可信签名",
+            )?;
+            return next.service_successor(&previous, None);
+        }
         require(
             next.manifest.id == domain
                 && next.manifest.version != previous.manifest.version

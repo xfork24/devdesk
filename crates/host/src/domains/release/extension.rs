@@ -38,15 +38,22 @@ fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
                 .all(|k| source[k].is_string() && source[k] == change[k]),
         "目标包、工程项目或源码基线已变化，请重新合并、复核与签署",
     )?;
+    let modify = change["intent"] == "modify";
+    let service = proposal["verification"]["kind"] == "service";
     require(
-        business.starts_with(|c: char| c.is_ascii_lowercase())
+        (!modify || service)
+            && (!service
+                || (matches!(change["intent"].as_str(), Some("extend" | "modify"))
+                    && proposal["verification"]["business_id"] == business))
+            && business.starts_with(|c: char| c.is_ascii_lowercase())
             && business
                 .bytes()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_-".contains(&c))
-            && !baseline["businesses"]
-                .as_array()
-                .is_some_and(|items| items.iter().any(|x| x["id"] == business)),
-        "新增业务标识无效或与原入口冲突",
+            && modify
+                == baseline["businesses"]
+                    .as_array()
+                    .is_some_and(|items| items.iter().any(|x| x["id"] == business)),
+        "增设业务须使用新标识，修改业务须命中原标识",
     )?;
     require(
         fields(change, "conflicts")?.is_empty()
@@ -71,8 +78,11 @@ fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
         .filter_map(|r| Some((r["id"].as_str()?, r)))
         .collect::<BTreeMap<_, _>>();
     require(
-        !added.is_empty()
-            && added.is_disjoint(&changed)
+        (if modify {
+            !changed.is_empty()
+        } else {
+            !added.is_empty()
+        }) && added.is_disjoint(&changed)
             && changed.is_disjoint(&kept)
             && kept.is_disjoint(&added)
             && added.len() + changed.len() + kept.len() == merged.len()
@@ -101,7 +111,7 @@ fn check_merge(baseline: &Value, proposal: &Value) -> Result<()> {
     }
     let flows = fields(change, "workflows")?;
     require(
-        !flows.is_empty()
+        (service || !flows.is_empty())
             && flows.iter().all(|flow| {
                 devdesk_domain::parse_source_reference(flow).is_ok()
                     && merged.iter().any(|(id, row)| {
@@ -158,8 +168,13 @@ pub(super) fn preconfirm(
     } else {
         baseline.clone()
     };
+    // A historical interview snapshot predates the optional L2 catalogue.
+    let mut comparable = current.clone();
+    if original.get("services").is_none() && decision["verification"]["kind"] != "service" {
+        comparable.as_object_mut().unwrap().remove("services");
+    }
     require(
-        original == current,
+        original == comparable,
         "目标包基线已更改，请保留申请，重新核对目录及独立复核",
     )?;
     check_merge(&current, decision)

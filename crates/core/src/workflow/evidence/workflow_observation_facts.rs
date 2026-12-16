@@ -182,6 +182,13 @@ impl Engine {
         }
         context["technical_recovery"] = json!(true);
         context["repair_protocol"] = json!(1);
+        if let Some(rework) = &resources.execution.rework {
+            context["retry_instruction"] = crate::workflow_recovery::retry_instruction(&json!({
+                "original_execution_id":rework.previous_execution_id,
+                "source_failure":resources.execution.runtime_context["rework_failure"],
+                "phase":"rework","action":rework.reason
+            }));
+        }
         context["review_human_input"] = json!(true);
         let history = self.workflow_repair_history(resources)?;
         commit.witness([version(&history)])?;
@@ -215,14 +222,8 @@ impl Engine {
                         && directive["original_execution_id"] == *previous,
                     "重试要求与原执行不符",
                 )?;
-                context["retry_instruction"] = json!({
-                    "original_execution_id": previous,
-                    "source_turn_id": directive["source_turn_id"],
-                    "source_failure": directive["source_failure"],
-                    "phase": directive["phase"],
-                    "action": directive["action"],
-                    "instructions": "Read the previous failure and apply this retry action before continuing the original task. Keep the frozen requirements, evidence and permissions. If the action cannot resolve the failure, report what remains blocked and what you actually attempted."
-                });
+                context["retry_instruction"] =
+                    crate::workflow_recovery::retry_instruction(directive);
             }
             let directive = one(
                 self.store.as_ref(),
@@ -241,6 +242,9 @@ impl Engine {
                 )?;
                 context["manager_retry"] = row["data"].clone();
             }
+        }
+        if let Some(instruction) = context.get_mut("retry_instruction") {
+            crate::workflow_delegation::record_latest(commit, resources, step, instruction)?;
         }
         context["workspace_policy"] = json!({
             "source_directory":"/work",

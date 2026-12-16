@@ -31,8 +31,8 @@
 | `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v16`，15 类共 122 条源定义，包含默认配置、空领域管理员、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、8 权限预设、60 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，9 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.67`，Engineering Standard v20，Feature v20 / Task v17，7 个处理器，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
-| `plugins/domain-onboarding` | 领域接入包（`0.4.2`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
+| `plugins/software-development` | 软件开发领域包（`0.6.68`，Engineering Standard v20，Feature v20 / Task v17，14 个处理器，7 项内部研发服务，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/domain-onboarding` | 领域接入包（`0.5.0`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
 | `scripts/release/domains.json` | 三包发行清单。独立日报仓库通过 `DEVDESK_REPORT_SOURCE` 指定，复核提交、包标识、版本和内容摘要 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v65）结构及全局库 v24→v25 迁移脚本 |
@@ -45,7 +45,7 @@
 
 - 先和业务人员核对对象与关系、职责、正常与异常流程、交付标准和人工决定，用实际场景确定验收。软件开发包是主要集成参考，通用内核回归使用 `tests/fixtures/intake/` 生成的中立来件登记测试包。逐个用真实业务检验公共抽象，记录每项需求可复用的能力及尚待讨论的缺口。
 - L0 持有通用机制、权威状态及共享 Web 基础设施。L1 通过公开 SPI 提供可复用宿主原语。L2 是领域服务层，定义业务对象、规则、流程、处理器、交互和交付条件。L3 是领域前端层，包含自带工作台、内部验证页和外部前端。领域 ZIP 可同时承载 L2 和可选的自带 L3。内外前端共用 L2 业务契约，业务执行不依赖前端在线。参见[统一服务接口](docs/design/reference/domain-service-api.md)和[实施与验证范围](docs/plans/domain-services/EXECUTION.md)。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
-- [领域服务嵌套调用与外部接入全流程](docs/plans/domain-onboarding-service/PLAN.md)为待审查目标。领域接入、软件开发两个核心包遵守通用 L2 契约。内部与外部按逻辑服务和版本解析，各自授权。建模可反复调用获准的技术探索，正式研发仍需已签定义与独立授权。保留参与者的[个人经验与三类改进](docs/design/agent-runtime.md#个人经验与递归自我改进)。本轮执行限同一 Host，业务契约不绑定本机执行位置。
+- [领域服务嵌套调用与外部接入全流程](docs/plans/domain-onboarding-service/PLAN.md)使用 `domain-onboarding.lifecycle` v1，原 `domain-onboarding.intake` v1 在 H1 交付定义。领域接入、软件开发两个核心包遵守通用 L2 契约。内部与外部按逻辑服务和版本解析，各自授权。建模可反复调用获准的技术探索，正式研发仍需已签定义与独立授权。保留参与者的[个人经验与三类改进](docs/design/agent-runtime.md#个人经验与递归自我改进)。本轮执行限同一 Host，业务契约不绑定本机执行位置。
 - [组织归属与客户边界](docs/design/organization-boundaries.md)是目标设计。运营方团队协作与客户业务归属分开。核对客户数据、个人经验和 RSI 的授权与存放范围。按实际消耗来源归集嵌套用量，区分业务归属、执行方与成本承担方。现有项目分库不代表已实现企业隔离。
 - 新增或变更公开能力时，明确所属层、标识、版本、输入输出、作用域、权限、适用环境及验证入口。有副作用的操作同时定义回执和核对语义。以现有发行快照和目标 Host 协商核对可用性，随能力目录的建设保持定义、实现和验证可相互追踪。
 - 隐式 DSL 是演进目标。业务人员通过自然语言沟通并确认可读的规则与例子，领域分析师 Agent 在后台维护可校验描述。第一版用公共抽象和有类型的关系描述业务，编译到现有领域包与运行契约。新的领域概念先核对能否用现有契约表达，再根据实际缺口扩展相应层及 DSL 映射。参见 [领域分析与分层演进](docs/design/domain-platform.md#领域分析与分层演进)。

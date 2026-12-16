@@ -4,8 +4,14 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 
 pub(super) struct Ledger(Connection);
 
-fn db_error(e: rusqlite::Error) -> Error {
-    err("storage", format!("服务记录读写失败: {e}"))
+pub(super) fn db_error(e: rusqlite::Error) -> Error {
+    let code = match e.sqlite_error_code() {
+        Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked) => {
+            "storage_busy"
+        }
+        _ => "storage",
+    };
+    err(code, format!("服务记录读写失败: {e}"))
 }
 pub(super) fn decode(s: String) -> Result<Value> {
     serde_json::from_str(&s).map_err(|_| err("storage", "服务记录损坏"))
@@ -18,11 +24,18 @@ impl Ledger {
         .map_err(db_error)?;
         db.busy_timeout(std::time::Duration::from_secs(5))
             .map_err(db_error)?;
-        if db
-            .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
-            .map_err(db_error)?
-            == 0
-        {
+        let schema_version = || {
+            db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
+                .map_err(db_error)
+        };
+        if schema_version()? == 0 {
+            // The first workbench visit may open several request lists at
+            // once. Changing journal mode requires an exclusive lock.
+            static INITIALIZE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+            let _initializing = INITIALIZE.lock().unwrap_or_else(|e| e.into_inner());
+            if schema_version()? != 0 {
+                return Ok(Self(db));
+            }
             db.execute_batch("PRAGMA journal_mode=WAL;
             BEGIN IMMEDIATE;
             CREATE TABLE IF NOT EXISTS entries(kind TEXT NOT NULL,k TEXT NOT NULL,v TEXT NOT NULL,PRIMARY KEY(kind,k));
@@ -47,8 +60,19 @@ impl Ledger {
     pub(super) fn read(&self) -> Tx<'_> {
         Tx(&self.0)
     }
+    // A trace can page through long workflow histories. Pin a single WAL
+    // snapshot for the whole call tree without reserving the writer lock.
+    pub(super) fn snapshot<T>(&mut self, action: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
+        let tx = self
+            .0
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(db_error)?;
+        let result = action(&Tx(&tx))?;
+        tx.rollback().map_err(db_error)?;
+        Ok(result)
+    }
 }
-pub(super) struct Tx<'a>(&'a Connection);
+pub(super) struct Tx<'a>(pub(super) &'a Connection);
 impl Tx<'_> {
     pub(super) fn get(&self, kind: &str, key: &str) -> Result<Option<Value>> {
         self.0
@@ -135,6 +159,20 @@ impl Tx<'_> {
                 .unwrap_or(i64::MAX as u64)
         } else {
             ts
+        };
+        let ready = if r["status"] == "waiting_interaction"
+            && r["interaction"]["data"]["binding"].is_string()
+        {
+            ready.min(ts + 5000)
+        } else if r["status"] == "waiting_interaction" && r["route"].is_object() {
+            ready.min(ts + 2000)
+        } else {
+            ready
+        };
+        let ready = if r["status"] == "waiting_interaction" {
+            ready.min(r["deadline"].as_u64().unwrap_or(u64::MAX))
+        } else {
+            ready
         };
         let ev = json!({"request_id":id,"seq":n,"revision":n,"type":kind,"status":r["status"],"time_ms":ts,"detail":detail});
         self.0

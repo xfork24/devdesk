@@ -61,9 +61,32 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
         }
         let mut r = db.read().load(id)?;
         let project = text(&r, "project_id")?.to_owned();
+        if !terminal(&r)
+            && r["status"] != "cancelling"
+            && r["deadline"].as_u64().is_some_and(|t| t <= now())
+        {
+            return db.write(|tx| {
+                let mut r = tx.load(id)?;
+                if terminal(&r) || r["status"] == "cancelling" {
+                    return Ok(());
+                }
+                r["error"] = json!({"code":"deadline_exceeded","message":"请求期限已到"});
+                calls::cancel(tx, &mut r, "host", &json!("deadline_exceeded"))
+            });
+        }
         if r["status"] == "waiting_interaction" {
             return db.write(|tx|{
                 let mut r=tx.load(id)?;
+                if r["status"]=="waiting_interaction" && r["route"].is_object(){return routing::refresh(tx,&mut r)}
+                if r["status"]=="waiting_interaction" && r["interaction"]["data"]["binding"].is_string() {
+                    if let Err(e)=workflow::validate_response(&w,&r,&r["interaction"]) && e.code=="interaction_closed"{
+                        let old=r["interaction"].take();
+                        r["receipt"]=json!({"closed":true});
+                        r["status"]=json!("running");
+                        return tx.save(&mut r,"interaction.closed",json!({"interaction_id":old["interaction_id"]}));
+                    }
+                    tx.defer(id,now()+5000)?;
+                }
                 if r["status"]=="waiting_interaction" && r["interaction"]["expires_at"].as_u64().is_some_and(|t|t<=now()){
                     let original=r["interaction"].take();
                     let mut replacement=original.clone();
@@ -97,7 +120,10 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 reconciled =
                     Some(json!({"operation":"recognize","command_id":command,"usage":usage}));
             }
-            if !workflow::stop(app, &r)? {
+            if !calls::settled(&db.read(), &r, false)?
+                || !calls::stop(&w, &r)?
+                || !workflow::stop(app, &r)?
+            {
                 return db.write(|tx| tx.defer(id, now() + 300));
             }
             return db.write(|tx| {
@@ -105,10 +131,24 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 if let Some(effect) = reconciled {
                     r["effects"].as_array_mut().unwrap().push(effect)
                 }
-                r["status"] = json!("cancelled");
+                calls::project(tx, &mut r)?;
+                let failed = r["error"].is_object();
+                r["status"] = if failed {
+                    json!("failed")
+                } else {
+                    json!("cancelled")
+                };
                 r["pending"] = Value::Null;
                 r["intent"] = Value::Null;
-                tx.save(&mut r, "request.cancelled", json!({}))
+                tx.save(
+                    &mut r,
+                    if failed {
+                        "request.failed"
+                    } else {
+                        "request.cancelled"
+                    },
+                    json!({}),
+                )
             });
         }
         if r["status"] == "queued" {
@@ -151,6 +191,16 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
                 };
                 let detail = json!({"code":e.code,"message":message,"step":r["step"]});
                 current["error"] = detail.clone();
+                if current["status"] == "failed"
+                    && (calls::edges(&current).next().is_some()
+                        || current["ticket"].is_object()
+                        || current["workflows"]
+                            .as_array()
+                            .is_some_and(|v| !v.is_empty()))
+                {
+                    current["status"] = json!("running");
+                    return calls::cancel(tx, &mut current, "host", &detail);
+                }
                 let event = if terminal(&current) {
                     "request.failed"
                 } else {
@@ -176,7 +226,7 @@ fn uncertain(w: &Workspace, r: &Value) -> Result<bool> {
             .extension_state_get("devdesk.material.process.v1", &key)?
             .is_none())
 }
-fn exposed(f: &Value) -> Value {
+pub(super) fn exposed(f: &Value) -> Value {
     let mut reference = f["reference"].clone();
     reference["file_id"] = f["file_id"].clone();
     reference
@@ -197,13 +247,34 @@ fn advance(
         .filter(|f| f["kind"] == "input")
         .map(exposed)
         .collect::<Vec<_>>();
-    let input = json!({"request_id":id,"mode":r["interaction_mode"],"input":r["input"],"files":input_files,"state":r["state"],"receipt":r["receipt"]});
-    let next = w.domain_packages()?.service_step(
-        project,
-        text(r, "digest")?,
-        text(&r["contract"], "handler")?,
-        input,
-    )?;
+    let next = if let Some(saved) = r["intent"].get("step_result") {
+        saved.clone()
+    } else {
+        let Some(ticket) = db.write(|tx| {
+            let current = tx.load(id)?;
+            if current["status"] != "running" || current["step"] != r["step"] {
+                return Ok(None);
+            }
+            calls::active(tx, w, r)?;
+            calls::ticket(w, r)
+        })?
+        else {
+            return db.write(|tx| tx.defer(id, now() + 500));
+        };
+        let input = json!({"delegation":ticket,"request_id":id,"mode":r["interaction_mode"],"input":r["input"],"files":input_files,"state":r["state"],"receipt":r["receipt"]});
+        let next = w.domain_packages()?.service_step(
+            project,
+            text(r, "digest")?,
+            text(&r["contract"], "handler")?,
+            input,
+        )?;
+        let mut next = next;
+        if ticket["target_root"].is_string() {
+            next["report_digest"] = ticket["report_digest"].clone();
+            next["target_root"] = ticket["target_root"].clone()
+        }
+        next
+    };
     let effect = &next["effect"];
     let kind = text(effect, "kind")?;
     let step = r["step"].as_u64().ok_or_else(invalid)?;
@@ -214,7 +285,15 @@ fn advance(
         if current["status"] != "running" || current["step"] != step {
             return Ok(false);
         }
-        let intent = json!({"command_id":cmd,"digest":hash(effect),"kind":kind});
+        calls::active(tx, w, &current)?;
+        let mut intent = json!({"command_id":cmd,"digest":hash(effect),"kind":kind});
+        if current["ticket"].is_object() {
+            intent["step_result"] = next.clone();
+            if next["target_root"].is_string() {
+                current["target_root"] = next["target_root"].clone();
+                current["report_digest"] = next["report_digest"].clone();
+            }
+        }
         if !current["intent"].is_null() {
             require(current["intent"] == intent, "重放操作不一致")?;
             return Ok(true);
@@ -295,11 +374,14 @@ fn advance(
     db.write(|tx|{
         let mut current=tx.load(id)?;
         if current["status"]!="running" || current["step"]!=step{return Ok(())}
+        calls::active(tx,w,&current)?;
         let r=&mut current;
+        calls::project(tx,r)?;
         r["intent"]=Value::Null;
         r["state"]=next["state"].clone();
         r["wake_at"]=Value::Null;
         match kind{
+            "call"|"observe"|"adopt"|"cancel_call"|"answer"|"forward"=>receipt=calls::execute(tx,w,r,effect)?,
             "workflow"=>receipt=workflow::execute(app,r,effect)?,
             "business"=>{
                 receipt=workbench::execute(app,project,r,effect)?;
@@ -313,7 +395,10 @@ fn advance(
                 receipt=r["receipt"].clone();
             }
             "interaction"=>interaction(tx,r,effect)?,
-            "complete"=>finish(tx,r,effect)?,
+            "complete"=>{
+                require(calls::settled(tx,r,true)?,"尚有未结束或未采纳的必要调用")?;
+                finish(tx,r,effect)?
+            },
             "fail"=>return Err(err("domain_service_rejected",effect["message"].as_str().unwrap_or("领域服务拒绝请求"))),
             _=>return Err(invalid())
         }
@@ -333,20 +418,37 @@ fn advance(
         Ok(())
     })
 }
+// Existing unscoped projects must keep their publication sequence. A service
+// can also be bound in multiple organizations with identical business keys.
+fn publication_key(r: &Value, key: &str) -> String {
+    match r["organization"].as_str() {
+        Some(org) => hash(&(&r["scope"], org, key)),
+        None => hash(&(&r["scope"], key)),
+    }
+}
 fn publication(tx: &Tx<'_>, r: &Value, key: &str) -> Result<Value> {
     Ok(tx
-        .get("latest", &hash(&(&r["scope"], key)))?
+        .get("latest", &publication_key(r, key))?
         .unwrap_or(Value::Null))
 }
 fn interaction(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
     require(
         r["interaction_mode"] == "interactive"
-            && matches!(effect["role"].as_str(), Some("reviewer" | "approver"))
+            && matches!(
+                effect["role"].as_str(),
+                Some(
+                    "requester"
+                        | "reviewer"
+                        | "approver"
+                        | "developer_authorizer"
+                        | "release_approver"
+                )
+            )
             && effect["actions"].is_array()
             && effect["schema"].is_object(),
         "交互未授权",
     )?;
-    if effect["role"] == "approver" {
+    if requests::signer(text(effect, "role")?) {
         let f = requests::find(r, &effect["data"]["file_id"])?;
         require(
             f["kind"] == "intermediate" && f["reference"]["sha256"] == effect["data"]["sha256"],
@@ -409,7 +511,7 @@ fn finish(tx: &Tx<'_>, r: &mut Value, effect: &Value) -> Result<()> {
         let revision = latest["revision"].as_u64().unwrap_or_default() + 1;
         tx.put(
             "latest",
-            &hash(&(&r["scope"], key)),
+            &publication_key(r, key),
             &json!({"revision":revision,"request_id":r["id"],"files":ids,"decision":decision}),
         )?;
         r["publication_revision"] = json!(revision);

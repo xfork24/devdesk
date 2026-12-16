@@ -106,7 +106,7 @@ pub(crate) async fn file(
             let r = tx.load(text(&p, "request_id")?)?;
             a.check(&r)?;
             let f = requests::find(&r, &p["file_id"])?;
-            if a.role == "approver" && f["kind"] == "input" {
+            if requests::signer(&a.role) && f["kind"] == "input" {
                 return Err(denied());
             }
             if f["reference"]["revision"] != p["revision"] {
@@ -121,6 +121,7 @@ pub(crate) async fn file(
                 MaterialRef::digest(&bytes) == reference.sha256,
                 "文件校验失败",
             )?;
+            release::download(&tx, &a, &r, f)?;
             Ok((
                 [
                     (header::ETAG, format!("\"{}\"", reference.sha256)),

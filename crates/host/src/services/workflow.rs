@@ -1,11 +1,17 @@
 //! Narrow bindings from a package reducer to its own workflow tree.
+mod gates;
+mod public_review;
 use super::*;
+
+pub(super) fn validate_response(w: &Workspace, r: &Value, prompt: &Value) -> Result<()> {
+    gates::validate_response(w, r, prompt)
+}
 use crate::{domains, workspace::RequestOrigin};
 
 fn owned(r: &Value, id: &Value) -> bool {
     id.is_string() && r["workflows"].as_array().is_some_and(|v| v.contains(id))
 }
-fn invoke(app: &App, r: &Value, method: &str, mut p: Value) -> Result<Value> {
+pub(super) fn invoke(app: &App, r: &Value, method: &str, mut p: Value) -> Result<Value> {
     let w = app.workspace()?;
     let project = text(r, "project_id")?;
     let (domain, epoch) = w
@@ -103,6 +109,16 @@ pub(super) fn execute(app: &App, r: &mut Value, effect: &Value) -> Result<Value>
     }
     let method = text(operation, "target")?.to_owned();
     let p = &effect["input"];
+    if operation["effect"] == "workflow" && operation["fixed"]["binding"].is_string() {
+        let fixed = operation["fixed"].clone();
+        if matches!(
+            fixed["binding"].as_str(),
+            Some("delegate" | "delegate_start")
+        ) {
+            return super::offers::execute(app, r, &method, &fixed, p);
+        }
+        return gates::execute(app, r, &method, &fixed, p);
+    }
     if operation["effect"] == "workflow" {
         if operation["fixed"]
             .as_object()
@@ -151,6 +167,7 @@ pub(super) fn execute(app: &App, r: &mut Value, effect: &Value) -> Result<Value>
                 .as_array_mut()
                 .unwrap()
                 .push(json!(text(&result, "execution_id")?));
+            r["workflow_owners"][text(&result, "execution_id")?] = p["entity_id"].clone();
         }
         "workflow.step.confirm" => {
             r["signed"] =
@@ -166,19 +183,72 @@ pub(super) fn execute(app: &App, r: &mut Value, effect: &Value) -> Result<Value>
     }
     Ok(result)
 }
+fn planning_owner<'a>(r: &'a Value, root: &str) -> Result<&'a str> {
+    if let Some(owner) = r["workflow_owners"][root].as_str() {
+        return Ok(owner);
+    }
+    // A business intake always uses its own request as the entity ID. For
+    // older workflow operations only one unambiguous job can be recovered.
+    match r["jobs"].as_array().ok_or_else(invalid)?.as_slice() {
+        [] => text(r, "id"),
+        [job] => job.as_str().ok_or_else(invalid),
+        _ => Err(invalid()),
+    }
+}
+
+#[test]
+fn planning_owner_matches_the_original_start() {
+    let mut r = json!({"id":"service-intake","jobs":[]});
+    assert_eq!(planning_owner(&r, "reserved").unwrap(), "service-intake");
+    r["jobs"] = json!(["a", "b"]);
+    assert!(planning_owner(&r, "reserved").is_err());
+    r["workflow_owners"] = json!({"reserved":"b"});
+    assert_eq!(planning_owner(&r, "reserved").unwrap(), "b");
+}
+
 pub(super) fn stop(app: &App, r: &Value) -> Result<bool> {
     for id in r["workflows"].as_array().ok_or_else(invalid)? {
-        let view = invoke(
+        let engine = app
+            .workspace()?
+            .project_engine(Some(text(r, "project_id")?))?;
+        if !crate::domains::release::cancel_service(app, &engine, id.as_str().ok_or_else(invalid)?)?
+        {
+            return Ok(false);
+        }
+        let view = match invoke(
             app,
             r,
             "query.workflow_instance",
             json!({"id":id,"view":"status","step_offset":0}),
-        )?;
-        let rt = &view["runtime"];
-        if matches!(
-            rt["status"].as_str(),
-            Some("cancelled" | "completed" | "failed" | "canceled" | "terminated")
         ) {
+            Err(error)
+                if matches!(error.code.as_str(), "not_found" | "read_projection_pending") =>
+            {
+                let root = id.as_str().ok_or_else(invalid)?;
+                let owner = planning_owner(r, root)?;
+                let actor = r["cancelled_by"]
+                    .as_str()
+                    .or_else(|| r["decisions"].as_array()?.last()?["subject"].as_str())
+                    .ok_or_else(denied)?;
+                let context = devdesk_core::InvocationContext::operator(
+                    Some(text(r, "project_id")?.into()),
+                    actor.into(),
+                    "domain_service",
+                );
+                if engine.stop_reserved_workflow(owner, root, &context)? {
+                    continue;
+                }
+                return Ok(false);
+            }
+            other => other?,
+        };
+        let rt = &view["runtime"];
+        if stopped(rt) {
+            if matches!(rt["status"].as_str(), Some("cancelled" | "canceled"))
+                && !engine.workflow_controller_stopped(id.as_str().ok_or_else(invalid)?)?
+            {
+                return Ok(false);
+            }
             continue;
         }
         if rt["cancel_requested"] != true {
@@ -193,4 +263,26 @@ pub(super) fn stop(app: &App, r: &Value) -> Result<bool> {
         return Ok(false);
     }
     Ok(true)
+}
+
+fn stopped(rt: &Value) -> bool {
+    // A manager can reopen a failed step. The root must still receive the
+    // cancellation, even if its last execution returned an invalid delivery.
+    matches!(
+        rt["status"].as_str(),
+        Some("cancelled" | "completed" | "canceled" | "terminated")
+    )
+}
+
+#[test]
+fn a_recoverable_failure_is_not_a_stop_receipt() {
+    for status in ["failed", "running", "needs_reconciliation"] {
+        for requested in [false, true] {
+            assert!(!stopped(
+                &json!({"status":status,"cancel_requested":requested})
+            ));
+        }
+    }
+    assert!(stopped(&json!({"status":"cancelled"})));
+    assert!(stopped(&json!({"status":"completed"})));
 }

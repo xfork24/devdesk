@@ -1,7 +1,15 @@
 //! Package-defined L2 operations. Outside callers never acquire a Host session.
 use devdesk_core::ResourceCommitStore;
+mod accounting;
+mod calls;
+#[cfg(test)]
+mod composition_tests;
 mod http;
+mod offers;
+mod registry;
+pub(crate) mod release;
 mod requests;
+mod routing;
 mod runner;
 mod store;
 pub(crate) mod workbench;
@@ -50,6 +58,7 @@ pub(super) enum Credential {
     Bearer(String),
 }
 struct Access {
+    organization: Option<String>,
     subject: String,
     owner: String,
     role: String,
@@ -60,6 +69,7 @@ struct Access {
 impl Access {
     fn authorize(tx: &Tx<'_>, auth: &Credential, p: &Value) -> Result<Self> {
         let key = scope(p)?;
+        let mut organization = None;
         let (subject, source, role, local) = match auth {
             Credential::Local(subject, _) => (
                 subject.clone(),
@@ -72,6 +82,7 @@ impl Access {
                 if v["scope"] != key || v["expires_at"].as_u64().unwrap_or(0) <= now() {
                     return Err(denied());
                 }
+                organization = v["organization"].as_str().map(str::to_owned);
                 (
                     text(&v, "subject")?.to_owned(),
                     text(&v, "source")?.to_owned(),
@@ -81,7 +92,12 @@ impl Access {
             }
         };
         Ok(Self {
-            owner: hash(&(&key, &source, &subject)),
+            owner: if organization.is_some() {
+                hash(&(&key, &source, &subject, &organization))
+            } else {
+                hash(&(&key, &source, &subject))
+            },
+            organization,
             subject,
             role,
             source,
@@ -99,7 +115,12 @@ impl Access {
             self.role != "requester" && (r["interaction"]["role"] == self.role || participated);
         let visible =
             self.local || (r["source"] == self.source && (r["owner"] == self.owner || assigned));
-        if r["scope"] != self.scope || !visible {
+        if r["scope"] != self.scope
+            || !visible
+            || (!self.local
+                && (r["organization"].as_str() != self.organization.as_deref()
+                    || r["parent_request_id"].is_string()))
+        {
             return Err(denied());
         }
         Ok(())
@@ -123,7 +144,15 @@ fn definition(w: &Workspace, p: &Value) -> Result<(String, Value)> {
     Ok((digest, def))
 }
 fn public_contract(mut def: Value) -> Value {
-    for field in ["handler", "materials", "operations"] {
+    for field in [
+        "handler",
+        "materials",
+        "operations",
+        "dependencies",
+        "internal",
+        "delegation_entry",
+        "catalog",
+    ] {
         def.as_object_mut().unwrap().remove(field);
     }
     def
@@ -167,6 +196,21 @@ fn dispatch(
             "signer",
             "subject_id",
             "workflow_ref",
+            "organization",
+            "parent_request_id",
+            "root_request_id",
+            "owner",
+            "scope",
+            "payer",
+            "provider",
+            "delegation_id",
+            "binding_id",
+            "workflow_id",
+            "deadline",
+            "budget",
+            "call_revision",
+            "target_project_id",
+            "call_id",
             "method",
         ]
         .iter()
@@ -184,11 +228,14 @@ fn dispatch(
             let spec = json!({"project_id":project,"service":s["id"],"version":s["version"]});
             if let Ok(access) = Access::authorize(&db.read(), auth, &spec)
                 && (access.local
-                    || db
-                        .read()
-                        .get("published", &access.scope)?
-                        .is_some_and(|v| v == digest))
+                    || (s["internal"] != true
+                        && (release::pilot(&db.read(), &w, &access, &spec, &digest)?
+                            || db
+                                .read()
+                                .get("published", &access.scope)?
+                                .is_some_and(|v| v == digest))))
             {
+                release::discover(&db.read(), &access, &digest)?;
                 items.push(public_contract(s))
             }
         }
@@ -196,6 +243,19 @@ fn dispatch(
     }
     let a = Access::authorize(&db.read(), auth, p)?;
     match method {
+        "service.bind" | "service.target" | "service.trace" => {
+            if !matches!(auth, Credential::Local(_, true)) {
+                return Err(denied());
+            }
+            if method == "service.trace" {
+                return db.snapshot(|tx| {
+                    let r = tx.load(text(p, "request_id")?)?;
+                    a.check(&r)?;
+                    accounting::trace(tx, &w, &r)
+                });
+            }
+            db.write(|tx| registry::admin(tx, &w, &a, method, p))
+        }
         "service.publish" | "service.grant" | "service.revoke" => {
             if !matches!(auth, Credential::Local(_, true)) {
                 return Err(denied());
@@ -211,6 +271,9 @@ fn dispatch(
                 });
             }
             let (digest, def) = definition(&w, p)?;
+            if def["internal"] == true && !(method == "service.publish" && p["enabled"] == false) {
+                return Err(denied());
+            }
             if method == "service.publish" {
                 let enabled = p["enabled"] != false;
                 if enabled {
@@ -231,12 +294,23 @@ fn dispatch(
             let key = hash(&token);
             let role = text(p, "role")?;
             require(
-                matches!(role, "requester" | "reviewer" | "approver"),
+                matches!(
+                    role,
+                    "requester"
+                        | "reviewer"
+                        | "approver"
+                        | "developer_authorizer"
+                        | "release_approver"
+                ),
                 "角色无效",
             )?;
             let expires =
                 now() + p["ttl_seconds"].as_u64().unwrap_or(86400).clamp(1, 2592000) * 1000;
-            let grant = json!({"scope":a.scope,"subject":text(p,"subject")?,"source":text(p,"source")?,"role":role,"expires_at":expires});
+            let organization = p
+                .get("organization")
+                .map(|_| text(p, "organization"))
+                .transpose()?;
+            let grant = json!({"scope":a.scope,"subject":text(p,"subject")?,"source":text(p,"source")?,"role":role,"expires_at":expires,"organization":organization});
             db.write(|tx| tx.put("grant", &key, &grant))?;
             Ok(json!({"grant_id":key,"token":token,"expires_at":expires}))
         }
@@ -248,7 +322,12 @@ fn dispatch(
         | "service.upload.commit"
         | "service.upload.cancel" => {
             let (digest, def) = definition(&w, p)?;
+            if def["internal"] == true && (!a.local || method != "service.describe") {
+                return Err(denied());
+            }
+            let pilot = !a.local && release::pilot(&db.read(), &w, &a, p, &digest)?;
             if !a.local
+                && !pilot
                 && db
                     .read()
                     .get("published", &a.scope)?
@@ -261,12 +340,31 @@ fn dispatch(
             }
             a.requester()?;
             w.domain_packages()?
-                .require_project_admission(project, a.local)?;
+                .require_project_admission(project, a.local || pilot)?;
+            if method == "service.query" && p["operation"] == "targets" && def["catalog"] == true {
+                return registry::targets(&db.read(), &w, &a, p);
+            }
             if matches!(method, "service.query" | "service.command") {
                 return db.write(|tx| requests::resource(tx, &a, method, p, &def));
             }
             if method == "service.submit" {
-                return db.write(|tx| requests::submit(tx, &w, &a, p, &digest, &def));
+                return db.write(|tx| {
+                    let a = Access::authorize(tx, auth, p)?;
+                    let pilot = !a.local && release::pilot(tx, &w, &a, p, &digest)?;
+                    w.domain_packages()?
+                        .require_project_admission(project, a.local || pilot)?;
+                    if !a.local
+                        && !pilot
+                        && tx.get("published", &a.scope)?.as_ref() != Some(&json!(digest))
+                    {
+                        return Err(denied());
+                    }
+                    if definition(&w, p)?.0 != digest {
+                        return Err(denied());
+                    }
+                    registry::validate_target(tx, &w, &a, p, &def)?;
+                    requests::submit(tx, &w, &a, p, &digest, &def)
+                });
             }
             require(
                 def["max_files"].as_u64().unwrap_or_default() > 0 && p["parent"].is_null(),
@@ -291,6 +389,22 @@ fn dispatch(
                 }
             }
         }
-        _ => db.write(|tx| requests::dispatch(tx, &a, method, p)),
+        _ => request_operation(&mut db, &w, auth, method, p),
+    }
+}
+
+fn request_operation(
+    db: &mut Ledger,
+    w: &Workspace,
+    auth: &Credential,
+    method: &str,
+    p: &Value,
+) -> Result<Value> {
+    let run = |tx: &Tx<'_>| requests::dispatch(tx, w, &Access::authorize(tx, auth, p)?, method, p);
+    match method {
+        // Keep the grant and list on one WAL snapshot. service.get also
+        // records first-use readback, so it must still commit as a writer.
+        "service.list_requests" | "service.files" => db.snapshot(run),
+        _ => db.write(run),
     }
 }

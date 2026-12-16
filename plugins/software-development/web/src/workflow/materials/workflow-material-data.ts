@@ -1,27 +1,7 @@
 import type { Row } from "@devdesk/web-sdk";
 import { workflowMaterialTitle } from "@devdesk/web-kit";
 
-export const DIRECTORY_PAGE_SIZE = 40;
-
-export function materialDirectoryParams(
-  projectId: string,
-  ownerId: string,
-  search = "",
-  offset = 0,
-  target: Row = {},
-): Row {
-  return {
-    project_id: projectId,
-    owner_id: ownerId,
-    search,
-    execution_id: target.execution_id || undefined,
-    view: "directory",
-    include_default: !target.output_id || undefined,
-    selected_output_id: target.output_id || undefined,
-    offset,
-    limit: DIRECTORY_PAGE_SIZE,
-  };
-}
+export { materialDirectoryParams } from "@devdesk/web-kit";
 
 export function materialWorkflow(row: Row) {
   const identity = row.workflow_ref?.split(":")[0];

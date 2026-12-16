@@ -214,7 +214,7 @@ struct EngineeringPlatformExtension;
 
 impl PlatformExtension for EngineeringPlatformExtension {
     fn provides_package_source(&self, entry: &str) -> bool {
-        entry == "sdk.domain-package.v1"
+        matches!(entry, "sdk.domain-package.v1" | "sdk.domain-package.v2")
     }
     fn check_package_source(&self, configuration: &Value) -> Result<()> {
         handoff::preflight(configuration)

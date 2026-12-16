@@ -428,6 +428,13 @@ impl Engine {
         };
         let mut result =
             json!({"status":status,"pending":pending,"cursor":controller.source_cursor});
+        if status == "pending_events" {
+            // Reading the journal is observational. Only the next controller
+            // delivery can advance this cursor. Polling here holds that turn open.
+            result["guidance"] = json!(
+                "请立即结束本轮，Host 将在下一轮投递待处理事件。不要在本轮重复等待或轮询。workflow.events.read 仅读取历史，不会确认事件或推进投递游标。"
+            );
+        }
         if status == "waiting"
             && service_reader
             && let Some(current) = self.controller_service_status(&controller, &workflow)?
@@ -441,7 +448,7 @@ impl Engine {
         if !pending_dispatch.is_empty() {
             result["pending_dispatch"] = json!(pending_dispatch);
             result["guidance"] = json!(
-                "所有列出的实例都已有待派发步骤。先按各自计划派发或授予新委托，在现有并行额度内推进每个分支；之后再登记等待。"
+                "列出的步骤没有活动委托。action 为 accept 的步骤需先核对产物再接纳，不能重新派发。其他步骤按各自计划派发。也可按权限授予新委托。推进各分支后再登记等待。"
             );
         }
         commit.replace_record(&original, row, json!(controller))?;

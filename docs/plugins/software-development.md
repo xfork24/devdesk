@@ -1,6 +1,6 @@
 # 软件开发领域插件（`software-development`）
 
-`plugins/software-development`（当前版本 `0.6.67`，出厂目录版本 `software-development-23`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
+`plugins/software-development`（当前版本 `0.6.68`，出厂目录版本 `software-development-23`）是 DevDesk 面向软件工程交付的内置领域包。L2 负责研发规则、流程和交付，L3 提供完整研发工作台。它使用 L0 编排能力、L1 工程扩展组 `engineering.git/1` 和 `engineering.tests/1`，以及工作台所需的 RPC，将需求分析、架构设计、任务拆解、独立 Red/Green 测试、代码评审、项目回归、GitHub Pull Request 合并和工作区同步串成可执行流程。
 
 查找从领域功能到平台接口及 Rust 实现的对应关系，见[分层能力与实现入口](../design/domain-platform.md#能力与实现入口)。
 
@@ -23,11 +23,31 @@
 
 内置工作台的 `feature.list`、`feature.save`、`feature.start`、`verification.run` 等短操作沿用项目权限和原修订校验。通用组件在 Web SDK 的缓存边界之后转换为 `service.query` 或 `service.command`。外部服务凭据无法直接发起这些工作台命令。
 
+## 内部研发服务
+
+服务 ID 以 `software-development.` 开头，版本均为 1。项目按服务、版本、来源和目标分别绑定，业务网站只操作原接入请求。包内 L3 工作台继续使用项目授权。内部服务不能通过对外服务令牌创建。
+
+| 服务 | 执行与边界 |
+| --- | --- |
+| `feasibility` | 对照公开能力和约束，列出尚未覆盖的层、未知项及输入冲突 |
+| `solution-design` | 比较公开备选方案与兼容风险，业务取舍交回原问题 |
+| `prototype` | 只在隔离 Worker 内执行有界试验，保留配方、样例摘要、反例、未执行数量和清理回执 |
+| `verification` | 另行授权调用，核对原型摘要和问题修订，重算实际值并以独立参考实现复验 |
+| `package-delivery` | 已签新建或增设，绑定正式工程委托 |
+| `package-change` | 修改现有业务，核对原业务、活动包、源码目录和基线 |
+| `package-repair` | 引用同一事项上一版的原票、回报摘要和缺陷，递增原请求修订 |
+
+前四项按技术疑问选择，各自记录 `question_id`、`model_revision` 和 `clauses`。当前实验支持恒等、去首尾空白、求和和按键分组求和。最多执行 32 个获准的结构化样例，受 `stop_after` 限制。不能传脚本、文件或仓库。实验完成时可能得到反例，技术结论不授予 H1、验收或上线权限。
+
+后三项沿用同一个 `sdk.domain-package.v2` 入口。接入项目先持当前 H1 和独立研发授权在原工作流发出委托。子服务凭来源项、原根、原票和 `{request_key,request_revision}` 绑定该票，才准创建受托 Feature。签署契约与原确认标识进入冻结的工程说明。研发主管拆分 Task，项目经理核对业务条件，开发者按授权实现服务与所需界面，测试和评审独立核查兼容、取消、权限与回退。追问通过原问题答复。改变业务口径需要停止旧路径、重新 H1 及递增修订。
+
+合入后，Host 仅在私有导出树写入已验证的来源元数据，核验候选业务、服务、模式和源码提交。原项目按 `report_digest` 签收后，子服务才完成。接入项目还须试装并执行 H2、H3 和首单核对。已发生的合入不会随取消回滚，迟到的回报也不能替代当前交付。
+
 ## 插件清单与扩展声明
 
 插件根清单位于 `plugins/software-development/domain.json`，核心边界如下：
 
-- **标识与版本**：`id: "software-development"`、`version: "0.6.67"`
+- **标识与版本**：`id: "software-development"`、`version: "0.6.68"`
 - **内核依赖（`requires`）**：
   - `extensions`: `["engineering.git/1", "engineering.tests/1"]` —— 插件不自带 `git.*`、`tests.*`、`workspace.*` 工具定义（这些定义位于 `kernel/engineering/`），而是通过扩展声明复用并在 Capability 与工作流中引用。
   - `rpc` 包含 `domain.entity.purge` 和 `query.archived_work_cache`，用于在满足清理条件时永久清理 Feature，以及打开 Feature 时查询项目内的归档缓存状态。隔离页面通过 `query.repository` 读取当前项目的仓库接入状态。
@@ -37,7 +57,7 @@
   - `engineering.tests/1.resources`：
     - `authoring_guidance.independent_red`: `runtime/test-design-self-check.md`
     - `reporters`: `node_test` → `runtime/node-reporter.mjs`，`python_unittest` / `command` → `runtime/project-tests.py`
-- **运行时入口**：`runtime.entry = "runtime/worker.mjs"`，`runtime.project_connection = "software-development.project.connect"`，共注册 7 个处理器（均配独立输入/输出 JSON Schema）。
+- **运行时入口**：`runtime.entry = "runtime/worker.mjs"`，`runtime.project_connection = "software-development.project.connect"`，共注册 14 个处理器，含 7 个内部服务处理器。
 - **Web 呈现目标**：`renderer: "web.react"`、`sdk: 1`、`kit: "0.6"`、`style_prefix: "sd-"`，样式 `ui/web/workbench.css`，打包排除 `web/` 源码目录与 `build.py`。
 
 ---
@@ -55,11 +75,13 @@
 
 ### Feature Request v2 与委托接单
 
-软件开发包处理 `sdk.domain-package.v1` 委托时，在进入候选回归和审批前，自动在 `implementation_context.package_path` 对应的源码目录补齐可执行的 `build.sh` 与 `BUILD.md`，并在仓库根目录的 `.gitignore` 补充 `/dist/`。已有脚本、说明与其他忽略规则会保留。普通 Feature 不触发此操作。拉取合入后的源码，在领域包目录运行 `./build.sh` 即可生成 `dist/<id>-<version>.zip`。受管构建由 Host 直接调用 SDK，仓库脚本仅供开发者本地使用。
+软件开发包处理 `sdk.domain-package.v1` 和 `sdk.domain-package.v2` 委托时，在进入候选回归和审批前，自动在 `implementation_context.package_path` 对应的源码目录补齐可执行的 `build.sh` 与 `BUILD.md`，并在仓库根目录的 `.gitignore` 补充 `/dist/`。已有脚本、说明与其他忽略规则会保留。普通 Feature 不触发此操作。拉取合入后的源码，在领域包目录运行 `./build.sh` 即可生成 `dist/<id>-<version>.zip`。受管构建由 Host 直接调用 SDK，仓库脚本仅供开发者本地使用。
 
 业务方可以在分支队列创建或编辑 Feature，填写标题、原始需求、目标、范围、决定、约束、样例、验收要求、交付物与工程上下文，并上传文件或图片。项目中的材料按项目、ID、版本和 SHA-256 引用。修改请求时递增 `request_revision`。启动后各岗位和子任务共享冻结的请求与材料，测试工程师还会收到已确认的 PRD 和设计文档。只读角色通过 `material.process` 检查材料。缺失和矛盾信息需通过工作流追问解决。
 
 在软件项目发布 `sdk.domain-package.v1` 入口时，指定授权来源、Feature 对象、Feature v20、来源字段 `origin` 和结果端口 `result`。接单前须配置独立测试运行器和实际回归配方。仓库发现返回的配方可以不含镜像字段，执行时由 Sandbox 冻结镜像。回报须证明源版本与合入候选分别执行了同一配方，且镜像摘要一致。Host 写入委托来源并校验材料，手工提交不能自称受托、改进或关联修复。委托方只转交可公开的样例与验收规则。字段示例见[接入包的委托约定](../../plugins/domain-onboarding/DELEGATION.md)。
+
+通过 `sdk.domain-package.v2` 受托修复时，冻结的工程说明同时保留原签署口径 `contract.baseline_commit` 和实际修复起点 `service_baseline`。后者取自 `repair_of` 引用的已签收回报。对照工作区和本轮缺陷验证，从原交付提交继续。规划时每个开发任务要能独立验证产品改动。回归、合入后受管构建和接入方留验写入相应验收要求，分别由原有的验证环节执行。
 
 交付完成后，工程扩展核验合入与同步提交、真实源和候选回归，从确切提交导出 `implementation_context.package_path` 指定的 SDK 工程。Host 执行 SDK 构建与审阅，配置 `DEVDESK_DOMAIN_SIGN_KEY` 时独立签名。回报含源项目可读的 ZIP 材料、摘要、构建版本、来源清单与回归证据。受信签名及上线确认仍须满足发布条件。修复委托使用同一请求键，递增修订并引用上一版委托、回报摘要及问题。旧版回报不能替代当前修订。
 
@@ -287,8 +309,8 @@ Feature 和 Task 交付工作流均为每个评审门禁配置了受控返工策
 
 - **队列与范围**：`FeatureBranchQueue.tsx`（Feature 队列、前置依赖、永久删除）、`workflow/WorkflowScope.tsx`
 - **仓库与连接**：`GitHubConnection.tsx`、`RepositorySettings.tsx`、`ProjectSettings.tsx`、`ProjectIntegrationBindings.tsx`、`WorkStandard.tsx`
-- **执行监控与阅读**位于 `workflow/records/`，流程材料位于 `workflow/materials/`。两者共享 `workflow/WorkflowReadingPane.tsx` 与 `workflow/useRetainedReading.ts`。
-- **团队主管与人工审批**位于 `workflow/manager/`，由 `WorkflowTeamManager.tsx` 和 `WorkflowController.tsx` 装配主管操作、审批与反馈。已记录的编排轮次由 `workflow/records/WorkflowControllerRecords.tsx` 展示。
+- **执行监控与阅读**位于 `workflow/records/`，流程材料位于 `workflow/materials/`。与领域接入工作台共用 [Web Kit](../web/kit.md) 的 `WorkflowReadingPane`、`WorkflowMaterials`、`WorkflowExecutionDirectory` 和 `useRetainedReading`。
+- **团队主管与人工审批**位于 `workflow/manager/`，由 `WorkflowTeamManager.tsx` 和 `WorkflowController.tsx` 装配主管操作、审批与反馈。已记录的编排轮次由 Web Kit 的 `WorkflowControllerRecords` 展示。
 
 ---
 
@@ -302,7 +324,7 @@ npm --prefix plugins/software-development/web run typecheck
 # 2. 构建开发/测试用 ZIP（写入 target/web/software-development.zip）
 python3 plugins/software-development/build.py target/web/software-development.zip
 
-# 3. 正式发布打包（写入 dist/software-development-0.6.67.zip 及 .sha256）
+# 3. 正式发布打包（写入 dist/software-development-0.6.68.zip 及 .sha256）
 ./scripts/release/package.sh software-development
 
 # 4. 运行交付证据与领域包入口测试

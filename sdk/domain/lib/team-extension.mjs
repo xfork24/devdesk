@@ -64,7 +64,8 @@ export function mergeTeam(base, patch, current = base) {
 
 const read = (pkg, path, fallback) =>
   pkg.files.has(path) ? JSON.parse(pkg.files.get(path).toString()) : fallback;
-const businesses = (pkg) => read(pkg, "ui/web/devdesk-businesses.json", []);
+const businesses = (pkg) =>
+  pkg.manifest.businesses ?? read(pkg, "ui/web/devdesk-businesses.json", []);
 const home = (pkg) =>
   pkg.manifest.ui?.targets?.flatMap((t) => t.bindings).find((b) => b.home);
 const version = (value) => {
@@ -130,6 +131,8 @@ export function auditSuccessor(before, candidate, extension) {
     const actual = b.runtime?.handlers?.[key];
     requireThat(actual && equal(actual, handler), "未保留原处理器契约 " + key);
   }
+  if (b.businesses || a.businesses)
+    return auditServices(before, candidate, extension);
   const tabs = businesses(candidate),
     previous = businesses(before);
   const retained = previous.length || (home(before) ? 1 : 0);
@@ -184,5 +187,92 @@ export function auditSuccessor(before, candidate, extension) {
     baseline: before.archive_sha256,
     retained: tabs.slice(0, retained).map((t) => t.id),
     added: additions.map((t) => t.id),
+  };
+}
+
+// Preserve all previous versions, including their permissions. A different
+// implementation can service an existing contract only on an explicit edit.
+function auditServices(before, candidate, extension) {
+  const a = before.manifest,
+    b = candidate.manifest;
+  const change = b.upgrade,
+    target = change?.business;
+  const modify = change?.intent === "modify";
+  requireThat(
+    a.businesses?.length &&
+      b.businesses?.length &&
+      change &&
+      ["extend", "modify"].includes(change.intent) &&
+      change.digest === before.archive_sha256 &&
+      a.businesses.some((item) => item.id === target) === modify &&
+      b.businesses.length === a.businesses.length + Number(!modify) &&
+      byId(b.businesses).size === b.businesses.length &&
+      (!extension ||
+        (extension.domain === a.id &&
+          extension.version === a.version &&
+          extension.digest === change.digest &&
+          extension.business === target &&
+          extension.intent === change.intent)),
+    "变更意图、原业务或基线不匹配",
+  );
+  const business = b.businesses.find((item) => item.id === target);
+  const owns = (service) =>
+    business.services.some(
+      (ref) => ref.id === service.id && ref.version === service.version,
+    );
+  requireThat(
+    business &&
+      (!extension?.services || equal(business.services, extension.services)) &&
+      (!home(before) ||
+        home(candidate)?.contribution === home(before).contribution),
+    "未保留原入口或签署的服务",
+  );
+  for (const [i, old] of a.businesses.entries()) {
+    const next = b.businesses[i];
+    requireThat(
+      equal(old, next) ||
+        (modify &&
+          old.id === target &&
+          old.id === next.id &&
+          old.entry === next.entry &&
+          old.services.every(owns)),
+      "未保留原业务和服务 " + old.id,
+    );
+  }
+  const contract = ({ title, handler, ...spec }) => spec;
+  for (const item of a.services) {
+    const next = b.services.find(
+      (s) => s.id === item.id && s.version === item.version,
+    );
+    requireThat(
+      next &&
+        (equal(item, next) ||
+          (modify &&
+            owns(item) &&
+            item.handler &&
+            next.handler &&
+            equal(contract(item), contract(next)))),
+      "同一版本的服务契约或权限发生变化 " + item.id,
+    );
+  }
+  requireThat(
+    b.services.every(
+      (item) => owns(item) || a.services.some((old) => equal(old, item)),
+    ) &&
+      a.runtime?.entry.endsWith(".mjs") &&
+      b.runtime?.entry.endsWith(".mjs") &&
+      !b.runtime.project_connection &&
+      equal(a.requires, b.requires),
+    "升级扩大了权限或修改无关服务",
+  );
+  return {
+    domain: a.id,
+    version: b.version,
+    baseline: change.digest,
+    retained: a.businesses
+      .filter((item) => item.id !== target)
+      .map((item) => item.id),
+    added: modify ? [] : [target],
+    changed: modify ? [target] : [],
   };
 }

@@ -6,14 +6,18 @@
 
 1. 管理员安装并激活经过审查的领域 ZIP，创建或选择属于该领域的项目。核对受管 SDK、项目的 L1 配置与授权。正式 Host 需要将 `DEVDESK_SDK` 指到解压的 SDK 根目录，并用 `DEVDESK_PYTHON` 指定装好材料依赖的 Python。
 2. 可信操作员使用 Host 会话调用 `service.publish`。参数为 `project_id`、`service`、整数 `version` 和布尔 `enabled`。发布绑定包摘要。激活新包后显式发布新摘要。停止受理时设为 `false`，保留既有请求的查看、答复、取消和下载。
-3. 操作员用 `service.grant` 为网站后端签发限定项目、服务和版本的凭据。除三项范围外还需 `source`、`subject`、`role`，可选 `ttl_seconds`。默认一天，最多 30 天。返回 `grant_id`、`token`、`expires_at`。只在签发响应中返回明文。撤销用 `service.revoke` 和相同范围、`grant_id`。
+3. 操作员用 `service.grant` 为网站后端签发限定项目、服务和版本的凭据。除三项范围外还需 `source`、`subject`、`role`，可选 `organization` 和 `ttl_seconds`。前者由操作员从已核实的客户归属填写，后者默认一天，最多 30 天。返回 `grant_id`、`token`、`expires_at`。只在签发响应中返回明文。撤销用 `service.revoke` 和相同范围、`grant_id`。
 4. 网站后端为每个用户选择与已认证身份匹配的凭据，设置 HTTP 头 `Authorization: Bearer <token>`。凭据不得转交浏览器或放入 URL。服务凭据不能用于管理操作或通用 Host RPC。浏览器只连接自己的同源网站后端。跨网络部署需为后端与 Host 配置受保护的传输和可信反向代理。
+
+同一项目下，带 `organization` 的授权将用户、幂等键、文件、待办和业务发布序列限定到该组织。例如两家公司对同一日报日期分别完成首次发布，各得到修订 1。省略组织沿用原作用域及历史版本。账号不应自行指定组织。这里的记录访问控制不覆盖共享数据库、Agent 上下文及备份，客户环境的使用边界见[组织与存储](../organization-boundaries.md)。
 
 | 角色 | 可执行操作 |
 |---|---|
-| `requester` | 自己的上传、草稿、受理、状态、事件、取件、签收和取消 |
+| `requester` | 自己的上传、草稿、受理、状态、事件、补件、答复、取件、签收和取消 |
 | `reviewer` | 同来源中指派给复核角色的待办与已参与的请求，按待办合同提交补充或修改 |
 | `approver` | 同来源中的送审稿与审批，不能下载原件。不能以发起人或本单复核人的身份代签 |
+| `developer_authorizer` | 对已确认的接入依据单独授权正式研发 |
+| `release_approver` | 审阅上线范围、版本和回退依据并作出发布决定 |
 | 自带工作台 | 通过现有 Host 会话、项目、包和页面租约校验。业务操作再核对声明的目标、版本、读写类别、受限字段和已有权限 |
 
 这是网站后端代表已认证人员调用的模式。测试站点的具名账号和自动点击是模拟人员决定。部署方负责核实网站登录身份及角色归属。配置专用项目签署策略时，服务签署路径拒绝使用普通网站授权代替更严格的人员策略。
@@ -30,14 +34,14 @@
 | `service.submit` | 传 `request_key`、`input`、有序 `files`，可选 `interaction_mode`。省略模式为 `none`，仅支持交互的服务须显式传 `interactive`。返回编号、冻结摘要、有效模式、游标及事件路径 |
 | `service.get`、`service.list_requests` | 单笔用 `request_id`。列表接受 `limit` 及返回的 `next_cursor` 作为 `cursor`。每笔包含 `status`、`revision`、`progress`、`interaction`、`files`、`result` 和 `error` |
 
-在项目、服务版本、来源和主体范围内，重试提交应使用原来的请求键和同一份输入、模式、文件顺序。成功受理后断开 HTTP 不会取消任务。改动同键输入会收到 `idempotency_conflict`。更换服务版本会进入独立范围。
+在项目、服务版本、组织、来源和主体范围内，重试提交应使用原来的请求键和同一份输入、模式、文件顺序。成功受理后断开 HTTP 不会取消任务。改动同键输入会收到 `idempotency_conflict`。更换服务版本会进入独立范围。
 
 ## 文件、事件和决定
 
 1. `service.upload.begin` 传 `name`、`size`、`sha256`、`command_id`，得到 `upload_id`、`offset`、`chunk_size`、`expires_at`。每块用 `POST /service/chunk`，查询参数含三项范围、上传编号、偏移量、该块 SHA-256，正文是原始字节。按回执中的新偏移量续传。单文件上限 64 MiB。
 2. `service.upload.commit` 或 `service.upload.cancel` 传 `upload_id`。提交核对完整文件后返回 `file_id`。在 `service.submit` 中传字符串数组 `files`，不用本机路径。
 3. `GET /service/events` 带三项范围与 `request_id`。事件 ID 是从 1 开始的请求内 `seq`。重连可用 `Last-Event-ID` 或 `cursor`。到达终态事件再关闭流。客户端以请求和序号防重，遇到无效游标用快照重新定位。单 Host 当前最多 64 个服务订阅。请求查询、答复和取消使用不同通道。
-4. `service.respond` 传 `request_id`、`interaction_id`、待办的 `revision`、`command_id`、`action` 和符合 `interaction.schema` 的 `answer`。送审还必须传 `sha256`。过期或已关闭的待办、错误版本或错误摘要均不得生效。选择退回要重新审阅新版。可声明 `ttl_seconds` 和审批所需的不同主体数量 `quorum`。
+4. `service.respond` 传 `request_id`、`interaction_id`、待办的 `revision`、`command_id`、`action` 和符合 `interaction.schema` 的 `answer`。待办允许 `attachments` 时，原申请人可附自己上传的 `files` 编号数组。送审还必须传 `sha256`。过期或已关闭的待办、错误版本或错误摘要均不得生效。选择退回要重新审阅新版。可声明 `ttl_seconds` 和审批所需的不同主体数量 `quorum`。
 5. `service.files` 以 `request_id` 及可选分页返回 `input`、`intermediate`、`final`。使用 `GET /service/file`，传同一范围、请求、`file_id`、`revision`，核对响应 ETag 与文件 SHA-256。下载后另调 `service.acknowledge`，传请求、文件、修订、摘要及命令键。签收不代替审批。
 6. `service.cancel` 只需请求编号和命令键，可附 `reason`。所有未终结请求均可申请取消。先存入 `cancelling`、关闭待办，再核对在途的子进程、工作流和已发生费用。终态为 `cancelled`、`completed` 或 `failed`。终态后取消只返回已有结论。
 
@@ -50,3 +54,80 @@ Worker 以 `request_id/mode/input/files/state/receipt` 为输入，每次返回�
 请求账本位于数据集的 `core/domain-services.sqlite3`。事件、决定、重放索引、交付版本和请求状态使用同一事务。材料及原工作流签署仍由项目库保存。备份或回退必须连同领域注册表、项目库和文件一起处理。在途请求使用受理时的服务处理器，原包不可取时报告阻塞。先停新单并排空或核清副作用，再切换运行版本。
 
 当 `pending=receipt_unknown` 时不得重发计费操作。受管 OCR 配置可指定私有 `receipt_directory` 和各引擎的 Ed25519 公钥 `receipt_public_key`。经可信通道导入原幂等键对应的签名凭证，核对来源、模型、版本、额度与全部可能计费的尝试。凭证缺失或不匹配则继续待核对。格式及反例见[提供方模拟](../../../tests/entrypoints/service_ocr.py)。
+## 领域接入与交接
+
+旧 `domain-onboarding.intake` v1 在 H1 返回定义。以下流程使用 `domain-onboarding.lifecycle` v1，在接入项目单独发布和授权。接入本身需要交互。交付的新业务可以支持静默模式。
+
+H1 确认业务定义。Host 在送审和签署时核对独立复核过的蓝图、契约、修订、变更、验收约定和交付路线。委托研发需要在本次新增或变更范围内明确待开发的领域项。直接装配只适用于无待开发项的新包。存在未解决的平台依赖、证据不符或尚未处理的技术问题时，网站只能按待办提供的退回操作处理。撤回 H1 并重新设计后，新签署需要独立的研发授权，不能沿用原授权。网站始终沿用原接入编号。
+
+试装负例的 `reason` 使用对外错误消息中的稳定短语或错误码。试装按字面核对错误片段、失败状态和无交付结果。新签委托研发的定义中，每个片段还须逐字出现在 `contract.exceptions`，由研发人员依据公开契约实现。复核说明、内部交互标识和留验数据保留在原项目，不能作为服务返回错误的要求。下面的提交示例省略 JSON-RPC 信封。
+
+```json
+{
+  "project_id": "<接入项目>",
+  "service": "domain-onboarding.lifecycle",
+  "version": 1,
+  "request_key": "<由网站为本次事项生成并保存>",
+  "interaction_mode": "interactive",
+  "files": [],
+  "input": {
+    "intent": "create",
+    "title": "工区汇总",
+    "request": "按工区编号汇总数量。先核对编号前导零和缺失值的处理。",
+    "frontend": "headless",
+    "delivery_modes": ["none"]
+  }
+}
+```
+
+1. 受理后保存 `request_id`。从同一请求的 `progress`、`branches` 和 `interaction` 恢复。网站只向当前获权角色提供答复。`answer.suggestion` 仅在问题 Schema 允许时提交，表示显式改进建议。普通业务澄清不会自动授权修改 Agent、Workflow 或平台。主管在规划或运行阶段暂停时，进度会提示等待内部恢复。请求仍可查询或取消。该提示不授予重试或签署权限，也不包含内部异常正文。
+2. 按当前 `actions` 处理补问、业务定义确认、研发授权、业务验收和上线决定。每次送审下载对应文件、核对摘要和待办版本。若签署契约启用 `include_resolutions`，业务定义确认稿的 `content.resolutions` 向该签署人列出复核项 `id`、主题 `topic` 和业务处置 `resolution`，不转交内部 `evidence`。旧请求按原契约计算摘要。待办已由工作台处理时刷新原请求。答复回执表示服务已收件，真实工作流的执行与签收状态以随后回读为准。
+3. H3 后按照批准范围使用试点凭据向新业务提交首单，读回结果并下载约定的文件。正式开放后用 `service.list` 重新发现。接入的完成依据仍是根请求 `completed` 和交接结果。
+4. 后续增设或修改由操作员通过 `service.target` 在接入范围下设置 `target_domain`、`source`、可选 `organization` 和 `enabled`。网站调用 `service.query`，传 `operation=targets` 取得获准的 `baseline_ref` 与业务标识。以新请求键提交 `intent=add` 或 `modify`，附 `target={business_id,baseline_ref}`。可用 `previous_request_id` 关联同一主体的已交接业务。目录改变后须重新核实目标。
+5. 所有未终结阶段允许取消。收到 `cancelling` 后继续观察，直至所有相关工作核清。规划期核对原预留根和主管，执行期同时核对原工作流、活动轮次和下游委托。只读结果遇到取消冲突时，只在原执行、请求和完成证据均相符的情况下丢弃。仍有外部写入或计费影响待查时保持核对状态。已发生的发布、费用及原始决定不会随取消回执自动消失。
+
+### 正式研发委托中的补问
+
+`sdk.domain-package.v2` 的受托步骤如需业务事实，使用 `needs_input`，在 `summary` 中单独给出 `@question {"question":"一个可公开的问题？"}`。该格式供研发端提交，业务网站只需按 `interaction` 的实际模式作答。禁止夹带内部评审、执行编号、历史记录、路径及其他问题。Host 核对结构与长度，并筛除已知的内部标识和路径。这些检查无法判断任意自然语言是否泄密，问题作者仍须控制公开范围。
+
+只有逐字匹配当前签署稿中唯一且有答案和依据的 `facts.question`，才允许接入主管引用依据代答。兼容原来单独提交该问句的情形。其他格式合规的公开问题经原服务逐级转交。无法解析的内部摘要只让外部看到等待处置，工作台按原票核对和补件。涉及需求变更、业务验收或发布权限的决定不能以事实答复代替。普通补问不消耗调度段的操作预算。答复由原步骤核收后仍检查当前计划、授权和取消状态。
+
+## 网站审批文件的可见范围
+
+H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建编号和归档摘要核对受管记录，H2 另核对样本摘要。匹配后，网站可读业务、服务版本、影响范围和按正例、负例、留验、回归分类的总数与通过数。H3 还列出试点身份、期限和失败回退约定。缺少匹配依据时不能把缺失统计解释为通过。
+
+原始 `checks` 与 `summary` 可能含内部编号、材料引用和留验答案，只供内部复核。新稿不下发这些原文。已送达的旧稿只能按照当时的确切文件摘要和当前仍有效的原决定核对。升级不会撤回已经下载的内容。
+
+## 服务之间的调用
+
+管理员在可信 Host 会话设置 `service.bind`。例如允许接入包使用软件开发项目的技术可行性能力。包声明 `dependencies` 限定可选的逻辑服务和版本，提供方须标明 `internal=true`。这些内部能力不能通过 `service.publish`、网站凭据或直接提交访问。
+
+```json
+{
+  "project_id": "<接入项目>",
+  "service": "domain-onboarding.lifecycle",
+  "version": 1,
+  "target_project_id": "<软件开发项目>",
+  "target_service": "software-development.feasibility",
+  "target_version": 1,
+  "source": "partner-site",
+  "organization": "<客户范围>",
+  "enabled": true
+}
+```
+
+每项能力独立绑定。可选 `source` 缺省时适用于同组织范围内的来源，指定来源的停用优先。重复配置返回同一 `binding_id`，替换须核对 `expected_binding_id`，撤销传 `enabled=false`。正式任务还需要授权的 `sdk.domain-package.v2` 入口和签署依据。软件包提供 `feasibility`、`solution-design`、`prototype`、`verification`、`package-delivery`、`package-change`、`package-repair`，完整名称均带 `software-development.` 前缀。
+
+| 处理器效果 | 约束和回执 |
+|---|---|
+| `call` | 传 `service`、`version`、`call_key`、从 1 递增的 `call_revision`、`input`，可选 `interaction_mode`、`files`、`required`、`budget` 和毫秒时间戳 `deadline`。原票服务还须传持有的 `workflow_id` 和 `delegation_id`。单根初始预算 64，单次默认保留 1，祖先链最多 8 个项目，每级最多同时运行 8 个子请求。期限不得超出根的 7 天 |
+| `observe` | 传调用键和修订，恢复原请求状态、阶段、问题、结果及公开文件。父级 `call.progress` 按分支和子事件序号覆盖连续区间，网站按父级 `seq` 续读 |
+| `answer` 和 `forward` | 携带原问题 `interaction_id` 和 `revision`。只在 `allow_supervisor` 明确授权的申请人问题上凭 `evidence` 和 `answer` 代答。转交要求 `relay=true`，每级生成新待办，按原链验证。会签、附件补交和仅原端允许的决定留在原端 |
+| `adopt` | 核对已完成的当前调用。需要转交时显式列出 `files`，仅复制正式文件，在本级形成可校验的过程件。原委托由主管按摘要签收。通用声明式委托仅在操作员另授 `review=true` 时允许对自己创建的原票按 `report_digest` 签收 |
+| `cancel_call` | 只停止指定修订及后代。整树停止由根 `service.cancel` 发起。必需分支未采纳时禁止父成功 |
+
+可信 Host 操作员使用 `service.trace` 传根请求范围和编号，检查调用、委托、执行、建议摘要、实际参与者、改进关联和已知用量。`direct` 只含本级，`subtree` 已含下级。缺测、缺价分别标记，`payer=unassigned` 表示费用归属待核对。此接口不作为结算凭证。单个数据集的账本仍然共享，参见[客户隔离边界](../organization-boundaries.md)。
+
+`known_cached_input_tokens` 是原用量记录已识别的缓存输入，已纳入 `known_tokens`，不要再相加。缓存命中和实际收费规则由模型提供方决定。
+
+实现示例见[中立处理器](../../../tests/fixtures/domain-services/composition.mjs)、[四项目驱动](../../../tests/entrypoints/service_composition.py)和[接入流程](../../../plugins/domain-onboarding/service-worker.mjs)。

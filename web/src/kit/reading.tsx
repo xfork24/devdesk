@@ -1,5 +1,6 @@
 import {
   WorkflowReaderContext,
+  discussionTarget,
   type WorkflowLocation,
 } from "./workflow-reader-context";
 import { displayText } from "../sdk/display-text";
@@ -39,7 +40,34 @@ function EvidenceLink({
 }) {
   const open = useContext(WorkflowReaderContext);
   const { kind, ...params } = target;
-  const href = useReadUrl(kind, { project_id: projectId, ...params });
+  const domain = useContext(DomainProvider);
+  const standalone = useReadUrl(kind, { project_id: projectId, ...params });
+  let href = standalone;
+  if (
+    kind === "round" &&
+    domain?.route.params.root &&
+    domain.canRequest?.("query.workflow_release")
+  ) {
+    const route = domain.route.params;
+    const query = new URLSearchParams({
+      project_id: projectId,
+      root: route.root,
+    });
+    for (const key of [
+      "offset",
+      "detail",
+      "evidence_owner",
+      "evidence_page",
+      "output_id",
+      "instance_id",
+      "execution_id",
+      "controller_page",
+    ])
+      if (route[key]) query.set(key, route[key]);
+    for (const [key, value] of Object.entries(discussionTarget(route, target)))
+      if (value) query.set(key, value);
+    href = workbenchHref("?" + query, domain);
+  }
   return (
     <a
       href={href}

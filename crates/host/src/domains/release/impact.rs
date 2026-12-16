@@ -39,10 +39,15 @@ pub(super) fn fingerprint(workspace: &Workspace, domain: &str, title: &str) -> R
             require(pilot.is_none(), "同名项目不唯一，请指定唯一试点项目名称")?;
             pilot = Some(id);
         }
-        impacts.push(
-            json!({"project":id,"title":project.title,"revision":project.revision,
-            "selection":selected,"in_flight":blocked}),
-        );
+        let mut impact = json!({"project":id,"title":project.title,"revision":project.revision,
+            "selection":selected,"in_flight":blocked});
+        if active.is_some() {
+            let services = crate::services::release::snapshot(workspace, id)?;
+            if services.as_array().is_some_and(|s| !s.is_empty()) {
+                impact["services"] = services;
+            }
+        }
+        impacts.push(impact);
     }
     Ok(json!({"active":active,"projects":projects,"impacts":impacts,"pilot":pilot}))
 }
@@ -119,6 +124,9 @@ pub(super) fn validate_preflight(baseline: &Value, build: &Value) -> Result<()> 
         for row in baseline["impacts"].as_array().into_iter().flatten() {
             let choice = &row["selection"];
             require(row["in_flight"] == false, "目标域存在在途工作，请先排空")?;
+            if build["trial"]["kind"] == "service" {
+                continue;
+            }
             require(
                 (choice.is_null() && row["project"] != baseline["pilot"])
                     || ((choice["mode"] == "rust"

@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from local_engineering_git import REPO, URL, install
+from local_engineering_git import REPO, URL, _test_environment, install
 from rsi_host import ROOT, start, write
 
 __all__ = ["OUTPUT", "REPO", "ROOT", "run", "seed", "write"]
@@ -35,6 +35,7 @@ HARNESSES = {
 def is_isolated_trial(root):
     return root.parent == OUTPUT.parent and (
         root.name in ("engineering-live", "joint-live", "change-live")
+        or bool(re.fullmatch(r"service-live-[0-9]{8,12}", root.name))
         or bool(re.fullmatch(r"p5-j2-(?:fixed-)?[0-9]{8,12}", root.name))
     )
 
@@ -96,6 +97,25 @@ def seed(root, *, sdk=None, plan=None):
     return directory
 
 
+def glm_only(path, destination):
+    prefixes = {"GLM_API_KEY", "ZAI_CODING_CN_API_KEY", "ZHIPU_API_KEY"}
+    filtered = [
+        row.removeprefix("export ")
+        for row in path.read_text().splitlines()
+        if row.strip()
+        .removeprefix("export ")
+        .partition("=")[0]
+        .strip()
+        .replace("-", "_")
+        .upper()
+        in prefixes
+    ]
+    if not filtered:
+        raise ValueError("Missing model credential")
+    destination.write_text("\n".join(filtered) + "\n")
+    destination.chmod(0o600)
+
+
 def run(args):
     root = args.output.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -103,9 +123,17 @@ def run(args):
         raise ValueError("Use a private, dedicated trial directory")
     if args.resume != (root / "loopback/trial.git").is_dir():
         raise ValueError("Explicit resume required for an existing trial repository")
-    directory = seed(
-        root, sdk=getattr(args, "sdk", None), plan=getattr(args, "plan", None)
-    )
+    harnesses = HARNESSES
+    if root.name.startswith("service-live-"):
+        from joint_service import DSH, PI, service_seed
+
+        directory = service_seed(root, args)
+        if not args.mixed:
+            harnesses = {DSH, PI}
+    else:
+        directory = seed(
+            root, sdk=getattr(args, "sdk", None), plan=getattr(args, "plan", None)
+        )
     daemon = install(root, directory)
     try:
         env = {
@@ -115,25 +143,16 @@ def run(args):
         query = subprocess.check_output(
             ["git", "ls-remote", "--heads", URL, "main"],
             text=True,
-            env={**os.environ, **env},
+            env={**_test_environment(), **env},
         )
         if not query.endswith("refs/heads/main\n"):
             raise RuntimeError("Isolated git endpoint did not answer")
         with tempfile.TemporaryDirectory(dir=root) as temp:
             path = Path(temp) / "model.env"
-            prefixes = {"GLM_API_KEY", "ZAI_CODING_CN_API_KEY", "ZHIPU_API_KEY"}
-            filtered = [
-                row
-                for row in args.credentials.read_text().splitlines()
-                if row.partition("=")[0].strip().replace("-", "_").upper() in prefixes
-            ]
-            if not filtered:
-                raise ValueError("Missing model credential")
-            path.write_text("\n".join(filtered) + "\n")
-            path.chmod(0o600)
+            glm_only(args.credentials, path)
             args.credentials = path
             args.publish_sample = True
-            start(root / "host", args, extra_env=env, harness_ids=HARNESSES)
+            start(root / "host", args, extra_env=env, harness_ids=harnesses)
     finally:
         daemon.terminate()
         daemon.wait(timeout=10)

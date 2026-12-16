@@ -12,6 +12,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -25,7 +26,7 @@ from report_materials import ROOT, Reports, digest, material
 from report_samples import generator
 from trial import Client, Invalid
 
-SDK = ROOT / "sdk/domain"
+SDK = Path(os.environ.get("DEVDESK_SDK", ROOT / "sdk/domain")).resolve()
 DOMAIN = "release-probe"
 APP = "construction-daily"
 GATES = ["requirements", "acceptance", "release"]
@@ -209,7 +210,9 @@ def model():
     }
 
 
-def compile_fixture(root, holdout=False, *, source_model=None, prepare_ui=None):
+def compile_fixture(
+    root, holdout=False, *, source_model=None, prepare_ui=None, service_worker=None
+):
     path = root / "fixture.json"
     path.write_text(json.dumps(source_model or model()))
     env = {
@@ -234,7 +237,9 @@ def compile_fixture(root, holdout=False, *, source_model=None, prepare_ui=None):
     for step in source["data"]["steps"]:
         if step["key"] in GATES:
             step["tags"] = ["required-decision:" + step["key"]]
-            if step["key"] == "requirements":
+            if step["key"] == "requirements" and service_worker:
+                step["tags"] = ["required-decision:definition"]
+            elif step["key"] == "requirements":
                 step["tags"].append("decision-preview:material.process")
             if step["key"] == "release":
                 step["tags"].append("decision-requirements:requirements")
@@ -242,7 +247,7 @@ def compile_fixture(root, holdout=False, *, source_model=None, prepare_ui=None):
                 step["tags"].append("decision-holdout:material.process")
             step["allow_completion_override"] = False
     file.write_text(json.dumps(source))
-    (root / "fixture/runtime/worker.mjs").write_text(WORKER)
+    (root / "fixture/runtime/worker.mjs").write_text(service_worker or WORKER)
     if prepare_ui is not None:
         prepare_ui(root / "fixture")
     cli("build", "fixture", "--out", "fixture.zip")
@@ -358,11 +363,13 @@ def wait_job(client, scope, root, state):
         time.sleep(0.2)
 
 
-def exercise(client, folder, binary, holdout=None, *, configure_only=False):
+def exercise(
+    client, folder, binary, holdout=None, *, configure_only=False, publisher=APP
+):
     client.call(
         "domain.trust.add",
-        key_id=APP + "-key",
-        publisher=APP,
+        key_id=publisher + "-key",
+        publisher=publisher,
         public_key=(folder / "publisher.ed25519.pub").read_text().strip(),
     )
     review = client.call("domain.review", archive=binary)
@@ -566,8 +573,14 @@ def holdout_gate(
 
 
 def publish(
-    client, scope, batch, before_release=None, holdout=None,
-    *, withdraw_before=None, stop_after_approval=False
+    client,
+    scope,
+    batch,
+    before_release=None,
+    holdout=None,
+    *,
+    withdraw_before=None,
+    stop_after_approval=False,
 ):
     project = scope["project_id"]
     epoch = scope["domain_epoch"]
@@ -785,10 +798,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--host", required=True, type=Path)
     parser.add_argument("--web", type=Path)
+    parser.add_argument(
+        "--out", type=Path, help="New folder for browser pilot evidence"
+    )
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--withdraw", action="store_true")
     modes.add_argument("--holdout", choices=["pass", "mismatch", "opt_in"])
     args = parser.parse_args()
+    if args.out:
+        if not args.web or args.withdraw or args.holdout == "mismatch":
+            parser.error("--out requires a browser pilot with --web")
+        args.out.mkdir(parents=True, mode=0o700)
     with tempfile.TemporaryDirectory(prefix="devdesk-release-probe-") as folder:
         root = Path(folder)
         archive = compile_fixture(root, args.holdout in ("pass", "mismatch"))
@@ -815,3 +835,12 @@ if __name__ == "__main__":
             raise SystemExit(0)
         with create_host(root, args.host.resolve(), args.web) as (client, token):
             resume(client, root, args.web, token, *recovered)
+            if args.out:
+                scope, run, _ = recovered
+                (record,) = client.call("query.workflow_release", **scope, root=run)[
+                    "items"
+                ]
+                (args.out / "handed-over.json").write_text(
+                    json.dumps(record, ensure_ascii=False, indent=2)
+                )
+                shutil.copytree(root / "pilot", args.out / "pilot")

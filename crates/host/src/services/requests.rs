@@ -13,6 +13,12 @@ pub(super) fn find<'a>(r: &'a Value, id: &Value) -> Result<&'a Value> {
         .and_then(|files| files.iter().find(|f| f["file_id"] == *id))
         .ok_or_else(denied)
 }
+pub(super) fn signer(role: &str) -> bool {
+    matches!(
+        role,
+        "approver" | "developer_authorizer" | "release_approver"
+    )
+}
 fn snapshot(r: &Value, a: &Access) -> Value {
     let mut value = json!({"request_id":r["id"],"cursor":r["revision"],"files":r["files"].as_array().unwrap().iter().map(metadata).collect::<Vec<_>>()});
     for k in [
@@ -23,6 +29,7 @@ fn snapshot(r: &Value, a: &Access) -> Value {
         "status",
         "interaction_mode",
         "progress",
+        "branches",
         "revision",
         "interaction",
         "result",
@@ -36,7 +43,8 @@ fn snapshot(r: &Value, a: &Access) -> Value {
     ] {
         value[k] = r[k].clone();
     }
-    if a.role == "approver" {
+    if signer(&a.role) {
+        value["input"] = Value::Null;
         value["files"]
             .as_array_mut()
             .unwrap()
@@ -100,7 +108,9 @@ pub(super) fn submit(
     let id = uid();
     let mut r = json!({"id":id,"project_id":project,"service":p["service"],"version":p["version"],"contract":def,"digest":digest,
         "scope":a.scope,"source":a.source,"owner":a.owner,"subject":a.subject,"status":"queued","created_at":now(),
-        "revision":0,"step":0,"interaction_mode":mode,"input":p["input"],"files":files,"decisions":[],"effects":[],"jobs":[],"workflows":[]});
+        "organization":a.organization,"root_request_id":id,"chain":[project],"calls":[],"remaining_budget":64,
+        "deadline":now()+7*86400*1000,"revision":0,"step":0,"interaction_mode":mode,"input":p["input"],"files":files,"decisions":[],"effects":[],"jobs":[],"workflows":[]});
+    release::bind_request(tx, a, &mut r)?;
     tx.save(&mut r, "request.accepted", json!({"interaction_mode":mode}))?;
     let receipt = json!({"request_id":id,"status":"queued","interaction_mode":mode,"version":def["version"],"digest":digest,"cursor":1,"revision":1,
         "events":format!("/service/events?project_id={project}&service={}&version={}&request_id={id}",text(def,"id")?,def["version"])});
@@ -112,7 +122,13 @@ pub(super) fn submit(
     Ok(receipt)
 }
 
-pub(super) fn dispatch(tx: &Tx<'_>, a: &Access, method: &str, p: &Value) -> Result<Value> {
+pub(super) fn dispatch(
+    tx: &Tx<'_>,
+    w: &Workspace,
+    a: &Access,
+    method: &str,
+    p: &Value,
+) -> Result<Value> {
     let limit = p["limit"].as_u64().unwrap_or(50).clamp(1, 256) as usize;
     if method == "service.list_requests" {
         let mut items = vec![];
@@ -138,14 +154,17 @@ pub(super) fn dispatch(tx: &Tx<'_>, a: &Access, method: &str, p: &Value) -> Resu
     let mut r = tx.load(id)?;
     a.check(&r)?;
     match method {
-        "service.get" => return Ok(snapshot(&r, a)),
+        "service.get" => {
+            release::readback(tx, a, &r)?;
+            return Ok(snapshot(&r, a));
+        }
         "service.files" => {
             let start = p["cursor"].as_u64().unwrap_or_default() as usize;
             let files = r["files"]
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter(|f| a.role != "approver" || f["kind"] != "input")
+                .filter(|f| !signer(&a.role) || f["kind"] != "input")
                 .cloned()
                 .collect::<Vec<_>>();
             let end = start.saturating_add(limit).min(files.len());
@@ -168,99 +187,10 @@ pub(super) fn dispatch(tx: &Tx<'_>, a: &Access, method: &str, p: &Value) -> Resu
         "service.cancel" => {
             a.requester()?;
             if !terminal(&r) && r["status"] != "cancelling" {
-                let pending = r["interaction"].take();
-                r["status"] = json!("cancelling");
-                r["pending"] = json!("stopping");
-                r["cancelled_by"] = json!(a.subject);
-                tx.save(
-                    &mut r,
-                    "request.cancelling",
-                    json!({"interaction_id":pending["interaction_id"],"reason":p["reason"]}),
-                )?;
+                calls::cancel(tx, &mut r, &a.subject, &p["reason"])?;
             }
         }
-        "service.respond" => {
-            let i = &r["interaction"].clone();
-            if r["status"] != "waiting_interaction"
-                || i["interaction_id"] != p["interaction_id"]
-                || i["revision"] != p["revision"]
-            {
-                return Err(err("interaction_closed", "交互已关闭或版本已变化"));
-            }
-            if i["expires_at"].as_u64().is_some_and(|t| t <= now()) {
-                return Err(err("interaction_expired", "待办已过期，不能继续签署"));
-            }
-            if !a.local
-                && (i["role"] != a.role
-                    || a.subject == r["subject"]
-                    || (a.role == "approver"
-                        && r["decisions"]
-                            .as_array()
-                            .unwrap()
-                            .iter()
-                            .any(|d| d["role"] == "reviewer" && d["subject"] == a.subject)))
-            {
-                return Err(denied());
-            }
-            require(
-                i["actions"]
-                    .as_array()
-                    .is_some_and(|v| v.contains(&p["action"])),
-                "不支持该动作",
-            )?;
-            if i["role"] == "approver" {
-                require(i["data"]["sha256"] == p["sha256"], "送审稿摘要不匹配")?
-            }
-            DomainPackages::validate_service(&i["schema"], &p["answer"])?;
-            let mut decision = json!({"interaction_id":i["interaction_id"],"revision":i["revision"],"action":p["action"],"subject":a.subject,"role":i["role"],
-                "sha256":i["data"]["sha256"],"file_id":i["data"]["file_id"],"at":now(),"prompt_digest":hash(i),"answer_digest":hash(&p["answer"])});
-            let prior = r["decisions"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter(|d| d["interaction_id"] == i["interaction_id"])
-                .collect::<Vec<_>>();
-            if prior.iter().any(|d| d["subject"] == a.subject) {
-                return Err(err("interaction_closed", "已提交此决定"));
-            }
-            let remaining = i["quorum"]
-                .as_u64()
-                .unwrap_or(1)
-                .saturating_sub(prior.len() as u64 + 1);
-            r["decisions"]
-                .as_array_mut()
-                .unwrap()
-                .push(decision.clone());
-            tx.put(
-                "response",
-                &hash(&(&decision["interaction_id"], &a.subject)),
-                &json!({"decision":decision,"answer":p["answer"],"prompt":i}),
-            )?;
-            if remaining > 0 && p["action"] == "approve" {
-                r["interaction"]["remaining"] = json!(remaining);
-                tx.save(
-                    &mut r,
-                    "message",
-                    json!({"interaction_id":decision["interaction_id"],"remaining":remaining}),
-                )?;
-                let receipt = snapshot(&r, a);
-                tx.put(
-                    "command",
-                    &key,
-                    &json!({"signature":signature,"receipt":receipt}),
-                )?;
-                return Ok(receipt);
-            }
-            r["status"] = json!("running");
-            r["interaction"] = Value::Null;
-            decision["answer"] = p["answer"].clone();
-            r["receipt"] = decision.clone();
-            tx.save(
-                &mut r,
-                "interaction.resolved",
-                json!({"interaction_id":decision["interaction_id"],"action":p["action"]}),
-            )?;
-        }
+        "service.respond" => routing::respond(tx, w, &mut r, a, p)?,
         _ => {
             a.requester()?;
             require(

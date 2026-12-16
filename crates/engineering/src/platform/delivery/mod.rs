@@ -327,8 +327,11 @@ impl Eng<'_> {
                         let projection = DeliveryProjection {
                             source_revision: source.clone(),
                             target_revision: text(target, "revision")?,
-                            domain_package_path: self
-                                .delegated_package_path(&request.owner_id, plan)?,
+                            domain_package_path: self.delegated_package_path(
+                                &request.owner_id,
+                                &text(target, "revision")?,
+                                plan,
+                            )?,
                             validation_paths: serde_json::from_value(
                                 request
                                     .arguments

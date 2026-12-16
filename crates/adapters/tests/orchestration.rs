@@ -1886,6 +1886,8 @@ fn native_manager_wait_delivers_children_created_by_its_own_dispatch() {
         "{}",
         wait.data["receipt"]
     );
+    let guidance = wait.data["receipt"]["guidance"].as_str().unwrap();
+    assert!(guidance.contains("结束本轮") && guidance.contains("workflow.events.read"));
     let deliveries = harness.deliveries.lock().unwrap();
     let delivery = deliveries
         .values()
@@ -2362,6 +2364,7 @@ fn manager_starts_without_extra_input_and_surfaces_rejected_startup_until_resume
     let mut e = engine(directory.path());
     e.harness = Arc::new(RejectedManager);
     let root = start(&e, document());
+    assert!(!e.workflow_controller_requires_recovery(&root).unwrap());
     cmd(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
     cmd(
         &e,
@@ -2380,6 +2383,7 @@ fn manager_starts_without_extra_input_and_surfaces_rejected_startup_until_resume
         .find(|r| r.r#type == "workflow_controller")
         .unwrap();
     assert_eq!(controller.data["status"], "failed");
+    assert!(e.workflow_controller_requires_recovery(&root).unwrap());
     assert!(
         controller.data["reason"]
             .as_str()
@@ -2410,6 +2414,7 @@ fn manager_starts_without_extra_input_and_surfaces_rejected_startup_until_resume
         json!({"epoch":controller.data["epoch"]}),
     )
     .unwrap();
+    assert!(!e.workflow_controller_requires_recovery(&root).unwrap());
     for _ in 0..8 {
         drive_manager_cycle(&e, true, false);
     }
@@ -6487,6 +6492,7 @@ fn child_agent_retry_preserves_document_inputs_and_delivers_the_exact_repair_act
     assert_eq!(retry["original_execution_id"], failed["id"]);
     assert_eq!(retry["source_failure"]["source_ref"], first_intent.id);
     assert_eq!(retry["source_failure"]["code"], "fixture_send_failed");
+    assert_eq!(retry["source_failure"]["effect"], "not_applied");
     assert_eq!(
         retry["source_failure"]["message"],
         failed["failure"]["message"]

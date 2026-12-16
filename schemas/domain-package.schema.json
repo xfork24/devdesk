@@ -18,6 +18,50 @@
       "propertyNames": { "$ref": "#/$defs/path" },
       "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
     },
+    "businesses": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "title", "services"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,95}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "description": { "type": "string", "maxLength": 2048 },
+          "entry": { "$ref": "#/$defs/path", "pattern": "^ui/" },
+          "workflows": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+          "services": {
+            "type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["id", "version"],
+              "properties": {
+                "id": { "$ref": "#/$defs/identifier" },
+                "version": { "type": "integer", "minimum": 1 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["repository", "engineering", "package_path", "commit"],
+      "properties": {
+        "repository": { "type": "string", "maxLength": 256 },
+        "engineering": { "$ref": "#/$defs/identifier" },
+        "package_path": { "type": "string", "maxLength": 256 },
+        "commit": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
+        "blueprint": { "type": "object" },
+        "confirmation": { "type": "string", "minLength": 1 }
+      }
+    },
+    "upgrade": {
+      "type": "object", "additionalProperties": false, "required": ["intent", "digest", "business"],
+      "properties": {
+        "intent": { "enum": ["extend", "modify"] },
+        "digest": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "business": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,95}$" }
+      }
+    },
     "services": {
       "type": "array", "minItems": 1, "maxItems": 64,
       "items": {
@@ -28,6 +72,19 @@
           "version": { "type": "integer", "minimum": 1 },
           "title": { "type": "string", "minLength": 1, "maxLength": 128 },
           "handler": { "$ref": "#/$defs/identifier" },
+          "internal": { "type": "boolean" },
+          "catalog": { "type": "boolean" },
+          "delegation_entry": { "$ref": "#/$defs/identifier" },
+          "dependencies": {
+            "type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true,
+            "items": {
+              "type": "object", "required": ["service","version"], "additionalProperties": false,
+              "properties": {
+                "service": { "$ref": "#/$defs/identifier" },
+                "version": { "type": "integer", "minimum": 1 }
+              }
+            }
+          },
           "input_schema": { "type": "object" },
           "output_schema": { "type": "object" },
           "modes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["none", "interactive"] } },

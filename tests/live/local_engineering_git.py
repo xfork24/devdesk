@@ -29,6 +29,19 @@ SAFE = {
 }
 
 
+def _test_environment():
+    # Git subprocesses never need the operator's ambient repository, credentials,
+    # hooks, or model settings. The worker receives the model only via the Host.
+    return {
+        **{
+            k: v
+            for k, v in os.environ.items()
+            if k in ("PATH", "HOME", "USER", "TMPDIR", "LANG")
+        },
+        **SAFE,
+    }
+
+
 def install(root, seed):
     """Start a private loopback Git daemon and restrict this Host to its sole URL."""
     bindir = root / "bin"
@@ -58,13 +71,13 @@ def install(root, seed):
             subprocess.run(
                 call + args,
                 cwd=seed,
-                env={**os.environ, **SAFE},
+                env=_test_environment(),
                 check=True,
                 stdout=subprocess.DEVNULL,
             )
         subprocess.run(
             call + ["clone", "--bare", "--no-hardlinks", str(seed), str(local)],
-            env={**os.environ, **SAFE, "GIT_ALLOW_PROTOCOL": "file"},
+            env={**_test_environment(), "GIT_ALLOW_PROTOCOL": "file"},
             check=True,
         )
     with socket.socket() as sock:
@@ -82,7 +95,7 @@ def install(root, seed):
             "--base-path=" + str(public),
             str(public),
         ],
-        env={**os.environ, **SAFE},
+        env=_test_environment(),
         cwd=public,
         start_new_session=True,
     )
@@ -97,7 +110,7 @@ def install(root, seed):
                 f"git://127.0.0.1:{port}/trial.git",
                 "refs/heads/main",
             ],
-            env={**os.environ, **SAFE},
+            env=_test_environment(),
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -135,7 +148,7 @@ def call_git(config, *args):
             *args,
         ],
         text=True,
-        env={**os.environ, **SAFE},
+        env=_test_environment(),
         stderr=subprocess.DEVNULL,
     ).strip()
 

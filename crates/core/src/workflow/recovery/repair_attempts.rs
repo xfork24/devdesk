@@ -12,6 +12,23 @@ pub(crate) fn repair_attempt_id(execution: &StepExecution) -> String {
 
 pub(crate) const REPAIR_INPUT_PREFIX: &str = "devdesk-repair:";
 
+// The new attempt is still staged, so the persisted history alone cannot
+// explain what just failed or what the manager has asked this turn to change.
+pub(crate) fn retry_instruction(record: &Value) -> Value {
+    json!({"original_execution_id":record["original_execution_id"],
+        "source_turn_id":record["source_turn_id"],"source_failure":record["source_failure"],
+        "phase":record["phase"],"action":record["action"],
+        "instructions":"Read this failure, its effect, the feedback and runtime_context.repair_history. Identify the failed operation and change the cause before retrying. Prior actions are evidence, not current instructions. Reconcile existing receipts for work already applied or uncertain, especially delegated work. Never duplicate an offer, write, approval or external operation. If only the output envelope was invalid, keep the existing work and correct the envelope including its top-level summary. Verify the new result. If no distinct authorized action is available, report the remaining blocker and actual attempts. Keep frozen inputs and permissions."})
+}
+
+pub(crate) fn failure_evidence(step: &StepExecution) -> Value {
+    let Some(f) = &step.failure else {
+        return Value::Null;
+    };
+    json!({"code":f.code,"source_ref":f.source_ref,"kind":f.kind,"effect":f.effect,
+        "message":f.message.chars().take(2048).collect::<String>()})
+}
+
 /// Pending (execution id, step revision) and exhausted recovery executions.
 pub(crate) type RecoveryAttention = (Vec<(Id, u64)>, Vec<Id>);
 
@@ -459,9 +476,14 @@ impl Engine {
         let mut resumed = next.clone();
         resumed.sequence += 1;
         resumed.turn_id = None;
-        let history = match self
-            .prepare_workflow_repair_attempt(commit, resources, &resumed, action, "agent")
-        {
+        let (history, instruction) = match self.prepare_workflow_repair_attempt(
+            commit,
+            resources,
+            &resumed,
+            action,
+            "agent",
+            Some(diagnosis),
+        ) {
             Ok(history) => history,
             Err(error) if error.code == "duplicate_repair_action" => {
                 return Ok(Some(error.message));
@@ -475,6 +497,13 @@ impl Engine {
         let session = one(self.store.as_ref(), "session", sid)?;
         commit.witness([version(&session)])?;
         resumed.runtime_context["repair_history"] = json!(history);
+        resumed.runtime_context["retry_instruction"] = instruction;
+        crate::workflow_delegation::record_latest(
+            commit,
+            resources,
+            step,
+            &mut resumed.runtime_context["retry_instruction"],
+        )?;
         let supplemental = json!({"origin":"agent_self_repair","diagnosis":diagnosis,"action":action,
             "instructions":"Read prior attempts and execute this distinct repair in the original authorized scope. Verify a new result before declaring completion."}).to_string();
         let input = render_source_task(&resources.instance, step, &resumed, Some(&supplemental))?;
@@ -513,7 +542,8 @@ impl Engine {
         next: &StepExecution,
         action: &str,
         phase: &str,
-    ) -> Result<Vec<Value>> {
+        diagnosis: Option<&str>,
+    ) -> Result<(Vec<Value>, Value)> {
         let action = action.trim();
         require(
             !action.is_empty() && action.chars().count() <= 2048,
@@ -537,6 +567,11 @@ impl Engine {
             ));
         }
         let same_execution = next.id == resources.execution.id;
+        let source_failure = if let Some(report) = diagnosis {
+            json!({"code":"self_repair","source_ref":resources.execution.turn_id,"kind":"agent_report","effect":"unknown","message":report.chars().take(4096).collect::<String>()})
+        } else {
+            failure_evidence(&resources.execution)
+        };
         let mut attempt = record(
             "workflow_repair_attempt",
             format!("{}:{}", resources.record.id, resources.execution.node_id),
@@ -546,10 +581,7 @@ impl Engine {
             None,
             json!({"phase":phase,"original_execution_id":resources.execution.id,
                 "source_turn_id":resources.execution.turn_id,"execution_id":next.id,
-                "source_failure":resources.execution.failure.as_ref().map(|failure| json!({
-                    "code":failure.code,"source_ref":failure.source_ref,
-                    "message":failure.message.chars().take(2048).collect::<String>(),
-                })),
+                "source_failure":source_failure,
                 "session_id":if same_execution {next.session_id.clone()} else {None},
                 "client_message_id":format!("{}:{}",next.id,next.sequence),
                 "action":action,"action_digest":digest,"charge_turn":same_execution}),
@@ -558,7 +590,7 @@ impl Engine {
         attempt.id = repair_attempt_id(next);
         commit.insert_record(&attempt)?;
         history.truncate(16);
-        Ok(history)
+        Ok((history, retry_instruction(&attempt.data)))
     }
 
     pub(crate) fn observe_workflow_repair_result(

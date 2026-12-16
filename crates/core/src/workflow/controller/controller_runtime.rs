@@ -267,6 +267,123 @@ impl Engine {
         Ok(())
     }
 
+    fn current_owner_controller(&self, owner: &str) -> Result<Value> {
+        self.query(
+            "query.orchestration",
+            &json!({"owner_id":owner,"view":"current","workspace_only":false}),
+            1,
+        )
+    }
+
+    /// The reservation can become a workflow between observations. Never
+    /// attribute a different controller's pause to this reservation.
+    pub fn planning_requires_recovery(&self, owner: &str, root: &str) -> Result<bool> {
+        let current = self.current_owner_controller(owner)?;
+        let data = &current["record"]["data"];
+        Ok(data["owner_id"] == owner
+            && data["planning_instance_id"] == root
+            && data["root_instance_id"].is_null()
+            && matches!(
+                data["status"].as_str(),
+                Some("paused" | "failed" | "needs_reconciliation" | "budget_exhausted")
+            ))
+    }
+
+    /// A reserved root has an owner and a planning controller but no workflow
+    /// header yet. Match both identifiers before taking over that controller.
+    pub fn stop_reserved_workflow(
+        &self,
+        owner: &str,
+        root: &str,
+        context: &InvocationContext,
+    ) -> Result<bool> {
+        let current = self.current_owner_controller(owner)?;
+        let row = &current["record"];
+        let data = &row["data"];
+        require(
+            data["planning_instance_id"] == root && data["root_instance_id"].is_null(),
+            "原规划已变化，需要重新核对",
+        )?;
+        if data["status"] != "closed" {
+            self.execute_in_context(
+                "orchestration.takeover",
+                Command {
+                    command_id: format!("cancel-planning:{root}"),
+                    target: Some(text(row, "id")?),
+                    expected_revision: row["revision"].as_u64(),
+                    payload: json!({"epoch":data["epoch"],"cancel_planning":true}),
+                },
+                context,
+            )?;
+            return Ok(false);
+        }
+        self.manager_session_idle(data["session_id"].as_str())
+    }
+    fn manager_session_idle(&self, session: Option<&str>) -> Result<bool> {
+        let Some(sid) = session else { return Ok(true) };
+        let active = one(self.store.as_ref(), "session_active_turns", sid)?;
+        Ok(active
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .is_some_and(Vec::is_empty))
+    }
+    /// A failed controller can leave a healthy workflow waiting indefinitely.
+    /// This is a progress hint, never authorization to resume or retry it.
+    pub fn workflow_controller_requires_recovery(&self, root: &str) -> Result<bool> {
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
+        let Some(driver) = driver.value else {
+            return Ok(false);
+        };
+        let data = &driver["data"];
+        if !agent_driver(&data["mode"]) {
+            return Ok(false);
+        }
+        let Some(id) = data["controller_id"].as_str() else {
+            return Ok(false);
+        };
+        let row = one(self.store.as_ref(), "governance", id)?;
+        let controller: WorkflowController = restored(self, &row)?.decode()?;
+        require(
+            controller.root_instance_id.as_deref() == Some(root),
+            "经理不属于原工作流",
+        )?;
+        Ok(matches!(
+            controller.status.as_str(),
+            "failed" | "paused" | "needs_reconciliation" | "budget_exhausted"
+        ))
+    }
+
+    /// A cancelled root can still have a model turn draining in the manager
+    /// session. Service callers need that stop acknowledgement too.
+    pub fn workflow_controller_stopped(&self, root: &str) -> Result<bool> {
+        let driver = one(self.store.as_ref(), "workflow_driver_root", root)?;
+        let Some(driver) = driver.value else {
+            return Ok(true);
+        };
+        for key in ["controller_id", "retiring_controller_id"] {
+            let Some(id) = driver["data"][key].as_str() else {
+                continue;
+            };
+            let row = one(self.store.as_ref(), "governance", id)?;
+            let controller: WorkflowController = restored(self, &row)?.decode()?;
+            require(
+                controller.root_instance_id.as_deref() == Some(root),
+                "经理不属于原工作流",
+            )?;
+            if matches!(
+                controller.status.as_str(),
+                "active" | "needs_reconciliation"
+            ) {
+                return Ok(false);
+            }
+            if !self.manager_session_idle(controller.session_id.as_deref())? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     fn observe_native_controller(&self, selected: &ResourceSnapshot) -> Result<()> {
         let row = restored(self, selected)?;
         let mut controller: WorkflowController = row.decode()?;
@@ -289,7 +406,21 @@ impl Engine {
         commit.witness([version(selected)])?;
         let (current, instance, session) = self.controller_instance_session(&controller)?;
         commit.witness(instance.versions().iter().cloned())?;
-        if !current || controller.plan_exhausted() {
+        let cancelled = if let Some(root) = &controller.root_instance_id {
+            let run = one(self.store.as_ref(), "workflow_run_authority", root)?;
+            commit.witness([version(&run)])?;
+            run.value
+                .as_ref()
+                .is_some_and(|v| v["status"] == "cancelled")
+        } else {
+            false
+        };
+        if cancelled {
+            // No extra wakeup on the cancellation event. Signal the original
+            // turn, retaining its receipt until the Harness confirms shutdown.
+            self.prepare_controller_turn_cancellation(&mut commit, &controller)?;
+            controller.status = "closed".into();
+        } else if !current || controller.plan_exhausted() {
             controller.epoch += 1;
             controller.status = "paused".into();
             controller.reason = if current {
@@ -328,8 +459,7 @@ impl Engine {
                 commit.witness(owner.read_set.versions().iter().cloned())?;
                 self.prepare_controller_runtime_intent(&mut commit,&row,&controller,"session.open",(&controller.owner_id,owner.owner.revision),json!({"agent":controller.agent_revision_id,"work_type":"orchestration","controller_id":row.id,"controller_epoch":controller.epoch,"force_new":true,"snapshot_id":controller.snapshot_id,"predecessor":controller.predecessor_session_id}))?;
             }
-        } else {
-            let sid = controller.session_id.as_ref().unwrap().clone();
+        } else if let Some(sid) = controller.session_id.clone() {
             let active = one(self.store.as_ref(), "session_active_turns", &sid)?;
             commit.witness([version(&active)])?;
             let turns = active
@@ -701,7 +831,7 @@ impl Engine {
                                 snapshot["workflow_tool_guidance"] = json!({
                                     "inspect": "workflow.inspect returns a bounded first page by default. Copy page.next_arguments to read the next page, or children_page.next_arguments to page children. Do not repeat the same page without a relevant workflow change. For exact step evidence or its input/contract, use workflow.execution.inspect.",
                                     "handoff": "When bootstrap is true, review workflow_tree and the latest pending_dispatch, pending_recovery and human_gates across all branches. Recovery references are exact execution IDs. Diagnose every recoverable branch in the same round using its current receipt and authorized recovery action. Completed, paused, cancelled or already covered work does not need a new dispatch. For a blocker requiring human input or external proof, report the exact receipt and advance the other branches.",
-                                    "dispatch": "Process every instance in pending_dispatch before waiting. For phase workflows, pass dispatch_phases as steps to workflow.segment.dispatch. Only use execution_id for inspection or targeted recovery. Grant new segments for ready siblings in the same round and let the platform enforce dependency and concurrency limits. Segments from a previous controller epoch do not authorize new dispatches. Preserve existing work and Human gates. For a partial delegation, omit complete_instance.",
+                                    "dispatch": "Process every instance in pending_dispatch before waiting. For action=accept, inspect the new result and accept it if valid or renew the delegation. Do not redispatch it or assume a stopped segment will accept it. For phase workflows, pass dispatch_phases as steps to workflow.segment.dispatch. Only use execution_id for inspection or targeted recovery. Grant new segments for ready siblings in the same round and let the platform enforce dependency and concurrency limits. Segments from a previous controller epoch do not authorize new dispatches. Preserve existing work and Human gates. For a partial delegation, omit complete_instance.",
                                     "wait": {
                                         "required": ["plan_revision_id", "delivery_id", "summary"],
                                         "instance_id": root,

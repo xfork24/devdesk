@@ -77,7 +77,7 @@ def activate(admin, path, service):
     return target
 
 
-def grants(admin, projects):
+def grants(admin, projects, *, organization=None):
     users = {}
     for subject, role in [
         ("alice", "requester"),
@@ -88,7 +88,12 @@ def grants(admin, projects):
         users[subject] = {}
         for service, ctx in projects.items():
             grant = admin.call(
-                "service.grant", **ctx, source="site", subject=subject, role=role
+                "service.grant",
+                **ctx,
+                source="site",
+                subject=subject,
+                role=role,
+                **({"organization": organization} if organization else {}),
             )
             users[subject][service] = External(admin.origin, ctx, grant["token"])
     return users

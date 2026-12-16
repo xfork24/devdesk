@@ -1,5 +1,60 @@
 use super::*;
 
+#[test]
+fn delegation_source_recovery_waits_for_the_same_authorized_ticket() {
+    use crate::domains::delegation::when_source_ready;
+    use StepExecutionStatus::{Failed, NeedsReconciliation, Running};
+
+    let basis = json!({"confirmation_id":"H1","authorization_digest":"grant","digest":"signed"});
+    let mut ticket = json!({"source_basis":basis,"status":"running","deadline":now()+60000});
+    for state in ["offered", "running", "waiting_input", "reported"] {
+        ticket["status"] = json!(state);
+        for (status, paused) in [
+            (Failed, false),
+            (Running, true),
+            (NeedsReconciliation, false),
+        ] {
+            // Neither the background transport nor the child service may
+            // dispatch, answer, adopt or cancel while the source is recovering.
+            let suspended = check_ticket_authority(&ticket, &basis, &status, paused, false);
+            assert_eq!(when_source_ready(suspended).unwrap(), None);
+        }
+        let recovered = check_ticket_authority(&ticket, &basis, &Running, false, false);
+        assert_eq!(when_source_ready(recovered).unwrap(), Some(()));
+    }
+}
+
+#[test]
+fn delegation_source_recovery_never_hides_loss_of_authority_or_cancellation() {
+    use crate::domains::delegation::when_source_ready;
+    use StepExecutionStatus::{Cancelled, Failed};
+
+    let basis = json!({"confirmation_id":"H1","authorization_digest":"grant","digest":"signed"});
+    let mut ticket = json!({"source_basis":basis,"status":"running","deadline":now()+60000});
+    for key in ["confirmation_id", "authorization_digest", "digest"] {
+        let mut altered = basis.clone();
+        altered[key] = json!("superseded");
+        let invalid = check_ticket_authority(&ticket, &altered, &Failed, true, false);
+        assert!(when_source_ready(invalid).is_err());
+    }
+    for (status, cancelling) in [(Cancelled, false), (Failed, true)] {
+        let stopped = check_ticket_authority(&ticket, &basis, &status, true, cancelling);
+        assert!(when_source_ready(stopped).is_err());
+    }
+    for code in ["blocked", "decision_withdrawn", "permission_denied"] {
+        assert!(when_source_ready::<()>(Err(err(code, "revoked"))).is_err());
+    }
+    for status in ["cancelled", "cancelling", "rejected", "expired", "failed"] {
+        ticket["status"] = json!(status);
+        let stopped = check_ticket_authority(&ticket, &basis, &Failed, false, false);
+        assert!(when_source_ready(stopped).is_err());
+    }
+    ticket["status"] = json!("running");
+    ticket["deadline"] = json!(0);
+    let expired = check_ticket_authority(&ticket, &basis, &Failed, false, false);
+    assert!(when_source_ready(expired).is_err());
+}
+
 fn receipt() -> Value {
     json!({"release_id":"release","root":"flow","state":"handed_over","project":"pilot",
         "candidate":{"domain":"target","secret":"private"},"approvals":["private"],

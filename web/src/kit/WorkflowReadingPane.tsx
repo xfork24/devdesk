@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ReadState } from "@devdesk/web-kit";
+import { ReadState } from "./reading";
 
 export function WorkflowReadingPane({
   loading,
@@ -15,9 +15,9 @@ export function WorkflowReadingPane({
   children: ReactNode;
 }) {
   return (
-    <div className="sd-reading-pane">
+    <div className="wf-reading-pane">
       {loading && retained ? (
-        <p className="sd-reading-pending" role="status">
+        <p className="wf-reading-pending" role="status">
           正在读取所选内容…
         </p>
       ) : (

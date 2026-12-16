@@ -4,15 +4,30 @@ use super::*;
 use devdesk_core::{Engine, workflow_delegation as ledger};
 use devdesk_domain::{Result, configuration_hash, require};
 
+pub(super) mod contract;
 pub(super) const ENTRY: &str = "sdk.domain-package.v1";
+pub(super) const SERVICE_ENTRY: &str = "sdk.domain-package.v2";
+pub(super) fn managed(name: &Value) -> bool {
+    matches!(name.as_str(), Some(ENTRY | SERVICE_ENTRY))
+}
 
 pub(super) fn validate(source: &Engine, ticket: &Value, entry: &Value) -> Result<()> {
-    if entry["name"] != ENTRY {
+    if !managed(&entry["name"]) {
         return Ok(());
     }
     let req = &ticket["request"];
     let data = &req["data"];
-    provider()?;
+    provider(&entry["name"])?;
+    if entry["name"] == SERVICE_ENTRY {
+        contract::validate(ticket)?;
+        let root = ticket["root"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "缺少委托根"))?;
+        let execution = ticket["execution"]
+            .as_str()
+            .ok_or_else(|| err("invalid_params", "缺少发起执行"))?;
+        ensure_current(source, root, execution, ticket)?;
+    }
     require(
         entry["origin_field"] == "origin"
             && entry["result_ports"] == json!(["result"])
@@ -27,15 +42,28 @@ pub(super) fn validate(source: &Engine, ticket: &Value, entry: &Value) -> Result
             .filter(|s| is_digest(s))
             .ok_or_else(|| err("invalid_params", "缺少原委托编号"))?;
         let old = ledger::item(source, &format!("out:{id}"))?.value;
-        validate_repair(ticket, &old)?;
+        validate_repair(ticket, &old, |id| {
+            Ok(ledger::item(source, &format!("out:{id}"))?.value)
+        })?;
+        if entry["name"] == SERVICE_ENTRY {
+            require(
+                old["source_basis"] == ticket["source_basis"]
+                    && old["report"]["package"]["commit"].is_string(),
+                "修复必须沿用已交付候选、原授权和原 H1",
+            )?;
+        }
     }
     Ok(())
 }
 
-fn provider() -> Result<Arc<dyn devdesk_core::PlatformExtension>> {
+fn ensure_current(engine: &Engine, root: &str, execution: &str, ticket: &Value) -> Result<()> {
+    super::release::validate_ticket_source(engine, root, execution, ticket)
+}
+
+fn provider(name: &Value) -> Result<Arc<dyn devdesk_core::PlatformExtension>> {
     let mut providers = devdesk_core::registered_platform_extensions()
         .into_iter()
-        .filter(|ext| ext.provides_package_source(ENTRY));
+        .filter(|ext| ext.provides_package_source(name.as_str().unwrap_or_default()));
     let selected = providers
         .next()
         .ok_or_else(|| err("extension_unavailable", "此 Host 未配置受管源码导出"))?;
@@ -44,8 +72,8 @@ fn provider() -> Result<Arc<dyn devdesk_core::PlatformExtension>> {
 }
 
 pub(super) fn preflight(entry: &Value, config: &Value) -> Result<()> {
-    if entry["name"] == ENTRY {
-        provider()?.check_package_source(config)?;
+    if managed(&entry["name"]) {
+        provider(&entry["name"])?.check_package_source(config)?;
     }
     Ok(())
 }
@@ -66,7 +94,7 @@ pub(super) fn require_new_revision(
         .filter_map(Value::as_str)
     {
         let prior = ledger::item(engine, &format!("out:{id}"))?.value;
-        if prior["change_request"].is_object() && prior["request"]["entry"] == ENTRY {
+        if prior["change_request"].is_object() && managed(&prior["request"]["entry"]) {
             check_replacement(&prior, request, basis)?;
         }
     }
@@ -132,7 +160,7 @@ fn validate_current(latest: &Value, route: &Value) -> Result<()> {
         .as_object()
         .into_iter()
         .flat_map(|entries| entries.values())
-        .filter(|entry| entry["entry"] == ENTRY);
+        .filter(|entry| managed(&entry["entry"]));
     require(
         match route["route"].as_str() {
             Some("direct") => route["delegation_id"] == "" && active.next().is_none(),
@@ -143,9 +171,15 @@ fn validate_current(latest: &Value, route: &Value) -> Result<()> {
     )
 }
 
-fn validate_repair(ticket: &Value, old: &Value) -> Result<()> {
+fn validate_repair(
+    ticket: &Value,
+    old: &Value,
+    mut prior: impl FnMut(&str) -> Result<Value>,
+) -> Result<()> {
     let req = &ticket["request"];
     let repair = &req["data"]["repair_of"];
+    let from = old["request"]["revision"].as_u64().unwrap_or(0);
+    let to = req["revision"].as_u64().unwrap_or(0);
     require(
         matches!(old["status"].as_str(), Some("reported" | "accepted"))
             && old["id"] == repair["delegation_id"]
@@ -154,17 +188,55 @@ fn validate_repair(ticket: &Value, old: &Value) -> Result<()> {
             && old["request"]["destination"] == req["destination"]
             && old["request"]["entry"] == req["entry"]
             && old["request"]["request_key"] == req["request_key"]
-            && old["request"]["revision"]
-                .as_u64()
-                .and_then(|r| r.checked_add(1))
-                == req["revision"].as_u64()
+            && from > 0
+            && to > from
+            && to - from <= 64
             && old["report_digest"] == repair["report_digest"]
             && old["report_digest"] == configuration_hash(&old["report"])
             && repair["defect"]
                 .as_str()
                 .is_some_and(|s| !s.trim().is_empty()),
-        "修复须引用本流程同一委托的上一版回报、摘要与待修复问题",
-    )
+        "修复须引用本流程同一委托的已交付回报、摘要与待修复问题",
+    )?;
+    // A cancelled planning attempt has no package. Never skip a live,
+    // uncertain or delivered revision, even if its predecessor was signed.
+    for revision in from + 1..to {
+        let id = ledger::ticket_id(
+            ticket["source"].as_str().unwrap_or_default(),
+            ticket["root"].as_str().unwrap_or_default(),
+            req["request_key"].as_str().unwrap_or_default(),
+            revision,
+        );
+        let skipped = prior(&id)?;
+        let previous = &skipped["request"];
+        require(
+            req["entry"] == SERVICE_ENTRY
+                && old["status"] == "accepted"
+                && skipped["id"] == id
+                && skipped["root"] == ticket["root"]
+                && skipped["source"] == ticket["source"]
+                && skipped["source_basis"] == old["source_basis"]
+                && skipped["source_basis"] == ticket["source_basis"]
+                && previous["entry"] == req["entry"]
+                && previous["destination"] == req["destination"]
+                && previous["request_key"] == req["request_key"]
+                && previous["revision"] == revision
+                && previous["data"]["service"] == req["data"]["service"]
+                && previous["data"]["repair_of"]["delegation_id"] == old["id"]
+                && previous["data"]["repair_of"]["report_digest"] == old["report_digest"]
+                && skipped["service_baseline"] == old["report"]["package"]["commit"]
+                && skipped["status"] == "cancelled"
+                && skipped["service_stop"] == true
+                && matches!(
+                    skipped["delivery"].as_str(),
+                    Some("planning_cancelled" | "not_started")
+                )
+                && skipped["report"].is_null()
+                && skipped["report_digest"].is_null(),
+            "中间修复票必须与原交付同源、授权相同且核实未进入开发就已停止，否则不得另发",
+        )?;
+    }
+    Ok(())
 }
 
 fn path(data: &Value) -> Result<&str> {
@@ -307,7 +379,7 @@ mod build {
                 .tempdir_in(parent)
                 .map_err(storage)?;
             let tree = scratch.path().join("source");
-            let mut proof = provider()?
+            let mut proof = provider(&ticket["request"]["entry"])?
                 .export_package_source(&root, target, ticket, report, directory, &tree)?;
             let sdk = sdk_root()?;
             let release: Value =
@@ -315,6 +387,33 @@ mod build {
                     .map_err(storage)?;
             proof["build"] = json!({"command":["devdesk-domain","build",directory,"--out","package.zip"],
                 "sdk_version":release["version"], "catalog_sha256":MaterialRef::digest(&fs::read(sdk.join("catalog.json")).map_err(storage)?)});
+            if ticket["request"]["entry"] == SERVICE_ENTRY {
+                // Stamp only the private export, after proving the actual merge.
+                // A commit cannot include its own future hash.
+                let path = tree.join(directory).join("domain.json");
+                devdesk_adapters::reject_symlink(&path)?;
+                let raw = fs::read(&path).map_err(storage)?;
+                let mut declared: Value = serde_json::from_slice(&raw).map_err(storage)?;
+                let connection = target
+                    .store
+                    .project_metadata()?
+                    .connection
+                    .unwrap_or_default();
+                let metadata = json!({"engineering":project,"repository":value(&connection,"repository")?,
+                    "commit":proof["commit"],"package_path":directory,
+                    "confirmation":ticket["source_basis"]["confirmation_id"],
+                    "blueprint":ticket["source_basis"]["public_blueprint"]});
+                require(
+                    declared.is_object() && declared["id"] == metadata["blueprint"]["domain"],
+                    "工程目录或签署领域不匹配",
+                )?;
+                declared["source"] = metadata.clone();
+                let stamped = serde_json::to_vec_pretty(&declared).map_err(storage)?;
+                fs::write(&path, &stamped).map_err(storage)?;
+                proof["build"]["source"] = metadata;
+                proof["build"]["original_sha256"] = json!(MaterialRef::digest(&raw));
+                proof["build"]["stamped_sha256"] = json!(MaterialRef::digest(&stamped));
+            }
             let bytes = archive(
                 &tree.join(directory),
                 &scratch.path().join("package.zip"),
@@ -325,6 +424,10 @@ mod build {
                     .check_business_successor(change, &bytes)?;
             }
             let review = w.domain_packages()?.review(&bytes)?;
+            if ticket["request"]["entry"] == SERVICE_ENTRY {
+                let manifest = w.domain_packages()?.service_manifest(&bytes)?;
+                contract::candidate(ticket, &manifest, &mut proof)?;
+            }
             let seal = target.seal_material(
                 project,
                 &format!("package-{id}.zip"),
@@ -445,6 +548,44 @@ mod tests {
         validate_current(&latest, &json!({"route":"delegated","delegation_id":"new"})).unwrap();
     }
     #[test]
+    fn only_a_proven_stopped_planning_repair_can_be_skipped() {
+        let mut old = json!({"id":"original","source":"a","root":"r","source_basis":{"confirmation_id":"h1"},
+          "status":"accepted","report":{"package":{"commit":"main"}},
+          "request":{"entry":SERVICE_ENTRY,"destination":"b","request_key":"k","revision":2}});
+        old["report_digest"] = json!(configuration_hash(&old["report"]));
+        let mut next = old.clone();
+        next["request"]["revision"] = json!(4);
+        next["request"]["data"] = json!({"service":"software-development.package-repair","repair_of":{
+            "delegation_id":"original","report_digest":old["report_digest"],"defect":"missing code"}});
+        let mut skipped = json!({"source":"a","root":"r","request":next["request"],"source_basis":old["source_basis"],
+            "id":ledger::ticket_id("a","r","k",3),"status":"cancelled","delivery":"planning_cancelled",
+            "service_baseline":"main","service_stop":true});
+        skipped["request"]["revision"] = json!(3);
+        validate_repair(&next, &old, |id| {
+            assert_eq!(id, skipped["id"]);
+            Ok(skipped.clone())
+        })
+        .unwrap();
+        for field in [
+            "status",
+            "service_stop",
+            "source_basis",
+            "delivery",
+            "report",
+            "service_baseline",
+            "id",
+        ] {
+            let mut invalid = skipped.clone();
+            invalid[field] = json!("different");
+            assert!(
+                validate_repair(&next, &old, |_| Ok(invalid.clone())).is_err(),
+                "{field}"
+            );
+        }
+        next["request"]["revision"] = json!(5);
+        assert!(validate_repair(&next, &old, |_| Ok(skipped.clone())).is_err());
+    }
+    #[test]
     fn repair_pins_previous_response_and_revision() {
         let mut old = json!({"id":"first","source":"a","root":"root","status":"reported","report":{"revision":1},
             "request":{"entry":ENTRY,"destination":"b","request_key":"task","revision":1}});
@@ -452,9 +593,9 @@ mod tests {
         let mut new = old.clone();
         new["request"]["revision"] = json!(2);
         new["request"]["data"] = json!({"repair_of":{"delegation_id":"first","report_digest":old["report_digest"],"defect":"wrong total"}});
-        validate_repair(&new, &old).unwrap();
+        validate_repair(&new, &old, |_| unreachable!()).unwrap();
         old["report"]["revision"] = json!(2);
-        assert!(validate_repair(&new, &old).is_err());
+        assert!(validate_repair(&new, &old, |_| unreachable!()).is_err());
         for bad in [
             "../other",
             "private/../outside",

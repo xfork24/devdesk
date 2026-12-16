@@ -62,7 +62,7 @@
   max-width: 740px;
   margin: clamp(16px, 7vh, 84px) auto;
 }
-.intake-shell .intake-page :is(button, summary) {
+.intake-shell :is(.intake-page, .intake-manager) :is(button, summary) {
   white-space: normal;
   overflow-wrap: anywhere;
   max-width: 100%;
@@ -70,7 +70,7 @@
 .intake-shell .intake-page summary {
   cursor: pointer;
 }
-.intake-shell .intake-page pre {
+.intake-shell :is(.intake-page, .intake-manager) pre {
   max-height: 26rem;
   overflow: auto;
 }
@@ -215,4 +215,50 @@
 .intake-shell .intake-phases small {
   display: block;
   margin-top: 4px;
+}
+
+.intake-shell .intake-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin: 0 0 24px;
+}
+.intake-shell .intake-stats > div {
+  display: grid;
+  gap: 8px;
+  background: var(--devdesk-surface);
+  color: var(--devdesk-text-muted);
+  border: 1px solid var(--devdesk-border);
+  border-radius: 8px;
+  padding: 14px;
+}
+.intake-shell .intake-stats strong {
+  font-size: 22px;
+  color: var(--devdesk-text);
+}
+.intake-shell .intake-summary {
+  margin: 10px 0;
+  background: var(--devdesk-surface);
+  border-radius: 8px;
+  border: 1px solid var(--devdesk-border);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 16px;
+  gap: 15px;
+}
+.intake-shell .intake-conclusion {
+  color: var(--devdesk-text-muted);
+}
+.intake-shell .intake-conclusion[data-state="attention"] {
+  color: #914c14;
+}
+.intake-shell .intake-conclusion[data-state="done"] {
+  color: #19674f;
+}
+@media (max-width: 760px) {
+  .intake-shell .intake-summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
 }

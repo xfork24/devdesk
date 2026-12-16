@@ -1,0 +1,204 @@
+//! The service form of the managed SDK handoff uses the existing immutable
+//! definition and grant. Neither the service child nor the offer supplies H1.
+use super::*;
+
+fn text<'a>(obj: &'a Value, key: &str) -> Result<&'a str> {
+    obj[key]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or_else(|| err("invalid_params", format!("委托依据缺少 {key}")))
+}
+
+pub(super) fn validate(ticket: &Value) -> Result<()> {
+    let req = &ticket["request"];
+    let data = &req["data"];
+    let basis = &ticket["source_basis"];
+    let contract = &basis["contract"];
+    let change = &basis["extension"];
+    let baseline = text(contract, "baseline_commit")?;
+    let key = text(req, "request_key")?;
+    let method = text(data, "service")?
+        .rsplit_once('.')
+        .map(|(_, name)| name);
+    if method == Some("package-repair") || data.get("repair_of").is_some() {
+        let prior = &data["repair_of"];
+        require(
+            method == Some("package-repair")
+                && text(prior, "delegation_id").is_ok_and(is_digest)
+                && text(prior, "report_digest").is_ok_and(is_digest)
+                && text(prior, "defect").is_ok(),
+            "修复委托须用 package-repair，data.repair_of 必须含已交付原票 delegation_id、原回报 report_digest 和非空缺陷说明 defect。请先用 query.workflow_delegation 核对原票和最新修订，勿盲目重发或改用 package-change",
+        )?;
+    }
+    let expected = if data.get("repair_of").is_some() {
+        "package-repair"
+    } else if change["intent"] == "modify" {
+        "package-change"
+    } else {
+        "package-delivery"
+    };
+    require(
+        method == Some(expected),
+        "data.service 与本次签署的业务意图不符，修复时须同时传 data.repair_of",
+    )?;
+    require(
+        data["materials"] == json!([])
+            && !["origin", "repository_ref", "target_branch"]
+                .iter()
+                .any(|k| data.get(k).is_some()),
+        "服务委托须传 data.materials=[]，不得传 origin、repository_ref 或 target_branch",
+    )?;
+    require(
+        text(basis, "confirmation_id").is_ok()
+            && text(basis, "output_id").is_ok()
+            && text(basis, "authorization_digest").is_ok_and(is_digest)
+            && text(basis, "digest").is_ok_and(is_digest)
+            && text(contract, "business_id").is_ok()
+            && text(contract, "service")?.starts_with(&format!("{key}."))
+            && contract["version"].as_u64().is_some_and(|v| v > 0)
+            && baseline.len() == 40
+            && [
+                "inputs",
+                "outputs",
+                "permissions",
+                "interactions",
+                "exceptions",
+                "files",
+                "cancellation",
+                "first_use",
+            ]
+            .iter()
+            .all(|k| text(contract, k).is_ok())
+            && matches!(
+                contract["frontend"].as_str(),
+                Some("headless" | "internal" | "external" | "workbench")
+            )
+            && baseline.bytes().all(|b| b.is_ascii_hexdigit())
+            && contract["delivery_modes"].as_array().is_some_and(|m| {
+                !m.is_empty()
+                    && m.iter()
+                        .all(|v| matches!(v.as_str(), Some("none" | "interactive")))
+            })
+            && data.get("contract").is_none_or(|v| v == contract),
+        "服务委托须核对原 H1、授权摘要和服务契约，data.contract 由平台按签署依据附加",
+    )?;
+    require(
+        text(data, "acceptance").is_ok(),
+        "data.acceptance 须为非空文本，请逐项说明公开验收条件，不能转交测试清单或留验数据",
+    )?;
+    if !change.is_null() {
+        require(
+            change["domain"] == key
+                && change["business"] == contract["business_id"]
+                && change["commit"] == baseline
+                && text(change, "digest").is_ok_and(is_digest)
+                && change["engineering"] == req["destination"]
+                && change["package_path"] == path(data)?,
+            "服务变更必须引用原业务、原包和授权源码位置",
+        )?;
+    }
+    Ok(())
+}
+
+pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()> {
+    validate(ticket)?;
+    let basis = &ticket["source_basis"];
+    let directory = path(data)?.to_owned();
+    let context = &data["implementation_context"];
+    let instructions = context
+        .as_str()
+        .or_else(|| context["instructions"].as_str())
+        .unwrap_or_default();
+    // Keep the existing Feature delivery schema and all in-flight workflow
+    // revisions. The Host projects the signed contract into its frozen inputs.
+    let mut facts = json!({"service":data["service"],"contract":basis["contract"],"confirmation_id":basis["confirmation_id"],
+        "definition_digest":basis["digest"],"source_digest":basis["extension"]["digest"],
+        "source_version":basis["extension"]["version"],"intent":basis["extension"]["intent"]});
+    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归、合入后受管构建与接入方留验列作验收条件，勿另建开发任务。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
+    let questions = r#"补问通过 needs_input，summary 只写 @question {"question":"单个公开问题"}。已签事实逐字使用 facts.question。不要夹带历史、编号、路径、答复或下一问。"#;
+    let repair = if data.get("repair_of").is_some() {
+        let commit = text(ticket, "service_baseline")?;
+        require(
+            commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()),
+            "原交付修复基线无效",
+        )?;
+        facts["service_baseline"] = json!(commit);
+        "修复从 service_baseline 指定的原交付提交开始，保留其全部行为。contract.baseline_commit 仅是 H1 签署时的基线。需求、设计、开发和复测须核对修复起点。\n"
+    } else {
+        ""
+    };
+    let frozen = format!("{instructions}\n{guidance}\n{questions}\n{repair}{facts}");
+    require(
+        frozen.chars().count() <= 4096,
+        "请缩短工程说明并保留完整签署契约",
+    )?;
+    data["implementation_context"] = json!({"package_path":directory,"instructions":frozen});
+    for key in ["service", "contract"] {
+        data.as_object_mut()
+            .ok_or_else(|| err("invalid_params", "无效工程说明"))?
+            .remove(key);
+    }
+    Ok(())
+}
+
+pub(super) fn candidate(ticket: &Value, manifest: &Value, proof: &mut Value) -> Result<()> {
+    let basis = &ticket["source_basis"];
+    let contract = &basis["contract"];
+    let id = &contract["service"];
+    let version = &contract["version"];
+    let declared = |s: &Value| s["id"] == *id && s["version"] == *version;
+    let service = manifest["services"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|s| declared(s))
+        .ok_or_else(|| err("invalid_params", "候选缺少已签服务或版本"))?;
+    let business = manifest["businesses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|b| b["id"] == contract["business_id"])
+        .ok_or_else(|| err("invalid_params", "候选缺少已签业务"))?;
+    let modes = contract["delivery_modes"]
+        .as_array()
+        .ok_or_else(|| err("invalid_params", "缺少交付模式"))?;
+    require(
+        manifest["id"] == ticket["request"]["request_key"]
+            && text(manifest, "version").is_ok()
+            && service["internal"] != true
+            && service["handler"].is_string()
+            && service["modes"].as_array().is_some_and(|actual| {
+                actual.len() == modes.len() && modes.iter().all(|mode| actual.contains(mode))
+            })
+            && business["services"]
+                .as_array()
+                .is_some_and(|items| items.iter().any(declared))
+            && (!matches!(contract["frontend"].as_str(), Some("headless" | "external"))
+                || business["entry"].is_null()),
+        "候选业务归属、交付模式或前端超出已签范围",
+    )?;
+    proof["candidate"] = json!({"business_id":contract["business_id"],"service":id,"service_version":version,
+        "version":manifest["version"],"commit":proof["commit"],"baseline_commit":contract["baseline_commit"],
+        "permissions_digest":configuration_hash(&manifest["requires"]),
+        "contract_digest":configuration_hash(contract),"service_digest":configuration_hash(service),
+        "confirmation_id":basis["confirmation_id"],"definition_digest":basis["digest"]});
+    Ok(())
+}
+
+#[cfg(test)]
+#[path = "contract_tests.rs"]
+mod tests;
+
+/// Only public identifiers and dependencies belong in a redistributable ZIP.
+/// H1 evidence, input text and acceptance examples stay in the source project.
+pub(in crate::domains) fn public_blueprint(plan: &Value) -> Value {
+    let items=plan["items"].as_array().into_iter().flatten().map(|item|{
+        let safe_refs = |list:&Value| list.as_array().into_iter().flatten().filter_map(Value::as_str)
+            .filter(|id|id.len()<=180 && id.bytes().all(|c|c.is_ascii_alphanumeric()||b"-._:".contains(&c)))
+            .map(str::to_owned).collect::<Vec<_>>();
+        let id=&item["id"];
+        json!({"id":id,"title":id,"method":item["method"],"owner":"业务负责人",
+               "evidence":"原签署定义","acceptance":"按已签服务契约验收","links":safe_refs(&item["links"]),"refs":safe_refs(&item["refs"])})
+    }).collect::<Vec<Value>>();
+    json!({"domain":plan["domain"],"revision":plan["revision"],"mode":plan["mode"],"items":items})
+}

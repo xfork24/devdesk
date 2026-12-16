@@ -1,0 +1,274 @@
+"""Exercise an untrusted service through an isolated Host, with no admin cookie."""
+
+import json
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from uuid import uuid4
+
+from inputs import Invalid, digest, get_input, require
+
+
+class ServiceClient:
+    def __init__(self, host, target, scope, role="requester"):
+        self.origin, self.scope = host.origin, scope
+        self.token = host.call(
+            "service.grant",
+            **scope,
+            source="isolated-trial",
+            subject="test-" + role,
+            role=role,
+            ttl_seconds=300,
+        )["token"]
+        self.operations = []
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.target = target
+
+    def request(self, path, data=None, binary=False):
+        headers = {"Authorization": "Bearer " + self.token}
+        if data is not None:
+            headers["Content-Type"] = (
+                "application/octet-stream" if binary else "application/json"
+            )
+            if not binary:
+                data = json.dumps(data).encode()
+        request = urllib.request.Request(self.origin + path, data=data, headers=headers)
+        try:
+            with self.opener.open(request, timeout=40) as response:
+                return response.read(64 * 1024 * 1024 + 1)
+        except urllib.error.URLError as error:
+            raise Invalid("隔离服务请求未完成", path.split("?")[0]) from error
+
+    def call(self, method, **params):
+        name = "service." + method
+        self.operations.append(name)
+        reply = json.loads(
+            self.request(
+                "/rpc",
+                {
+                    "jsonrpc": "2.0",
+                    "id": uuid4().hex,
+                    "method": name,
+                    "params": {**self.scope, **params},
+                },
+            )
+        )
+        require("error" not in reply, "试装服务调用未通过", name)
+        return reply["result"]
+
+    def upload(self, sample):
+        name, content = get_input(sample)
+        key = uuid4().hex
+        begin = self.call(
+            "upload.begin",
+            command_id=key,
+            purpose="input",
+            name=name,
+            size=len(content),
+            sha256=digest(content),
+        )
+        offset = begin["offset"]
+        while offset < len(content):
+            part = content[offset : offset + begin["chunk_size"]]
+            query = urllib.parse.urlencode(
+                {
+                    **self.scope,
+                    "upload_id": begin["upload_id"],
+                    "offset": offset,
+                    "sha256": digest(part),
+                }
+            )
+            reply = json.loads(
+                self.request("/service/chunk?" + query, part, binary=True)
+            )
+            require(
+                len(part) and reply["offset"] == offset + len(part), "试装上传偏移不符"
+            )
+            offset = reply["offset"]
+        return self.call("upload.commit", upload_id=begin["upload_id"], command_id=key)[
+            "file_id"
+        ]
+
+    def collect(self, request_id, result, expected, capture):
+        actual = dict(result["result"])
+        for key, value in expected.items():
+            if isinstance(value, dict) and "$sha256" in value:
+                field = actual.get(key)
+                ref = field.get("file_id") if isinstance(field, dict) else field
+                files = [
+                    f
+                    for f in result["files"]
+                    if f["kind"] == "final"
+                    and (ref is None or f["file_id"] == ref)
+                    and f["sha256"] == value["$sha256"]
+                ]
+                require(len(files) == 1, "未交付唯一的约定文件", key)
+                file = files[0]
+                query = urllib.parse.urlencode(
+                    {
+                        **self.scope,
+                        "request_id": request_id,
+                        "file_id": file["file_id"],
+                        "revision": file["revision"],
+                    }
+                )
+                self.operations.append("service.file")
+                data = self.request("/service/file?" + query)
+                require(
+                    digest(data) == value["$sha256"] and len(data) == file["size"],
+                    "试装下载内容与已签摘要不符",
+                    key,
+                )
+                if capture is not None:
+                    destination = capture / digest(data)
+                    if not destination.exists():
+                        with destination.open("xb") as out:
+                            out.write(data)
+                actual[key] = file
+            else:
+                require(
+                    key in actual
+                    and json.dumps(actual[key], sort_keys=True)
+                    == json.dumps(value, sort_keys=True),
+                    "试装返回值与预期不符",
+                    key,
+                )
+        return actual
+
+    def exercise(self, admin, sample, capture):
+        self.operations = []
+        require(
+            self.call("describe")["id"] == self.scope["service"], "隔离服务目录不匹配"
+        )
+        args = {
+            "request_key": uuid4().hex,
+            "input": sample["input"],
+            "files": [self.upload(f) for f in sample.get("files", [])],
+            "interaction_mode": sample.get("interaction_mode", "none"),
+        }
+        created = self.call("submit", **args)
+        require(
+            self.call("submit", **args) == created and created["digest"] == self.target,
+            "试装请求未绑定原候选或重放不一致",
+        )
+        request_id = created["request_id"]
+        until = time.monotonic() + 40
+        replies = list(sample.get("responses", []))
+        while True:
+            row = self.call("get", request_id=request_id)
+            if row["status"] in ("failed", "completed", "blocked", "cancelled"):
+                break
+            if row["status"] == "waiting_interaction":
+                task = row["interaction"]
+                require(
+                    replies
+                    and replies[0]["role"] in ("reviewer", "approver")
+                    and replies[0]["role"] == task["role"],
+                    "缺少约定的试装答复",
+                )
+                response = replies.pop(0)
+                responder = ServiceClient(admin, self.target, self.scope, task["role"])
+                responder.call(
+                    "respond",
+                    request_id=request_id,
+                    command_id=uuid4().hex,
+                    interaction_id=task["interaction_id"],
+                    revision=task["revision"],
+                    action=response["action"],
+                    answer=response["answer"],
+                    sha256=task["data"].get("sha256"),
+                )
+                self.operations.extend(responder.operations)
+            require(time.monotonic() < until, "试装服务超时", request_id)
+            time.sleep(0.15)
+        require(
+            not replies
+            and row["digest"] == self.target
+            and row["input"] == sample["input"],
+            "试装交互、输入或候选与签署不符",
+        )
+        evidence = {
+            "service": self.scope["service"],
+            "version": self.scope["version"],
+            "digest": self.target,
+            "request_id": request_id,
+            "project": self.scope["project_id"],
+            "operations": self.operations,
+            "input": sample["input"],
+            "expected": sample["expected"],
+            "kind": sample["kind"],
+            "status": row["status"],
+            "passed": True,
+        }
+        if sample["kind"] == "negative":
+            require(
+                row["status"] == "failed"
+                and not row.get("result")
+                and not any(f["kind"] == "final" for f in row["files"])
+                and sample["reason"] in row["error"]["message"],
+                "反例未按约定拒绝",
+            )
+            evidence["reason"] = row["error"]["message"]
+        else:
+            require(
+                row["status"] == "completed" and isinstance(row["result"], dict),
+                "服务未成功交付",
+                request_id,
+            )
+            evidence["actual"] = self.collect(
+                request_id, row, sample["expected"], capture
+            )
+        return evidence
+
+
+def run_services(admin, manifest, verification, archive_digest, epoch, capture):
+    domain = manifest["id"]
+    primary = (verification["service"], verification["version"])
+    businesses = [
+        b for b in manifest["businesses"] if b["id"] == verification["business_id"]
+    ]
+    require(
+        len(businesses) == 1
+        and {"id": primary[0], "version": primary[1]} in businesses[0]["services"],
+        "候选未绑定本次业务和服务",
+    )
+    project = admin.call(
+        "domain.project.create",
+        epoch=epoch,
+        domain_id=domain,
+        title="隔离服务试装",
+        command_id=uuid4().hex,
+    )["id"]
+    services = {}
+    cases = []
+    for sample in verification["cases"]:
+        entry = sample.get("entry", verification)
+        key = (entry["service"], entry["version"])
+        if key not in services:
+            scope = {"project_id": project, "service": key[0], "version": key[1]}
+            published = admin.call("service.publish", **scope, enabled=True)
+            require(published["digest"] == archive_digest, "试装发布的版本不符")
+            services[key] = ServiceClient(admin, archive_digest, scope)
+        cases.append(services[key].exercise(admin, sample, capture))
+    require(primary in services, "没有实际调用签署服务")
+    return {
+        "domain": {"id": domain, "version": manifest["version"]},
+        "defaults": {},
+        "retained": [],
+        "archive_sha256": archive_digest,
+        "dependencies": manifest["requires"],
+        "services": manifest["services"],
+        "businesses": manifest["businesses"],
+        "trial": {
+            "kind": "service",
+            "service": primary[0],
+            "version": primary[1],
+            "business_id": verification["business_id"],
+            "project": project,
+            "archive_sha256": archive_digest,
+            "digest": archive_digest,
+            "cases": cases,
+            "passed": True,
+        },
+    }

@@ -34,7 +34,11 @@ impl DomainPackages {
                 // These two optional SDK files are expressly for public distribution.
                 let signature =
                     package.signature_report(self.release_trust.keys(id, &self.trusted_keys()?));
-                let source = read("ui/web/devdesk-source.json")
+                let source = package
+                    .manifest
+                    .source
+                    .clone()
+                    .or_else(|| read("ui/web/devdesk-source.json"))
                     .filter(|s| signature.status == "trusted" && valid_source(s, id));
                 let catalog = package
                     .sources
@@ -55,13 +59,35 @@ impl DomainPackages {
                     })
                     .map(|s| json!({"type": s.r#type, "id": s.id, "name": s.name}))
                     .collect::<Vec<_>>();
-                let businesses = read("ui/web/devdesk-businesses.json")
-                    .filter(Value::is_array)
-                    .unwrap_or_else(|| json!([]));
+                let businesses = if package.manifest.businesses.is_empty() {
+                    read("ui/web/devdesk-businesses.json")
+                        .filter(Value::is_array)
+                        .unwrap_or_else(|| json!([]))
+                } else {
+                    json!(package.manifest.businesses)
+                };
+                let services = package
+                    .manifest
+                    .services
+                    .iter()
+                    .cloned()
+                    .map(|mut s| {
+                        for key in [
+                            "operations",
+                            "handler",
+                            "materials",
+                            "resources",
+                            "dependencies",
+                        ] {
+                            s.as_object_mut().unwrap().remove(key);
+                        }
+                        s
+                    })
+                    .collect::<Vec<_>>();
                 return Ok(json!({
                     "id": id, "digest": package.digest, "version": package.manifest.version,
                     "active": active, "signature":signature.status, "source":source,
-                    "businesses":businesses, "catalog":catalog,
+                    "businesses":businesses, "services":services, "catalog":catalog,
                     "default_workflow":package.defaults["workflow_ref"],
                     "default_standard":package.defaults["standard_ref"]
                 }));
@@ -72,7 +98,7 @@ impl DomainPackages {
     }
 }
 
-fn valid_source(source: &Value, id: &str) -> bool {
+pub(super) fn valid_source(source: &Value, id: &str) -> bool {
     let field = |k: &str| source[k].as_str().unwrap_or_default();
     let safe = |s: &str| {
         !matches!(s, "" | "." | "..")
@@ -103,7 +129,7 @@ fn metadata(package: &Package, key: &str) -> Result<Value> {
     })
 }
 
-fn numeric_version(raw: &str) -> Result<[u64; 3]> {
+pub(super) fn numeric_version(raw: &str) -> Result<[u64; 3]> {
     raw.split('.')
         .map(str::parse::<u64>)
         .collect::<std::result::Result<Vec<_>, _>>()
@@ -112,7 +138,7 @@ fn numeric_version(raw: &str) -> Result<[u64; 3]> {
         .ok_or_else(|| err("invalid_params", "新增业务需要三段数字版本"))
 }
 
-fn home(package: &Package) -> Option<&Binding> {
+pub(super) fn home(package: &Package) -> Option<&Binding> {
     package
         .manifest
         .ui
@@ -129,6 +155,18 @@ impl Package {
     pub(super) fn validate_upgrade(&self, prior: &Package, approved: Option<&Value>) -> Result<()> {
         // A rollback to the exact previous ZIP remains subject to the
         // lifecycle's normal project and quiescence checks.
+        if approved.is_none()
+            && prior
+                .manifest
+                .upgrade
+                .as_ref()
+                .is_some_and(|u| u["digest"] == self.digest)
+        {
+            return Ok(());
+        }
+        if self.manifest.upgrade.is_some() || !prior.manifest.businesses.is_empty() {
+            return self.service_successor(prior, approved);
+        }
         if approved.is_none()
             && (!self.files.contains_key(UPGRADE)
                 || metadata(prior, UPGRADE)?["digest"] == self.digest)

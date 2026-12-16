@@ -42,6 +42,14 @@ impl Engine {
         }) else {
             return Ok(vec![]);
         };
+        // A stopped segment no longer owns the step. Rework may have delivered
+        // a new result, with no dispatchable successor until someone accepts it.
+        let may_accept = controller.policy.allowed_operations.contains("accept")
+            && !controller.policy.human_operations.contains("accept");
+        let candidate = |status: &StepExecutionStatus| {
+            *status == StepExecutionStatus::Queued
+                || (may_accept && *status == StepExecutionStatus::AwaitingAcceptance)
+        };
         let mut pending = vec![];
         let mut after = String::new();
         loop {
@@ -57,10 +65,7 @@ impl Engine {
                         workflow.status,
                         StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
                     )
-                    || !workflow
-                        .steps
-                        .iter()
-                        .any(|step| step.status == StepExecutionStatus::Queued)
+                    || !workflow.steps.iter().any(|step| candidate(&step.status))
                 {
                     continue;
                 }
@@ -84,12 +89,21 @@ impl Engine {
                 )
                 .map_err(|error| err("storage", error.to_string()))?;
                 let mut steps = vec![];
-                for step in workflow.steps.iter().filter(|step| {
-                    step.status == StepExecutionStatus::Queued && !covered.contains(&step.node_id)
-                }) {
+                for step in workflow
+                    .steps
+                    .iter()
+                    .filter(|step| candidate(&step.status) && !covered.contains(&step.node_id))
+                {
                     let resources = member.step(self, &step.id)?;
-                    if self.native_step_readiness(&member, &resources)?["dispatchable"] == true {
-                        steps.push(json!({"execution_id":step.id,"step":step.step,"step_revision":resources.step.revision}));
+                    let ready = self.native_step_readiness(&member, &resources)?;
+                    let accept = step.status == StepExecutionStatus::AwaitingAcceptance
+                        && ready["actions"]["accept"]["allowed"] == true;
+                    if ready["dispatchable"] == true || accept {
+                        let mut item = json!({"execution_id":step.id,"step":step.step,"step_revision":resources.step.revision});
+                        if accept {
+                            item["action"] = json!("accept");
+                        }
+                        steps.push(item);
                         if steps.len() == 32 {
                             break;
                         }
@@ -621,6 +635,12 @@ impl Engine {
                         continue;
                     }
                     complete = false;
+                    // An ordinary factual question suspends the grant. Only the
+                    // original input command can release it. Each tick still
+                    // checks cancellation, plan, driver and manager authority.
+                    if e.status == StepExecutionStatus::WaitingInput && e.failure.is_none() {
+                        break;
+                    }
                     if matches!(
                         e.status,
                         StepExecutionStatus::Failed

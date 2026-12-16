@@ -18,7 +18,6 @@ import {
   MaterialDownload,
   WorkflowDelegations,
   ServiceRequests,
-  WorkflowInstanceView,
   WorkflowStepInput,
   PlanningProgress,
 } from "/assets/devdesk-kit.mjs";
@@ -35,8 +34,8 @@ import { TargetPicker, ExpansionReview } from "./target.mjs";
 // prettier-ignore
 const selection=/*DEFAULTS*/null;
 const phases = [
-  "我的接入",
-  "业务讨论",
+  null,
+  "补充与确认",
   "业务说明与样例",
   "开发与验收",
   "上线与运行",
@@ -222,7 +221,10 @@ function Inspection({ result }) {
   );
 }
 
+const serviceFlow = "domain-onboarding.onboarding:2";
+const lifecycle = "domain-onboarding.lifecycle";
 const unifiedFlow = "domain-onboarding.onboarding:1";
+const serviceEntries = [unifiedFlow, serviceFlow];
 const legacyStandard = "domain-onboarding.standard:6";
 const legacyDiscovery = "domain-onboarding.discovery:2";
 const reportFlow = "domain-onboarding.intake:1";
@@ -230,6 +232,36 @@ const handoffType = "domain-onboarding.handoff:1";
 const dispatchFlow = "domain-onboarding.engineering:3";
 const expansionType = "domain-onboarding.expansion:1";
 const generalType = "domain-onboarding.application:1";
+// Only an explicit submission can initialize a new project's selection.
+// Re-read after capturing the revision so a concurrent choice wins.
+async function ensureConfiguration(request, scope, id, read) {
+  const selected = await read();
+  if (selected) return selected;
+  const project = (
+    await request(
+      "query.workspace",
+      {
+        project_id: scope.project_id,
+        domain_epoch: scope.epoch,
+      },
+      fresh,
+    )
+  ).active_project;
+  if (project?.id !== scope.project_id) throw Error("请重新选择项目。");
+  const concurrent = await read();
+  if (concurrent) return concurrent;
+  await request("project.configuration.update", {
+    project_id: scope.project_id,
+    domain_epoch: scope.epoch,
+    target: scope.project_id,
+    expected_revision: project.revision,
+    payload: selection,
+    command_id: "intake-config-" + id,
+  });
+  const current = await read();
+  if (!current) throw Error("请先为项目选择接入规范。");
+  return current;
+}
 function NewMatter({
   unified,
   request,
@@ -255,6 +287,10 @@ function NewMatter({
   const [expanding, setExpanding] = useState(
     !draft && Boolean(route.params.from_domain),
   );
+  const [modify, setModify] = useState(false);
+  const [frontend, setFrontend] = useState("external");
+  const [mode, setMode] = useState("none");
+
   const [baseline, setBaseline] = useState(null);
   const [business, setBusiness] = useState("");
   const [report, setReport] = useState(Boolean(draft));
@@ -316,6 +352,57 @@ function NewMatter({
     setError("");
     setChecking(true);
     try {
+      if (unified && !draft && !report) {
+        if (expanding && !baseline) throw Error("请先选择业务基线。");
+        const selected = await ensureConfiguration(
+          request,
+          scope,
+          id,
+          async () =>
+            (
+              await request(
+                "query.project_configuration",
+                {
+                  project_id: scope.project_id,
+                  view: "selection",
+                },
+                fresh,
+              )
+            ).configuration,
+        );
+        if (!serviceEntries.includes(selected.data.workflow_ref))
+          throw Error("项目的入口已变化，请核对项目设置后再提交。");
+        const { request_id } = await request("service.submit", {
+          project_id: scope.project_id,
+          service: lifecycle,
+          version: 1,
+          request_key: id,
+          interaction_mode: "interactive",
+          files: await sealAttachments(scope.project_id, files, id),
+          input: {
+            title: form.title.trim(),
+            request:
+              form.request.trim() +
+              (region ? "\n请核对图片区域 " + JSON.stringify(region) : ""),
+            intent: expanding ? (modify ? "modify" : "add") : "create",
+            frontend,
+            delivery_modes: mode === "both" ? ["none", "interactive"] : [mode],
+            ...(expanding
+              ? {
+                  target: {
+                    business_id: business,
+                    baseline_ref: baseline.digest,
+                  },
+                }
+              : {}),
+          },
+        });
+        changed();
+        setFiles([]);
+        setForm({ ...form, title: "", request: "" });
+        await open({ id: request_id, service: lifecycle });
+        return;
+      }
       if (expanding) {
         if (!baseline) throw Error("请先选择已有包并等待读取基线。");
         if (baseline.businesses.some((x) => x.id === business))
@@ -450,11 +537,19 @@ function NewMatter({
           h(
             "select",
             {
-              value: report ? "report" : expanding ? "expansion" : "discovery",
+              value: report
+                ? "report"
+                : expanding
+                  ? modify
+                    ? "modify"
+                    : "expansion"
+                  : "discovery",
               disabled,
               onChange: (e) => {
                 setReport(e.target.value === "report");
-                setExpanding(e.target.value === "expansion");
+                setExpanding(["expansion", "modify"].includes(e.target.value));
+                setModify(e.target.value === "modify");
+                setBusiness("");
                 setBaseline(null);
                 inspect(null);
                 changed();
@@ -466,8 +561,58 @@ function NewMatter({
               "新建领域包 · 梳理业务并定义领域包",
             ),
             h("option", { value: "expansion" }, "向已有领域包新增业务"),
+            unified && h("option", { value: "modify" }, "修改已有业务规则"),
             !unified &&
               h("option", { value: "report" }, "双表制表 · 试装与上线"),
+          ),
+        ),
+      unified &&
+        !draft &&
+        h(
+          "label",
+          null,
+          "交付前端",
+          h(
+            "select",
+            {
+              value: frontend,
+              onChange: (e) => {
+                setFrontend(e.target.value);
+                changed();
+              },
+            },
+            ...Object.entries({
+              external: "外部前端",
+              internal: "内部验证",
+              workbench: "生产工作台",
+              headless: "仅领域服务",
+            }).map(([value, label]) =>
+              h("option", { key: value, value }, label),
+            ),
+          ),
+        ),
+      unified &&
+        !draft &&
+        h(
+          "label",
+          null,
+          "业务交付模式",
+          h(
+            "select",
+            {
+              value: mode,
+              onChange: (e) => {
+                setMode(e.target.value);
+                changed();
+              },
+            },
+            ...Object.entries({
+              none: "无需审核",
+              interactive: "交互确认",
+              both: "两种均支持",
+            }).map(([value, label]) =>
+              h("option", { key: value, value }, label),
+            ),
           ),
         ),
       report && input("day", "示例业务日（可选）", "date"),
@@ -484,6 +629,7 @@ function NewMatter({
       ),
     expanding &&
       h(TargetPicker, {
+        modify,
         scope,
         request,
         disabled,
@@ -775,6 +921,7 @@ function DefinitionPanel({
           " · 仅公开说明和合成样例。若工程师正在等待补充，请到业务讨论答复原问题。",
       ),
     signed &&
+      handoff &&
       !decision.authorization &&
       tasks.domain.length > 0 &&
       h(
@@ -1138,7 +1285,8 @@ function Decision({
         ),
       ),
 
-    status === "waiting_confirmation" &&
+    handoff &&
+      status === "waiting_confirmation" &&
       !decision.signed &&
       !withdrawn &&
       typeof decision.accept_result === "boolean" &&
@@ -1269,19 +1417,216 @@ function nextStep(progress) {
     .filter(Boolean)
     .join(" · ");
 }
-function Case({ request, scope }) {
+const legacyIntake = "domain-onboarding.intake";
+const serviceStatuses = {
+  queued: "已受理",
+  running: "办理中",
+  waiting_interaction: "待答复",
+  blocked: "待核对",
+  cancelling: "停止中",
+  cancelled: "已取消",
+  completed: "已交付",
+  failed: "未完成",
+};
+
+async function listCases(request, scope, live) {
+  const items = [];
+  let after;
+  do {
+    const page = await request(
+      "query.domain.entities",
+      {
+        ...scope,
+        types: [
+          unifiedFlow,
+          serviceFlow,
+          generalType,
+          expansionType,
+          handoffType,
+          "domain-onboarding.matter:1",
+          "domain-onboarding.tracking:1",
+        ],
+        limit: 100,
+        after,
+      },
+      fresh,
+    );
+    if (!live()) return [];
+    items.push(...page.records);
+    after = page.next_after ?? undefined;
+  } while (after);
+  const links = new Map();
+  const byId = new Map();
+  for (const item of items) {
+    if (item.type_ref === "domain-onboarding.tracking:1") {
+      const previous = links.get(item.data.matter);
+      if (!previous || item.creation_order > previous.creation_order)
+        links.set(item.data.matter, item);
+    } else byId.set(item.id, item);
+  }
+  return [...byId.values()].map((item) => ({
+    ...item,
+    execution: links.get(item.id)?.data.execution,
+  }));
+}
+
+async function executionStatus(request, projectId, items, live) {
+  const pending = new Map(
+    items
+      .filter((item) => item.execution)
+      .map((item) => [item.execution, item]),
+  );
+  let offset = 0;
+  while (pending.size && live()) {
+    const result = await request(
+      "query.project_workflow_summary",
+      {
+        project_id: projectId,
+        view: "execution",
+        include_history: true,
+        offset,
+        limit: 100,
+      },
+      fresh,
+    );
+    if (!live()) return;
+    for (const record of result.records) {
+      const item = pending.get(record.id);
+      if (!item || record.data?.owner_id !== item.id) continue;
+      pending.delete(record.id);
+      item.workflow = record.data.status;
+      item.cancelRequested = record.data.cancel_requested;
+      item.paused = record.data.paused;
+      item.verified = !!result.execution_info?.[record.id]?.completion_id;
+    }
+    offset += result.records.length;
+    if (!result.records.length || offset >= result.total) break;
+  }
+}
+
+function conclusion(item) {
+  const state = item.state || item.workflow;
+  if (state === "failed")
+    return ["attention", item.problem || "执行失败，待核对"];
+  if (state === "cancelled") return ["stopped", "已取消"];
+  if (state === "completed") {
+    if (item.handedOver) return ["done", "首单已核验，交接完成"];
+    if (item.service) return ["done", "已交付"];
+    return ["done", item.verified ? "已验收" : "流程已完成，待核对完成记录"];
+  }
+  if (state === "cancelling" || item.cancelRequested)
+    return ["active", "取消中"];
+  if (item.paused) return ["attention", "已暂停"];
+  if (state === "waiting_interaction")
+    return ["attention", item.waiting || "待答复"];
+  const pending = {
+    waiting_confirmation: "待确认",
+    waiting_input: "待补充",
+    awaiting_acceptance: "待接纳",
+    needs_reconciliation: "待核对",
+    failed: "执行失败，待核对",
+    blocked: "需要处理",
+  };
+  const blocked = pending[state] || pending[item.workflow];
+  if (blocked) return ["attention", blocked];
+  return [
+    "active",
+    serviceStatuses[state] || (item.execution ? "等待规划" : "待提交"),
+  ];
+}
+
+function casesSummary(rows) {
+  return h(
+    "div",
+    { className: "intake-stats", "aria-label": "接入概览" },
+    ...[
+      ["all", "全部请求"],
+      ["active", "办理中"],
+      ["attention", "待处理"],
+      ["done", "已完成"],
+      ["stopped", "已取消"],
+    ].map(([id, title]) =>
+      h(
+        "div",
+        { key: id },
+        h("span", null, title),
+        h(
+          "strong",
+          null,
+          id === "all"
+            ? rows.length
+            : rows.filter((row) => row.category === id).length,
+        ),
+      ),
+    ),
+  );
+}
+
+async function listRequests(request, projectId, service, live) {
+  const items = [];
+  let cursor;
+  do {
+    const page = await request(
+      "service.list_requests",
+      { project_id: projectId, service, version: 1, cursor, limit: 50 },
+      fresh,
+    );
+    if (!live()) return [];
+    for (const entry of page.items)
+      items.push({
+        id: entry.request_id,
+        service,
+        created_at: entry.created_at,
+        data: {
+          title:
+            entry.input?.title ||
+            entry.progress?.title ||
+            entry.interaction?.data?.title ||
+            entry.request_id.slice(0, 8),
+        },
+        state: entry.status,
+        problem: entry.error?.message,
+        waiting: entry.interaction?.data?.title,
+        stage: entry.progress?.stage,
+        workflow: entry.progress?.workflow_status,
+        business: entry.result?.business_id,
+        version: entry.result?.package_version,
+        handedOver: !!(
+          entry.result?.deployment_ref && entry.result?.first_use_ref
+        ),
+      });
+    cursor = page.next_cursor ?? undefined;
+  } while (cursor !== undefined);
+  return items;
+}
+
+function Case({ request, scope, matter, refreshWork }) {
+  const { route, navigate, contribution, intakeServices, canRequest } =
+    useDomain();
   const projectId = scope.project_id;
-  const [tab, change] = useState(0);
+  const active = matter;
+  const section = Number(route.params.manager_section);
+  const tab = !active
+    ? 0
+    : section >= 1 && section < phases.length
+      ? section
+      : 1;
+  const change = (i) => route.push({ manager_section: String(i) });
+  const visible =
+    !!active || !route.params.tab || route.params.tab === "intake";
   const [choice, setChoice] = useState();
   const [history, setHistory] = useState([]);
+  const [listError, setListError] = useState("");
+  const [creating, setCreating] = useState(!!route.params.from_domain);
+  const [generation, resetForm] = useState(0);
   const [draft, setDraft] = useState();
-  const [active, setActive] = useState();
   const [release, setRelease] = useState({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [rev, refresh] = useState(0);
   const poll = async () => refresh((v) => v + 1);
   useEffect(() => {
+    if (!visible) return;
     let alive = true;
     let timer;
     async function read() {
@@ -1294,55 +1639,69 @@ function Case({ request, scope }) {
           );
           if (!alive) return;
           setChoice(saved.configuration ?? null);
-          const items = [];
-          let after;
-          do {
-            const page = await request(
-              "query.domain.entities",
-              {
-                ...scope,
-                types: [
-                  unifiedFlow,
-                  generalType,
-                  expansionType,
-                  handoffType,
-                  "domain-onboarding.matter:1",
-                  "domain-onboarding.tracking:1",
-                ],
-                limit: 100,
-                after,
-              },
-              fresh,
-            );
-            if (!alive) return;
-            items.push(...page.records);
-            after = page.next_after ?? undefined;
-          } while (after);
-          // Restarting an intake leaves the former execution linked for audit.
-          // The entity query returns newest first, including across pages.
-          const links = new Map();
-          for (const link of items) {
-            if (link.type_ref !== "domain-onboarding.tracking:1") continue;
-            const previous = links.get(link.data.matter);
-            if (!previous || link.creation_order > previous.creation_order)
-              links.set(link.data.matter, link);
+          const live = () => alive;
+          const records = await listCases(request, scope, live);
+          if (!alive) return;
+          const byId = new Map(records.map((record) => [record.id, record]));
+          let summaryError = "";
+          if (canRequest?.("query.project_workflow_summary")) {
+            try {
+              await executionStatus(request, projectId, records, live);
+            } catch (error) {
+              summaryError = error.message;
+            }
           }
-          if (alive)
-            setHistory(
-              items
-                .filter(
-                  (x) =>
-                    x.type_ref === "domain-onboarding.matter:1" ||
-                    x.type_ref === unifiedFlow ||
-                    x.type_ref === generalType ||
-                    x.type_ref === expansionType ||
-                    x.type_ref === handoffType,
-                )
-                .map((x) => ({
-                  ...x,
-                  execution: links.get(x.id)?.data.execution,
-                })),
-            );
+          if (!alive) return;
+          // A service can be visible before a workflow is admitted. Join by
+          // the canonical matter ID and never create a second request.
+          const issues = [summaryError];
+          for (const service of [lifecycle, legacyIntake]) {
+            if (!alive) return;
+            if (
+              !canRequest?.("service.list_requests") ||
+              !intakeServices?.some(
+                (entry) => entry.service === service && entry.version === 1,
+              )
+            )
+              continue;
+            try {
+              const batch = await listRequests(
+                request,
+                projectId,
+                service,
+                live,
+              );
+              for (const entry of batch) {
+                const entity = byId.get(entry.id);
+                byId.set(entry.id, { ...entry, ...entity });
+              }
+            } catch (error) {
+              issues.push(error.message);
+            }
+          }
+          if (!alive) return;
+          setListError(issues.filter(Boolean).join(" · "));
+          setHistory(
+            [...byId.values()]
+              .map((item) => {
+                const [category, summary] = conclusion(item);
+                return {
+                  ...item,
+                  category,
+                  summary: [
+                    ...new Set(
+                      [
+                        summary,
+                        item.business,
+                        item.version && "v" + item.version,
+                        category !== "done" && item.stage,
+                      ].filter(Boolean),
+                    ),
+                  ].join(" · "),
+                };
+              })
+              .sort((a, b) => (b.created_at ?? 0) - (a.created_at ?? 0)),
+          );
         } else if (active?.execution) {
           const result = await request(
             "query.workflow_release",
@@ -1361,12 +1720,25 @@ function Case({ request, scope }) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [tab, active?.execution, rev, projectId, scope.epoch, request]);
+  }, [visible, tab, active?.execution, rev, projectId, scope.epoch, request]);
   async function open(item, create = false) {
     setError("");
     setBusy(true);
     setRelease({});
     try {
+      if (!item.execution && (item.service || item.type_ref === serviceFlow)) {
+        setCreating(false);
+        navigate({
+          view: contribution,
+          params: {
+            tab: "execution",
+            detail: "manager",
+            service_id: item.service || lifecycle,
+            service_request: item.id,
+          },
+        });
+        return;
+      }
       if (!item.execution) {
         const entity_id = item.id;
         let owner =
@@ -1416,27 +1788,12 @@ function Case({ request, scope }) {
                     ? choice.data.workflow_ref
                     : legacyDiscovery
                   : reportFlow;
-        let current = await config();
-        if (!current) {
-          const project = (
-            await request(
-              "query.workspace",
-              { project_id: projectId, domain_epoch: scope.epoch },
-              fresh,
-            )
-          ).active_project;
-          if (!(await config()))
-            await request("project.configuration.update", {
-              project_id: projectId,
-              domain_epoch: scope.epoch,
-              target: projectId,
-              expected_revision: project.revision,
-              payload: selection,
-              command_id: "intake-config-" + entity_id,
-            });
-          current = await config();
-        }
-        if (!current) throw Error("请先为项目选择接入规范。");
+        let current = await ensureConfiguration(
+          request,
+          scope,
+          entity_id,
+          config,
+        );
         // The launch may have committed even if the client never received
         // its response or persisted the navigation record. Recover by owner.
         const existing =
@@ -1534,8 +1891,19 @@ function Case({ request, scope }) {
         item = { ...owner, ...data };
       }
       setDraft(undefined);
-      setActive(item);
-      change(1);
+      if (create) resetForm((n) => n + 1);
+      setCreating(false);
+      navigate({
+        view: contribution,
+        params: {
+          tab: "execution",
+          detail: "manager",
+          root: item.execution,
+          ...(item.service
+            ? { service_id: item.service, service_request: item.id }
+            : {}),
+        },
+      });
     } catch (e) {
       setError(e.message);
       await poll();
@@ -1606,11 +1974,12 @@ function Case({ request, scope }) {
   }
   const engineering = active?.type_ref === handoffType;
   const job = release.items?.[0]?.value;
-  const unified = active?.type_ref === unifiedFlow;
+  const serviceItem = active?.type_ref === serviceFlow;
+  const unified = serviceItem || active?.type_ref === unifiedFlow;
   const general =
     unified || [generalType, expansionType].includes(active?.type_ref);
   const currentChoice = choice?.data ?? selection;
-  const newEntry = currentChoice.workflow_ref === unifiedFlow;
+  const newEntry = serviceEntries.includes(currentChoice.workflow_ref);
   const progress = release.progress;
   async function adopt() {
     setBusy(true);
@@ -1675,31 +2044,34 @@ function Case({ request, scope }) {
     }
   }
   return h(
-    "main",
-    { className: "intake-page" },
-    h("h2", null, tab === 0 ? "领域接入" : (active?.data.title ?? "领域接入")),
-    h(
-      "nav",
-      { className: "intake-nav" },
-      ...phases.map((name, i) =>
-        (engineering && [2, 4].includes(i)) ||
-        (((!unified && general) || !active) && [3, 4].includes(i))
-          ? null
-          : h(
-              "button",
-              {
-                key: name,
-                disabled: busy || (!active && i > 0),
-                "aria-pressed": tab === i,
-                onClick: () => {
-                  change(i);
-                  setError("");
+    active ? "section" : "main",
+    { className: active ? "intake-manager" : "intake-page" },
+    !active &&
+      h("div", { className: "intake-heading" }, h("h1", null, "领域接入")),
+    active &&
+      h(
+        "nav",
+        { className: "intake-nav" },
+        ...phases.map((name, i) =>
+          !name ||
+          (engineering && [2, 4].includes(i)) ||
+          (((!unified && general) || !active) && [3, 4].includes(i))
+            ? null
+            : h(
+                "button",
+                {
+                  key: name,
+                  disabled: busy || (!active && i > 0),
+                  "aria-pressed": tab === i,
+                  onClick: () => {
+                    change(i);
+                    setError("");
+                  },
                 },
-              },
-              i === 2 && (general || !active) ? "领域包定义" : name,
-            ),
+                i === 2 && (general || !active) ? "领域包定义" : name,
+              ),
+        ),
       ),
-    ),
     unified &&
       tab !== 0 &&
       h(
@@ -1755,6 +2127,7 @@ function Case({ request, scope }) {
       h(
         "section",
         null,
+        history.length > 0 && casesSummary(history),
         choice &&
           !newEntry &&
           h(
@@ -1814,37 +2187,62 @@ function Case({ request, scope }) {
               "仅对新事项采用新版配置",
             ),
           ),
-        newEntry &&
-          h(ServiceRequests, {
-            key: projectId,
-            projectId,
-            service: "domain-onboarding.intake",
-            version: 1,
-            request,
-            onOpen: (id) => {
-              const item = history.find((record) => record.id === id);
-              if (item?.execution) void open(item);
-              else {
-                setError("接入事项尚未刷新，请稍后重试。");
-                void poll();
-              }
-            },
-          }),
+        h(
+          "div",
+          { className: "intake-actions" },
+          h("h3", null, "接入请求 · " + history.length),
+          h(
+            "div",
+            { className: "intake-nav" },
+            h("button", { type: "button", onClick: poll }, "刷新列表"),
+            history.length > 0 &&
+              !draft &&
+              h(
+                "button",
+                {
+                  className: "primary",
+                  type: "button",
+                  "aria-expanded": creating,
+                  onClick: () => setCreating(!creating),
+                },
+                creating ? "收起表单" : "新建接入",
+              ),
+          ),
+        ),
+        listError &&
+          h("p", { role: "alert" }, "部分服务请求暂时无法读取 · " + listError),
+        !history.length &&
+          choice !== undefined &&
+          h("p", { className: "muted" }, "当前没有接入请求。"),
         ...history.map((item) =>
           h(
             "div",
-            { style: { ...panel, ...row }, key: item.id },
+            { className: "intake-summary", key: item.id },
             item.data.title,
             " · ",
-            item.type_ref === unifiedFlow && !item.data.baseline
+            [unifiedFlow, serviceFlow].includes(item.type_ref) &&
+              !item.data.baseline
               ? "新建领域包"
-              : item.type_ref === expansionType || item.type_ref === unifiedFlow
-                ? item.data.baseline.id + " · 新增业务 " + item.data.business
+              : [expansionType, unifiedFlow, serviceFlow].includes(
+                    item.type_ref,
+                  )
+                ? item.data.baseline.id +
+                  (item.data.intent === "modify"
+                    ? " · 修改业务 "
+                    : " · 新增业务 ") +
+                  item.data.business
                 : item.type_ref === generalType
                   ? "领域包定义"
                   : item.type_ref === handoffType
                     ? "研发交接"
-                    : item.data.day || "双表制表",
+                    : item.service
+                      ? "服务接入"
+                      : item.data.day || "双表制表",
+            h(
+              "span",
+              { className: "intake-conclusion", "data-state": item.category },
+              item.summary,
+            ),
             h(
               "button",
               {
@@ -1854,54 +2252,51 @@ function Case({ request, scope }) {
                     ? setDraft(item)
                     : open(item),
               },
-              item.execution
-                ? "继续办理"
-                : item.data.previous
-                  ? "核对关联修订"
-                  : "继续提交",
+              ["done", "stopped"].includes(item.category)
+                ? "查看详情"
+                : item.execution ||
+                    item.service ||
+                    item.type_ref === serviceFlow
+                  ? "继续办理"
+                  : item.data.previous
+                    ? "核对关联修订"
+                    : "继续提交",
             ),
           ),
         ),
-        newEntry &&
-          choice !== undefined &&
-          h(
-            "details",
-            { className: "intake-card" },
-            h("summary", null, "接入流程与人工确认"),
-            h(
-              "p",
-              null,
-              "新建领域和新增业务都从这里开始。主管先提交计划，再按同一事项组织业务定义、研发交付、试装验收、上线与首单。",
-            ),
-            h(
-              "p",
-              null,
-              "H1 确认需求。若需委托，再单独授权软件项目。H2 确认隔离验收结果。H3 确认目标和回退方案。上线后需要在目标业务页实际办理首单。",
-            ),
-            h(
-              "p",
-              null,
-              "旧版业务梳理与新增业务用于原事项签署，旧研发交接承接原签署，双表制表沿用原试装流程。可在执行与交付中查阅。",
-            ),
-          ),
         choice === undefined
           ? h(
               "p",
               { role: error ? "alert" : "status" },
               error || "正在核对项目配置…",
             )
-          : h(NewMatter, {
-              unified: newEntry,
-              key: draft?.id ?? "new",
-              launchError: error,
-              request,
-              scope,
-              open,
-              busy,
-              draft,
-              close: () => setDraft(undefined),
-            }),
+          : h(
+              "div",
+              { hidden: history.length > 0 && !draft && !creating },
+              h(NewMatter, {
+                unified: newEntry,
+                key: draft?.id ?? "new-" + generation,
+                launchError: error,
+                request,
+                scope,
+                open,
+                busy,
+                draft,
+                close: () => setDraft(undefined),
+              }),
+            ),
       ),
+    (serviceItem || active?.service) &&
+      tab !== 0 &&
+      h(ServiceRequests, {
+        key: active.id,
+        projectId,
+        request,
+        service: active.service || lifecycle,
+        version: 1,
+        selectedRequest: active.id,
+        title: "本次办理进度和待办",
+      }),
     tab === 1 &&
       h(
         "section",
@@ -1922,7 +2317,7 @@ function Case({ request, scope }) {
             root: active.execution,
             questionsOnly: true,
           }),
-        ...(release.questions ?? []).map((item) =>
+        ...(serviceItem ? [] : (release.questions ?? [])).map((item) =>
           h(
             "article",
             { style: panel, key: item.turn_id || item.execution_id },
@@ -1993,7 +2388,7 @@ function Case({ request, scope }) {
             request,
             scope,
             decision,
-            handoff,
+            handoff: serviceItem ? null : handoff,
             launching: busy,
             builds: release.builds,
             holdout: release.holdout,
@@ -2086,20 +2481,125 @@ function Case({ request, scope }) {
           request,
           projectId,
           ownerId: active.id,
-          onAdmitted: poll,
+          onAdmitted: () => {
+            void poll();
+            void refreshWork?.();
+          },
           waitForPlanningStatus: true,
         },
-        h(WorkflowInstanceView, {
-          inlineReferences: true,
-          request,
-          projectId,
-          ownerId: active.id,
-          record: { id: active.execution, data: { owner_id: active.id } },
-          refresh: poll,
-        }),
+        h(
+          "button",
+          { type: "button", onClick: () => route.push({ detail: "overview" }) },
+          "查看工作流程",
+        ),
       ),
   );
 }
+
+export function WorkflowManagerPage({ record, refresh }) {
+  const { project, epoch, route, request, contribution, navigate } =
+    useDomain();
+  const root = route.params.root;
+  const owner = record?.data?.owner_id;
+  const service = route.params.service_id;
+  const id = route.params.service_request;
+  const scope = { project_id: project.id, epoch };
+  const [matter, setMatter] = useState();
+  const [error, fail] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    async function load() {
+      try {
+        fail("");
+        if (!root) return;
+        let linked = owner;
+        if (!linked) {
+          const track = await request(
+            "query.domain.entity",
+            { ...scope, entity_id: root },
+            fresh,
+          );
+          if (
+            track.type_ref !== "domain-onboarding.tracking:1" ||
+            track.data.execution !== root
+          )
+            throw Error("找不到此执行对应的事项。");
+          linked = track.data.matter;
+        }
+        const item = await request(
+          "query.domain.entity",
+          { ...scope, entity_id: linked },
+          fresh,
+        );
+        if (item.id !== linked || item.project_id !== project.id)
+          throw Error("事项与当前项目不一致。");
+        if (alive)
+          setMatter({
+            ...item,
+            execution: root,
+            service:
+              id === linked && [legacyIntake, lifecycle].includes(service)
+                ? service
+                : undefined,
+          });
+      } catch (error) {
+        if (alive) fail(error.message);
+      }
+    }
+    load();
+    return () => {
+      alive = false;
+    };
+  }, [root, owner, project.id, epoch, request, id, service, attempt]);
+  function home() {
+    navigate({ view: contribution, params: { tab: "intake" } });
+  }
+  async function locate() {
+    try {
+      const item = (await listCases(request, scope, () => true)).find(
+        (row) => row.id === id,
+      );
+      if (!item?.execution) throw Error("尚未生成工作流程，请刷新后重试。");
+      route.push({ root: item.execution });
+    } catch (error) {
+      fail(error.message);
+    }
+  }
+  if (!root && id && [legacyIntake, lifecycle].includes(service))
+    return h(
+      "section",
+      { className: "panel intake-card" },
+      h("button", { onClick: home }, "返回接入列表"),
+      h("h2", null, "团队主管"),
+      error && h("p", { role: "alert" }, error),
+      h(ServiceRequests, {
+        request,
+        projectId: project.id,
+        service,
+        version: 1,
+        selectedRequest: id,
+        title: "本次办理进度和待办",
+        onOpen: locate,
+        showSubmission: true,
+      }),
+    );
+  if (error)
+    return h(
+      "p",
+      { role: "alert" },
+      error,
+      h("button", { onClick: () => retry((n) => n + 1) }, "重试"),
+    );
+  if (!matter) return h("p", { role: "status" }, "正在读取接入事项…");
+  return h(
+    "div",
+    null,
+    !record && h("h2", null, matter.data.title),
+    h(Case, { request, scope, matter, refreshWork: refresh }),
+  );
+}
+
 function CreateProject() {
   const { request, project, epoch, navigate, contribution, route } =
     useDomain();

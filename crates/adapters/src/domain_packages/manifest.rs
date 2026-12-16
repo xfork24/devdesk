@@ -13,6 +13,12 @@ pub(super) struct Manifest {
     pub(super) runtime: Option<Runtime>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) services: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) businesses: Vec<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) source: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) upgrade: Option<Value>,
     pub(super) ui: Option<Ui>,
     pub(super) entity_types: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

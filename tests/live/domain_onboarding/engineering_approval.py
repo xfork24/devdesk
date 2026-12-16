@@ -173,9 +173,21 @@ def run(args):
             allowed = {"p5-j2-20261214"}
             if not first:
                 allowed.add("p5-j2-fixed-20261214")
+            legacy = out.name in allowed and ticket["request"]["revision"] == (
+                1 if first else 2
+            )
+            service = (
+                out.name.startswith("service-live-")
+                and ticket["id"] == getattr(args, "delegation_id", None)
+                and ticket["root"] == getattr(args, "workflow_id", None)
+                and ticket["request"]["entry"] == "sdk.domain-package.v2"
+                and ticket["request"]["revision"]
+                == ticket["request"]["data"]["request_revision"]
+                and ticket["status"] == "running"
+                and bool(ticket.get("service_binding"))
+            )
             if (
-                out.name not in allowed
-                or ticket["request"]["revision"] != (1 if first else 2)
+                not (legacy or service)
                 or row["data"]["request"]["operation"] != "workflow.step.confirm"
                 or stage["step"] != required
                 or stage["instance_id"] != ticket["target_root"]
@@ -214,15 +226,34 @@ def run(args):
             return
         if args.task != "approve":
             raise ValueError("Unexpected approval action")
-        reason = "Codex 受用户授权，仅代办隔离合成项目当前审批。" + args.opinion
+        synthetic = out.name.startswith("service-live-")
+        reason = (
+            "Codex 技术验证。本次仅在隔离合成项目模拟审阅人签署。"
+            if synthetic
+            else "Codex 受用户授权，仅代办隔离合成项目当前审批。"
+        ) + args.opinion
         payload = {"approved": True, "reason": reason}
         command_basis = [args.token, reason]
         risk_path = getattr(args, "acknowledgements", None)
         final_approval = row["data"]["request"]["arguments"].get("step") == "approval"
-        if final_approval and out.name == "p5-j2-20261214":
+        if final_approval and (
+            out.name == "p5-j2-20261214" or out.name.startswith("service-live-")
+        ):
             proof = trial.load(out / "candidate-proof.json")
             if proof["request"] != row["id"]:
                 raise ValueError("Independent review belongs to a different approval")
+            if synthetic:
+                check = proof.get("sdk_check", {})
+                ticket = trial.current_ticket()["value"]
+                if (
+                    check.get("commit") != proof["instances"][0]["candidate"]
+                    or check.get("delegation") != ticket["id"]
+                    or check.get("confirmation")
+                    != ticket["source_basis"]["confirmation_id"]
+                ):
+                    raise ValueError(
+                        "Run candidate-v2 with the frozen SDK and original delegation"
+                    )
             items = reviewed_risks(
                 snapshot["outputs"], risk_path, proof["instances"][0]["candidate"]
             )
@@ -244,6 +275,11 @@ def run(args):
         receipt = {
             "actual_actor": "Codex",
             "user_delegated": True,
+            **(
+                {"scope": "technical_validation", "simulated_reviewer": True}
+                if synthetic
+                else {}
+            ),
             "request": row["id"],
             "snapshot": args.token,
             "opinion": reason,

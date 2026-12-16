@@ -27,6 +27,8 @@ import { WorkflowDelegations } from "./WorkflowDelegations";
 import { WorkSummary } from "./WorkSummary";
 import { WorkPager } from "./WorkPager";
 import { WorkflowOutputFiles } from "./WorkflowOutputFiles";
+import { WorkflowExecutionPages } from "./WorkflowExecutionPages";
+import { returnToWorkflow } from "./workflow-reader-context";
 import { WorkflowInstanceView } from "./WorkflowInstanceView";
 import { WorkflowReader, StandaloneReader } from "./WorkflowReader";
 
@@ -48,6 +50,10 @@ type Options = {
   >;
   createLabel?: string;
   projectSettings?: ComponentType;
+  workflowManagerPage?: ComponentType<{
+    record?: Row;
+    refresh: () => Promise<void>;
+  }>;
   preferredAgentId?: string;
   className?: string;
   catalogClassName?: string;
@@ -80,6 +86,22 @@ export function DomainCatalogPage({
   return null;
 }
 
+function supportsWorkPages(
+  options: Options,
+  canRequest: ReturnType<typeof useDomain>["canRequest"],
+) {
+  return (
+    options.items.some((page) => page.id === "discussion") &&
+    options.items.some((page) => page.id === "execution") &&
+    [
+      "query.workflow_release",
+      "query.workflow_materials",
+      "query.workflow_executions",
+      "query.workflow_contexts",
+    ].every((method) => canRequest?.(method))
+  );
+}
+
 function WorkspacePage({ item, options }: { item: Item; options: Options }) {
   const {
     project,
@@ -91,7 +113,12 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
     isolated,
     canRequest,
   } = useDomain();
-  const tab = item.id;
+  const focusedDiscussion =
+    item.id === "discussion" &&
+    !!route.params.root &&
+    !!route.params.session_id &&
+    supportsWorkPages(options, canRequest);
+  const tab = focusedDiscussion ? "execution" : item.id;
   const projectId = project.id || undefined;
   const missing = item.required.filter(
     (method) => canRequest && !canRequest(method),
@@ -219,26 +246,77 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
     installations: data.runtime_installations ?? [],
     refresh: () => refresh(),
   };
+  function discussion() {
+    return (
+      <>
+        {focusedDiscussion && (
+          <div className="page-heading">
+            <div>
+              <h1>角色讨论</h1>
+              <p>查阅此事项的正式会话和轮次。</p>
+            </div>
+            <div className="actions">
+              <button
+                onClick={() => route.push(returnToWorkflow(route.params))}
+              >
+                返回执行与交付
+              </button>
+              <button
+                onClick={() =>
+                  navigate({
+                    view: contribution,
+                    params: { tab: "discussion" },
+                  })
+                }
+              >
+                项目讨论
+              </button>
+            </div>
+          </div>
+        )}
+        <div
+          className={focusedDiscussion ? "panel wf-conversation" : undefined}
+        >
+          <RoleConversation
+            {...props}
+            workflowReader={focusedDiscussion}
+            showWorkflowReferences={focusedDiscussion}
+            initialOwner={
+              focusedDiscussion
+                ? route.params.discussion_owner ||
+                  data?.executions?.records?.find(
+                    (row: Row) => row.id === route.params.root,
+                  )?.data?.owner_id
+                : projectId
+            }
+            initialSession={route.params.session_id}
+            initialTurn={route.params.turn_id}
+            onWorkflowSelection={
+              focusedDiscussion
+                ? (session, turn) =>
+                    route.replace({
+                      session_id: session,
+                      turn_id: turn || null,
+                    })
+                : undefined
+            }
+            streamGeneration={streamGeneration}
+            preferredAgentId={options.preferredAgentId}
+            sealMaterials={options.sealMaterials}
+          />
+        </div>
+        {!focusedDiscussion &&
+          !options.items.some((item) => item.id === "improvement") &&
+          canRequest?.("query.workflow_improvement") && (
+            <ProjectImprovement request={request} projectId={project.id} />
+          )}
+      </>
+    );
+  }
   function page() {
     switch (tab) {
       case "discussion":
-        return (
-          <>
-            <RoleConversation
-              {...props}
-              initialOwner={projectId}
-              initialSession={route.params.session_id}
-              initialTurn={route.params.turn_id}
-              streamGeneration={streamGeneration}
-              preferredAgentId={options.preferredAgentId}
-              sealMaterials={options.sealMaterials}
-            />
-            {!options.items.some((item) => item.id === "improvement") &&
-              canRequest?.("query.workflow_improvement") && (
-                <ProjectImprovement request={request} projectId={project.id} />
-              )}
-          </>
-        );
+        return discussion();
       case "improvement":
         return <ProjectImprovement request={request} projectId={project.id} />;
       case "history":
@@ -256,6 +334,23 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
         const current = records.find(
           (row: Row) => row.id === route.params.root,
         );
+        // Managed workbenches already declare these readers, including
+        // packages activated before the detail pages were introduced.
+        const Manager = options.workflowManagerPage;
+        if (Manager && route.params.service_request && !route.params.root)
+          return (
+            <Manager key={route.params.service_request} refresh={refresh} />
+          );
+        if (route.params.root && supportsWorkPages(options, canRequest))
+          return (
+            <WorkflowExecutionPages
+              key={route.params.root}
+              records={records}
+              refresh={refresh}
+              Manager={Manager}
+              discussion={focusedDiscussion ? discussion() : undefined}
+            />
+          );
         return (
           <section className="panel" aria-label="项目工作">
             <header className="panel-heading">
@@ -392,7 +487,7 @@ export function DomainWorkspace({
   children,
   ...options
 }: Options & { children: ReactNode }) {
-  const { route, project, navigate, contribution, epoch, request } =
+  const { route, project, navigate, contribution, epoch, request, canRequest } =
     useDomain();
   if (route.params.read && project.id)
     return (
@@ -419,8 +514,15 @@ export function DomainWorkspace({
   const tab = active.id;
   const inBusiness = active === overview || businessItems.includes(active);
   const label = home.label + "导航";
+  const linked =
+    tab === "discussion" &&
+    route.params.root &&
+    route.params.session_id &&
+    supportsWorkPages(options, canRequest);
   const select = (id: string) =>
-    navigate({ view: contribution, params: { tab: id } });
+    linked && id === "execution"
+      ? route.push(returnToWorkflow(route.params))
+      : navigate({ view: contribution, params: { tab: id } });
   const add = () =>
     navigate({
       view: contribution,
@@ -479,7 +581,7 @@ export function DomainWorkspace({
     epoch,
     contribution,
     project.id,
-    tab,
+    linked ? "execution" : tab,
     route.params.offset,
     ...keys.map((k) => route.params[k]),
   ]);

@@ -46,3 +46,9 @@ H1 通过后，先查证当前工具和模型能否满足已确认的业务要�
 已签业务需求的委托追问须区分事实补充和口径修改。补充原件或澄清已确认事实选 `supplement`。分组、单位、算法或范围变更选 `change_requirements`，由平台在原项目留存变更并停止原委托，不把新口径交给旧任务执行。主管查询原票据，待状态为 `cancelled`，由分析师复访、重新独立复核并取得新版 H1。使用同一接收方、入口、请求键，递增两个修订字段并提交新版模型与公开材料。不要给业务变更填写 `repair_of`。迟到的旧版回报只作历史核对，不能试装。
 
 存在 `compute.settlement` 时，按 H1 冻结的左右汇总、步长、方向、精度及口径委托开发。保留整份计划、公开依据和版本，不得退化为直接生成、改提示或按示例硬编码。由软件项目独立实现和验证两侧结算，分别覆盖整数、非整倍数与跨行合计，核对最终工效。委托方只转交所需公开材料。缺既有依据时向原事项请求补件，改动算法的答复须停用旧委托，重新签署后才能按新修订继续。
+
+## 服务工作流的 V2 委托
+
+仅 `domain-onboarding.onboarding:2` 应用本节。工程步骤在有效 H1 和独立授权后，使用原工具 `workflow.delegation.offer`，入口为 `sdk.domain-package.v2`。以 `blueprint.domain` 为稳定请求键，`revision` 和 `data.request_revision` 从 1 同步递增。对同一修订只能有一张票，由接入服务绑定该票，受托方只能通过原票接单。
+
+沿用既有公开需求字段。新增 `data.service` 选择 `software-development.package-delivery`、`software-development.package-change` 或 `software-development.package-repair`。目录取 `extension.package_path`，新建包在仓库根目录时写 `.`。提交 `materials: []`，仅转交获准的合成样例和说明。不得传来源、仓库凭据、目标分支、原件、隐藏验收答案。Host 按实际签署取回 `contract`，开发任务没有签署、合入、上线权限。收到受管候选，主管须先按原票核实测试、合入和回报摘要，再调用 `workflow.delegation.adopt`。不得为轮询、补问或重启另开研发项目或 Feature。

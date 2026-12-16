@@ -10,8 +10,10 @@ use serde_json::{Value, json};
 
 mod observed;
 mod prior_basis;
+mod retry;
 pub(crate) use observed::observed_watches;
 pub(crate) use prior_basis::previous_basis;
+pub(crate) use retry::record_latest;
 
 pub const NAMESPACE: &str = "devdesk.workflow.delegation.v1";
 const MAX_DEPTH: usize = 8;
@@ -161,19 +163,19 @@ fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
         "revision":row.revision, "status":row.value["status"], "question":row.value["question"],
         "report_digest":row.value["report_digest"], "report":row.value["report"],
         "diagnostic":row.value["diagnostic"], "source_basis":row.value["source_basis"],
+        "service_stop":row.value["service_stop"].as_bool(),
+        "delivery":row.value["delivery"].as_str(),
         "change_request":answer("change_request"), "last_answer":answer("last_answer"),
         "request_key":row.value["request"]["request_key"],
         "request_revision":row.value["request"]["revision"]
     }))
 }
 fn order_id(source: &str, root: &str, spec: &Offer) -> String {
-    configuration_hash(&(
-        "delegation.v1",
-        source,
-        root,
-        &spec.request_key,
-        spec.revision,
-    ))
+    ticket_id(source, root, &spec.request_key, spec.revision)
+}
+/// Identify one exact revision in a workflow's immutable delegation history.
+pub fn ticket_id(source: &str, root: &str, key: &str, revision: u64) -> String {
+    configuration_hash(&("delegation.v1", source, root, key, revision))
 }
 fn validate(
     spec: &Offer,
@@ -563,6 +565,23 @@ pub(crate) fn completion_guard(engine: &Engine, root: &str) -> Result<ResourceVe
     Ok(version(&row))
 }
 
+// The receiver can already have advanced to running before a retry arrives.
+// Return the admission as committed, independent of the live observation.
+pub fn admission_receipt(
+    engine: &Engine,
+    key: &str,
+    expected: u64,
+    patch: &Value,
+) -> Result<Option<Value>> {
+    Ok(engine
+        .store
+        .replay_commit(
+            &format!("admit:{key}:{expected}"),
+            &configuration_hash(patch),
+        )?
+        .and_then(|saved| saved.result.get("admission").cloned()))
+}
+
 pub fn update(
     engine: &Engine,
     record: &ExtensionRecord,
@@ -629,15 +648,22 @@ pub fn update(
                 && may_admit(original, &value(&rows[1]), rows[1].revision, at),
             "入口授权已改变、委托逾期或接单版本不符",
         )?;
-        engine.store.commit_changes(&PreparedChangeSet {
+        let admission = ExtensionRecord {
+            value: next,
+            revision: record.revision + 1,
+            updated_at: at as i64,
+            ..record.clone()
+        };
+        let saved = engine.store.commit_changes(&PreparedChangeSet {
             command_id: format!("admit:{}:{}", record.key, record.revision),
             fingerprint: configuration_hash(&patch),
             read_set: ReadSet::new(rows.iter().map(version).collect())?,
-            changes: vec![put(&rows[0], next)],
-            result: json!({"id":original["id"]}),
+            changes: vec![put(&rows[0], admission.value.clone())],
+            result: json!({"id":original["id"],"admission":admission}),
             time: at as i64,
         })?;
-        return item(engine, &record.key);
+        return serde_json::from_value(saved.result["admission"].clone())
+            .map_err(|_| err("storage", "接单回执损坏"));
     }
     engine
         .store
@@ -991,7 +1017,7 @@ mod tests {
             extension_id: NAMESPACE.into(),
             key: "out:a".into(),
             value: json!({"root":"root1","request":{"request_key":"a","revision":2,
-                "data":{"private":"private"}}, "status":"accepted", "report_digest":"hash"}),
+                "data":{"private":"private"}}, "status":"accepted", "report_digest":"hash","service_stop":false,"delivery":"completed"}),
             revision: 4,
             updated_at: 0,
         };
@@ -1000,6 +1026,8 @@ mod tests {
         assert_eq!(view["status"], "accepted");
         assert_eq!(view["report_digest"], "hash");
         assert_eq!(view["request_revision"], 2);
+        assert_eq!(view["service_stop"], false);
+        assert_eq!(view["delivery"], "completed");
         assert!(!view.to_string().contains("private"));
     }
     #[test]

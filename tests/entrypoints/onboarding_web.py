@@ -77,11 +77,20 @@ def prepare_ui(package):
             },
         }
         for service in production["services"]
+        if any("effect" not in op for op in service["operations"].values())
     ]
     manifest["requires"]["rpc"] = sorted(
         set(production["requires"]["rpc"] + manifest["requires"].get("rpc", []))
     )
     path.write_text(json.dumps(manifest))
+    # The request list spans both revisions. The fixture has the legacy
+    # signing workflow only, so include the new read model without a launcher.
+    models = package / "configurations/entity-types/model.json"
+    catalog = json.loads(models.read_text())
+    current = DOMAIN + ".onboarding:2"
+    schema = json.loads((ui / "configurations/entity-types/model.json").read_text())
+    catalog[current] = {k: v for k, v in schema[current].items() if k != "workflows"}
+    models.write_text(json.dumps(catalog))
     shutil.copytree(ui / "ui", package / "ui", dirs_exist_ok=True)
     worker = package / "runtime" / "worker.mjs"
     worker.write_text(worker.read_text().replace(probe.DOMAIN + ".", DOMAIN + "."))

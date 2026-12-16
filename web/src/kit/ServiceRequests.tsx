@@ -1,3 +1,4 @@
+import { ServiceDecision, ServiceProgress } from "./ServiceDecision";
 import { useEffect, useState } from "react";
 import type { Request, Row } from "../sdk/rpc-types";
 
@@ -17,6 +18,9 @@ type Props = {
   projectId: string;
   service: string;
   version: number;
+  title?: string;
+  selectedRequest?: string;
+  showSubmission?: boolean;
   onOpen?: (id: string) => void;
 };
 
@@ -28,8 +32,11 @@ export function ServiceRequests({
   service,
   version,
   onOpen,
+  title = "服务请求与交付",
+  selectedRequest,
+  showSubmission,
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!selectedRequest);
   const [items, setItems] = useState<Row[]>([]);
   const [cursor, setCursor] = useState<number>();
   const [history, setHistory] = useState<(number | undefined)[]>([]);
@@ -46,11 +53,26 @@ export function ServiceRequests({
     let timer: ReturnType<typeof setTimeout>;
     const load = async () => {
       try {
-        const page = await request(
-          "service.list_requests",
-          { project_id: projectId, service, version, cursor, limit: 10 },
-          { fresh: true, signal: controller.signal },
-        );
+        const page = selectedRequest
+          ? {
+              items: [
+                await request(
+                  "service.get",
+                  {
+                    project_id: projectId,
+                    service,
+                    version,
+                    request_id: selectedRequest,
+                  },
+                  { fresh: true, signal: controller.signal },
+                ),
+              ],
+            }
+          : await request(
+              "service.list_requests",
+              { project_id: projectId, service, version, cursor, limit: 10 },
+              { fresh: true, signal: controller.signal },
+            );
         if (controller.signal.aborted) return;
         setItems(page.items);
         setNext(page.next_cursor ?? undefined);
@@ -65,7 +87,16 @@ export function ServiceRequests({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [open, request, projectId, service, version, refresh, cursor]);
+  }, [
+    open,
+    request,
+    projectId,
+    service,
+    version,
+    refresh,
+    cursor,
+    selectedRequest,
+  ]);
 
   async function act(method: string, id: string, payload: Row) {
     if (busy) return;
@@ -88,8 +119,11 @@ export function ServiceRequests({
     }
   }
   return (
-    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary>服务请求与交付</summary>
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{title}</summary>
       {offline && <p role="alert">{offline}</p>}
       {failure && <p role="alert">{failure}</p>}
       {!offline && !items.length && <p>暂无服务请求</p>}
@@ -119,11 +153,28 @@ export function ServiceRequests({
               </strong>{" "}
               · {stages[item.status] ?? item.status} {item.progress?.stage}
             </p>
-            <small>{id}</small>
+            {showSubmission && item.input?.title ? (
+              <p role="status">
+                已提交 {item.input.title} · {id}
+              </p>
+            ) : (
+              <small>{id}</small>
+            )}
             {item.error && (
               <p role="alert">
                 {item.error.message} · {item.error.code}
               </p>
+            )}
+            <ServiceProgress item={item} />
+            {prompt && !canReply && (
+              <ServiceDecision
+                key={key}
+                request={request}
+                scope={{ project_id: projectId, service, version }}
+                item={item}
+                busy={busy}
+                submit={(payload) => act("service.respond", id, payload)}
+              />
             )}
             {canReply && (
               <form

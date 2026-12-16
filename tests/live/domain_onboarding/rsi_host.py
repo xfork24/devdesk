@@ -183,17 +183,19 @@ def start(out, args, *, extra_env=None, harness_ids=None):
     child = launch()
     try:
         url = address()
-        cleanup = install_probe_auth(
-            out / "data", args.auth.resolve(), resume=args.resume
-        )
+        if not harness_ids or "builtin-harness-codex-managed:2" in harness_ids:
+            cleanup = install_probe_auth(
+                out / "data", args.auth.resolve(), resume=args.resume
+            )
         client = Client(url)
         if not args.resume:
             if getattr(args, "publish_sample", False):
+                publisher = getattr(args, "domain", "construction-daily")
                 client.rpc(
                     "domain.trust.add",
                     {
-                        "key_id": "construction-daily-key",
-                        "publisher": "construction-daily",
+                        "key_id": publisher + "-key",
+                        "publisher": publisher,
                         "public_key": (out / "publisher.ed25519.pub")
                         .read_text()
                         .strip(),
@@ -313,8 +315,7 @@ def start(out, args, *, extra_env=None, harness_ids=None):
         if getattr(args, "publish_sample", False) and (out / "finished").is_file():
             (out / "publisher.ed25519.pem").unlink(missing_ok=True)
         if (
-            cleanup is not None
-            and out.is_relative_to(TRIALS)
+            out.is_relative_to(TRIALS)
             and (out / "sources.json").is_file()
             and (out / "active.json").is_file()
         ):

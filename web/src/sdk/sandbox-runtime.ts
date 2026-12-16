@@ -16,6 +16,7 @@ export type SandboxState = {
   params: Record<string, string>;
   streamGeneration: number;
   rpcMethods?: readonly string[];
+  intakeServices?: DomainContext["intakeServices"];
   receivers?: ReadonlyArray<{ id: string; action: string }>;
 };
 
@@ -189,6 +190,7 @@ export function connectSandbox(
       epoch: state.epoch,
       isolated: true,
       canRequest: (method) => methods.has(method),
+      intakeServices: initial.intakeServices,
       contribution: state.contribution,
       project: { id: state.project, select },
       route: { params: state.params, replace, push },

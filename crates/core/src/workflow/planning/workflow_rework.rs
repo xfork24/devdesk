@@ -11,6 +11,16 @@ use crate::{
 };
 use std::collections::BTreeSet;
 
+// A dependency can invalidate a queued step's future inputs before that step
+// has ever run. A fresh assignee must not receive the producer's repair task.
+pub(crate) fn has_prior_attempt(step: &StepExecution) -> bool {
+    step.started.is_some()
+        || step.status != StepExecutionStatus::Queued
+        || step.round > 1
+        || step.retry_of.is_some()
+        || !step.outputs.is_empty()
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ReworkSelection {
@@ -837,7 +847,7 @@ impl Engine {
                     .as_ref()
                     .zip(s.budget.time_limits.as_ref())
                     .map(|(budget, limits)| budget.for_successor(limits));
-                e.rework = Some(StepReworkContext {
+                e.rework = has_prior_attempt(old).then(|| StepReworkContext {
                     previous_execution_id: old.id.clone(),
                     reason: commit.command.payload["reason"]
                         .as_str()

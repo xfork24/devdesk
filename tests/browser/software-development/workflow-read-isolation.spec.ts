@@ -1,3 +1,4 @@
+import { captureWorkbench } from "../support/execution-pages";
 import { operationCall } from "../support/service-operation";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
@@ -3090,6 +3091,7 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
   const reports = materialDirectory.getByRole("button", { name: /^需求报告/ });
   await expect(reports).toHaveText([/需求报告.*历史产物/, /^需求报告/]);
   await expect(reports.last()).toHaveAttribute("aria-current", "true");
+  await captureWorkbench(page, "engineering-material");
   await expect(reports.first()).not.toContainText("首轮需求");
   await expect(reports.last()).not.toContainText("澄清需求");
   const reportGroup = materialDirectory.locator("details").filter({
@@ -3160,6 +3162,7 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
   ).toHaveCount(0);
   await expect(context.locator("#frozen-input")).toHaveAttribute("open", "");
   await expect(context).toContainText("这是此轮实际冻结的需求输入");
+  await captureWorkbench(page, "engineering-records");
   await expect(
     context
       .locator("#frozen-input")
@@ -3207,6 +3210,7 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
   );
   const log = page.getByRole("log", { name: "讨论记录" });
   await expect(log).toContainText("需求分析师的本轮回答");
+  await captureWorkbench(page, "engineering-discussion");
   const chatInput = log.getByRole("link", {
     name: "输入：原始需求文档",
     exact: true,
@@ -3266,6 +3270,7 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
     exact: true,
   });
   await expect(step).toHaveAttribute("aria-current", "step");
+  await captureWorkbench(page, "engineering-overview");
   const future = page.getByRole("article", {
     name: "步骤 · 尚未产生的步骤",
     exact: true,
@@ -3327,6 +3332,7 @@ test("流程、材料、步骤上下文、Agent 讨论和审计定位同一执�
       execution.turn_id,
     );
     await expect(log).toContainText("需求分析师的本轮回答");
+    await captureWorkbench(page, "engineering-discussion");
     expect(pageErrors).toEqual([]);
     await page
       .getByRole("region", { name: "会话与流程关联" })
@@ -3542,7 +3548,9 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
   await expect(
     page.getByRole("checkbox", { name: "显示历史执行" }),
   ).toHaveCount(0);
-  const phases = directory.locator(".sd-execution-stage > summary");
+  const phases = directory.locator(
+    ":is(.wf-execution-stage,.sd-execution-stage) > summary",
+  );
   await expect(phases).toHaveText([
     /^编排控制$/,
     /^需求/,
@@ -3551,12 +3559,20 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
     /^实施/,
     /^Feature 交付/,
   ]);
-  const controllerStage = directory.locator(".sd-controller-directory");
-  const requirementsStage = directory.locator(".sd-execution-stage").nth(1);
-  const designStage = directory.locator(".sd-execution-stage").nth(2);
+  const controllerStage = directory.locator(
+    ":is(.wf-controller-directory,.sd-controller-directory)",
+  );
+  const requirementsStage = directory
+    .locator(":is(.wf-execution-stage,.sd-execution-stage)")
+    .nth(1);
+  const designStage = directory
+    .locator(":is(.wf-execution-stage,.sd-execution-stage)")
+    .nth(2);
   await expect(designStage).not.toHaveAttribute("open", "");
   await phases.nth(1).click();
-  const roleGroup = requirementsStage.locator(".sd-execution-role");
+  const roleGroup = requirementsStage.locator(
+    ":is(.wf-execution-role,.sd-execution-role)",
+  );
   await expect(roleGroup).not.toHaveAttribute("open", "");
   await expect(roleGroup.locator("summary")).toHaveText(/需求分析师.*2 次执行/);
   await roleGroup.locator("summary").click();
@@ -3569,7 +3585,9 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
   );
   const latestAttempt = roleGroup.getByRole("button", { name: /第 2 次尝试/ });
   await phases.nth(2).click();
-  const reviewer = designStage.locator(".sd-execution-role");
+  const reviewer = designStage.locator(
+    ":is(.wf-execution-role,.sd-execution-role)",
+  );
   await expect(reviewer.locator("summary")).toHaveText(
     /Independent Reviewer.*1 次执行/,
   );
@@ -3586,7 +3604,9 @@ test("历史编排轮次链接与冻结输入共用执行目录，分别读取�
     designStage.getByRole("button", { name: /^确认设计/ }),
   ).toBeHidden();
   const controls = page.getByRole("article", { name: "编排控制记录" });
-  const manager = controllerStage.locator(".sd-execution-role");
+  const manager = controllerStage.locator(
+    ":is(.wf-execution-role,.sd-execution-role)",
+  );
   const managerToggle = manager.locator("summary");
   await expect(managerToggle).toHaveText(/团队主管.*2 轮/);
   const turns = manager.getByRole("button");
@@ -3755,25 +3775,29 @@ test("阶段目录分隔子任务，并展开链接指向的子任务和角色",
   const directory = page.getByRole("navigation", { name: "执行轮次目录" });
   const phase = (name: RegExp) =>
     directory
-      .locator(".sd-execution-stage")
+      .locator(":is(.wf-execution-stage,.sd-execution-stage)")
       .filter({ has: page.locator("summary").filter({ hasText: name }) });
   const implementation = phase(/^实施/);
   await implementation.locator(":scope > summary").click();
   await expect(implementation.locator(":scope > div > button")).toHaveText(
     /^执行任务计划/,
   );
-  const tasks = implementation.locator(".sd-execution-task");
+  const tasks = implementation.locator(
+    ":is(.wf-execution-task,.sd-execution-task)",
+  );
   await expect(tasks.locator(":scope > summary")).toHaveText([
     /^后端接口.*2 次执行/,
     /^前端界面.*1 次执行/,
   ]);
-  await expect(implementation.locator(".sd-execution-task[open]")).toHaveCount(
-    0,
-  );
+  await expect(
+    implementation.locator(":is(.wf-execution-task,.sd-execution-task)[open]"),
+  ).toHaveCount(0);
   const backendGroup = tasks.first();
   const frontendGroup = tasks.last();
   await backendGroup.locator(":scope > summary").click();
-  await backendGroup.locator(".sd-execution-role > summary").click();
+  await backendGroup
+    .locator(":is(.wf-execution-role,.sd-execution-role) > summary")
+    .click();
   await expect(backendGroup.getByRole("button")).toHaveText([
     /^编写接口测试/,
     /^补充接口测试/,
@@ -3783,10 +3807,9 @@ test("阶段目录分隔子任务，并展开链接指向的子任务和角色",
 
   const design = phase(/^设计/);
   await design.locator(":scope > summary").click();
-  await expect(design.locator(".sd-execution-task > summary")).toHaveText([
-    /^设计检查 · 1/,
-    /^设计检查 · 2/,
-  ]);
+  await expect(
+    design.locator(":is(.wf-execution-task,.sd-execution-task) > summary"),
+  ).toHaveText([/^设计检查 · 1/, /^设计检查 · 2/]);
 
   await page.goto(
     `${url}&instance_id=${frontend.instance_id}&execution_id=${frontend.id}`,

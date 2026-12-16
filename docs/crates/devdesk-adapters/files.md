@@ -46,6 +46,7 @@
 | [src/domain_packages/registry.rs](../../../crates/adapters/src/domain_packages/registry.rs) | `registry_exists`、`open`、`installed` |
 | [src/domain_packages/release_gate.rs](../../../crates/adapters/src/domain_packages/release_gate.rs) | Durable admission control for a managed package switch. All mutating checks run under the domain lease, so installing a fence drains callers that already checked the old state before the snapshot is compared. |
 | [src/domain_packages/release_trust.rs](../../../crates/adapters/src/domain_packages/release_trust.rs) | Operator-provisioned publisher keys for specific domain IDs. |
+| [src/domain_packages/service_upgrade.rs](../../../crates/adapters/src/domain_packages/service_upgrade.rs) | Service identity survives a UI change. Old invocations always use the immutable runtime in their original ZIP, never the successor's code. |
 | [src/domain_packages/signature.rs](../../../crates/adapters/src/domain_packages/signature.rs) | Offline RFC 8032 Ed25519 signature verification for domain packages. |
 | [src/domain_packages/storage.rs](../../../crates/adapters/src/domain_packages/storage.rs) | [领域包管理与跨项目经验索引](domain-packages-and-experience.md)（可选外部项目存储绑定与恢复） |
 | [src/domain_packages/tests.rs](../../../crates/adapters/src/domain_packages/tests.rs) | `ENTRY`、`GIT`、`TESTS` |

@@ -15,7 +15,10 @@ import {
   mergeTeam,
   auditSuccessor,
 } from "../../sdk/domain/lib/team-extension.mjs";
-import { workspacePages } from "../../sdk/domain/lib/workbench.mjs";
+import {
+  assembleWorkbench,
+  workspacePages,
+} from "../../sdk/domain/lib/workbench.mjs";
 import { loadSdk } from "../../sdk/domain/lib/sdk.mjs";
 import {
   definitionOf,
@@ -81,6 +84,33 @@ test("工作台校验页面顺序、重复、依赖与权限声明", () => {
   );
   for (const pages of [["unknown"], ["actors", "actors"], ["__proto__"]])
     assert.throws(() => workspacePages({ ...workbench, pages }, rpc, rpc));
+});
+test("工作台仅为已获授权的执行页接入可选的团队主管组件", () => {
+  function moduleFor(pages, rpc) {
+    const binding = { home: true, entry: "ui/web/main.mjs", export: "Home" };
+    const files = new Map([
+      [binding.entry, Buffer.from("export function Home() {}")],
+    ]);
+    const target = { renderer: "web.react", bindings: [binding] };
+    assembleWorkbench(
+      { label: "测试", businessLayout: false, pages },
+      { requires: { rpc }, ui: { targets: [target] } },
+      files,
+      sdk,
+    );
+    return files.get(binding.entry).toString();
+  }
+  const rpc = [
+    "query.ui_bootstrap",
+    "query.project_workflow_summary",
+    "query.workflow_instance",
+  ];
+  assert.match(
+    moduleFor(["execution"], rpc),
+    /workflowManagerPage: home\.WorkflowManagerPage/,
+  );
+  assert.doesNotMatch(moduleFor([], rpc), /workflowManagerPage/);
+  assert.throws(() => moduleFor(["execution"], rpc.slice(1)), /requires.rpc/);
 });
 test("定义、覆盖、外发边界与工程分流", () => {
   const plan = definitionOf(sample());
