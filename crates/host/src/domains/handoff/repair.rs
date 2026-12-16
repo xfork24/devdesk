@@ -60,7 +60,11 @@ pub(in crate::domains) fn resolve(
     let mut request = request.clone();
     let args = &mut request.arguments;
     if args["entry"] != SERVICE_ENTRY
-        || args["data"]["service"] != "software-development.package-repair"
+        || args["data"]["service"]
+            .as_str()
+            .and_then(|s| s.rsplit_once('.'))
+            .map(|(_, operation)| operation)
+            != Some("package-repair")
     {
         return Ok(request);
     }

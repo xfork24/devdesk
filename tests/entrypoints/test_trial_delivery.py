@@ -16,24 +16,28 @@ class TrialFiles(unittest.TestCase):
     def setUp(self):
         self.body = b"line,quantity\n1,5\n"
         self.sha = digest(self.body)
-        self.file = dict(
-            kind="final",
-            file_id="f",
-            sha256=self.sha,
-            name="details.csv",
-            revision=1,
-            size=len(self.body),
-        )
-        self.row = dict(
-            digest="current",
-            status="completed",
-            input={"batch": 7},
-            files=[self.file],
-            result={"total": 5, "receipt": {"file_id": "f"}},
-        )
+        self.file = {
+            "kind": "final",
+            "file_id": "f",
+            "sha256": self.sha,
+            "name": "details.csv",
+            "revision": 1,
+            "size": len(self.body),
+        }
+        self.row = {
+            "digest": "current",
+            "status": "completed",
+            "input": {"batch": 7},
+            "files": [self.file],
+            "result": {"total": 5, "receipt": {"file_id": "f"}},
+        }
         self.client = object.__new__(ServiceClient)
         self.client.target = "current"
-        self.client.scope = dict(service="example.run", version=1, project_id="trial")
+        self.client.scope = {
+            "service": "example.run",
+            "version": 1,
+            "project_id": "trial",
+        }
         self.client.call = lambda op, **_: {
             "describe": {"id": self.client.scope["service"]},
             "submit": {"digest": "current", "request_id": "req"},
@@ -45,10 +49,12 @@ class TrialFiles(unittest.TestCase):
         def expected(sha):
             return {"total": 5, **({"receipt": {"$sha256": sha}} if sha else {})}
 
-        case = dict(
-            kind="positive", input=self.row["input"], expected=expected(sample_sha)
-        )
-        first = dict(input=self.row["input"], expected=expected(pilot_sha))
+        case = {
+            "kind": "positive",
+            "input": self.row["input"],
+            "expected": expected(sample_sha),
+        }
+        first = {"input": self.row["input"], "expected": expected(pilot_sha)}
         with tempfile.TemporaryDirectory() as folder:
             result = self.client.exercise(None, case, Path(folder), first)
             self.assertEqual((Path(folder) / self.sha).read_bytes(), self.body)
