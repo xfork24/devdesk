@@ -77,6 +77,23 @@ pub(crate) fn preflight(baseline: &Value, plan: &Value) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn require_inactive_pilot(w: &Workspace, baseline: &Value, plan: &Value) -> Result<()> {
+    let key = scope(&json!({"project_id":text(baseline,"pilot")?,
+        "service":plan["service"],"version":plan["version"]}))?;
+    Ledger::open(w)?.snapshot(|tx| {
+        for kind in ["published", "pilot", "pending_discovery"] {
+            require(
+                tx.get(kind, &key)?.is_none_or(|v| v.is_null()),
+                "回退试点仍有生效的服务映射",
+            )?;
+        }
+        require(
+            active_requests(tx, &key)? == 0 && live_grants(tx, &key)?.is_empty(),
+            "回退试点仍有在途请求或有效授权",
+        )
+    })
+}
+
 fn pilot_spec(job: &Value) -> Result<(String, Value)> {
     let plan = &job["candidate"]["plan"];
     let mut channel = json!({"project_id":job["project"],"domain":job["candidate"]["domain"],
@@ -300,6 +317,22 @@ pub(crate) fn first(w: &Workspace, job: &Value) -> Result<Option<Value>> {
     Ledger::open(w)?.write(|tx| verify_first(tx, job, &key, &channel))
 }
 
+// Both an isolated trial and the real pilot must preserve every signed
+// expectation. Only downloaded, reviewed files may fill additional fields.
+pub(crate) fn first_fields(first: &Value, files: &Value) -> Result<serde_json::Map<String, Value>> {
+    let mut fields = first["expected"].as_object().ok_or_else(invalid)?.clone();
+    if !files.is_null() {
+        for (field, digest) in files.as_object().ok_or_else(invalid)? {
+            require(
+                !fields.contains_key(field) && digest.is_string(),
+                "首单动态成品不可覆盖已签预期",
+            )?;
+            fields.insert(field.clone(), json!({"$sha256":digest}));
+        }
+    }
+    Ok(fields)
+}
+
 fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<Option<Value>> {
     let release = text(job, "release_id")?;
     let expected = &job["candidate"]["plan"]["first"];
@@ -349,23 +382,17 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
         "首单结果取件身份不符",
     )?;
     let mut downloads = vec![];
-    let mut fields = expected["expected"]
-        .as_object()
-        .ok_or_else(invalid)?
-        .clone();
     let trial = &job["candidate"]["trial"];
+    let fields = first_fields(expected, &trial["first_files"])?;
     if let Some(files) = trial["first_files"].as_object() {
         require(
             trial["archive_sha256"] == job["installed_digest"],
             "首单文件试装版本不符",
         )?;
-        for (field, digest) in files {
-            require(
-                !fields.contains_key(field) && digest.is_string() && !r["result"][field].is_null(),
-                "首单动态成品必须按已审字段交付，不可覆盖已签预期",
-            )?;
-            fields.insert(field.clone(), json!({"$sha256":digest}));
-        }
+        require(
+            files.keys().all(|field| !r["result"][field].is_null()),
+            "首单动态成品必须按已审字段交付",
+        )?;
     }
     for (field, value) in &fields {
         if let Some(sha) = value["$sha256"].as_str() {

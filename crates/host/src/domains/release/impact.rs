@@ -157,6 +157,50 @@ pub(super) fn validate_preflight(baseline: &Value, build: &Value) -> Result<()> 
     Ok(())
 }
 
+// A failed first deployment leaves its project for audit. Reusing that
+// project requires the exact restoration receipt, not a matching title.
+pub(super) fn restored_pilot<'a>(
+    jobs: impl IntoIterator<Item = &'a Value>,
+    baseline: &Value,
+    root: &str,
+    confirmation: &str,
+    archive: &str,
+    plan: &Value,
+) -> bool {
+    let Some(project) = baseline["pilot"].as_str().filter(|id| !id.is_empty()) else {
+        return false;
+    };
+    // A historical rollback cannot override a subsequent handover or
+    // another deployment that is still using the same project.
+    let mut related = jobs
+        .into_iter()
+        .filter(|job| job["project"] == project || job["candidate"]["baseline"]["pilot"] == project)
+        .peekable();
+    plan["kind"] == "service"
+        && baseline["active"].is_null()
+        && baseline["projects"] == json!([project])
+        && baseline["impacts"]
+            .as_array()
+            .is_some_and(|items| items.len() == 1)
+        && pilot(baseline).is_some_and(|m| m["in_flight"] == false && m["selection"].is_null())
+        && related.peek().is_some()
+        && related.all(|job| {
+            let candidate = &job["candidate"];
+            job["state"] == "rolled_back"
+                && job["root"] == root
+                && job["project"] == project
+                && job["restored"] == *baseline
+                && job["installed_digest"] == archive
+                && job["first"].is_null()
+                && job["approvals"][0] == confirmation
+                && candidate["requirements"] == confirmation
+                && candidate["archive"]["sha256"] == archive
+                && candidate["signature"] == "trusted"
+                && candidate["plan"] == *plan
+                && candidate["baseline"]["active"].is_null()
+        })
+}
+
 pub(super) fn adopt(
     workspace: &Workspace,
     engine: &Engine,
@@ -251,4 +295,68 @@ pub(super) fn report_config(selection: &Value) -> Value {
         config["orchestrator_role_ref"] = role.clone();
     }
     config
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reusing_an_inactive_pilot_requires_the_same_reverted_deployment() {
+        let baseline = json!({"active":null,"pilot":"p","projects":["p"],"impacts":[
+            {"project":"p","selection":null,"in_flight":false,"revision":1}]});
+        let plan = json!({"kind":"service","service":"demo.run","version":1});
+        let job = json!({"root":"r","project":"p","installed_digest":"sha","approvals":["h1"],
+            "candidate":{"requirements":"h1","archive":{"sha256":"sha"},"plan":plan,"signature":"trusted",
+                         "baseline":{"active":null}},"state":"rolled_back","restored":baseline});
+        let ok = |old: &Value, now: &Value| restored_pilot([old], now, "r", "h1", "sha", &plan);
+        assert!(ok(&job, &baseline));
+        assert!(!restored_pilot([], &baseline, "r", "h1", "sha", &plan));
+        let mut newer = job.clone();
+        newer["state"] = json!("handed_over");
+        assert!(!restored_pilot(
+            [&job, &newer],
+            &baseline,
+            "r",
+            "h1",
+            "sha",
+            &plan
+        ));
+        for (path, value) in [
+            ("/candidate/plan/version", json!(2)),
+            ("/candidate/signature", json!("untrusted")),
+            ("/candidate/archive/sha256", json!("other")),
+            ("/candidate/requirements", json!("other")),
+            ("/candidate/baseline/active", json!({"digest":"old"})),
+            ("/restored/impacts/0/revision", json!(2)),
+        ] {
+            let mut changed = job.clone();
+            *changed.pointer_mut(path).unwrap() = value;
+            assert!(!ok(&changed, &baseline), "{path}");
+        }
+        for (field, v) in [
+            ("root", json!("other")),
+            ("project", json!("other")),
+            ("approvals", json!(["other"])),
+            ("installed_digest", json!("other")),
+            ("first", json!({"root":"used"})),
+            ("state", json!("blocked")),
+        ] {
+            let mut old = job.clone();
+            old[field] = v;
+            assert!(!ok(&old, &baseline));
+        }
+        for (path, v) in [
+            ("/projects", json!(["p", "other"])),
+            ("/impacts/0/in_flight", json!(true)),
+            ("/impacts/0/selection", json!({"id":"other"})),
+            ("/active", json!({"digest":"other"})),
+        ] {
+            let mut changed = baseline.clone();
+            *changed.pointer_mut(path).unwrap() = v;
+            assert!(!ok(&job, &changed));
+            let mut old = job.clone();
+            old["restored"] = changed.clone();
+            assert!(!ok(&old, &changed));
+        }
+    }
 }

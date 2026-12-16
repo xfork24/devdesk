@@ -1,6 +1,6 @@
 # 领域建模与软件研发的多轮协作
 
-**已进入统一验收，尚未放行。** [进展与放行记录](EXECUTION.md) · [总体计划](PLAN.md) · [通用机制](COMPOSITION.md) · [接入契约](CONTRACTS.md) · [本轮验收](ACCEPTANCE.md)
+**统一验收暂停，尚未放行。** [两包流程改进计划（待审查）](../onboarding-engineering-workflow/PLAN.md) · [进展与放行记录](EXECUTION.md) · [总体计划](PLAN.md) · [通用机制](COMPOSITION.md) · [接入契约](CONTRACTS.md) · [本轮验收](ACCEPTANCE.md)
 
 ## 一个接入事项可以包含多次技术探索
 

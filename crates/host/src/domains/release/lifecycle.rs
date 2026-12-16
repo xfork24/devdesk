@@ -681,10 +681,25 @@ pub(super) fn prepare(
         packages.check_release_successor(domain, prior, &bytes)?;
     }
     let plan = &definition["verification"];
+    let restoring_pilot = plan["kind"] == "service" && !extend && baseline["projects"] != json!([]);
     if plan["kind"] == "service" {
         crate::services::release::preflight(&baseline, plan)?;
         let contract = packages.service_manifest(&bytes)?;
         super::service_trial::contract(&contract, &definition, &baseline)?;
+        if restoring_pilot {
+            require(
+                impact::restored_pilot(
+                    decisions::jobs(engine)?.iter().map(|row| &row.value),
+                    &baseline,
+                    run,
+                    &proof,
+                    &MaterialRef::digest(&bytes),
+                    plan,
+                ),
+                "仅能恢复本流程、同一签署与同一制品回退后留存的唯一试点",
+            )?;
+            crate::services::release::require_inactive_pilot(workspace, &baseline, plan)?;
+        }
         if let Some(change) = definition.get("extension") {
             packages.check_business_successor(change, &bytes)?;
         }
@@ -708,7 +723,9 @@ pub(super) fn prepare(
     );
     build["previous"] =
         json!({"archive_sha256":baseline["active"]["digest"],"retained":build["retained"]});
-    impact::validate_preflight(&baseline, &build)?;
+    if !restoring_pilot {
+        impact::validate_preflight(&baseline, &build)?;
+    }
     if plan["kind"] != "service" {
         impact::check_pilot_driver(workspace, &baseline)?;
     }
@@ -721,13 +738,14 @@ pub(super) fn prepare(
             .into_iter()
             .flatten(),
     ) {
-        let dynamic = row["first_files"].clone();
-        let signed = case["expected"]
-            .as_object()
-            .into_iter()
-            .flatten()
+        let expected = if plan["kind"] == "service" {
+            super::service_trial::case_fields(plan, case, row)?
+        } else {
+            case["expected"].as_object().cloned().unwrap_or_default()
+        };
+        let signed = expected.iter()
             .filter_map(|(key, value)| value.get("$sha256").map(|v| (key, v)));
-        for (key, value) in signed.chain(dynamic.as_object().into_iter().flatten()) {
+        for (key, value) in signed {
             let sha = value
                 .as_str()
                 .ok_or_else(|| err("invalid_params", "试装文件摘要无效"))?;

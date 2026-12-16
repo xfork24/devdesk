@@ -1,6 +1,6 @@
 # 外部接入服务与内部研发委托契约
 
-**已进入统一验收，尚未放行。** [进展与放行记录](EXECUTION.md) · [主计划](PLAN.md) · [通用调用契约](COMPOSITION.md) · [多轮协作](COLLABORATION.md) · [实施步骤](IMPLEMENTATION.md) · [本轮验收](ACCEPTANCE.md)
+**统一验收暂停，尚未放行。** [两包流程改进计划（待审查）](../onboarding-engineering-workflow/PLAN.md) · [进展与放行记录](EXECUTION.md) · [主计划](PLAN.md) · [通用调用契约](COMPOSITION.md) · [多轮协作](COLLABORATION.md) · [实施步骤](IMPLEMENTATION.md) · [本轮验收](ACCEPTANCE.md)
 
 ## 1. 对外只需一个接入事项
 

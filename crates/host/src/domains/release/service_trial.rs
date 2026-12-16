@@ -57,6 +57,12 @@ pub(super) fn current(workspace: &Workspace, engine: &Engine, candidate: &Value)
     )?;
     if let Some(previous) = candidate["baseline"]["active"]["digest"].as_str() {
         packages.check_release_successor(text(candidate, "domain")?, previous, &bytes)?;
+    } else if candidate["baseline"]["pilot"].is_string() {
+        crate::services::release::require_inactive_pilot(
+            workspace,
+            &candidate["baseline"],
+            &candidate["plan"],
+        )?;
     }
     Ok(())
 }
@@ -140,6 +146,41 @@ pub(super) fn contract(manifest: &Value, definition: &Value, baseline: &Value) -
     Ok(())
 }
 
+fn first_sample(plan: &Value, sample: &Value) -> bool {
+    let first = &plan["first"];
+    sample["kind"] == "positive"
+        && sample.get("entry").is_none()
+        && first["input"].is_object()
+        && sample["input"] == first["input"]
+        && first["file_sha256"].as_array().is_none_or(Vec::is_empty)
+        && sample["files"].as_array().is_none_or(Vec::is_empty)
+}
+
+// Seal and verify the same fields, even when a digest was specified only
+// on the first order or only on its matching public example.
+pub(super) fn case_fields(
+    plan: &Value,
+    sample: &Value,
+    row: &Value,
+) -> Result<serde_json::Map<String, Value>> {
+    let mut fields = sample["expected"]
+        .as_object()
+        .ok_or_else(|| err("invalid_params", "试装样例缺少预期"))?
+        .clone();
+    if first_sample(plan, sample) {
+        let first = crate::services::release::first_fields(&plan["first"], &row["first_files"])?;
+        for (key, value) in &fields {
+            require(
+                first.get(key).is_none_or(|expected| expected == value)
+                    && (value.get("$sha256").is_none() || first.contains_key(key)),
+                "公开正例与首单核验规则冲突或成品缺少首单取件依据",
+            )?;
+        }
+        fields.extend(first);
+    }
+    Ok(fields)
+}
+
 /// Bind dynamic file references to downloaded bytes from the exact public
 /// first-use example. A holdout, another service or an arbitrary output
 /// field must never choose a file for an approval.
@@ -156,13 +197,9 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
         require(
             files.is_null()
                 && extra.as_object().is_some_and(|m| !m.is_empty())
-                && sample["kind"] == "positive"
+                && first_sample(plan, sample)
                 && row["kind"] == "positive"
-                && sample.get("entry").is_none()
                 && row["input"] == first["input"]
-                && sample["input"] == first["input"]
-                && first["file_sha256"].as_array().is_none_or(Vec::is_empty)
-                && sample["files"].as_array().is_none_or(Vec::is_empty)
                 && row["service"] == plan["service"]
                 && row["version"] == plan["version"]
                 && row["digest"] == trial["archive_sha256"]
@@ -177,7 +214,7 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
             require(
                 sha.as_str().is_some_and(is_digest)
                     && first["expected"].get(key).is_none()
-                    && sample["expected"].get(key).is_none()
+                    && sample["expected"].get(key).is_none_or(|v| v == &json!({"$sha256":sha}))
                     && schema["properties"].get(key).is_some()
                     && schema["required"]
                         .as_array()
@@ -235,10 +272,10 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
                 "反例未按预期拒绝",
             )?;
         } else {
+            let fields = case_fields(plan, case, row)?;
             require(
                 row["status"] == "completed"
-                    && case["expected"].as_object().is_some_and(|fields| {
-                        fields.iter().all(|(key, value)| {
+                    && fields.iter().all(|(key, value)| {
                             if let Some(sha) = value.get("$sha256") {
                                 row["actual"][key]["sha256"] == *sha
                                     && row["products"][key]["sha256"] == *sha
@@ -246,7 +283,6 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
                             } else {
                                 row["actual"].get(key) == Some(value)
                             }
-                        })
                     }),
                 "试装实际结果、下载或独立预期不一致",
             )?;

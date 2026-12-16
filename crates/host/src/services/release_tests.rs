@@ -39,6 +39,39 @@ fn managed_service_pilot_checks_the_reviewed_dynamic_file() -> Result<()> {
     check_pilot_delivery(true)
 }
 
+#[test]
+fn inactive_pilot_requires_drained_calls_and_no_prior_access() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let job = fixture();
+    let candidate = &job["candidate"];
+    let check = || require_inactive_pilot(&w, &candidate["baseline"], &candidate["plan"]);
+    let (key, _) = pilot_spec(&job)?;
+    let mut db = Ledger::open(&w)?;
+    check()?;
+    for kind in ["pilot", "pending_discovery", "published"] {
+        db.write(|tx| tx.put(kind, &key, &json!("old")))?;
+        assert!(check().is_err());
+        db.write(|tx| tx.put(kind, &key, &Value::Null))?;
+    }
+    db.write(|tx| {
+        tx.put(
+            "grant",
+            "old",
+            &json!({"scope":key,"expires_at":now()+60000}),
+        )
+    })?;
+    assert!(check().is_err());
+    db.write(|tx| tx.put("grant", "old", &Value::Null))?;
+    check()?;
+    let mut request = json!({"id":"old","scope":key,"owner":"pilot","status":"running"});
+    db.write(|tx| tx.save(&mut request, "request.started", json!({})))?;
+    assert!(check().is_err());
+    request["status"] = json!("cancelled");
+    db.write(|tx| tx.save(&mut request, "request.cancelled", json!({})))?;
+    check()
+}
+
 fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     let dir = tempfile::tempdir().unwrap();
     let workspace = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;

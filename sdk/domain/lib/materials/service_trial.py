@@ -227,10 +227,19 @@ class ServiceClient:
                         key,
                     )
                     expected[key] = value
-                extra = first_file_digests(row, expected)
+                # A digest on the sample alone is not yet part of the pilot.
+                # Preserve it as a reviewed field and still check its value.
+                extra = first_file_digests(row, first["expected"])
                 if extra:
                     evidence["first_files"] = extra
-                    expected.update({k: {"$sha256": v} for k, v in extra.items()})
+                    for key, sha in extra.items():
+                        value = {"$sha256": sha}
+                        require(
+                            key not in expected or expected[key] == value,
+                            "首单文件与公开正例的预期不一致",
+                            key,
+                        )
+                        expected[key] = value
             evidence["actual"] = self.collect(request_id, row, expected, capture)
         return evidence
 
