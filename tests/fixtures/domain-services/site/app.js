@@ -1,9 +1,13 @@
 // A stand-alone service client. It never sees the Host credential or a workflow ID.
+import { notifyJournal, selectJournal } from "./journal.js";
+
 const $ = (id) => document.getElementById(id);
 const token = () => crypto.randomUUID();
 let stream,
   current,
   contract,
+  serviceGeneration = 0,
+  listGeneration = 0,
   selection = 0;
 const terminal = (s) => ["completed", "cancelled", "failed"].includes(s);
 const labels = {
@@ -16,7 +20,9 @@ const labels = {
   cancelled: "已取消",
   blocked: "待核对",
 };
-const showError = (err) => ($("error").textContent = err.message);
+const showError = (err) => {
+  if (err.name !== "AbortError") $("error").textContent = err.message;
+};
 function el(tag, text = "") {
   const node = document.createElement(tag);
   node.textContent = text;
@@ -46,21 +52,40 @@ function endpoint(path, params = {}) {
   );
 }
 async function post(url, body) {
-  const response = await fetch(url, { method: "POST", body });
-  const value = await response.json();
+  const service = serviceGeneration;
+  let response, value;
+  try {
+    response = await fetch(url, { method: "POST", body });
+    value = await response.json();
+  } catch {
+    if (service === serviceGeneration)
+      throw Error("未收到服务响应，请刷新记录核对。");
+  }
+  if (service !== serviceGeneration)
+    throw new DOMException("服务已切换", "AbortError");
+  notifyJournal();
   if (!response.ok) throw Error(value.error);
   return value;
 }
 function api(op, body = {}) {
   return post(endpoint("api/" + op), JSON.stringify(body));
 }
-async function list() {
-  const { items } = await api("list_requests");
-  $("requests").replaceChildren();
+async function list(cursor = null) {
+  const version = ++listGeneration;
+  const { items, next_cursor } = await api(
+    "list_requests",
+    cursor == null ? {} : { cursor },
+  );
+  if (version !== listGeneration) return;
+  if (cursor == null) $("requests").replaceChildren();
+  else $("requests").querySelector(".more")?.remove();
   for (const r of items)
     button(
       $("requests"),
-      (r.input.day ?? r.input.title) +
+      (r.input?.day ??
+        r.input?.title ??
+        r.interaction?.data?.title ??
+        r.service) +
         " · " +
         labels[r.status] +
         " · " +
@@ -68,13 +93,29 @@ async function list() {
       () => openRequest(r.request_id),
       "list",
     );
+  if (next_cursor != null)
+    button($("requests"), "加载更多请求", () => list(next_cursor), "more");
 }
 async function choose() {
   stream?.close();
+  serviceGeneration++;
+  listGeneration++;
   selection++;
   current = null;
+  contract = null;
+  selectJournal($("service").value);
+  $("submit").disabled = true;
+  $("files").value = "";
+  $("transfer").value = "";
+  $("stream").textContent = "外部协作网站";
+  $("title").textContent = "业务进度";
+  $("status").textContent = "请提交或选择一项请求";
+  delete $("status").dataset.state;
   $("id").textContent = "";
   for (const name of [
+    "input",
+    "requests",
+    "flow",
     "controls",
     "prompt",
     "artifacts",
@@ -85,36 +126,142 @@ async function choose() {
   ])
     $(name).replaceChildren();
   contract = await api("describe");
+  $("submit").disabled = false;
   $("title").textContent = contract.title;
   $("input").replaceChildren();
   $("images").hidden = !contract.max_files;
   $("interactive").checked = !contract.modes.includes("none");
   $("interactive").disabled = contract.modes.length === 1;
-  for (const key of contract.input_schema.required) {
+  const schema = contract.input_schema;
+  for (const key of schema.required ?? []) {
+    const spec = schema.properties[key];
     const label = el(
       "label",
-      { title: "标题", request: "申请说明", day: "业务日期" }[key] ?? key,
+      {
+        title: "标题",
+        request: "申请说明",
+        day: "业务日期",
+        intent: "接入意图",
+        frontend: "交付前端",
+        delivery_modes: "业务交付模式",
+        csv: "CSV 内容",
+      }[key] ?? key,
     );
-    const input = el(key === "request" ? "textarea" : "input");
+    const choices = spec.enum ?? spec.items?.enum;
+    const input = el(
+      choices
+        ? "select"
+        : ["request", "csv"].includes(key) ||
+            ["object", "array"].includes(spec.type)
+          ? "textarea"
+          : "input",
+    );
     input.name = key;
     input.required = true;
-    if (contract.input_schema.properties[key].format === "date") {
+    if (choices) {
+      for (const value of choices)
+        input.add(
+          new Option(
+            {
+              create: "新建领域包",
+              add: "增设业务",
+              modify: "修改规则",
+              external: "外部网站",
+              internal: "内部验证",
+              workbench: "生产工作台",
+              headless: "仅提供服务",
+              none: "无需审核",
+              interactive: "交互确认",
+            }[value] ?? value,
+            value,
+          ),
+        );
+      if (spec.type === "array") input.multiple = true;
+      if (input.options.length) input.options[0].selected = true;
+    } else if (spec.format === "date") {
       input.type = "date";
       const d = new Date();
       input.value = new Date(d.getTime() - 60000 * d.getTimezoneOffset())
         .toISOString()
         .slice(0, 10);
-    }
+    } else if (["integer", "number"].includes(spec.type)) input.type = "number";
     label.append(input);
     $("input").append(label);
+  }
+  if (schema.properties?.target?.properties?.baseline_ref) {
+    const intent = $("form").elements.namedItem("intent");
+    const block = el("div");
+    $("input").append(block);
+    const activate = async () => {
+      block.replaceChildren();
+      const kind = intent.value;
+      if (kind === "create") return;
+      const catalog = await api("query", { operation: "targets", input: {} });
+      if (kind !== intent.value || !intent.isConnected) return;
+      const name = el("label", "目标领域包"),
+        pick = el("select");
+      pick.name = "baseline_ref";
+      pick.required = true;
+      pick.add(new Option("选择受权基线", ""));
+      for (const t of catalog.targets)
+        pick.add(
+          new Option(
+            t.title + " · " + t.baseline_ref.slice(0, 10),
+            t.baseline_ref,
+          ),
+        );
+      name.append(pick);
+      const field = el("label", "业务标识"),
+        business = el(kind === "modify" ? "select" : "input");
+      business.required = true;
+      business.name = "business_id";
+      field.append(business);
+      pick.onchange = () => {
+        if (kind !== "modify") return;
+        business.replaceChildren();
+        for (const b of catalog.targets.find(
+          (t) => t.baseline_ref === pick.value,
+        )?.businesses ?? [])
+          business.add(new Option((b.title || b.id) + " · " + b.id, b.id));
+      };
+      const prior = el("label", "原交接申请编号（可选）"),
+        previous = el("input");
+      previous.name = "previous_request_id";
+      prior.append(previous);
+      block.append(name, field, prior);
+    };
+    intent.onchange = () => activate().catch(showError);
   }
   await list();
 }
 $("form").onsubmit = async (event) => {
   event.preventDefault();
+  if (!contract) return;
+  const service = serviceGeneration;
   $("submit").disabled = true;
   try {
-    const input = Object.fromEntries(new FormData(event.target));
+    const form = new FormData(event.target);
+    const input = Object.fromEntries(form);
+    for (const [key, spec] of Object.entries(
+      contract.input_schema.properties ?? {},
+    )) {
+      if (!form.has(key)) continue;
+      if (["integer", "number"].includes(spec.type))
+        input[key] = Number(form.get(key));
+      if (spec.type === "array" && spec.items?.enum)
+        input[key] = form.getAll(key);
+      else if (["object", "array", "boolean"].includes(spec.type))
+        input[key] = JSON.parse(form.get(key));
+    }
+    if (input.baseline_ref && input.business_id) {
+      input.target = {
+        business_id: input.business_id,
+        baseline_ref: input.baseline_ref,
+      };
+      delete input.business_id;
+      delete input.baseline_ref;
+      if (!input.previous_request_id) delete input.previous_request_id;
+    }
     const files = [];
     if (contract.max_files) {
       for (const f of $("files").files) {
@@ -134,7 +281,7 @@ $("form").onsubmit = async (event) => {
   } catch (e) {
     showError(e);
   } finally {
-    $("submit").disabled = false;
+    if (service === serviceGeneration) $("submit").disabled = false;
   }
 };
 function table(fields, edit = false) {
@@ -168,8 +315,102 @@ function table(fields, edit = false) {
 function interact(r) {
   const panel = $("prompt"),
     i = r.interaction;
+  if (i && panel.dataset.identity === i.interaction_id) return;
   panel.replaceChildren();
+  panel.dataset.identity = i?.interaction_id ?? "";
   if (!i) return;
+  const props = i.schema?.properties ?? {};
+  if (i.data.label || props.input || i.data.binding) {
+    const who = {
+      requester: "申请人",
+      reviewer: "复核人",
+      approver: "业务签署人",
+      developer_authorizer: "研发授权人",
+      release_approver: "上线负责人",
+    };
+    panel.append(
+      el("h3", i.data.label ?? "补充业务事实"),
+      el("small", "所需身份 " + (who[i.role] ?? i.role)),
+      el("p", i.data.question),
+    );
+    if (i.data.sha256)
+      panel.append(el("small", "送审稿 SHA-256 " + i.data.sha256));
+    for (const option of i.data.options ?? []) panel.append(el("p", option));
+    const fields = {};
+    for (const [k, def] of Object.entries(props)) {
+      const label = el(
+        "label",
+        {
+          input: "答复内容",
+          intent: "答复影响",
+          reason: "审批意见",
+          suggestion: "自愿提交改进建议（与本次业务决定分开记录）",
+        }[k] ?? k,
+      );
+      const control = el(def.enum ? "select" : "textarea");
+      control.name = k;
+      for (const key of def.enum ?? [])
+        control.add(
+          new Option(
+            {
+              supplement: "补充事实",
+              change_requirements: "变更已签范围并停止旧修订",
+            }[key] ?? key,
+            key,
+          ),
+        );
+      if (def.maxLength) control.maxLength = def.maxLength;
+      label.append(control);
+      panel.append(label);
+      fields[k] = control;
+    }
+    const attachments = el("input");
+    attachments.type = "file";
+    attachments.multiple = true;
+    if (i.attachments) {
+      const label = el("label", "补充材料");
+      label.append(attachments);
+      panel.append(label);
+    }
+    for (const action of i.actions) {
+      button(
+        panel,
+        { answer: "提交答复", approve: "签署当前版本", return: "退回修改" }[
+          action
+        ] ?? action,
+        async () => {
+          const answer = {};
+          for (const [k, field] of Object.entries(fields))
+            if (field.value.trim()) answer[k] = field.value.trim();
+          if (action === "return" && !answer.reason)
+            throw Error("请填写退回依据");
+          const files = [];
+          for (const f of attachments.files)
+            files.push(
+              (
+                await post(
+                  endpoint("upload", { name: f.name, key: token() }),
+                  f,
+                )
+              ).file_id,
+            );
+          await api("respond", {
+            request_id: r.request_id,
+            command_id: token(),
+            interaction_id: i.interaction_id,
+            revision: i.revision,
+            action,
+            sha256: i.data.sha256,
+            answer,
+            ...(files.length ? { files } : {}),
+          });
+          await openRequest(r.request_id);
+        },
+        action === "return" ? "warn" : "primary",
+      );
+    }
+    return;
+  }
   panel.append(el("h3", i.role === "reviewer" ? "复核内容" : "审批送审稿"));
   if (i.data.message) panel.append(el("p", i.data.message));
   if (i.data.fields) panel.append(table(i.data.fields, true));
@@ -208,6 +449,7 @@ function interact(r) {
 }
 async function render(r) {
   const id = r.request_id;
+  const session = selection;
   if (id !== current) return;
   $("status").dataset.state = r.status;
   $("status").textContent = [
@@ -230,6 +472,80 @@ async function render(r) {
       },
       "warn",
     );
+  const flow = $("flow");
+  flow.replaceChildren();
+  const progress = r.progress ?? {};
+  if (progress.model_revision) {
+    flow.append(el("h3", "业务模型 · 第 " + progress.model_revision + " 版"));
+    for (const [key, label] of Object.entries({
+      activity: "当前工作",
+      responsible_role: "责任岗位",
+      waiting_for: "等待",
+      milestones: "已完成",
+      changes: "本版变化",
+      open_questions: "未决问题",
+    })) {
+      const value = progress[key];
+      if (value?.length)
+        flow.append(
+          el(
+            "p",
+            label + "　" + (Array.isArray(value) ? value.join("、") : value),
+          ),
+        );
+    }
+    for (const f of progress.findings ?? []) {
+      const line = el("details");
+      const verdict =
+        {
+          supported: "符合预期",
+          conditional: "存在限制",
+          refuted: "反例推翻假设",
+          insufficient: "依据不足",
+        }[f.conclusion] ?? f.conclusion;
+      line.append(
+        el(
+          "summary",
+          f.activity + " · 第 " + f.model_revision + " 版 · " + verdict,
+        ),
+      );
+      for (const text of [...(f.findings ?? []), ...(f.limitations ?? [])])
+        line.append(el("p", text));
+      for (const c of f.cases ?? [])
+        line.append(
+          el(
+            "pre",
+            "预期 " +
+              JSON.stringify(c.expected) +
+              "\n实际 " +
+              JSON.stringify(c.actual),
+          ),
+        );
+      flow.append(line);
+    }
+    if (progress.branches?.length) {
+      const details = el("details");
+      details.append(el("summary", "办理分支"));
+      for (const b of progress.branches)
+        details.append(
+          el("p", b.name + " · 第 " + b.revision + " 轮 · " + b.status),
+        );
+      flow.append(details);
+    }
+    if (r.effects?.length) {
+      const audit = el("details");
+      audit.append(
+        el("summary", "已发生的影响"),
+        el("pre", JSON.stringify(r.effects, null, 2)),
+      );
+      flow.append(audit);
+    }
+    if (r.result?.instructions)
+      flow.append(
+        el("p", r.result.instructions),
+        el("pre", JSON.stringify(r.result.services, null, 2)),
+      );
+  }
   interact(r);
   $("artifacts").replaceChildren();
   $("result").textContent =
@@ -272,7 +588,8 @@ async function render(r) {
     $("artifacts").append(item);
     if (f.file_id === r.result?.detail_file_id) {
       const data = await (await fetch(link.href)).json();
-      if (id === current) $("evidence").replaceChildren(table(data.fields));
+      if (session !== selection) return;
+      $("evidence").replaceChildren(table(data.fields));
     }
   }
 }
@@ -283,11 +600,13 @@ async function openRequest(id) {
   $("id").textContent = id;
   $("error").textContent = "";
   $("events").replaceChildren();
+  $("prompt").dataset.identity = "";
   $("evidence").replaceChildren();
   let cursor = 0,
     refresh;
   let rendered = -1;
   const snapshot = async () => {
+    if (session !== selection) return;
     const r = await api("get", { request_id: id });
     if (session === selection && r.revision > rendered) {
       rendered = r.revision;
@@ -298,6 +617,7 @@ async function openRequest(id) {
   if (session !== selection) return;
   stream = new EventSource(endpoint("events", { request_id: id }));
   stream.onopen = () => {
+    if (session !== selection) return;
     $("stream").textContent = "实时进度已连接";
   };
   stream.onerror = () => {
@@ -313,6 +633,8 @@ async function openRequest(id) {
     "file.available",
     "interaction.required",
     "interaction.resolved",
+    "interaction.closed",
+    "call.progress",
     "request.cancelling",
     "request.cancelled",
     "request.completed",
@@ -326,6 +648,8 @@ async function openRequest(id) {
       $("events").prepend(
         el("li", cursor + " · " + type + " " + (value.detail?.stage ?? "")),
       );
+      if ($("events").childElementCount > 100) $("events").lastChild.remove();
+      notifyJournal();
       clearTimeout(refresh);
       refresh = setTimeout(() => snapshot().catch(showError), 80);
       if (terminal(value.status)) {

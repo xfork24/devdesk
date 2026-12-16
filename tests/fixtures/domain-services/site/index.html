@@ -176,6 +176,164 @@
           padding: 15px;
         }
       }
+      #requests {
+        max-height: 52vh;
+        overflow-y: auto;
+      }
+      #journal h2 {
+        margin-bottom: 2px;
+      }
+      #journalService {
+        margin-left: 10px;
+        font-weight: 400;
+        font-size: 14px;
+      }
+      #journalRows code {
+        padding-left: 10px;
+        color: #52696e;
+        font-weight: 400;
+        font-size: 12px;
+      }
+      @media (min-width: 980px) {
+        #journalRows details > div {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+        }
+      }
+      #journal .filters,
+      #journal .pager {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 12px 0;
+      }
+      #journal .filters input {
+        flex: 1 1 190px;
+        min-width: 0;
+      }
+      #journal .filters select {
+        width: auto;
+      }
+      #journal button {
+        font-size: 14px;
+        margin: 0;
+        padding: 5px 9px;
+      }
+      #journal button:disabled {
+        cursor: default;
+      }
+      #journalInfo {
+        color: #52696e;
+        font-size: 14px;
+      }
+      #journalRows {
+        max-height: min(66vh, 760px);
+        overflow: auto;
+        overflow-wrap: anywhere;
+      }
+      #journalRows details {
+        border-top: 1px solid #dce6e4;
+      }
+      #journalRows summary {
+        cursor: pointer;
+        display: grid;
+        gap: 10px;
+        grid-template-columns: 14px 48px minmax(0, 1fr) auto auto;
+        padding: 11px 5px;
+        align-items: center;
+        font-size: 14px;
+      }
+      #journalRows summary::-webkit-details-marker {
+        display: none;
+      }
+      #journalRows summary::before {
+        content: "›";
+        font-size: 20px;
+        line-height: 1;
+        text-align: center;
+      }
+      #journalRows details[open] summary::before {
+        transform: rotate(90deg);
+      }
+      #journalRows summary:hover,
+      #journalRows details[open] summary {
+        background: #f2f8f6;
+      }
+      #journalRows summary span {
+        color: #096858;
+        font-weight: 600;
+        text-align: center;
+        border-radius: 5px;
+        background: #e1f3ef;
+        font-size: 13px;
+      }
+      #journalRows [data-channel="sse"] span {
+        background: #e6f0ff;
+        color: #295284;
+      }
+      #journalRows [data-channel="file"] span {
+        background: #f7f1df;
+        color: #815918;
+      }
+      #journalRows summary time {
+        font:
+          12px ui-monospace,
+          monospace;
+        color: #52696e;
+      }
+      #journalRows [data-failed] small {
+        color: #a72b1c;
+      }
+      #journalRows h3 {
+        margin: 9px 0 5px;
+        font-size: 14px;
+      }
+      #journalRows pre {
+        padding: 12px;
+        margin: 0 0 12px;
+        background: #112e35;
+        color: #e4f3ee;
+        border-radius: 6px;
+        font:
+          13px/1.55 ui-monospace,
+          monospace;
+        max-height: 40vh;
+        overflow: auto;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 600px) {
+        #journalRows summary {
+          grid-template-columns: 12px 42px minmax(0, 1fr) auto;
+          gap: 6px;
+        }
+        #journalRows summary time {
+          grid-column: 3 / -1;
+        }
+      }
+      #flow details {
+        border-left: 3px solid #b5c9c7;
+        padding-left: 12px;
+        margin: 8px 0;
+      }
+      #flow pre,
+      #prompt pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      #flow summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      #prompt textarea {
+        min-height: 5em;
+      }
+      #flow li,
+      #prompt li {
+        margin: 6px 0;
+      }
     </style>
   </head>
   <body>
@@ -209,6 +367,7 @@
           <small id="id"></small>
           <div id="status">请提交或选择一项请求</div>
           <div id="error" role="alert"></div>
+          <div id="flow"></div>
           <div id="controls"></div>
           <div id="prompt"></div>
         </section>
@@ -221,6 +380,39 @@
         <section>
           <h2>实时事件</h2>
           <ol id="events"></ol>
+        </section>
+        <section id="journal" aria-labelledby="journalTitle">
+          <h2 id="journalTitle">
+            原始请求与响应<small id="journalService"></small>
+          </h2>
+          <small
+            >仅显示当前服务的通讯记录。展开查看
+            JSON，敏感字段已隐藏，文件仅显示元数据。</small
+          >
+          <div class="filters">
+            <select id="journalKind" aria-label="记录类型">
+              <option value="">全部类型</option>
+              <option value="rpc">RPC</option>
+              <option value="sse">SSE</option>
+              <option value="file">文件传输</option>
+              <option value="error">仅错误</option>
+            </select>
+            <input
+              id="journalSearch"
+              type="search"
+              maxlength="128"
+              placeholder="搜索方法、事件名、请求编号或 RPC ID"
+              aria-label="搜索通讯记录"
+            />
+            <button id="journalFold">全部折叠</button>
+          </div>
+          <output id="journalInfo" aria-live="polite"></output>
+          <div id="journalRows"></div>
+          <div class="pager">
+            <button id="journalLatest">刷新最新</button>
+            <button id="journalNewer">较新一页</button>
+            <button id="journalOlder">较早一页</button>
+          </div>
         </section>
       </article>
     </main>
