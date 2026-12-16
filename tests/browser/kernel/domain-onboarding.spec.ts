@@ -1019,7 +1019,10 @@ for (const missing of [true, false])
         .getByRole("navigation", { name: "领域接入导航" })
         .getByRole("button", { name: "执行与交付" })
         .click();
-      await frame.getByText("归档访谈", { exact: true }).click();
+      const archivedWork = frame
+        .getByRole("region", { name: "项目工作" })
+        .getByRole("button", { name: "归档访谈", exact: true });
+      await archivedWork.click();
       const tab = (name: string) =>
         frame.getByRole("tab", { name, exact: true });
       const panel = (name: string) =>
@@ -1078,6 +1081,9 @@ for (const missing of [true, false])
             "本轮确认的访谈结论",
           );
           await expect(
+            chat.getByLabel("讨论会话", { exact: true }),
+          ).toHaveValue("old-session");
+          await expect(
             chat.getByLabel("讨论轮次", { exact: true }),
           ).toHaveValue("old-turn");
           await expect(chat.getByRole("button", { name: "发送" })).toHaveCount(
@@ -1125,11 +1131,10 @@ for (const missing of [true, false])
       await shot("records");
       if (missing) await expect(detail).toContainText("未保留此轮会话");
       await expect(page).toHaveURL(new RegExp("execution_id=" + execution));
-      await expect(
-        detail.getByRole("navigation", { name: "执行轮次目录" }),
-      ).toBeVisible();
-      await detail.getByRole("button", { name: /访谈与材料核对/ }).click();
-      await frame.getByRole("link", { name: /^输入：/ }).click();
+      const rounds = detail.getByRole("navigation", { name: "执行轮次目录" });
+      await expect(rounds).toBeVisible();
+      await rounds.getByRole("button", { name: /访谈与材料核对/ }).click();
+      await detail.getByRole("link", { name: /^输入：/ }).click();
       await expect(preview).toContainText("原始样例正文");
       await expect(preview).not.toContainText("已核实的访谈正文");
       const directory = panel("材料").getByRole("navigation", {
@@ -1160,9 +1165,8 @@ for (const missing of [true, false])
       }
       await shot("directory");
       await directory.getByRole("button", { name: "下一页" }).click();
-      await panel("材料")
-        .getByRole("button", { name: /原始记录/ })
-        .click();
+      const sourceEntry = directory.getByRole("button", { name: /原始记录/ });
+      await sourceEntry.click();
       await expect(preview).toContainText("原始样例正文");
       await tab("执行记录").click();
       await expect(detail.getByText("执行身份与结果")).toBeVisible();
@@ -1182,21 +1186,19 @@ for (const missing of [true, false])
       await page.reload();
       await expect(preview).toContainText("原始样例正文");
       await expect(directory).toBeVisible();
-      await expect(
-        panel("材料").getByRole("button", { name: /原始记录/ }),
-      ).toBeVisible();
+      await expect(sourceEntry).toBeVisible();
       offPage = false;
       await frame.getByRole("button", { name: "刷新进度" }).click();
       await frame.getByRole("button", { name: "返回工作列表" }).click();
       await expect(page).not.toHaveURL(
         /root=|evidence_page=|detail=|output_id=|turn_id=/,
       );
-      await expect(frame.getByText("归档访谈", { exact: true })).toBeVisible();
+      await expect(archivedWork).toBeVisible();
       if (missing) expect(taskReads).toBe(0);
       else {
         record.data.status = "running";
         remaining = 2;
-        await frame.getByText("归档访谈", { exact: true }).click();
+        await archivedWork.click();
         await tab("工作流程").click();
         await expect(panel("工作流程")).toContainText(
           "自动恢复已停止，技术重试剩余 2 次",

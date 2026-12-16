@@ -105,11 +105,18 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
   });
   await page.goto("/?domain=domain-onboarding&project_id=" + project_id);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
-  await frame.getByText("服务请求与交付", { exact: true }).click();
-  await frame
+  const summary = frame
+    .locator(".intake-summary")
+    .filter({ hasText: "多工区归集" });
+  await summary.getByRole("button", { name: "继续办理" }).click();
+  await expect(page).toHaveURL(/tab=execution/);
+  await expect(page).toHaveURL(new RegExp("service_request=" + request_id));
+  const request = frame.getByRole("article").filter({ hasText: request_id });
+  await expect(request).toContainText("导入同一业务日的现场说明");
+  await request
     .getByLabel(/请说明输入来源/)
     .fill("以业务编号去重，检查每日合计。");
-  await frame.getByRole("button", { name: "确认受理并启动" }).click();
+  await request.getByRole("button", { name: "确认受理并启动" }).click();
   await expect
     .poll(
       async () =>
@@ -120,7 +127,7 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
     .toBe("queued");
   await frame.getByRole("button", { name: "刷新服务请求" }).click();
   await expect(
-    frame.getByRole("button", { name: "查看办理记录" }),
+    request.getByRole("button", { name: "查看办理记录" }),
   ).toBeVisible();
   expect(wire).toContain("matter.list");
   expect(wire).toContain("service.respond");
@@ -133,6 +140,9 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
     .poll(async () => (await external("service.get", { request_id })).status)
     .toBe("cancelled");
   await frame.getByRole("button", { name: "刷新服务请求" }).click();
-  await expect(frame.getByText(/已取消/).first()).toBeVisible();
+  await expect(request.getByText(/已取消/)).toBeVisible();
+  await frame.getByRole("button", { name: "返回接入列表" }).click();
+  await expect(summary.getByText(/已取消/)).toBeVisible();
+  await expect(summary.getByRole("button", { name: "查看详情" })).toBeVisible();
   expect(failures).toEqual([]);
 });
