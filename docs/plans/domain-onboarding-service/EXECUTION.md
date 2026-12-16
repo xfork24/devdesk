@@ -222,6 +222,15 @@
 
 - `diagnosticField-field.log` 24 项、`retryCore-field.log` 4+1 项、`static-field.log` 通过。长规范报告超过 2048 字符时保留交付字段错误和失败检查标识，不改写原执行证据。09:16 Task `1d4bf0b2` 的源版本 `42a8c7e7`、候选 `af3b9146` 分别通过两项正式回归。已核实实际目标基线 `1e4805f3`。
 
+### 交付评审证据与重试
+
+- 09:20 `reHost-field.log`、`packBoth-field.log`、`manifest-field.log`、`R-field.log` 通过。发行候选对应 `f03d1547`，在途验收环境保留原版本。
+- 09:17、09:22 交付评审 `3e6fec29`、`86011f9e` 均在五个冻结来源以外引用两个独立红绿测试回执。可以用工具读取它们，也要在评审说明列出原编号，但不能作为 `locations` 里的冻结输入。原通用错误兼指摘要不符，主管首次按摘要不符重试，没有消除非法来源。09:22 操作员使用 `orchestration.input` 提供核查结果（`p6/resume4/operator-scope.json`），主管另行发起原交付评审重试。该动作保留在记录中，不能视为全自动纠错。
+- 新版交付校验分别诊断未列入冻结输入和摘要不匹配，给出具体检查项和位置序号，隐藏未授权引用。工程 Task 与 Feature 明确区分文字证据、冻结定位。`specChecks-evidence.log` 7 项通过。
+
+- 09:25 `b2685ecf` 已由主管接纳。核对三次交付中 `source_ref` 去重后依次为 6、7、5 项，未列入当轮冻结输入的为 2、2、0 项。最后一次在说明中仍保留两份独立测试回执。见 `p6/resume4/delivery-locations.json`。当时使用原 Host，修复动作由主管给出，不能据此宣称新版自动诊断已经在该轮使用。
+- 09:26 本地模拟 PR #5 合入 `af3b9146`，相对 `1e4805f3` 仅增加 `runtime/worker.mjs` 五行和独立回归文件 `trailing-quantity.test.mjs`，原用例未删改，Feature 进入整体验收。`retryCore-evidence.log` 的主管恢复、自修复、子步骤保留原文件与重试动作等 4+1 项通过，`static-evidence.log` 通过。
+
 ### 经验及递归改进
 
 真实建议、方法、评价与反馈记录见 [E2 五次试验](ENGINEERING.md)。127 份真实测量中，两轮候选得分达到 15/15，独立评审仍拒绝。其余试验分别遇到协议错误、来源引用缺失和普通编号误报。没有把提议写入项目默认版本。`experience-rc.log` 和 `rust.log` 检查实例、历史修订和项目范围。`core-after.log` 与 `E3.log` 核对 Workflow 及平台入口各自要求的授权、来源和回执。`eDec-rsi.log` 14 项通过，包括十次反馈共用一份原请求、独立试验根、撤权、重启后评价保留和指定操作员授权。该检查不证明已产生真实生产工程变更。

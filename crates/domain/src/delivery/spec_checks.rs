@@ -271,7 +271,13 @@ impl EvidenceLocation {
         let target = authorized
             .iter()
             .find(|t| t.source_ref == self.source_ref && t.value_digest == self.value_digest)
-            .ok_or_else(|| err("evidence_scope", "证据不属于本次冻结输入或内容摘要不符"))?;
+            .ok_or_else(|| {
+                if authorized.iter().any(|t| t.source_ref == self.source_ref) {
+                    err("evidence_scope", "value_digest 与本轮冻结输入不符，请从同一 input_sources 项逐字复制 evidence_source_ref 和 value_digest")
+                } else {
+                    err("evidence_scope", "source_ref 不属于本轮冻结输入。仅使用 input_sources 中的 evidence_source_ref，工具可读的回执不能代替冻结输入。请按对应的 location_guidance 重新定位")
+                }
+            })?;
         require(
             target.value_digest == configuration_hash(&target.value),
             "冻结证据内容摘要不一致",
@@ -407,10 +413,16 @@ mod tests {
         assert!(evidence.verify(std::slice::from_ref(&target)).is_err());
         evidence.locator = EvidenceLocator::JsonPointer { pointer: "".into() };
         evidence.value_digest = "a".repeat(64);
-        assert!(evidence.verify(std::slice::from_ref(&target)).is_err());
+        let digest_error = evidence.verify(std::slice::from_ref(&target)).unwrap_err();
+        assert_eq!(digest_error.code, "evidence_scope");
+        assert!(digest_error.message.contains("value_digest"));
         evidence.value_digest = target.value_digest.clone();
         evidence.source_ref = "another-input".into();
-        assert!(evidence.verify(&[target]).is_err());
+        let ref_error = evidence.verify(&[target]).unwrap_err();
+        assert_eq!(ref_error.code, "evidence_scope");
+        assert!(ref_error.message.contains("location_guidance"));
+        assert!(!ref_error.message.contains("another-input"));
+        assert_ne!(ref_error.message, digest_error.message);
     }
     #[test]
     fn locator_guidance_uses_the_validators_unicode_and_line_boundaries() {
@@ -549,6 +561,12 @@ mod tests {
         );
         report.checks[0].passed = false;
         report.approve = false;
-        assert!(report.validate_evidence(&expected, &[target]).is_ok());
+        let authorized = std::slice::from_ref(&target);
+        assert!(report.validate_evidence(&expected, authorized).is_ok());
+        report.checks[0].locations[0].source_ref = "unlisted-receipt".into();
+        let error = report.validate_evidence(&expected, authorized).unwrap_err();
+        assert_eq!(error.code, "evidence_scope");
+        assert!(error.message.contains("length.locations[0]"));
+        assert!(!error.message.contains("unlisted-receipt"));
     }
 }

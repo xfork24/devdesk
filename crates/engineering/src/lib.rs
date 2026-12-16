@@ -420,6 +420,7 @@ impl EngineExtension for EngineeringEngineExtension {
             input["candidate_test_instructions"] = json!({
                 "tool_call_name": "workflow_outputs_read",
                 "arguments": {"instance_id": execution.workflow_instance_id, "ids": [id], "max_bytes": 65536},
+                "citations": "Cite original receipt IDs and tested SHAs in the check's evidence text. Never put candidate-test-receipt IDs or their digests in locations. Use only the matching source_ref, value_digest and locator from this attempt's input_sources.<input>.location_guidance for each location.",
                 "instructions": "Read the evidence index using this call, then the red.id and green.id for each child workflow listed. Read one ID at a time and continue with offset set to the returned next_offset until it is null. Verify each receipt's value_digest against the index. Cite the original receipt IDs and tested SHAs. Verify Red shows the expected assertion failure and Green passes with the same frozen recipe. Check whether the tested source matches the child publication, the child merge is included in the parent source, and the candidate preserves the merged changes outside validation paths. Use the frozen candidate regression to assess the final SHA. Report missing evidence, failures, skipped tests or unverified links precisely. Do not ask a human to retrieve a receipt listed here."
             });
             if leaf {

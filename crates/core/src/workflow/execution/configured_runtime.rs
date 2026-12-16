@@ -220,8 +220,8 @@ pub(crate) fn task_input_with_renderer(
                         "requirement": "Required for evidence_required or machine assertions. Use the smallest set of locations that establishes each conclusion.",
                         "max_per_check": ContentCheckReport::MAX_LOCATIONS_PER_CHECK,
                         "max_across_all_checks": ContentCheckReport::MAX_TOTAL_LOCATIONS,
-                        "source_ref": "Copy the exact input_sources.<input>.evidence_source_ref value into this source_ref field.",
-                        "value_digest": "Copy input_sources.<input>.value_digest as supplied.",
+                        "source_ref": "Copy the exact input_sources.<input>.evidence_source_ref value into this source_ref field. Tool results and related receipts may inform your explanation, but only listed frozen inputs are valid locations.",
+                        "value_digest": "Copy input_sources.<input>.value_digest from the same input as source_ref.",
                         "locator": "Copy an exact locator from input_sources.<input>.location_guidance, including nested_locators for fields inside objects. For a locator absent from these hints, verify the full JSON Pointer against the actual decoded frozen value before submitting. Use root_locator for whole-input checks and section locators for Markdown sections. Check other text ranges against line_count or character_count. Lines are 1-based inclusive. Characters are 0-based with exclusive end.",
                         "machine_assertions": "Cite only inputs the assertion evaluates. The checker runs the assertion on the whole frozen value of every input you cite, regardless of its locator. For a graph assertion, cite the input containing the graph and use separate semantic checks for related documents.",
                         "quote": EVIDENCE_QUOTE_INSTRUCTIONS

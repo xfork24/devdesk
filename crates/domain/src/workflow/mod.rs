@@ -492,7 +492,14 @@ impl ContentCheckReport {
             let targets = result
                 .locations
                 .iter()
-                .map(|location| location.verify(authorized))
+                .enumerate()
+                .map(|(index, location)| {
+                    location.verify(authorized).map_err(|mut error| {
+                        error.message =
+                            format!("{}.locations[{index}] {}", check.key, error.message);
+                        error
+                    })
+                })
                 .collect::<Result<Vec<_>>>()?;
             if let Some(assertion) = &check.assertion {
                 let observed = targets
