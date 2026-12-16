@@ -6,7 +6,7 @@
 
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
-| [领域接入与软件开发全流程改进](onboarding-engineering-workflow/PLAN.md) | [故障与代码现状](onboarding-engineering-workflow/FINDINGS.md) · [逐步分工](onboarding-engineering-workflow/WORKFLOW.md) · [缺陷与复验条件](onboarding-engineering-workflow/VERIFICATION.md) | 2026-12-16 待审查。每个文件有唯一归属和交付版本，两位主管按任务调度，同一步骤在一个会话内多轮执行 |
+| [领域接入与软件开发全流程改进](onboarding-engineering-workflow/PLAN.md) | [故障与代码现状](onboarding-engineering-workflow/FINDINGS.md) · [逐步分工](onboarding-engineering-workflow/WORKFLOW.md) · [缺陷与复验条件](onboarding-engineering-workflow/VERIFICATION.md) | [实施与验证记录](onboarding-engineering-workflow/EXECUTION.md)。每个文件有唯一归属和交付版本，两位主管按任务调度，同一步骤在一个会话内多轮执行 |
 | [领域服务嵌套调用与外部接入全流程](domain-onboarding-service/PLAN.md) | [通用契约](domain-onboarding-service/COMPOSITION.md) · [多轮协作](domain-onboarding-service/COLLABORATION.md) · [组织边界](../design/organization-boundaries.md) · [实施步骤](domain-onboarding-service/IMPLEMENTATION.md) · [本轮验收](domain-onboarding-service/ACCEPTANCE.md) · [执行与验收记录](domain-onboarding-service/EXECUTION.md) | 2026-12-16 统一验收暂停，尚未放行。单 Host 内统一注册、嵌套调用、建模与研发往返、验收及热上线。明确客户数据、个人经验、RSI 和成本归属约束 |
 | [L2 领域服务与 L3 领域前端改造](domain-services/PLAN.md) | [分包迁移](domain-services/PACKAGES.md) · [协议](domain-services/CONTRACTS.md) · [验收](domain-services/ACCEPTANCE.md) · [执行记录](domain-services/EXECUTION.md) | 三包迁移、电商退役和统一验收，技术结果与真实业务签署分列 |
 | [L1 通用材料处理与报表能力增强](l1-material-capabilities/PLAN.md) | [增强后全景大图](../design/assets/l0-l3-target.svg) · [现状对照](../design/capability-map.md) | 2026-12-15 [M1–M3 实现及验证](l1-material-capabilities/EXECUTION.md)，待真实盲测与跨包试点。以打桩日报与收货对账验证表单定位、OCR 校准、结构化提取和多表计算，文档转换单独评估。 |

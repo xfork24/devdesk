@@ -49,6 +49,6 @@ H1 通过后，先查证当前工具和模型能否满足已确认的业务要�
 
 ## 服务工作流的 V2 委托
 
-仅 `domain-onboarding.onboarding:2` 应用本节。工程步骤在有效 H1 和独立授权后，使用原工具 `workflow.delegation.offer`，入口为 `sdk.domain-package.v2`。以 `blueprint.domain` 为稳定请求键，`revision` 和 `data.request_revision` 从 1 同步递增。对同一修订只能有一张票，由接入服务绑定该票，受托方只能通过原票接单。
+`domain-onboarding.onboarding:2` 及 `:3` 应用本节。`:3` 默认采用 Standard 9。修复时填写 `data.defect`，平台根据原签收回执核对并生成 `data.repair_of`。H2 对原签条款的实现退回通过 `answer.retest` 提交反例。正式研发目标选择 Standard 21 后，审批计划前还要核对基线回归、所需文件、创建者和依赖关系。工程步骤在有效 H1 和独立授权后，使用原工具 `workflow.delegation.offer`，入口为 `sdk.domain-package.v2`。以 `blueprint.domain` 为稳定请求键，`revision` 和 `data.request_revision` 从 1 同步递增。对同一修订只能有一张票，由接入服务绑定该票，受托方只能通过原票接单。
 
 沿用既有公开需求字段。新增 `data.service` 选择 `software-development.package-delivery`、`software-development.package-change` 或 `software-development.package-repair`。目录取 `extension.package_path`，新建包在仓库根目录时写 `.`。提交 `materials: []`，仅转交获准的合成样例和说明。不得传来源、仓库凭据、目标分支、原件、隐藏验收答案。Host 按实际签署取回 `contract`，开发任务没有签署、合入、上线权限。收到受管候选，主管须先按原票核实测试、合入和回报摘要，再调用 `workflow.delegation.adopt`。不得为轮询、补问或重启另开研发项目或 Feature。

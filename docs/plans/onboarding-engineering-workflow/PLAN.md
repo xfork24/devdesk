@@ -1,6 +1,6 @@
 # 领域接入与软件开发全流程改进计划
 
-**2026-12-16 · 待审查，统一验收暂停。** [故障与代码现状](FINDINGS.md) · [逐步分工与返工规则](WORKFLOW.md) · [缺陷与验收条件](VERIFICATION.md) · [原现场](../domain-onboarding-service/EXECUTION.md#暂停现场)
+**2026-12-16 · 方案已批准。[实施与验证记录](EXECUTION.md)。** [故障与代码现状](FINDINGS.md) · [逐步分工与返工规则](WORKFLOW.md) · [缺陷与验收条件](VERIFICATION.md) · [原现场](../domain-onboarding-service/EXECUTION.md#暂停现场)
 
 ## 改完后会怎样
 

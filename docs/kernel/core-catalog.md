@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v16"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、122 条源定义**，包含 9 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v17"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、129 条源定义**，包含 9 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -15,16 +15,16 @@
 | `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 122 条）
+## 2. 分类总览（15 类 / 129 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
 | `role` | 2 | 管理员 |
 | `skill` | 3 | Agent 自我改进与旧的验收 Skill 归档 |
-| `spec` | 2 | 基础测试回执、目标交付文档规范 |
+| `spec` | 5 | 基础测试回执、目标交付文档、文件、归档及源码规范 |
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 1 | 旧基础测试流程归档 |
-| `delivery_type` | 2 | 基础测试回执、目标交付文档 |
+| `delivery_type` | 5 | 基础测试回执、目标交付文档、文件、归档及源码 |
 | `capability` | 4 | 管理员和 Agent 自我改进的能力装配 |
 | `agent` | 3 | 管理员当前修订和两个兼容归档 |
 | `model` | 7 | 内置预置模型定义 |
@@ -33,7 +33,7 @@
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
 | `permission_profile` | 8 | v2 不可变权限预设（Harness 5 条 + Sandbox 3 条） |
-| `tool` | 60 | 6 条 `harness.native` 原生工具 + 54 条通用 `platform` 平台工具 |
+| `tool` | 61 | 6 条 `harness.native` 原生工具 + 55 条通用 `platform` 平台工具 |
 | **合计** | **122** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
@@ -148,9 +148,9 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，60 条）
+## 9. 工具定义（`tool`，61 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 54 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 55 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -163,7 +163,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，54 条）
+### 9.2 通用平台工具（`implementation: "platform"`，55 条）
 
 #### 同一 Host 内的讨论通信（1 条）
 
@@ -199,7 +199,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `materials.capture` | `builtin-tool-materials-capture:2` | Capture Input Artifacts |
 | `spec.lint` | `builtin-tool-spec-lint:2` | Validate Specification |
 
-#### 材料处理、工作流委托与领域发布（11 条）
+#### 材料处理、工作流委托与领域发布（12 条）
 
 | `qualified_name` | 源标识与修订 | 能力边界 |
 |---|---|---|
@@ -208,6 +208,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `material.process` | `builtin-tool-material-process:2` | 增加图片 OCR、Excel 工作簿生成和按区域读取 |
 | `material.process` | `builtin-tool-material-process:3` | 项目 OCR 方案、PDF、DOCX、XLSX 和场景图片处理，详见[材料接口](../sdk/office-materials.md) |
 | `material.process` | `builtin-tool-material-process:4` | 固定表单定位、回执关联、分数校准、结构化提取与[命名多表报表](../sdk/material-v4.md) |
+| `workflow.service` | `builtin-tool-workflow-service:1` | 主管在获准工作范围内发现、调用、答复或取消服务 |
 | `workflow.delegation.offer` | `builtin-tool-workflow-delegation-offer:1` | 从正在运行的步骤向同一 Host 的另一项目发起委托 |
 | `query.workflow_delegation` | `builtin-tool-workflow-delegation-inspect:1` | 读取本次根工作所属的委托、追问和结果摘要 |
 | `workflow.delegation.adopt` | `builtin-tool-workflow-delegation-adopt:1` | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |

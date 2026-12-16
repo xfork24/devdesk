@@ -376,3 +376,37 @@ test("delegated repairs, approvals and first use must identify the same accepted
   assert.equal(done.result.package_digest, "new");
   assert.equal(done.result.first_use_ref, "order");
 });
+test("only a business acceptance draft offers a structured retest on return", () => {
+  for (const kind of ["definition", "acceptance", "release"]) {
+    const prompt = step(
+      {
+        ...initial,
+        phase: "draft",
+        gate: { kind, proof: "sealed", role: "reviewer" },
+      },
+      { file_id: "file", sha256: "digest" },
+    );
+    assert.equal(
+      Boolean(prompt.effect.schema.properties.retest),
+      kind === "acceptance",
+    );
+    if (kind === "acceptance") {
+      const answer = {
+        reason: "negative accepted",
+        retest: {
+          clause: "exceptions",
+          actual: "accepted",
+          case: {
+            kind: "negative",
+            input: { amount: -1 },
+            expected: {},
+            reason: "INVALID",
+          },
+        },
+      };
+      const sent = step(prompt.state, { action: "return", answer });
+      assert.equal(sent.effect.operation, "returnStep");
+      assert.equal(sent.effect.input.proof, "sealed");
+    }
+  }
+});

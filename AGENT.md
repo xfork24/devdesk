@@ -28,11 +28,11 @@
 | `web/src/core/` | Web Core 入口、登录/初始化、`/domain-events` 与代次同步、空领域工作台、领域管理及动态领域模块装载 |
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
-| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v16`，15 类共 122 条源定义，包含默认配置、空领域管理员、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、8 权限预设、60 工具） |
+| `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v17`，15 类共 129 条源定义，包含默认配置、空领域管理员、Agent 自我改进、7 模型、7 Harness 修订、1 Sandbox、15 Provider、6 Catalog 修订、8 权限预设、61 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，9 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.68`，Engineering Standard v20，Feature v20 / Task v17，14 个处理器，7 项内部研发服务，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
-| `plugins/domain-onboarding` | 领域接入包（`0.5.0`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
+| `plugins/software-development` | 软件开发领域包（`0.6.69`，默认 Standard 与 Feature v20，受托 v21，Task v17，14 个处理器，7 项内部研发服务，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/domain-onboarding` | 领域接入包（`0.5.1`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
 | `scripts/release/domains.json` | 三包发行清单。独立日报仓库通过 `DEVDESK_REPORT_SOURCE` 指定，复核提交、包标识、版本和内容摘要 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v65）结构及全局库 v24→v25 迁移脚本 |
@@ -62,6 +62,7 @@
 - `manual`、`rust`、`agent`、`agent_auto` 四种驱动共享派发、接纳与完成规则。简单且固定的业务采用 `rust`，需要动态规划和反复修订的业务采用 `agent_auto`。人工决定须核验真实人工来源，所有业务写入口以冻结输入校验操作与证明。
 - 外部操作遵循**先记录意图（Intent-First）**协议：先持久化意图，再在事务外执行并核对回执；未知结果必须先核对，取消需要停止或撤销写权限的证据。
 - 领域包可通过 `operation_evidence` 定义通用交付门禁（验证器纯函数执行、禁止声明 `core` 输入）；软件开发包结合工程扩展的 Git/托管/测试端口执行确切提交、独立 Red/Green、项目回归与同步核对。Feature 和 Task 是软件开发包的领域对象，通过领域对象 RPC 或已授权的 `entities.create` 创建。
+- [内置团队协作与交付](docs/plans/onboarding-engineering-workflow/PLAN.md)共用文件 Delivery、冻结 Spec 和步骤会话。主管经 `workflow.service` 查询并调用授权服务。接入申请用 `domain-onboarding.onboarding:3` 与 Standard 9，正式受托项目可配置研发 Standard 21。普通研发仍用 Standard 20。
 - 同一 Host 的跨项目、跨领域工作流与嵌套流程可通过 `workflow.delegation.offer` 委托。由目标项目发布入口并选择保存的配置。源项目核对精确结果摘要后签收，待签收期间根工作不能完成。
 - 双表制表的规则、外部运行依赖和验证样例见[接入指南](docs/sdk/grouped-reports.md)。受管构建与试装核对需求签署，发布还要核对验收和上线两份签署、可信候选及受影响项目。首单交接须有真实执行、客户端接收和独立复算。
 - 计划变更走 `preview → quiesce → apply`，保留旧执行、拒绝记录与迟到回执。调整业务路径时必须核对冻结历史的读取与恢复。
