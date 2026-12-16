@@ -21,6 +21,34 @@ import {
   WorkflowMaterialLink,
 } from "./reading";
 
+function extractDelegatedPlatformReuse(content: Row): {
+  platform?: Row;
+  blueprint_scope?: Row;
+} | null {
+  const candidates = [
+    content.user_request?.implementation_context?.instructions,
+    content.inputs?.feature?.implementation_context?.instructions,
+    content.inputs?.brief?.implementation_context?.instructions,
+  ];
+  for (const raw of candidates) {
+    if (typeof raw !== "string") continue;
+    const lastLine = raw.trim().split("\n").pop();
+    if (!lastLine || !lastLine.startsWith("{")) continue;
+    try {
+      const parsed = JSON.parse(lastLine) as Row;
+      if (parsed && (parsed.platform || parsed.blueprint_scope)) {
+        return {
+          platform: parsed.platform,
+          blueprint_scope: parsed.blueprint_scope,
+        };
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 export function AgentTaskView({
   value,
   compact = false,
@@ -199,6 +227,66 @@ export function AgentTaskView({
               );
             },
           )}
+          {(() => {
+            const reuse = extractDelegatedPlatformReuse(content);
+            if (!reuse) return null;
+            return (
+              <section aria-label="L0/L1 平台复用与领域范围">
+                <h4>L0/L1 平台复用与领域范围</h4>
+                {reuse.platform?.l1_extensions?.length ? (
+                  <p>
+                    可用 L1 扩展组：
+                    {displayText(reuse.platform.l1_extensions.join("、"))}
+                  </p>
+                ) : null}
+                {reuse.platform?.handlers?.length ? (
+                  <p>
+                    可复用平台处理器：
+                    {displayText(reuse.platform.handlers.join("、"))}
+                  </p>
+                ) : null}
+                {reuse.blueprint_scope?.reused?.length ? (
+                  <p>
+                    已复用 L0/L1/目录条目：
+                    {displayText(reuse.blueprint_scope.reused.join("、"))}
+                  </p>
+                ) : null}
+                {reuse.blueprint_scope?.domain?.length ? (
+                  <p>
+                    待 L2 领域实现条目：
+                    {displayText(reuse.blueprint_scope.domain.join("、"))}
+                  </p>
+                ) : null}
+                {reuse.blueprint_scope?.platform_gaps?.length ? (
+                  <p>
+                    待 L0/L1 平台建设缺口：
+                    {displayText(
+                      reuse.blueprint_scope.platform_gaps.join("、"),
+                    )}
+                  </p>
+                ) : null}
+              </section>
+            );
+          })()}
+          {(() => {
+            const skills = (content.required_skills || []) as Row[];
+            const specs = [
+              ...(content.specifications || []),
+              ...(content.document_specifications || []),
+            ] as Row[];
+            const summary = [
+              content.role?.name ? `岗位 ${content.role.name}` : "",
+              skills.length
+                ? `Skill：${skills.map((s) => s.name || s.id).join("、")}`
+                : "",
+              specs.length
+                ? `Spec：${specs.map((s) => s.name || s.id).join("、")}`
+                : "",
+            ].filter(Boolean);
+            return summary.length ? (
+              <p className="muted">{displayText(summary.join(" · "))}</p>
+            ) : null;
+          })()}
           <LazyDetails summary="职责、方法与规范">
             {content.role?.role?.data?.instructions && (
               <section

@@ -311,7 +311,7 @@
                 "type": "agent",
                 "role_ref": "software-development.role-analyst:2"
               },
-              "task_instructions": "依据 user_request 中用户的原始需求，运用需求分析 Skill 与关联 Spec，澄清本次 Feature 的目标、范围与验收标准（PRD）。\n- 信息是否充分由你对照 Spec 自主判断：仅当缺少会实质影响范围或验收的必要信息时，返回 needs_input 并在 summary 中提出明确问题等待用户回答；信息足够时直接输出完整 PRD，不为提问而提问。\n- 严禁编造用户需求或代替用户拍板；即使独立评审通过，仍须等待人类确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。",
+              "task_instructions": "依据 user_request 中用户的原始需求，运用需求分析 Skill 与关联 Spec，澄清本次 Feature 的目标、范围与验收标准（PRD）。\n- 信息是否充分由你对照 Spec 自主判断：仅当缺少会实质影响范围或验收的必要信息时，返回 needs_input 并在 summary 中提出明确问题等待用户回答；信息足够时直接输出完整 PRD，不为提问而提问。\n- 严禁编造用户需求或代替用户拍板；即使独立评审通过，仍须等待人类确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。\n- 若本次为受托领域包研发，必须核对 implementation_context 中的 platform（L0 通用概念、L1 扩展组与平台处理器）及 blueprint_scope：在 PRD 范围与非目标中明确哪些能力直接复用 L0/L1 平台与 SDK 契约、哪些仅作为 L2 领域专有逻辑实现；遇到真实 L0/L1 缺口应明确标出或提问确认，不在领域包中重复实现底层平台能力。",
               "required_skill_refs": [
                 "software-development.skill-requirements-analysis:1"
               ],
@@ -575,7 +575,7 @@
                   "delivery_ref": "software-development.delivery-design-document:4"
                 }
               },
-              "task_instructions": "依据冻结的 PRD、代码工作区基线与项目测试配置（test_configuration），运用软件设计 Skill 与关联 Spec 产出架构与接口设计文档。\n- 聚焦模块边界、核心接口与数据契约、状态与故障恢复及验证环境可行性；仅记录有助于下游实现与评审的关键结论，不整段复制源码或日志全文（原始材料由平台存档，按引用定位）。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。",
+              "task_instructions": "依据冻结的 PRD、代码工作区基线与项目测试配置（test_configuration），运用软件设计 Skill 与关联 Spec 产出架构与接口设计文档。\n- 聚焦模块边界、核心接口与数据契约、状态与故障恢复及验证环境可行性；仅记录有助于下游实现与评审的关键结论，不整段复制源码或日志全文（原始材料由平台存档，按引用定位）。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。\n- 受托开发领域包时，必须优先复用 implementation_context.platform 列出的 L0（工作流/会话/Delivery/Spec/Role/Skill/Permission/服务注册）与 L1（文档解析、Git、测试、工作区等扩展组及平台处理器）和 @devdesk/domain-sdk 声明式契约，对照 blueprint_scope 仅编写领域专有逻辑并声明最小权限；禁止在 L2 重复实现平台底层能力。",
               "required_skill_refs": [
                 "software-development.skill-engineering-context:4",
                 "software-development.skill-software-design:1"
@@ -760,7 +760,7 @@
                   "delivery_ref": "software-development.delivery-task-plan:5"
                 }
               },
-              "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。\n按受托研发任务规划规范逐项核对 requires_files 和 creates_files（仓库相对路径数组，空集合写 []）。现有测试入口只引用 baseline_regression 已验证的配方与提交，不得另拟命令。原签条款、修复起点与新增反例都须有对应验证。",
+              "task_instructions": "依据冻结的 PRD、设计文档、代码工作区基线与测试配置，运用任务规划 Skill 与关联 Spec 产出结构化、无环的任务计划（Task Plan）。\n- 合理划定各任务范围、真实依赖与验收分工，确保回归测试环境前置清晰落地；仅记录下游执行所需的关键决策与引用，不复制上游文档、源码或日志全文。\n- 遵守权限边界：不自行执行 Git、不替代平台测试回执、不代签人工确认。\n- 若处于返工轮次（存在 rework / rework_instructions），必须先调用 workflow.outputs.read 完整读取上一轮被拒输出与评审报告原文，在保留已通过内容的基础上做增量修订。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。\n按受托研发任务规划规范逐项核对 requires_files 和 creates_files（仓库相对路径数组，空集合写 []）。现有测试入口只引用 baseline_regression 已验证的配方与提交，不得另拟命令。原签条款、修复起点与新增反例都须有对应验证。任务拆分须对照 blueprint_scope 与平台 L0/L1 能力，只为 L2 领域专有增量与声明式接入建任务，不拆出重复实现 L0/L1 平台能力的任务。",
               "required_skill_refs": [
                 "software-development.skill-task-planning:1"
               ],
@@ -1526,6 +1526,13 @@
                 }
               },
               "task_instructions": "基于冻结 PRD、Feature 独立代码评审以及源分支与合入候选的回归测试回执，从产品交付视角提交产品验收与发布意见。\n- 逐项对照核心验收标准与可追溯证据，客观披露跳过、失败、缺失证据、剩余业务风险以及需要人类拍板的事项。\n- 你仅负责给出发布建议，最终合并审批与签核由授权人员完成。\n- 以 JSON 对象提交 result，必须包含 recommendation（ready、needs_attention 或 hold）、summary、evidence 和 open_issues，并按当前步骤的标准输出信封返回单个合法 JSON 对象。\n- hold 需要处理问题并重新评估，普通审批不能放行。needs_attention 必须逐条列出需签署人明确处置的 open_issues。",
+              "required_skill_refs": [
+                "software-development.skill-engineering-context:4",
+                "software-development.skill-deliverable-validation:1"
+              ],
+              "spec_refs": [
+                "software-development.spec-product-acceptance-opinion:1"
+              ],
               "outputs": {
                 "result": {
                   "delivery_ref": "software-development.delivery-product-acceptance-opinion:1"

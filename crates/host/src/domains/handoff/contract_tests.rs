@@ -104,10 +104,34 @@ fn service_candidate_cannot_substitute_an_experiment_or_another_business() {
 
 #[test]
 fn extension_metadata_does_not_copy_customer_evidence() {
-    let source = json!({"domain":"test","revision":1,"mode":"light","items":[{"id":"D01.a","method":"domain",
-         "title":"private title","owner":"private person","evidence":"private source","acceptance":"private case",
-         "links":["D02.a"],"refs":["test.flow:2","/private/document.pdf"]}]});
+    let source = json!({"domain":"test","revision":1,"mode":"light","items":[
+        {"id":"D01.a","method":"domain","title":"private title","owner":"private person","evidence":"private source","acceptance":"private case","links":["D02.a"],"refs":["test.flow:2","/private/document.pdf"]},
+        {"id":"D04.b","method":"workflow","title":"private flow","owner":"private person","evidence":"private source","acceptance":"private case","links":[],"refs":["builtin-tool-material-process:1"]}
+    ]});
     let public = public_blueprint(&source);
     assert_eq!(public["items"][0]["refs"], json!(["test.flow:2"]));
     assert!(!public.to_string().contains("private"));
+
+    let mut t = ticket();
+    t["source_basis"]["public_blueprint"] = public;
+    let mut projected = t["request"]["data"].clone();
+    feature(&t, &mut projected).unwrap();
+    let instructions = projected["implementation_context"]["instructions"]
+        .as_str()
+        .unwrap();
+    assert!(instructions.contains("新开发的业务领域包必须充分复用 platform 中的 L0 概念"));
+    assert!(!instructions.contains("private"));
+    let facts: Value = serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
+    assert!(facts["platform"]["domain_protocol"].is_u64());
+    assert!(
+        facts["platform"]["l0"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    );
+    assert!(facts["platform"]["handlers"].is_array());
+    assert_eq!(facts["blueprint_scope"]["domain"], json!(["D01.a"]));
+    assert_eq!(
+        facts["blueprint_scope"]["reused"],
+        json!(["D04.b(builtin-tool-material-process:1)"])
+    );
 }

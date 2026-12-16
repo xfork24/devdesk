@@ -77,8 +77,9 @@ flowchart LR
 
 ## 4. 推荐阅读路径
 
-按顺序阅读以下 5 篇实操文档，可从零跑通一个完整领域插件的生命周期：
+按顺序阅读以下 6 篇实操与规范文档，可从零跑通一个完整领域插件的生命周期：
 
+0. **[领域包复用 L0 / L1 平台能力开发标准](./l0-l1-reuse-standard.md)** — 新建或受托开发领域包前必读：明确如何复用 L0 通用抽象（Skill、Delivery、Spec、Role、Agent、Workflow、服务注册、步骤会话）与 L1 扩展/工具能力，避免在 L2 重复造轮子。
 1. **[15 分钟快速上手](./quickstart.md)** — 解压 SDK 制品 → `init onboard-demo` → 本地 `bootstrap.mjs` 自测 → 启动 Host 并正确拉取 `node@$worker_image` 镜像 → 导入激活并调用 RPC → 升级至 `0.1.1` 加入第一个带 ESLint/TypeScript/Vite 构建的 Web 页面。
 2. **[业务建模与配置目录](./modeling-and-catalog.md)**。对照仅采用 L0 的来件登记测试包和采用 L1 工程扩展的软件开发包，学习 L2 的实体关系、配置目录、工作流及返工策略。
 3. **[处理器、工具与证据门禁](./runtime-handlers.md)** — 编写零依赖纯 ESM `runtime/worker.mjs`、区分业务拒绝（`domain_handler_rejected`）与运行故障（`domain_worker_failed`）、使用 `{"$file": "..."}` 拆分 Schema、接入 `core` 输入与 `project_connection`、发布领域工具、编写 `operation_evidence` 验证器，并掌握 Docker 沙箱边界。

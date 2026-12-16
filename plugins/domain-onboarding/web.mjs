@@ -861,11 +861,11 @@ function DefinitionPanel({
     h(
       "p",
       null,
-      "可配置 " +
+      "L0/L1 可复用/配置 " +
         tasks.managed.length +
-        " 项，待领域开发 " +
+        " 项，待 L2 领域开发 " +
         tasks.domain.length +
-        " 项，待平台开发 " +
+        " 项，待 L0/L1 平台建设 " +
         tasks.platform.length +
         " 项。环境与授权须另行验证。",
     ),

@@ -7,7 +7,7 @@
 - 文档入口按职责分布在七个目录：
   - [系统架构设计](docs/design/README.md)（`docs/design/`）：架构分层、配置、工作流、Agent 运行时、领域包平台、数据存储与恢复、安全、运行指南与协议参考。
   - [Rust Crates 手册](docs/crates/README.md)（`docs/crates/`）：七个 workspace crate 的实现导读、跨 crate 调用链、测试与 Rust 规范。
-  - [领域插件上手指南](docs/onboard/README.md)（`docs/onboard/`）：从初始化到构建、调试、发布的领域开发实战。
+  - [领域插件上手指南](docs/onboard/README.md)（`docs/onboard/`）：从初始化到构建、调试、发布的领域开发实战，含[领域包复用 L0/L1 平台能力开发标准](docs/onboard/l0-l1-reuse-standard.md)。
   - [内核目录与权限资产](docs/kernel/README.md)（`docs/kernel/`）：`kernel/core`、`kernel/engineering` 与 `permissions/backends/`。
   - [领域开发 SDK](docs/sdk/README.md)（`docs/sdk/`）：`@devdesk/domain-sdk`、内核 SDK 契约、CLI、Worker 运行时与前端构建工具链。
   - [内置领域插件](docs/plugins/README.md)（`docs/plugins/`）：`software-development`、`pile-driving-report` 与 `domain-onboarding`。
@@ -44,7 +44,7 @@
 ## 领域接入与架构演进
 
 - 先和业务人员核对对象与关系、职责、正常与异常流程、交付标准和人工决定，用实际场景确定验收。软件开发包是主要集成参考，通用内核回归使用 `tests/fixtures/intake/` 生成的中立来件登记测试包。逐个用真实业务检验公共抽象，记录每项需求可复用的能力及尚待讨论的缺口。
-- L0 持有通用机制、权威状态及共享 Web 基础设施。L1 通过公开 SPI 提供可复用宿主原语。L2 是领域服务层，定义业务对象、规则、流程、处理器、交互和交付条件。L3 是领域前端层，包含自带工作台、内部验证页和外部前端。领域 ZIP 可同时承载 L2 和可选的自带 L3。内外前端共用 L2 业务契约，业务执行不依赖前端在线。参见[统一服务接口](docs/design/reference/domain-service-api.md)和[实施与验证范围](docs/plans/domain-services/EXECUTION.md)。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
+- L0 持有通用机制、权威状态及共享 Web 基础设施。L1 通过公开 SPI 提供可复用宿主原语。L2 是领域服务层，定义业务对象、规则、流程、处理器、交互和交付条件。L3 是领域前端层，包含自带工作台、内部验证页和外部前端。领域 ZIP 可同时承载 L2 和可选的自带 L3。内外前端共用 L2 业务契约，业务执行不依赖前端在线。新增或受托开发领域包必须遵循[领域包复用 L0/L1 平台能力开发标准](docs/onboard/l0-l1-reuse-standard.md)（岗位方法沉淀到 Skill 并显式绑定 `required_skill_refs`/`spec_refs`，输出走 Delivery+Spec，推理用 Agent、确定性操作复用 L0/L1 工具与扩展组，不重复造轮子）。参见[统一服务接口](docs/design/reference/domain-service-api.md)和[实施与验证范围](docs/plans/domain-services/EXECUTION.md)。Host 负责装配，各层按版本契约独立演进，冻结历史沿用原依据。
 - [领域服务嵌套调用与外部接入全流程](docs/plans/domain-onboarding-service/PLAN.md)使用 `domain-onboarding.lifecycle` v1，原 `domain-onboarding.intake` v1 在 H1 交付定义。领域接入、软件开发两个核心包遵守通用 L2 契约。内部与外部按逻辑服务和版本解析，各自授权。建模可反复调用获准的技术探索，正式研发仍需已签定义与独立授权。保留参与者的[个人经验与三类改进](docs/design/agent-runtime.md#个人经验与递归自我改进)。本轮执行限同一 Host，业务契约不绑定本机执行位置。
 - [组织归属与客户边界](docs/design/organization-boundaries.md)是目标设计。运营方团队协作与客户业务归属分开。核对客户数据、个人经验和 RSI 的授权与存放范围。按实际消耗来源归集嵌套用量，区分业务归属、执行方与成本承担方。现有项目分库不代表已实现企业隔离。
 - 新增或变更公开能力时，明确所属层、标识、版本、输入输出、作用域、权限、适用环境及验证入口。有副作用的操作同时定义回执和核对语义。以现有发行快照和目标 Host 协商核对可用性，随能力目录的建设保持定义、实现和验证可相互追踪。

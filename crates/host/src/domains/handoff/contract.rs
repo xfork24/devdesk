@@ -110,11 +110,17 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
         .or_else(|| context["instructions"].as_str())
         .unwrap_or_default();
     // Keep the existing Feature delivery schema and all in-flight workflow
-    // revisions. The Host projects the signed contract into its frozen inputs.
+    // revisions. The Host projects the signed contract and live L0/L1 platform
+    // capabilities into its frozen inputs so delegated L2 development reuses
+    // platform primitives instead of reimplementing them.
     let mut facts = json!({"service":data["service"],"contract":basis["contract"],"confirmation_id":basis["confirmation_id"],
         "definition_digest":basis["digest"],"source_digest":basis["extension"]["digest"],
-        "source_version":basis["extension"]["version"],"intent":basis["extension"]["intent"]});
-    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归、合入后受管构建与接入方留验列作验收条件，勿另建开发任务。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
+        "source_version":basis["extension"]["version"],"intent":basis["extension"]["intent"],
+        "platform":platform_reuse_summary()});
+    if let Some(scope) = blueprint_reuse_scope(&basis["public_blueprint"]) {
+        facts["blueprint_scope"] = scope;
+    }
+    let guidance = "项目经理核对已签契约与公开判据，矛盾走原追问。请在 PRD 中向设计、规划与评审明确分工。新开发的业务领域包必须充分复用 platform 中的 L0 概念（Skill 沉淀岗位提示词并显式绑定 required_skill_refs、输出走版本化 Delivery+Spec 并绑定 spec_refs、核心推理用 Agent、能力经服务注册暴露）与 L1 扩展组/平台处理器及 SDK 契约，对照 blueprint_scope 仅在 L2 实现领域专有逻辑；禁止在领域包内重复实现平台能力，遇真实 L0/L1 缺口须回传确认，权限遵循最小声明。每个 Task 必须有独立可验证的产品增量，先证实原行为失败，再实现、复测和合入。单点修复保持一个 Task。纯回归、合入后受管构建与接入方留验列作验收条件，勿另建开发任务。交付 L2、业务标识与获准 L3，保留旧版并说明迁移回退。核实真实测试命令、权限、源码和候选回归，覆盖正反例、兼容与取消。禁止用原型或手工包替代合入及受管构建。";
     let questions = r#"补问通过 needs_input，summary 只写 @question {"question":"单个公开问题"}。已签事实逐字使用 facts.question。不要夹带历史、编号、路径、答复或下一问。"#;
     let repair = if data.get("repair_of").is_some() {
         let commit = text(ticket, "service_baseline")?;
@@ -201,4 +207,83 @@ pub(in crate::domains) fn public_blueprint(plan: &Value) -> Value {
                "evidence":"原签署定义","acceptance":"按已签服务契约验收","links":safe_refs(&item["links"]),"refs":safe_refs(&item["refs"])})
     }).collect::<Vec<Value>>();
     json!({"domain":plan["domain"],"revision":plan["revision"],"mode":plan["mode"],"items":items})
+}
+
+fn platform_reuse_summary() -> Value {
+    let caps = devdesk_core::domain_protocol::Capabilities::current();
+    let extensions: Vec<String> = caps
+        .extensions
+        .iter()
+        .map(|ext| format!("{}/{}", ext.id, ext.version))
+        .collect();
+    const REUSABLE: &[&str] = &[
+        "material.process",
+        "materials.capture",
+        "entities.create",
+        "entities.patch",
+        "spec.lint",
+        "workflow.service",
+        "workflow.delegation.offer",
+        "workflow.delegation.adopt",
+    ];
+    let handlers: Vec<&str> = REUSABLE
+        .iter()
+        .copied()
+        .filter(|name| caps.platform_handlers.iter().any(|h| h == name))
+        .collect();
+    json!({
+        "domain_protocol": caps.domain_protocol,
+        "package_format": caps.package_format,
+        "l0": ["model", "harness", "sandbox", "role", "capability", "agent", "skill", "tool", "delivery", "spec", "workflow", "standard", "service_registry"],
+        "l1_extensions": extensions,
+        "handlers": handlers,
+    })
+}
+
+fn blueprint_reuse_scope(public: &Value) -> Option<Value> {
+    let items = public.get("items")?.as_array()?;
+    if items.is_empty() {
+        return None;
+    }
+    let mut reused = Vec::new();
+    let mut domain = Vec::new();
+    let mut platform_gaps = Vec::new();
+    for item in items.iter().take(48) {
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
+        let Some(method) = item["method"].as_str() else {
+            continue;
+        };
+        match method {
+            "reference" | "configuration" | "skill" | "workflow" => {
+                let refs: Vec<&str> = item["refs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .take(4)
+                    .collect();
+                if refs.is_empty() {
+                    reused.push(id.to_owned());
+                } else {
+                    reused.push(format!("{id}({})", refs.join(",")));
+                }
+            }
+            "domain" => domain.push(id.to_owned()),
+            "platform" => platform_gaps.push(id.to_owned()),
+            _ => {}
+        }
+    }
+    let mut scope = serde_json::Map::new();
+    if !reused.is_empty() {
+        scope.insert("reused".into(), json!(reused));
+    }
+    if !domain.is_empty() {
+        scope.insert("domain".into(), json!(domain));
+    }
+    if !platform_gaps.is_empty() {
+        scope.insert("platform_gaps".into(), json!(platform_gaps));
+    }
+    (!scope.is_empty()).then_some(Value::Object(scope))
 }

@@ -103,6 +103,15 @@ def check(client, archive):
                 assert reviewer["type"] == "agent"
                 assert reviewer["role_ref"] != primary["executor"].get("role_ref")
         assert plan["outputs"]["result"]["step"] == "handover"
+        for step in plan["steps"]:
+            if step["executor"]["type"] == "agent":
+                assert step.get("required_skill_refs"), (
+                    f"{step['key']} must bind required_skill_refs"
+                )
+                assert step.get("spec_refs"), f"{step['key']} must bind spec_refs"
+                assert len(step["task_instructions"]) < 1000, (
+                    f"{step['key']} task_instructions should stay concise when methodology lives in Skills"
+                )
         assert (
             operations["build"]["executor"]["tool_ref"]
             == "builtin-tool-package-prepare:2"

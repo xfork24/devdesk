@@ -133,7 +133,7 @@ const engineering = [
   "request_key 必须取 inputs.definition.blueprint.domain 字段的实际领域 ID，不能传字面量 blueprint.domain。已有有效票时用 latest_by_key 的 id 调 query.workflow_delegation({delegation_id}) 核实原票和回报，不得重发。首次请求 revision=1，与模型或蓝图版本无关。变更重签或修复须核实上一票状态，保留键并按上一请求版本加一。不可用查询返回的账本修订替代请求版本。",
   "需新票时由本工程步骤调用 workflow.delegation.offer。顶层传 destination（授权目标）、entry（sdk.domain-package.v2）、request_key、revision、data。data.request_revision 与顶层 revision 同值。新建或增设的 data.service 为 software-development.package-delivery，修改用 software-development.package-change。原签署范围内修复用 software-development.package-repair，并附 data.repair_of 对象，含原 delegation_id、report_digest 和具体 defect。",
   "重试前读取 runtime_context.retry_instruction、repair_history 和最近一次回执，按错误字段纠正。对照 retry_instruction.latest_delegations 和实时 latest_by_key，查最新票及原签收票。委托已受理但封套失败时，只补本步骤交付并复用有效票。若中间修复票已取消，须逐票查明 service_stop=true、delivery 为 planning_cancelled 或 not_started 且无交付，核对 repair_of 指向的最近有效签收票与原 H1。确认仍在授权范围才可递增请求修订，引用原签收票及摘要，不能引用未交付的取消票。证据不足交主管，不得盲目重发。",
-  "data 还须填 title、initial_requirement、objectives、scope、constraints、decisions、model_ref、examples、acceptance、deliverables 非空文本及 materials=[]。data.implementation_context 含 package_path（取 extension.package_path，新建默认 .）和简短 instructions，预留系统注入已签契约的空间。禁止传 origin、repository_ref、target_branch 或自写 contract。只交获准说明及合成样例，不交原件、内部身份、留验输入或答案。",
+  "data 还须填 title、initial_requirement、objectives、scope、constraints、decisions、model_ref、examples、acceptance、deliverables 非空文本及 materials=[]。scope 与 constraints 中明确列出可复用的 L0/L1 平台能力（如模型/工作流/会话/Delivery/Spec/权限/服务注册、文档解析等 L1 扩展与 SDK 契约）以及 blueprint 中已复用的条目，将待开发范围限定在 blueprint.domain 领域增量，提示研发方优先复用平台能力而非在 L2 重复实现。data.implementation_context 含 package_path（取 extension.package_path，新建默认 .）和简短 instructions（不超过 500 字，为系统注入已签契约和平台能力清单预留空间）。禁止传 origin、repository_ref、target_branch 或自写 contract。只交获准说明及合成样例，不交原件、内部身份、留验输入或答案。",
   "受托方按系统附加的 contract.exceptions 为每种拒绝条件逐字返回约定短语或错误码，结合真实输入标出错误位置。禁止转交整份 verification、内部核验依据或留验材料。",
   "offer 成功后核实实际 delegation_id 和修订，交付 route=delegated、原票 delegation_id 及非空 evidence，写清待核事项。服务自动关联该票。禁止轮询、代替受托方开发或把发出委托当作完成研发。回报由主管核对并按原票签收。",
 ].join("\n");
@@ -482,38 +482,135 @@ export function publishServiceFlow(files, defaults) {
     s.root_workflow_refs = [flow];
     s.name = "领域服务接入与交接";
   });
+  const blueprintRules = [
+    "仅用 D01–D12 这十二组，每组至少一个完整 id（如 D01.scope），增加条目在原组内换后缀。无团队的轻量服务可用 light。method 为 open 的条目不得送签。na 项说明理由，links 和 refs 为空数组，其他条目不能引用它。",
+    "需要研发实现的处理器或服务规则必须在 blueprint.items 标明实际待开发项，method 为 domain，delivery_route 为 delegated。优先复用 L0/L1 平台与目录能力（reference、configuration、skill、workflow），仅配置工作流用 workflow。增设或修改时至少一项真实 domain 工作必须在 extension.added 或 extension.changed 的编号清单中。不得虚构工作以满足校验。",
+    "设计与定义中的顶层 workflows 至少填写一条业务流程说明，描述如何发起、处理、交付或退回。即使直接调用服务也有业务流程。仅在增设或修改时，extension.workflows 列新业务可启动的工作流修订，无此类修订的服务填写 extension.workflows=[]，无需虚构工作流。",
+    "service_schema.materials 是运行时材料操作授权，不能写入样例文件名或输入材料。服务未获准的权限省略。验收时按已确认的公开样例逐字核对，holdout 另设独立输入。",
+    "复核发现不合格应明确退回原草稿重新设计。签署稿中 verification、extension、contract、model_revision、changes、delivery_route 必须与通过独立复核的 draft 原样一致。",
+  ].join("\n");
+  const verifyDeliveryRules = [
+    "独立核对已签定义。direct 路径只核对配方和公开接口，不查委托。",
+    "delegated 路径先读 runtime_context.delegation_receipts；inputs.implementation 是发单时的快照，offered 不能说明当前仍未交付。每次复核都要用 query.workflow_delegation({}) 查本根 latest_by_key，核对 inputs.definition.blueprint.domain 对应的最新票与 inputs.implementation.delegation_id 一致，再用 query.workflow_delegation({delegation_id}) 读取该票真实回报。",
+    "核对 request_key、request_revision、status=accepted、report_digest、report.status=completed。检查 report.package 的合入提交、源和候选回归、受管制品与签名，结合独立测试依据复核。修复须查 repair_of 对应的原签收证据，原包通过不能证明本次修复通过。逐项在 checks 中记录真实证据。",
+    "缺工具、票据不符或证据不足时，向主管报告具体缺项和已查凭证，请求补充原票依据。不得猜测、代签、重发委托或仅因发单时的状态退回实现。",
+    "完成时分别填写顶层 summary（执行摘要）和 outputs.result.summary（独立核验结论）。outputs 仅含 result，不能放 outputs.summary。outputs.result.checks 逐项写简短的证据字符串，其他必填字段遵循当前冻结契约。",
+  ].join("\n");
+  const roleSkillAdditions = {
+    analyst: [
+      envelope,
+      ask,
+      '每次 needs_input 都要填写顶层 input_kind。请人提供事实用 human_fact，在 summary 逐项问出问题。须先验证备选方案再请业务方取舍时，按访谈规范提交 {"status":"needs_input","input_kind":"business_decision","outputs":{},"summary":"@study <技术问题 JSON 字符串>"}，将占位部分换成实际内容并转义。等待服务返回结果，未收到独立回报前不得把推算称为已完成技术验证。',
+      contract,
+      rejectionRule,
+      trialRules,
+      blueprintRules,
+      "签署定义以冻结 draft 为原文保留 summary 及已复核字段，在 result 内交付 coverage、resolutions、complete 和 open；resolutions 逐条沿用 findings.missing 的原 id 和 topic，不含内部引用、路径、敏感信息或留验答案。",
+    ].join("\n"),
+    architect: [
+      envelope,
+      contract,
+      rejectionRule,
+      trialRules,
+      blueprintRules,
+    ].join("\n"),
+    reviewer: [
+      envelope,
+      contract,
+      rejectionRule,
+      trialRules,
+      blueprintRules,
+      "设计复核须独立复算首单、正例和留验预期值，反查委托研发的 negative.reason 是否可由公开 contract.exceptions 逐字实现；独立核对完成用 completed 交付复核结果，存在缺口据实写入 outputs.result.missing。",
+      verifyDeliveryRules,
+    ].join("\n"),
+    engineer: [
+      envelope,
+      engineering.replace(
+        "并附 data.repair_of 对象，含原 delegation_id、report_digest 和具体 defect。",
+        "只需填写 data.defect 说明具体缺陷、已签条款和复测要求，Host 自动核对并填入 data.repair_of 的 delegation_id、report_digest 和 defect。",
+      ),
+    ].join("\n"),
+    tester: [
+      envelope,
+      "完成时分别填写顶层 summary（执行摘要）和 outputs.result.summary（独立核验结论）。outputs 仅含 result，不能放 outputs.summary。outputs.result.checks 逐项写简短的证据字符串，其他必填字段遵循当前冻结契约。",
+      "试装退回补测须核实具体反例与 candidate.trial.retests 逐项实际结果、原条款和本次修复，缺一不得通过。若确认实现违反已签口径或缺少可核验复测凭据，向主管报告实际证据与待修复项，不提交通过报告。",
+      "首单交接复核必须核对 runtime_context.service_status 与 publication.release_id 相符、状态为 handed_over 且 first 含首单标识、摘要与核验时间。publication 的 approved 不能替代首单凭据。",
+    ].join("\n"),
+    operations: [
+      envelope,
+      "H3 上线方案核对已通过 H2 的试装候选、目标领域、试点身份与权限、影响范围及回退策略，提交人工确认；发布意图、实际激活与首单核验分别留证。",
+    ].join("\n"),
+  };
+  for (const [role, extra] of Object.entries(roleSkillAdditions)) {
+    const skill = files.get("catalog/skill/skill." + role + "-v2.json");
+    if (skill) skill.data.body += "\n" + extra;
+  }
+  const stepSkillByRole = {
+    "domain-onboarding.role.analyst:1": "domain-onboarding.skill.analyst:2",
+    "domain-onboarding.role.architect:1": "domain-onboarding.skill.architect:2",
+    "domain-onboarding.role.reviewer:1": "domain-onboarding.skill.reviewer:2",
+    "domain-onboarding.role.engineer:1": "domain-onboarding.skill.engineer:2",
+    "domain-onboarding.role.tester:1": "domain-onboarding.skill.tester:2",
+    "domain-onboarding.role.operations:1":
+      "domain-onboarding.skill.operations:2",
+  };
+  const stepSpecByKey = {
+    interview: notesSpec,
+    outline: "domain-onboarding.spec.onboarding_outline:2",
+    review: "domain-onboarding.spec.findings:1",
+    definition: "domain-onboarding.spec.onboarding_definition:2",
+    implement: "domain-onboarding.spec.onboarding_implementation:2",
+    verify_delivery: "domain-onboarding.spec.delivery_review:1",
+    acceptance: "domain-onboarding.spec.trial_acceptance:1",
+    release: "domain-onboarding.spec.publication:1",
+    handover: "domain-onboarding.spec.first_review:1",
+  };
   const verified = append("workflow", "onboarding", 2, 3, (row) => {
     row.name = "领域服务接入、复测与首单交接";
     for (const step of row.data.steps) {
-      if (["outline", "review", "definition"].includes(step.key)) {
-        step.task_instructions = step.task_instructions.replace(
-          "无工作流的服务 workflows=[]。",
-          "设计与定义中的顶层 workflows 至少填写一条业务流程说明，描述如何发起、处理、交付或退回。即使直接调用服务也有业务流程。仅在增设或修改时，extension.workflows 列新业务可启动的工作流修订，无此类修订的服务填写 extension.workflows=[]，无需虚构工作流。",
-        );
+      if (step.executor?.type === "agent") {
+        const skillRef = stepSkillByRole[step.executor.role_ref];
+        if (skillRef) step.required_skill_refs = [skillRef];
+        const specRef = stepSpecByKey[step.key];
+        if (specRef) step.spec_refs = [specRef];
       }
       if (step.key === "interview") {
-        step.task_instructions +=
-          '\n每次 needs_input 都要填写顶层 input_kind。请人提供事实用 human_fact，在 summary 逐项问出问题。须先验证备选方案再请业务方取舍时，按访谈规范提交 {"status":"needs_input","input_kind":"business_decision","outputs":{},"summary":"@study <技术问题 JSON 字符串>"}，将占位部分换成实际内容并转义。等待服务返回结果。未收到该问题和该模型修订的独立回报之前，不得把推算或本岗试算称为已完成的技术验证。技术假设被否定后先等业务决定，再对选定方案复验。';
+        step.task_instructions =
+          "按已绑定分析师 Skill 与访谈规范核对原件、补足指定业务事实并经 @study 完成技术探索与独立复验。model_revision 记录当前各项技术结论的最大模型修订（未实验从 1 开始），sources 保留问题编号、修订与已核实依据。needs_input 必须填写顶层 input_kind（human_fact 或 business_decision）。";
+      }
+      if (step.key === "outline") {
+        step.task_instructions =
+          "按已绑定架构师 Skill、设计规范与已确认访谈 notes 产出业务设计与验收约定（blueprint D01–D12、contract、verification、workflows、delivery_route、model_revision、changes）。优先复用 L0/L1 平台与目录能力，需领域代码实现的条目在 blueprint.items 标明 method=domain 与 delivery_route=delegated。仅在 brief.baseline 存在时附 extension（新建省略）。";
+      }
+      if (step.key === "review") {
+        step.task_instructions =
+          "按已绑定复核岗 Skill 与复核规范独立审查 draft 的 blueprint、contract、verification、正反例与留验预期，反查 negative.reason 与 contract.exceptions 一致性。核对完成用 completed 交付复核报告；存在缺口据实列入 outputs.result.missing 退回修订，交付复核结果不代表批准草稿。";
+      }
+      if (step.key === "definition") {
+        step.task_instructions =
+          "按已绑定分析师 Skill 与定义规范，以通过独立复核的 draft 为原文准备 H1 签署稿。原样保留 draft 的 summary、blueprint、contract、verification、model_revision、changes、delivery_route 及已有 extension；在 result 内补齐 coverage、resolutions（逐条沿用 findings.missing 原 id/topic）、complete、open，顶层 summary 与 outputs.result.summary 均必填。";
       }
       if (step.key === "implement") {
-        step.task_instructions = step.task_instructions.replace(
-          "并附 data.repair_of 对象，含原 delegation_id、report_digest 和具体 defect。",
-          "只需填写 data.defect 说明具体缺陷、已签条款和复测要求，Host 自动核对并填入 data.repair_of 的 delegation_id、report_digest 和 defect。",
-        );
+        step.task_instructions =
+          "按已绑定工程岗 Skill 与实现规范执行已签 H1（route=direct 直装或 route=delegated 经 sdk.domain-package.v2 委托研发）。核对 authorization、latest_by_key、retry_instruction.latest_delegations 与 repair_history；在 scope/constraints 中明确可复用的 L0/L1 平台能力及 blueprint.domain 增量范围。修复填 data.defect 由 Host 自动核对并生成 data.repair_of（含原 delegation_id、report_digest、defect）。";
       }
       if (step.key === "verify_delivery") {
         step.tags.push("delegation-accepted");
-        step.task_instructions +=
-          "\n委托路径先读 runtime_context.delegation_receipts，按派发时签收凭据的版本和摘要查询原票并复核。";
+        step.task_instructions =
+          "按已绑定复核岗 Skill 与工程复核规范独立核验交付。delegated 路径先读 runtime_context.delegation_receipts，经 query.workflow_delegation 核对 latest_by_key、inputs.implementation.delegation_id、request_revision、status=accepted、report_digest 与 report.package（含合入、回归、制品签名及 repair_of 原签收），逐项记录真实证据。";
       }
       if (step.key === "acceptance") {
-        step.task_instructions +=
-          "\n有 candidate.trial.retests 时，引用各项原退回凭据，核对必测清单中的逐项实际结果、原条款和本次修复。缺一不得通过。";
+        step.task_instructions =
+          "按已绑定测试岗 Skill 与试装验收规范独立核对隔离试装结果、正反例、留验、回归及 candidate.trial.retests（逐项核对原退回凭据、条款与本次修复，缺一不得通过），逐字复制 build_id、archive.sha256 与 sample.sha256。";
+      }
+      if (step.key === "release") {
+        step.task_instructions =
+          "按已绑定运维岗 Skill 与上线规范，基于 H2 试装候选核对目标领域、试点授权、影响范围、兼容与回退策略，提交 H3 人工审批。";
       }
       if (step.key === "handover") {
         step.tags.push("service-status:receipt");
-        step.task_instructions +=
-          "\n核对 runtime_context.service_status 与 publication.release_id 相符，状态为 handed_over，first 含首单标识、摘要与核验时间。publication 的 approved 仅表示当时批准发布，不能替代首单凭据。";
+        step.task_instructions =
+          "按已绑定测试岗 Skill 与首单复核规范，核对 runtime_context.service_status 与 publication.release_id 一致、状态为 handed_over 且 first 含首单标识、摘要与核验时间（publication.approved 不能替代首单凭据），输出最终交接复核结论。";
       }
     }
   });

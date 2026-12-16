@@ -27985,6 +27985,23 @@
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:21",
+        "name": "受托领域包研发",
+        "type": "workflow",
+        "version": 21,
+        "scope": "global",
+        "path": "/data/steps/18/spec_refs/0",
+        "kind": "step_spec",
+        "stage": {
+          "key": "phase_delivery",
+          "name": "PR 合入"
+        },
+        "step": {
+          "key": "product_acceptance",
+          "name": "Prepare Product Acceptance and Release Opinion"
+        }
       }
     ],
     "software-development.spec-stage-prd:6": [

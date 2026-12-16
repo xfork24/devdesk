@@ -81,13 +81,19 @@ export function publishConsultations(files) {
     root_workflow_refs: refs,
     default_workflow_ref: refs[0],
   });
-  for (const { key } of services) {
+  for (const { key, role } of services) {
     files.get("configurations/entity-types/model.json")[identity(key)].schema[
       "x-devdesk-material-list"
     ] = "materials";
     files.get(
       "catalog/delivery_type/" + key + "_input-v1.json",
     ).data.content_schema["x-devdesk-material-list"] = "materials";
+    const flow = files.get("catalog/workflow/" + key + "-v1.json");
+    const step = flow?.data?.steps?.[0];
+    if (step?.executor?.type === "agent") {
+      step.required_skill_refs = ["domain-onboarding.skill." + role + ":2"];
+      step.spec_refs = ["domain-onboarding.spec." + key + "_result:1"];
+    }
   }
 }
 

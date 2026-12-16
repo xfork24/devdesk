@@ -97,81 +97,125 @@ export function StandardDetail({
                     {ports(node.content.inputs)}
                   </>
                 ) : null}
-                {(node.content.stages || []).map((stage: Row) => (
-                  <section key={stage.key}>
-                    <h4>{displayText(stage.name)}</h4>
-                    {stage.description ? (
-                      <MarkdownPreview text={stage.description} />
-                    ) : null}
-                    {node.content.steps
-                      .filter((step: Row) => step.stage === stage.key)
-                      .map((step: Row) => (
-                        <details key={step.node_id || step.key}>
-                          <summary>
-                            {displayText(step.name)} ·{" "}
+                {(node.content.stages || []).map((stage: Row) => {
+                  const renderStep = (step: Row) => {
+                    const executorType =
+                      (
+                        {
+                          agent: "Agent",
+                          tool: "工具",
+                          workflow: "子流程",
+                          control: "控制",
+                          phase: "阶段",
+                        } as Row
+                      )[step.executor?.type] || step.executor?.type;
+                    const operations = Array.isArray(step.executor?.operations)
+                      ? (step.executor.operations as Row[])
+                      : [];
+                    return (
+                      <details key={step.node_id || step.key}>
+                        <summary>
+                          {displayText(step.name)} · {displayText(executorType)}
+                          {step.executor?.role_ref
+                            ? ` · ${displayText(sourceName(step.executor.role_ref))}`
+                            : ""}
+                          {step.required_skill_refs?.length
+                            ? ` · ${step.required_skill_refs.length} Skill`
+                            : ""}
+                          {step.spec_refs?.length
+                            ? ` · ${step.spec_refs.length} Spec`
+                            : ""}
+                        </summary>
+                        {step.task_instructions ? (
+                          <MarkdownPreview text={step.task_instructions} />
+                        ) : null}
+                        {step.dependencies?.length ? (
+                          <p>
+                            前置步骤：
+                            {displayText(step.dependencies.join("、"))}
+                          </p>
+                        ) : null}
+                        {step.executor?.role_ref ? (
+                          <p>
+                            负责岗位：
+                            {displayText(sourceName(step.executor.role_ref))}
+                          </p>
+                        ) : null}
+                        {step.executor?.tool_ref ? (
+                          <p>
+                            平台工具：
+                            {displayText(sourceName(step.executor.tool_ref))}
+                          </p>
+                        ) : null}
+                        {step.executor?.workflow_ref ? (
+                          <p>
+                            调用：
                             {displayText(
-                              (
-                                {
-                                  agent: "Agent",
-                                  tool: "工具",
-                                  workflow: "子流程",
-                                  control: "控制",
-                                } as Row
-                              )[step.executor.type],
+                              sourceName(step.executor.workflow_ref),
                             )}
-                          </summary>
-                          {step.task_instructions ? (
-                            <MarkdownPreview text={step.task_instructions} />
-                          ) : null}
-                          {step.dependencies?.length ? (
-                            <p>
-                              前置步骤：
-                              {displayText(step.dependencies.join("、"))}
-                            </p>
-                          ) : null}
-                          {step.executor.workflow_ref ? (
-                            <p>
-                              调用：
-                              {displayText(
-                                sourceName(step.executor.workflow_ref),
-                              )}
-                              {displayText(
-                                step.executor.work_binding
-                                  ? " · 按工作已采用的规范选择"
-                                  : "",
-                              )}
-                            </p>
-                          ) : null}
-                          {step.spec_refs?.length ? (
-                            <p>
-                              检查规范：
-                              {displayText(
-                                step.spec_refs.map(sourceName).join("、"),
-                              )}
-                            </p>
-                          ) : null}
-                          {ports(step.outputs)}
-                          <details>
-                            <summary>推进与确认条件</summary>
-                            <pre>
-                              {displayText(
-                                JSON.stringify(
-                                  {
-                                    condition: step.condition,
-                                    completion: step.completion,
-                                    confirmation: step.confirmation,
-                                    budget: step.budget,
-                                  },
-                                  null,
-                                  2,
-                                ),
-                              )}
-                            </pre>
-                          </details>
+                            {displayText(
+                              step.executor.work_binding
+                                ? " · 按工作已采用的规范选择"
+                                : "",
+                            )}
+                          </p>
+                        ) : null}
+                        {step.required_skill_refs?.length ? (
+                          <p>
+                            方法 Skill：
+                            {displayText(
+                              step.required_skill_refs
+                                .map(sourceName)
+                                .join("、"),
+                            )}
+                          </p>
+                        ) : null}
+                        {step.spec_refs?.length ? (
+                          <p>
+                            检查规范：
+                            {displayText(
+                              step.spec_refs.map(sourceName).join("、"),
+                            )}
+                          </p>
+                        ) : null}
+                        {ports(step.outputs)}
+                        {operations.length ? (
+                          <section aria-label="阶段内步骤">
+                            {operations.map(renderStep)}
+                          </section>
+                        ) : null}
+                        <details>
+                          <summary>推进与确认条件</summary>
+                          <pre>
+                            {displayText(
+                              JSON.stringify(
+                                {
+                                  condition: step.condition,
+                                  completion: step.completion,
+                                  confirmation: step.confirmation,
+                                  budget: step.budget,
+                                },
+                                null,
+                                2,
+                              ),
+                            )}
+                          </pre>
                         </details>
-                      ))}
-                  </section>
-                ))}
+                      </details>
+                    );
+                  };
+                  return (
+                    <section key={stage.key}>
+                      <h4>{displayText(stage.name)}</h4>
+                      {stage.description ? (
+                        <MarkdownPreview text={stage.description} />
+                      ) : null}
+                      {node.content.steps
+                        .filter((step: Row) => step.stage === stage.key)
+                        .map(renderStep)}
+                    </section>
+                  );
+                })}
               </>
             ) : (
               <>
