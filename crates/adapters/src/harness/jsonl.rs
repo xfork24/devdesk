@@ -1303,7 +1303,6 @@ mod tests {
                    "rawInput":{"value":"input-canary"}}),
             json!({"sessionUpdate":"tool_call_update","toolCallId":"call-id","status":"completed",
                    "rawOutput":"output-canary","content":[{"text":"output-canary"}]}),
-            json!({"sessionUpdate":"agent_message_chunk","content":{"text":"delta-canary"}}),
         ] {
             let frame = json!({
                 "method":"session/update","params":{"sessionId":"session","update":update}
@@ -1311,6 +1310,25 @@ mod tests {
             assert_eq!(journal.inbound(frame.clone()).unwrap(), Some(frame.clone()));
             journal.append("in", &frame).unwrap();
         }
+        let short_chunk = json!({
+            "method":"session/update",
+            "params":{"sessionId":"session","update":{"sessionUpdate":"agent_message_chunk","content":{"text":"delta-canary"}}}
+        });
+        // Shorter than the secret redaction window (`fixture-credential`), so held back until more bytes arrive.
+        assert_eq!(journal.inbound(short_chunk.clone()).unwrap(), None);
+        journal.append("in", &short_chunk).unwrap();
+        let trailing_chunk = json!({
+            "method":"session/update",
+            "params":{"sessionId":"session","update":{"sessionUpdate":"agent_message_chunk","content":{"text":" safe trailing text beyond window"}}}
+        });
+        let flushed = journal.inbound(trailing_chunk.clone()).unwrap().unwrap();
+        assert!(
+            flushed["params"]["update"]["content"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("delta-canary")
+        );
+        journal.append("in", &trailing_chunk).unwrap();
         let tool = json!({"method":"session/update","params":{"sessionId":"session","update":{
             "sessionUpdate":"tool_call_update","toolCallId":"bash-id","status":"completed",
             "rawInput":{"command":"printf fixture-credential"},"rawOutput":"output fixture-credential"
