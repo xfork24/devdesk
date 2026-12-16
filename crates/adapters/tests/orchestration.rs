@@ -4721,6 +4721,152 @@ fn signing_a_delegation_wakes_an_idle_manager_without_a_registered_watch_once() 
 }
 
 #[test]
+fn adopting_a_delegation_accepts_same_round_technical_retry_and_rejects_rework_round() {
+    use devdesk_core::workflow_delegation::{self as ledger, NAMESPACE};
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let root = start(&e, document());
+    let run0 = runtime(&e, &root);
+    let plan_rev = run0["runtime"]["active_plan_revision_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let e0_id = run0["runtime"]["steps"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    // Simulate a technical failure on E0 and a same-round technical retry producing E1 (retry_of = Some(E0)).
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let row = state.governance.iter_mut().find(|r| r.id == root).unwrap();
+            let mut inst: ConfiguredWorkflowInstance =
+                serde_json::from_value(row.data.clone()).unwrap();
+            let mut old = inst.steps[0].clone();
+            old.status = StepExecutionStatus::Failed;
+            let e1_id = "retry-exec-1".to_owned();
+            let mut next = old.clone();
+            next.id = e1_id;
+            next.status = StepExecutionStatus::Completed;
+            next.retry_of = Some(old.id.clone());
+            next.previous_execution_id = Some(old.id.clone());
+            inst.steps[0] = next;
+            row.data = serde_json::to_value(&inst).unwrap();
+            row.revision += 1;
+            row.content_hash = content_digest(&row.refs, &row.data);
+            let mut hist = row.clone();
+            hist.id = format!("workflow-history:{}", old.id);
+            hist.r#type = "workflow_execution_history".into();
+            hist.definition_id = old.id.clone();
+            hist.name = "技术重试历史".into();
+            hist.version = 1;
+            hist.revision = 1;
+            hist.supersedes = None;
+            hist.immutable = true;
+            hist.refs.clear();
+            hist.data = serde_json::to_value(&old).unwrap();
+            hist.content_hash = content_digest(&hist.refs, &hist.data);
+            state.governance.push(hist);
+            Ok(json!({}))
+        })
+        .unwrap();
+
+    let ticket1 = "ticket-same-round-retry";
+    let report = json!({"status":"completed","outputs":{"result":{"ok":true}}});
+    let digest = configuration_hash(&report);
+    let row1 = e
+        .store
+        .extension_state_put(
+            NAMESPACE,
+            &format!("out:{ticket1}"),
+            Some(0),
+            &json!({
+                "id": ticket1, "root": root, "member": root, "execution": e0_id,
+                "plan_revision": plan_rev, "status": "reported",
+                "report": report, "report_digest": digest, "deadline": u64::MAX
+            }),
+        )
+        .unwrap();
+    e.store
+        .extension_state_put(
+            NAMESPACE,
+            &format!("root:{root}"),
+            Some(0),
+            &json!({"pending": [ticket1]}),
+        )
+        .unwrap();
+
+    let accepted = ledger::review(&e, ticket1, row1.revision, "test-reviewer", &digest).unwrap();
+    assert_eq!(accepted["status"], "accepted");
+
+    // Now simulate a rework to round 2 (retry_of = None) -> adopting a ticket from round 1 MUST be rejected.
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let row = state.governance.iter_mut().find(|r| r.id == root).unwrap();
+            let mut inst: ConfiguredWorkflowInstance =
+                serde_json::from_value(row.data.clone()).unwrap();
+            let mut prev = inst.steps[0].clone();
+            prev.status = StepExecutionStatus::Completed;
+            let mut reworked = prev.clone();
+            reworked.id = "rework-exec-2".to_owned();
+            reworked.round += 1;
+            reworked.retry_of = None;
+            reworked.previous_execution_id = Some(prev.id.clone());
+            inst.steps[0] = reworked;
+            row.data = serde_json::to_value(&inst).unwrap();
+            row.revision += 1;
+            row.content_hash = content_digest(&row.refs, &row.data);
+            let mut hist = row.clone();
+            hist.id = format!("workflow-history:{}", prev.id);
+            hist.r#type = "workflow_execution_history".into();
+            hist.definition_id = prev.id.clone();
+            hist.name = "返工历史".into();
+            hist.version = 1;
+            hist.revision = 1;
+            hist.supersedes = None;
+            hist.immutable = true;
+            hist.refs.clear();
+            hist.data = serde_json::to_value(&prev).unwrap();
+            hist.content_hash = content_digest(&hist.refs, &hist.data);
+            state.governance.push(hist);
+            Ok(json!({}))
+        })
+        .unwrap();
+
+    let ticket2 = "ticket-prior-rework-round";
+    let row2 = e
+        .store
+        .extension_state_put(
+            NAMESPACE,
+            &format!("out:{ticket2}"),
+            Some(0),
+            &json!({
+                "id": ticket2, "root": root, "member": root, "execution": "retry-exec-1",
+                "plan_revision": plan_rev, "status": "reported",
+                "report": report, "report_digest": digest, "deadline": u64::MAX
+            }),
+        )
+        .unwrap();
+    let root_row = e
+        .store
+        .extension_state_get(NAMESPACE, &format!("root:{root}"))
+        .unwrap()
+        .unwrap();
+    e.store
+        .extension_state_put(
+            NAMESPACE,
+            &format!("root:{root}"),
+            Some(root_row.revision),
+            &json!({"pending": [ticket2]}),
+        )
+        .unwrap();
+    let err = ledger::review(&e, ticket2, row2.revision, "test-reviewer", &digest).unwrap_err();
+    assert!(
+        err.message.contains("原工作已修订或暂停，不能采用"),
+        "unexpected error: {err:?}"
+    );
+}
+
+#[test]
 fn signing_an_unchanged_waiting_gate_wakes_the_idle_manager() {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());

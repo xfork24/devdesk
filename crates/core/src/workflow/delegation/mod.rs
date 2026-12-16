@@ -2,11 +2,15 @@
 //! The stable receiver identity and command keys allow the sender to redeliver.
 use crate::{
     Engine, ExtensionRecord, PlatformToolRequest, concurrency::*, now,
+    platform_facts::{one, restored},
     workflow_commits::WorkflowHeaderFacts, workflow_resources::version,
 };
-use devdesk_domain::{Result, StepExecutionStatus, configuration_hash, err, require};
+use devdesk_domain::{
+    Result, StepExecution, StepExecutionStatus, configuration_hash, err, require,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeSet;
 
 mod observed;
 pub(crate) mod service;
@@ -785,6 +789,56 @@ pub fn receive(
     item(engine, &local)
 }
 
+fn active_execution_matches(
+    engine: &Engine,
+    active: &WorkflowHeaderFacts,
+    target_execution: &str,
+) -> Result<(bool, Vec<ResourceVersion>)> {
+    if target_execution.is_empty() {
+        return Ok((false, Vec::new()));
+    }
+    if active.instance.steps.iter().any(|s| s.id == target_execution) {
+        return Ok((true, Vec::new()));
+    }
+    let mut guards = Vec::new();
+    for step in &active.instance.steps {
+        if step.plan_revision_id != active.instance.active_plan_revision_id {
+            continue;
+        }
+        let mut previous = step.retry_of.clone();
+        let mut seen = BTreeSet::new();
+        while let Some(id) = previous {
+            if !seen.insert(id.clone()) || seen.len() > 32 {
+                break;
+            }
+            let history = one(engine.store.as_ref(), "workflow_history_source", &id)?;
+            if history.value.is_none() {
+                break;
+            }
+            let record = restored(engine, &history)?;
+            if record.r#type != "workflow_execution_history" || !record.immutable {
+                break;
+            }
+            let old: StepExecution =
+                serde_json::from_value(engine.store.restore_runtime_value(&record.data)?)
+                    .map_err(|e| err("storage", e.to_string()))?;
+            if old.workflow_instance_id != step.workflow_instance_id
+                || old.node_id != step.node_id
+                || old.round != step.round
+                || old.plan_revision_id != step.plan_revision_id
+            {
+                break;
+            }
+            guards.push(version(&history));
+            if old.id == target_execution {
+                return Ok((true, guards));
+            }
+            previous = old.retry_of;
+        }
+    }
+    Ok((false, guards))
+}
+
 /// Reattach observation to a recovered execution on an older Host. No new
 /// request, budget, owner, material handoff or workflow launch is permitted.
 pub fn resume_observation(
@@ -808,6 +862,8 @@ pub fn resume_observation(
         key(&format!("job:{id}")),
     ])?;
     let active = WorkflowHeaderFacts::read(engine, field("member")?)?;
+    let (execution_active, retry_guards) =
+        active_execution_matches(engine, &active, original["execution"].as_str().unwrap_or(""))?;
     let at = now();
     require(
         rows[0].revision == record.revision
@@ -824,11 +880,7 @@ pub fn resume_observation(
             && active.instance.active_plan_revision_id == original["plan_revision"]
             && !active.instance.paused
             && !active.instance.cancel_requested
-            && active
-                .instance
-                .steps
-                .iter()
-                .any(|s| s.id == original["execution"]),
+            && execution_active,
         "委托已过期、被取代或原工作状态不允许续接",
     )?;
     let mut next = original.clone();
@@ -842,6 +894,7 @@ pub fn resume_observation(
     events.push(json!({"status":"running","at":at,"prior_revision":record.revision,"prior_digest":original["report_digest"],"resumed_by":subject,"reason":reason}));
     let mut reads = rows.iter().map(version).collect::<Vec<_>>();
     reads.push(version(&active.header));
+    reads.extend(retry_guards);
     let change = PreparedChangeSet {
         command_id: format!("observe:{id}:{}", record.revision),
         fingerprint: configuration_hash(&next["operator_command"]),
@@ -944,15 +997,13 @@ pub(crate) fn review_report(
         "回报版本、时限或执行状态不允许签收",
     )?;
     let active = WorkflowHeaderFacts::read(engine, original["member"].as_str().unwrap_or(""))?;
+    let (execution_active, retry_guards) =
+        active_execution_matches(engine, &active, original["execution"].as_str().unwrap_or(""))?;
     require(
         active.instance.active_plan_revision_id == original["plan_revision"]
             && !active.instance.cancel_requested
             && !active.instance.paused
-            && active
-                .instance
-                .steps
-                .iter()
-                .any(|s| s.id == original["execution"]),
+            && execution_active,
         "原工作已修订或暂停，不能采用",
     )?;
     let mut next = original.clone();
@@ -972,6 +1023,7 @@ pub(crate) fn review_report(
         .retain(|k| k != id);
     let mut guards = rows.iter().map(version).collect::<Vec<_>>();
     guards.push(version(&active.header));
+    guards.extend(retry_guards);
     // A manager can finish its Turn before registering a ticket watch. Publish
     // the transition in the source root's durable stream in the very same commit.
     let event = ResourceKey::new("event_entry", format!("delegation-accepted:{id}"));
