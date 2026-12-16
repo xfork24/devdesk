@@ -133,12 +133,29 @@ impl Engine {
             .any(|p| p.delivery_ref == reference && p.content_checks);
         let transported_report = if content_report {
             normalize_content_report_draft(value)?
+        } else if delivery.data["content_schema"]["type"] == "object"
+            && let Some(encoded) = value.as_str()
+        {
+            require(encoded.len() <= SPEC_VALUE_LIMIT, "待检查草稿超过 8 MiB")?;
+            let decoded: Value = serde_json::from_str(encoded)
+                .map_err(|e| err("schema_validation", format!("待检查草稿 JSON 无效: {e}")))?;
+            require(
+                decoded.is_object(),
+                "value 要求 JSON 对象，请直接传 JSON 对象",
+            )?;
+            Some(decoded)
         } else {
             None
         };
         let catalog = self.store.configuration_snapshot()?;
+        let string_object_transport = !content_report && transported_report.is_some();
         let value = transported_report.as_ref().unwrap_or(value);
         let mut report = self.lint_delivery_value(&catalog.state, delivery, value)?;
+        if string_object_transport {
+            report["transport_note"] = json!(
+                "本次 spec.lint 收到 JSON 字符串形式的草稿，已按对象解析完成预检；最终工作流 outputs.<port> 必须直接提交 JSON 对象，不得序列化为字符串。"
+            );
+        }
         if content_report {
             let selected = one(
                 self.store.as_ref(),

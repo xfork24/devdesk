@@ -110,17 +110,25 @@ fn shape_error(
     if args.as_object()?.len() != 2 {
         return Some("工作流不接受额外参数");
     }
-    // Review reports support their own string transport for evidence locations.
-    if args["value"].is_string()
+    // Untyped tool arguments on some providers serialize object drafts as a
+    // JSON string. Reject invalid/non-object strings here while letting valid
+    // JSON object drafts reach the shared read-only Spec checker.
+    if let Some(encoded) = args["value"].as_str()
         && outputs.values().any(|p| p.delivery_ref == reference)
         && !outputs
             .values()
             .any(|p| p.delivery_ref == reference && p.content_checks)
         && requires_object()
     {
-        return Some(
-            "value 要求 JSON 对象，实际是字符串。保留 delivery_ref，只改 value 的传参类型",
-        );
+        let valid_json_object = encoded.len() <= SPEC_VALUE_LIMIT
+            && serde_json::from_str::<Value>(encoded)
+                .ok()
+                .is_some_and(|decoded| decoded.is_object());
+        if !valid_json_object {
+            return Some(
+                "value 要求 JSON 对象，实际是无效字符串或非对象。保留 delivery_ref，只改 value 的传参类型",
+            );
+        }
     }
     None
 }

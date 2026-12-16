@@ -76,7 +76,7 @@ impl WorkflowCommit<'_> {
         resources: &WorkflowResources,
         cancelled: bool,
     ) -> Result<()> {
-        if resources.execution.status != StepExecutionStatus::WaitingInput {
+        if !cancelled && resources.execution.status != StepExecutionStatus::WaitingInput {
             return Ok(());
         }
         let waiting = one(
@@ -104,6 +104,9 @@ impl WorkflowCommit<'_> {
                     .as_u64()
                     .and_then(|v| v.checked_add(1))
                     == Some(control);
+            let matching_revision = args["expected_step_revision"]
+                .as_u64()
+                .is_some_and(|expected| expected <= resources.step.revision);
             if raw["type"] != "workflow_pending_decision"
                 || raw["definition_id"] != resources.record.id
                 || raw["data"]["status"] != "pending"
@@ -111,10 +114,14 @@ impl WorkflowCommit<'_> {
                 || raw["data"]["plan_revision_id"] != instance.active_plan_revision_id
                 || request["operation"] != "workflow.step.input"
                 || args["plan_revision_id"] != instance.active_plan_revision_id
-                || args["instance_id"] != resources.record.id
+                || args["instance_id"]
+                    .as_str()
+                    .is_some_and(|v| v != resources.record.id)
                 || args["execution_id"] != resources.execution.id
-                || args["step"] != resources.execution.step
-                || args["expected_step_revision"] != resources.step.revision
+                || args["step"]
+                    .as_str()
+                    .is_some_and(|v| v != resources.execution.step)
+                || !matching_revision
                 || (args["control_version"] != control && !before_cancel)
             {
                 continue;
@@ -128,7 +135,7 @@ impl WorkflowCommit<'_> {
             let mut data = pending.data.clone();
             data["status"] = json!("withdrawn");
             data["resolution_reason"] = json!(if cancelled {
-                "等待补件的执行已取消"
+                "等待补件的执行已取消或被新轮次替代"
             } else {
                 "原执行已通过正式输入入口收到答复"
             });
@@ -780,6 +787,9 @@ impl Engine {
             }
             _ => return Err(err("method_not_found", "未知执行控制")),
         };
+        if next.id != resources.execution.id {
+            commit.withdraw_input_requests(resources, true)?;
+        }
         commit.decision(
             root,
             Some(&resources.execution),

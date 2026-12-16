@@ -9058,13 +9058,13 @@ fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_draft
     let valid = json!({"summary":"corrected"});
     let harness = Arc::new(PlatformCallingAgent {
         call_tool: Some("devdesk_spec_lint".into()),
-        call_arguments: Some(
-            json!({"delivery_ref":reference,"value":json!({"summary":"private one"}).to_string()}),
-        ),
+        call_arguments: Some(json!({"delivery_ref":reference,"value":"not json private one"})),
         next_lint_calls: vec![
             json!({"delivery":{"summary":"private two"}}),
-            json!({"delivery_ref":reference,"value":json!({"summary":"private three"}).to_string()}),
+            json!({"delivery_ref":reference,"value":"[\"private three\"]"}),
             json!({"delivery":{"summary":"private four"}}),
+            json!({"delivery_ref":reference,"value":json!({}).to_string()}),
+            json!({"delivery_ref":reference,"value":valid.to_string()}),
             json!({"delivery_ref":reference,"value":{}}),
             json!({"delivery_ref":reference,"value":valid}),
         ],
@@ -9082,9 +9082,9 @@ fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_draft
             "outputs":{"draft":{"delivery_ref":reference}}
         }),
     );
-    drive_platform_fixture(&e, 30);
+    drive_platform_fixture(&e, 40);
     let receipts = harness.replies.lock().unwrap();
-    assert_eq!(receipts.len(), 6);
+    assert_eq!(receipts.len(), 8);
     for (i, r) in receipts.iter().take(4).enumerate() {
         assert!(!r.success);
         let error = &r.error.as_ref().unwrap()["error"];
@@ -9108,14 +9108,149 @@ fn workflow_lint_stops_alternating_invalid_envelopes_but_accepts_corrected_draft
             "缺少必填字段 value"
         }));
     }
-    for (receipt, valid) in receipts[4..].iter().zip([false, true]) {
-        assert!(receipt.success);
-        assert_eq!(
-            receipt.structured_content.as_ref().unwrap()["structure_valid"],
-            valid
-        );
+    for (index, (receipt, expected_valid)) in receipts[4..]
+        .iter()
+        .zip([false, true, false, true])
+        .enumerate()
+    {
+        assert!(receipt.success, "call {} failed: {receipt:?}", index + 4);
+        let body = receipt.structured_content.as_ref().unwrap();
+        assert_eq!(body["structure_valid"], expected_valid);
+        assert_eq!(body.get("transport_note").is_some(), index < 2);
     }
     assert_eq!(instance(&e, &run["id"])["status"], "completed");
+}
+
+#[test]
+fn direct_step_input_withdraws_controller_pending_decision_without_optional_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    let harness = Arc::new(RecordingAgent::default());
+    e.harness = harness.clone();
+    harness.responses.lock().unwrap().push(json!({
+        "status": "needs_input",
+        "input_kind": "business_decision",
+        "summary": "Need timezone rule from business requester",
+        "outputs": {}
+    }));
+    let (role, agent) = research_agent(&e);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({"outputs":{"document":{"delivery_ref":"fixture-delivery-object:1"}}}),
+    );
+    let root = run["id"].as_str().unwrap();
+    drive(&e, 8);
+    command(
+        &e,
+        "orchestration.open",
+        Some(root),
+        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"}),
+    )
+    .unwrap();
+    command(
+        &e,
+        "workflow.driver.select",
+        Some(root),
+        json!({"mode":"agent"}),
+    )
+    .unwrap();
+    let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
+    let entry = &view["steps"][0];
+    let execution = &entry["execution"];
+    assert_eq!(entry["recovery"]["kind"], "input_review");
+    // Controller creates a workflow.step.input pending decision WITHOUT optional
+    // instance_id or step keys in arguments (matching the real tool schema).
+    let pending_args = json!({
+        "plan_revision_id": view["runtime"]["active_plan_revision_id"],
+        "control_version": view["runtime"]["control_version"],
+        "expected_step_revision": entry["step_revision"],
+        "execution_id": execution["id"],
+        "input": "请确认业务日时区"
+    });
+    let ask = json!({
+        "instance_id": root,
+        "plan_revision_id": view["runtime"]["active_plan_revision_id"],
+        "expected_revision": view["record"]["revision"],
+        "control_version": view["runtime"]["control_version"],
+        "operation": "workflow.step.input",
+        "reason": "Need timezone decision from human.",
+        "arguments": pending_args,
+        "interaction": {
+            "title": "补充事实",
+            "background": "等待业务方确认时区",
+            "requested_action": "请确认时区",
+            "completed_work": "已读取原输入",
+            "review_summary": "仅业务方能确认时区",
+            "materials": [],
+            "evidence": [{"instance_id": root, "execution_id": execution["id"], "label": "原执行", "purpose": "时区待决"}]
+        }
+    });
+    *harness.native_steps.lock().unwrap() = vec![
+        (
+            "workflow.execution.inspect".into(),
+            json!({"instance_id": root, "execution_id": execution["id"]}),
+        ),
+        ("workflow.decision.request".into(), ask),
+    ];
+    for _ in 0..12 {
+        e.drive_controllers().unwrap();
+        drive(&e, 1);
+        if e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .iter()
+            .any(|r| r.r#type == "workflow_pending_decision")
+        {
+            break;
+        }
+    }
+    let pending = e
+        .store
+        .snapshot()
+        .unwrap()
+        .governance
+        .iter()
+        .find(|r| r.r#type == "workflow_pending_decision")
+        .cloned()
+        .expect("controller should create pending decision");
+    assert_eq!(pending.data["status"], "pending");
+
+    // Direct human answer (such as external website service.respond -> workflow.step.input)
+    // must immediately withdraw the pending decision even when instance_id/step were omitted.
+    harness.responses.lock().unwrap().push(json!({
+        "status": "completed",
+        "summary": "Recorded timezone rule",
+        "outputs": {"document": {"timezone": "Asia/Singapore"}}
+    }));
+    command(
+        &e,
+        "workflow.step.input",
+        Some(root),
+        json!({
+            "step": "study",
+            "execution_id": execution["id"],
+            "expected_step_revision": entry["step_revision"],
+            "plan_revision_id": view["runtime"]["active_plan_revision_id"],
+            "control_version": view["runtime"]["control_version"],
+            "input": "Asia/Singapore"
+        }),
+    )
+    .unwrap();
+    let updated = e
+        .store
+        .snapshot()
+        .unwrap()
+        .governance
+        .into_iter()
+        .find(|r| r.id == pending.id)
+        .unwrap();
+    assert_eq!(
+        updated.data["status"], "withdrawn",
+        "direct workflow.step.input must withdraw pending decision without instance_id/step"
+    );
 }
 
 #[test]
