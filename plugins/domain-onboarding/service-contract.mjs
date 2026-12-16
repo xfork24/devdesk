@@ -171,7 +171,7 @@ export function publishServiceFlow(files, defaults) {
         "以当前 recovery.status、operation 和 continue_operation 为准。有证据且允许 workflow.step.input 才向原执行补交。仅允许 workflow.step.retry 时给出针对上次失败的不同动作及验证方法，检查 dispatch_required 并按新执行派发。若仅封套无效，说明具体字段或解析位置，要求保留原工作并补全 summary，不重发委托。无新措施、额度耗尽或授权不足时按平台指引报告已试动作和阻塞原因，停止自动重试。",
         "接入服务型定义使用 sdk.domain-package.v2 与原委托签收流程。业务、研发授权、验收、上线均交给原专责人。只传达正式决定，未获批不得替人确认。",
         "核对已签 delivery_route 与 implement.route。delegated 必须见到同一请求键、当前请求修订及目标的真实原票。回报后核实 report 的合入、独立测试与受管构建依据，通过 workflow.delegation.adopt 传 delegation_id、expected_revision（原票当前账本修订）及 report_digest 签收。证据不足先请求受托方补证。",
-        "签收后准备好本次 H1 和原票签收依据。verify_delivery 因缺少委托证据请求 needs_manager 时，按上述恢复规则补充已核实的 report_digest、合入提交、独立测试和受管制品凭证。不得把 implement 的委托申请当成交付报告，也不得替复核岗作结论。",
+        "委托路径先签收本次回报，再派发 verify_delivery。implement 记录发单时的状态，不能据此判断当前签收状态。复核岗请求 needs_manager 时核实同一根和同一修订，按上述恢复规则补充已核实的 report_digest、合入提交、独立测试和受管制品凭证。补交动作不超过 2048 字符，优先提供原票引用。不得因旧快照重复发单或替复核岗作结论。",
         "H2 退回先区分报告问题、交付缺陷和需求变更。已核实的交付缺陷若在原 H1 内，按正式返工流程预演退回 implement，保留 H1 和授权，写明可公开复现样例与不符合项。工程岗按原键递增修订，引用原票和回报摘要申请 package-repair。新候选重新独立核验、试装和签署，不得沿用旧候选的批准。变更需求须另行确认，不能假借修复。",
       ].join("\n");
   });
@@ -185,6 +185,26 @@ export function publishServiceFlow(files, defaults) {
     4,
     (row) => {
       row.capability_ref = cap;
+    },
+  );
+  // Keep prior bindings immutable. Reviewers may inspect the current root's
+  // ledger independently, without authority to offer or adopt work.
+  const reviewCapability = append(
+    "capability",
+    "cap.role.reviewer",
+    2,
+    3,
+    (row) => {
+      row.tools.push("builtin-tool-workflow-delegation-inspect:1");
+    },
+  );
+  defaults.role_agent_bindings["domain-onboarding.role.reviewer:1"] = append(
+    "agent",
+    "agent.role.reviewer",
+    2,
+    3,
+    (row) => {
+      row.capability_ref = reviewCapability;
     },
   );
   const shape = record({
@@ -433,6 +453,14 @@ export function publishServiceFlow(files, defaults) {
         step.outputs.result.delivery_ref = refs.implementation;
         enforceCompletion(step, "definition", [["delivery_route", "route"]]);
       }
+      if (step.key === "verify_delivery")
+        step.task_instructions = [
+          "独立核对已签定义。direct 路径只核对配方和公开接口，不查委托。",
+          "delegated 路径的 inputs.implementation 是发单时的快照，offered 不能说明当前仍未交付。每次复核都要用 query.workflow_delegation({}) 查本根 latest_by_key，核对 inputs.definition.blueprint.domain 对应的最新票与 inputs.implementation.delegation_id 一致，再用 query.workflow_delegation({delegation_id}) 读取该票真实回报。",
+          "核对 request_key、request_revision、status=accepted、report_digest、report.status=completed。检查 report.package 的合入提交、源和候选回归、受管制品与签名，结合独立测试依据复核。修复须查 repair_of 对应的原签收证据，原包通过不能证明本次修复通过。逐项在 checks 中记录真实证据。",
+          "缺工具、票据不符或证据不足时，向主管报告具体缺项和已查凭证，请求补充原票依据。不得猜测、代签、重发委托或仅因发单时的状态退回实现。",
+          envelope,
+        ].join("\n");
       if (["verify_delivery", "acceptance", "handover"].includes(step.key))
         step.task_instructions +=
           "\n完成时分别填写顶层 summary（执行摘要）和 outputs.result.summary（独立核验结论）。outputs 仅含 result，不能放 outputs.summary。outputs.result.checks 逐项写简短的证据字符串，其他必填字段遵循当前冻结契约。";

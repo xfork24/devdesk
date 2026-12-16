@@ -231,6 +231,16 @@
 - 09:25 `b2685ecf` 已由主管接纳。核对三次交付中 `source_ref` 去重后依次为 6、7、5 项，未列入当轮冻结输入的为 2、2、0 项。最后一次在说明中仍保留两份独立测试回执。见 `p6/resume4/delivery-locations.json`。当时使用原 Host，修复动作由主管给出，不能据此宣称新版自动诊断已经在该轮使用。
 - 09:26 本地模拟 PR #5 合入 `af3b9146`，相对 `1e4805f3` 仅增加 `runtime/worker.mjs` 五行和独立回归文件 `trailing-quantity.test.mjs`，原用例未删改，Feature 进入整体验收。`retryCore-evidence.log` 的主管恢复、自修复、子步骤保留原文件与重试动作等 4+1 项通过，`static-evidence.log` 通过。
 
+- 09:30 Feature 评审 `f3c264cd` 因行号 `end` 重复出现在 `locator` 外部被拒。研发主管自动重试 `c939283d` 的 `repair_history`、原始错误、纠正动作均核实，明确行号只能写入 `locator`。09:34 同步骤通过，无人工提示。`p6/resume4/feature-review-feedback.json` 可查。`3ea5938d` 对应的 `static-loc`、`reHost-loc`、`packBoth-loc`、`manifest-loc`、`R-loc` 检查通过。
+- 09:37 产品意见通过，`p6/resume4/candidate.log` 核对 Agent 六次证据读取、独立测试、回归、工程审批和待合入提交。受管投影移除 `tests/.devdesk` 验证文件，较 `1e4805f3` 仅改处理器五行。产品意见披露既有案例回执数量不足。操作员在断网只读容器内，对修复前后处理器各执行九次，用本地文件回执比对行明细、汇总、整批拒绝行为，另测三个缺末列样例。见 `p6/resume4/individual-cases/`，不代替实际 Host 试装。组合错误优先级未约定。09:39 按 `5aaa2348` 技术审批，本地模拟 PR #6 合入 `4e20732f`。
+- 09:39 发现接入主管也因磁盘低于 4 GiB 暂停，无生效动作。核实原会话写者全已释放且可用约 11 GiB 后执行 `orchestration.resume`，原根从修订 283 恢复。见 `p6/resume4/source-runtime-space.json`。09:40 研发 Feature 完成并回报。初次审计读取时票仍为 `reported`，签收断言未通过。09:41 接入主管自行核实并签收 `5fa740ce` 后，`audit-accepted.log` 对照真实回执、签名、Git 与归档内容通过。新交付包 `50a87be33a1fa254189b02b8375029bb2177ed49a3cf3d9a5b935482f43929e1` 的处理器复核无末列、留空、引号空值三种写法，均拒绝整批、给出 `E_MISSING_QUANTITY` 和第 3 行，见 `p6/challenge-50a87be33a.json`。
+
+### 原票签收和 H2 复验
+
+- 09:42 `verify_delivery` 的 `a69b9093` 返回 `needs_manager`。实现岗保存的是发单时的 `offered` 快照。复核岗当时没有查询本根委托的权限，未见到稍后的签收。操作员提醒主管按原票核对（`frozen-offer-feedback.json`），主管复查真实状态后首次补交超长，随后缩短为 1831 字符，包含本次委托、签收回报、提交、受管归档和回归依据。原执行重新核验通过。见 `p6/resume4/verified-review-input.json`。没有新建修订或修改原始输出。
+- 09:46 原根受管构建与签收包逐字节一致。新候选 `50a87be3` 单独通过全部九项隔离试装，验收执行 `0678539c` 保留 H2 的退回理由和第 3 行缺列复现要求。
+- 后续候选给复核角色增加已有的当前根委托只读查询工具，默认角色用新修订，保留旧绑定。指引核实最新修订和签收依据，禁止按发单快照重新发单。没有新增发单、签收或访问受托方项目的权限。超长补证明确指出 2048 字符边界。`onpack-signed-review`、`onboard-signed-review`、`static-signed-review` 和 `retryCore-signed-review` 通过。检查覆盖候选工具清单、隔离安装与恢复行为，不能把原执行的主管补证记为新角色的独立工具调用。
+
 ### 经验及递归改进
 
 真实建议、方法、评价与反馈记录见 [E2 五次试验](ENGINEERING.md)。127 份真实测量中，两轮候选得分达到 15/15，独立评审仍拒绝。其余试验分别遇到协议错误、来源引用缺失和普通编号误报。没有把提议写入项目默认版本。`experience-rc.log` 和 `rust.log` 检查实例、历史修订和项目范围。`core-after.log` 与 `E3.log` 核对 Workflow 及平台入口各自要求的授权、来源和回执。`eDec-rsi.log` 14 项通过，包括十次反馈共用一份原请求、独立试验根、撤权、重启后评价保留和指定操作员授权。该检查不证明已产生真实生产工程变更。

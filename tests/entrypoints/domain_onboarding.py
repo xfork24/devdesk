@@ -62,6 +62,36 @@ def check(client, archive):
             "defect",
         ):
             assert field in handoff
+        review = operations["verify_delivery"]
+        assert "delegation-join" in review["tags"]
+        for field in (
+            "latest_by_key",
+            "implementation.delegation_id",
+            "query.workflow_delegation",
+            "request_revision",
+            "status=accepted",
+            "report_digest",
+            "report.package",
+            "repair_of",
+        ):
+            assert field in review["task_instructions"]
+        capabilities = {
+            f"{row['identity']}:{row['revision']}": row["tools"]
+            for row in definitions("capability")
+        }
+        agents = {
+            f"{row['identity']}:{row['revision']}": capabilities[row["capability_ref"]]
+            for row in definitions("agent")
+            if row["role_ref"] == review["executor"]["role_ref"]
+        }
+        inspect = "builtin-tool-workflow-delegation-inspect:1"
+        assert inspect not in agents["domain-onboarding.agent.role.reviewer:2"]
+        for ref in (
+            "domain-onboarding.agent.role.reviewer:3",
+            "domain-onboarding.agent.role.reviewer.pi:1",
+        ):
+            assert [t for t in agents[ref] if "delegation" in t] == [inspect]
+        assert "2048" in coordinator
         assert [
             s["key"] for s in plan["steps"] if s.get("confirmation") == "human"
         ] == ["definition", "acceptance", "release"]
