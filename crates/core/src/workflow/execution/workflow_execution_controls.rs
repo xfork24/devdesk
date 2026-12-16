@@ -667,11 +667,12 @@ impl Engine {
                 } else {
                     input
                 };
-                if resources
-                    .execution
-                    .failure
-                    .as_ref()
-                    .is_some_and(|failure| failure.code == "platform_material_needed")
+                if !matches!(context.actor(), WorkflowActor::Human)
+                    && resources
+                        .execution
+                        .failure
+                        .as_ref()
+                        .is_some_and(|failure| failure.code == "platform_material_needed")
                 {
                     require(
                         commit.material_input.is_some(),

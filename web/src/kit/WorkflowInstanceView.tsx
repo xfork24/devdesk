@@ -1422,10 +1422,45 @@ export function WorkflowInstanceView({
                                   : "重试会沿用本轮输入，保留已有结果和工作区改动。部分外部操作可能重复。"}
                               </p>
                             )}
+                          {platformMaterial && !past && (
+                            <div role="status">
+                              <p>
+                                <strong>等待补充平台材料</strong>
+                                {recovery?.status === "exhausted"
+                                  ? " · 自动转交次数已用完，请直接在下方输入说明或上传所需文件后继续执行。"
+                                  : " · 调度 Agent 正在核对已封存材料；你也可以直接在下方输入说明或上传文件以补充材料。"}
+                              </p>
+                              {(execution.failure?.message ||
+                                execution.reason ||
+                                recovery?.reason) && (
+                                <p className="workflow-reason-text">
+                                  所需材料与说明：
+                                  {displayText(
+                                    execution.failure?.message ||
+                                      execution.reason ||
+                                      recovery?.reason,
+                                  )}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {recovery &&
+                            !past &&
+                            !platformMaterial &&
+                            !reconciling && (
+                              <p role="status">
+                                {recovery.reason
+                                  ? `${displayText(recovery.reason)} `
+                                  : ""}
+                                {recovery.status === "exhausted"
+                                  ? "自动重试已用完，可手动重试。"
+                                  : recovery.reason
+                                    ? ""
+                                    : "调度 Agent 将安排修复和重试。"}
+                              </p>
+                            )}
                           {execution.status === "waiting_input" &&
-                          !cancellationRequested &&
-                          !platformMaterial &&
-                          !recovery ? (
+                          !cancellationRequested ? (
                             <WorkflowStepInput
                               key={`${projectId}:${record.id}:${execution.id}`}
                               request={request}
@@ -1446,28 +1481,6 @@ export function WorkflowInstanceView({
                               }}
                             />
                           ) : null}
-                          {platformMaterial && !past && (
-                            <p role="status">
-                              {recovery?.status === "exhausted"
-                                ? "本轮无法继续补充，等待主管安排下一步。"
-                                : "等待平台材料。调度 Agent 转交已封存的原始材料后继续执行。"}
-                            </p>
-                          )}
-                          {recovery &&
-                            !past &&
-                            !platformMaterial &&
-                            !reconciling && (
-                              <p role="status">
-                                {recovery.reason
-                                  ? `${displayText(recovery.reason)} `
-                                  : ""}
-                                {recovery.status === "exhausted"
-                                  ? "自动重试已用完，可手动重试。"
-                                  : recovery.reason
-                                    ? ""
-                                    : "调度 Agent 将安排修复和重试。"}
-                              </p>
-                            )}
                           {showApproval && (
                             <>
                               {unmet ? (

@@ -40,10 +40,12 @@ export function WorkflowStepInput({
     selected.revision > 0 &&
     selected.plan_revision_id &&
     selected.step_revision > 0;
+  const canSubmitInput = Boolean(input.trim() || materials.length > 0);
   async function submit() {
     setBusy(true);
     setError("");
     try {
+      const effectiveInput = input.trim() || "已上传补充材料";
       const params = {
         project_id: projectId,
         target: selected.instance_id,
@@ -54,7 +56,7 @@ export function WorkflowStepInput({
           expected_step_revision: selected.step_revision,
           execution_id: selected.execution_id,
           step: selected.step,
-          input,
+          input: effectiveInput,
           ...(materials.length ? { materials } : {}),
         },
       };
@@ -87,7 +89,7 @@ export function WorkflowStepInput({
       className="workflow-step-inline-input"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy && !uploading && !stale && ready && input.trim())
+        if (!busy && !uploading && !stale && ready && canSubmitInput)
           void submit();
       }}
     >
@@ -128,7 +130,7 @@ export function WorkflowStepInput({
       {error && <p role="alert">{error}</p>}
       <ActionButton
         type="submit"
-        disabled={busy || uploading || stale || !ready || !input.trim()}
+        disabled={busy || uploading || stale || !ready || !canSubmitInput}
       >
         提交补充输入
       </ActionButton>

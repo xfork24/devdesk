@@ -603,6 +603,53 @@ pub(super) fn execute(
             "scope":"synthetic_only","kind":"workflow.delegation.authorization"}}),
             origin,
         )?;
+        let engine = w.project_engine(Some(project))?;
+        let event_command = format!("delegation-authorized:{id}");
+        let detail = json!({
+            "root_instance_id": root,
+            "instance_id": root,
+            "change": {
+                "kind": "delegation.authorized",
+                "confirmation": id,
+                "destination": dest,
+                "environment": "managed",
+                "scope": "synthetic_only"
+            }
+        });
+        let fingerprint = hash(&(&event_command, &detail));
+        if engine
+            .store
+            .replay_commit(&event_command, &fingerprint)?
+            .is_none()
+        {
+            let event = devdesk_core::concurrency::ResourceKey::new(
+                "event_entry",
+                format!("delegation-authorized:{id}"),
+            );
+            let now_ms = now();
+            let commit = devdesk_core::concurrency::PreparedChangeSet {
+                command_id: event_command,
+                fingerprint,
+                read_set: devdesk_core::concurrency::ReadSet::new(vec![
+                    devdesk_core::concurrency::ResourceVersion {
+                        resource: event.clone(),
+                        revision: 0,
+                    },
+                ])?,
+                changes: vec![devdesk_core::concurrency::ResourceChange {
+                    resource: event,
+                    value: json!({
+                        "target": root,
+                        "kind": "workflow.runtime",
+                        "time": now_ms,
+                        "detail": detail.to_string(),
+                    }),
+                }],
+                result: json!({"authorized": true, "confirmation": id, "destination": dest}),
+                time: now_ms as i64,
+            };
+            let _ = engine.store.commit_changes(&commit)?;
+        }
     } else {
         if gate["signed"] == true || gate["status"] != "waiting_confirmation" {
             return Err(denied());
