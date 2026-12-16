@@ -18,6 +18,7 @@ mod workflow;
 use super::{
     App, Arc, Error, Value, Workspace, err, json, material_processor, materials, sessions,
 };
+pub(crate) use calls::ticket_inputs;
 use devdesk_adapters::domain_packages::DomainPackages;
 use devdesk_core::extension_runtime::now;
 use devdesk_domain::{MaterialRef, Result, configuration_hash as hash, require};

@@ -254,12 +254,28 @@ pub(super) fn dispatch(
     Ok(json!(next))
 }
 
-fn handoff(engine: &Engine, target: &Engine, materials: &Value, id: &str) -> Result<Value> {
+fn handoff(
+    engine: &Engine,
+    target: &Engine,
+    materials: &Value,
+    id: &str,
+    grants: &[Value],
+) -> Result<Value> {
     let list: Vec<MaterialRef> = serde_json::from_value(materials.clone())
         .map_err(|_| err("invalid_params", "材料清单无效"))?;
     require(list.len() <= 32, "委托材料超过上限")?;
     let mut copies = vec![];
     for (i, item) in list.iter().enumerate() {
+        if let Some(grant) = grants.iter().find(|f| {
+            f["origin"]["file_id"] == item.material_id && f["origin"]["sha256"] == item.sha256
+        }) {
+            engine.validate_material(item)?;
+            let reference: MaterialRef = serde_json::from_value(grant["reference"].clone())
+                .map_err(|_| err("storage", "委托文件引用无效"))?;
+            target.validate_material(&reference)?;
+            copies.push(reference);
+            continue;
+        }
         copies.push(engine.share_material(
             target,
             item,
@@ -381,7 +397,8 @@ fn begin(
     super::handoff::validate(source, o, entry)?;
     let mut data = request_data(o, entry)?;
     if data.get("materials").is_some() {
-        data["materials"] = handoff(source, target, &data["materials"], id)?;
+        let grants = crate::services::ticket_inputs(workspace, o)?;
+        data["materials"] = handoff(source, target, &data["materials"], id, &grants)?;
     }
     let context = InvocationContext::domain_frame(Some(project.to_owned()), domain.clone());
     let saved=packages.validate_entity(project,epoch,(kind,&data),|digest,relations,index,artifacts,schema|{
@@ -566,7 +583,7 @@ fn deliver_answer(
     }
     let original = answer_origin(w, &ticket.value)?;
     let transfer = configuration_hash(&(question_id, answer));
-    let files = handoff(&original, target, &answer["materials"], &transfer)?;
+    let files = handoff(&original, target, &answer["materials"], &transfer, &[])?;
     let text = field(answer, "input")?;
     payload["input"] = json!(text);
     if files.as_array().is_some_and(|v| !v.is_empty()) {

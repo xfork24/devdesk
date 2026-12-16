@@ -28,6 +28,40 @@ fn service_nested_limits_cannot_be_enlarged_or_reentered() -> Result<()> {
 }
 
 #[test]
+fn service_ticket_reuses_only_the_exact_child_input() -> Result<()> {
+    let dir = tempfile::tempdir().unwrap();
+    let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
+    let mut db = Ledger::open(&w)?;
+    let ticket = json!({"source":"b","root":"workflow","id":"ticket","request":{"entry":"check","destination":"c"}});
+    let mut c = request("c");
+    c["call_id"] = json!("call");
+    c["parent_request_id"] = json!("b1");
+    c["ticket"] = json!({"source":"b","workflow_id":"workflow","delegation_id":"ticket"});
+    c["contract"] = json!({"delegation_entry":"check"});
+    c["files"] = json!([
+      {"kind":"input","origin":{"request_id":"b1","file_id":"file"}},
+      {"kind":"input","origin":{"request_id":"other"}},
+      {"kind":"result","origin":{"request_id":"b1"}}
+    ]);
+    let key = hash(&(&ticket["source"], &ticket["id"]));
+    assert!(ticket_inputs(&w, &ticket)?.is_empty());
+    db.write(|tx| {
+        tx.put("ticket", &key, &json!({"call_id":"call","child":"c"}))?;
+        tx.save(&mut c, "call.accepted", json!({}))
+    })?;
+    assert_eq!(ticket_inputs(&w, &ticket)?, vec![c["files"][0].clone()]);
+    for field in ["entry", "destination"] {
+        let mut wrong = ticket.clone();
+        wrong["request"][field] = json!("other");
+        assert!(ticket_inputs(&w, &wrong).is_err());
+    }
+    c["status"] = json!("cancelled");
+    db.write(|tx| tx.save(&mut c, "request.cancelled", json!({})))?;
+    assert!(ticket_inputs(&w, &ticket).is_err());
+    Ok(())
+}
+
+#[test]
 fn service_nested_replay_and_cancel_are_ordered() -> Result<()> {
     let dir = tempfile::tempdir().unwrap();
     let w = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;

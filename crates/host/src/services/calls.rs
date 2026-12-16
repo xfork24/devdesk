@@ -197,7 +197,7 @@ fn start(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<()> {
             &e["input"],
         )?;
         require(tx.get("ticket", &k)?.is_none(), "该委托已被其他调用占用")?;
-        tx.put("ticket", &k, &json!(call))?;
+        tx.put("ticket", &k, &json!({"call_id":call,"child":c["id"]}))?;
         c["ticket"] =
             json!({"source":r["project_id"],"workflow_id":e["workflow_id"],"delegation_id":ticket});
     } else if !e["delegation_id"].is_null() {
@@ -372,6 +372,42 @@ pub(super) fn stop(w: &Workspace, r: &Value) -> Result<bool> {
         text(t, "workflow_id")?,
         text(t, "delegation_id")?,
     )
+}
+
+/// Reuse the input already granted by this exact service edge. The delegation
+/// worker may run before the call commits, or resume after a Host restart.
+/// Legacy tickets contain only a call id and confer no additional rights.
+pub(crate) fn ticket_inputs(w: &Workspace, ticket: &Value) -> Result<Vec<Value>> {
+    let key = hash(&(&ticket["source"], &ticket["id"]));
+    let db = Ledger::open(w)?;
+    let tx = db.read();
+    let Some(index) = tx.get("ticket", &key)? else {
+        return Ok(vec![]);
+    };
+    let Some(child) = index["child"].as_str() else {
+        return Ok(vec![]);
+    };
+    let c = tx.load(child)?;
+    require(
+        c["call_id"] == index["call_id"]
+            && c["ticket"]["source"] == ticket["source"]
+            && c["ticket"]["workflow_id"] == ticket["root"]
+            && c["ticket"]["delegation_id"] == ticket["id"]
+            && c["project_id"] == ticket["request"]["destination"]
+            && c["contract"]["delegation_entry"] == ticket["request"]["entry"]
+            && !matches!(
+                c["status"].as_str(),
+                Some("cancelled" | "failed" | "cancelling")
+            ),
+        "委托文件的调用授权不匹配",
+    )?;
+    Ok(c["files"]
+        .as_array()
+        .ok_or_else(invalid)?
+        .iter()
+        .filter(|f| f["kind"] == "input" && f["origin"]["request_id"] == c["parent_request_id"])
+        .cloned()
+        .collect())
 }
 
 pub(super) fn ticket(w: &Workspace, r: &Value) -> Result<Option<Value>> {
