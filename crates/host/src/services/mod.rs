@@ -4,6 +4,7 @@ mod accounting;
 mod calls;
 #[cfg(test)]
 mod composition_tests;
+pub(crate) mod controller;
 mod http;
 mod offers;
 mod registry;

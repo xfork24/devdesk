@@ -189,11 +189,14 @@ function Ticket({
   const [files, setFiles] = useState<MaterialRef[]>([]);
   const [uploading, setUploading] = useState(false);
   const value = row.value;
+  const service = !!value.service_origin;
   const canCancel =
     !incoming &&
-    ["offered", "received", "blocked", "running", "waiting_input"].includes(
+    (["offered", "received", "blocked", "running", "waiting_input"].includes(
       value.status,
-    );
+    ) ||
+      (service &&
+        ["answer_pending", "failed", "reported"].includes(value.status)));
   const canAccept = incoming && value.status === "received";
   const canResume =
     !incoming && value.status === "failed" && value.report?.status === "failed";
@@ -210,6 +213,18 @@ function Ticket({
       </p>
       {value.deadline && (
         <p>截止 {new Date(value.deadline).toLocaleString()}</p>
+      )}
+      {service && typeof value.progress?.stage === "string" && (
+        <p>服务进度 · {value.progress.stage}</p>
+      )}
+      {service && value.stop_receipt?.stopped && (
+        <p>
+          {value.stop_receipt.delivery === "not_started"
+            ? "已在受理前撤销"
+            : value.stop_receipt.status === "completed"
+              ? "撤销时服务已完成，结果未签收"
+              : "已核实受托服务停止"}
+        </p>
       )}
       {(value.diagnostic || value.reason) && (
         <p role="status">
@@ -268,14 +283,16 @@ function Ticket({
               onChange={(e) => setInput(e.target.value)}
             />
           </label>
-          <MaterialPicker
-            projectId={projectId}
-            value={files}
-            purpose="delegation-answer"
-            onChange={setFiles}
-            onBusyChange={setUploading}
-            disabled={busy}
-          />
+          {!service && (
+            <MaterialPicker
+              projectId={projectId}
+              value={files}
+              purpose="delegation-answer"
+              onChange={setFiles}
+              onBusyChange={setUploading}
+              disabled={busy}
+            />
+          )}
           <button
             type="button"
             disabled={busy || uploading || !input.trim() || (signed && !intent)}

@@ -10,6 +10,7 @@ pub const CONTROL_TOOLS: &[&str] = &[
     "workflow.step.dispatch",
     "workflow.step.accept",
     "workflow.delegation.adopt",
+    "workflow.service",
     "workflow.step.input",
     "workflow.step.retry",
     "workflow.step.rework",
@@ -75,6 +76,7 @@ pub(crate) fn operation(method: &str) -> &str {
             "inspect"
         }
         "workflow.delegation.adopt" => "accept",
+        "workflow.service" => "dispatch",
         "workflow.materials.import" => "import",
         "workflow.decision.request" => "request_decision",
         "workflow.segment.dispatch" => "segment",

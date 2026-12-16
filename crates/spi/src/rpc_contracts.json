@@ -3259,6 +3259,17 @@
       ]
     },
     {
+      "method": "workflow.service",
+      "access": "platform_mutation",
+      "scope": "explicit",
+      "precondition": "native_turn_epoch_delivery",
+      "sites": [
+        "crates/core/src/workflow/controller/controller_calls.rs",
+        "crates/core/src/workflow/delegation/service.rs",
+        "crates/host/src/services/controller.rs"
+      ]
+    },
+    {
       "method": "workflow.start",
       "access": "mutation",
       "scope": "explicit",

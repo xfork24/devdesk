@@ -737,6 +737,36 @@ impl Engine {
         ) {
             return self.execute_controller_notice(selected, call, &method, args);
         }
+        if method == "workflow.service" {
+            let fingerprint = configuration_hash(&(&method, &call.id, args));
+            if let Some(receipt) = self.store.replay_commit(&action, &fingerprint)? {
+                return Ok(receipt.result);
+            }
+            let (controller, authority, _) = self.controller_call_guards(call)?;
+            require(
+                !controller.workspace_only && controller.planning.is_none(),
+                "请在原工作流启动后调用服务",
+            )?;
+            let op = match args["action"].as_str() {
+                Some("catalog") => "inspect",
+                Some("cancel") => "cancel",
+                Some("answer") => "input",
+                _ => "dispatch",
+            };
+            controller.policy.permits(op)?;
+            require(
+                !controller.policy.human_operations.contains(op),
+                "本次服务操作必须由操作员处理",
+            )?;
+            return crate::workflow_delegation::service::execute(
+                self,
+                &controller,
+                authority.merge([version(selected)])?,
+                action,
+                fingerprint,
+                args,
+            );
+        }
         if method == "workflow.delegation.adopt" {
             // Identical retries after a lost reply recover the already committed result.
             let fingerprint = configuration_hash(&(&method, &call.id, args));
@@ -749,6 +779,10 @@ impl Engine {
                 "委托只能由本次执行的主管接收",
             )?;
             controller.policy.permits("accept")?;
+            require(
+                !controller.policy.human_operations.contains("accept"),
+                "本次签收必须由操作员处理",
+            )?;
             let revision = args["expected_revision"]
                 .as_u64()
                 .ok_or_else(|| err("invalid_params", "需要委托回报修订"))?;

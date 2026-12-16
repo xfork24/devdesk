@@ -8,7 +8,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SDK = Path(os.environ.get("DEVDESK_SDK", ROOT.parents[1] / "sdk/domain")).resolve()
-VERSION = "0.5.0"
+VERSION = "0.5.1"
 
 
 def build(output):

@@ -1,4 +1,9 @@
 import {
+  addConsultations,
+  publishConsultations,
+  consultationServices,
+} from "./consultation.mjs";
+import {
   lifecycleService,
   publishServiceFlow,
   publishGlmAlternatives,
@@ -27,7 +32,7 @@ const target = resolve(process.argv[2]);
 const domain = {
   id: "domain-onboarding",
   name: "领域接入",
-  version: "0.5.0",
+  version: "0.5.1",
   revision: 1,
 };
 const input = {
@@ -386,7 +391,9 @@ model.skills.analyst.body += "\n" + guide("ANALYSIS");
 model.skills.engineer.body += "\n" + guide("DELEGATION");
 addDiscovery(model, step, ref, source);
 addEngineeringHandoff(model, step, ref, source);
+addConsultations(model, step, source);
 const files = compileDomainModel(model, sdk);
+publishConsultations(files);
 files.set("catalog/skill/skill.coordinator-v1.json", {
   type: "skill",
   identity: "domain-onboarding.skill.coordinator",
@@ -510,7 +517,7 @@ const intake = JSON.parse(
   readFileSync(join(import.meta.dirname, "intake.json"), "utf8"),
 );
 const lifecycle = lifecycleService(intake);
-manifest.services = [intake, lifecycle];
+manifest.services = [intake, lifecycle, ...consultationServices(lifecycle)];
 manifest.runtime = {
   entry: "runtime/worker.mjs",
   handlers: {
@@ -523,14 +530,17 @@ manifest.runtime = {
     },
   },
 };
-manifest.runtime.handlers[lifecycle.handler] = structuredClone(
-  manifest.runtime.handlers[intake.handler],
-);
+for (const s of manifest.services.slice(1))
+  manifest.runtime.handlers[s.handler] = structuredClone(
+    manifest.runtime.handlers[intake.handler],
+  );
 files.set(
   manifest.runtime.entry,
   readFileSync(join(import.meta.dirname, "intake.mjs"), "utf8") +
     "\n" +
-    readFileSync(join(import.meta.dirname, "service-worker.mjs"), "utf8"),
+    readFileSync(join(import.meta.dirname, "service-worker.mjs"), "utf8") +
+    "\n" +
+    readFileSync(join(import.meta.dirname, "consultation-worker.mjs"), "utf8"),
 );
 manifest.workbench = {
   businessLayout: false,

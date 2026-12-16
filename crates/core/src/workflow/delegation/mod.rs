@@ -9,11 +9,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 mod observed;
+pub(crate) mod service;
+pub(crate) use service::attach_service_results;
+pub use service::finish_service_stop;
 mod prior_basis;
 mod retry;
 pub(crate) use observed::observed_watches;
 pub(crate) use prior_basis::previous_basis;
-pub(crate) use retry::record_latest;
+pub(crate) use retry::{attach_receipts, record_latest};
 
 pub const NAMESPACE: &str = "devdesk.workflow.delegation.v1";
 const MAX_DEPTH: usize = 8;
@@ -163,7 +166,8 @@ fn inspect_projection(root: &str, row: &ExtensionRecord) -> Result<Value> {
         "revision":row.revision, "status":row.value["status"], "question":row.value["question"],
         "report_digest":row.value["report_digest"], "report":row.value["report"],
         "diagnostic":row.value["diagnostic"], "source_basis":row.value["source_basis"],
-        "service_stop":row.value["service_stop"].as_bool(),
+        "progress":row.value["progress"], "service":row.value["service_origin"]["service"],
+        "service_stop":row.value["service_stop"].as_bool(), "stop_receipt":row.value["stop_receipt"],
         "delivery":row.value["delivery"].as_str(),
         "change_request":answer("change_request"), "last_answer":answer("last_answer"),
         "request_key":row.value["request"]["request_key"],
@@ -329,8 +333,7 @@ fn prepare_offer(
     let spec: Offer = serde_json::from_value(request.arguments.clone())
         .map_err(|e| err("invalid_params", e.to_string()))?;
     let member = WorkflowHeaderFacts::read(engine, &request.instance_id)?;
-    let root = &member.instance.root_instance_id;
-    let parent = WorkflowHeaderFacts::read(engine, root)?;
+
     let step = member
         .instance
         .steps
@@ -344,8 +347,22 @@ fn prepare_offer(
             && request.definition.qualified_name == "workflow.delegation.offer",
         "委托项目或执行身份不符",
     )?;
+    prepare_intent(engine, &member, step, spec, None, validate_request)
+}
+
+fn prepare_intent(
+    engine: &Engine,
+    member: &WorkflowHeaderFacts,
+    step: &devdesk_domain::StepExecution,
+    spec: Offer,
+    service: Option<&Value>,
+    validate_request: impl FnOnce(&Value) -> Result<Option<OfferBasis>>,
+) -> Result<PreparedOffer> {
+    let source = project(engine)?;
+    let root = &member.instance.root_instance_id;
+    let parent = WorkflowHeaderFacts::read(engine, root)?;
     let id = order_id(&source, root, &spec);
-    let digest = configuration_hash(&(&spec, &request.instance_id, &step.id));
+    let digest = configuration_hash(&(&spec, &member.record.id, &step.id));
     let result = json!({"delegation_id":id,"digest":digest,"status":"offered"});
     let command_id = format!("offer:{id}");
     if let Some(receipt) = engine.store.replay_commit(&command_id, &digest)? {
@@ -354,7 +371,7 @@ fn prepare_offer(
     require(
         !parent.instance.paused
             && !parent.instance.cancel_requested
-            && step.status == StepExecutionStatus::Running,
+            && (step.status == StepExecutionStatus::Running || service.is_some()),
         "原工作已不允许委托",
     )?;
     let rows = engine.store.read_resources(&[
@@ -365,6 +382,21 @@ fn prepare_offer(
     ])?;
     let prior = value(&rows[0]);
     let ancestor = value(&rows[3]);
+    if service.is_some() {
+        require(
+            ancestor.is_null(),
+            "受托事项须沿原委托追问，不能另起服务调用",
+        )?;
+        let previous = &prior["latest_by_key"][&spec.request_key];
+        require(
+            previous["revision"]
+                .as_u64()
+                .unwrap_or_default()
+                .checked_add(1)
+                == Some(spec.revision),
+            "服务调用从第一版开始，后继修订须逐版递增",
+        )?;
+    }
     let mut chain: Vec<String> =
         serde_json::from_value(ancestor["chain"].clone()).unwrap_or_default();
     chain.push(source.clone());
@@ -375,10 +407,14 @@ fn prepare_offer(
         .unwrap_or(MAX_BUDGET);
     let expiry = ancestor["deadline"].as_u64().unwrap_or(at + 7 * 86400000);
     let (cost, deadline) = validate(&spec, &chain, remaining, at, expiry)?;
-    let mut ticket = json!({"id":id,"source_host":"local","target_host":"local","source":source,"root":root,"member":request.instance_id,
-        "execution":step.id,"plan_revision":member.instance.active_plan_revision_id,"owner":request.owner_id,
+    let mut ticket = json!({"id":id,"source_host":"local","target_host":"local","source":source,"root":root,"member":member.record.id,
+        "execution":step.id,"plan_revision":member.instance.active_plan_revision_id,"owner":member.instance.owner_id,
         "parent":ancestor["id"],"chain":chain,"remaining":cost-1,"deadline":deadline,"digest":digest,"request":spec,
         "status":"offered","created_at":at,"events":[{"status":"offered","at":at}]});
+    if let Some(binding) = service {
+        ticket["service_origin"] = binding.clone();
+        ticket["node"] = json!(step.node_id);
+    }
     // Check only a new offer. Replaying an admitted request must not require
     // the receiver to be online or its package to remain at the same version.
     let mut reads = rows.iter().map(version).collect::<Vec<_>>();
@@ -432,15 +468,19 @@ fn prepare_offer(
         spec.request_key.clone(),
         json!({"id":id,"revision":spec.revision,"entry":spec.entry}),
     );
+    if service.is_some() {
+        latest.get_mut(&spec.request_key).unwrap()["node"] = json!(step.node_id);
+        latest.get_mut(&spec.request_key).unwrap()["member"] = json!(member.record.id);
+    }
     pending.push(json!(id));
     reads.push(version(&parent.header));
-    if root != &request.instance_id {
+    if root != &member.record.id {
         reads.push(version(&member.header))
     }
     let step_row = crate::workflow_resources::WorkflowResources::read(
         engine.store.as_ref(),
-        &request.instance_id,
-        request.step_execution_id(),
+        &member.record.id,
+        &step.id,
     )?;
     if configuration_hash(&step_row.execution) != configuration_hash(step) {
         return Err(err("revision_conflict", "原执行版本发生变化"));
@@ -521,7 +561,7 @@ fn wait_state(ticket: &Value) -> Value {
         None => "unknown",
     };
     json!({"id":ticket["id"],"execution":ticket["execution"],"status":status,
-        "question":ticket["question"]["id"],"report":(status=="reported").then_some(&ticket["report_digest"])})
+        "service":ticket["service_origin"]["service"],"question":ticket["question"]["id"],"report":(status=="reported").then_some(&ticket["report_digest"])})
 }
 
 pub(crate) fn waiting_for_recipient(watches: &[Value], id: &str) -> bool {
@@ -608,6 +648,7 @@ pub fn update(
                 k.as_str(),
                 "id" | "chain"
                     | "source"
+                    | "service_origin"
                     | "source_basis"
                     | "request"
                     | "digest"
@@ -839,13 +880,22 @@ fn validate_adoption(ticket: &Value, root: &str, project: &str) -> Result<()> {
             && report["root"]
                 .as_str()
                 .is_some_and(|r| !r.is_empty() && ticket["target_root"] == r)
-            && report["outputs"].as_object().is_some_and(|ports| {
-                !ports.is_empty()
-                    && ports.values().all(|p| {
-                        ["execution_id", "output_id", "input_digest"]
-                            .iter()
-                            .all(|k| p[*k].as_str().is_some_and(|s| !s.is_empty()))
-                    })
+            && (if ticket["service_origin"].is_object() {
+                report["kind"] == "domain.service"
+                    && report["service"] == ticket["service_origin"]["service"]
+                    && report["version"] == ticket["service_origin"]["version"]
+                    && report["request_id"] == ticket["target_root"]
+                    && report["revision"].as_u64().is_some_and(|r| r > 0)
+                    && report["result_digest"] == configuration_hash(&report["result"])
+            } else {
+                report["outputs"].as_object().is_some_and(|ports| {
+                    !ports.is_empty()
+                        && ports.values().all(|p| {
+                            ["execution_id", "output_id", "input_digest"]
+                                .iter()
+                                .all(|k| p[*k].as_str().is_some_and(|s| !s.is_empty()))
+                        })
+                })
             })
             && ticket["report_digest"] == configuration_hash(report),
         "委托回报缺少本根流程的可核验交付",
@@ -1011,6 +1061,24 @@ mod tests {
         ticket["report_digest"] = json!(configuration_hash(&ticket["report"]));
         assert!(validate_adoption(&ticket, "local", "p").is_err());
     }
+    #[test]
+    fn controller_adoption_checks_both_provider_identity_and_original_result() {
+        let result = json!({"decision":"review"});
+        let report = json!({"kind":"domain.service","status":"completed","root":"child",
+            "request_id":"child","service":"provider.review","version":1,"revision":2,
+            "result_digest":configuration_hash(&result),"result":result});
+        let ticket = json!({"source":"project","root":"local","target_root":"child",
+            "service_origin":{"service":"provider.review","version":1},
+            "report_digest":configuration_hash(&report),"report":report});
+        assert!(validate_adoption(&ticket, "local", "project").is_ok());
+        for key in ["request_id", "service", "revision", "version", "result"] {
+            let mut forged = ticket.clone();
+            forged["report"][key] = json!("changed");
+            forged["report_digest"] = json!(configuration_hash(&forged["report"]));
+            assert!(validate_adoption(&forged, "local", "project").is_err());
+        }
+    }
+
     #[test]
     fn controller_and_step_share_only_their_root_projection() {
         let row = ExtensionRecord {

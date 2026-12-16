@@ -1,7 +1,7 @@
 {
   "workbench": false,
   "id": "software-development",
-  "version": "0.6.68",
+  "version": "0.6.69",
   "requires": {
     "rpc": [
       "context.update",
@@ -434,6 +434,26 @@
       "version": 1,
       "title": "研发需求与设计交付",
       "handler": "software-development.intake",
+      "dependencies": [
+        {
+          "service": "domain-onboarding.business-clarification",
+          "version": 1,
+          "workflows": [
+            "software-development.workflow-feature-development:20",
+            "software-development.workflow-feature-development:21",
+            "software-development.workflow-task-development:17"
+          ]
+        },
+        {
+          "service": "domain-onboarding.model-review",
+          "version": 1,
+          "workflows": [
+            "software-development.workflow-feature-development:20",
+            "software-development.workflow-feature-development:21",
+            "software-development.workflow-task-development:17"
+          ]
+        }
+      ],
       "modes": [
         "interactive"
       ],

@@ -2,6 +2,10 @@ use super::*;
 use devdesk_core::{CatalogStore, id};
 
 fn multi_domain_archive(identity: &str, version: &str) -> Vec<u8> {
+    test_archive(identity, version, None)
+}
+
+pub(crate) fn test_archive(identity: &str, version: &str, service: Option<Value>) -> Vec<u8> {
     use sha2::{Digest, Sha256};
     use std::collections::BTreeMap;
     use std::io::Write;
@@ -150,21 +154,30 @@ fn multi_domain_archive(identity: &str, version: &str) -> Vec<u8> {
             format!("export const domain = '{identity}@{version}';").into_bytes(),
         ),
     ]);
+    let mut manifest = json!({
+        "format": 2,
+        "id": identity,
+        "version": version,
+        "domain_protocol": 3,
+        "requires": { "handlers": [], "extensions": [] }
+    });
+    if let Some(definition) = service {
+        let handler = definition["handler"].as_str().unwrap();
+        files.insert(
+            "runtime/worker.mjs".into(),
+            format!("export const handlers = {{'{handler}':()=>({{}})}};").into_bytes(),
+        );
+        manifest["runtime"] = json!({"entry":"runtime/worker.mjs","handlers":{(handler):{}}});
+        manifest["services"] = json!([definition]);
+    }
     let digests: BTreeMap<_, _> = files
         .iter()
         .map(|(path, body)| (path.clone(), format!("{:x}", Sha256::digest(body))))
         .collect();
+    manifest["files"] = json!(digests);
     files.insert(
         "manifest.json".into(),
-        serde_json::to_vec(&json!({
-            "format": 2,
-            "id": identity,
-            "version": version,
-            "domain_protocol": 3,
-            "requires": { "handlers": [], "extensions": [] },
-            "files": digests,
-        }))
-        .unwrap(),
+        serde_json::to_vec(&manifest).unwrap(),
     );
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, body) in files {

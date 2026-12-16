@@ -141,7 +141,7 @@ pub(super) fn dispatch(
             }
             for (cursor, r) in rows {
                 before = cursor;
-                if a.check(&r).is_ok() {
+                if r["controller_ticket"].is_null() && a.check(&r).is_ok() {
                     items.push(snapshot(&r, a))
                 }
                 if items.len() == limit {
@@ -153,6 +153,17 @@ pub(super) fn dispatch(
     let id = text(p, "request_id")?;
     let mut r = tx.load(id)?;
     a.check(&r)?;
+    // Local audit access is intentionally separate from the operator's
+    // authority to answer, cancel or adopt through the workflow outbox.
+    if r["controller_ticket"].is_string()
+        || (r["parent_request_id"].is_string()
+            && tx
+                .get("controller", text(&r, "root_request_id")?)?
+                .is_some()
+            && !matches!(method, "service.get" | "service.files"))
+    {
+        return Err(denied());
+    }
     match method {
         "service.get" => {
             release::readback(tx, a, &r)?;

@@ -197,6 +197,11 @@ pub(super) fn dispatch(
                 serde_json::from_value(p.get("materials").cloned().unwrap_or(json!([])))
                     .map_err(|_| err("invalid_params", "补件引用无效"))?;
             require(
+                row.value["service_origin"].is_null()
+                    || (materials.is_empty() && purpose == "supplement"),
+                "服务补问只接受原问题的文字答复",
+            )?;
+            require(
                 basis.get("authorization_digest").is_none() || materials.is_empty(),
                 "本次研发只授权公开说明和合成样例，不能追加原件或留样",
             )?;
@@ -234,7 +239,8 @@ pub(super) fn dispatch(
             if matches!(
                 state,
                 "offered" | "received" | "blocked" | "running" | "waiting_input"
-            ) =>
+            ) || (row.value["service_origin"].is_object()
+                && matches!(state, "answer_pending" | "failed" | "reported")) =>
         {
             ledger::update(
                 &engine,
@@ -741,6 +747,9 @@ pub(crate) fn advance(w: &Workspace, source: &Engine, id: &str) -> Result<()> {
     let _guard = Driving(id);
     let out = ledger::item(source, &format!("out:{id}"))?;
     let o = &out.value;
+    if o["service_origin"].is_object() {
+        return crate::services::controller::drive(w, source, &out);
+    }
     let status = field(o, "status")?;
     if matches!(
         status,

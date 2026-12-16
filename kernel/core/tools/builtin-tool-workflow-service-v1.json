@@ -1,0 +1,36 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-service",
+  "revision": 1,
+  "name": "主管查看已授权服务、委托原步骤、凭据答复或取消",
+  "scope": "global",
+  "data": {
+    "qualified_name": "workflow.service",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "action": { "enum": ["catalog", "call", "answer", "cancel"] },
+        "service": { "type": "string", "maxLength": 128 },
+        "version": { "type": "integer", "minimum": 1 },
+        "execution_id": { "type": "string", "minLength": 1 },
+        "request_key": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "revision": { "type": "integer", "minimum": 1 },
+        "input": { "type": "object" },
+        "files": { "type": "array", "maxItems": 32, "uniqueItems": true, "items": { "type": "string" } },
+        "budget": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "deadline": { "type": "integer", "minimum": 1 },
+        "delegation_id": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "expected_revision": { "type": "integer", "minimum": 1 },
+        "question_id": { "type": "string", "minLength": 1 },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 8192 },
+        "evidence": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 2048 }
+      },
+      "required": ["action"],
+      "additionalProperties": false
+    },
+    "output_schema": { "type": "object" },
+    "capabilities": []
+  }
+}

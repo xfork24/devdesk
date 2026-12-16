@@ -1,6 +1,9 @@
 {
   "schema_version": 1,
   "references": {
+    "builtin-devdesk-delivery-archive:1": [],
+    "builtin-devdesk-delivery-file:1": [],
+    "builtin-devdesk-delivery-source:1": [],
     "builtin-devdesk-delivery-text:1": [],
     "builtin-devdesk-delivery-workflow-smoke:1": [
       {
@@ -70,6 +73,39 @@
         "version": 2,
         "scope": "global",
         "path": "/skills/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-devdesk-spec-archive:1": [
+      {
+        "reference": "builtin-devdesk-delivery-archive:1",
+        "name": "受管归档",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-devdesk-spec-file:1": [
+      {
+        "reference": "builtin-devdesk-delivery-file:1",
+        "name": "文件原件",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      }
+    ],
+    "builtin-devdesk-spec-source:1": [
+      {
+        "reference": "builtin-devdesk-delivery-source:1",
+        "name": "冻结来源文件",
+        "type": "delivery_type",
+        "version": 1,
+        "scope": "global",
+        "path": "/spec_refs/0",
         "kind": "reference"
       }
     ],
@@ -428,6 +464,7 @@
     "builtin-tool-workflow-resume:3": [],
     "builtin-tool-workflow-rework-preview:2": [],
     "builtin-tool-workflow-segment-dispatch:5": [],
+    "builtin-tool-workflow-service:1": [],
     "builtin-tool-workflow-start:4": [],
     "builtin-tool-workflow-step-accept:3": [],
     "builtin-tool-workflow-step-dispatch:3": [],

@@ -16,6 +16,7 @@ fn observed_state(watch: &Value, receipt: &Value) -> Value {
     }
     let mut state = wait_state(seen);
     state["id"] = watch["id"].clone();
+    state["service"] = watch["service"].clone();
     state["execution"] = watch["execution"].clone();
     state
 }
@@ -33,6 +34,19 @@ pub(crate) fn observed_watches(
         &json!([controller, turn]).to_string(),
     )?;
     commit.witness([version(&page)])?;
+    // A fast service can finish or ask a question between the original call
+    // and the first registration. Only an actual delivered read acknowledges
+    // that state. A new actionable state must still wake the manager.
+    for watch in &mut watches {
+        if watch["service"].is_string()
+            && matches!(
+                watch["status"].as_str(),
+                Some("waiting_input" | "reported" | "blocked" | "failed")
+            )
+        {
+            watch["status"] = json!("unseen");
+        }
+    }
     for item in page
         .value
         .as_ref()

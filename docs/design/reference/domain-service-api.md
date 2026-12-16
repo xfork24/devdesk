@@ -133,3 +133,35 @@ H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建�
 `known_cached_input_tokens` 是原用量记录已识别的缓存输入，已纳入 `known_tokens`，不要再相加。缓存命中和实际收费规则由模型提供方决定。
 
 实现示例见[中立处理器](../../../tests/fixtures/domain-services/composition.mjs)、[四项目驱动](../../../tests/entrypoints/service_composition.py)和[接入流程](../../../plugins/domain-onboarding/service-worker.mjs)。
+
+### 从独立工作流发起服务调用
+
+已启动工作流的主管可以使用原生工具 `workflow.service`。消费包须在服务依赖的 `workflows` 中列出允许发起调用的工作流版本，操作员再为来源项目绑定内部提供方。Host 根据根工作流或其冻结的基础流程匹配，按来源 `workflow` 解析目标。普通页面和外部调用方没有这个工具的执行权限。需要原有委托票的 `delegation_entry` 仍走签署后的正式委托。已有上级请求或委托的工作转回原链提问。
+
+独立研发可从 `software-development.intake` v1 绑定 `domain-onboarding.business-clarification` 或 `domain-onboarding.model-review` v1。两者只执行一个岗位，分别产出业务澄清或独立复核结论。以下为业务澄清的 `service.bind` 参数。
+
+```json
+{
+  "project_id": "<研发项目>",
+  "service": "software-development.intake",
+  "version": 1,
+  "source": "workflow",
+  "target_project_id": "<接入项目>",
+  "target_service": "domain-onboarding.business-clarification",
+  "target_version": 1,
+  "enabled": true
+}
+```
+
+1. 主管用 `action=catalog` 获取实际获准的服务，先用 `query.workflow_delegation` 查原票。发起时传 `action=call`、`service`、`version`、本根岗位的 `execution_id`、稳定的 `request_key`、从 1 起的 `revision` 和 `input`。两个咨询入口都要求 `title`、`request`、`acceptance`。可选 `files` 只含本工作原有输入的材料编号。受托包收到本项目授权的引用。
+2. 主管保存返回的 `delegation_id`。重复提交同一修订重用原单，用 `query.workflow_delegation` 核对状态、问题和进度。在途时按根工作流登记 `workflow.controller.wait`。申请人问题由原工作台使用 `workflow.delegation.answer` 回答。只有待办明确允许主管代答时才能使用 `action=answer`，此时还须传 `delegation_id`、`expected_revision`、`question_id`、`answer` 和 `evidence`。
+3. 收到 `reported` 后核对 `report.result` 及正式文件。两个咨询入口均返回原工作流、执行、输出、Delivery、Spec、输入摘要与内容摘要。调用 `workflow.delegation.adopt` 签收当前修订和报告摘要，原岗位在 `runtime_context.service_results` 使用结果。仍需履行原流程的人工决定与验收。
+4. 取消时以 `action=cancel` 传 `delegation_id`、`expected_revision` 和 `reason`。工作台也可调用 `workflow.delegation.cancel`。核实 `stop_receipt` 后解除该步骤的等待。已完工但未签收的结果保留实际状态。在消费项目用 `service.trace`，以原票编号作 `request_id`，可核对该调用的接单、子树和用量。
+
+[包合同回归](../../../tests/entrypoints/controller_services.mjs)离线验证两个入口。真实主管用例沿用 [service-live](../../../tests/entrypoints/service_lifecycle_live.py) 准备好的隔离部署，研发团队主管选用 Codex 第 13 版或 Pi GLM 5.3 Flash 第 6 版。选择一个含实际歧义的合成需求文本作为 `REQUIREMENT`。启动后在工作台提交原问题答复并处理原有审批。验证脚本只读取已产生的原票、调用树、受托交付与原岗位上下文。第二个用例给两个命令都加 `--service model-review` 并提供有待复核的模型。完整验收加 `--require-completed` 核实研发根流程也已完成。
+
+```sh
+node --test tests/entrypoints/controller_services.mjs
+.venv/bin/python tests/entrypoints/controller_services_live.py start --root "$ROOT" --requirement "$REQUIREMENT"
+.venv/bin/python tests/entrypoints/controller_services_live.py verify --root "$ROOT" --require-question
+```

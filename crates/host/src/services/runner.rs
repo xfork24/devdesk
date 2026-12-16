@@ -408,6 +408,10 @@ fn advance(
             "fail"=>return Err(err("domain_service_rejected",effect["message"].as_str().unwrap_or("领域服务拒绝请求"))),
             _=>return Err(invalid())
         }
+        if matches!(kind,"business"|"workflow") && let Some(root)=receipt["execution_id"].as_str()
+            && r["workflows"].as_array().is_some_and(|ids|ids.contains(&receipt["execution_id"])) {
+            tx.put("workflow_owner",&hash(&(project,root)),&r["id"])?;
+        }
         r["receipt"]=receipt;
         r["step"]=json!(step+1);
         let (event,detail)=if let Some(f)=output{

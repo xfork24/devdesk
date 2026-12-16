@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-service-consultation",
+  "revision": 1,
+  "name": "独立研发的业务咨询",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "service-consultation.md"
+  }
+}

@@ -354,6 +354,9 @@ impl WorkflowCommit<'_> {
             }
             self.witness(dependent.reads.versions().iter().cloned())?;
         }
+        if matches!(step.executor, StepExecutor::Agent { .. }) {
+            crate::workflow_delegation::service::guard_dispatch(self, resources)?;
+        }
         if step.tags.iter().any(|tag| tag == "delegation-accepted") {
             self.witness([crate::workflow_delegation::completion_guard(
                 self.engine,
