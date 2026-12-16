@@ -423,16 +423,25 @@ fn standard_comparison_ignores_missing_and_different_default_entries() {
     let dir = tempfile::tempdir().unwrap();
     let e = global_engine(dir.path());
     let defaults = e.configuration_defaults(None).unwrap();
-    let base = defaults["standard_ref"].as_str().unwrap();
+    let default_standard = defaults["standard_ref"].as_str().unwrap();
     let state = e.store.snapshot().unwrap();
-    let roots = reference_list(
-        &state.configuration(base).unwrap().refs,
-        "root_workflow_refs",
-    )
-    .unwrap();
+    let definition_id = &state.configuration(default_standard).unwrap().definition_id;
+    let latest = state
+        .governance
+        .iter()
+        .filter(|row| row.r#type == "standard" && &row.definition_id == definition_id)
+        .max_by_key(|row| row.version)
+        .unwrap();
+    let base = latest.id.as_str();
+    let base_default = latest
+        .refs
+        .get("default_workflow_ref")
+        .and_then(Value::as_str)
+        .unwrap();
+    let roots = reference_list(&latest.refs, "root_workflow_refs").unwrap();
     let alternative = roots
         .iter()
-        .find(|workflow| Some(workflow.as_str()) != defaults["workflow_ref"].as_str())
+        .find(|workflow| workflow.as_str() != base_default)
         .expect("the standard must contain an alternative root workflow");
     let mut previous = base.to_owned();
     for entry in [Value::Null, json!(alternative)] {
@@ -444,7 +453,7 @@ fn standard_comparison_ignores_missing_and_different_default_entries() {
         )
         .unwrap();
         previous = after["id"].as_str().unwrap().to_owned();
-        assert_ne!(after["default_workflow_ref"], defaults["workflow_ref"]);
+        assert_ne!(after["default_workflow_ref"], json!(base_default));
         for (before, after) in [
             (json!(base), after["id"].clone()),
             (after["id"].clone(), json!(base)),
