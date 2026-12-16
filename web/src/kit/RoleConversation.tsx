@@ -1084,9 +1084,31 @@ export function RoleConversation({
     stickLogToBottom.current = true;
   }, [sessionKey, turnId]);
   useEffect(() => {
-    if (!stickLogToBottom.current || !logRef.current) return;
-    logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [lastStreamSignature, sessionKey, turnId]);
+    const log = logRef.current;
+    if (!log) return;
+    const readerHost = log.closest<HTMLElement>(".workflow-reader-content");
+    const scroller: HTMLElement | null = readerHost ?? log;
+    const onScroll = () => {
+      stickLogToBottom.current =
+        scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <=
+        24;
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", onScroll);
+    };
+  }, [detail, sessionKey, turnId]);
+  useEffect(() => {
+    const log = logRef.current;
+    if (!stickLogToBottom.current || !log) return;
+    const scroller =
+      log.closest<HTMLElement>(".workflow-reader-content") ?? log;
+    const frame = window.requestAnimationFrame(() => {
+      if (!stickLogToBottom.current) return;
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [lastStreamSignature, detail, sessionKey, turnId]);
   const indexedOutputs: Row[] = materialIndex?.records || [];
   const outputMaterials: Row[] = indexedOutputs.length
     ? indexedOutputs
@@ -1260,11 +1282,6 @@ export function RoleConversation({
       aria-label="讨论记录"
       className="conversation-log"
       inert={switchingTurn}
-      onScroll={(event) => {
-        const element = event.currentTarget;
-        stickLogToBottom.current =
-          element.scrollHeight - element.scrollTop - element.clientHeight <= 24;
-      }}
     >
       {timeline.map((item, index) => {
         const itemTurn =
