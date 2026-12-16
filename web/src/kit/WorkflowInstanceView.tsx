@@ -58,7 +58,7 @@ type StageNavigation = {
   hasSteps: boolean;
   visitedPages: number[];
 };
-const stepPageSize = 20;
+const stepPageSize = 50;
 const stateLabels: Record<string, string> = {
   queued: "等待前置",
   running: "执行中",
@@ -323,6 +323,7 @@ export function WorkflowInstanceView({
           view: "status",
           child_offset: childOffset,
           step_offset: stepOffset,
+          step_limit: stepPageSize,
           ...(locate
             ? {
                 focus_instance_id: target.instance_id,
@@ -866,8 +867,13 @@ export function WorkflowInstanceView({
               <ChevronRight aria-hidden="true" />
               <strong>{displayText(stage.name)}</strong>
               <span>
-                {displayText(completed)} / {displayText(executions.length)} ·{" "}
-                {displayText(status.label)}
+                {displayText(completed)} /{" "}
+                {displayText(
+                  executions.length < definitions.length
+                    ? `${executions.length}（本页，共 ${definitions.length} 步）`
+                    : executions.length,
+                )}{" "}
+                · {displayText(status.label)}
               </span>
             </ActionButton>
             {stageOpen ? (

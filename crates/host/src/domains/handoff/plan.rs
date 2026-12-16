@@ -123,7 +123,7 @@ pub(in crate::domains) fn preconfirm(
         )?;
     }
     provider(&json!(SERVICE_ENTRY))?.verify_baseline(test, revision)?;
-    let scratch = tempfile::tempdir().map_err(|e| err("storage", e.to_string()))?;
+    let scratch = crate::materials::scratch(engine)?;
     let tree = scratch.path().join("source");
     let root = std::path::PathBuf::from(w.global.root());
     provider(&json!(SERVICE_ENTRY))?.export_candidate(&root, &project, revision, ".", &tree)?;
