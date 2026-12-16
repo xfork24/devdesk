@@ -207,6 +207,28 @@ fn question<'a>(view: &'a Value, token: &Value) -> Result<&'a Value> {
         })
         .ok_or_else(|| err("interaction_closed", "原始问题已变化，请刷新"))
 }
+// Only a package-declared prefix at the beginning of the frozen question
+// selects the service respondent. Never interpret quoted text as authority.
+fn service_question(fixed: &Value, question: &str) -> bool {
+    let question = question.trim_start();
+    let Some(tag) = fixed.get("internal_question_prefix") else {
+        // Previously published handlers reserved this exact spelling.
+        return question.starts_with("@study ");
+    };
+    let Some(prefix) = tag.as_str().filter(|s| {
+        s.starts_with('@')
+            && s.len() > 1
+            && s.len() <= 64
+            && s[1..]
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    }) else {
+        return false;
+    };
+    question.strip_prefix(prefix).is_some_and(|tail| {
+        tail.is_empty() || tail.starts_with('{') || tail.starts_with(char::is_whitespace)
+    })
+}
 fn role<'a>(r: &'a Value, d: &Value, binding: &str) -> Result<&'a str> {
     let fixed = r["contract"]["operations"]
         .as_object()
@@ -476,7 +498,10 @@ pub(super) fn execute(
             }
             // Bind the relay to the actual respondent, or to this service for
             // the bounded analytical job. Neither identity may sign a decision.
-            let actor = if q["text"].as_str().is_some_and(|v| v.contains("@study ")) {
+            let actor = if q["text"]
+                .as_str()
+                .is_some_and(|v| service_question(fixed, v))
+            {
                 format!("service:{}", text(r, "service")?)
             } else {
                 let decision = r["decisions"]
@@ -632,6 +657,21 @@ pub(super) fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn service_responses_only_match_declared_question_prefixes() {
+        let binding = json!({"internal_question_prefix":"@probe"});
+        for text in ["@probe {}", " @probe{}", "@probe\n{}"] {
+            assert!(service_question(&binding, text));
+        }
+        for text in ["请问 @probe 是什么", "@probe_x {}", "@study {}"] {
+            assert!(!service_question(&binding, text));
+        }
+        assert!(service_question(&json!({}), "@study {}"));
+        assert!(!service_question(
+            &json!({"internal_question_prefix":null}),
+            "@study {}"
+        ));
+    }
     #[test]
     fn a_structured_return_finds_the_original_producer_only() {
         let gate = json!({"step":"judge","execution_id":"a","data":{"build_id":"b"}});

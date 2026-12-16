@@ -228,7 +228,7 @@ function onboardingService({ request_id, input, files, receipt, state }) {
         );
       return finishQuestion(
         reason +
-          " 仅在 needs_input 的 summary 字符串中填入一行 @study 和合法 JSON，勿在外层封套之外另写任何文本或结构。",
+          " 在 needs_input 顶层填写 input_kind=business_decision，仅在 summary 字符串中填入一行 @study 和合法 JSON，勿在封套之外另写任何文本或结构。",
       );
     };
     let q;
@@ -495,8 +495,9 @@ function onboardingService({ request_id, input, files, receipt, state }) {
       if (receipt.questions?.length) {
         s.question = receipt.questions[0];
         const text = s.question.text ?? "请补充有关材料或说明";
-        const marker = text.indexOf("@study ");
-        if (marker >= 0) return startStudy(text.slice(marker + 7).trim());
+        const marker = /^@study(?=\s|\{|$)/u.exec(text.trimStart());
+        if (marker)
+          return startStudy(text.trimStart().slice(marker[0].length).trim());
         return prompt("response", text, [], {
           binding: "respond",
           proof: s.question.proof,

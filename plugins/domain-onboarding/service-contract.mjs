@@ -85,7 +85,9 @@ export function lifecycleService(intake) {
       inspectBaseline: intake.operations.inspectBaseline,
       snapshot: workflow("query.workflow_release", "snapshot"),
       tickets: workflow("query.workflow_delegation", "tickets"),
-      answerStep: workflow("workflow.step.input", "respond"),
+      answerStep: workflow("workflow.step.input", "respond", {
+        internal_question_prefix: "@study",
+      }),
       returnStep: workflow("workflow.step.rework", "rework", {
         return_inputs: { definition: "draft" },
       }),
@@ -483,6 +485,10 @@ export function publishServiceFlow(files, defaults) {
   const verified = append("workflow", "onboarding", 2, 3, (row) => {
     row.name = "领域服务接入、复测与首单交接";
     for (const step of row.data.steps) {
+      if (step.key === "interview") {
+        step.task_instructions +=
+          '\n每次 needs_input 都要填写顶层 input_kind。请人提供事实用 human_fact，在 summary 逐项问出问题。须先验证备选方案再请业务方取舍时，按访谈规范提交 {"status":"needs_input","input_kind":"business_decision","outputs":{},"summary":"@study <技术问题 JSON 字符串>"}，将占位部分换成实际内容并转义。等待服务返回结果。未收到该问题和该模型修订的独立回报之前，不得把推算或本岗试算称为已完成的技术验证。技术假设被否定后先等业务决定，再对选定方案复验。';
+      }
       if (step.key === "implement") {
         step.task_instructions = step.task_instructions.replace(
           "并附 data.repair_of 对象，含原 delegation_id、report_digest 和具体 defect。",

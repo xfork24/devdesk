@@ -92,6 +92,21 @@ async function run(first) {
   }
   assert.fail("reducer did not return to analyst");
 }
+test("study envelopes stay internal with or without a space, quoted tags are ordinary questions", () => {
+  for (const prefix of ["@study", "@study ", "  @study\n"]) {
+    const next = snapshot(initial, {
+      questions: [{ proof: "q", text: prefix + JSON.stringify(probe) }],
+    });
+    assert.equal(next.effect.kind, "call");
+    assert.equal(next.effect.service, "software-development.feasibility");
+  }
+  for (const text of ["请说明 @study 的含义", "@study2 举例"]) {
+    assert.equal(
+      snapshot(initial, { questions: [{ proof: "q", text }] }).effect.kind,
+      "interaction",
+    );
+  }
+});
 test("invalid study proposals stay with the analyst and never reach child admission", () => {
   for (const change of [
     { cases: [sample("number"), sample("text")] },

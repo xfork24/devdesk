@@ -444,7 +444,13 @@ impl Engine {
                                 "needs_manager"
                             }
                             .into(),
-                            message: summary.into(),
+                            message: if material {
+                                summary.into()
+                            } else {
+                                format!(
+                                    "needs_input 缺少或误填顶层 input_kind。根据原问题选择 business_decision（业务取舍）、human_fact（人工补充事实）或 platform_material（已有平台材料）。保留原问题和未完成的工作，修正封套后重交。原问题为 {summary}"
+                                )
+                            },
                             source_ref: next.turn_id.clone().unwrap_or_else(|| next.id.clone()),
                             kind: ExecutionFailureKind::Technical,
                             effect: ExecutionFailureEffect::NotApplied,

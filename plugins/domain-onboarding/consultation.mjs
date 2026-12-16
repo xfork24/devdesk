@@ -124,7 +124,10 @@ export function consultationServices(lifecycle) {
         },
       },
       snapshot,
-      answerStep,
+      answerStep: {
+        ...answerStep,
+        fixed: { binding: "respond", internal_question_prefix: null },
+      },
       result: {
         target: "query.workflow_instance",
         kind: "query",
