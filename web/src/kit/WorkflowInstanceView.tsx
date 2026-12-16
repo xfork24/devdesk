@@ -58,7 +58,7 @@ type StageNavigation = {
   hasSteps: boolean;
   visitedPages: number[];
 };
-const stepPageSize = 50;
+const stepPageSize = 100;
 const stateLabels: Record<string, string> = {
   queued: "等待前置",
   running: "执行中",
@@ -315,7 +315,7 @@ export function WorkflowInstanceView({
         target.instance_id &&
         target.execution_id &&
         locatedTarget.current !== focusKey;
-      const result = await request(
+      const firstPage = await request(
         "query.workflow_instance",
         {
           id: record.id,
@@ -333,6 +333,78 @@ export function WorkflowInstanceView({
         },
         { fresh },
       );
+      const pages: Row[] = [firstPage];
+      const totalSteps = Number(firstPage.step_total || 0);
+      if (
+        totalSteps > (firstPage.runtime?.steps?.length || 0) &&
+        totalSteps <= 1000
+      ) {
+        const loadedOffset = Number(firstPage.step_offset || 0);
+        const offsets: number[] = [];
+        for (let offset = 0; offset < totalSteps; offset += stepPageSize) {
+          if (offset !== loadedOffset) offsets.push(offset);
+        }
+        const extra = await Promise.all(
+          offsets.map((offset) =>
+            request(
+              "query.workflow_instance",
+              {
+                id: record.id,
+                project_id: projectId,
+                view: "status",
+                child_offset: childOffset,
+                step_offset: offset,
+                step_limit: stepPageSize,
+              },
+              { fresh },
+            ),
+          ),
+        );
+        pages.push(...extra);
+      }
+      const stepById = new Map<string, Row>();
+      const planStepByKey = new Map<string, Row>();
+      const mergedRevisions: Row = {};
+      const mergedReconciliations: Row = {};
+      const mergedCompletion: Row = {};
+      const mergedSourceRework: Row = {};
+      const mergedActors: Row = {};
+      for (const page of pages) {
+        for (const step of page.runtime?.steps || []) {
+          stepById.set(step.id, step);
+        }
+        for (const step of page.plan?.steps || []) {
+          planStepByKey.set(step.node_id || step.key, step);
+        }
+        Object.assign(mergedRevisions, page.step_revisions || {});
+        Object.assign(mergedReconciliations, page.step_reconciliations || {});
+        Object.assign(mergedCompletion, page.completion_status || {});
+        Object.assign(mergedSourceRework, page.source_publication_rework || {});
+        Object.assign(mergedActors, page.actors || {});
+      }
+      const result: Row =
+        pages.length === 1
+          ? firstPage
+          : {
+              ...firstPage,
+              step_offset: 0,
+              next_step_offset: null,
+              runtime: {
+                ...firstPage.runtime,
+                steps: [...stepById.values()],
+              },
+              plan: firstPage.plan
+                ? {
+                    ...firstPage.plan,
+                    steps: [...planStepByKey.values()],
+                  }
+                : firstPage.plan,
+              step_revisions: mergedRevisions,
+              step_reconciliations: mergedReconciliations,
+              completion_status: mergedCompletion,
+              source_publication_rework: mergedSourceRework,
+              actors: mergedActors,
+            };
       const completionStatus = { ...result.completion_status };
       const qualifiedSteps = new Set<string>();
       await Promise.all(
