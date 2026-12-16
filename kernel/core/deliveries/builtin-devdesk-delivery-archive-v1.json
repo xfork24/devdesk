@@ -1,0 +1,97 @@
+{
+  "type": "delivery_type",
+  "identity": "builtin-devdesk-delivery-archive",
+  "revision": 1,
+  "name": "受管归档",
+  "scope": "global",
+  "spec_refs": [
+    "builtin-devdesk-spec-archive:1"
+  ],
+  "data": {
+    "format": "json",
+    "body": "封存可追溯的发布归档。安装与回退必须按原版本读取并独立核验。",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "delivery_id",
+        "delivery_ref",
+        "status",
+        "sha256",
+        "revision",
+        "spec_refs",
+        "owner",
+        "source"
+      ],
+      "properties": {
+        "delivery_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "delivery_ref": {
+          "const": "builtin-devdesk-delivery-archive:1"
+        },
+        "status": {
+          "enum": [
+            "sealed",
+            "rejected"
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "spec_refs": {
+          "const": [
+            "builtin-devdesk-spec-archive:1"
+          ]
+        },
+        "owner": {
+          "type": "object",
+          "required": [
+            "domain_id",
+            "project_id",
+            "role"
+          ],
+          "properties": {
+            "domain_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "project_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "source": {
+          "type": "object",
+          "required": [
+            "material_id",
+            "project_id"
+          ],
+          "properties": {
+            "material_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "project_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "producer": {
+      "kind": "workflow"
+    }
+  }
+}

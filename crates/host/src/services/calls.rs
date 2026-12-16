@@ -71,18 +71,22 @@ pub(super) fn copy_file(
             && (kind == "input" || f["kind"] != "input"),
         "文件用途不符",
     )?;
-    let bytes = w
-        .project_engine(Some(&reference.project_id))?
-        .read_material(&reference)?;
-    require(
-        MaterialRef::digest(&bytes) == reference.sha256,
-        "文件已更改",
-    )?;
-    let target = w.project_engine(Some(to))?.seal_material(
+    let source = w.project_engine(Some(&reference.project_id))?;
+    let destination = w.project_engine(Some(to))?;
+    let grant = hash(&(
+        "service.file/v1",
+        &from["root_request_id"],
+        &from["id"],
+        &from["step"],
+        id,
         to,
-        &reference.name,
+        kind,
+    ));
+    let target = source.forward_service_file(
+        &destination,
+        &reference,
+        &grant,
         if kind == "input" { "input" } else { "result" },
-        &bytes,
     )?;
     let mut copy = requests::file(json!(target), kind)?;
     copy["origin"] = json!({"request_id":from["id"],"file_id":id,"sha256":reference.sha256});

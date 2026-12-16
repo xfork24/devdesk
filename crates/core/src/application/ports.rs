@@ -245,6 +245,20 @@ pub struct SessionReceipt {
 /// supplies authenticated project references and an idempotent command id.
 pub struct MaterialInspector(pub fn(&crate::Engine, &str, &Value) -> Result<Value>);
 
+/// The Host binds this directory to one dataset. Callers cannot supply paths
+/// or select a peer by content digest.
+pub trait MaterialProjects: Send + Sync {
+    fn domain(&self, project: &str) -> Result<Option<Id>>;
+    fn open(&self, project: &str) -> Result<Arc<crate::Engine>>;
+}
+pub struct MaterialDirectory(pub(crate) Arc<dyn MaterialProjects>);
+
+impl MaterialDirectory {
+    pub fn new(projects: impl MaterialProjects + 'static) -> Self {
+        Self(Arc::new(projects))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TurnDispatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]

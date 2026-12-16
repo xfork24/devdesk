@@ -138,3 +138,98 @@ impl ArtifactSeal {
         Ok(seal)
     }
 }
+
+/// A material ID is a local read grant. A file delivery always identifies the
+/// immutable original, including for a renamed pin in the same project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileDelivery {
+    pub delivery_id: Id,
+    pub revision: u64,
+    pub delivery_ref: String,
+    pub spec_refs: Vec<String>,
+    pub owner: FileOwner,
+    pub sha256: String,
+    pub source: MaterialRef,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FileOwner {
+    pub domain_id: Id,
+    pub project_id: Id,
+    pub role: FileCustodian,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FileCustodian {
+    Intake,
+    Discussion,
+    Processor,
+    Verifier,
+    Builder,
+    Installer,
+}
+
+impl FileDelivery {
+    pub fn new(
+        source: &MaterialRef,
+        domain_id: Id,
+        role: FileCustodian,
+        rejected: bool,
+    ) -> Result<Self> {
+        MaterialRef::validate_name(&source.name, &source.purpose)?;
+        let archive = matches!(role, FileCustodian::Builder | FileCustodian::Installer);
+        require(
+            !domain_id.trim().is_empty()
+                && !source.project_id.trim().is_empty()
+                && !source.material_id.trim().is_empty()
+                && source.revision > 0
+                && !source.media_type.trim().is_empty()
+                && source.size <= MaterialRef::MAX_BYTES as u64
+                && source.sha256.len() == 64
+                && source
+                    .sha256
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                && (!archive || rejected || source.media_type == "application/zip"),
+            "文件原件归属、格式或版本不符",
+        )?;
+        let kind = if archive { "archive" } else { "file" };
+        Ok(Self {
+            delivery_id: source.material_id.clone(),
+            revision: source.revision,
+            delivery_ref: format!("builtin-devdesk-delivery-{kind}:1"),
+            spec_refs: vec![format!("builtin-devdesk-spec-{kind}:1")],
+            owner: FileOwner {
+                domain_id,
+                project_id: source.project_id.clone(),
+                role,
+            },
+            source: source.clone(),
+            sha256: source.sha256.clone(),
+            status: if rejected { "rejected" } else { "sealed" }.into(),
+        })
+    }
+
+    /// A sealed file proves integrity. The consuming operation must still
+    /// apply the business checks and, for a release, the signature policy.
+    pub fn validate(&self, pin: &MaterialRef) -> Result<()> {
+        require(
+            *self
+                == Self::new(
+                    &self.source,
+                    self.owner.domain_id.clone(),
+                    self.owner.role,
+                    false,
+                )?
+                && pin.sha256 == self.sha256
+                && pin.size == self.source.size
+                && pin.media_type == self.source.media_type
+                && pin.revision == self.revision,
+            "文件交付的来源、规范、签收状态或版本不符",
+        )
+    }
+}

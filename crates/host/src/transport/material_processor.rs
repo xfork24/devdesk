@@ -363,6 +363,7 @@ pub(crate) fn interruptible(
     engine: &Engine,
     project: &str,
     params: &Value,
+    request_id: &str,
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> Result<Value> {
     struct Reset;
@@ -373,10 +374,10 @@ pub(crate) fn interruptible(
     }
     let _reset = Reset;
     STOP.replace(Some(stop));
-    process(engine, project, params)
+    process_scoped(engine, project, params, None, request_id)
 }
 pub(crate) fn process(engine: &Engine, project: &str, params: &Value) -> Result<Value> {
-    process_scoped(engine, project, params, None)
+    process_scoped(engine, project, params, None, "tool")
 }
 
 pub(crate) fn workflow_process(
@@ -400,7 +401,13 @@ pub(crate) fn workflow_process(
         &request.arguments
     )));
     let issuer = (input["operation"] == "render").then(|| configuration_hash(request));
-    let mut result = process_scoped(engine, &request.project_id, &input, issuer)?;
+    let mut result = process_scoped(
+        engine,
+        &request.project_id,
+        &input,
+        issuer,
+        &request.execution_id,
+    )?;
     if matches!(
         input["operation"].as_str(),
         Some("layout" | "recognize" | "pdf_render")
@@ -420,6 +427,7 @@ fn process_scoped(
     project: &str,
     params: &Value,
     issuer: Option<String>,
+    isolation: &str,
 ) -> Result<Value> {
     let id = params["command_id"]
         .as_str()
@@ -686,7 +694,8 @@ fn process_scoped(
             engine.validate_material(file)?;
         }
         let name = format!("report-{}.xlsx", params["day"].as_str().unwrap_or("output"));
-        result["output"] = json!(engine.seal_material(project, &name, "result", &bytes)?);
+        result["output"] =
+            json!(engine.seal_scoped_material(project, &name, "result", isolation, &bytes)?);
         render_pin(project, params, &result)?;
     }
     if operation == "recognize" {
@@ -722,7 +731,8 @@ fn process_scoped(
         for file in &refs {
             engine.validate_material(file)?;
         }
-        result["output"] = json!(engine.seal_material(project, name, "result", &bytes)?);
+        result["output"] =
+            json!(engine.seal_scoped_material(project, name, "result", isolation, &bytes)?);
     }
     require(result.get("output_base64").is_none(), "意外的二进制输出")?;
     require(

@@ -288,7 +288,12 @@ fn advance(
         calls::active(tx, w, &current)?;
         let mut intent = json!({"command_id":cmd,"digest":hash(effect),"kind":kind});
         if current["ticket"].is_object() {
-            intent["step_result"] = next.clone();
+            // New file intents keep only their digest. A retry recomputes
+            // the deterministic output under the same input and verifies it.
+            // Preserve an old pending receipt if recovery predates this rule.
+            if kind != "file" || current["intent"]["step_result"].is_object() {
+                intent["step_result"] = next.clone();
+            }
             if next["target_root"].is_string() {
                 current["target_root"] = next["target_root"].clone();
                 current["report_digest"] = next["report_digest"].clone();
@@ -333,7 +338,7 @@ fn advance(
         if stop.load(Ordering::Acquire) {
             return Ok(());
         }
-        receipt = material_processor::interruptible(&engine, project, &args, stop)?;
+        receipt = material_processor::interruptible(&engine, project, &args, id, stop)?;
         receipt["command_id"] = json!(cmd);
         if receipt["output"].is_object() {
             let f = requests::file(receipt["output"].clone(), "intermediate")?;
@@ -361,10 +366,11 @@ fn advance(
             .map(str::as_bytes)
             .map(Vec::from)
             .unwrap_or_else(|| content.to_string().into_bytes());
-        let reference = w.project_engine(Some(project))?.seal_material(
+        let reference = w.project_engine(Some(project))?.seal_scoped_material(
             project,
             text(effect, "name")?,
             "result",
+            id,
             &bytes,
         )?;
         let f = requests::file(json!(reference), "intermediate")?;

@@ -1,0 +1,31 @@
+{
+  "type": "spec",
+  "identity": "builtin-devdesk-spec-file",
+  "revision": 1,
+  "name": "文件原件规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 文件原件规范\n\n按项目、责任岗位和操作记录文件原件。业务验收另由使用方核验。",
+    "checks": [
+      {
+        "key": "owner",
+        "name": "归属和用途",
+        "instructions": "核对原项目、包、保管岗位、受托来源、使用范围和当前授权。跨项目引用不改变归属。",
+        "evidence_required": true
+      },
+      {
+        "key": "file",
+        "name": "原件和修订",
+        "instructions": "按原始版本检查文件名、格式、大小、SHA-256 和实际读取内容。被拒绝的输入仅供审计，不得作为有效交付。",
+        "evidence_required": true
+      },
+      {
+        "key": "acceptance",
+        "name": "内容验收",
+        "instructions": "按使用端口的业务规范核对字段、记录数、汇总及必要的独立复核。封存本身不能证明业务验收。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

@@ -420,6 +420,11 @@ pub(super) fn dispatch(
             "material.describe" => {
                 let reference = e.describe_material(project, text(p, "material_id")?)?;
                 verify_discussion(p, &reference.purpose)?;
+                if p["with_delivery"] == true {
+                    return Ok(
+                        json!({"reference":reference,"delivery":e.material_delivery(&reference)?}),
+                    );
+                }
                 Ok(json!(reference))
             }
             "material.received" => receive(&e, owner, lease.id, p),

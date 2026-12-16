@@ -1,5 +1,50 @@
 use super::*;
 
+struct MaterialProjects(Arc<std::sync::OnceLock<std::sync::Weak<Workspace>>>);
+
+impl MaterialProjects {
+    fn workspace(&self) -> Result<Arc<Workspace>> {
+        self.0
+            .get()
+            .and_then(std::sync::Weak::upgrade)
+            .ok_or_else(|| err("permission_denied", "材料来源项目不可用"))
+    }
+}
+
+impl ports::MaterialProjects for MaterialProjects {
+    fn domain(&self, project: &str) -> Result<Option<Id>> {
+        let w = self.workspace()?;
+        w.domains
+            .get()
+            .map(|packages| {
+                Ok(packages
+                    .as_ref()
+                    .map_err(Clone::clone)?
+                    .project_package_namespace(project)?
+                    .map(|namespace| namespace.trim_end_matches('.').to_owned()))
+            })
+            .transpose()
+            .map(Option::flatten)
+    }
+    fn open(&self, project: &str) -> Result<Arc<Engine>> {
+        let w = self.workspace()?;
+        if project == GLOBAL_DISCUSSION_NAMESPACE {
+            return w.initialize_global_discussion();
+        }
+        w.require_listed_project(project)?;
+        if let Some(packages) = w.domains.get() {
+            require(
+                packages
+                    .as_ref()
+                    .map_err(Clone::clone)?
+                    .permits_project(project)?,
+                "材料来源项目已停用",
+            )?;
+        }
+        w.project_engine(Some(project))
+    }
+}
+
 struct InProcess {
     local: Arc<std::sync::OnceLock<std::sync::Weak<Workspace>>>,
     here: Id,
@@ -163,6 +208,9 @@ impl Workspace {
             adapters.with_service(Arc::new(routes))
         };
         let local = Arc::new(std::sync::OnceLock::new());
+        let adapters = adapters.with_service(Arc::new(ports::MaterialDirectory::new(
+            MaterialProjects(local.clone()),
+        )));
         let peers = local.clone();
         let adapters = adapters.with_service(Arc::new(peer_transport::ProjectRoutes(Arc::new(
             move |here, there| {
@@ -226,6 +274,9 @@ impl Workspace {
             runtime_reads: Default::default(),
             background: Default::default(),
         });
+        local
+            .set(Arc::downgrade(&workspace))
+            .map_err(|_| err("storage", "项目通信已经绑定"))?;
         if domain_packages::DomainPackages::registry_exists(Path::new(&workspace.global.root())) {
             workspace.domain_packages()?;
         }
@@ -295,9 +346,6 @@ impl Workspace {
                 json!({"type":"template_reset_recovery","generation":job.generation,"error_code":error.code,"message":error.message,"context":error.context})
             );
         }
-        local
-            .set(Arc::downgrade(&workspace))
-            .map_err(|_| err("storage", "项目通信已经绑定"))?;
         for transport in transports {
             let local = Arc::downgrade(&workspace);
             transport.listen(move |source, request| {

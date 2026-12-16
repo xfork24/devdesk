@@ -1,0 +1,31 @@
+{
+  "type": "spec",
+  "identity": "builtin-devdesk-spec-archive",
+  "revision": 1,
+  "name": "受管归档规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 受管归档规范\n\n封存可追溯的发布归档。安装与回退必须按原版本读取并独立核验。",
+    "checks": [
+      {
+        "key": "origin",
+        "name": "核对来源",
+        "instructions": "核对构建项目、责任岗位、签署的输入、构建命令和不可变来源提交或装配模型摘要。独立安装记录入口和提供方。",
+        "evidence_required": true
+      },
+      {
+        "key": "integrity",
+        "name": "核对归档和权限",
+        "instructions": "检查 ZIP 结构、文件大小、完整摘要、清单、版本、权限审阅摘要及适用的签名策略。受管发布要求受信签名。",
+        "evidence_required": true
+      },
+      {
+        "key": "trial",
+        "name": "核对业务契约",
+        "instructions": "受管发布核验签署范围、候选归档及试装与实际交付的内容一致性。安装、重启及回退读取同一版本。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

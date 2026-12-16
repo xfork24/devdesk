@@ -22,8 +22,13 @@ struct Intake<'a> {
     name: &'a str,
     purpose: &'a str,
     parent: Option<&'a MaterialRef>,
-    source: Option<&'a MaterialRef>,
     origin: Origin,
+}
+
+struct ResolvedMaterial {
+    witness: ResourceVersion,
+    delivery: Option<FileDelivery>,
+    bytes: Option<Vec<u8>>,
 }
 
 impl Engine {
@@ -192,11 +197,10 @@ impl Engine {
         self.material_witness(reference).map(|_| ())
     }
     pub(crate) fn material_witness(&self, reference: &MaterialRef) -> Result<ResourceVersion> {
-        let (row, record) = self.material_record(reference)?;
-        if !record.data["revocation"].is_null() {
-            return Err(err("permission_denied", "材料授权已撤回"));
-        }
-        Ok(version(&row))
+        Ok(self.resolve_material(reference, false, 0)?.witness)
+    }
+    pub fn material_delivery(&self, reference: &MaterialRef) -> Result<Option<FileDelivery>> {
+        Ok(self.resolve_material(reference, false, 0)?.delivery)
     }
     pub fn describe_material(&self, project: &str, material_id: &str) -> Result<MaterialRef> {
         self.material_scope(project)?;
@@ -211,26 +215,112 @@ impl Engine {
         Ok(reference)
     }
     pub fn read_material(&self, reference: &MaterialRef) -> Result<Vec<u8>> {
-        let before = self.material_witness(reference)?;
-        let artifact: Artifact = decode(
-            one(self.store.as_ref(), "artifact", &reference.material_id)?
-                .value
-                .ok_or_else(|| err("not_found", "材料文件记录已丢失"))?,
-        )?;
-        require(
-            artifact.id == reference.material_id
-                && artifact.sha256 == reference.sha256
-                && artifact.project_id == self.store.project_id()
-                && artifact.media_type == reference.media_type,
-            "材料引用与封存文件不符",
-        )?;
-        let bytes = self.artifacts.read_binary(&artifact)?;
-        reference.verify(&bytes)?;
-        require(
-            self.material_witness(reference)? == before,
-            "材料授权已变化",
-        )?;
-        Ok(bytes)
+        self.resolve_material(reference, true, 0)?
+            .bytes
+            .ok_or_else(|| err("storage", "材料原件缺失"))
+    }
+
+    /// Resolve the exact pin at each hop. A downstream loan never outlives
+    /// an upstream revocation. Legacy records stored a separate local artifact.
+    fn resolve_material(
+        &self,
+        reference: &MaterialRef,
+        read: bool,
+        depth: usize,
+    ) -> Result<ResolvedMaterial> {
+        require(depth < 32, "材料授权链过长")?;
+        let (row, record) = self.material_record(reference)?;
+        if !record.data["revocation"].is_null() {
+            return Err(err("permission_denied", "材料授权已撤回"));
+        }
+        let witness = version(&row);
+        let data = &record.data;
+        let delivery: Option<FileDelivery> = decode(data["delivery"].clone())?;
+        if let Some(d) = &delivery {
+            d.validate(reference)?;
+        }
+        let bytes = if data["location"] == "grant" {
+            let source: MaterialRef = decode(data["source"].clone())?;
+            require(
+                source.project_id != reference.project_id
+                    && !source.purpose.starts_with("holdout:")
+                    && source.sha256 == reference.sha256
+                    && source.size == reference.size
+                    && source.media_type == reference.media_type
+                    && source.revision == reference.revision,
+                "转交版本与来源不符",
+            )?;
+            let directory = self
+                .extension_service::<ports::MaterialDirectory>()
+                .ok_or_else(|| err("permission_denied", "材料授权来源不可用"))?;
+            let origin = directory.0.open(&source.project_id)?;
+            let resolved = origin.resolve_material(&source, read, depth + 1)?;
+            require(delivery == resolved.delivery, "材料归属或规范已变化")?;
+            resolved.bytes
+        } else {
+            let id = match data["location"].as_str() {
+                None if !data
+                    .as_object()
+                    .is_some_and(|d| d.contains_key("location") || d.contains_key("delivery")) =>
+                {
+                    &reference.material_id
+                }
+                Some("original" | "alias") => {
+                    let d = delivery
+                        .as_ref()
+                        .ok_or_else(|| err("storage", "文件交付记录缺失"))?;
+                    require(
+                        d.owner.project_id == reference.project_id && data["source"].is_null(),
+                        "文件原件不属于本项目",
+                    )?;
+                    if data["location"] == "alias" {
+                        let (_, original) = self.material_record(&d.source)?;
+                        require(
+                            original.immutable
+                                && original.data["location"] == "original"
+                                && original.data["delivery"] == data["delivery"],
+                            "文件原交付已变化",
+                        )?;
+                    } else {
+                        require(d.source == *reference, "文件原版本与交付不符")?;
+                    }
+                    &d.source.material_id
+                }
+                _ => return Err(err("storage", "材料位置无效")),
+            };
+            if read {
+                let artifact: Artifact = decode(
+                    one(self.store.as_ref(), "artifact", id)?
+                        .value
+                        .ok_or_else(|| err("not_found", "材料文件记录已丢失"))?,
+                )?;
+                require(
+                    artifact.id == *id
+                        && artifact.sha256 == reference.sha256
+                        && artifact.project_id == self.store.project_id()
+                        && artifact.media_type == reference.media_type,
+                    "材料引用与封存文件不符",
+                )?;
+                Some(self.artifacts.read_binary(&artifact)?)
+            } else {
+                None
+            }
+        };
+        if let Some(body) = &bytes {
+            reference.verify(body)?;
+            if !record.immutable {
+                let (after, active) = self.material_record(reference)?;
+                require(
+                    version(&after) == witness && active.data["revocation"].is_null(),
+                    "材料授权已变化",
+                )?;
+            }
+        }
+        Ok(ResolvedMaterial {
+            witness,
+            delivery,
+            bytes,
+        })
     }
 
     /// A tool result can be retried after losing the sealing receipt without
@@ -242,16 +332,31 @@ impl Engine {
         purpose: &str,
         bytes: &[u8],
     ) -> Result<MaterialRef> {
-        let request = configuration_hash(&(project, name, purpose, MaterialRef::digest(bytes)));
+        self.seal_scoped_material(project, name, purpose, "tool", bytes)
+    }
+
+    /// The isolation key comes from Host-owned request context, never a
+    /// reducer-supplied file path or subject.
+    pub fn seal_scoped_material(
+        &self,
+        project: &str,
+        name: &str,
+        purpose: &str,
+        isolation: &str,
+        bytes: &[u8],
+    ) -> Result<MaterialRef> {
+        let mut request = configuration_hash(&(project, name, purpose, MaterialRef::digest(bytes)));
+        if isolation != "tool" {
+            request = configuration_hash(&(isolation, request));
+        }
         self.publish_material(
             project,
             bytes,
             Intake {
                 request: &request,
-                author: "tool",
+                author: isolation,
                 name,
                 purpose,
-                source: None,
                 parent: None,
                 origin: Origin::External,
             },
@@ -276,14 +381,12 @@ impl Engine {
                 name: &reference.name,
                 purpose: &reference.purpose,
                 parent,
-                source: None,
                 origin: Origin::Human,
             },
         )
     }
 
-    /// The caller is responsible for authorization on both projects. The
-    /// destination stores a local copy, not a pointer into a foreign database.
+    /// The operator can grant access only to a project-owned original.
     pub fn share_material(
         &self,
         target: &Engine,
@@ -292,34 +395,136 @@ impl Engine {
         author: &str,
     ) -> Result<MaterialRef> {
         require(
-            !reference.purpose.starts_with("holdout:"),
-            "独立留验材料不得跨项目转交",
-        )?;
-        require(
             self.material_record(reference)?.1.data["source"].is_null(),
             "未经原项目授权不能转授材料",
+        )?;
+        self.grant_material(
+            target,
+            reference,
+            request_id,
+            author,
+            &reference.purpose,
+            false,
+        )
+    }
+
+    /// Only Host-authorized service edges can transitively forward a service
+    /// loan. Every read traverses the full chain of exact, revocable grants.
+    pub fn forward_service_file(
+        &self,
+        target: &Engine,
+        reference: &MaterialRef,
+        request_id: &str,
+        purpose: &str,
+    ) -> Result<MaterialRef> {
+        let (_, record) = self.material_record(reference)?;
+        require(
+            matches!(purpose, "input" | "result")
+                && !reference.purpose.starts_with("discussion:")
+                && (record.data["source"].is_null() || record.data["service_edge"] == true),
+            "此材料没有服务转交授权",
+        )?;
+        self.grant_material(target, reference, request_id, "service.call", purpose, true)
+    }
+
+    pub fn share_archive(
+        &self,
+        target: &Engine,
+        reference: &MaterialRef,
+        request_id: &str,
+    ) -> Result<MaterialRef> {
+        require(
+            self.material_record(reference)?.1.data["source"].is_null()
+                && reference.purpose == "domain-package"
+                && reference.media_type == "application/zip",
+            "归档不属于构建项目",
+        )?;
+        self.grant_material(
+            target,
+            reference,
+            request_id,
+            "workflow.delegation",
+            "package",
+            false,
+        )
+    }
+
+    fn grant_material(
+        &self,
+        target: &Engine,
+        reference: &MaterialRef,
+        request_id: &str,
+        author: &str,
+        purpose: &str,
+        service_edge: bool,
+    ) -> Result<MaterialRef> {
+        require(
+            !reference.purpose.starts_with("holdout:")
+                && !request_id.is_empty()
+                && request_id.len() <= 256
+                && !author.is_empty()
+                && author.len() <= 256,
+            "独立留验材料不得跨项目转交，授权操作须有来源",
         )?;
         let project = target
             .store
             .project_id()
             .ok_or_else(|| err("project_required", "缺少目标项目"))?;
         require(project != reference.project_id, "不可向本项目重复授权")?;
-        let bytes = self.read_material(reference)?;
-        let result = target.publish_material(
+        let resolved = self.resolve_material(reference, true, 0)?;
+        let command_id = format!("material-seal:{request_id}");
+        // Preserve old operation fingerprints, including the old archive purpose.
+        let fingerprint = configuration_hash(&(
             &project,
-            &bytes,
-            Intake {
-                request: request_id,
-                author,
-                name: &reference.name,
-                purpose: &reference.purpose,
-                parent: None,
-                source: Some(reference),
-                origin: Origin::External,
-            },
-        )?;
-        target.validate_material(&result)?;
-        Ok(result)
+            author,
+            &reference.name,
+            &reference.purpose,
+            Option::<&MaterialRef>::None,
+            Some(reference),
+            Origin::External,
+            &reference.sha256,
+        ));
+        let pin = if let Some(receipt) = target.store.replay_commit(&command_id, &fingerprint)? {
+            decode(receipt.result)?
+        } else {
+            let id = stable_object_id(target.store.as_ref(), &command_id, "material")?;
+            let pin = MaterialRef {
+                project_id: project.clone(),
+                material_id: id.clone(),
+                purpose: purpose.to_owned(),
+                ..reference.clone()
+            };
+            let mut row = record(
+                "file_material",
+                id.clone(),
+                Scope::project(project),
+                pin.name.clone(),
+                pin.revision,
+                None,
+                json!({"reference":pin,"location":"grant","source":reference,"author":author,"request_id":request_id,
+                    "delivery":resolved.delivery, "service_edge":service_edge}),
+                false,
+            );
+            row.id = key(&id);
+            let resource = ResourceKey::new("governance", &row.id);
+            let receipt = target.store.commit_changes(&PreparedChangeSet {
+                command_id,
+                fingerprint,
+                read_set: ReadSet::new(vec![ResourceVersion {
+                    resource: resource.clone(),
+                    revision: 0,
+                }])?,
+                changes: vec![ResourceChange {
+                    resource,
+                    value: target.store.encode_runtime_record(&row)?,
+                }],
+                result: json!(pin),
+                time: now() as i64,
+            })?;
+            decode(receipt.result)?
+        };
+        target.validate_material(&pin)?;
+        Ok(pin)
     }
 
     pub fn revoke_material(
@@ -373,7 +578,6 @@ impl Engine {
             name,
             purpose,
             parent,
-            source,
             origin,
         } = intake;
         self.material_scope(project)?;
@@ -388,16 +592,31 @@ impl Engine {
         )?;
         let digest = MaterialRef::digest(bytes);
         let fingerprint = configuration_hash(&(
-            project, author, name, purpose, parent, source, origin, &digest,
+            project,
+            author,
+            name,
+            purpose,
+            parent,
+            Option::<&MaterialRef>::None,
+            origin,
+            &digest,
         ));
         let command_id = format!("material-seal:{request}");
         if let Some(receipt) = self.store.replay_commit(&command_id, &fingerprint)? {
-            return decode(receipt.result);
+            if receipt.result["rejected"] == true {
+                return Err(err("invalid_material", "此文件未通过格式检查"));
+            }
+            let pin = decode(receipt.result)?;
+            self.validate_material(&pin)?;
+            return Ok(pin);
         }
         let mut versions = Vec::new();
         let revision = if let Some(prior) = parent {
             versions.push(self.material_witness(prior)?);
-            require(prior.purpose == purpose, "换版不能修改材料用途")?;
+            require(
+                prior.purpose == purpose && self.material_record(prior)?.1.data["source"].is_null(),
+                "换版只能由原项目执行，不能修改材料用途",
+            )?;
             prior
                 .revision
                 .checked_add(1)
@@ -405,9 +624,51 @@ impl Engine {
         } else {
             1
         };
-        let media_type = self.artifacts.material_type(name, bytes)?;
-        let material_id = stable_object_id(self.store.as_ref(), &command_id, "material")?;
-        let reference = MaterialRef {
+        let (media_type, rejection) = match self.artifacts.material_type(name, bytes) {
+            Ok(mime) => (mime, None),
+            Err(error) if error.code == "invalid_material" || error.code == "invalid_params" => {
+                ("application/octet-stream".to_owned(), Some(error))
+            }
+            Err(error) => return Err(error),
+        };
+        let role = if purpose.starts_with("holdout:") || purpose == "trial" {
+            FileCustodian::Verifier
+        } else if purpose.starts_with("discussion:") {
+            FileCustodian::Discussion
+        } else if origin == Origin::Human {
+            FileCustodian::Intake
+        } else if matches!(purpose, "domain-package" | "package") {
+            FileCustodian::Builder
+        } else {
+            FileCustodian::Processor
+        };
+        let domain = match self.extension_service::<ports::MaterialDirectory>() {
+            Some(directory) => directory.0.domain(project)?,
+            None => None,
+        }
+        .unwrap_or_else(|| "core".into());
+        // Content addressing never crosses the project, caller's isolation
+        // scope, purpose or trust boundary. A new name needs only a local pin.
+        let content = configuration_hash(&(
+            "material-body/v1",
+            project,
+            &domain,
+            author,
+            purpose,
+            origin,
+            &media_type,
+            &digest,
+            rejection.is_some(),
+        ));
+        let body_id = stable_object_id(self.store.as_ref(), &content, "material")?;
+        let body_row = one(self.store.as_ref(), "governance", &key(&body_id))?;
+        let alias = body_row.value.is_some();
+        let material_id = if alias {
+            stable_object_id(self.store.as_ref(), &command_id, "material")?
+        } else {
+            body_id.clone()
+        };
+        let mut reference = MaterialRef {
             project_id: project.into(),
             material_id: material_id.clone(),
             revision,
@@ -417,41 +678,76 @@ impl Engine {
             media_type,
             purpose: purpose.into(),
         };
-        let seal = ArtifactSeal::binary(
-            material_id.clone(),
-            &material_owner(self.store.project_id().as_deref())?,
-            &reference.media_type,
-            bytes,
-            origin,
-        )?;
-        let sealed = self.artifacts.seal_binary(&seal, bytes)?;
-        require(
-            json!(sealed) == json!(seal.artifact),
-            "封存回执与原身份不符",
-        )?;
+        let mut changes = vec![];
+        let delivery = if alias {
+            let original = restored(self, &body_row)?;
+            let d: FileDelivery = decode(original.data["delivery"].clone())?;
+            require(
+                original.immutable
+                    && original.data["location"] == "original"
+                    && d.source.material_id == body_id
+                    && d.owner.domain_id == domain
+                    && d.owner.role == role
+                    && original.data["author"] == author
+                    && d.source.purpose == purpose
+                    && d.status
+                        == if rejection.is_some() {
+                            "rejected"
+                        } else {
+                            "sealed"
+                        },
+                "文件保管范围不符",
+            )?;
+            reference.revision = d.revision;
+            if rejection.is_none() {
+                d.validate(&reference)?;
+                self.read_material(&d.source)?;
+            }
+            versions.push(version(&body_row));
+            d
+        } else {
+            let delivery = FileDelivery::new(&reference, domain, role, rejection.is_some())?;
+            let seal = ArtifactSeal::binary(
+                material_id.clone(),
+                &material_owner(self.store.project_id().as_deref())?,
+                &reference.media_type,
+                bytes,
+                origin,
+            )?;
+            let sealed = self.artifacts.seal_binary(&seal, bytes)?;
+            require(
+                json!(sealed) == json!(seal.artifact),
+                "封存回执与原身份不符",
+            )?;
+            changes.push(ResourceChange {
+                resource: ResourceKey::new("artifact", &material_id),
+                value: json!(sealed),
+            });
+            delivery
+        };
         let mut row = record(
-            "file_material",
+            if rejection.is_some() {
+                "file_rejection"
+            } else {
+                "file_material"
+            },
             material_id.clone(),
             self.store
                 .project_id()
                 .map_or_else(Scope::global, Scope::project),
             name.into(),
-            revision,
+            reference.revision,
             None,
-            json!({"reference":reference,"parent":parent,"source":source,"author":author,"request_id":request}),
-            source.is_none(),
+            json!({"reference":reference,"parent":parent,"author":author,"request_id":request,
+                "location":if alias {"alias"} else {"original"},"delivery":delivery,
+                "rejection":rejection.as_ref().map(|e|json!({"code":e.code,"reason":e.message}))}),
+            true,
         );
         row.id = key(&material_id);
-        let changes = vec![
-            ResourceChange {
-                resource: ResourceKey::new("artifact", material_id),
-                value: json!(sealed),
-            },
-            ResourceChange {
-                resource: ResourceKey::new("governance", &row.id),
-                value: self.store.encode_runtime_record(&row)?,
-            },
-        ];
+        changes.push(ResourceChange {
+            resource: ResourceKey::new("governance", &row.id),
+            value: self.store.encode_runtime_record(&row)?,
+        });
         versions.extend(changes.iter().map(|c| ResourceVersion {
             resource: c.resource.clone(),
             revision: 0,
@@ -461,9 +757,16 @@ impl Engine {
             fingerprint,
             read_set: ReadSet::new(versions)?,
             changes,
-            result: json!(reference),
+            result: if rejection.is_some() {
+                json!({"rejected":true,"material_id":material_id})
+            } else {
+                json!(reference)
+            },
             time: now() as i64,
         })?;
+        if let Some(error) = rejection {
+            return Err(error);
+        }
         decode(result.result)
     }
 }
