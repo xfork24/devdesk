@@ -1437,6 +1437,24 @@ fn actual_worktrees_single_parent_candidate_cas_and_recovery() {
         symlink("renamed.txt", task_path.join("link")).unwrap();
     }
     let changed = adapter.snapshot_worktree(&context, &source, &id()).unwrap();
+    let files = adapter.changed_files(&context, &source, &changed).unwrap();
+    let pinned = |path: &str| files.iter().find(|f| f["path"] == path).unwrap();
+    assert_eq!(pinned("base.txt")["removed"], true);
+    assert_eq!(pinned("base.txt")["revision"], source);
+    assert_eq!(
+        pinned("renamed.txt")["object"],
+        pinned("addition.txt")["object"]
+    );
+    assert_eq!(pinned("binary.bin")["revision"], changed);
+    assert_eq!(
+        pinned("binary.bin")["object"],
+        git(&repo, &["rev-parse", &format!("{changed}:binary.bin")])
+    );
+    assert!(
+        files
+            .iter()
+            .all(|f| f["project_id"] == context.project && f.get("content").is_none())
+    );
     let patch = adapter.diff(&context, &source, &changed).unwrap();
     assert!(patch.contains("GIT binary patch"));
     assert!(patch.contains("rename from addition.txt"));

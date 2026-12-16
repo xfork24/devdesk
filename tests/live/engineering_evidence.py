@@ -15,6 +15,27 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+def verify_git_file(receipt, item, body, project):
+    """Check original bytes against either a historical inline receipt or its exact Git location."""
+    require(hashlib.sha256(body).hexdigest() == item['sha256'], 'Test file differs from Git candidate')
+    if 'content' in item:
+        require(item['content'].encode() == body, 'Historical test file differs from Git candidate')
+        return body
+    sources = [f for f in receipt.get('source_files', []) if f.get('path') == item['path']]
+    require(len(sources) == 1, 'Expected one immutable Git source per file')
+    source, = sources
+    revision = receipt['candidate']
+    require(re.fullmatch('[a-f0-9]{40}|[a-f0-9]{64}', revision), 'Invalid commit')
+    header = f'blob {len(body)}'.encode() + bytes([0])
+    oid = hashlib.new('sha1' if len(revision) == 40 else 'sha256', header + body).hexdigest()
+    require(source.get('kind') == 'git' and source.get('project_id') == project
+            and source.get('revision') == revision and source.get('role') == 'repository'
+            and source.get('removed') is False and source.get('sha256') == item['sha256']
+            and source.get('object') == oid and 'content' not in source,
+            'Test file object or revision differs from Git candidate')
+    return body
+
+
 def check_scope(context, repository):
     require(context.get('github_repo') == repository and
             re.fullmatch(r'[A-Za-z0-9_-]+/[A-Za-z0-9_.-]+', repository), 'Acceptance repository mismatch')
@@ -291,7 +312,9 @@ def verify_evidence(client, rows, output):
  assert verified['candidate']==green['candidate']
  red_files={f['path']:f for f in red['execution']['files']};green_files={f['path']:f for f in green['execution']['files']}
  assert red_files and red_files==green_files,'Independent tests changed between platform Red and Green'
- for f in red_files.values():assert blob(red['candidate'],f['path'])==f['content'].encode() and blob(green['candidate'],f['path'])==f['content'].encode()
+ for f in red_files.values():
+  original=verify_git_file(red,f,blob(red['candidate'],f['path']),context['project'])
+  assert original==verify_git_file(green,f,blob(green['candidate'],f['path']),context['project'])
  completed=receipt(child,'complete');assert completed['status']=='completed' and completed['task_id']==child['runtime']['inputs']['item']['id']
  implementation=step(child,'implementation');evidence_id=implementation['outputs']['evidence'];evidence=child['outputs'][evidence_id]['value'];runs=evidence['runs']
  definition=next(s for s in child['plan']['steps'] if s['key']=='implementation');delivery=definition['outputs']['evidence']['delivery_ref']
@@ -396,7 +419,9 @@ def verify_evidence(client, rows, output):
   expected_files=set(red_files)
   if view is root:expected_files.add(context.get('feature_test','tests/workflow-v5-'+context['suffix']+'-feature/behavior.test.mjs'))
   assert set(tests['recipe']['files'])==expected_files=={f['path'] for f in tests['execution']['files']}
-  for f in tests['execution']['files']+last_green['files']:
+  for f in tests['execution']['files']:
+   verify_git_file(tests,f,blob(candidate['revision'],f['path']),context['project'])
+  for f in last_green['files']:
    assert hashlib.sha256(f['content'].encode()).hexdigest()==f['sha256']
    path=normalized(f['path'],last_green['cwd']);assert blob(candidate['revision'],path)==f['content'].encode(),'Published candidate differs from tested final files: '+path
   allowed={normalized(f['path'],last_green['cwd']) for f in last_green['files']}|expected_files|{'README.md'}

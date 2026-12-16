@@ -321,6 +321,8 @@ impl CommandTests {
         let mut result = Self::result(r, &recipe, &stopped, &log, timed_out)?;
         let work = job.join("work").canonicalize().map_err(storage)?;
         let mut files = Vec::new();
+        let mut source_files = Vec::new();
+        let git = CliGit::new(&self.root)?;
         let mut gaps = Vec::new();
         for path in &recipe.files {
             let file = work.join(path);
@@ -334,14 +336,20 @@ impl CommandTests {
                 "测试证据文件越界",
             )?;
             let bytes = fs::read(&file).map_err(storage)?;
-            let Ok(content) = String::from_utf8(bytes.clone()) else {
+            if std::str::from_utf8(&bytes).is_err() {
                 gaps.push(json!({"path":path,"reason":"non-UTF-8 source","sha256":format!("{:x}",Sha256::digest(&bytes))}));
                 continue;
             };
-            files.push(json!({"path":path,"sha256":format!("{:x}",Sha256::digest(content.as_bytes())),"content":content}));
+            let sha256 = format!("{:x}", Sha256::digest(&bytes));
+            let mut source =
+                git.tested_source(r.code.as_ref().unwrap(), &r.candidate, path, bytes)?;
+            source["sha256"] = json!(sha256);
+            source_files.push(source);
+            files.push(json!({"path":path,"sha256":sha256}));
         }
         let command = Self::command(&recipe)?;
         result["execution"] = json!({"command":serde_json::to_string(&command).map_err(storage)?,"cwd":"/work","started_at":format!("unix_ms:{}",stopped.started_at.ok_or_else(||err("needs_reconciliation","测试缺少实际开始时间"))?),"finished_at":format!("unix_ms:{}",stopped.finished_at.ok_or_else(||err("needs_reconciliation","测试缺少实际结束时间"))?),"exit_code":stopped.exit_code,"stdout":log,"stderr":stderr,"files":files});
+        result["source_files"] = json!(source_files);
         result["execution"]["recipe_digest"] = json!(configuration_digest(&json!(recipe))?);
         result["execution"]["termination"] =
             json!({"timed_out":timed_out,"cancelled":false,"writer_revoked":true});

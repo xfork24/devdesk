@@ -842,7 +842,8 @@ impl Eng<'_> {
                     ),
                     _ => return Err(err("storage", "原快照意图类型不符")),
                 };
-                let mut out = json!({"workspace_id":workspace.id,"revision":revision,"owner_id":workspace.owner_id});
+                let source_files = self.git().changed_files(context, diff_base, &revision)?;
+                let mut out = json!({"workspace_id":workspace.id,"revision":revision,"owner_id":workspace.owner_id,"source_files":source_files});
                 if let Some(id) = crate::trial_workspaces::trial_id(&context.source) {
                     out["trial_id"] = json!(id);
                 }
@@ -859,7 +860,7 @@ impl Eng<'_> {
                     out["changes"] = json!({"base_revision":diff_base,"revision":revision,"diff":self.git().diff(context,diff_base,&revision)?});
                 }
                 if let Some(base) = scope_base {
-                    out["scope_changes"] = json!({"base_revision":base,"revision":revision,"diff":self.git().diff(context,base,&revision)?});
+                    out["scope_changes"] = json!({"base_revision":base,"revision":revision,"source_files":self.git().changed_files(context,base,&revision)?,"diff":self.git().diff(context,base,&revision)?});
                 }
                 Ok(Some(out))
             })())),
@@ -905,7 +906,7 @@ impl Eng<'_> {
                     "候选实际父提交与冻结目标不符",
                 )?;
                 Ok(Some(
-                    json!({"revision":revision,"source_revision":source,"target_revision":target,"parents":parents,"diff":self.git().diff(context,target,&revision)?,"workspace_id":workspace,"owner_id":context.source.owner,"operation_id":operation}),
+                    json!({"revision":revision,"source_revision":source,"target_revision":target,"parents":parents,"source_files":self.git().changed_files(context,target,&revision)?,"diff":self.git().diff(context,target,&revision)?,"workspace_id":workspace,"owner_id":context.source.owner,"operation_id":operation}),
                 ))
             })())),
             EngineeringPlatformAction::Advance {

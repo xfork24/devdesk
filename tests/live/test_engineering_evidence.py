@@ -5,10 +5,25 @@ import hashlib
 import sqlite3
 import unittest
 from contextlib import closing
-from engineering_evidence import frozen_document, verify_chunk_reads, verify_source_contract
+from engineering_evidence import frozen_document, verify_chunk_reads, verify_source_contract, verify_git_file
 
 
 class FrozenDocumentTests(unittest.TestCase):
+    def test_git_file_checks_object_project_revision_and_historical_body(self):
+        body = b"test"
+        item = dict(path="case.py", sha256=hashlib.sha256(body).hexdigest())
+        source = dict(item, role="repository", kind="git", project_id="project", revision="1"*40,
+                      removed=False, object=hashlib.sha1(b"blob 4\0test").hexdigest())
+        receipt = dict(candidate="1"*40, source_files=[source])
+        self.assertEqual(verify_git_file(receipt, item, body, "project"), body)
+        self.assertEqual(verify_git_file({}, dict(item, content="test"), body, "project"), body)
+        for field in ("object", "project_id", "revision", "sha256", "path"):
+            with self.assertRaises(AssertionError):
+                verify_git_file(dict(receipt, source_files=[dict(source, **{field:"bad"})]), item, body, "project")
+        with self.assertRaises(AssertionError):
+            verify_git_file({}, dict(item, content="mismatch"), body, "project")
+
+
     def test_only_default_empty_context_pointer_can_be_implicit(self):
         def document(**fields):
             return dict(steps=[], operation_evidence={'git':dict(checks={}, context={'test':dict(port='test',**fields)})})

@@ -416,7 +416,13 @@ fn actual_node_red_green_environment_failure_and_stopped_receipts() {
             }));
         }
         assert!(raw["started_at"].as_str().unwrap().starts_with("unix_ms:"));
-        assert_eq!(raw["files"][0]["content"], body);
+        assert!(raw["files"][0].get("content").is_none());
+        let source = &result["source_files"][0];
+        assert_eq!(source["project_id"], r.code.as_ref().unwrap().project);
+        assert_eq!(source["revision"], r.candidate);
+        assert_eq!(source["path"], raw["files"][0]["path"]);
+        assert_eq!(source["sha256"], raw["files"][0]["sha256"]);
+        assert!(source.get("content").is_none());
         assert_eq!(
             raw["files"][0]["sha256"],
             format!("{:x}", sha2::Sha256::digest(body.as_bytes()))

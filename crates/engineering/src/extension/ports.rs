@@ -194,6 +194,15 @@ pub trait Git: Send + Sync {
     fn diff(&self, _context: &RepositoryContext, _base: &str, _head: &str) -> Result<String> {
         Err(err("unsupported", "Git 适配器未提供固定版本 diff"))
     }
+    /// Immutable file identities for the exact pair compared by diff.
+    fn changed_files(
+        &self,
+        _context: &RepositoryContext,
+        _base: &str,
+        _head: &str,
+    ) -> Result<Vec<Value>> {
+        Ok(vec![])
+    }
     fn preflight_advance(&self, _context: &RepositoryContext, _expected: &str) -> Result<()> {
         Err(err("unsupported", "Git 适配器未提供远端/策略预检"))
     }

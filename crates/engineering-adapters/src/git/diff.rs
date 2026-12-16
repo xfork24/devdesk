@@ -90,6 +90,7 @@ impl CliGit {
         let raw = self.git(
             repo,
             &[
+                "--no-replace-objects",
                 "diff",
                 "--raw",
                 "--no-abbrev",
@@ -128,6 +129,67 @@ impl CliGit {
             files.push((path.to_owned(), metadata.to_owned(), ids));
         }
         Ok(files)
+    }
+
+    pub(super) fn source_file(
+        context: &RepositoryContext,
+        revision: &str,
+        path: &str,
+        object: &str,
+        removed: bool,
+    ) -> Result<Value> {
+        require(
+            valid_oid(revision) && valid_oid(object) && object.bytes().any(|b| b != b'0'),
+            "Git 文件缺少固定版本或内容对象",
+        )?;
+        Ok(
+            json!({"kind":"git","project_id":context.project,"role":"repository","revision":revision,
+            "path":path,"object":object,"removed":removed}),
+        )
+    }
+
+    /// Never certify a stale, modified or filtered export as a frozen test source.
+    pub(crate) fn tested_source(
+        &self,
+        context: &RepositoryContext,
+        revision: &str,
+        path: &str,
+        bytes: Vec<u8>,
+    ) -> Result<Value> {
+        let repo = self.context(context)?;
+        require(valid_oid(revision), "测试源码缺少固定提交")?;
+        let listing = self.output(
+            &repo,
+            &[
+                "--no-replace-objects",
+                "ls-tree",
+                "-z",
+                "--full-tree",
+                revision,
+                "--",
+                &format!(":(literal){path}"),
+            ],
+        )?;
+        let (entry, name) = listing
+            .split_once('\t')
+            .ok_or_else(|| err("blocked", "固定提交中缺少测试文件"))?;
+        let object = entry
+            .strip_prefix("100644 blob ")
+            .or_else(|| entry.strip_prefix("100755 blob "))
+            .ok_or_else(|| err("blocked", "测试源码不是普通 Git 文件"))?;
+        let measured = self.git(
+            &repo,
+            &["hash-object", "--no-filters", "--stdin"],
+            Some(bytes),
+        )?;
+        require(
+            name.strip_suffix('\0') == Some(path)
+                && measured.code == 0
+                && !measured.truncated
+                && measured.stdout.strip_suffix(b"\n") == Some(object.as_bytes()),
+            "测试源码与固定 Git 对象不同",
+        )?;
+        Self::source_file(context, revision, path, object, false)
     }
 
     pub fn diff(&self, context: &RepositoryContext, base: &str, head: &str) -> Result<String> {

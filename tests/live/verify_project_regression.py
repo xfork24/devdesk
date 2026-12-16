@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 
 from client import Client
 from engineering_evidence import (check_publication, check_scope, check_tree, frozen_document,
-                                  require, value_digest, verify_source_contract)
+                                  require, value_digest, verify_source_contract, verify_git_file)
 from export_evidence import evidence_roots, feature_database, read_payload, record_reader
 from workflow_observer import read_workflow_tree
 
@@ -260,8 +260,7 @@ def check_frozen_test(repository, result, revision, *, red=False, recipe=None):
         require(not path.is_absolute() and '..' not in path.parts, 'Invalid test path')
         blob = subprocess.check_output(['git', '-C', str(repository), 'show', '--no-textconv',
                                         revision + ':' + str(path)], timeout=15)
-        require(blob == item['content'].encode() and hashlib.sha256(blob).hexdigest() == item['sha256'],
-                'Test file differs from Git candidate')
+        verify_git_file(result, item, blob, repository.parent.name)
 
 
 def check_merge(merged, publication):

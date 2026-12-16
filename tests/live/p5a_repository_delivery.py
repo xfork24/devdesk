@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from client import Client
 from export_evidence import evidence_roots
+from engineering_evidence import verify_git_file
 from verify_project_regression import check_merge, check_test, read_output
 from workflow_observer import check_human_request, observe_human_request, read_workflow_tree
 
@@ -361,8 +362,7 @@ def audit(args):
         for item in receipt["execution"]["files"]:
             actual = subprocess.check_output(["git", "-C", str(project / "repository"), "show",
                                               f"{receipt['candidate']}:{item['path']}"])
-            assert actual == item["content"].encode()
-            assert hashlib.sha256(actual).hexdigest() == item["sha256"]
+            verify_git_file(receipt, item, actual, context["project"])
 
     deliveries = []
     for identity, view in tree.items():

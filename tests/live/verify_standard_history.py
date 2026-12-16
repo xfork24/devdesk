@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 import sqlite3
 import uuid
+from engineering_evidence import verify_git_file
+from export_evidence import read_payload
 
 
 def verify(directory: Path):
@@ -17,7 +19,10 @@ def verify(directory: Path):
     with sqlite3.connect(database.as_uri() + '?mode=ro', uri=True) as connection:
         rows = connection.execute('SELECT id,type,data FROM governance_records').fetchall()
         sources = connection.execute("SELECT scope,data FROM source_definitions WHERE type='standard'").fetchall()
-    by_id = {key: (kind, json.loads(raw)) for key, kind, raw in rows}
+        by_id = {key: (kind, json.loads(raw)) for key, kind, raw in rows}
+        for kind, data in by_id.values():
+            if kind in ('workflow_output', 'typed_material') and 'value' in data:
+                data['value'] = read_payload(connection, connection, database.parent, data['value'])
     by_kind = {}
     for key, kind, raw in rows:
         by_kind.setdefault(kind, []).append((key, json.loads(raw)))
@@ -76,7 +81,9 @@ def verify(directory: Path):
             red_step = next(step for step in child['steps'] if step['step'] == 'red')
             red_receipt = by_id[red_step['outputs']['result']][1]['value']
             task_test_files.update(red_receipt['recipe']['files'])
-            task_test_contents.update({file['path']: file['content'] for file in red_receipt['execution']['files']})
+            for file in red_receipt['execution']['files']:
+                body = blob(red_receipt['candidate'], file['path'])
+                task_test_contents[file['path']] = verify_git_file(red_receipt, file, body, context['project'])
     assert len(task_test_files) == 2
     add_test = next(path for path in task_test_files if '-add/behavior.test.mjs' in path)
     expected_feature_tests = task_test_files | {add_test.replace('-add/behavior.test.mjs', '-feature/behavior.test.mjs')}
@@ -90,10 +97,10 @@ def verify(directory: Path):
         assert tests['status'] == 'succeeded' and tests['exit_code'] == 0 and tests['container_id']
         assert tests['candidate'] == candidate['revision']
         for file in tests['execution']['files']:
-            assert hashlib.sha256(file['content'].encode()).hexdigest() == file['sha256']
-            assert blob(candidate['revision'], file['path']) == file['content'].encode()
+            body = blob(candidate['revision'], file['path'])
+            verify_git_file(tests, file, body, context['project'])
             if file['path'] in task_test_contents:
-                assert file['content'] == task_test_contents[file['path']], 'Frozen independent Task tests changed during Feature integration'
+                assert body == task_test_contents[file['path']], 'Frozen independent Task tests changed during Feature integration'
         pr = publication['pull_request']
         assert pr['merged'] and pr['merge_commit'] == pr['head'] == candidate['revision']
         publications.append({'owner_id': instance['owner_id'], 'candidate': candidate['revision'], 'pull_request': pr})
@@ -109,6 +116,10 @@ def verify(directory: Path):
         assert 'ERR_MODULE_NOT_FOUND' not in red['report']
         assert green['status'] == 'succeeded' and green['exit_code'] == 0 and green['container_id']
         assert red['execution']['files'] == green['execution']['files'], 'Independent tests changed between Red and Green'
+        for file in green['execution']['files']:
+            body = blob(green['candidate'], file['path'])
+            verify_git_file(green, file, body, context['project'])
+            assert task_test_contents[file['path']] == body
         implementation = execution('implementation')
         runs = by_id[implementation['outputs']['evidence']][1]['value']['runs']
         observed = []

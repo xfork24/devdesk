@@ -3322,6 +3322,16 @@ impl ports::Git for CliGit {
     fn diff(&self, c: &RepositoryContext, base: &str, head: &str) -> Result<String> {
         CliGit::diff(self, c, base, head)
     }
+    fn changed_files(&self, c: &RepositoryContext, base: &str, head: &str) -> Result<Vec<Value>> {
+        let repo = self.context(c)?;
+        let mut files = vec![];
+        for (path, _, [old, new]) in self.raw_files(&repo, base, head)? {
+            let removed = new.bytes().all(|b| b == b'0');
+            let (revision, object) = if removed { (base, old) } else { (head, new) };
+            files.push(Self::source_file(c, revision, &path, &object, removed)?);
+        }
+        Ok(files)
+    }
     fn preflight_advance(&self, c: &RepositoryContext, expected: &str) -> Result<()> {
         self.context(c)?;
         if c.target.branch != c.workspace.mainline {
