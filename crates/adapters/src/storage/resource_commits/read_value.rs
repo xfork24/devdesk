@@ -73,7 +73,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                     SELECT ticket, max(seq) AS seq FROM delivered GROUP BY ticket ORDER BY seq DESC LIMIT 64
                 )
                 SELECT json_object('revision',coalesce(max(seq),0),
-                    'items',json_group_array(json_object('id',ticket,'reply',reply)))
+                    'items',json_group_array(json_object('id',ticket,'reply',reply) ORDER BY seq DESC, ticket))
                 FROM latest JOIN delivered USING(ticket,seq)
             "#,rusqlite::params![controller,turn],|row|row.get::<_,String>(0))
             .map_err(storage).and_then(|s|serde_json::from_str(&s).map(Some).map_err(storage))
@@ -207,7 +207,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                 "SELECT json_group_array(json_object('id',id,'status',json_extract(data,'$.status'),
                    'parent_execution_id',json_extract(data,'$.parent_execution_id'),
                    'paused',json(coalesce(data -> '$.paused','false')),
-                   'cancel_requested',json(coalesce(data -> '$.cancel_requested','false'))))
+                   'cancel_requested',json(coalesce(data -> '$.cancel_requested','false'))) ORDER BY id)
                  FROM (SELECT id,data FROM governance_records WHERE type='workflow_instance'
                    AND json_extract(data,'$.root_instance_id')=?1 ORDER BY id)",
                 [&key.id], |row| row.get(0),

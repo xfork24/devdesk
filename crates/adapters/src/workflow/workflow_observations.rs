@@ -98,11 +98,13 @@ pub(super) fn session_rounds(conn: &Connection, key: &str) -> Result<Value> {
             'status',json_extract(h.data,'$.status'),
             'reason',substr(json_extract(h.data,'$.reason'),1,1024),
             'feedback',json((SELECT json_group_array(json_object('id',d.id,
-                'operation',json_extract(d.data,'$.operation'),'reason',json_extract(d.data,'$.reason')))
+                'operation',json_extract(d.data,'$.operation'),'reason',json_extract(d.data,'$.reason'))
+                ORDER BY d.rowid, d.id)
                 FROM governance_records d WHERE d.type='workflow_decision' AND d.definition_id=?2
                 AND d.owner_project=?1 AND json_extract(d.data,'$.execution_id')=+h.execution
                 AND json_extract(d.data,'$.operation') NOT IN ('dispatch','accept'))),
-            'supplements',json((SELECT json_group_array(json_extract(task.data,'$.task.supplemental_input'))
+            'supplements',json((SELECT json_group_array(json_extract(task.data,'$.task.supplemental_input')
+                ORDER BY t.rowid, task.rowid, task.id)
                 FROM turns t JOIN governance_records task ON task.definition_id=t.id
                  AND task.type='configured_execution_task' AND task.owner_project=?1
                 WHERE json_extract(task.data,'$.source.instance_id')=?2
@@ -116,7 +118,8 @@ pub(super) fn session_rounds(conn: &Connection, key: &str) -> Result<Value> {
             'effect',json_extract(c.data,'$.remote_effect'),
                 'receipt_digest',json_extract(c.data,'$.receipt_digest'),
                 'error',json_extract(c.data,'$.error.code'),
-                'message',substr(json_extract(c.data,'$.error.message'),1,1024)))
+                'message',substr(json_extract(c.data,'$.error.message'),1,1024))
+                ORDER BY c.rowid, c.id)
                 FROM governance_records c
                 WHERE c.type='platform_call' AND c.owner_project=?1
                   AND coalesce(json_extract(c.data,'$.request.caller.execution_id'),c.definition_id)=+h.execution
@@ -263,5 +266,29 @@ mod tests {
             let changed = stopped_observation(revoked, operation, session);
             assert!(changed["stop_proofs"].as_array().unwrap().is_empty());
         }
+    }
+
+    #[test]
+    fn session_rounds_orders_calls_and_feedback_deterministically_by_rowid() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(include_str!("../../../../sql/project/schema.sql"))
+            .unwrap();
+        conn.execute_batch(
+            r#"INSERT INTO governance_records(id,type,definition_id,scope,name,revision,version,created_at,immutable,refs,content_hash,data) VALUES
+             ('h1','workflow_execution_history','ex1','"project:p1"','h1',1,1,1,1,'{}','h','{"workflow_instance_id":"wf1","node_id":"n1","step_session_id":"ss1","session_round":1,"status":"failed"}'),
+             ('call-z','platform_call','ex1','"project:p1"','workflow.outputs.read',1,1,2,0,'{}','h','{"status":"succeeded","request":{"instance_id":"wf1","caller":{"execution_id":"ex1"}}}'),
+             ('call-a','platform_call','ex1','"project:p1"','workflow.outputs.read',1,1,3,0,'{}','h','{"status":"succeeded","request":{"instance_id":"wf1","caller":{"execution_id":"ex1"}}}'),
+             ('call-m','platform_call','ex1','"project:p1"','workflow.outputs.read',1,1,4,0,'{}','h','{"status":"succeeded","request":{"instance_id":"wf1","caller":{"execution_id":"ex1"}}}');"#,
+        )
+        .unwrap();
+        let key = json!(["p1", "wf1", "n1", "ss1"]).to_string();
+        let rounds = session_rounds(&conn, &key).unwrap();
+        let ids: Vec<_> = rounds[0]["calls"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(ids, vec!["call-z", "call-a", "call-m"]);
     }
 }
