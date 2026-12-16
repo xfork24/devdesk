@@ -208,9 +208,14 @@ export function assembleWorkbench(spec, manifest, files, sdk) {
     : "";
   // Optional domain-specific actions on the shared manager page. The
   // execution page and its RPCs still have to be declared by the package.
-  const managerProps = items.some((item) => item.id === "execution")
-    ? "workflowManagerPage: home.WorkflowManagerPage,"
-    : "";
+  // Do not change the generated module of a published package that never
+  // provided the optional component. A star re-export can supply it too.
+  const homeSource = files.get(entry).toString();
+  const managerProps =
+    items.some((item) => item.id === "execution") &&
+    /\bWorkflowManagerPage\b|\bexport\s*\*/.test(homeSource)
+      ? "workflowManagerPage: home.WorkflowManagerPage,"
+      : "";
   const imports = [],
     components = [];
   if (spec.businesses) {

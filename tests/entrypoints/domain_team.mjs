@@ -86,10 +86,14 @@ test("工作台校验页面顺序、重复、依赖与权限声明", () => {
     assert.throws(() => workspacePages({ ...workbench, pages }, rpc, rpc));
 });
 test("工作台仅为已获授权的执行页接入可选的团队主管组件", () => {
-  function moduleFor(pages, rpc) {
+  function moduleFor(
+    pages,
+    rpc,
+    extraExport = "export function WorkflowManagerPage() {}",
+  ) {
     const binding = { home: true, entry: "ui/web/main.mjs", export: "Home" };
     const files = new Map([
-      [binding.entry, Buffer.from("export function Home() {}")],
+      [binding.entry, Buffer.from("export function Home() {}" + extraExport)],
     ]);
     const target = { renderer: "web.react", bindings: [binding] };
     assembleWorkbench(
@@ -110,6 +114,11 @@ test("工作台仅为已获授权的执行页接入可选的团队主管组件",
     /workflowManagerPage: home\.WorkflowManagerPage/,
   );
   assert.doesNotMatch(moduleFor([], rpc), /workflowManagerPage/);
+  assert.doesNotMatch(moduleFor(["execution"], rpc, ""), /workflowManagerPage/);
+  assert.match(
+    moduleFor(["execution"], rpc, 'export * from "./team.mjs";'),
+    /workflowManagerPage/,
+  );
   assert.throws(() => moduleFor(["execution"], rpc.slice(1)), /requires.rpc/);
 });
 test("定义、覆盖、外发边界与工程分流", () => {
