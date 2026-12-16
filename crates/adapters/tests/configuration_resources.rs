@@ -1012,7 +1012,9 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         "builtin-devdesk-agent-administrator:2"
     );
     // Each role retains one pre-compression binding. The reviewer also keeps
-    // revision 4 for work frozen before the subsequent review capability update.
+    // revision 4 for work frozen before the subsequent review capability update,
+    // and the team manager retains codex revision 11 (before 12/13) and pi
+    // revision 5 (before the service-consultation update in revision 6).
     let previous_review = state
         .resolve_agent("software-development.agent-reviewer-opencode-glm-5-3-flash:4")
         .unwrap();
@@ -1020,7 +1022,29 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         previous_review.capability_ref.as_deref(),
         Some("software-development.capability-reviewer-opencode-glm-5-3-flash:4")
     );
-    assert_eq!(catalog_agents.len(), 24 * software_roles.len() + 1);
+    let previous_codex_manager = state
+        .resolve_agent("software-development.agent-gpt-6-2-sol-team-manager:11")
+        .unwrap();
+    assert_eq!(
+        previous_codex_manager.capability_ref.as_deref(),
+        Some("software-development.capability-team-manager-gpt-6-2-sol-codex:8")
+    );
+    let previous_pi_manager = state
+        .resolve_agent("software-development.agent-team-manager-pi-glm-5-3-flash:5")
+        .unwrap();
+    assert_eq!(
+        previous_pi_manager.capability_ref.as_deref(),
+        Some("software-development.capability-team-manager-pi-glm-5-3-flash:5")
+    );
+    let extra_historical = [
+        &previous_review,
+        &previous_codex_manager,
+        &previous_pi_manager,
+    ];
+    assert_eq!(
+        catalog_agents.len(),
+        24 * software_roles.len() + extra_historical.len()
+    );
     for &(role, reference) in &software_roles {
         let (identity, revision) = reference.as_str().unwrap().rsplit_once(':').unwrap();
         let historical = state
@@ -1078,14 +1102,17 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
                     .unwrap();
                 let replay = selected_agent.harness_ref == harness_ref
                     && selected_agent.model_ref == model_ref;
+                let extra_count = extra_historical
+                    .iter()
+                    .filter(|agent| {
+                        agent.role_ref.as_ref() == Some(role)
+                            && agent.harness_ref == harness_ref
+                            && agent.model_ref == model_ref
+                    })
+                    .count();
                 assert_eq!(
                     matching.len(),
-                    1 + usize::from(replay)
-                        + usize::from(
-                            previous_review.role_ref.as_ref() == Some(role)
-                                && previous_review.harness_ref == harness_ref
-                                && previous_review.model_ref == model_ref
-                        ),
+                    1 + usize::from(replay) + extra_count,
                     "{role}/{driver}/{model}"
                 );
                 assert!(matching.iter().all(|a| a.tools.contains(&native_tool)));

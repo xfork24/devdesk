@@ -870,6 +870,7 @@ impl Engine {
             "workflow.step.retry"
                 if local_retry
                     && resources.execution.status == StepExecutionStatus::NeedsReconciliation
+                    && resources.execution.tool_call_id.is_none()
                     && resources.instance.plan.document.steps.iter().any(|s| {
                         s.node_id == resources.execution.node_id
                             && matches!(
