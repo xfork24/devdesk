@@ -374,7 +374,17 @@ impl Engine {
             &body,
             Origin::Human,
         )?;
+        let material_id = commit.object_id("workflow-material")?;
+        let manifest = commit.delivery_manifest(
+            &material_id,
+            &root.instance.plan,
+            None,
+            delivery,
+            value,
+            "sealed",
+        )?;
         let material = TypedMaterial {
+            delivery: Some(manifest),
             project_id: root.instance.project_id.clone(),
             root_instance_id: root.instance.root_instance_id.clone(),
             delivery_ref: delivery.id.clone(),

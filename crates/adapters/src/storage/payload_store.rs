@@ -531,7 +531,7 @@ fn governance_fields(
     mut visit: impl FnMut(&mut Value, &[&str], &str) -> Result<()>,
 ) -> Result<()> {
     let paths: &[&str] = match kind {
-        "workflow_output" => {
+        "workflow_output" | "typed_material" => {
             if !source_fields_only && let Some(value) = data.get_mut("value") {
                 visit(value, &["owner_id", "workspace_id", "revision"], "/value")?;
             }
@@ -652,17 +652,20 @@ pub(super) fn governance(
                 }
             }
         }
-        let min_bytes =
-            if kind == "provider_poll_observation" && matches!(path, "/value" | "/authority") {
-                INLINE_NATIVE_OBSERVATION_BYTES
-            } else {
-                MIN_BYTES
-            };
+        let min_bytes = if artifact.is_some()
+            && matches!(kind, "workflow_output" | "typed_material")
+        {
+            0
+        } else if kind == "provider_poll_observation" && matches!(path, "/value" | "/authority") {
+            INLINE_NATIVE_OBSERVATION_BYTES
+        } else {
+            MIN_BYTES
+        };
         field_with_limit(
             root,
             value,
             keep,
-            if kind == "workflow_output" {
+            if matches!(kind, "workflow_output" | "typed_material") {
                 artifact
             } else {
                 None

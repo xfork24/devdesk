@@ -1,0 +1,108 @@
+{
+  "type": "delivery_type",
+  "identity": "builtin-devdesk-delivery-source",
+  "revision": 1,
+  "name": "冻结来源文件",
+  "scope": "global",
+  "spec_refs": [
+    "builtin-devdesk-spec-source:1"
+  ],
+  "data": {
+    "format": "json",
+    "body": "平台工具按原项目、不可变版本、路径和内容对象标识引用文件。相同项目中的同一内容对象沿用原交付编号。",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "delivery_id",
+        "delivery_ref",
+        "status",
+        "revision",
+        "spec_refs",
+        "owner",
+        "source"
+      ],
+      "properties": {
+        "delivery_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "delivery_ref": {
+          "const": "builtin-devdesk-delivery-source:1"
+        },
+        "status": {
+          "const": "sealed"
+        },
+        "revision": {
+          "const": 1
+        },
+        "spec_refs": {
+          "const": [
+            "builtin-devdesk-spec-source:1"
+          ]
+        },
+        "owner": {
+          "type": "object",
+          "required": [
+            "domain_id",
+            "project_id",
+            "role"
+          ],
+          "properties": {
+            "domain_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "project_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "source": {
+          "type": "object",
+          "required": [
+            "kind",
+            "project_id",
+            "revision",
+            "path",
+            "object",
+            "role"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "project_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {
+              "type": "string",
+              "minLength": 1
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "object": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "producer": {
+      "kind": "workflow"
+    }
+  }
+}

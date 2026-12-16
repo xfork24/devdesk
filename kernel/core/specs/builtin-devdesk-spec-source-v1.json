@@ -1,0 +1,31 @@
+{
+  "type": "spec",
+  "identity": "builtin-devdesk-spec-source",
+  "revision": 1,
+  "name": "冻结来源文件规范",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "body": "# 冻结来源文件规范\n\n工具回执必须锁定项目、版本、完整相对路径和内容对象，使用方沿该版本恢复原文件。",
+    "checks": [
+      {
+        "key": "owner",
+        "name": "保管责任",
+        "instructions": "工具必须属于当前项目，保管岗位与来源一致。转交不改变归属。",
+        "evidence_required": true
+      },
+      {
+        "key": "object",
+        "name": "文件内容",
+        "instructions": "按冻结版本和相对路径查找原文件，核对内容对象标识。不得用当前目录替代。",
+        "evidence_required": true
+      },
+      {
+        "key": "evidence",
+        "name": "使用依据",
+        "instructions": "验证报告与实际读取的原件一致。文件被删除时，证据必须定位到删除前的版本。",
+        "evidence_required": true
+      }
+    ]
+  }
+}

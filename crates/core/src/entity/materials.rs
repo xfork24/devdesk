@@ -32,6 +32,15 @@ struct ResolvedMaterial {
 }
 
 impl Engine {
+    pub(crate) fn material_domain(&self, project: &str) -> Result<Id> {
+        self.material_scope(project)?;
+        Ok(match self.extension_service::<ports::MaterialDirectory>() {
+            Some(directory) => directory.0.domain(project)?,
+            None => None,
+        }
+        .unwrap_or_else(|| "core".into()))
+    }
+
     fn material_scope(&self, project: &str) -> Result<()> {
         let StoreNamespace::Engineering { project_id } = self.store.namespace() else {
             return Err(err("permission_denied", "配置库不能存取文件材料"));
@@ -203,6 +212,13 @@ impl Engine {
         Ok(self.resolve_material(reference, false, 0)?.delivery)
     }
     pub fn describe_material(&self, project: &str, material_id: &str) -> Result<MaterialRef> {
+        Ok(self.linked_material(project, material_id)?.0)
+    }
+    pub(crate) fn linked_material(
+        &self,
+        project: &str,
+        material_id: &str,
+    ) -> Result<(MaterialRef, ResourceVersion, Option<FileDelivery>)> {
         self.material_scope(project)?;
         let row = one(self.store.as_ref(), "governance", &key(material_id))?;
         let data = restored(self, &row)?.data;
@@ -211,8 +227,8 @@ impl Engine {
             reference.material_id == material_id && reference.project_id == project,
             "材料标识错误",
         )?;
-        self.validate_material(&reference)?;
-        Ok(reference)
+        let resolved = self.resolve_material(&reference, false, 0)?;
+        Ok((reference, resolved.witness, resolved.delivery))
     }
     pub fn read_material(&self, reference: &MaterialRef) -> Result<Vec<u8>> {
         self.resolve_material(reference, true, 0)?
@@ -642,11 +658,7 @@ impl Engine {
         } else {
             FileCustodian::Processor
         };
-        let domain = match self.extension_service::<ports::MaterialDirectory>() {
-            Some(directory) => directory.0.domain(project)?,
-            None => None,
-        }
-        .unwrap_or_else(|| "core".into());
+        let domain = self.material_domain(project)?;
         // Content addressing never crosses the project, caller's isolation
         // scope, purpose or trust boundary. A new name needs only a local pin.
         let content = configuration_hash(&(

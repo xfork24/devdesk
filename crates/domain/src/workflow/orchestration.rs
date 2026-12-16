@@ -255,6 +255,8 @@ pub struct WorkflowDecision {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TypedMaterial {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<serde_json::Value>,
     pub project_id: Id,
     pub root_instance_id: Id,
     pub delivery_ref: Id,

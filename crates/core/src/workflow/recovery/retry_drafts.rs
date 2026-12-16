@@ -161,6 +161,14 @@ pub(crate) fn freeze(
             .map_or(port.as_str(), |(_, name)| name);
         let name = format!("{}（上一轮草稿）", definition.name);
         let id = format!("{ID_PREFIX}{}:{port}", next.id);
+        let manifest = commit.delivery_manifest(
+            &id,
+            &instance.plan,
+            Some(previous_step),
+            definition,
+            value,
+            "draft",
+        )?;
         let mut row = record(
             KIND,
             next.id.clone(),
@@ -170,7 +178,7 @@ pub(crate) fn freeze(
             None,
             json!({"execution_id":next.id,"instance_id":next.workflow_instance_id,
                 "root_instance_id":instance.root_instance_id,"node_id":next.node_id,"port":port,
-                "previous_execution_id":previous.id,"source_turn_id":turn,
+                "previous_execution_id":previous.id,"source_turn_id":turn,"delivery":manifest,"failure":previous.failure,
                 "source_session_id":session,"source_lint_call_id":lint,
                 "filename":format!("{basename}.{extension}"),"delivery_ref":delivery.delivery_ref,
                 "value_digest":configuration_hash(value),"value":value}),
@@ -179,7 +187,7 @@ pub(crate) fn freeze(
         row.id = id.clone();
         commit.insert_record(&row)?;
         drafts.push(json!({"id":id,"name":name,"filename":row.data["filename"],
-            "delivery_ref":row.data["delivery_ref"],"value_digest":row.data["value_digest"],
+            "delivery_ref":row.data["delivery_ref"],"value_digest":row.data["value_digest"],"delivery":row.data["delivery"],
             "previous_execution_id":previous.id,
             "read_tool":"workflow.outputs.read","arguments":{"instance_id":next.workflow_instance_id,
                 "ids":[id],"pointer":"","offset":0,"max_bytes":65536}}));

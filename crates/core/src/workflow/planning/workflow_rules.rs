@@ -187,6 +187,7 @@ impl WorkflowCommit<'_> {
             !self.execution_active(resources)?,
             "执行者或未核对副作用尚未停止",
         )?;
+        self.verify_output_files(resources, step)?;
         let engine = self.engine;
         if engine
             .exact_human_review_rejection(self, resources)?

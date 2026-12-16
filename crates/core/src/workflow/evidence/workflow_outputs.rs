@@ -161,6 +161,197 @@ fn validate_checkpoint_inputs(
     Ok(())
 }
 
+// Only validated platform receipts may attach immutable object locations.
+/// Paths and revisions locate a file. A rename within the same project does
+/// not mint a second identity for the same object.
+fn bind_source_files(mut manifest: Value, provenance: &Value) -> Result<Value> {
+    let Some(sources) = provenance.get("source_files") else {
+        return Ok(manifest);
+    };
+    require(
+        provenance["kind"] == "platform",
+        "只有平台回执可以证明来源文件",
+    )?;
+    let sources = sources
+        .as_array()
+        .ok_or_else(|| err("output_invalid", "来源文件清单无效"))?;
+    let project = text(&manifest["owner"], "project_id")?;
+    let domain = text(&manifest["owner"], "domain_id")?;
+    let files = manifest["files"]
+        .as_array_mut()
+        .ok_or_else(|| err("storage", "交付缺少文件清单"))?;
+    for source in sources {
+        let kind = text(source, "kind")?;
+        let object = text(source, "object")?;
+        let role = text(source, "role")?;
+        let path = text(source, "path")?;
+        text(source, "revision")?;
+        require(
+            source["project_id"] == project
+                && !source
+                    .as_object()
+                    .is_some_and(|v| v.contains_key("content"))
+                && !path.starts_with('/')
+                && !path
+                    .split('/')
+                    .any(|p| p.is_empty() || matches!(p, "." | "..")),
+            "来源文件越界或包含正文",
+        )?;
+        let id = configuration_hash(&(&project, &kind, &object));
+        files.push(json!({"delivery_id":format!("source-file:{id}"),"delivery_ref":"builtin-devdesk-delivery-source:1",
+            "revision":1,"status":"sealed","spec_refs":["builtin-devdesk-spec-source:1"],
+            "owner":{"project_id":project,"domain_id":domain,"role":role},"source":source}));
+    }
+    Ok(manifest)
+}
+
+impl WorkflowCommit<'_> {
+    /// A reference may be abbreviated, but any supplied metadata must
+    /// describe this exact project-local pin. Never accept a path or digest
+    /// alone as proof of permission. Record the original delivery per file.
+    pub(crate) fn linked_files(&mut self, value: &Value) -> Result<Vec<Value>> {
+        fn visit<'a>(value: &'a Value, refs: &mut Vec<&'a Value>) -> Result<()> {
+            match value {
+                Value::Object(object)
+                    if object.contains_key("material_id")
+                        && object.contains_key("project_id")
+                        && object.contains_key("sha256")
+                        && object.contains_key("revision") =>
+                {
+                    require(refs.len() < 1024, "文件引用数量超出交付上限")?;
+                    refs.push(value);
+                }
+                Value::Object(map) => {
+                    for child in map.values() {
+                        visit(child, refs)?
+                    }
+                }
+                Value::Array(items) => {
+                    for child in items {
+                        visit(child, refs)?
+                    }
+                }
+                _ => {}
+            }
+            Ok(())
+        }
+        let mut refs = Vec::new();
+        visit(value, &mut refs)?;
+        let mut linked = std::collections::BTreeMap::new();
+        for item in refs {
+            let id = text(item, "material_id")?;
+            let project = text(item, "project_id")?;
+            let (pin, witness, delivery) = self.engine.linked_material(&project, &id)?;
+            let canonical = json!(pin);
+            require(
+                !pin.purpose.starts_with("holdout:")
+                    && !pin.purpose.starts_with("discussion:")
+                    && canonical.as_object().is_some_and(|obj| {
+                        obj.iter()
+                            .all(|(k, v)| item.get(k).is_none_or(|raw| v == raw))
+                    }),
+                "引用文件的用途、版本或摘要与原件不同",
+            )?;
+            if linked.contains_key(&id) {
+                continue;
+            }
+            self.witness([witness])?;
+            let link = if let Some(d) = delivery {
+                json!({"material_id":id,"delivery_id":d.delivery_id,"revision":d.revision,"sha256":d.sha256,
+                    "delivery_ref":d.delivery_ref,"owner":d.owner,"spec_refs":d.spec_refs})
+            } else {
+                json!({"material_id":id,"revision":pin.revision,"sha256":pin.sha256,"legacy":true})
+            };
+            linked.insert(id, link);
+        }
+        Ok(linked.into_values().collect())
+    }
+
+    pub(crate) fn delivery_manifest(
+        &mut self,
+        id: &str,
+        plan: &ConfiguredWorkflowPlan,
+        step: Option<&StepDefinition>,
+        definition: &ConfigurationRecord,
+        value: &Value,
+        status: &str,
+    ) -> Result<Value> {
+        let project = self
+            .engine
+            .store
+            .project_id()
+            .ok_or_else(|| err("project_required", "交付缺少项目"))?;
+        let role = step
+            .and_then(|s| {
+                s.responsible_role_ref.as_ref().or(match &s.executor {
+                    StepExecutor::Agent { role_ref } => role_ref.as_ref(),
+                    _ => None,
+                })
+            })
+            .or(plan.document.orchestrator_role_ref.as_ref())
+            .map_or("intake", String::as_str);
+        let specs = reference_list(&definition.refs, "spec_refs")?;
+        require(
+            !specs.is_empty() && !role.trim().is_empty(),
+            "交付缺少规范或责任岗位",
+        )?;
+        // Invalid drafts may contain guessed or inaccessible pins. They confer
+        // no grants and must never prevent the next attempt from starting.
+        let files = if status == "draft" {
+            vec![]
+        } else {
+            self.linked_files(value)?
+        };
+        Ok(
+            json!({"delivery_id":id,"delivery_ref":definition.id,"revision":1,"status":status,
+            "spec_refs":specs,"sha256":MaterialRef::digest(value.to_string().as_bytes()),
+            "owner":{"domain_id":self.engine.material_domain(&project)?,"project_id":project,"role":role},
+            "files":files}),
+        )
+    }
+
+    pub(crate) fn verify_output_files(
+        &mut self,
+        resources: &WorkflowResources,
+        step: &StepDefinition,
+    ) -> Result<()> {
+        for (name, id) in &resources.execution.outputs {
+            let selected = one(self.engine.store.as_ref(), "governance", id)?;
+            let row = restored(self.engine, &selected)?;
+            self.witness([version(&selected)])?;
+            require(
+                row.immutable
+                    && row.r#type == "workflow_output"
+                    && row.data["execution_id"] == resources.execution.id
+                    && row.data["port"] == *name
+                    && row.scope == resources.record.scope,
+                "步骤交付与原执行不符",
+            )?;
+            if let Some(saved) = row.data.get("delivery") {
+                let definition = step
+                    .outputs
+                    .get(name)
+                    .and_then(|port| resources.instance.plan.definitions.get(&port.delivery_ref))
+                    .ok_or_else(|| err("configuration_required", "原输出类型未冻结"))?;
+                let manifest = self.delivery_manifest(
+                    id,
+                    &resources.instance.plan,
+                    Some(step),
+                    definition,
+                    &row.data["value"],
+                    "sealed",
+                )?;
+                let manifest = bind_source_files(manifest, &row.data["provenance"])?;
+                require(
+                    manifest == *saved && row.data["delivery_ref"] == definition.id,
+                    "输出的原件、归属或规范已变化",
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
+
 impl Engine {
     pub(crate) fn prepare_native_outputs(
         &self,
@@ -423,11 +614,21 @@ impl Engine {
                     value,
                     proof,
                 )?;
-                validated.push((name, port, value, report, provenance));
+                let id = commit.object_id(&format!("workflow-output:{name}"))?;
+                let manifest = commit.delivery_manifest(
+                    &id,
+                    &resources.instance.plan,
+                    Some(step),
+                    delivery,
+                    value,
+                    "sealed",
+                )?;
+                let manifest = bind_source_files(manifest, &provenance)?;
+                validated.push((name, port, value, report, provenance, manifest));
             }
         }
         let mut files = vec![];
-        for (name, port, value, report, provenance) in validated {
+        for (name, port, value, report, provenance, manifest) in validated {
             let body = value.to_string();
             let seal = ArtifactSeal::prepare(
                 commit.object_id(&format!("workflow-output-artifact:{name}"))?,
@@ -449,7 +650,7 @@ impl Engine {
                 name.clone(),
                 1,
                 None,
-                json!({"execution_id":next.id,"port":name,"delivery_ref":port.delivery_ref,"value":value,"artifact_id":seal.artifact.id,"input_digest":next.input_digest,"provenance":provenance,"spec_validation":report,"input_manifest_ref":format!("workflow-inputs:{}",next.id)}),
+                json!({"execution_id":next.id,"port":name,"delivery":manifest,"delivery_ref":port.delivery_ref,"value":value,"artifact_id":seal.artifact.id,"input_digest":next.input_digest,"provenance":provenance,"spec_validation":report,"input_manifest_ref":format!("workflow-inputs:{}",next.id)}),
                 true,
             );
             let id = commit.new_record(output, &format!("workflow-output:{name}"))?;
@@ -534,6 +735,14 @@ impl Engine {
                     out["call_id"] = json!(call.id);
                     out["tool"] = json!(request.definition.qualified_name);
                     out["pointer"] = json!(pointer);
+                    if let Some(files) = pointer
+                        .strip_suffix("/diff")
+                        .and_then(|p| receipt.pointer(p))
+                        .and_then(|v| v.get("source_files"))
+                        .or_else(|| receipt.get("source_files"))
+                    {
+                        out["source_files"] = files.clone();
+                    }
                     if definition.format == "diff" {
                         let comparison = pointer
                             .strip_suffix("/diff")
@@ -648,6 +857,31 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frozen_sources_follow_the_object_across_paths_and_reject_foreign_projects() {
+        let manifest = json!({"owner":{"domain_id":"package","project_id":"project"},"files":[]});
+        let mut proof = json!({"kind":"platform","source_files":[{"kind":"object","project_id":"project","path":"source.rs",
+            "revision":"commit","object":"digest","role":"author"}]});
+        let first = super::bind_source_files(manifest.clone(), &proof).unwrap();
+        proof["source_files"][0]["path"] = json!("src/new.rs");
+        proof["source_files"][0]["revision"] = json!("second");
+        let next = super::bind_source_files(manifest.clone(), &proof).unwrap();
+        assert_eq!(
+            first["files"][0]["delivery_id"],
+            next["files"][0]["delivery_id"]
+        );
+        assert_eq!(next["files"][0]["owner"]["role"], "author");
+        assert_eq!(
+            next["files"][0]["spec_refs"][0],
+            "builtin-devdesk-spec-source:1"
+        );
+        proof["kind"] = json!("agent");
+        assert!(super::bind_source_files(manifest.clone(), &proof).is_err());
+        proof["kind"] = json!("platform");
+        proof["source_files"][0]["project_id"] = json!("foreign");
+        assert!(super::bind_source_files(manifest, &proof).is_err());
+    }
 
     #[test]
     fn red_coverage_can_add_a_frozen_case_without_replacing_existing_cases() {
