@@ -140,6 +140,59 @@ pub(super) fn contract(manifest: &Value, definition: &Value, baseline: &Value) -
     Ok(())
 }
 
+/// Bind dynamic file references to downloaded bytes from the exact public
+/// first-use example. A holdout, another service or an arbitrary output
+/// field must never choose a file for an approval.
+pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
+    let plan = &definition["verification"];
+    let first = &plan["first"];
+    let schema = &definition["contract"]["service_schema"]["output_schema"];
+    let mut files = Value::Null;
+    for (i, row) in trial["cases"].as_array().into_iter().flatten().enumerate() {
+        let Some(extra) = row.get("first_files") else {
+            continue;
+        };
+        let sample = &plan["cases"][i];
+        require(
+            files.is_null()
+                && extra.as_object().is_some_and(|m| !m.is_empty())
+                && sample["kind"] == "positive"
+                && row["kind"] == "positive"
+                && sample.get("entry").is_none()
+                && row["input"] == first["input"]
+                && sample["input"] == first["input"]
+                && first["file_sha256"].as_array().is_none_or(Vec::is_empty)
+                && sample["files"].as_array().is_none_or(Vec::is_empty)
+                && row["service"] == plan["service"]
+                && row["version"] == plan["version"]
+                && row["digest"] == trial["archive_sha256"]
+                && row["status"] == "completed"
+                && row["passed"] == true
+                && row["operations"]
+                    .as_array()
+                    .is_some_and(|ops| ops.iter().any(|op| op == "service.file")),
+            "动态文件必须由首单同输入的公开正例实际取件",
+        )?;
+        for (key, sha) in extra.as_object().into_iter().flatten() {
+            require(
+                sha.as_str().is_some_and(is_digest)
+                    && first["expected"].get(key).is_none()
+                    && sample["expected"].get(key).is_none()
+                    && schema["properties"].get(key).is_some()
+                    && schema["required"]
+                        .as_array()
+                        .is_some_and(|fields| fields.iter().any(|f| f == key))
+                    && row["actual"][key]["kind"] == "final"
+                    && row["actual"][key]["sha256"] == *sha
+                    && row["products"][key]["sha256"] == *sha,
+                "首单动态文件需由已签输出契约声明为必填字段，并保留同摘要成品",
+            )?;
+        }
+        files = extra.clone();
+    }
+    Ok(files)
+}
+
 pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()> {
     require(
         trial["kind"] == "service"
@@ -205,6 +258,39 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dynamic_file_proof_requires_an_exact_public_trial_and_declared_field() -> Result<()> {
+        let sha = "f".repeat(64);
+        let mut def = json!({"contract":{"service_schema":{"output_schema":{"properties":{"result":{"type":"string"}},"required":["result"]}}},
+            "verification":{"service":"demo.run","version":1,"first":{"input":{"n":1},"expected":{"n":1}},
+            "cases":[{"kind":"positive","input":{"n":1},"expected":{"n":1}}]}});
+        let trial = json!({"archive_sha256":"archive","cases":[{"input":{"n":1},"kind":"positive",
+            "service":"demo.run","version":1,"digest":"archive","status":"completed","passed":true,
+            "first_files":{"result":sha},"actual":{"result":{"kind":"final","sha256":sha}},
+            "products":{"result":{"sha256":sha}},"operations":["service.file"]}]});
+        assert_eq!(first_files(&def, &trial)?, json!({"result":sha}));
+        for (path, bad) in [
+            ("/kind", json!("holdout")),
+            ("/digest", json!("old")),
+            ("/input", json!({"n":2})),
+            ("/operations", json!([])),
+            ("/products", json!({})),
+            ("/actual/result/kind", json!("intermediate")),
+            ("/service", json!("demo.other")),
+            ("/actual/result/sha256", json!("other")),
+        ] {
+            let mut changed = trial.clone();
+            *changed["cases"][0].pointer_mut(path).unwrap() = bad;
+            assert!(first_files(&def, &changed).is_err(), "{path}");
+        }
+        def["verification"]["first"]["expected"]["result"] = json!({"$sha256":"original"});
+        assert!(first_files(&def, &trial).is_err());
+        def["verification"]["first"]["expected"] = json!({"n":1});
+        def["contract"]["service_schema"]["output_schema"]["required"] = json!([]);
+        assert!(first_files(&def, &trial).is_err());
+        Ok(())
+    }
 
     #[test]
     fn managed_service_h1_rejects_contract_permission_and_frontend_drift() -> Result<()> {

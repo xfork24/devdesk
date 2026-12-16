@@ -349,7 +349,25 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
         "首单结果取件身份不符",
     )?;
     let mut downloads = vec![];
-    for (field, value) in expected["expected"].as_object().ok_or_else(invalid)? {
+    let mut fields = expected["expected"]
+        .as_object()
+        .ok_or_else(invalid)?
+        .clone();
+    let trial = &job["candidate"]["trial"];
+    if let Some(files) = trial["first_files"].as_object() {
+        require(
+            trial["archive_sha256"] == job["installed_digest"],
+            "首单文件试装版本不符",
+        )?;
+        for (field, digest) in files {
+            require(
+                !fields.contains_key(field) && digest.is_string() && !r["result"][field].is_null(),
+                "首单动态成品必须按已审字段交付，不可覆盖已签预期",
+            )?;
+            fields.insert(field.clone(), json!({"$sha256":digest}));
+        }
+    }
+    for (field, value) in &fields {
         if let Some(sha) = value["$sha256"].as_str() {
             let file = r["files"]
                 .as_array()

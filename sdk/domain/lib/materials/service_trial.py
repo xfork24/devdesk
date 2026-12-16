@@ -136,7 +136,7 @@ class ServiceClient:
                 )
         return actual
 
-    def exercise(self, admin, sample, capture):
+    def exercise(self, admin, sample, capture, first=None):
         self.operations = []
         require(
             self.call("describe")["id"] == self.scope["service"], "隔离服务目录不匹配"
@@ -216,10 +216,49 @@ class ServiceClient:
                 "服务未成功交付",
                 request_id,
             )
-            evidence["actual"] = self.collect(
-                request_id, row, sample["expected"], capture
-            )
+            expected = dict(sample["expected"])
+            # A file ID is allocated on each run. Only a public, matching
+            # trial can supply a digest for the next two independent gates.
+            if first is not None:
+                for key, value in first["expected"].items():
+                    require(
+                        key not in expected or expected[key] == value,
+                        "首单与同输入公开正例的预期不一致",
+                        key,
+                    )
+                    expected[key] = value
+                extra = first_file_digests(row, expected)
+                if extra:
+                    evidence["first_files"] = extra
+                    expected.update({k: {"$sha256": v} for k, v in extra.items()})
+            evidence["actual"] = self.collect(request_id, row, expected, capture)
         return evidence
+
+
+def first_file_digests(row, expected):
+    extra = {}
+    for file in row["files"]:
+        if file["kind"] != "final":
+            continue
+        refs = [
+            field
+            for field, value in row["result"].items()
+            if (value.get("file_id") if isinstance(value, dict) else value)
+            == file["file_id"]
+        ]
+        if any(
+            isinstance(value, dict)
+            and value.get("$sha256") == file["sha256"]
+            and (key in refs or key not in row["result"])
+            for key, value in expected.items()
+        ):
+            continue
+        require(
+            len(refs) == 1 and refs[0] not in expected and refs[0] not in extra,
+            "首单文件须有唯一结果字段，且不能覆盖签署预期",
+        )
+        extra[refs[0]] = file["sha256"]
+    return extra
 
 
 def run_services(admin, manifest, verification, archive_digest, epoch, capture):
@@ -250,7 +289,18 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
             published = admin.call("service.publish", **scope, enabled=True)
             require(published["digest"] == archive_digest, "试装发布的版本不符")
             services[key] = ServiceClient(admin, archive_digest, scope)
-        cases.append(services[key].exercise(admin, sample, capture))
+        first = verification.get("first")
+        same = (
+            first
+            and sample["kind"] == "positive"
+            and key == primary
+            and sample["input"] == first["input"]
+            and not sample.get("files")
+            and not first.get("file_sha256")
+        )
+        cases.append(
+            services[key].exercise(admin, sample, capture, first if same else None)
+        )
     require(primary in services, "没有实际调用签署服务")
     return {
         "domain": {"id": domain, "version": manifest["version"]},

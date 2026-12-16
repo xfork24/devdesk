@@ -548,6 +548,15 @@ function onboardingService({ request_id, input, files, receipt, state }) {
       const job = receipt.jobs?.find(
         (j) => !["rolled_back", "cancelled"].includes(j.state),
       );
+      if (
+        !job &&
+        active.some((d) => d.kind === "release") &&
+        receipt.jobs?.some((j) => j.state === "rolled_back")
+      )
+        return wait("试点已回退，等待核对发布方案", 15, {
+          release_status: "rolled_back",
+          waiting_for: "尚未交接，可联系负责人处理或取消申请",
+        });
       if (job) {
         if (job.state === "handed_over" && s.status === "completed") {
           if (

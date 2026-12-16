@@ -123,7 +123,7 @@ const envelope =
 const rejectionRule =
   "每条 negative 的 expected 为空对象，reason 填对外错误消息中可逐字匹配的稳定短语或错误码。试装会核对实际错误消息是否包含完整 reason。委托研发时先在 contract.exceptions 逐项写明拒绝条件和对应的公开短语或错误码，reason 必须逐字取自其中。行号等动态值由服务据实补充。不得在错误契约或 reason 中写入内部编号、原件、样例值、留验内容或评审说明。";
 const trialRules =
-  "先核对 notes.model_revision，当前模型修订必须覆盖已确认的技术复验，不能从 1 重新编号。每个 service 案例用不同 input。首单及非反例的 expected 逐项包含 result_fields，动态文件编号不直接写固定值，若验文件用 {$sha256:已核实的内容摘要}，否则只核对可确定的结构化字段并另验文件。不得编造摘要。只签无待决问题的版本。";
+  "先核对 notes.model_revision，当前模型修订必须覆盖已确认的技术复验，不能从 1 重新编号。每个 service 案例用不同 input。首单及非反例的 expected 逐项包含 result_fields，动态文件编号不直接写固定值。文件优先用 {$sha256:已核实的内容摘要}。尚无摘要时，首单须用无上传附件的同输入公开正例，最终文件逐一对应输出契约的必填字段。试装下载后在 H2、H3 核对 first_files 的真实摘要，只允许同内容交付。不得编造摘要。只签无待决问题的版本。";
 const contract = `接入意图为 create、add 或 modify，后两者使用已核实基线。extension.intent 为 extend 或 modify，修改必须说明原规则、变动、受影响场景、数据权限影响、原业务回归、兼容与回退。保留旧条款和反例，列出 model_revision、changes 以及逐个问题的依据和处置。contract 描述对外服务身份、真实基线提交、L3 形态、模式、输入输出、权限、交互、异常、过程文件、取消和首单。不得含私有仓库、凭据、留验内容或内部身份。delivery_route 为 direct 或 delegated，需要实现处理器必选 delegated。contract.service_schema 明列 input_schema 和 output_schema 及获准文件、材料和权限，不声明默认无权。contract.requires_rpc 列出准确平台 RPC，内置页面至少 query.workspace，没有则为空数组。contract.facts 只列可公开的已核实事实，每项 question、answer、reference 均为文本。verification.kind=service，列出 service、version、business_id、pilot 的 source、subject、ttl_seconds、first 的 input 和 expected、result_fields、cases，含 positive、negative、holdout，增设和修改还要 regression（可指定 entry 的 service、version、result_fields）。试验不替代受管试装、H2 或 H3。只有已签的定义可用于委托。`;
 const engineering = [
   "当前步骤 implement 负责已签 H1 的实施。返工先按原输出引用读取上一版和评审依据，核对本次退回原因、缺陷与复测要求，保留已通过的工作，不得修订或重签 H1。交付 route 必须等于 inputs.definition.delivery_route。只有已签 direct 且为受管工具可构建的声明才直接装配，delegation_id 为空串。已签 delegated 必须走以下正式委托。",
@@ -173,6 +173,7 @@ export function publishServiceFlow(files, defaults) {
         "核对已签 delivery_route 与 implement.route。delegated 必须见到同一请求键、当前请求修订及目标的真实原票。回报后核实 report 的合入、独立测试与受管构建依据，通过 workflow.delegation.adopt 传 delegation_id、expected_revision（原票当前账本修订）及 report_digest 签收。证据不足先请求受托方补证。",
         "委托路径先签收本次回报，再派发 verify_delivery。implement 记录发单时的状态，不能据此判断当前签收状态。复核岗请求 needs_manager 时核实同一根和同一修订，按上述恢复规则补充已核实的 report_digest、合入提交、独立测试和受管制品凭证。补交动作不超过 2048 字符，优先提供原票引用。不得因旧快照重复发单或替复核岗作结论。",
         "H2 退回先区分报告问题、交付缺陷和需求变更。已核实的交付缺陷若在原 H1 内，按正式返工流程预演退回 implement，保留 H1 和授权，写明可公开复现样例与不符合项。工程岗按原键递增修订，引用原票和回报摘要申请 package-repair。新候选重新独立核验、试装和签署，不得沿用旧候选的批准。变更需求须另行确认，不能假借修复。",
+        "发布登记后看 workflow.inspect 的 service_status。试点首单及目录发现期间登记等待。只有同一 release_id 的状态为 handed_over 才派发 handover，向复核岗提供该回执的 first.root 和 first.sha256。已回退时告知申请人并等待处置，不得重复派发交接或复用旧签署。",
       ].join("\n");
   });
   const cap = append("capability", "cap.plan.coordinator", 3, 4, (row) => {

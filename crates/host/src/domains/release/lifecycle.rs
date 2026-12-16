@@ -441,6 +441,10 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
             "试装契约、权限或研发路径与已签定义不符",
         )?;
         super::service_trial::check(candidate, plan, trial)?;
+        require(
+            trial["first_files"] == super::service_trial::first_files(definition, trial)?,
+            "首单文件摘要与实际试装证据不符",
+        )?;
     }
     for row in trial["cases"].as_array().into_iter().flatten() {
         for (field, reference) in row["products"].as_object().into_iter().flatten() {
@@ -717,10 +721,16 @@ pub(super) fn prepare(
             .into_iter()
             .flatten(),
     ) {
-        for (key, value) in case["expected"].as_object().into_iter().flatten() {
-            let Some(sha) = value.get("$sha256").and_then(Value::as_str) else {
-                continue;
-            };
+        let dynamic = row["first_files"].clone();
+        let signed = case["expected"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .filter_map(|(key, value)| value.get("$sha256").map(|v| (key, v)));
+        for (key, value) in signed.chain(dynamic.as_object().into_iter().flatten()) {
+            let sha = value
+                .as_str()
+                .ok_or_else(|| err("invalid_params", "试装文件摘要无效"))?;
             require(
                 is_digest(sha) && row["actual"][key]["sha256"] == sha,
                 "试装成品摘要与签署不同",
@@ -734,6 +744,12 @@ pub(super) fn prepare(
         }
     }
     result["definition_sha256"] = json!(configuration_hash(&definition));
+    if plan["kind"] == "service" {
+        let files = super::service_trial::first_files(&definition, &result)?;
+        if files.is_object() {
+            result["first_files"] = files;
+        }
+    }
     let sample = engine.seal_material(
         project,
         "trial.json",

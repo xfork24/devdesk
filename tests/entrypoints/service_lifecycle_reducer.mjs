@@ -355,6 +355,14 @@ test("delegated repairs, approvals and first use must identify the same accepted
     { kind: "release", signed: true, proof: "h3" },
   );
   assert.equal(check({ state: "awaiting_discovery" }).kind, "wait");
+  const restored = snapshot(accepted, {
+    decisions,
+    progress: { status: "running" },
+    jobs: [{ ...job, state: "rolled_back" }],
+  });
+  assert.equal(restored.effect.kind, "wait");
+  assert.equal(restored.progress.release_status, "rolled_back");
+  assert.match(restored.progress.stage, /已回退/);
   assert.equal(check({ digest: "old" }).kind, "fail");
   assert.equal(check({ sha256: null }).kind, "fail");
   const proof = snapshot(accepted, {

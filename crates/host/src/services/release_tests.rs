@@ -31,6 +31,15 @@ fn managed_service_rejects_ambiguous_scope_and_unsettled_work() -> Result<()> {
 
 #[test]
 fn managed_service_pilot_tracks_the_exact_download_and_public_listing() -> Result<()> {
+    check_pilot_delivery(false)
+}
+
+#[test]
+fn managed_service_pilot_checks_the_reviewed_dynamic_file() -> Result<()> {
+    check_pilot_delivery(true)
+}
+
+fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     let dir = tempfile::tempdir().unwrap();
     let workspace = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
     let mut job = fixture();
@@ -42,7 +51,7 @@ fn managed_service_pilot_tracks_the_exact_download_and_public_listing() -> Resul
     let file = json!({"file_id":"file","kind":"final","reference":{"sha256":"content"}});
     let mut request = json!({"id":"first","project_id":"pilot","scope":key,
         "digest":"candidate","owner":channel["owner"],"organization":"org","source":"client",
-        "service":"demo.record","version":1,"input":{"name":"trial"},"result":{"name":"trial"},
+        "service":"demo.record","version":1,"input":{"name":"trial"},"result":{"name":"trial","detail":"file"},
         "files":[file],"status":"completed","created_at":now()});
     let mut db = Ledger::open(&workspace)?;
     let a = db.write(|tx| {
@@ -71,6 +80,12 @@ fn managed_service_pilot_tracks_the_exact_download_and_public_listing() -> Resul
     assert!(!matching(&channel, &other, "candidate"));
     db.write(|tx| tx.put("grant", "wrong", &Value::Null))?;
     readback(&db.read(), &a, &request)?;
+    let mut dynamic = job.clone();
+    dynamic["candidate"]["plan"]["first"]["expected"] = json!({"name":"trial"});
+    assert!(first(&workspace, &dynamic).is_err());
+    dynamic["candidate"]["trial"] =
+        json!({"archive_sha256":"candidate","first_files":{"detail":"content"}});
+    assert!(first(&workspace, &dynamic)?.is_none());
     discover(&db.read(), &a, "candidate")?;
     download(&db.read(), &other, &request, &file)?;
     assert!(first(&workspace, &job)?.is_none());
@@ -79,6 +94,20 @@ fn managed_service_pilot_tracks_the_exact_download_and_public_listing() -> Resul
     assert!(first(&workspace, &job).is_err());
     assert!(db.read().get("published", &key)?.is_none());
     db.write(|tx| tx.put("grant", "replacement", &grant))?;
+    for (pointer, bad) in [
+        ("/candidate/trial/archive_sha256", json!("previous")),
+        ("/candidate/trial/first_files/detail", json!("other")),
+        ("/candidate/trial/first_files", json!({"unbound":"content"})),
+        ("/candidate/trial/first_files", json!({"name":"content"})),
+    ] {
+        let mut changed = dynamic.clone();
+        *changed.pointer_mut(pointer).unwrap() = bad;
+        assert!(first(&workspace, &changed).is_err(), "{pointer}");
+    }
+    assert!(db.read().get("published", &key)?.is_none());
+    if use_trial {
+        job = dynamic;
+    }
     let evidence = first(&workspace, &job)?.unwrap();
     assert_eq!(evidence["request_id"], "first");
     assert_eq!(evidence["sha256"], "content");

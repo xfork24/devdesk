@@ -68,6 +68,13 @@ pub(super) fn project(content: &mut Value, view: &Value, decision: &Value) {
         counts[kind] = json!({"total": group.clone().count(),"passed": group.filter(|c|c["passed"]==true).count()});
     }
     content["trial"] = json!({"passed":trial["passed"]==true,"cases":counts});
+    if let Some(files) = trial["first_files"].as_object() {
+        for (field, hash) in files {
+            if let Some(sha) = digest(hash) {
+                content["first_files"][field] = json!({"sha256":sha});
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -80,7 +87,7 @@ mod tests {
         let build = json!({"build_id":"b","archive":{"sha256":sha},"sample":{"sha256":sha},
             "plan":{"kind":"service","service":"sample.run","version":1,"business_id":"run","rollback_on_failure":true},
             "baseline":{"projects":[private],"active":{"path":private}},
-            "trial":{"archive_sha256":sha,"passed":true,
+            "trial":{"archive_sha256":sha,"passed":true,"first_files":{"detail":sha},
             "cases":[{"kind":"holdout","passed":true,"actual":private,"expected":private,"request_id":private},
             {"kind":"positive","passed":true,"actual":{"detail":private}}]}});
         let view = json!({"builds":[{"value":build}]});
@@ -95,6 +102,7 @@ mod tests {
                 json!({"passed":1,"total":1})
             );
             assert_eq!(content["pilot"]["source"], "site");
+            assert_eq!(content["first_files"]["detail"]["sha256"], sha);
             assert_eq!(content["impact"]["existing_projects"], 1);
             assert_eq!(content["service"], "sample.run");
             d["data"]["archive_sha256"] = json!("b".repeat(64));
