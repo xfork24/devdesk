@@ -505,6 +505,7 @@ impl Engine {
             step,
             &mut resumed.runtime_context["retry_instruction"],
         )?;
+        crate::step_sessions::refresh(commit, resources, step, &mut resumed.runtime_context)?;
         let supplemental = json!({"origin":"agent_self_repair","diagnosis":diagnosis,"action":action,
             "instructions":"Read prior attempts and execute this distinct repair in the original authorized scope. Verify a new result before declaring completion."}).to_string();
         let input = render_source_task(&resources.instance, step, &resumed, Some(&supplemental))?;
@@ -619,7 +620,7 @@ impl Engine {
             "修复轮次结论".into(),
             1,
             None,
-            json!({"status":result["status"],"origin":"agent_report","turn_id":next.turn_id,
+            json!({"status":result["status"],"origin":"agent_report","turn_id":next.turn_id,"failure_resolutions":result["failure_resolutions"],
                 "summary":result["summary"].as_str().unwrap_or("").chars().take(512).collect::<String>(),
                 "diagnosis":result["recovery"]["diagnosis"].as_str().unwrap_or("").chars().take(512).collect::<String>()}),
             true,

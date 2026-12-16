@@ -260,6 +260,9 @@ impl Engine {
                     && resources.instance.project_id == project
                     && resources.instance.owner_id == owner_id
                     && resources.execution.session_id.as_deref() == Some(sid.as_str())
+                    && binding.data["step_session_id"]
+                        == json!(resources.execution.step_session_id)
+                    && binding.data["session_round"] == json!(resources.execution.session_round)
                     && resources.execution.agent_revision_id.as_deref()
                         == Some(session.agent.as_str()),
                 "原任务与实际会话归属不符",
@@ -336,6 +339,19 @@ impl Engine {
                 execution.sequence += 1;
                 execution.status = StepExecutionStatus::Running;
                 execution.budget_wait_started = None;
+                let mut observation = crate::workflow_commits::WorkflowCommit::new(
+                    self,
+                    "conversation.send",
+                    c,
+                    context,
+                )?;
+                crate::step_sessions::refresh(
+                    &mut observation,
+                    &resources,
+                    definition,
+                    &mut execution.runtime_context,
+                )?;
+                read_set = read_set.merge(observation.reads.versions().iter().cloned())?;
                 input = render_source_task(
                     &resources.instance,
                     definition,

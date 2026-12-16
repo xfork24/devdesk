@@ -673,6 +673,10 @@ fn ordinary_input_wait_keeps_the_original_segment_without_answering() {
         w["runtime"]["steps"][0]["reason"]
     );
     assert_eq!(w["runtime"]["steps"][1]["status"], "queued");
+    let before = &w["runtime"]["steps"][0];
+    assert_eq!(before["session_round"], 1);
+    assert!(before["step_session_id"].is_string());
+    assert!(w["runtime"]["steps"][1]["session_round"].is_null());
     assert_eq!(current()["status"], "active");
     assert_eq!(current()["operations"], 1);
     cmd(
@@ -685,10 +689,321 @@ fn ordinary_input_wait_keeps_the_original_segment_without_answering() {
     for _ in 0..20 {
         drive_manager(&e);
     }
+    let after = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(before["step_session_id"], after["step_session_id"]);
+    assert_eq!(before["session_id"], after["session_id"]);
+    assert_eq!(after["session_round"], 1);
+    assert_eq!(after["sequence"], 2);
     assert_eq!(
         current()["status"],
         "completed",
         "{}",
         runtime(&e, &root)["runtime"]["steps"][0]["reason"]
+    );
+}
+
+#[derive(Default)]
+struct RoundWorker {
+    messages: FactRequester,
+    tasks: std::sync::Mutex<Vec<Value>>,
+    pending: std::sync::Mutex<BTreeMap<Id, Vec<ports::ConversationObservation>>>,
+    results: std::sync::Mutex<BTreeMap<Id, Vec<ports::ConversationObservation>>>,
+}
+fn round_tool(
+    session: &Session,
+    turn: &str,
+    number: u64,
+    arguments: Value,
+) -> ports::ConversationObservation {
+    ports::ConversationObservation::ToolCall {
+        turn: turn.into(),
+        request: json!(number),
+        thread: session.external_session.clone().unwrap(),
+        external_turn: format!("fixture-intake-{turn}"),
+        call: format!("call-{number}"),
+        tool: "devdesk_workflow_outputs_read".into(),
+        arguments,
+        workspace_dir: String::new(),
+    }
+}
+
+impl ports::Harness for RoundWorker {
+    fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
+        self.messages.open_session(r)
+    }
+    fn stop_session(&self, session: &Session, run: &RuntimeExecution) -> Result<ports::WorkerStop> {
+        self.messages.stop_session(session, run)
+    }
+    fn inspect_worker_stop(
+        &self,
+        session: &Session,
+        run: &RuntimeExecution,
+    ) -> Result<Option<ports::WorkerStop>> {
+        self.messages.inspect_worker_stop(session, run)
+    }
+    fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
+        let task = &r.configured_task.as_ref().unwrap().task;
+        self.tasks.lock().unwrap().push(task.clone());
+        let result = match task["source"]["session_round"].as_u64().unwrap() {
+            1 => json!({"status":"blocked","summary":"Missing source reference","outputs":{}}),
+            2 => json!({"status":"completed","outputs":{"result":{"ok":true}}}),
+            3 => {
+                let mut evidence = json!({});
+                for row in task["runtime_context"]["step_session"]["prior_rounds"]
+                    .as_array()
+                    .unwrap()
+                {
+                    evidence[row["execution_id"].as_str().unwrap()] = json!({"change":"Corrected field","verification":"Read original receipt","result":"valid"});
+                }
+                json!({"status":"completed","summary":"Corrected report","failure_resolutions":evidence,"outputs":{"result":{"ok":true}}})
+            }
+            _ => panic!("unexpected extra execution"),
+        };
+        self.messages
+            .pending
+            .lock()
+            .unwrap()
+            .insert(r.session.id.clone(), (r.turn.id.clone(), result));
+        let mut events = self.messages.poll_session(&r.session)?;
+        let round = task["source"]["session_round"].as_u64().unwrap();
+        if round <= 2 {
+            let finish = events.split_off(2);
+            self.results
+                .lock()
+                .unwrap()
+                .insert(r.session.id.clone(), finish);
+            let args = if round == 1 {
+                json!({})
+            } else {
+                json!({"ids":[task["runtime_context"]["step_session"]["prior_rounds"][0]["read_id"]]})
+            };
+            events.push(round_tool(
+                &r.session,
+                &r.turn.id,
+                if round == 1 { 1 } else { 3 },
+                args,
+            ));
+        }
+        self.pending
+            .lock()
+            .unwrap()
+            .insert(r.session.id.clone(), events);
+        Ok(())
+    }
+    fn poll_session(&self, session: &Session) -> Result<Vec<ports::ConversationObservation>> {
+        Ok(self
+            .pending
+            .lock()
+            .unwrap()
+            .remove(&session.id)
+            .unwrap_or_default())
+    }
+    fn answer_tool_call(
+        &self,
+        session: &Session,
+        request: &Value,
+        receipt: &ToolReceipt,
+    ) -> Result<()> {
+        let mut results = self.results.lock().unwrap();
+        let next = match request.as_u64().unwrap() {
+            1 => {
+                assert_eq!(
+                    receipt.error.as_ref().unwrap()["error"]["code"],
+                    "schema_validation"
+                );
+                let ports::ConversationObservation::Message { turn, .. } = &results[&session.id][0]
+                else {
+                    panic!("expected report")
+                };
+                vec![round_tool(session, turn, 2, json!({}))]
+            }
+            2 => {
+                assert_eq!(
+                    receipt.error.as_ref().unwrap()["error"]["code"],
+                    "duplicate_repair_action"
+                );
+                results.remove(&session.id).unwrap()
+            }
+            3 => {
+                assert!(receipt.success, "{:?}", receipt.error);
+                let output = &receipt.structured_content.as_ref().unwrap()["outputs"][0];
+                let transcript: Value =
+                    serde_json::from_str(output["value_chunk"].as_str().unwrap()).unwrap();
+                assert!(
+                    transcript["messages"]
+                        .to_string()
+                        .contains("Missing source reference")
+                );
+                results.remove(&session.id).unwrap()
+            }
+            _ => panic!("unexpected tool request"),
+        };
+        self.pending
+            .lock()
+            .unwrap()
+            .insert(session.id.clone(), next);
+        Ok(())
+    }
+}
+
+#[test]
+fn step_session_resumes_after_restart_with_two_failures_and_their_feedback() {
+    let path = tempfile::tempdir().unwrap();
+    let mut e = engine(path.path());
+    let harness = Arc::new(RoundWorker::default());
+    e.harness = harness.clone();
+    let mut doc = document();
+    let step = &mut doc["steps"][0];
+    step["executor"] = json!({"type":"agent","role_ref":"software-development.role-analyst:2"});
+    step["task_instructions"] = json!("Verify the source reference and submit the result.");
+    step["outputs"] = json!({"result":{"delivery_ref":"fixture-delivery-object:1"}});
+    let root = start(&e, doc);
+    let mut logical = Value::Null;
+    let mut sessions = BTreeSet::new();
+    let mut executions = BTreeSet::new();
+    for round in 1..=3 {
+        if round > 1 {
+            let reason = if round == 2 {
+                "Read the source reference"
+            } else {
+                "Only correct the report summary"
+            };
+            let queued = cmd(
+                &e,
+                "workflow.step.retry",
+                Some(&root),
+                json!({"step":"one","reason":reason}),
+            )
+            .unwrap();
+            assert!(queued["execution"]["session_round"].is_null());
+            assert_eq!(queued["execution"]["step_session_id"], logical);
+            assert!(queued["execution"]["session_id"].is_null());
+        }
+        let record = e
+            .store
+            .snapshot()
+            .unwrap()
+            .configuration(&root)
+            .unwrap()
+            .clone();
+        let command = Command {
+            command_id: id(),
+            target: Some(root.clone()),
+            expected_revision: Some(record.revision),
+            payload: json!({"step":"one","execution_id":record.data["steps"][0]["id"],"plan_revision_id":record.data["active_plan_revision_id"]}),
+        };
+        let first = e
+            .execute("workflow.step.dispatch", command.clone())
+            .unwrap();
+        assert_eq!(first, e.execute("workflow.step.dispatch", command).unwrap());
+        for _ in 0..12 {
+            drive_manager(&e);
+            if runtime(&e, &root)["runtime"]["steps"][0]["status"] != "running" {
+                break;
+            }
+        }
+        let work = runtime(&e, &root)["runtime"].clone();
+        let current = &work["steps"][0];
+        if round == 1 {
+            logical = current["step_session_id"].clone();
+        }
+        assert_eq!(current["step_session_id"], logical);
+        assert_eq!(current["session_round"], round);
+        assert_eq!(current["round"], 1);
+        assert_eq!(current["sequence"], 1);
+        assert_eq!(
+            current["status"],
+            if round < 3 {
+                "failed"
+            } else {
+                "awaiting_acceptance"
+            },
+            "{}",
+            current["reason"]
+        );
+        assert!(sessions.insert(current["session_id"].as_str().unwrap().to_string()));
+        assert!(executions.insert(current["id"].as_str().unwrap().to_string()));
+        if round == 2 {
+            drop(e);
+            e = engine(path.path());
+            e.harness = harness.clone();
+        }
+    }
+    let tasks = harness.tasks.lock().unwrap();
+    assert_eq!(tasks.len(), 3);
+    let prior = &tasks[2]["runtime_context"]["step_session"]["prior_rounds"];
+    assert_eq!(prior.as_array().unwrap().len(), 2);
+    assert_eq!(prior[0]["failure"]["message"], "Missing source reference");
+    assert_eq!(prior[1]["failure"]["code"], "output_invalid");
+    assert_eq!(prior[0]["calls"].as_array().unwrap().len(), 2);
+    assert_eq!(prior[1]["calls"][0]["status"], "succeeded");
+    assert_eq!(
+        prior[0]["feedback"][0]["reason"],
+        "Read the source reference"
+    );
+    assert_eq!(
+        prior[1]["feedback"][0]["reason"],
+        "Only correct the report summary"
+    );
+    let work = runtime(&e, &root)["runtime"].clone();
+    let params =
+        json!({"project_id":work["project_id"],"owner_id":work["owner_id"],"instance_id":root});
+    let list = e.query("query.workflow_executions", &params, 4).unwrap();
+    let rows: Vec<_> = list["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["step_session_id"] == logical)
+        .collect();
+    assert_eq!(rows.len(), 3);
+    for row in rows {
+        let mut target = params.clone();
+        target["execution_id"] = row["id"].clone();
+        let detail = e.query("query.workflow_executions", &target, 4).unwrap();
+        let history = detail["record"]["step_history"].as_array().unwrap();
+        assert_eq!(
+            history.len() as u64,
+            row["session_round"].as_u64().unwrap() - 1
+        );
+        for (idx, visible) in history.iter().enumerate() {
+            assert_eq!(visible["execution_id"], prior[idx]["execution_id"]);
+            assert_eq!(
+                visible["failure"]["message"],
+                prior[idx]["failure"]["message"]
+            );
+            assert_eq!(visible["feedback"], prior[idx]["feedback"]);
+            assert!(visible.get("calls").is_none() && visible.get("read_id").is_none());
+        }
+    }
+    let contexts = e.query("query.workflow_contexts", &params, 4).unwrap();
+    let rounds = contexts["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|agent| agent["entries"].as_array().unwrap())
+        .filter(|r| r["step_session_id"] == logical)
+        .map(|r| r["session_round"].as_u64().unwrap())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(rounds, BTreeSet::from([1, 2, 3]));
+    let messages = e
+        .store
+        .read_resources(&[concurrency::ResourceKey::new(
+            "workflow_round_messages",
+            json!([
+                work["project_id"],
+                root,
+                tasks[0]["source"]["execution_id"],
+                tasks[0]["runtime_context"]["binding"]["session_id"]
+            ])
+            .to_string(),
+        )])
+        .unwrap();
+    assert!(
+        messages[0]
+            .value
+            .as_ref()
+            .unwrap()
+            .to_string()
+            .contains("Missing source reference")
     );
 }

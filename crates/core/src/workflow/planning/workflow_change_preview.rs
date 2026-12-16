@@ -67,9 +67,10 @@ fn preserve_decisions(
     waivers: &[(String, String)],
 ) -> Result<()> {
     for prior in before.iter().filter(|step| {
-        step.tags
-            .iter()
-            .any(|t| t.starts_with("required-decision:") || t == "delegation-join")
+        step.tags.iter().any(|t| {
+            t.starts_with("required-decision:")
+                || matches!(t.as_str(), "delegation-join" | "delegation-accepted")
+        })
     }) {
         require(
             after.iter().any(|step| step == prior)

@@ -330,6 +330,7 @@ impl Engine {
                 } else {
                     let assistant = observation["assistant"].as_str().unwrap_or("");
                     let output = crate::agent_output::agent_output_envelope(assistant)?;
+                    crate::step_sessions::verify_resolutions(&next, &output.value)?;
                     if recheck_output {
                         require(
                             observation["turn"]["session_id"] == attempt.data["session_id"]

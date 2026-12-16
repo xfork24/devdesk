@@ -70,6 +70,167 @@ pub(super) fn waits(conn: &Connection, root: &str, execution: &str, since: u64) 
     Ok(json!(rows))
 }
 
+// The compact index deliberately excludes serialized task inputs, raw requests,
+// snapshots and credentials. The full transcript is selected by exact execution.
+pub(super) fn session_rounds(conn: &Connection, key: &str) -> Result<Value> {
+    let (project, instance, node, session): (Id, Id, Id, Id) =
+        serde_json::from_str(key).map_err(storage)?;
+    let mut query=conn.prepare_cached(r#"
+        WITH history AS MATERIALIZED (
+          SELECT data, definition_id execution, max(rowid)
+          FROM governance_records
+          WHERE type='workflow_execution_history' AND immutable=1 AND owner_project=?1
+            AND json_extract(data,'$.workflow_instance_id')=?2 AND json_extract(data,'$.node_id')=?3
+            AND json_extract(data,'$.step_session_id')=?4
+            AND json_extract(data,'$.session_round') IS NOT NULL
+          GROUP BY definition_id
+        )
+        SELECT json_object(
+            'id',execution,'round',json_extract(h.data,'$.session_round'),
+            'input_digest',json_extract(h.data,'$.input_digest'),
+            'contract_digest',json_extract(h.data,'$.contract_digest'),
+            'plan_revision_id',json_extract(h.data,'$.plan_revision_id'),
+            'agent',json_extract(h.data,'$.agent_revision_id'),
+            'session_id',json_extract(h.data,'$.session_id'),
+            'turn_id',json_extract(h.data,'$.turn_id'),
+            'outputs',json_extract(h.data,'$.outputs'),
+            'failure',json_extract(h.data,'$.failure'),
+            'status',json_extract(h.data,'$.status'),
+            'reason',substr(json_extract(h.data,'$.reason'),1,1024),
+            'feedback',json((SELECT json_group_array(json_object('id',d.id,
+                'operation',json_extract(d.data,'$.operation'),'reason',json_extract(d.data,'$.reason')))
+                FROM governance_records d WHERE d.type='workflow_decision' AND d.definition_id=?2
+                AND d.owner_project=?1 AND json_extract(d.data,'$.execution_id')=+h.execution
+                AND json_extract(d.data,'$.operation') NOT IN ('dispatch','accept'))),
+            'supplements',json((SELECT json_group_array(json_extract(task.data,'$.task.supplemental_input'))
+                FROM turns t JOIN governance_records task ON task.definition_id=t.id
+                 AND task.type='configured_execution_task' AND task.owner_project=?1
+                WHERE json_extract(task.data,'$.source.instance_id')=?2
+                 AND json_extract(task.data,'$.source.execution_id')=+h.execution
+                 AND json_extract(task.data,'$.source.step_session_id')=?4
+                 AND json_type(task.data,'$.task.supplemental_input')='text')),
+            'calls',json((SELECT json_group_array(json_object(
+                'id',c.id,'tool',c.name,'status',json_extract(c.data,'$.status'),
+                'effect',json_extract(c.data,'$.remote_effect'),
+                'receipt_digest',json_extract(c.data,'$.receipt_digest'),
+                'error',json_extract(c.data,'$.error.code'),
+                'message',substr(json_extract(c.data,'$.error.message'),1,1024)))
+                FROM governance_records c
+                WHERE c.type='platform_call' AND c.owner_project=?1
+                  AND coalesce(json_extract(c.data,'$.request.caller.execution_id'),c.definition_id)=+h.execution
+                  AND json_extract(c.data,'$.request.instance_id')=?2))
+        ) FROM history h ORDER BY json_extract(h.data,'$.session_round') LIMIT 1025
+    "#).map_err(storage)?;
+    let rows = query
+        .query_map(rusqlite::params![project, instance, node, session], |row| {
+            row.get::<_, String>(0)
+        })
+        .map_err(storage)?
+        .map(|s| serde_json::from_str::<Value>(&s.map_err(storage)?).map_err(storage))
+        .collect::<Result<Vec<_>>>()?;
+    require(rows.len() <= 1024, "步骤会话超过可核对轮次上限")?;
+    Ok(Value::Array(rows))
+}
+
+pub(super) fn round_messages(conn: &Connection, key: &str) -> Result<Value> {
+    let (project, instance, execution, session): (Id, Id, Id, Id) =
+        serde_json::from_str(key).map_err(storage)?;
+    let mut q = conn
+        .prepare_cached(
+            r#"
+        WITH RECURSIVE bindings(id,predecessor,agent) AS (
+            SELECT id,predecessor,agent FROM sessions WHERE id=?4 AND project_id=?1
+            UNION
+            SELECT s.id,s.predecessor,s.agent FROM sessions s JOIN bindings b ON s.id=b.predecessor
+              AND s.agent=b.agent AND s.project_id=?1
+        )
+        SELECT t.id,e.kind,e.sequence,e.content,e.mode,e.time,t.session_id,json_extract(g.data,'$.digest')
+        FROM turns t JOIN governance_records g ON g.definition_id=t.id
+          AND g.type IN ('configured_execution_task','archived_configured_execution_task')
+          AND g.owner_project=?1 AND json_extract(g.data,'$.source.instance_id')=?2
+          AND json_extract(g.data,'$.source.execution_id')=?3
+        JOIN conversation_events e ON e.session_id=t.session_id AND e.turn_id=t.id
+        WHERE t.session_id IN (SELECT id FROM bindings) AND t.project_id=?1 AND e.kind IN ('user','assistant')
+        ORDER BY t.rowid,e.sequence LIMIT 16385
+    "#,
+        )
+        .map_err(storage)?;
+    let events = q
+        .query_map(
+            rusqlite::params![project, instance, execution, session],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, u64>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, u64>(5)?,
+                    r.get::<_, String>(6)?,
+                    r.get::<_, String>(7)?,
+                ))
+            },
+        )
+        .map_err(storage)?;
+    let mut messages = Vec::new();
+    let mut bytes = 0usize;
+    for event in events {
+        let (turn, kind, sequence, body, mode, time, binding, digest) = event.map_err(storage)?;
+        let body = payload_store::unpack_text(conn, body)?;
+        // Only the business task and its supplement are shared. Never replay
+        // Agent configuration, system instructions or private experience.
+        let content = if kind == "user" {
+            let task: Value = serde_json::from_str(&body).map_err(storage)?;
+            require(
+                configuration_hash(&task) == digest
+                    && task["source"]["execution_id"] == execution
+                    && task["source"]["workflow_instance_id"] == instance,
+                "原轮次输入来源与配置记录不符",
+            )?;
+            json!({"user_request":task["user_request"],"task_instructions":task["task_instructions"],
+                "supplemental_input":task["supplemental_input"],"input_sources":task["input_sources"]})
+        } else {
+            Value::String(body)
+        };
+        bytes += content.to_string().len();
+        require(
+            messages.len() < 16384 && bytes <= 16 * 1024 * 1024,
+            "原轮次消息超过分段上限",
+        )?;
+        messages.push(json!({"session_id":binding,"turn_id":turn,"kind":kind,"sequence":sequence,"time":time,"mode":mode,"content":content}));
+    }
+    Ok(Value::Array(messages))
+}
+
+// Include intents with no final receipt. A concurrent command must first prove
+// what happened to the original operation before a second writer is admitted.
+pub(super) fn operation_attempts(conn: &Connection, key: &str) -> Result<Value> {
+    let (project, instance, session, digest): (Id, Id, Id, String) =
+        serde_json::from_str(key).map_err(storage)?;
+    let mut query=conn.prepare_cached(r#"
+        SELECT json_object('call_id',a.definition_id,'status',json_extract(c.data,'$.status'),
+            'effect',json_extract(c.data,'$.remote_effect'),'error',json_extract(c.data,'$.error'),
+            'receipt_digest',json_extract(c.data,'$.receipt_digest'),
+            'basis',json_extract(a.data,'$.operation_basis'))
+        FROM governance_records a LEFT JOIN governance_records c ON c.id=a.definition_id
+          AND c.type='platform_call' AND c.owner_project=?1
+        WHERE a.type='agent_platform_request' AND a.owner_project=?1
+          AND json_extract(a.data,'$.request.instance_id')=?2
+          AND json_extract(a.data,'$.step_session_id')=?3 AND json_extract(a.data,'$.operation_digest')=?4
+        ORDER BY a.rowid DESC LIMIT 129
+    "#).map_err(storage)?;
+    let rows = query
+        .query_map(
+            rusqlite::params![project, instance, session, digest],
+            |row| row.get::<_, String>(0),
+        )
+        .map_err(storage)?
+        .map(|s| serde_json::from_str::<Value>(&s.map_err(storage)?).map_err(storage))
+        .collect::<Result<Vec<_>>>()?;
+    require(rows.len() <= 128, "重复工具意图超过可核对上限")?;
+    Ok(Value::Array(rows))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

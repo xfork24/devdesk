@@ -240,7 +240,13 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         return Ok(facts["started"].as_u64().unwrap_or(0) * 2
             + u64::from(facts["current_started"] == true));
     }
-    if key.kind == "workflow_repair_history" {
+    if matches!(
+        key.kind.as_str(),
+        "workflow_repair_history"
+            | "workflow_session_rounds"
+            | "workflow_round_messages"
+            | "workflow_operation_attempts"
+    ) {
         let digest = configuration_hash(&value(conn, key)?);
         return u64::from_str_radix(&digest[..15], 16).map_err(storage);
     }

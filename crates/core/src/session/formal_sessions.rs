@@ -93,6 +93,8 @@ impl Engine {
             )?;
             require(
                 actual == authority
+                    && c.payload["step_session_id"] == json!(resources.execution.step_session_id)
+                    && c.payload["session_round"] == json!(resources.execution.session_round)
                     && resources.instance.owner_id == owner.id
                     && resources.instance.project_id == owner.project
                     && resources.execution.agent_revision_id.as_deref() == Some(agent.as_str()),
@@ -190,7 +192,7 @@ impl Engine {
                     .record
                     .refs
                     .contains_key("improvement_evaluation"));
-            source = json!({"kind":"workflow","isolated_evaluation":isolated,"intent_id":intent.id,"instance_id":instance,"execution_id":id,"plan_revision_id":resources.execution.plan_revision_id,"workflow_revision_id":resources.instance.workflow_ref,"step":resources.execution.step,"scope":resources.record.scope,"execution_authority":actual,
+            source = json!({"kind":"workflow","step_session_id":resources.execution.step_session_id,"session_round":resources.execution.session_round,"isolated_evaluation":isolated,"intent_id":intent.id,"instance_id":instance,"execution_id":id,"plan_revision_id":resources.execution.plan_revision_id,"workflow_revision_id":resources.instance.workflow_ref,"step":resources.execution.step,"scope":resources.record.scope,"execution_authority":actual,
                 "origin":{"kind":"runtime_coordinator","workflow_intent_id":intent.id,"dispatch_id":dispatch_row.id,"decision_id":decision_row.id,"actor":decided.actor}});
         } else {
             let id = text(&c.payload, "controller_id")?;
@@ -661,7 +663,7 @@ impl Engine {
                 "步骤任务来源".into(),
                 1,
                 None,
-                json!({"isolated_evaluation":prepared.isolated_evaluation(),"execution_id":prepared.source["execution_id"],"instance_id":prepared.source["instance_id"],"plan_revision_id":prepared.source["plan_revision_id"],"workflow_revision_id":prepared.source["workflow_revision_id"],"step":prepared.source["step"],"work_owner":work_owner}),
+                json!({"isolated_evaluation":prepared.isolated_evaluation(),"step_session_id":prepared.source["step_session_id"],"session_round":prepared.source["session_round"],"execution_id":prepared.source["execution_id"],"instance_id":prepared.source["instance_id"],"plan_revision_id":prepared.source["plan_revision_id"],"workflow_revision_id":prepared.source["workflow_revision_id"],"step":prepared.source["step"],"work_owner":work_owner}),
                 true,
             )
         } else {

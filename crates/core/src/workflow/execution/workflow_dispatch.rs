@@ -217,6 +217,7 @@ impl WorkflowCommit<'_> {
         next.input_digest = configuration_hash(&next.inputs);
         next.started = Some(now());
         next.status = StepExecutionStatus::Running;
+        crate::step_sessions::begin_round(self, resources, &mut next)?;
         self.freeze_native_input_evidence(resources, step, &next)?;
         match &step.executor {
             StepExecutor::Agent { .. } => {
@@ -234,7 +235,7 @@ impl WorkflowCommit<'_> {
                     .get(&role.id)
                     .ok_or_else(|| err("configuration_required", "步骤 Agent 未冻结"))?;
                 next.agent_revision_id = Some(agent.clone());
-                self.runtime_intent(resources,&next,"session.open",&instance.owner_id,Some(owner.owner.revision),json!({"agent":agent,"work_type":"workflow","force_new":true,"configured_execution_id":next.id}))?;
+                self.runtime_intent(resources,&next,"session.open",&instance.owner_id,Some(owner.owner.revision),json!({"agent":agent,"work_type":"workflow","configured_execution_id":next.id,"step_session_id":next.step_session_id,"session_round":next.session_round}))?;
             }
             StepExecutor::Tool { arguments, .. } => {
                 let args = crate::configured_runtime::frozen_tool_arguments(
@@ -352,6 +353,12 @@ impl WorkflowCommit<'_> {
                 return Err(err("dependencies", "步骤依赖尚未接纳"));
             }
             self.witness(dependent.reads.versions().iter().cloned())?;
+        }
+        if step.tags.iter().any(|tag| tag == "delegation-accepted") {
+            self.witness([crate::workflow_delegation::completion_guard(
+                self.engine,
+                &instance.root_instance_id,
+            )?])?;
         }
         if step.tags.iter().any(|tag| tag == "delegation-join") {
             self.witness(crate::workflow_delegation::report_guard(
@@ -494,7 +501,7 @@ impl WorkflowCommit<'_> {
             "冻结输入证据".into(),
             1,
             None,
-            json!({"execution_id":execution.id,"input_digest":execution.input_digest,"targets":targets,"executor_inputs":executor_inputs}),
+            json!({"execution_id":execution.id,"step_session_id":execution.step_session_id,"session_round":execution.session_round,"previous_execution_id":execution.previous_execution_id,"input_digest":execution.input_digest,"targets":targets,"executor_inputs":executor_inputs}),
             true,
         );
         row.id = key.id;

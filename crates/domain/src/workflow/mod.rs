@@ -1121,6 +1121,14 @@ pub struct StepExecution {
     pub runtime_context: Value,
     pub outputs: BTreeMap<String, Id>,
     pub agent_revision_id: Option<Id>,
+    /// Persistent L0 identity, independent of the per-execution Harness grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step_session_id: Option<Id>,
+    /// Assigned by actual dispatch, never by queuing, messaging or command replay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_round: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_execution_id: Option<Id>,
     pub session_id: Option<Id>,
     pub turn_id: Option<Id>,
     pub tool_call_id: Option<Id>,

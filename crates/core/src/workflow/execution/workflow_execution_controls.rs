@@ -677,6 +677,12 @@ impl Engine {
                     require(value.len() <= 65536, "补件输入与材料引用合计超出预算")?;
                     value
                 };
+                crate::step_sessions::refresh(
+                    &mut commit,
+                    resources,
+                    step,
+                    &mut next.runtime_context,
+                )?;
                 let rendered = render_source_task(&resources.instance, step, &next, Some(&input))?;
                 let session_id = next
                     .session_id

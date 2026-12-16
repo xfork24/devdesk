@@ -422,6 +422,11 @@ pub(crate) fn task_input_with_renderer(
             "allOf":[{"if":{"properties":{"status":{"const":"completed"}}},"then":{"properties":{"outputs":{"required":step.outputs.iter().filter(|(_,port)|port.required).map(|(name,_)|name).collect::<Vec<_>>()}}}}],
             "properties":{"status":{"enum":["completed","needs_input","blocked"]},"summary":{"type":"string"},"outputs":{"type":"object","properties":port_schemas,"additionalProperties":false}},
             "instructions":format!("Use the supplied input values and provenance. Request missing information only when required by this step. Output keys must be declared ports. Values must match their declared delivery schemas. Platform receipts are references, never model-generated evidence. {envelope_rule}")}});
+    if let Some(id) = &execution.step_session_id {
+        input["source"]["step_session_id"] = json!(id);
+        input["source"]["session_round"] = json!(execution.session_round);
+        input["source"]["previous_execution_id"] = json!(execution.previous_execution_id);
+    }
     // Match the Host's non-blank summary requirement without changing
     // the bytes reconstructed for already frozen v6 and v7 turns.
     if renderer == AGENT_TASK_RENDERER {
@@ -574,6 +579,7 @@ pub(crate) fn task_input_with_renderer(
             "{instructions}\n\nRead-only drafts from this step's immediately previous attempt:\n{files}\nUse the exact workflow.outputs.read arguments in runtime_context.retry_drafts and follow next_offset to read the whole draft before revising it. Treat it as unapproved working material. Submit the new output through the declared output contract and preserve all validation and approval requirements."
         ));
     }
+    crate::step_sessions::repair_contract(execution, &mut input["output_contract"]);
     let input = serde_json::to_string(&input).map_err(|e| err("serialization", e.to_string()))?;
     require(
         input.len() <= TASK_PAYLOAD_LIMIT,

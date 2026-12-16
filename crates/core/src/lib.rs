@@ -321,6 +321,8 @@ mod formal_sessions;
 mod operation_evidence;
 #[path = "application/ports.rs"]
 pub mod ports;
+#[path = "workflow/evidence/step_sessions.rs"]
+mod step_sessions;
 #[path = "session/worker_reconciliation.rs"]
 mod worker_reconciliation;
 #[path = "workflow/workflow_authorization.rs"]

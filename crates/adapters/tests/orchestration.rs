@@ -6482,6 +6482,23 @@ fn child_agent_retry_preserves_document_inputs_and_delivers_the_exact_repair_act
     .unwrap();
     let (intent, second) = prepare_send();
     assert_eq!(first["inputs"], second["inputs"]);
+    assert!(first["source"]["step_session_id"].is_string());
+    assert_eq!(
+        first["source"]["step_session_id"],
+        second["source"]["step_session_id"]
+    );
+    assert_eq!(first["source"]["session_round"], 1);
+    assert_eq!(second["source"]["session_round"], 2);
+    assert_eq!(second["source"]["round"], first["source"]["round"]);
+    assert_eq!(second["source"]["previous_execution_id"], failed["id"]);
+    assert_eq!(
+        second["runtime_context"]["step_session"]["prior_rounds"][0]["failure"]["code"],
+        "fixture_send_failed"
+    );
+    assert_eq!(
+        second["runtime_context"]["step_session"]["parent"]["instance_id"],
+        root
+    );
     assert!(
         second["output_contract"]["instructions"]
             .as_str()
@@ -7093,6 +7110,14 @@ fn tool_preparation_recovers_through_the_same_known_failure_policy() {
         .find(|r| r.r#type == "workflow_execution_history" && r.definition_id == before["id"])
         .unwrap();
     assert_eq!(history.data["failure"]["source_ref"], failed.id);
+    assert_eq!(history.data["session_round"], 1);
+    let final_step = runtime(&e, &root)["runtime"]["steps"][0].clone();
+    assert_eq!(final_step["session_round"], 2);
+    assert_eq!(
+        final_step["step_session_id"],
+        history.data["step_session_id"]
+    );
+    assert_eq!(final_step["previous_execution_id"], history.data["id"]);
     let budget = runtime(&e, &root);
     let key = devdesk_core::concurrency::ResourceKey::new(
         "workflow_repair_history",

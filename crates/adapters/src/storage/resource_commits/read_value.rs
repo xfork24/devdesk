@@ -332,6 +332,9 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             "#,rusqlite::params![project,instance,node],|r|r.get::<_,u64>(0))
                 .map(|count|Some(json!({"count":count}))).map_err(storage)
         }
+        "workflow_session_rounds"=>workflow_observations::session_rounds(conn, &key.id).map(Some),
+        "workflow_round_messages"=>workflow_observations::round_messages(conn, &key.id).map(Some),
+        "workflow_operation_attempts"=>workflow_observations::operation_attempts(conn, &key.id).map(Some),
         "workflow_repair_history"=>{
             let (project,logical):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             let mut statement=conn.prepare_cached(r#"

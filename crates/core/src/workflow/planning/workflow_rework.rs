@@ -847,6 +847,8 @@ impl Engine {
                     .as_ref()
                     .zip(s.budget.time_limits.as_ref())
                     .map(|(budget, limits)| budget.for_successor(limits));
+                // A replacement child has its own invocation and authority.
+                crate::step_sessions::link_successor(old, &mut e, false);
                 e.rework = has_prior_attempt(old).then(|| StepReworkContext {
                     previous_execution_id: old.id.clone(),
                     reason: commit.command.payload["reason"]

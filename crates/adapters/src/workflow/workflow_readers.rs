@@ -472,6 +472,21 @@ fn test_failure_summary(value: &Value) -> Option<Value> {
     }))
 }
 
+// The public directory is a projection of the exact dispatched context.
+// It never exposes prompts, credentials, supplemental messages or tool payloads.
+fn step_history(execution: &Value) -> Value {
+    let prior = &execution["runtime_context"]["step_session"]["prior_rounds"];
+    Value::Array(prior.as_array().into_iter().flatten().map(|row|{
+        let failure=row["failure"].as_object().map(|_|json!({
+            "code":row["failure"]["code"],"message":row["failure"]["message"],"effect":row["failure"]["effect"]
+        }));
+        let feedback=row["feedback"].as_array().into_iter().flatten().map(|entry|json!({
+            "id":entry["id"],"operation":entry["operation"],"reason":entry["reason"]
+        })).collect::<Vec<_>>();
+        json!({"execution_id":row["execution_id"],"round":row["round"],"status":row["status"],"failure":failure,"feedback":feedback})
+    }).collect())
+}
+
 fn executions(
     conn: &Connection,
     catalog: &ConfigurationCatalogSnapshot,
@@ -511,7 +526,7 @@ fn executions(
             "json_extract(execution,'$.reason')"
         };
         format!(
-            "json_object('id',json_extract(execution,'$.id'),'node_id',json_extract(execution,'$.node_id'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'step',json_extract(execution,'$.step'),'round',json_extract(execution,'$.round'),'status',json_extract(execution,'$.status'),'reason',{reason},'display_verified',json_extract(execution,'$.display_verified'),'started',json_extract(execution,'$.started'),'finished',json_extract(execution,'$.finished'),'session_id',json_extract(execution,'$.session_id'),'turn_id',json_extract(execution,'$.turn_id'),'agent_revision_id',json_extract(execution,'$.agent_revision_id'),'outputs',json_extract(execution,'$.outputs'))"
+            "json_object('id',json_extract(execution,'$.id'),'node_id',json_extract(execution,'$.node_id'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'step',json_extract(execution,'$.step'),'round',json_extract(execution,'$.round'),'step_session_id',json_extract(execution,'$.step_session_id'),'session_round',json_extract(execution,'$.session_round'),'previous_execution_id',json_extract(execution,'$.previous_execution_id'),'sequence',json_extract(execution,'$.sequence'),'status',json_extract(execution,'$.status'),'reason',{reason},'display_verified',json_extract(execution,'$.display_verified'),'started',json_extract(execution,'$.started'),'finished',json_extract(execution,'$.finished'),'session_id',json_extract(execution,'$.session_id'),'turn_id',json_extract(execution,'$.turn_id'),'agent_revision_id',json_extract(execution,'$.agent_revision_id'),'outputs',json_extract(execution,'$.outputs'))"
         )
     };
     let sql = format!(
@@ -613,7 +628,7 @@ fn executions(
             execution_outcome(conn, project, &e)?
         };
         let metadata = json!({"parent_execution_id":header["parent_execution_id"],"root_instance_id":header["root_instance_id"],"context_available":e["status"]!="queued","execution_available":e["status"]!="queued","id":e["id"],"instance_id":instance,"instance_name":name,"owner_id":owner,"owner_title":title,
-            "step_name":step_name,"stage":stage,"root_stage":root_stage,"round":e["round"],"attempt":attempt,"retry_of":retry_of,"status":e["status"],"reason":e["reason"],"started":e["started"],"finished":e["finished"],"historical":historical,
+            "step_name":step_name,"stage":stage,"root_stage":root_stage,"step_session_id":e["step_session_id"],"session_round":e["session_round"],"previous_execution_id":e["previous_execution_id"],"sequence":e["sequence"],"round":e["round"],"attempt":attempt,"retry_of":retry_of,"status":e["status"],"reason":e["reason"],"started":e["started"],"finished":e["finished"],"historical":historical,
             "session_id":e["session_id"],"turn_id":e["turn_id"],"actor":actor,"outputs":outputs,"outcome":outcome,"responsible_role":responsible});
         if execution.is_some() {
             exact = Some((metadata.clone(), e));
@@ -625,6 +640,7 @@ fn executions(
         if let Some(drafts) = e["runtime_context"].get("retry_drafts") {
             metadata["retry_drafts"] = drafts.clone();
         }
+        metadata["step_history"] = step_history(&e);
         metadata["input_materials"] = json!(input_materials(
             conn,
             project,
@@ -1016,7 +1032,7 @@ fn materials(
     } else {
         ", details AS (SELECT * FROM page_rows)".into()
     };
-    let mut statement=conn.prepare_cached(&format!("{cte}{page_rows}{page_details} SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,json_object('id',json_extract(execution,'$.id'),'step',json_extract(execution,'$.step'),'path',json_extract(execution,'$.path'),'status',json_extract(execution,'$.status'),'round',json_extract(execution,'$.round'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'turn_id',json_extract(execution,'$.turn_id'),'session_id',json_extract(execution,'$.session_id'),'historical',json(CASE historical WHEN 0 THEN 'false' ELSE 'true' END),'display_verified',json_extract(execution,'$.display_verified')),id,created_at,port,delivery_name,format,step,stage,delivery_ref,total,outcome,input_manifest_ref,group_id,group_size,selected_position,group_count FROM details ORDER BY created_at,id")).map_err(storage)?;
+    let mut statement=conn.prepare_cached(&format!("{cte}{page_rows}{page_details} SELECT instance_id,instance_name,owner_id,owner_kind,owner_title,workflow_ref,json_object('id',json_extract(execution,'$.id'),'step',json_extract(execution,'$.step'),'path',json_extract(execution,'$.path'),'status',json_extract(execution,'$.status'),'round',json_extract(execution,'$.round'),'step_session_id',json_extract(execution,'$.step_session_id'),'session_round',json_extract(execution,'$.session_round'),'previous_execution_id',json_extract(execution,'$.previous_execution_id'),'sequence',json_extract(execution,'$.sequence'),'plan_revision_id',json_extract(execution,'$.plan_revision_id'),'turn_id',json_extract(execution,'$.turn_id'),'session_id',json_extract(execution,'$.session_id'),'historical',json(CASE historical WHEN 0 THEN 'false' ELSE 'true' END),'display_verified',json_extract(execution,'$.display_verified')),id,created_at,port,delivery_name,format,step,stage,delivery_ref,total,outcome,input_manifest_ref,group_id,group_size,selected_position,group_count FROM details ORDER BY created_at,id")).map_err(storage)?;
     let rows=statement.query_map(params![owner,project,output,execution,search,if directory {target}else{group},if output.is_some(){1}else{limit},offset,producing_instance],|r|{
         let _decode = performance::Span::new("workflow.row_decode");
         let e:Value=serde_json::from_str(&r.get::<_,String>(6)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(6,rusqlite::types::Type::Text,Box::new(e)))?;
@@ -1026,7 +1042,7 @@ fn materials(
         };
         let step = parse(12)?;
         let stage = parse(13)?;
-        Ok((r.get::<_,u64>(15)?,r.get::<_,u64>(21)?,json!({"instance_id":r.get::<_,String>(0)?,"workflow_name":r.get::<_,String>(1)?,"owner_id":r.get::<_,String>(2)?,"owner_kind":r.get::<_,String>(3)?,"owner_title":r.get::<_,String>(4)?,"workflow_ref":r.get::<_,String>(5)?,"execution_id":e["id"],"turn_id":e["turn_id"],"session_id":e["session_id"],"historical":e["historical"],"status":e["status"],"round":e["round"],"path":e["path"],"step":e["step"],"step_name":step["name"].as_str().or_else(||e["step"].as_str()),"stage_name":stage["name"],"plan_revision_id":e["plan_revision_id"],"id":r.get::<_,String>(7)?,"created_at":r.get::<_,u64>(8)?,"port":r.get::<_,String>(9)?,"delivery_ref":r.get::<_,String>(14)?,"delivery_name":r.get::<_,String>(10)?,"format":r.get::<_,Option<String>>(11)?,"outcome":parse(16)?,"input_manifest_ref":r.get::<_,Option<String>>(17)?,"group_id":r.get::<_,String>(18)?,"group_size":r.get::<_,u64>(19)?,"selected_position":r.get::<_,Option<u64>>(20)?})))
+        Ok((r.get::<_,u64>(15)?,r.get::<_,u64>(21)?,json!({"instance_id":r.get::<_,String>(0)?,"workflow_name":r.get::<_,String>(1)?,"owner_id":r.get::<_,String>(2)?,"owner_kind":r.get::<_,String>(3)?,"owner_title":r.get::<_,String>(4)?,"workflow_ref":r.get::<_,String>(5)?,"execution_id":e["id"],"turn_id":e["turn_id"],"session_id":e["session_id"],"historical":e["historical"],"status":e["status"],"step_session_id":e["step_session_id"],"session_round":e["session_round"],"previous_execution_id":e["previous_execution_id"],"sequence":e["sequence"],"round":e["round"],"path":e["path"],"step":e["step"],"step_name":step["name"].as_str().or_else(||e["step"].as_str()),"stage_name":stage["name"],"plan_revision_id":e["plan_revision_id"],"id":r.get::<_,String>(7)?,"created_at":r.get::<_,u64>(8)?,"port":r.get::<_,String>(9)?,"delivery_ref":r.get::<_,String>(14)?,"delivery_name":r.get::<_,String>(10)?,"format":r.get::<_,Option<String>>(11)?,"outcome":parse(16)?,"input_manifest_ref":r.get::<_,Option<String>>(17)?,"group_id":r.get::<_,String>(18)?,"group_size":r.get::<_,u64>(19)?,"selected_position":r.get::<_,Option<u64>>(20)?})))
     }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
     let (total, group_count) = match rows.first() {
         Some((total, group_count, _)) => (*total, *group_count),
@@ -1378,7 +1394,7 @@ fn contexts(
     )?;
     let include_activity = kind == Some("controller") || optional(p, "turn_id").is_some();
     let sql = format!(
-        "{cte} SELECT x.instance_id,x.instance_name,x.owner_title,json_object('id',json_extract(x.execution,'$.id'),'node_id',json_extract(x.execution,'$.node_id'),'plan_revision_id',json_extract(x.execution,'$.plan_revision_id'),'step',json_extract(x.execution,'$.step'),'turn_id',json_extract(x.execution,'$.turn_id'),'round',json_extract(x.execution,'$.round')),x.kind,x.session_id,x.owner_id,x.snapshot_id,x.agent,coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id')),t.id,t.status,t.started,EXISTS(SELECT 1 FROM governance_records q WHERE q.type IN ('configured_execution_task','archived_configured_execution_task') AND q.definition_id=t.id AND q.owner_project=?2),EXISTS(SELECT 1 FROM governance_records q WHERE q.type='archived_configured_execution_task' AND q.definition_id=t.id AND q.owner_project=?2),t.id=(SELECT n.id FROM turns n WHERE n.session_id=x.session_id ORDER BY n.rowid DESC LIMIT 1),x.historical,t.finished,CASE WHEN x.kind='controller' AND ?11 THEN t.input END FROM scoped_sessions x CROSS JOIN turns t ON t.session_id=x.session_id WHERE (?8 IS NULL OR t.id=?8) AND (?9 IS NULL OR json_extract(x.execution,'$.id')=?9) AND (?4 IS NULL OR coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id'),'session:'||x.session_id)=?4) AND (?5 IS NULL OR x.session_id=?5) ORDER BY t.started DESC,t.id LIMIT ?6 OFFSET ?7"
+        "{cte} SELECT x.instance_id,x.instance_name,x.owner_title,json_object('id',json_extract(x.execution,'$.id'),'node_id',json_extract(x.execution,'$.node_id'),'plan_revision_id',json_extract(x.execution,'$.plan_revision_id'),'step',json_extract(x.execution,'$.step'),'turn_id',json_extract(x.execution,'$.turn_id'),'round',json_extract(x.execution,'$.round'),'step_session_id',json_extract(x.execution,'$.step_session_id'),'session_round',json_extract(x.execution,'$.session_round'),'previous_execution_id',json_extract(x.execution,'$.previous_execution_id'),'sequence',json_extract(x.execution,'$.sequence')),x.kind,x.session_id,x.owner_id,x.snapshot_id,x.agent,coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id')),t.id,t.status,t.started,EXISTS(SELECT 1 FROM governance_records q WHERE q.type IN ('configured_execution_task','archived_configured_execution_task') AND q.definition_id=t.id AND q.owner_project=?2),EXISTS(SELECT 1 FROM governance_records q WHERE q.type='archived_configured_execution_task' AND q.definition_id=t.id AND q.owner_project=?2),t.id=(SELECT n.id FROM turns n WHERE n.session_id=x.session_id ORDER BY n.rowid DESC LIMIT 1),x.historical,t.finished,CASE WHEN x.kind='controller' AND ?11 THEN t.input END FROM scoped_sessions x CROSS JOIN turns t ON t.session_id=x.session_id WHERE (?8 IS NULL OR t.id=?8) AND (?9 IS NULL OR json_extract(x.execution,'$.id')=?9) AND (?4 IS NULL OR coalesce(json_extract(x.runtime_binding,'$.agent_configuration.instance_ref'),json_extract(x.runtime_binding,'$.agent_configuration.agent_instance_id'),'session:'||x.session_id)=?4) AND (?5 IS NULL OR x.session_id=?5) ORDER BY t.started DESC,t.id LIMIT ?6 OFFSET ?7"
     );
     let sql_span = performance::Span::new("workflow.list_sql");
     let mut statement = conn.prepare_cached(&sql).map_err(storage)?;
@@ -1386,7 +1402,7 @@ fn contexts(
         let _decode = performance::Span::new("workflow.row_decode");
         let e:Value=serde_json::from_str(&r.get::<_,String>(3)?).map_err(|e|rusqlite::Error::FromSqlConversionFailure(3,rusqlite::types::Type::Text,Box::new(e)))?;
         let kind:String=r.get(4)?;let turn:String=r.get(10)?;let latest:bool=r.get(15)?;
-        Ok((r.get::<_,String>(8)?,r.get::<_,Option<String>>(9)?,json!({"kind":kind,"instance_id":r.get::<_,String>(0)?,"instance_name":r.get::<_,String>(1)?,"owner_title":r.get::<_,String>(2)?,"execution_id":e["id"],"step":e["step"],"node_id":e["node_id"],"plan_revision_id":e["plan_revision_id"],"round":e["round"].as_u64().unwrap_or(0),"session_id":r.get::<_,String>(5)?,"owner_id":r.get::<_,String>(6)?,"snapshot_id":r.get::<_,Option<String>>(7)?,"turn_id":turn,"status":r.get::<_,String>(11)?,"started":r.get::<_,Option<u64>>(12)?,"task_available":r.get::<_,bool>(13)?,"archived":r.get::<_,bool>(14)?,"historical":if kind=="controller"{r.get::<_,bool>(16)? || !latest}else{r.get::<_,bool>(16)? || e["turn_id"]!=turn},"finished":r.get::<_,Option<u64>>(17)?}),r.get::<_,Option<String>>(18)?))
+        Ok((r.get::<_,String>(8)?,r.get::<_,Option<String>>(9)?,json!({"kind":kind,"instance_id":r.get::<_,String>(0)?,"instance_name":r.get::<_,String>(1)?,"owner_title":r.get::<_,String>(2)?,"execution_id":e["id"],"step":e["step"],"node_id":e["node_id"],"plan_revision_id":e["plan_revision_id"],"step_session_id":e["step_session_id"],"session_round":e["session_round"],"previous_execution_id":e["previous_execution_id"],"sequence":e["sequence"],"round":e["round"].as_u64().unwrap_or(0),"session_id":r.get::<_,String>(5)?,"owner_id":r.get::<_,String>(6)?,"snapshot_id":r.get::<_,Option<String>>(7)?,"turn_id":turn,"status":r.get::<_,String>(11)?,"started":r.get::<_,Option<u64>>(12)?,"task_available":r.get::<_,bool>(13)?,"archived":r.get::<_,bool>(14)?,"historical":if kind=="controller"{r.get::<_,bool>(16)? || !latest}else{r.get::<_,bool>(16)? || e["turn_id"]!=turn},"finished":r.get::<_,Option<u64>>(17)?}),r.get::<_,Option<String>>(18)?))
     }).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;
     drop(sql_span);
     let more = rows.len() > limit;

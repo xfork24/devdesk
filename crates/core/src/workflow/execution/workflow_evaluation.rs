@@ -448,6 +448,10 @@ impl Engine {
                                             == execution.agent_revision_id.as_deref().unwrap_or("")
                                         && association.value.as_ref().is_some_and(|r| {
                                             r["data"]["execution_id"] == execution.id
+                                                && r["data"]["step_session_id"]
+                                                    == json!(execution.step_session_id)
+                                                && r["data"]["session_round"]
+                                                    == json!(execution.session_round)
                                                 && r["data"]["instance_id"] == root.record.id
                                                 && r["data"]["plan_revision_id"]
                                                     == execution.plan_revision_id
@@ -523,11 +527,13 @@ impl Engine {
                                     && turn["revision"] == rows[1].revision,
                                 "实际轮次不属于原步骤会话或同一版本",
                             )?;
+                            let source = &observed["task_source"]["data"]["source"];
                             require(
-                                observed["task_source"]["data"]["source"]["execution_id"]
-                                    == execution.id
-                                    && observed["task_source"]["data"]["source"]["instance_id"]
-                                        == root.record.id,
+                                source["execution_id"] == execution.id
+                                    && source["instance_id"] == root.record.id
+                                    && source["step_session_id"]
+                                        == json!(execution.step_session_id)
+                                    && source["session_round"] == json!(execution.session_round),
                                 "实际输入缺少该步骤的冻结任务来源",
                             )?;
                             match turn["status"].as_str() {
@@ -561,6 +567,10 @@ impl Engine {
                                                     return Err(error);
                                                 }
                                             };
+                                        crate::step_sessions::verify_resolutions(
+                                            &next,
+                                            &result.value,
+                                        )?;
                                         if self.repair_unlinked_review(
                                             &mut commit,
                                             root,

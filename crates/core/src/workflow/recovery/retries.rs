@@ -366,6 +366,7 @@ impl Engine {
                     "未知副作用必须先核对，不能技术重发",
                 ));
             }
+            crate::step_sessions::guard_tool_retry(resources, definition)?;
             if !manual_technical_retry {
                 self.require_logical_retry_budget(commit, resources, definition)?;
             }
@@ -615,6 +616,7 @@ impl Engine {
             next.agent_revision_id = None;
             next.sequence = 1;
             next.status = StepExecutionStatus::Queued;
+            crate::step_sessions::link_successor(current, &mut next, true);
             next.session_id = None;
             next.turn_id = None;
             next.tool_call_id = None;

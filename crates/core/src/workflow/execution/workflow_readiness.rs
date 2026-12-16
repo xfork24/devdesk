@@ -112,6 +112,7 @@ impl Engine {
             Eligibility::blocked("needs_reconciliation", "未知副作用需先核对")
         } else {
             advisory((|| {
+                crate::step_sessions::guard_tool_retry(resources, step)?;
                 require(
                     !selected.execution_active(resources)?,
                     "原执行仍有活动写者或未核对副作用",

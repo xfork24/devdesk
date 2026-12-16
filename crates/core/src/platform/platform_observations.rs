@@ -332,7 +332,7 @@ impl Engine {
                     "原生平台调用身份被不同请求复用",
                 )?;
             } else {
-                let rejection = permission_result
+                let mut rejection = permission_result
                     .and_then(|_| {
                         // A domain tool is run by the handler of the active package.
                         require(
@@ -381,6 +381,15 @@ impl Engine {
                     json!({"request":platform,"provider_basis":poll.basis(),"conversation_authority":poll.authority,"provider_poll_id":journal.resource.id,"origin":{"kind":"native_worker","session_id":poll.session.id,"turn_id":poll.turn.id,"worker_operation_id":poll.worker}}),
                     true,
                 );
+                crate::step_sessions::guard_operation(
+                    self,
+                    &resources,
+                    &platform,
+                    &mut reads,
+                    &mut source.data,
+                    &mut rejection,
+                )?;
+                source.content_hash = content_digest(&source.refs, &source.data);
                 source.id = source_id;
                 reads = reads.merge([version(&previous)])?;
                 changes.push(ResourceChange {

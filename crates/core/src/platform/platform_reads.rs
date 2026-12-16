@@ -209,6 +209,12 @@ impl Engine {
                 outputs.push(chunk);
                 continue;
             }
+            if id.starts_with(crate::step_sessions::ROUND_PREFIX) {
+                outputs.push(crate::step_sessions::read_round(
+                    self, resources, &id, p, &mut reads,
+                )?);
+                continue;
+            }
             if id.starts_with(crate::workflow_recovery::RETRY_DRAFT_ID_PREFIX) {
                 outputs.push(crate::workflow_recovery::read_retry_draft(
                     self, request, resources, &id, budget, &mut reads,

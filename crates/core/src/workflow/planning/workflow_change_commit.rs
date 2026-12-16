@@ -656,6 +656,29 @@ impl Engine {
                 .and_then(|old| old.time_budget.as_ref())
                 .zip(step.budget.time_limits.as_ref())
                 .map(|(budget, limits)| budget.for_successor(limits));
+            if let Some(old) = root
+                .instance
+                .steps
+                .iter()
+                .find(|old| old.node_id == step.node_id)
+            {
+                let same_role = root
+                    .instance
+                    .plan
+                    .document
+                    .steps
+                    .iter()
+                    .find(|s| s.node_id == old.node_id)
+                    .is_some_and(|s| {
+                        crate::step_sessions::same_responsibility(
+                            &root.instance.plan.document,
+                            s,
+                            &next.plan.document,
+                            step,
+                        )
+                    });
+                crate::step_sessions::link_successor(old, &mut e, same_role);
+            }
             if preview.bypassed.contains(&step.key) {
                 e.status = StepExecutionStatus::Skipped;
                 e.reason = changes.reason.clone();

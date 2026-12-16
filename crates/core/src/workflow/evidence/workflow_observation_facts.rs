@@ -246,6 +246,7 @@ impl Engine {
         if let Some(instruction) = context.get_mut("retry_instruction") {
             crate::workflow_delegation::record_latest(commit, resources, step, instruction)?;
         }
+        crate::step_sessions::refresh(commit, resources, step, &mut context)?;
         context["workspace_policy"] = json!({
             "source_directory":"/work",
             "runtime_directory":WORKSPACE_RUNTIME_DIRECTORY,
