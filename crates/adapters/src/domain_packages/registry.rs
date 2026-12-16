@@ -62,28 +62,66 @@ impl ArchiveLocation {
 /// The empty BLOB is an explicit discriminator for a managed release. Older
 /// registry schemas and independently installed packages retain inline ZIPs.
 pub(crate) fn registered_archive(db: &Connection, root: &Path, expected: &str) -> Result<Vec<u8>> {
-    let bytes: Vec<u8> = db
+    let (package, bytes): (String, Vec<u8>) = db
         .query_row(
-            "SELECT zip FROM domain_packages WHERE digest=?",
+            "SELECT id,zip FROM domain_packages WHERE digest=?",
+            [expected],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(storage)?
+        .ok_or_else(|| err("not_found", "领域包尚未安装"))?;
+    let indexed: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema
+                       WHERE type='table' AND name='domain_package_archives')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
+    let raw: Option<String> = if indexed {
+        db.query_row(
+            "SELECT location FROM domain_package_archives WHERE digest=?",
             [expected],
             |r| r.get(0),
         )
         .optional()
         .map_err(storage)?
-        .ok_or_else(|| err("not_found", "领域包尚未安装"))?;
-    if !bytes.is_empty() {
-        require(digest(&bytes) == expected, "安装归档与登记摘要不符")?;
-        return Ok(bytes);
-    }
-    let raw: String = db
-        .query_row(
-            "SELECT location FROM domain_package_archives WHERE digest=?",
-            [expected],
-            |r| r.get(0),
-        )
+    } else {
+        None
+    };
+    let location = raw
+        .as_deref()
+        .map(serde_json::from_str::<ArchiveLocation>)
+        .transpose()
         .map_err(storage)?;
-    let location: ArchiveLocation = serde_json::from_str(&raw).map_err(storage)?;
-    location.read(root, expected)
+    match location {
+        Some(ArchiveLocation::Registry { delivery }) => {
+            delivery.validate(&delivery.source)?;
+            delivery.source.verify(&bytes)?;
+            require(
+                delivery.owner.domain_id == package
+                    && delivery.owner.role == FileCustodian::Installer
+                    && delivery.source.purpose == "installation"
+                    && delivery.source.project_id == "installation"
+                    && delivery.source.material_id == expected
+                    && delivery.sha256 == expected,
+                "安装原件归属与交付记录不符",
+            )?;
+            Ok(bytes)
+        }
+        Some(location) => {
+            require(bytes.is_empty(), "已登记原件的安装不能再存档正文")?;
+            location.read(root, expected)
+        }
+        None => {
+            require(
+                !bytes.is_empty() && digest(&bytes) == expected,
+                "安装归档与登记摘要不符",
+            )?;
+            Ok(bytes)
+        }
+    }
 }
 
 impl DomainPackages {

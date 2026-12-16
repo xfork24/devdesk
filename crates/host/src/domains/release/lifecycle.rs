@@ -655,8 +655,8 @@ pub(super) fn prepare(
             && extend == baseline["active"].is_object(),
         "新建不能覆盖既有领域，扩展必须使用已复核的活动基线",
     )?;
-    let scratch = Scratch::new()?;
-    let archive = scratch.0.join("candidate.zip");
+    let scratch = crate::materials::scratch(engine)?;
+    let archive = scratch.path().join("candidate.zip");
     let packages = workspace.domain_packages()?;
     let artifact = implementation(engine, request)?;
     let bytes = if let Some(package) = &artifact {
@@ -681,7 +681,7 @@ pub(super) fn prepare(
                 && model["domain"]["revision"] == definition["blueprint"]["revision"],
             "直接装配需要完整且匹配的 SDK 声明，已有工程或代码变更须委托研发",
         )?;
-        compile(model, &scratch.0, &archive)?
+        compile(model, scratch.path(), &archive)?
     };
     let review = packages.review(&bytes)?;
     if let Some(prior) = baseline["active"]["digest"].as_str() {
@@ -762,7 +762,7 @@ pub(super) fn prepare(
                 is_digest(sha) && row["actual"][key]["sha256"] == sha,
                 "试装成品摘要与签署不同",
             )?;
-            let source = scratch.0.join("products").join(sha);
+            let source = scratch.path().join("products").join(sha);
             let data = fs::read(source).map_err(storage)?;
             require(MaterialRef::digest(&data) == sha, "试装文件与签署摘要不同")?;
             let name = text(&row["actual"][key], "name")?;
@@ -933,7 +933,7 @@ mod tests {
     #[test]
     #[ignore = "requires the standalone domain SDK and Node"]
     fn compile_public_sdk_record_package() {
-        let root = Scratch::new().unwrap();
+        let root = tempfile::tempdir().unwrap();
         let model: Value = serde_json::from_slice(
             &fs::read(
                 std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -942,7 +942,7 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        let bytes = compile(&model, &root.0, &root.0.join("candidate.zip")).unwrap();
+        let bytes = compile(&model, root.path(), &root.path().join("candidate.zip")).unwrap();
         assert!(bytes.starts_with(b"PK"));
     }
 

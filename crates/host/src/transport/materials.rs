@@ -72,8 +72,7 @@ fn verify_discussion(p: &Value, purpose: &str) -> Result<()> {
     }
     Ok(())
 }
-fn staging_dir(engine: &Engine) -> Result<PathBuf> {
-    let dir = PathBuf::from(engine.store.root()).join("material-inbox");
+fn managed_directory(dir: PathBuf) -> Result<PathBuf> {
     if let Err(e) = fs::create_dir(&dir)
         && e.kind() != std::io::ErrorKind::AlreadyExists
     {
@@ -85,6 +84,27 @@ fn staging_dir(engine: &Engine) -> Result<PathBuf> {
     )?;
     Ok(dir)
 }
+fn staging_dir(engine: &Engine) -> Result<PathBuf> {
+    managed_directory(PathBuf::from(engine.store.root()).join("material-inbox"))
+}
+
+// The dataset lease excludes other Hosts. A project may be reopened within
+// this process, so never sweep the current Host's live build directory.
+static HOST: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| Uuid::new_v4().to_string());
+pub(crate) fn scratch(engine: &Engine) -> Result<tempfile::TempDir> {
+    let execution = managed_directory(PathBuf::from(engine.store.root()).join("execution"))?;
+    let parent = managed_directory(execution.join("material-work"))?;
+    let root = managed_directory(parent.join(HOST.as_str()))?;
+    require(
+        root.canonicalize().map_err(storage)? == root,
+        "工作目录重定向",
+    )?;
+    tempfile::Builder::new()
+        .prefix("build-")
+        .tempdir_in(root)
+        .map_err(storage)
+}
+
 fn validate_file(path: &FsPath) -> Result<()> {
     if let Ok(meta) = fs::symlink_metadata(path) {
         require(meta.is_file(), "暂存文件无效")?;
@@ -125,6 +145,77 @@ fn forget(dir: &FsPath, id: &str) -> Result<()> {
     }
     Ok(())
 }
+fn sweep_uploads(dir: &FsPath) -> Result<usize> {
+    let mut pending = 0;
+    for entry in fs::read_dir(dir).map_err(storage)? {
+        let entry = entry.map_err(storage)?;
+        if !entry.file_type().map_err(storage)?.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let Some(id) = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| Uuid::parse_str(s).is_ok())
+        else {
+            continue;
+        };
+        match path.extension().and_then(|s| s.to_str()) {
+            Some("json") => {
+                let upload: Upload =
+                    serde_json::from_slice(&fs::read(&path).map_err(storage)?).map_err(storage)?;
+                if upload.expires_at <= now() {
+                    forget(dir, id)?;
+                } else if upload.committed.is_none() {
+                    pending += 1;
+                } else {
+                    // Process may have stopped between recording the seal and unlinking the part.
+                    remove_part(dir, id)?;
+                }
+            }
+            Some("pending") => fs::remove_file(path).map_err(storage)?,
+            Some("part") if !dir.join(format!("{id}.json")).exists() => remove_part(dir, id)?,
+            _ => {}
+        }
+    }
+    Ok(pending)
+}
+
+fn remove_part(dir: &FsPath, id: &str) -> Result<()> {
+    match fs::remove_file(dir.join(format!("{id}.part"))) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(storage(error)),
+    }
+}
+
+pub(crate) fn recover(engine: &Engine, project: &str) -> Result<()> {
+    let root = PathBuf::from(engine.store.root());
+    let execution = root.join("execution");
+    devdesk_adapters::reject_symlink(&execution)?;
+    let builds = execution.join("material-work");
+    if builds.try_exists().map_err(storage)? {
+        let builds = managed_directory(builds)?;
+        for entry in fs::read_dir(builds).map_err(storage)? {
+            let entry = entry.map_err(storage)?;
+            let name = entry.file_name();
+            let Some(id) = name.to_str() else { continue };
+            if entry.file_type().map_err(storage)?.is_dir()
+                && id != HOST.as_str()
+                && Uuid::parse_str(id).is_ok_and(|v| v.to_string() == id)
+            {
+                fs::remove_dir_all(entry.path()).map_err(storage)?;
+            }
+        }
+    }
+    let _lock = staging_lock(project)?;
+    let dir = root.join("material-inbox");
+    if dir.try_exists().map_err(storage)? {
+        sweep_uploads(&managed_directory(dir)?)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> Result<Value> {
     let command = text(p, "command_id")?;
     let name = text(p, "name")?;
@@ -165,26 +256,7 @@ pub(crate) fn begin(engine: &Engine, project: &str, owner: &str, p: &Value) -> R
     };
     let _lock = staging_lock(project)?;
     let dir = staging_dir(engine)?;
-    let mut count = 0;
-    for entry in fs::read_dir(&dir).map_err(storage)? {
-        let path = entry.map_err(storage)?.path();
-        if path.extension().is_some_and(|s| s == "json") {
-            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
-                continue;
-            };
-            if Uuid::parse_str(stem).is_err() {
-                continue;
-            }
-            validate_file(&path)?;
-            let saved: Upload =
-                serde_json::from_slice(&fs::read(&path).map_err(storage)?).map_err(storage)?;
-            if saved.expires_at <= now() {
-                forget(&dir, stem)?;
-            } else if saved.committed.is_none() {
-                count += 1;
-            }
-        }
-    }
+    let count = sweep_uploads(&dir)?;
     let path = dir.join(format!("{id}.part"));
     validate_file(&path)?;
     let current = if dir.join(format!("{id}.json")).exists() {
@@ -294,8 +366,25 @@ pub(crate) fn finish(
     body.take(upload.reference.size + 1)
         .read_to_end(&mut bytes)
         .map_err(storage)?;
-    let material =
-        engine.upload_material(id, owner, &upload.reference, upload.parent.as_ref(), &bytes)?;
+    let material = match engine.upload_material(
+        id,
+        owner,
+        &upload.reference,
+        upload.parent.as_ref(),
+        &bytes,
+    ) {
+        Ok(pin) => pin,
+        Err(error)
+            if matches!(
+                error.code.as_str(),
+                "invalid_material" | "invalid_params" | "blocked"
+            ) =>
+        {
+            forget(&dir, id)?;
+            return Err(error);
+        }
+        Err(error) => return Err(error),
+    };
     upload.committed = Some(material);
     save(&dir, id, &upload)?;
     fs::remove_file(path).map_err(storage)?;
@@ -737,6 +826,13 @@ mod tests {
         let lease = begin(&src, &a, "alice", &params).unwrap();
         append(&src, "alice", &a, &block(&lease, 0, data), data).unwrap();
         assert!(finish(&src, &a, "alice", &lease, false).is_err());
+        let id = text(&lease, "upload_id").unwrap();
+        assert!(
+            !staging_dir(&src)
+                .unwrap()
+                .join(format!("{id}.part"))
+                .exists()
+        );
         assert_eq!(
             material_rows(
                 &src,
@@ -878,6 +974,21 @@ mod tests {
             let first = block(&upload, 0, data);
             let id = text(&upload, "upload_id").unwrap();
             let dir = staging_dir(&engine).unwrap();
+            let live = scratch(&engine).unwrap();
+            let old = live
+                .path()
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join(Uuid::new_v4().to_string());
+            fs::create_dir(&old).unwrap();
+            fs::write(old.join("candidate.zip"), b"interrupted").unwrap();
+            let orphan = dir.join(format!("{}.part", Uuid::new_v4()));
+            fs::write(&orphan, b"orphan").unwrap();
+            recover(&engine, &project).unwrap();
+            assert!(live.path().exists());
+            assert!(!old.exists() && !orphan.exists());
             let mut pending = metadata(&dir, id, "alice", &project).unwrap();
             pending.expires_at = now();
             save(&dir, id, &pending).unwrap();

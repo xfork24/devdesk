@@ -245,8 +245,8 @@ fn trial(engine: &Engine, input: &Value, candidate: &Value) -> Result<Value> {
         "留验候选与试装版本不符",
     )?;
     let bytes = engine.read_material(&archive)?;
-    let scratch = Scratch::new()?;
-    let path = scratch.0.join("candidate.zip");
+    let scratch = crate::materials::scratch(engine)?;
+    let path = scratch.path().join("candidate.zip");
     fs::write(&path, bytes).map_err(storage)?;
     let expected: MaterialRef =
         serde_json::from_value(input["expected"].clone()).map_err(storage)?;

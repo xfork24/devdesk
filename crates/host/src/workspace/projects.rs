@@ -705,6 +705,7 @@ impl Workspace {
                 shared: self.configuration.clone(),
                 inventory: self.global.clone(),
             });
+        crate::materials::recover(&e, id)?;
         if let Some(packages) = self.domains.get() {
             e.domain_reader = Some(Arc::new(crate::domains::ProjectReader {
                 workspace: self.this.clone(),

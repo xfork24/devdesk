@@ -7,7 +7,9 @@ use devdesk_core::{
     extension_runtime::{WorkflowHeaderFacts, now, one, restored},
 };
 use devdesk_domain::{MaterialRef, Result, StepExecutionStatus, configuration_hash, require};
-use std::{fs, path::PathBuf, process::Command as Process};
+#[cfg(test)]
+use std::path::PathBuf;
+use std::{fs, process::Command as Process};
 
 const NS: &str = "devdesk.release.v1";
 
@@ -22,26 +24,6 @@ fn text<'a>(value: &'a Value, name: &str) -> Result<&'a str> {
 }
 fn storage(e: impl std::fmt::Display) -> Error {
     err("storage", e.to_string())
-}
-
-struct Scratch(PathBuf);
-impl Scratch {
-    fn new() -> Result<Self> {
-        let path = std::env::temp_dir().join(format!("devdesk-build-{}", uuid::Uuid::new_v4()));
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        builder.create(&path).map_err(storage)?;
-        Ok(Self(path))
-    }
-}
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
 }
 
 fn confirmation(
@@ -960,8 +942,8 @@ fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest
         "分组结算须使用已签收的软件团队交付包，不能直接使用未实现的模板",
     )?;
     let sdk = sdk_root()?;
-    let scratch = Scratch::new()?;
-    let root = &scratch.0;
+    let scratch = crate::materials::scratch(engine)?;
+    let root = scratch.path();
     let plan = root.join("model.json");
     fs::write(&plan, serde_json::to_vec(&p["plan"]).map_err(storage)?).map_err(storage)?;
     let archive = root.join("candidate.zip");

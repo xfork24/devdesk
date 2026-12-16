@@ -236,7 +236,11 @@ fn forget_missing_removed_roots(db: &Connection, global: &crate::GlobalStore) ->
              JOIN domain_projects d ON d.project=s.project
              JOIN domain_package_identities p ON p.digest=d.digest
              LEFT JOIN domain_storage c ON c.package_id=p.id
-             WHERE s.data_root IS NOT c.data_root",
+             WHERE s.data_root IS NOT c.data_root
+                AND NOT EXISTS (
+                    SELECT 1 FROM domain_package_archives a
+                    WHERE COALESCE(json_extract(a.location,'$.delivery.source.project_id'),
+                                   json_extract(a.location,'$.source.project_id'))=s.project)",
         )
         .map_err(storage)?;
     let candidates = query

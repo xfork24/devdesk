@@ -285,7 +285,11 @@ mod build {
         signing_key: Option<&std::ffi::OsStr>,
     ) -> Result<Vec<u8>> {
         let sdk = sdk_root()?;
-        let scratch = tempfile::tempdir().map_err(storage)?;
+        let scratch = tempfile::tempdir_in(
+            out.parent()
+                .ok_or_else(|| err("invalid_params", "缺少构建临时目录"))?,
+        )
+        .map_err(storage)?;
         let mut cmd = Command::new("node");
         cmd.env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
@@ -442,7 +446,7 @@ mod build {
         )?;
         let root = std::path::PathBuf::from(w.global.root());
         let directory = path(&ticket["request"]["data"])?;
-        let scratch = tempfile::tempdir().map_err(storage)?;
+        let scratch = crate::materials::scratch(engine)?;
         let tree = scratch.path().join("source");
         let export = provider(&ticket["request"]["entry"])?
             .export_candidate(&root, project, revision, directory, &tree)?;
@@ -486,18 +490,7 @@ mod build {
             } else {
                 path(&ticket["request"]["data"])?
             };
-            let parent =
-                devdesk_adapters::SqliteStore::project_path(&root, project)?.join("execution");
-            devdesk_adapters::reject_symlink(&parent)?;
-            fs::create_dir_all(&parent).map_err(storage)?;
-            require(
-                parent.canonicalize().map_err(storage)? == parent,
-                "构建工作区发生路径重定向",
-            )?;
-            let scratch = tempfile::Builder::new()
-                .prefix("package-")
-                .tempdir_in(parent)
-                .map_err(storage)?;
+            let scratch = crate::materials::scratch(target)?;
             let tree = scratch.path().join("source");
             let mut proof = provider(&ticket["request"]["entry"])?
                 .export_package_source(&root, target, ticket, report, directory, &tree)?;

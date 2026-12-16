@@ -14,7 +14,7 @@ from urllib.parse import quote
 from zipfile import ZipFile
 
 from engineering_evidence import check_publication, check_scope, check_tree, operation_evidence
-from export_evidence import evidence_roots, feature_database, read_payload, record_reader
+from export_evidence import evidence_roots, feature_database, read_payload, record_reader, packed_artifact
 from verify_project_regression import check_merge, verify
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -51,6 +51,30 @@ with sqlite3.connect(f"{(dataset / 'domain-packages.sqlite3').as_uri()}?mode=ro"
         "SELECT digest,id,zip FROM domain_packages WHERE digest=?",
         (context["domain_digest"],),
     ).fetchone()
+    if not archive:
+        row = registry.execute("SELECT location FROM domain_package_archives WHERE digest=?",
+                               (package_digest,)).fetchone()
+        location = json.loads(row[0])
+        if location["kind"] == "material":
+            delivery = location["delivery"]
+            pin = delivery["source"]
+            assert delivery["status"] == "sealed" and delivery["owner"]["role"] == "builder"
+            assert delivery["owner"]["project_id"] == pin["project_id"]
+            assert delivery["delivery_id"] == pin["material_id"] and delivery["sha256"] == package_digest
+            assert delivery["delivery_ref"] == "builtin-devdesk-delivery-archive:1"
+            assert delivery["spec_refs"] == ["builtin-devdesk-spec-archive:1"]
+        else:
+            assert location["kind"] == "legacy_material"
+            pin = location["source"]
+        assert pin["sha256"] == package_digest and pin["media_type"] == "application/zip"
+        assert pin["purpose"] in ("package", "domain-package")
+        _, owner = evidence_roots(data_root, pin["project_id"])
+        assert re.fullmatch("[A-Za-z0-9_-]+", pin["material_id"])
+        path = owner / "artifacts" / ("project-" + pin["project_id"]) / "root/materials" / (pin["material_id"] + ".bin")
+        assert path.resolve() == path and owner.resolve() == owner
+        with closing(sqlite3.connect((owner / "project.sqlite3").as_uri() + "?mode=ro", uri=True)) as source:
+            archive = path.read_bytes() if path.is_file() else packed_artifact(source, owner, package_digest)
+        assert archive is not None and len(archive) == pin["size"]
     if original_digest != package_digest:
         original_domain = registry.execute(
             "SELECT id FROM domain_package_identities WHERE digest=?", (original_digest,),
