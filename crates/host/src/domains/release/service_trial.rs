@@ -214,7 +214,9 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
             require(
                 sha.as_str().is_some_and(is_digest)
                     && first["expected"].get(key).is_none()
-                    && sample["expected"].get(key).is_none_or(|v| v == &json!({"$sha256":sha}))
+                    && sample["expected"]
+                        .get(key)
+                        .is_none_or(|v| v == &json!({"$sha256":sha}))
                     && schema["properties"].get(key).is_some()
                     && schema["required"]
                         .as_array()
@@ -276,13 +278,13 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
             require(
                 row["status"] == "completed"
                     && fields.iter().all(|(key, value)| {
-                            if let Some(sha) = value.get("$sha256") {
-                                row["actual"][key]["sha256"] == *sha
-                                    && row["products"][key]["sha256"] == *sha
-                                    && operations.iter().any(|op| op == "service.file")
-                            } else {
-                                row["actual"].get(key) == Some(value)
-                            }
+                        if let Some(sha) = value.get("$sha256") {
+                            row["actual"][key]["sha256"] == *sha
+                                && row["products"][key]["sha256"] == *sha
+                                && operations.iter().any(|op| op == "service.file")
+                        } else {
+                            row["actual"].get(key) == Some(value)
+                        }
                     }),
                 "试装实际结果、下载或独立预期不一致",
             )?;
@@ -294,6 +296,29 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pilot_and_public_sample_share_the_download_contract() -> Result<()> {
+        let mut case = json!({"kind":"positive","input":{"batch":7},"expected":{"n":1}});
+        let mut plan = json!({"first":{"input":{"batch":7},"expected":{"n":1}}});
+        let result = json!({"$sha256":"full"});
+        let extra = json!({"first_files":{"file":"full"}});
+        let fields = |plan: &Value, case: &Value, row: &Value| case_fields(plan, case, row);
+        assert_eq!(fields(&plan, &case, &extra)?["file"], result);
+        case["expected"]["file"] = result.clone();
+        assert!(fields(&plan, &case, &Value::Null).is_err());
+        assert_eq!(fields(&plan, &case, &extra)?["file"], result);
+        plan["first"]["expected"]["file"] = result.clone();
+        assert!(fields(&plan, &case, &extra).is_err());
+        assert_eq!(fields(&plan, &case, &Value::Null)?["file"], result);
+        case["expected"] = json!({"n":1});
+        assert_eq!(fields(&plan, &case, &Value::Null)?["file"], result);
+        case["expected"]["n"] = json!(2);
+        assert!(fields(&plan, &case, &Value::Null).is_err());
+        case["kind"] = json!("holdout");
+        assert!(!fields(&plan, &case, &Value::Null)?.contains_key("file"));
+        Ok(())
+    }
 
     #[test]
     fn dynamic_file_proof_requires_an_exact_public_trial_and_declared_field() -> Result<()> {

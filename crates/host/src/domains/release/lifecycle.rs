@@ -743,7 +743,8 @@ pub(super) fn prepare(
         } else {
             case["expected"].as_object().cloned().unwrap_or_default()
         };
-        let signed = expected.iter()
+        let signed = expected
+            .iter()
             .filter_map(|(key, value)| value.get("$sha256").map(|v| (key, v)));
         for (key, value) in signed {
             let sha = value
