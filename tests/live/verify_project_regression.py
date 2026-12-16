@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Read-only acceptance of a completed delivery, including actual project tests.
 
 Unlike a green workflow counter, this checks the original contract, exact Human
@@ -15,11 +14,23 @@ from contextlib import ExitStack, closing
 from pathlib import Path, PurePosixPath
 
 from client import Client
-from engineering_evidence import (check_publication, check_scope, check_tree, frozen_document,
-                                  require, value_digest, verify_source_contract, verify_git_file)
-from export_evidence import evidence_roots, feature_database, read_payload, record_reader
+from engineering_evidence import (
+    check_publication,
+    check_scope,
+    check_tree,
+    frozen_document,
+    require,
+    value_digest,
+    verify_git_file,
+    verify_source_contract,
+)
+from export_evidence import (
+    evidence_roots,
+    feature_database,
+    read_payload,
+    record_reader,
+)
 from workflow_observer import read_workflow_tree
-
 
 HUMAN_GATES = {'requirements_review', 'design_review', 'plan_review', 'approval'}
 
@@ -289,9 +300,9 @@ def check_unassisted(records, root, members, controller):
         if kind == 'workflow_human_decision' and item.get('request', {}).get('arguments', item['request']).get('instance_id') in members:
             require(item['request']['operation'] in ('workflow.step.confirm', 'workflow.step.accept'),
                     'Human approved or rejected an extra maintenance request')
-        if kind == 'workflow_decision' and item.get('root_instance_id') == root:
-            if item.get('actor', {}).get('kind') == 'human':
-                require(item['operation'] == 'confirm', 'Manual maintenance control: ' + item['operation'])
+        if (kind == 'workflow_decision' and item.get('root_instance_id') == root
+                and item.get('actor', {}).get('kind') == 'human'):
+            require(item['operation'] == 'confirm', 'Manual maintenance control: ' + item['operation'])
 
 
 def read_output(client, instance, identity):
@@ -374,6 +385,10 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
             cid = db.execute("SELECT id FROM governance_records WHERE type='workflow_controller' AND json_extract(data,'$.root_instance_id')=?", (root,)).fetchone()[0]
             check_unassisted(rows, root, set(tree), {**controller, 'id': cid})
             report['unassisted'] = True
+        def snapshot(item):
+            keys = ('id', 'step', 'status', 'outputs', 'input_digest', 'plan_revision_id', 'session_id', 'turn_id')
+            return sorted((s['id'], [s.get(k) for k in keys]) for s in item['steps'])
+
         # Establish the Feature's original selection before validating its Tasks.
         for identity, view in sorted(tree.items(), key=lambda pair: pair[0] != root):
             runtime = stored('workflow_instance', identity)
@@ -381,9 +396,6 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
             require(all(runtime[k] == observed[k] for k in ('project_id', 'owner_id', 'root_instance_id',
                     'parent_execution_id', 'workflow_ref', 'active_plan_revision_id', 'status')),
                     'Workflow instance changed after observation')
-            keys = ('id', 'step', 'status', 'outputs', 'input_digest', 'plan_revision_id', 'session_id', 'turn_id')
-            def snapshot(item):
-                return sorted((s['id'], [s.get(k) for k in keys]) for s in item['steps'])
             require(snapshot(runtime) == snapshot(observed), 'Saved view differs from current steps')
             sessions.update(s['session_id'] for s in runtime['steps'] if s.get('session_id'))
             require(all(s['status'] == 'completed' for s in runtime['steps']), 'Workflow is incomplete')
@@ -428,7 +440,8 @@ def verify(client, root, data_root, unassisted=False, *, context=None, saved=Non
             steps = {s['step']: s for s in runtime['steps']}
             require(set(steps) == {s['key'] for s in plan['steps']}, 'Incomplete frozen workflow')
             cache = {}
-            def output(key, port='result', tool=None):
+            def output(key, port='result', tool=None, *, steps=steps, cache=cache,
+                       identity=identity, runtime=runtime):
                 step = steps[key]
                 oid = step['outputs'][port]
                 if oid not in cache:

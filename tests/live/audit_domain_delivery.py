@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Verify a completed domain release against recorded receipts and actual Git/GitHub."""
 import argparse
 import atexit
@@ -13,8 +12,19 @@ from pathlib import Path
 from urllib.parse import quote
 from zipfile import ZipFile
 
-from engineering_evidence import check_publication, check_scope, check_tree, operation_evidence
-from export_evidence import evidence_roots, feature_database, read_payload, record_reader, packed_artifact
+from engineering_evidence import (
+    check_publication,
+    check_scope,
+    check_tree,
+    operation_evidence,
+)
+from export_evidence import (
+    evidence_roots,
+    feature_database,
+    packed_artifact,
+    read_payload,
+    record_reader,
+)
 from verify_project_regression import check_merge, verify
 
 parser = argparse.ArgumentParser(description=__doc__)

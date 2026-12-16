@@ -1,29 +1,31 @@
-#!/usr/bin/env python3
 """Prepare and observe P5a on the designated GitHub repository using real DevDesk contracts."""
 
 import argparse
 import base64
-from copy import deepcopy
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from copy import deepcopy
+from pathlib import Path
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 from uuid import uuid4
 
 from client import Client
-from export_evidence import evidence_roots
 from engineering_evidence import verify_git_file
+from export_evidence import evidence_roots
 from verify_project_regression import check_merge, check_test, read_output
-from workflow_observer import check_human_request, observe_human_request, read_workflow_tree
-
+from workflow_observer import (
+    check_human_request,
+    observe_human_request,
+    read_workflow_tree,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 DOMAIN = ROOT / "plugins/software-development"

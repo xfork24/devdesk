@@ -1,12 +1,12 @@
-#!/usr/bin/env python3
 """Read-only verification of actual Standard adoption and historical facts after a live run."""
 import argparse
 import hashlib
-import subprocess
 import json
-from pathlib import Path
 import sqlite3
+import subprocess
 import uuid
+from pathlib import Path
+
 from engineering_evidence import verify_git_file
 from export_evidence import read_payload
 
@@ -88,9 +88,9 @@ def verify(directory: Path):
     add_test = next(path for path in task_test_files if '-add/behavior.test.mjs' in path)
     expected_feature_tests = task_test_files | {add_test.replace('-add/behavior.test.mjs', '-feature/behavior.test.mjs')}
     for _, instance in instances:
-        def execution(key):
+        def execution(key, instance=instance):
             return next(step for step in instance['steps'] if step['step'] == key)
-        def receipt(key):
+        def receipt(key, execution=execution):
             return by_id[execution(key)['outputs']['result']][1]['value']
         candidate, tests, publication = (receipt(key) for key in ['candidate', 'candidate_tests', 'publish'])
         assert candidate['parents'] == [candidate['target_revision']] and candidate['diff']
