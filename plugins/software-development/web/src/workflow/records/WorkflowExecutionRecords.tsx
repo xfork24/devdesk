@@ -160,7 +160,10 @@ function ExecutionReader({
           </p>
           <p>
             {displayText(
-              [`步骤第 ${record.round} 轮`, executionAttempt(record)]
+              [
+                `步骤第 ${record.session_round ?? record.round} 轮`,
+                executionAttempt(record),
+              ]
                 .filter(Boolean)
                 .join(" · "),
             )}

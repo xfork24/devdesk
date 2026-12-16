@@ -261,7 +261,7 @@ def configure(root, client, source, settings):
     for _ in range(90):
         if (root / "saved.json").exists():
             break
-        trial.setup(client, bindings=bindings)
+        trial.setup(client, bindings=bindings, managed_delivery=True)
         time.sleep(1)
     saved = trial.load(root / "saved.json")["data"]
     assert saved["role_agent_bindings"] == bindings

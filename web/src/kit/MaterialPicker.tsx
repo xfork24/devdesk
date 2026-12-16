@@ -1,3 +1,4 @@
+import { useReading } from "./reading-state";
 import { ImageViewport } from "./ImageViewport";
 import { DomainProvider } from "../sdk/context";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -8,6 +9,80 @@ import {
   uploadMaterial,
   type MaterialRef,
 } from "../sdk/materials";
+
+const custodians: Record<string, string> = {
+  intake: "材料接收",
+  discussion: "角色讨论",
+  processor: "材料处理",
+  verifier: "独立核验",
+  builder: "受管构建",
+  installer: "安装管理",
+};
+
+function FileOrigin({ material }: { material: MaterialRef }) {
+  const domain = useContext(DomainProvider);
+  const [open, setOpen] = useState(false);
+  if (
+    !domain?.canRequest?.("material.describe") ||
+    domain.project.id !== material.project_id ||
+    material.purpose.startsWith("discussion:") ||
+    material.purpose.startsWith("holdout:")
+  )
+    return null;
+  return (
+    <span className="file-origin">
+      <button
+        type="button"
+        aria-label={"文件来源 " + material.name}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        来源
+      </button>
+      {open && <OriginDetail key={material.material_id} material={material} />}
+    </span>
+  );
+}
+
+function OriginDetail({ material }: { material: MaterialRef }) {
+  const domain = useContext(DomainProvider)!;
+  const state = useReading(domain.request, "material.describe", {
+    project_id: material.project_id,
+    domain_epoch: domain.epoch,
+    material_id: material.material_id,
+    with_delivery: true,
+  });
+  if (state.error) return <span role="alert">{state.error}</span>;
+  if (!state.value) return <span role="status">正在查阅来源…</span>;
+  const { reference, delivery } = state.value;
+  if (!delivery) return <span>历史材料，未登记交付来源</span>;
+  if (
+    reference?.sha256 !== material.sha256 ||
+    delivery.sha256 !== material.sha256 ||
+    reference?.revision !== material.revision
+  )
+    return <span role="alert">文件与交付记录不一致</span>;
+  return (
+    <span className="file-origin-details">
+      <strong>
+        {delivery.source.name} · 第 {delivery.revision} 版 ·{" "}
+        {delivery.status === "sealed" ? "已封存" : "已拒绝"}
+      </strong>
+      <span>
+        保管方 · {delivery.owner.domain_id} /{" "}
+        {custodians[delivery.owner.role] ?? delivery.owner.role}
+      </span>
+      <span>原始项目 · {delivery.owner.project_id}</span>
+      <span>交付编号 · {delivery.delivery_id}</span>
+      <span>交付类型 · {delivery.delivery_ref}</span>
+      <span>核验规范 · {delivery.spec_refs.join("、")}</span>
+      <span>SHA-256 · {delivery.sha256}</span>
+      <span>
+        本次引用 · {material.name} / {material.project_id}
+      </span>
+    </span>
+  );
+}
 
 export function MaterialDownload({
   material,
@@ -39,6 +114,7 @@ export function MaterialDownload({
         {busy ? "正在接收并核验…" : (children ?? "下载 " + material.name)}
       </button>
       {error && <span role="alert">{error}</span>}
+      {!children && <FileOrigin material={material} />}
     </>
   );
 }

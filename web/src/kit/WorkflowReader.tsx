@@ -148,7 +148,7 @@ function StepRecord(props: Detail) {
   return (
     <article className="reading-body" aria-label="选中执行记录">
       <h3>
-        {displayText(row.step_name)} · 第 {row.round} 轮
+        {displayText(row.step_name)} · 第 {row.session_round ?? row.round} 轮
       </h3>
       <p>
         {row.instance_name && <>{displayText(row.instance_name)} · </>}

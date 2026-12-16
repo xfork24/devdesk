@@ -118,8 +118,8 @@ function MaterialReader({
             <p className="muted">
               {displayText(value.record.owner_title)} ·{" "}
               {displayText(value.record.step_name)} · 第{" "}
-              {displayText(value.record.round)} 轮 ·{" "}
-              {displayText(value.record.status)}
+              {displayText(value.record.session_round ?? value.record.round)} 轮
+              · {displayText(value.record.status)}
             </p>
             {workflowReceiptSummary(value.record.outcome) && (
               <p>{displayText(workflowReceiptSummary(value.record.outcome))}</p>

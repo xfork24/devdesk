@@ -3,6 +3,7 @@ import { useContext, useState } from "react";
 import { OutputFiles } from "./WorkflowOutputFiles";
 import { DeliveryOutput } from "./DeliveryContent";
 import { MarkdownPreview } from "./configuration-ui";
+import { workflowRecordStatus } from "./workflow-record-data";
 import { displayText } from "../sdk/display-text";
 import { useReading } from "./reading-state";
 import { DomainProvider } from "../sdk/context";
@@ -72,6 +73,43 @@ export function WorkflowReferences({
   const rawScope = { project_id: projectId, owner_id: discussionOwner };
   return (
     <div className="workflow-references">
+      {current === "records" && source.step_history?.length > 0 && (
+        <details className="step-round-history" open>
+          <summary>同一步骤的前 {source.step_history.length} 轮</summary>
+          <ol>
+            {source.step_history.map((round: Row) => (
+              <li key={round.execution_id}>
+                <ReadingLink
+                  detail="records"
+                  projectId={projectId}
+                  ownerId={discussionOwner}
+                  target={{
+                    instance_id: source.instance_id,
+                    execution_id: round.execution_id,
+                  }}
+                >
+                  第 {round.round} 轮 ·{" "}
+                  {displayText(
+                    workflowRecordStatus[round.status] || round.status,
+                  )}
+                </ReadingLink>
+                {round.failure && (
+                  <p>
+                    失败原因 ·{" "}
+                    {displayText(round.failure.message || round.failure.code)}
+                  </p>
+                )}
+                {round.feedback?.map(
+                  (item: Row) =>
+                    item.reason && (
+                      <p key={item.id}>反馈 · {displayText(item.reason)}</p>
+                    ),
+                )}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
       <nav className="reading-links" aria-label="关联视图">
         {!reader && stepExecution && current !== "overview" && (
           <ReadingLink

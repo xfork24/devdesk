@@ -14,7 +14,7 @@ from workbench_services import configure
 DOMAIN = "domain-onboarding"
 SERVICE = DOMAIN + ".lifecycle"
 SCOPE = {"service": SERVICE, "version": 1}
-FLOW = DOMAIN + ".onboarding:2"
+FLOW = DOMAIN + ".onboarding:3"
 
 
 def grant(
@@ -108,7 +108,7 @@ def basic(binary, archive, out, site=False):
             )
             view = client.call("query.workflow_release", project_id=pid, root=root)
             assert view["progress"]["workflow_ref"] == FLOW, view["progress"]
-            assert view["progress"]["standard_ref"] == DOMAIN + ".standard:8"
+            assert view["progress"]["standard_ref"] == DOMAIN + ".standard:9"
             runtime = client.call("query.workflow_instance", **project, id=root)[
                 "runtime"
             ]

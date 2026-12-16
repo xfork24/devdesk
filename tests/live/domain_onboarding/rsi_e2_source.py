@@ -130,7 +130,7 @@ def project_trace(client, source, label):
             {
                 "epoch": sender["domain_epoch"],
                 "project_id": sender["project_id"],
-                "types": ["domain-onboarding.onboarding:2"],
+                "types": ["domain-onboarding.onboarding:2", "domain-onboarding.onboarding:3"],
             },
         )
         (matter,) = [r for r in entities["records"] if r["id"] == rid]

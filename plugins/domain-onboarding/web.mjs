@@ -221,10 +221,13 @@ function Inspection({ result }) {
   );
 }
 
-const serviceFlow = "domain-onboarding.onboarding:2";
+const serviceFlows = [
+  "domain-onboarding.onboarding:2",
+  "domain-onboarding.onboarding:3",
+];
 const lifecycle = "domain-onboarding.lifecycle";
 const unifiedFlow = "domain-onboarding.onboarding:1";
-const serviceEntries = [unifiedFlow, serviceFlow];
+const serviceEntries = [unifiedFlow, ...serviceFlows];
 const legacyStandard = "domain-onboarding.standard:6";
 const legacyDiscovery = "domain-onboarding.discovery:2";
 const reportFlow = "domain-onboarding.intake:1";
@@ -1439,7 +1442,7 @@ async function listCases(request, scope, live) {
         ...scope,
         types: [
           unifiedFlow,
-          serviceFlow,
+          ...serviceFlows,
           generalType,
           expansionType,
           handoffType,
@@ -1726,7 +1729,10 @@ function Case({ request, scope, matter, refreshWork }) {
     setBusy(true);
     setRelease({});
     try {
-      if (!item.execution && (item.service || item.type_ref === serviceFlow)) {
+      if (
+        !item.execution &&
+        (item.service || serviceFlows.includes(item.type_ref))
+      ) {
         setCreating(false);
         navigate({
           view: contribution,
@@ -1974,7 +1980,7 @@ function Case({ request, scope, matter, refreshWork }) {
   }
   const engineering = active?.type_ref === handoffType;
   const job = release.items?.[0]?.value;
-  const serviceItem = active?.type_ref === serviceFlow;
+  const serviceItem = serviceFlows.includes(active?.type_ref);
   const unified = serviceItem || active?.type_ref === unifiedFlow;
   const general =
     unified || [generalType, expansionType].includes(active?.type_ref);
@@ -2220,12 +2226,10 @@ function Case({ request, scope, matter, refreshWork }) {
             { className: "intake-summary", key: item.id },
             item.data.title,
             " · ",
-            [unifiedFlow, serviceFlow].includes(item.type_ref) &&
+            [unifiedFlow, ...serviceFlows].includes(item.type_ref) &&
               !item.data.baseline
               ? "新建领域包"
-              : [expansionType, unifiedFlow, serviceFlow].includes(
-                    item.type_ref,
-                  )
+              : [expansionType, ...serviceEntries].includes(item.type_ref)
                 ? item.data.baseline.id +
                   (item.data.intent === "modify"
                     ? " · 修改业务 "
@@ -2256,7 +2260,7 @@ function Case({ request, scope, matter, refreshWork }) {
                 ? "查看详情"
                 : item.execution ||
                     item.service ||
-                    item.type_ref === serviceFlow
+                    serviceFlows.includes(item.type_ref)
                   ? "继续办理"
                   : item.data.previous
                     ? "核对关联修订"

@@ -1,0 +1,144 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-task-plan",
+  "revision": 5,
+  "name": "受托研发任务计划",
+  "scope": "global",
+  "spec_refs": [
+    "software-development.spec-task-plan:5"
+  ],
+  "data": {
+    "body": "由软件架构师产出的结构化任务计划（JSON），将需求与设计拆解为无环任务依赖图（DAG），明确各任务的职责范围、依赖理由与验收分工。",
+    "format": "json",
+    "producer": {
+      "kind": "agent"
+    },
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "tasks"
+      ],
+      "properties": {
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "key",
+              "title",
+              "instructions",
+              "dependencies",
+              "scope",
+              "dependency_reasons",
+              "acceptance",
+              "requires_files",
+              "creates_files"
+            ],
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "instructions": {
+                "type": "string"
+              },
+              "dependencies": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "uniqueItems": true
+              },
+              "scope": {
+                "type": "string",
+                "minLength": 1
+              },
+              "dependency_reasons": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "dependency",
+                    "artifact",
+                    "reason"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "dependency": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "artifact": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "reason": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              },
+              "acceptance": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "independent_test",
+                    "regression",
+                    "condition"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "independent_test": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "regression": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "condition": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              },
+              "requires_files": {
+                "type": "array",
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "creates_files": {
+                "type": "array",
+                "maxItems": 128,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        }
+      }
+    }
+  }
+}

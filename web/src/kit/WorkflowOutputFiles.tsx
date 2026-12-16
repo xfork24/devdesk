@@ -21,7 +21,7 @@ export function OutputFiles({
     if (!value || typeof value !== "object") continue;
     const ref = value as MaterialRef;
     if (
-      ref.purpose === "result" &&
+      ["result", "package", "domain-package", "trial"].includes(ref.purpose) &&
       ref.project_id === projectId &&
       typeof ref.material_id === "string" &&
       ref.material_id &&

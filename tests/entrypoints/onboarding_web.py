@@ -87,9 +87,9 @@ def prepare_ui(package):
     # signing workflow only, so include the new read model without a launcher.
     models = package / "configurations/entity-types/model.json"
     catalog = json.loads(models.read_text())
-    current = DOMAIN + ".onboarding:2"
     schema = json.loads((ui / "configurations/entity-types/model.json").read_text())
-    catalog[current] = {k: v for k, v in schema[current].items() if k != "workflows"}
+    for current in (DOMAIN + ".onboarding:2", DOMAIN + ".onboarding:3"):
+        catalog[current] = {k: v for k, v in schema[current].items() if k != "workflows"}
     models.write_text(json.dumps(catalog))
     shutil.copytree(ui / "ui", package / "ui", dirs_exist_ok=True)
     worker = package / "runtime" / "worker.mjs"

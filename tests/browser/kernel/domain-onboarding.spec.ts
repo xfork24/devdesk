@@ -657,8 +657,8 @@ test("接入服务沿用项目显式选择的服务入口和规范", async ({ pa
   const project = (await kernel.rpc("query.workspace", scope)).result!
     .active_project as { revision: number };
   const payload = {
-    workflow_ref: "domain-onboarding.onboarding:2",
-    standard_ref: "domain-onboarding.standard:8",
+    workflow_ref: "domain-onboarding.onboarding:3",
+    standard_ref: "domain-onboarding.standard:9",
     orchestration: defaults.orchestration,
     orchestrator_role_ref: defaults.orchestrator_role_ref,
     role_agent_bindings: defaults.role_agent_bindings,
@@ -809,7 +809,7 @@ for (const missing of [true, false])
           return ok({
             id: owner,
             project_id: p.project_id,
-            type_ref: "domain-onboarding.onboarding:2",
+            type_ref: "domain-onboarding.onboarding:3",
             data: { request: "核对现场编号和补录日期", materials: [material] },
           });
         }
@@ -1241,7 +1241,7 @@ test("接入首页合并服务与旧事项的核心结论，不逐项读详情�
     root: crypto.randomUUID(),
     type_ref:
       i === 3
-        ? "domain-onboarding.onboarding:2"
+        ? "domain-onboarding.onboarding:3"
         : "domain-onboarding.application:1",
     data: { title },
   }));

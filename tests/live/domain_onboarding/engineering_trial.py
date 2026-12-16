@@ -35,7 +35,7 @@ def connect():
     return Client(url)
 
 
-def setup(client, *, mode="agent_auto", bindings=None):
+def setup(client, *, mode="agent_auto", bindings=None, managed_delivery=False):
     active = client.call("query.domain.active", domain_id="software-development")
     assert active["active"]["id"] == "software-development"
     defaults = active["defaults"]
@@ -85,6 +85,9 @@ def setup(client, *, mode="agent_auto", bindings=None):
             "sandbox_ref",
         ]
     }
+    if managed_delivery:
+        config["standard_ref"] = "software-development.standard-engineering-delivery:21"
+        config["workflow_ref"] = "software-development.workflow-feature-development:21"
     if bindings is not None:
         assert OUTPUT.name.startswith("service-live-")
         config["role_agent_bindings"] = bindings

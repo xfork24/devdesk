@@ -113,28 +113,52 @@ function ExecutionRows({
   onSelect,
 }: ExecutionRowsProps & { records: Row[] }) {
   return [...rolesForExecutions(records)].map(([key, role]) => {
-    const buttons = role.records.map((record) => (
-      <button
-        key={record.id}
-        className="wf-reading-entry"
-        aria-current={selectedId === record.id}
-        onClick={() => onSelect(record)}
-      >
-        {displayText(record.step_name)}
-        <small>
-          {displayText(
-            [
-              record.round > 1 && `第 ${record.round} 轮`,
-              executionAttempt(record),
-              labels[record.status] || record.status,
-              record.started && readingTime(record.started),
-            ]
-              .filter(Boolean)
-              .join(" · "),
-          )}
-        </small>
-      </button>
-    ));
+    const sessions = new Map<string, Row[]>();
+    for (const record of role.records) {
+      const session = record.step_session_id || record.id;
+      const rounds = sessions.get(session) ?? [];
+      rounds.push(record);
+      sessions.set(session, rounds);
+    }
+    const buttons = [...sessions.entries()].map(([session, rounds]) => {
+      const attempts = rounds.map((record) => (
+        <button
+          key={record.id}
+          className="wf-reading-entry"
+          aria-current={selectedId === record.id}
+          onClick={() => onSelect(record)}
+        >
+          {displayText(record.step_name)}
+          <small>
+            {displayText(
+              [
+                record.session_round
+                  ? `第 ${record.session_round} 轮`
+                  : record.round > 1 && `第 ${record.round} 轮`,
+                executionAttempt(record),
+                labels[record.status] || record.status,
+                record.started && readingTime(record.started),
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            )}
+          </small>
+        </button>
+      ));
+      if (rounds.length === 1) return attempts[0];
+      return (
+        <ExecutionGroup
+          key={session}
+          className="wf-execution-session"
+          label={rounds[0].step_name}
+          count={rounds.length}
+          countLabel="轮"
+          reveal={rounds.some((r) => r.id === linkedId) ? linkedId : undefined}
+        >
+          {attempts}
+        </ExecutionGroup>
+      );
+    });
     return !role.agent ? (
       buttons[0]
     ) : (

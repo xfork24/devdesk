@@ -72,13 +72,13 @@ export function lifecycleService(intake) {
     operations: {
       receive: {
         ...intake.operations.receive,
-        fixed: { type_ref: "domain-onboarding.onboarding:2" },
+        fixed: { type_ref: "domain-onboarding.onboarding:3" },
       },
       launch: {
         ...intake.operations.launch,
         fixed: {
-          workflow_ref: "domain-onboarding.onboarding:2",
-          standard_ref: "domain-onboarding.standard:8",
+          workflow_ref: "domain-onboarding.onboarding:3",
+          standard_ref: "domain-onboarding.standard:9",
         },
       },
       link: intake.operations.link,
@@ -479,6 +479,40 @@ export function publishServiceFlow(files, defaults) {
     s.default_workflow_ref = flow;
     s.root_workflow_refs = [flow];
     s.name = "领域服务接入与交接";
+  });
+  const verified = append("workflow", "onboarding", 2, 3, (row) => {
+    row.name = "领域服务接入、复测与首单交接";
+    for (const step of row.data.steps) {
+      if (step.key === "implement") {
+        step.task_instructions = step.task_instructions.replace(
+          "并附 data.repair_of 对象，含原 delegation_id、report_digest 和具体 defect。",
+          "只需填写 data.defect 说明具体缺陷、已签条款和复测要求，Host 自动核对并填入 data.repair_of 的 delegation_id、report_digest 和 defect。",
+        );
+      }
+      if (step.key === "verify_delivery") {
+        step.tags.push("delegation-accepted");
+        step.task_instructions +=
+          "\n委托路径先读 runtime_context.delegation_receipts，按派发时签收凭据的版本和摘要查询原票并复核。";
+      }
+      if (step.key === "acceptance") {
+        step.task_instructions +=
+          "\n有 candidate.trial.retests 时，引用各项原退回凭据，核对必测清单中的逐项实际结果、原条款和本次修复。缺一不得通过。";
+      }
+      if (step.key === "handover") {
+        step.tags.push("service-status:receipt");
+        step.task_instructions +=
+          "\n核对 runtime_context.service_status 与 publication.release_id 相符，状态为 handed_over，first 含首单标识、摘要与核验时间。publication 的 approved 仅表示当时批准发布，不能替代首单凭据。";
+      }
+    }
+  });
+  owners[verified] = {
+    ...structuredClone(owner),
+    workflows: { [verified]: { input: "request", outputs: {} } },
+  };
+  append("standard", "standard", 8, 9, (s) => {
+    s.default_workflow_ref = verified;
+    s.root_workflow_refs = [verified];
+    s.name = "领域服务接入、复测与交接";
   });
 }
 

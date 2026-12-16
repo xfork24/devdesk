@@ -2763,6 +2763,7 @@ pre {
   .wf-execution-stage,
   .wf-execution-task,
   .wf-execution-role,
+  .wf-execution-session,
   .wf-material-group
 ) {
   min-width: 0;
@@ -2773,6 +2774,7 @@ pre {
     .wf-execution-stage,
     .wf-execution-task,
     .wf-execution-role,
+    .wf-execution-session,
     .wf-material-group
   )
   > summary {
@@ -2785,6 +2787,7 @@ pre {
     .wf-execution-stage,
     .wf-execution-task,
     .wf-execution-role,
+    .wf-execution-session,
     .wf-material-group
   )
   > summary
@@ -2799,6 +2802,29 @@ pre {
   display: grid;
   gap: var(--devdesk-space-2);
   padding: 0 var(--devdesk-space-3) var(--devdesk-space-3);
+}
+.file-origin-details,
+.step-round-history {
+  display: grid;
+  gap: 0.32rem;
+  margin-block: 0.5rem;
+  padding: 0.75rem;
+  border-inline-start: 3px solid currentColor;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.step-round-history ol {
+  margin-block: 0.65rem 0;
+  padding-inline-start: 1.5rem;
+  max-height: 18rem;
+  overflow-y: auto;
+}
+.step-round-history li + li {
+  margin-block-start: 0.6rem;
+}
+.step-round-history p {
+  margin: 0.3rem 0;
+  white-space: pre-wrap;
 }
 .wf-execution-group-entries > .muted {
   margin: var(--devdesk-space-3);
