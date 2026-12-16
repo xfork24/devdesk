@@ -25,10 +25,9 @@ import { WorkflowExecutionDirectory } from "@devdesk/web-kit";
 import {
   contextEntries,
   executionGroups,
-  executionAttempt,
   executionDirectoryParams,
-  readingTime,
 } from "./workflow-record-data";
+import { executionAttempt, readingTime } from "@devdesk/web-kit";
 import { WorkflowReadingPane } from "@devdesk/web-kit";
 import { useRetainedReading } from "@devdesk/web-kit";
 const emptyTarget: Row = {};

@@ -30,7 +30,6 @@ export function contextEntries(value: Row | undefined): Row[] {
   );
 }
 
-export { readingTime, executionAttempt } from "@devdesk/web-kit";
 const legacyStages = [
   ["requirements", "需求"],
   ["design", "设计"],
