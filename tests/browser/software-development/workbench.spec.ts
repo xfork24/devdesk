@@ -289,7 +289,7 @@ test("打开 GitHub 项目自动接入，完成前阻止工程操作，重载保
   });
 });
 
-test("仓库输入错误保留表单，失败接入可核对重试", async ({ page }) => {
+test("仓库输入错误保留表单，失败接入可直接重试", async ({ page }) => {
   await ensureSetup(page);
   const fixture = await githubFixture(page);
   await page.reload();
@@ -315,21 +315,19 @@ test("仓库输入错误保留表单，失败接入可核对重试", async ({ pa
     page.getByText("GitHub 账号没有仓库写权限", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByText("仓库接入未完成，请根据下方原因核对后重试", { exact: true }),
+    page.getByText("仓库接入未完成，请解决下方问题后重试", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "核对并重试原操作", exact: true })
-    .click();
+  await page.getByRole("button", { name: "重试原操作", exact: true }).click();
   await expect
     .poll(() =>
       fixture.commands.some((c) => c.method === "repository.reconcile"),
     )
     .toBe(true);
   await expect(
-    page.getByText("仓库接入 · 等待后台核对", { exact: true }),
+    page.getByText("仓库接入 · 正在重试", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "核对并重试原操作", exact: true }),
+    page.getByRole("button", { name: "重试原操作", exact: true }),
   ).toBeDisabled();
   await expect(page.locator("body")).not.toContainText("reconcile_requested");
 });

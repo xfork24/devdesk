@@ -1909,6 +1909,86 @@ fn turn_diagnostics_include_final_messages_and_stop_proof_without_stream_fragmen
     );
 }
 
+#[test]
+fn completed_turn_compacts_reasoning_and_assistant_deltas_separately() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let (pid, sid, tid) = initialize(&e);
+    e.store
+        .seed_fixture_state(None, &mut |s| {
+            for (sequence, mode, content, kind) in [
+                (
+                    2,
+                    MessageMode::Delta,
+                    "think 1 ",
+                    ConversationEventKind::Reasoning,
+                ),
+                (
+                    3,
+                    MessageMode::Delta,
+                    "think 2",
+                    ConversationEventKind::Reasoning,
+                ),
+                (
+                    4,
+                    MessageMode::Full,
+                    "think 1 think 2",
+                    ConversationEventKind::Reasoning,
+                ),
+                (
+                    5,
+                    MessageMode::Delta,
+                    "ans 1 ",
+                    ConversationEventKind::Assistant,
+                ),
+                (
+                    6,
+                    MessageMode::Delta,
+                    "ans 2",
+                    ConversationEventKind::Assistant,
+                ),
+                (
+                    7,
+                    MessageMode::Full,
+                    "ans 1 ans 2",
+                    ConversationEventKind::Assistant,
+                ),
+            ] {
+                s.conversation_events.push(ConversationEvent {
+                    id: id(),
+                    session_id: sid.clone(),
+                    turn_id: tid.clone(),
+                    sequence,
+                    deduplication_key: format!("paired-{sequence}"),
+                    kind,
+                    content: content.into(),
+                    artifact_id: None,
+                    time: sequence,
+                    mode,
+                    provider_item: Some("pi-turn:pi-assistant:0".into()),
+                });
+            }
+            Ok(json!(null))
+        })
+        .unwrap();
+    complete_fixture(&e, &sid, &tid);
+    let compact = e
+        .query(
+            "query.session",
+            &json!({"id":sid,"project_id":pid,"events_turn_id":tid,"cursor":1,"limit":20,"compact_completed_events":true}),
+            1,
+        )
+        .unwrap();
+    let events = compact["events"].as_array().unwrap();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["kind"], "reasoning");
+    assert_eq!(events[0]["content"], "think 1 think 2");
+    assert_eq!(events[0]["provider_item"], "pi-turn:pi-assistant:0");
+    assert_eq!(events[1]["kind"], "assistant");
+    assert_eq!(events[1]["content"], "ans 1 ans 2");
+    assert_eq!(events[1]["provider_item"], "pi-turn:pi-assistant:0");
+}
+
 #[derive(Default)]
 enum WireEnd {
     #[default]

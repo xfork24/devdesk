@@ -212,9 +212,25 @@ pub(crate) fn guard_dispatch(
     commit: &mut WorkflowCommit<'_>,
     resources: &WorkflowResources,
 ) -> Result<()> {
+    if pending_for_step(commit, resources)? {
+        return Err(err(
+            "delegation_pending",
+            "正在等待原服务返回或签收，完成后将自动派发",
+        ));
+    }
+    Ok(())
+}
+
+// Keep the original execution current while its service is running. The
+// signature/adoption guard is bound to that exact execution, even after a
+// retry was requested. Never create a second offer from the retry path.
+pub(crate) fn pending_for_step(
+    commit: &mut WorkflowCommit<'_>,
+    resources: &WorkflowResources,
+) -> Result<bool> {
     let root = &resources.instance.root_instance_id;
     if resources.record.id != *root {
-        return Ok(());
+        return Ok(false);
     }
     let index = commit
         .engine
@@ -224,19 +240,37 @@ pub(crate) fn guard_dispatch(
     commit.witness([version(&index)])?;
     let data = value(&index);
     let pending = data["pending"].as_array();
-    if data["latest_by_key"].as_object().is_some_and(|items| {
-        items.values().any(|item| {
-            item["node"] == resources.execution.node_id
-                && item["member"] == resources.record.id
-                && pending.is_some_and(|ids| ids.contains(&item["id"]))
-        })
-    }) {
-        return Err(err(
-            "delegation_pending",
-            "请先签收原步骤的服务结论，或核实取消",
-        ));
+    for item in data["latest_by_key"]
+        .as_object()
+        .into_iter()
+        .flat_map(|m| m.values())
+    {
+        if item["node"] != resources.execution.node_id
+            || item["member"] != resources.record.id
+            || !pending.is_some_and(|ids| ids.contains(&item["id"]))
+        {
+            continue;
+        }
+        let id = text(item, "id")?;
+        let receipt = commit
+            .engine
+            .store
+            .read_resources(&[key(&format!("out:{id}"))])?
+            .remove(0);
+        commit.witness([version(&receipt)])?;
+        let ticket = value(&receipt);
+        require(
+            ticket["root"] == *root
+                && ticket["id"] == id
+                && ticket["member"] == resources.record.id
+                && ticket["node"] == resources.execution.node_id,
+            "原委托与本次步骤不匹配",
+        )?;
+        if !matches!(ticket["status"].as_str(), Some("accepted" | "cancelled")) {
+            return Ok(true);
+        }
     }
-    Ok(())
+    Ok(false)
 }
 
 /// Return only the adopted result of the same node, also on its successor

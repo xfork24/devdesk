@@ -37,7 +37,48 @@ const kindNames: Record<string, string> = {
   status: "状态提示",
   approval: "审批",
   question: "待澄清问题",
+  reasoning: "思考过程",
 };
+
+function isStreamingReasoning(event: Row, activeTurnId?: string) {
+  if (!activeTurnId || event.turn_id !== activeTurnId) return false;
+  const latest = event.source_events?.at(-1) ?? event;
+  return latest.mode === "delta";
+}
+
+function ThinkingBlock({
+  thinking,
+  inline,
+  streaming,
+  rawEvent,
+}: {
+  thinking: Row;
+  inline: boolean;
+  streaming: boolean;
+  rawEvent?: ReactNode;
+}) {
+  const content =
+    typeof thinking.content === "string" ? thinking.content.trim() : "";
+  if (!content) return null;
+  const chars = content.length;
+  const summary = streaming
+    ? `思考过程 · 正在思考（已生成 ${chars} 字）`
+    : `思考过程（${chars} 字）`;
+  return (
+    <details
+      className={`conversation-thinking${inline ? " conversation-thinking-inline" : ""}`}
+      aria-label="思考过程"
+    >
+      <summary>
+        <span>{displayText(summary)}</span>
+        {rawEvent && (
+          <span className="conversation-thinking-raw">{rawEvent}</span>
+        )}
+      </summary>
+      <div className="conversation-thinking-text">{displayText(content)}</div>
+    </details>
+  );
+}
 
 export function ConversationMessageHeading({
   label,
@@ -204,7 +245,7 @@ const agentTurnResults: Readonly<Record<string, string>> = {
   completed: "Agent 轮次已结束",
   failed: "Agent 轮次失败",
   cancelled: "Agent 轮次已取消",
-  needs_reconciliation: "Agent 轮次待核对",
+  needs_reconciliation: "Agent 轮次中断",
 };
 
 const stepDeliveryResults: Readonly<Record<string, string>> = {
@@ -213,7 +254,7 @@ const stepDeliveryResults: Readonly<Record<string, string>> = {
   waiting_confirmation: "步骤交付待人工确认",
   waiting_input: "步骤等待补充输入",
   cancelled: "步骤执行已取消",
-  needs_reconciliation: "步骤结果待核对",
+  needs_reconciliation: "步骤执行中断",
 };
 
 export function ConversationTurnResult({
@@ -280,6 +321,7 @@ export function ConversationContent({
   outputs = [],
   controller = false,
   controllerReplyName,
+  activeTurnId,
 }: {
   event: Row;
   projectId?: string;
@@ -290,12 +332,15 @@ export function ConversationContent({
   outputs?: Row[];
   controller?: boolean;
   controllerReplyName?: string;
+  activeTurnId?: string;
 }) {
   const tool = event.kind === "tool";
   const status = event.kind === "status";
+  const reasoning = event.kind === "reasoning";
   const activity = tool || status;
   const value = status ? conversationObject(event.content) : undefined;
-  const message = tool ? undefined : conversationMessage(event, controller);
+  const message =
+    tool || reasoning ? undefined : conversationMessage(event, controller);
   const statusDetail =
     typeof value?.writer_revoked === "boolean"
       ? value.writer_revoked
@@ -317,7 +362,8 @@ export function ConversationContent({
           ? activityStates[statusDetail]
           : statusDetail) || "详情见原始记录"
     : message?.text;
-  const isDialogue = event.kind === "user" || event.kind === "assistant";
+  const isDialogue =
+    event.kind === "user" || event.kind === "assistant" || reasoning;
   const source = event.controller_message;
   const agent = controllerReplyName || (controller ? "团队主管" : "Agent");
   const counterparty = tool ? event.toolSummary?.counterparty : undefined;
@@ -390,9 +436,14 @@ export function ConversationContent({
         }
       : undefined;
   };
+  const bubbleKind = incoming
+    ? "user"
+    : reasoning
+      ? "assistant reasoning"
+      : event.kind;
   return (
     <article
-      className={`conversation-message ${incoming ? "user" : event.kind}${isDialogue ? " conversation-bubble" : ""}`}
+      className={`conversation-message ${bubbleKind}${isDialogue ? " conversation-bubble" : ""}`}
       aria-label={displayText(title)}
     >
       <ConversationMessageHeading label={title} timestamp={event.time} />
@@ -407,8 +458,24 @@ export function ConversationContent({
             rawEvent={rawEvent}
             compact={controller || !!counterparty}
           />
+        ) : reasoning ? (
+          <ThinkingBlock
+            key={`live:${event.id}`}
+            thinking={event}
+            inline={false}
+            streaming={isStreamingReasoning(event, activeTurnId)}
+            rawEvent={rawEvent}
+          />
         ) : (
           <>
+            {event.thinking && (
+              <ThinkingBlock
+                key={`folded:${event.thinking.id}:${event.id}`}
+                thinking={event.thinking}
+                inline
+                streaming={false}
+              />
+            )}
             {source?.spec_validation ? (
               <div className="markdown-preview" aria-label="内容预览">
                 <p>

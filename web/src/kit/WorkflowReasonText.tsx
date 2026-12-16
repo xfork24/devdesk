@@ -43,10 +43,24 @@ export function WorkflowReasonText({
       ] === revision);
   const body: unknown = current ? full.value?.[field] : undefined;
   const complete = typeof body === "string";
+  // Old hosts stored recovery instructions in the diagnostic itself.
+  const message = complete ? body : preview || "";
+  const visible = [
+    "原执行已失败并停止，但内部调用或工作区尚未结算。",
+    "原生执行结果需要核对，保留原输入与回执",
+    "Agent 轮次意外取消，需核对原执行结果",
+    "原工具副作用需要核对",
+    "未知副作用需先核对",
+  ].includes(message)
+    ? "上次执行中断，可以重新运行此步骤。"
+    : message.replace(
+        "，无法排除本轮已有调用或副作用，请核对原执行。",
+        "。额度恢复后可重试。",
+      );
   return (
     <>
       <span className="workflow-reason-text">
-        {displayText(complete ? body : preview || "")}
+        {displayText(visible)}
         {truncated && !complete && preview ? "…" : ""}
       </span>
       {full.loading && <span role="status"> 正在读取完整原因…</span>}

@@ -1079,7 +1079,11 @@ test("总览统计重置筛选并直接打开匹配的 Feature", async ({ page }
     });
 });
 
-async function confirmationFixture(page: Page, delivery = false) {
+async function confirmationFixture(
+  page: Page,
+  delivery = false,
+  failedManager = false,
+) {
   const gate = delivery ? "approval" : "requirements_review";
   const name = delivery ? "正式交付审批" : "PRD 验收与人工确认";
   await setup(page);
@@ -1162,7 +1166,14 @@ async function confirmationFixture(page: Page, delivery = false) {
       parent_execution_id: null,
     },
   };
-  let confirmation: any = null;
+  let confirmation: any = failedManager
+    ? {
+        actor: { kind: "human" },
+        input_digest: execution.input_digest,
+        outputs: execution.outputs,
+      }
+    : null;
+  let resumed: any = null;
   let submitted: any = null;
   await page.route("**/capabilities", (route) =>
     route.fulfill({
@@ -1218,6 +1229,7 @@ async function confirmationFixture(page: Page, delivery = false) {
               satisfied: true,
               confirmation,
               human_satisfied: !!confirmation,
+              human_can_accept: failedManager ? false : undefined,
             },
           },
         };
@@ -1293,6 +1305,25 @@ async function confirmationFixture(page: Page, delivery = false) {
       case "query.configurations":
         result = { records: [] };
         break;
+      case "query.orchestration":
+        if (!failedManager || call.params.root_instance_id !== instance.id)
+          return route.fallback();
+        result = {
+          record: {
+            id: "manager",
+            revision: 11,
+            data: {
+              epoch: 2,
+              root_instance_id: instance.id,
+              status: resumed ? "active" : "failed",
+            },
+          },
+        };
+        break;
+      case "orchestration.resume":
+        resumed = call.params;
+        result = { id: "manager" };
+        break;
       case "query.orchestration_summary":
         result = { record: null, decisions: [], calls: [] };
         break;
@@ -1318,8 +1349,36 @@ async function confirmationFixture(page: Page, delivery = false) {
     `/?tab=execution&detail=overview&project_id=${project.id}&feature_id=${feature.id}`,
   );
   const review = page.getByRole("article", { name: `步骤 · ${name}` });
-  return { review, execution, submitted: () => submitted };
+  return {
+    review,
+    execution,
+    submitted: () => submitted,
+    resumed: () => resumed,
+  };
 }
+
+test("人工确认后主管中断可单独重试主管，不会再签署步骤", async ({ page }) => {
+  const { review, submitted, resumed } = await confirmationFixture(
+    page,
+    false,
+    true,
+  );
+  await expect(
+    review.getByText("已确认，待接纳", { exact: true }),
+  ).toBeVisible();
+  await review.getByRole("button", { name: /PRD 验收与人工确认/ }).click();
+  await expect(review.getByRole("group", { name: "步骤审批" })).toHaveCount(0);
+  await review.getByRole("button", { name: "重试团队主管" }).click();
+  await expect(
+    review.getByText("已提交确认，等待团队主管接纳。"),
+  ).toBeVisible();
+  expect(submitted()).toBeNull();
+  expect(resumed()).toMatchObject({
+    target: "manager",
+    expected_revision: 11,
+    payload: { epoch: 2 },
+  });
+});
 
 test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输入输出", async ({
   page,
@@ -1359,6 +1418,10 @@ test("Spec 验收后展示待确认产物，人工确认绑定当前执行和输
   await confirm.click();
   await toggle.click();
   await expect(review.getByText("已人工确认", { exact: true })).toBeVisible();
+  await expect(review.getByRole("group", { name: "步骤审批" })).toHaveCount(0);
+  await expect(
+    review.getByText("已确认，待接纳", { exact: true }),
+  ).toBeVisible();
   await expect(
     review.getByRole("button", { name: "接纳此版本", exact: true }),
   ).toBeEnabled();

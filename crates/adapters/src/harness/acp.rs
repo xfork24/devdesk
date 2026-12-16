@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 const STARTUP: Duration = Duration::from_secs(90);
 const MAX_ASSISTANT: usize = 1024 * 1024;
+const MAX_REASONING: usize = 2 * 1024 * 1024;
 
 pub(super) struct Acp {
     pub bridge: bridge::Bridge,
@@ -11,6 +12,7 @@ pub(super) struct Acp {
     pub state: PathBuf,
     pub journal: Option<acp_usage::ZcodeJournal>,
     assistant: String,
+    reasoning: String,
     allow_once: HashMap<String, String>,
 }
 
@@ -22,6 +24,7 @@ impl Acp {
             state,
             journal: None,
             assistant: String::new(),
+            reasoning: String::new(),
             allow_once: HashMap::new(),
         }
     }
@@ -143,13 +146,39 @@ fn assistant(activity: &Activity, mode: MessageMode, text: String) -> Obs {
     }
 }
 
+fn reasoning(activity: &Activity, mode: MessageMode, text: String) -> Obs {
+    let item = format!(
+        "{}:acp-assistant:{}",
+        activity.turn, activity.assistant_item
+    );
+    Obs::Message {
+        turn: activity.turn.clone(),
+        key: format!("{item}:thinking:{}:{mode:?}", activity.serial),
+        content: text,
+        kind: ConversationEventKind::Reasoning,
+        mode,
+        item,
+    }
+}
+
 fn flush(acp: &mut Acp, activity: &mut Activity, output: &mut Vec<Obs>) {
-    if !acp.assistant.is_empty() {
+    let had_reasoning = !acp.reasoning.is_empty();
+    let had_assistant = !acp.assistant.is_empty();
+    if had_reasoning {
+        output.push(reasoning(
+            activity,
+            MessageMode::Full,
+            std::mem::take(&mut acp.reasoning),
+        ));
+    }
+    if had_assistant {
         output.push(assistant(
             activity,
             MessageMode::Full,
             std::mem::take(&mut acp.assistant),
         ));
+    }
+    if had_reasoning || had_assistant {
         activity.assistant_item += 1;
     }
 }
@@ -210,6 +239,18 @@ pub(super) fn project(
             "session/update" if session_matches => {
                 let update = &params["update"];
                 match update["sessionUpdate"].as_str() {
+                    Some("agent_thought_chunk") => {
+                        let Some(text) =
+                            update["content"]["text"].as_str().filter(|s| !s.is_empty())
+                        else {
+                            continue;
+                        };
+                        observe_admission(activity, &mut output);
+                        if acp.reasoning.len() + text.len() <= MAX_REASONING {
+                            acp.reasoning.push_str(text);
+                            output.push(reasoning(activity, MessageMode::Delta, text.into()));
+                        }
+                    }
                     Some("agent_message_chunk") => {
                         let Some(text) = update["content"]["text"].as_str() else {
                             continue;

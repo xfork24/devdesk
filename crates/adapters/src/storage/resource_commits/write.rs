@@ -427,10 +427,12 @@ pub(super) fn prepare_writes(
                         payload_store::governance(root, "workflow_instance", &mut value, None)?
                     }
                     "conversation_event"
-                        if matches!(value["kind"].as_str(), Some("user" | "tool"))
-                            || value["content"]
-                                .as_str()
-                                .is_some_and(history_archive::is_archived_text) =>
+                        if matches!(
+                            value["kind"].as_str(),
+                            Some("user" | "tool" | "reasoning")
+                        ) || value["content"]
+                            .as_str()
+                            .is_some_and(history_archive::is_archived_text) =>
                     {
                         if let Some(text) = value["content"].as_str() {
                             value["content"] = json!(payload_store::pack_text(root, text)?);

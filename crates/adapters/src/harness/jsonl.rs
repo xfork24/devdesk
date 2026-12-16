@@ -232,19 +232,32 @@ impl Journal {
     }
     fn inbound(&self, frame: Value) -> Result<Option<Value>> {
         let method = frame["method"].as_str().unwrap_or("");
-        if method == "item/agentMessage/delta"
-            || frame["assistantMessageEvent"]["type"] == "text_delta"
-        {
-            let pi = frame["type"] == "message_update";
-            let params = if pi {
+        let codex_delta = matches!(
+            method,
+            "item/agentMessage/delta"
+                | "item/reasoning/summaryTextDelta"
+                | "item/reasoning/textDelta"
+        );
+        let pi_delta = frame["type"] == "message_update"
+            && matches!(
+                frame["assistantMessageEvent"]["type"].as_str(),
+                Some("text_delta" | "thinking_delta")
+            );
+        if codex_delta || pi_delta {
+            let params = if pi_delta {
                 &frame["assistantMessageEvent"]
             } else {
                 &frame["params"]
             };
-            let key = if pi {
-                "pi-assistant".into()
+            let key = if pi_delta {
+                if frame["assistantMessageEvent"]["type"] == "thinking_delta" {
+                    "pi-thinking".into()
+                } else {
+                    "pi-assistant".into()
+                }
             } else {
                 serde_json::to_string(&json!([
+                    method,
                     params["threadId"],
                     params["turnId"],
                     params["itemId"]
@@ -255,24 +268,68 @@ impl Journal {
                 return Ok(None);
             };
             let mut clean = self.sanitize(&frame, "");
-            clean[if pi {
+            clean[if pi_delta {
                 "assistantMessageEvent"
             } else {
                 "params"
             }]["delta"] = text;
             return Ok(Some(clean));
         }
+        if method == "session/update"
+            && matches!(
+                frame["params"]["update"]["sessionUpdate"].as_str(),
+                Some("agent_message_chunk" | "agent_thought_chunk")
+            )
+            && let Some(raw_text) = frame["params"]["update"]["content"]["text"].as_str()
+        {
+            let update_kind = frame["params"]["update"]["sessionUpdate"]
+                .as_str()
+                .unwrap_or("");
+            let key = format!(
+                "acp:{}:{update_kind}",
+                frame["params"]["sessionId"].as_str().unwrap_or("")
+            );
+            let Some(text) = self.redact_delta(key, raw_text)? else {
+                return Ok(None);
+            };
+            let mut clean = self.sanitize(&frame, "");
+            clean["params"]["update"]["content"]["text"] = text;
+            return Ok(Some(clean));
+        }
         if frame["type"] == "message_end" && frame["message"]["role"] == "assistant" {
-            self.stream_tails
-                .lock()
-                .map_err(storage)?
-                .remove("pi-assistant");
+            let mut tails = self.stream_tails.lock().map_err(storage)?;
+            tails.remove("pi-assistant");
+            tails.remove("pi-thinking");
         }
         if method == "item/completed" {
             let p = &frame["params"];
-            let key = serde_json::to_string(&json!([p["threadId"], p["turnId"], p["item"]["id"]]))
+            let mut tails = self.stream_tails.lock().map_err(storage)?;
+            for delta_method in [
+                "item/agentMessage/delta",
+                "item/reasoning/summaryTextDelta",
+                "item/reasoning/textDelta",
+            ] {
+                let key = serde_json::to_string(&json!([
+                    delta_method,
+                    p["threadId"],
+                    p["turnId"],
+                    p["item"]["id"]
+                ]))
                 .map_err(storage)?;
-            self.stream_tails.lock().map_err(storage)?.remove(&key);
+                tails.remove(&key);
+            }
+        }
+        if frame.get("method").is_none()
+            || (method == "session/update"
+                && matches!(
+                    frame["params"]["update"]["sessionUpdate"].as_str(),
+                    Some("tool_call" | "tool_call_update")
+                ))
+        {
+            self.stream_tails
+                .lock()
+                .map_err(storage)?
+                .retain(|k, _| !k.starts_with("acp:"));
         }
         let mut clean = self.sanitize(&frame, "");
         if let Some(outputs) = &self.command_outputs {
@@ -373,36 +430,124 @@ impl Journal {
 
 type WriteRequest = (Vec<u8>, SyncSender<bool>);
 
+const STREAM_BATCH_FLUSH_INTERVAL: Duration = Duration::from_millis(500);
+
 #[derive(Default)]
 struct AgentMessageBatch {
     pending: Option<Value>,
+    started: Option<Instant>,
 }
 impl AgentMessageBatch {
+    fn delta_text(frame: &Value) -> Option<&str> {
+        let method = frame["method"].as_str().unwrap_or("");
+        if matches!(
+            method,
+            "item/agentMessage/delta"
+                | "item/reasoning/summaryTextDelta"
+                | "item/reasoning/textDelta"
+        ) {
+            return frame["params"]["delta"].as_str();
+        }
+        if frame["type"] == "message_update"
+            && matches!(
+                frame["assistantMessageEvent"]["type"].as_str(),
+                Some("text_delta" | "thinking_delta")
+            )
+        {
+            return frame["assistantMessageEvent"]["delta"].as_str();
+        }
+        if method == "session/update"
+            && matches!(
+                frame["params"]["update"]["sessionUpdate"].as_str(),
+                Some("agent_message_chunk" | "agent_thought_chunk")
+            )
+        {
+            return frame["params"]["update"]["content"]["text"].as_str();
+        }
+        None
+    }
+    fn delta_text_mut(frame: &mut Value) -> Option<&mut String> {
+        let method = frame["method"].as_str().unwrap_or("");
+        if matches!(
+            method,
+            "item/agentMessage/delta"
+                | "item/reasoning/summaryTextDelta"
+                | "item/reasoning/textDelta"
+        ) {
+            return match &mut frame["params"]["delta"] {
+                Value::String(text) => Some(text),
+                _ => None,
+            };
+        }
+        if frame["type"] == "message_update"
+            && matches!(
+                frame["assistantMessageEvent"]["type"].as_str(),
+                Some("text_delta" | "thinking_delta")
+            )
+        {
+            return match &mut frame["assistantMessageEvent"]["delta"] {
+                Value::String(text) => Some(text),
+                _ => None,
+            };
+        }
+        if method == "session/update"
+            && matches!(
+                frame["params"]["update"]["sessionUpdate"].as_str(),
+                Some("agent_message_chunk" | "agent_thought_chunk")
+            )
+        {
+            return match &mut frame["params"]["update"]["content"]["text"] {
+                Value::String(text) => Some(text),
+                _ => None,
+            };
+        }
+        None
+    }
+    fn same_stream(pending: &Value, frame: &Value) -> bool {
+        if pending["method"] != frame["method"] || pending["type"] != frame["type"] {
+            return false;
+        }
+        if pending["type"] == "message_update" {
+            return pending["assistantMessageEvent"]["type"]
+                == frame["assistantMessageEvent"]["type"]
+                && pending["assistantMessageEvent"]["contentIndex"]
+                    == frame["assistantMessageEvent"]["contentIndex"];
+        }
+        if pending["method"] == "session/update" {
+            return pending["params"]["sessionId"] == frame["params"]["sessionId"]
+                && pending["params"]["update"]["sessionUpdate"]
+                    == frame["params"]["update"]["sessionUpdate"];
+        }
+        ["threadId", "turnId", "itemId"]
+            .iter()
+            .all(|key| pending["params"][key] == frame["params"][key])
+    }
     fn push(&mut self, frame: Value) -> Vec<Value> {
-        let delta = (frame["method"] == "item/agentMessage/delta")
-            .then(|| frame["params"]["delta"].as_str())
-            .flatten();
-        if let (Some(pending), Some(delta)) = (self.pending.as_mut(), delta) {
-            let same_item = ["threadId", "turnId", "itemId"]
-                .iter()
-                .all(|key| pending["params"][key] == frame["params"][key]);
-            if same_item
-                && let Value::String(text) = &mut pending["params"]["delta"]
-                && text.len() + delta.len() <= 4096
-            {
-                text.push_str(delta);
-                return vec![];
-            }
+        let delta = Self::delta_text(&frame);
+        let expired = self
+            .started
+            .is_some_and(|started| started.elapsed() >= STREAM_BATCH_FLUSH_INTERVAL);
+        if let (Some(pending), Some(delta)) = (self.pending.as_mut(), delta)
+            && !expired
+            && Self::same_stream(pending, &frame)
+            && let Some(text) = Self::delta_text_mut(pending)
+            && text.len() + delta.len() <= 4096
+        {
+            text.push_str(delta);
+            return vec![];
         }
         let mut ready: Vec<_> = self.pending.take().into_iter().collect();
+        self.started = None;
         if delta.is_some() {
             self.pending = Some(frame);
+            self.started = Some(Instant::now());
         } else {
             ready.push(frame);
         }
         ready
     }
     fn finish(&mut self) -> Option<Value> {
+        self.started = None;
         self.pending.take()
     }
 }
@@ -979,6 +1124,14 @@ mod tests {
         assert_eq!(batch.push(delta("first", "y")), vec![delta("second", "x")]);
         assert_eq!(batch.finish(), Some(delta("first", "y")));
         assert_eq!(batch.finish(), None);
+
+        let pi_think = |text: &str| json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":text}});
+        let pi_text = |text: &str| json!({"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":text}});
+        assert!(batch.push(pi_think("a")).is_empty());
+        assert!(batch.push(pi_think("b")).is_empty());
+        assert_eq!(batch.push(pi_text("c")), vec![pi_think("ab")]);
+        assert!(batch.push(pi_text("d")).is_empty());
+        assert_eq!(batch.finish(), Some(pi_text("cd")));
     }
 
     #[test]

@@ -185,7 +185,7 @@ impl WorkflowCommit<'_> {
         )?;
         require(
             !self.execution_active(resources)?,
-            "执行者或未核对副作用尚未停止",
+            "原执行器或工具调用尚未停止，请稍后重试",
         )?;
         self.verify_output_files(resources, step)?;
         let engine = self.engine;

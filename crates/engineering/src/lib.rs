@@ -607,13 +607,18 @@ impl EngineExtension for EngineeringEngineExtension {
         resources: &WorkflowResources,
     ) -> Result<Option<&'static str>> {
         let human_retry = matches!(commit.context.actor(), devdesk_domain::WorkflowActor::Human)
-            && commit.method == "workflow.step.rework";
+            && matches!(
+                commit.method,
+                "workflow.step.retry" | "workflow.step.rework"
+            );
         let Some((_, basis)) = Eng(engine).source_publication_rework_target(root, resources)?
         else {
             return Ok(None);
         };
         require(
-            human_retry || commit.command.payload["execution_id"] == resources.execution.id,
+            (human_retry && commit.method == "workflow.step.rework")
+                || commit.command.payload["execution_id"] == resources.execution.id
+                || (human_retry && commit.command.target.as_deref() != Some(&root.record.id)),
             "恢复原源分支必须绑定确切执行",
         )?;
         commit.witness(basis.versions().iter().cloned())?;
@@ -741,12 +746,75 @@ impl EngineExtension for EngineeringEngineExtension {
                         && workspace_continuation::checkpoint_within_scope(&checkpoint["data"]),
                     "原工作区记录与本次重试不匹配",
                 )?;
-                return EngCommit(commit)
-                    .require_interrupted_workspace_state(&view, &checkpoint["data"]["state"]);
+                match EngCommit(commit)
+                    .require_interrupted_workspace_state(&view, &checkpoint["data"]["state"])
+                {
+                    Ok(()) => return Ok(()),
+                    Err(error)
+                        if execution.retry_of.is_some()
+                            && matches!(
+                                error.code.as_str(),
+                                "blocked" | "workspace_recovery_required" | "git" | "not_found"
+                            ) => {}
+                    Err(error) => return Err(error),
+                }
             }
-            engineering_services(commit.engine)
+            let services = engineering_services(commit.engine);
+            if let Err(error) = services
                 .git
-                .validate_workspace(&view.context, &view.revision)?;
+                .validate_workspace(&view.context, &view.revision)
+            {
+                // Restoration is only performed on the authorized dispatch,
+                // never for readiness reads, rework or an automatic retry.
+                let Some(previous) = &execution.retry_of else {
+                    return Err(error);
+                };
+                let job = one(
+                    commit.engine.store.as_ref(),
+                    "workflow_reconciliation_latest",
+                    previous,
+                )?;
+                commit.witness([version(&job)])?;
+                let requested = job.value.as_ref().is_some_and(|row| {
+                    let data = &row["data"];
+                    data["retry_requested"] == true
+                        && data["actor"]["kind"] == "human"
+                        && data["issuer"] == "kernel_reconciliation"
+                        && data["instance_id"] == resources.record.id
+                        && data["retry_execution_id"] == execution.id
+                        && data["status"] == "retry_ready"
+                });
+                if !requested
+                    || commit.method != "workflow.step.dispatch"
+                    || view.context.source.owner != resources.instance.owner_id
+                    || trial_workspaces::trial_id(&view.context.source).is_some()
+                {
+                    return Err(error);
+                }
+                let writers = one(
+                    commit.engine.store.as_ref(),
+                    "conversation_writers",
+                    &view.context.project,
+                )?;
+                commit.witness([version(&writers)])?;
+                if !writers
+                    .value
+                    .as_ref()
+                    .and_then(Value::as_array)
+                    .is_some_and(|writers| {
+                        writers
+                            .iter()
+                            .all(|writer| writer["workspace_path"] != view.context.source.worktree)
+                    })
+                {
+                    return Err(err("retry_writer_active", "正在等待工作区写入结束"));
+                }
+                services.git.restore_retry_workspace(
+                    &view.context,
+                    &view.revision,
+                    &execution.id,
+                )?;
+            }
         }
         Ok(())
     }

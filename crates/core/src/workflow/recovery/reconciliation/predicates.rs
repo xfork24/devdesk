@@ -109,6 +109,47 @@ pub(super) fn stopped_agent_can_preserve_workspace(session: &Session, observatio
             .is_some_and(|binding| agent_calls_can_be_retried(binding, true))
 }
 
+/// A user's retry accepts the risk of repeating a stopped attempt. It
+/// does not certify that nothing happened or change an automatic inspection.
+/// Admission verifies ownership, empty outputs and a quiescent executor.
+pub(super) fn can_restart_interrupted_agent(
+    session: &Session,
+    observation: &Value,
+    calls: &ResourceSnapshot,
+    attempt: &ConfigurationRecord,
+) -> bool {
+    let turn = &observation["turn"];
+    // For a human retry, the admission transaction independently fences
+    // the live writer index and retires unresolved calls from this turn.
+    if manual_inspection(attempt)
+        && attempt.data["session_id"] == session.id
+        && attempt.data["turn_id"] == turn["id"]
+        && turn["session_id"] == session.id
+        && session.origin == Origin::External
+        && matches!(
+            turn["status"].as_str(),
+            Some("failed" | "cancelled" | "needs_reconciliation" | "completed")
+        )
+        && (turn["finished"].is_u64() || turn["status"] == "needs_reconciliation")
+    {
+        return true;
+    }
+    calls
+        .value
+        .as_ref()
+        .and_then(Value::as_array)
+        .is_some_and(Vec::is_empty)
+        && (stopped_agent_can_preserve_workspace(session, observation)
+            || stopped_read_only_turn_without_calls(session, observation, calls.revision))
+}
+
+pub(super) fn manual_inspection(attempt: &ConfigurationRecord) -> bool {
+    attempt.data["retry_requested"] == true
+        && attempt.data["actor"]["kind"] == "human"
+        && attempt.data["resolution"] == "inspect"
+        && attempt.data["issuer"] == "kernel_reconciliation"
+}
+
 pub fn interrupted_agent_retry_safe(execution: &StepExecution) -> bool {
     execution.status == StepExecutionStatus::Failed
         && execution.failure.as_ref().is_some_and(|failure| {
@@ -188,13 +229,17 @@ pub(super) fn record_stopped_agent_failure(
 
 pub(super) fn can_retry_after_reconciliation(execution: &StepExecution) -> bool {
     interrupted_agent_retry_safe(execution)
+        || (execution.status == StepExecutionStatus::Failed
+            && execution.failure.as_ref().is_some_and(|f| {
+                (f.code == "tool_interrupted_retryable"
+                    && f.effect == ExecutionFailureEffect::Unknown)
+                    || (f.code == "agent_workspace_restart"
+                        && f.kind == ExecutionFailureKind::Technical)
+            }))
         || execution.failure.as_ref().is_some_and(|failure| {
-            failure.automatic_retry_safe()
-                && (execution.status == StepExecutionStatus::Failed
-                    || (execution.status == StepExecutionStatus::Cancelled
-                        && matches!(
-                            failure.code.as_str(),
-                            "agent_failed_not_applied" | "human_effect_decision"
-                        )))
+            matches!(
+                execution.status,
+                StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
+            ) && failure.automatic_retry_safe()
         })
 }

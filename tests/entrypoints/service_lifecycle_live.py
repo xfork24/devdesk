@@ -857,6 +857,96 @@ def source_preflight(client, proof, gate, out):
     )
 
 
+def _normalize_prose_ws(raw: str) -> str:
+    def is_cjk(ch: str) -> bool:
+        code = ord(ch)
+        return (
+            0x3000 <= code <= 0x303F
+            or 0x3400 <= code <= 0x4DBF
+            or 0x4E00 <= code <= 0x9FFF
+            or 0xF900 <= code <= 0xFAFF
+            or 0xFF00 <= code <= 0xFFEF
+        )
+
+    lines = []
+    for line in raw.replace("\r\n", "\n").split("\n"):
+        trimmed = line.strip()
+        out = []
+        pending_space = False
+        last_ch = None
+        for ch in trimmed:
+            if ch.isspace():
+                pending_space = bool(out)
+                continue
+            if pending_space:
+                if not ((last_ch is not None and is_cjk(last_ch)) or is_cjk(ch)):
+                    out.append(" ")
+                pending_space = False
+            out.append(ch)
+            last_ch = ch
+        lines.append("".join(out))
+    return "\n".join(lines)
+
+
+def _draft_field_matches(draft, signed, key: str, prose_ok: bool = False) -> bool:
+    if draft == signed:
+        return True
+    if isinstance(draft, str) and isinstance(signed, str) and prose_ok:
+        return _normalize_prose_ws(draft) == _normalize_prose_ws(signed)
+    if isinstance(draft, list) and isinstance(signed, list):
+        return len(draft) == len(signed) and all(
+            _draft_field_matches(a, b, key, prose_ok) for a, b in zip(draft, signed)
+        )
+    if isinstance(draft, dict) and isinstance(signed, dict):
+        if set(draft) != set(signed):
+            return False
+        strict = {
+            "service",
+            "version",
+            "business_id",
+            "frontend",
+            "delivery_modes",
+            "service_schema",
+            "requires_rpc",
+            "exceptions",
+            "baseline_commit",
+            "package_dir",
+            "mode",
+            "revision",
+            "id",
+            "method",
+            "links",
+            "refs",
+            "verification",
+            "extension",
+            "model_revision",
+            "delivery_route",
+        }
+        prose = {
+            "facts",
+            "changes",
+            "summary",
+            "title",
+            "rules",
+            "boundaries",
+            "inputs",
+            "outputs",
+            "notes",
+            "acceptance",
+            "evidence",
+            "name",
+            "question",
+            "answer",
+            "reference",
+        }
+        for k in draft:
+            child_prose = False if k in strict else (True if k in prose else prose_ok)
+            if not _draft_field_matches(draft[k], signed[k], k, child_prose):
+                return False
+        return True
+    return False
+
+
 def preflight_h1(client, proof, release, out):
     """Private audit of submitted evidence only. No answer, grant or task edits."""
     local = load(out.parent / "source.json")
@@ -905,7 +995,7 @@ def preflight_h1(client, proof, release, out):
         and data["complete"]
         and not data["open"],
         "frozen_evidence": all(
-            draft.get(k) == data.get(k)
+            _draft_field_matches(draft.get(k), data.get(k), k, prose_ok=(k == "changes"))
             for k in (
                 "blueprint",
                 "contract",

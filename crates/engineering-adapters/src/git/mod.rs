@@ -11,6 +11,7 @@ mod delivery_projection;
 mod diff;
 mod export;
 pub use export::ExportBudget;
+mod retry_workspace;
 mod test_configuration;
 mod workspace_continuation;
 
@@ -3303,6 +3304,14 @@ impl ports::Git for CliGit {
     }
     fn validate_workspace(&self, c: &RepositoryContext, revision: &str) -> Result<()> {
         self.validate_working_view(c, revision, false)
+    }
+    fn restore_retry_workspace(
+        &self,
+        c: &RepositoryContext,
+        revision: &str,
+        execution: &str,
+    ) -> Result<()> {
+        self.restore_private_worktree(c, revision, execution)
     }
     fn working_state(&self, c: &RepositoryContext, revision: &str) -> Result<Option<Value>> {
         self.pending_work_state(c, revision).map(Some)

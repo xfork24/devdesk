@@ -292,7 +292,7 @@ impl Engine {
             )?;
             next.status = StepExecutionStatus::NeedsReconciliation;
             next.reason = format!(
-                "超过步骤最大执行时限（{} 秒），已请求停止并等待核对结果",
+                "超过步骤最大执行时限（{} 秒），已请求停止，可重试此步骤",
                 definition.budget.timeout_seconds
             );
             next.failure = Some(WorkflowFailure {

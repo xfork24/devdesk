@@ -454,7 +454,6 @@ const rpc = [
   "workflow.improvement.experience",
   "workflow.improvement.rollback",
   "workflow.complete",
-  "workflow.execution.reconcile",
   "workflow.pause",
   "workflow.resume",
   "workflow.step.approve",

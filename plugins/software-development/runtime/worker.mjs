@@ -398,7 +398,7 @@ function intake({ input, files, receipt, state, request_id }) {
         progress:{stage:"封存已确认的交付"},effect:{kind:"file",name:typeof receipt.delivery==="string"?"design.md":"design.json",content:receipt.delivery}};
     }
     if (["failed","cancelled","completed"].includes(receipt.status))
-      return advance("end",{kind:"fail",message:"本次执行已结束，未取得有效签署和交付"},"等待核对");
+      return advance("end",{kind:"fail",message:"本次执行已结束，未取得有效签署和交付"},"研发中断");
     return {state:{...state,phase:"poll"},effect:{kind:"wait",seconds:15},
       progress:{stage:"等待真实设计评审",title:input.title,workflow_status:receipt.status}};
   }
@@ -723,7 +723,7 @@ function observeDelivery(service) {
         progress,
         effect: {
           kind: "fail",
-          message: "本次研发委托未完成，需核对状态或重新授权",
+          message: "本次研发委托未完成，请重试或重新授权",
         },
       };
     if (status === "reported")
@@ -739,7 +739,7 @@ function observeDelivery(service) {
           ...progress,
           stage:
             progress.status === "needs_reconciliation"
-              ? "等待核对研发执行结果"
+              ? "研发步骤中断，可在工作流程中重试"
               : status === "blocked" || progress.status === "failed" || progress.waiting_recovery
                 ? "等待研发恢复"
                 : progress.status === "planning"

@@ -375,7 +375,12 @@ fn dsh_fast_completion_replays_pre_admission_consumption_before_output() {
 // DSH may splice the user input before session/prompt returns. Its internal
 // retries belong to one Step; no extra DevDesk dispatch or usage is implied.
 fn dsh_rejections() -> Vec<Value> {
-    let rejection = json!({"code":"RATE_LIMIT","message":r#"429: {"code":"1302","message":"private provider detail"}"#});
+    dsh_rejections_with_code("1302")
+}
+
+fn dsh_rejections_with_code(code: &str) -> Vec<Value> {
+    let body = json!({"code":code,"message":"private provider detail"});
+    let rejection = json!({"code":"RATE_LIMIT","message":format!("429: {body}")});
     let mut seq = 63;
     let mut event = |kind: &str, data: Value| {
         let frame = json!({"method":"session.event","params":{"sessionId":"s",
@@ -501,6 +506,70 @@ fn dsh_repeated_zero_usage_rejections_reach_the_workflow_only_after_wait() {
     let failure = WorkflowFailure::from_error(&error, "turn".into(), ExecutionFailureKind::Unknown);
     assert_eq!(failure.kind, ExecutionFailureKind::Technical);
     assert_eq!(failure.effect, ExecutionFailureEffect::NotApplied);
+}
+
+#[test]
+fn dsh_zero_usage_quota_rejections_with_context_snapshots_are_retryable() {
+    let mut frames = dsh_rejections_with_code("1308");
+    let event = |kind: &str, data: Value| {
+        json!({"method":"session.event","params":{"sessionId":"s",
+        "event":{"type":kind,"data":data}}})
+    };
+    frames.splice(
+        8..9,
+        [
+            event(
+                "user/message",
+                json!({"role":"user","source":{"form":"snapshot","kind":"runtime-context"}}),
+            ),
+            event(
+                "user/message",
+                json!({"role":"user","source":{"form":"snapshot","kind":"time-context"}}),
+            ),
+            event(
+                "request/header",
+                json!({"reason":"initial","header":{"config":{},"tools":[]}}),
+            ),
+            event(
+                "request/context",
+                json!({"contextWindow":1024,"model":"model","provider":"provider"}),
+            ),
+            event(
+                "session/title",
+                json!({"source":{"kind":"fallback"},"messageSeqs":[8],"title":"title"}),
+            ),
+        ],
+    );
+    frames.splice(
+        0..0,
+        [
+            event("permission/preset", json!({"preset":"devdesk"})),
+            event("sandbox/mode", json!({"mode":"read-only"})),
+            event("approval/policy", json!({"policy":"never"})),
+        ],
+    );
+    for (seq, frame) in frames
+        .iter_mut()
+        .filter(|frame| frame["method"] == "session.event")
+        .enumerate()
+    {
+        frame["params"]["event"]["seq"] = json!(seq);
+    }
+    let mut worker = dsh_worker("s".into());
+    let observed = dsh_finish(&mut worker, frames.clone());
+    let error: Error = serde_json::from_str(dsh_failure(&observed)).unwrap();
+    assert!(error.message.contains("1308"));
+    assert_eq!(
+        error.execution_failure.unwrap().effect,
+        ExecutionFailureEffect::NotApplied
+    );
+    frames[11]["params"]["event"]["data"]["source"]["kind"] = json!("other");
+    let observed = dsh_finish(&mut worker, frames);
+    let error: Error = serde_json::from_str(dsh_failure(&observed)).unwrap();
+    assert_eq!(
+        error.execution_failure.unwrap().effect,
+        ExecutionFailureEffect::Unknown
+    );
 }
 
 #[test]

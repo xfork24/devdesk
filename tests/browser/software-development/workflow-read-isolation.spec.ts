@@ -4405,13 +4405,12 @@ async function verifyWorkflowReconciliation(page: Page, cancelled: boolean) {
   const reconciliationMessage = `Git diff 输出超过 1 MiB；${"需使用有界差异读取。".repeat(210)}\n核对错误的最后一项。`;
   let reasonReads = 0;
   let reconciled = false;
-  const action = cancelled
-    ? "workflow.execution.reconcile"
-    : "workflow.step.retry";
+  const action = "workflow.step.retry";
   await page.route("**/rpc", async (route) => {
     const call = operationCall(route.request());
     if (call.method === action) {
-      if (cancelled) expect(call.params.payload.resolution).toBe("inspect");
+      expect(call.params.payload.resolution).toBeUndefined();
+      if (cancelled) expect(call.params.payload.reason).toContain("停止");
       expect(call.params.payload).toMatchObject({
         execution_id: "snapshot-execution",
         expected_step_revision: 2,
@@ -4540,7 +4539,7 @@ async function verifyWorkflowReconciliation(page: Page, cancelled: boolean) {
     exact: true,
   });
   const inspect = execution.getByRole("button", {
-    name: "核对执行结果",
+    name: "重试停止",
     exact: true,
   });
   if (cancelled) {
@@ -4558,12 +4557,14 @@ async function verifyWorkflowReconciliation(page: Page, cancelled: boolean) {
   }
   await expect(
     execution.getByRole("button", { name: "接纳此版本", exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
+  await expect(execution).not.toContainText("等待结果核对");
+  const prefix = cancelled ? "停止未完成，" : "重试未启动，";
   const reconciliationAlert = execution
     .getByRole("alert")
-    .filter({ hasText: "核对未完成：" });
+    .filter({ hasText: prefix });
   await expect(reconciliationAlert).toContainText(
-    "核对未完成：Git diff 输出超过 1 MiB",
+    prefix + "Git diff 输出超过 1 MiB",
   );
   await expect(reconciliationAlert).toContainText("核对错误的最后一项。");
   await expect(reconciliationAlert).toContainText("git_output_limit");
@@ -4578,7 +4579,7 @@ test("reconciliation shows its asynchronous failure beside the original executio
   await verifyWorkflowReconciliation(page, false);
 });
 
-test("a cancelled workflow can inspect its original execution without offering retry", async ({
+test("a cancelled workflow can retry stopping without restarting the step", async ({
   page,
 }) => {
   await verifyWorkflowReconciliation(page, true);

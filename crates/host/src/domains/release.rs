@@ -153,6 +153,70 @@ fn verify_audit(result: &Value, manifest: &Value, expected: &Value, day: &Value)
     )
 }
 
+pub(super) fn confirmation_block_reason(
+    workspace: &Workspace,
+    engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+) -> Option<String> {
+    let h = WorkflowHeaderFacts {
+        record: resources.record.clone(),
+        instance: resources.instance.clone(),
+        header: resources.header.clone(),
+    };
+    let step = &resources.execution;
+    if step.status != StepExecutionStatus::WaitingConfirmation {
+        return None;
+    }
+    let tag = h
+        .instance
+        .plan
+        .document
+        .steps
+        .iter()
+        .find(|s| s.key == step.step)
+        .and_then(|s| {
+            s.tags
+                .iter()
+                .find_map(|tag| tag.strip_prefix("required-decision:"))
+        })?;
+    let needs_audit = matches!(tag, "requirements" | "definition") && coverage::required(&h, step);
+    if !needs_audit {
+        return None;
+    }
+    let check = (|| -> Result<()> {
+        let out = step
+            .outputs
+            .get("result")
+            .ok_or_else(|| err("storage", "缺少待签署的验收或上线输出"))?;
+        let value = restored(engine, &one(engine.store.as_ref(), "governance", out)?)?;
+        let decision = &value.data["value"];
+        require(
+            decision["complete"] == true
+                && decision["open"].as_array().is_some_and(Vec::is_empty)
+                && decision["coverage"].as_array().is_some_and(|rows| {
+                    !rows.is_empty()
+                        && rows.iter().all(|row| match row {
+                            Value::String(line) => !line.trim().is_empty(),
+                            Value::Object(item) => !item.is_empty(),
+                            _ => false,
+                        })
+                }),
+            "请核对本次完整需求的依据、未决事项及签署版本",
+        )?;
+        coverage::check(engine, &h, step, decision)?;
+        if lifecycle::managed(&h) {
+            lifecycle::validate_definition(workspace, engine, step, decision)?;
+        }
+        if h.instance.plan.document.steps.iter().any(|s| {
+            s.key == step.step && s.tags.iter().any(|t| t == "decision-extension:baseline")
+        }) {
+            extension::preconfirm(workspace, engine, step, decision)?;
+        }
+        Ok(())
+    })();
+    check.err().map(|e| e.message)
+}
+
 // Check a pending managed decision before accepting a human signature.
 // Completed decisions still use the ordinary command replay path.
 pub(super) fn preconfirm(

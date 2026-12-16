@@ -1063,6 +1063,10 @@ function Decision({
       markSent(true);
       await refresh();
     } catch (e) {
+      if (e.message.includes("该确切执行与产物已有确认")) {
+        await refresh().catch((error) => fail(error.message));
+        return;
+      }
       fail(e.message);
     } finally {
       wait(false);
@@ -1105,7 +1109,7 @@ function Decision({
             ? "已确认"
             : decision.signed
               ? "已签署，等待接纳"
-              : "待核对",
+              : "待确认",
     ),
     h("p", { style: { whiteSpace: "pre-wrap" } }, data.summary),
     kind === "definition" &&
@@ -1409,7 +1413,7 @@ function nextStep(progress) {
     awaiting_acceptance: "等待主管接纳",
     failed: "执行失败",
     cancelled: "已取消",
-    needs_reconciliation: "需要核对执行结果",
+    needs_reconciliation: "执行中断，可在工作流程中重试",
   };
   if (["failed", "cancelled"].includes(progress.status))
     return labels[progress.status];
@@ -1425,7 +1429,7 @@ const serviceStatuses = {
   queued: "已受理",
   running: "办理中",
   waiting_interaction: "待答复",
-  blocked: "待核对",
+  blocked: "办理中断",
   cancelling: "停止中",
   cancelled: "已取消",
   completed: "已交付",
@@ -1510,12 +1514,12 @@ async function executionStatus(request, projectId, items, live) {
 function conclusion(item) {
   const state = item.state || item.workflow;
   if (state === "failed")
-    return ["attention", item.problem || "执行失败，待核对"];
+    return ["attention", item.problem || "执行失败，可重试"];
   if (state === "cancelled") return ["stopped", "已取消"];
   if (state === "completed") {
     if (item.handedOver) return ["done", "首单已核验，交接完成"];
     if (item.service) return ["done", "已交付"];
-    return ["done", item.verified ? "已验收" : "流程已完成，待核对完成记录"];
+    return ["done", item.verified ? "已验收" : "流程已完成，等待完成记录"];
   }
   if (state === "cancelling" || item.cancelRequested)
     return ["active", "取消中"];
@@ -1526,8 +1530,8 @@ function conclusion(item) {
     waiting_confirmation: "待确认",
     waiting_input: "待补充",
     awaiting_acceptance: "待接纳",
-    needs_reconciliation: "待核对",
-    failed: "执行失败，待核对",
+    needs_reconciliation: "执行中断，可重试",
+    failed: "执行失败，可重试",
     blocked: "需要处理",
   };
   const blocked = pending[state] || pending[item.workflow];

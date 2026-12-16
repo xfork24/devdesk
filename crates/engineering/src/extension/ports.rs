@@ -88,6 +88,16 @@ pub trait Git: Send + Sync {
     }
     /// Read the exact pending work without staging, committing or restoring it.
     /// None means this adapter has no physical workspace checkpoint support.
+    /// Keep the previous files separately and restore a private execution
+    /// worktree at the authorized input commit. Never reset a shared branch.
+    fn restore_retry_workspace(
+        &self,
+        context: &RepositoryContext,
+        revision: &str,
+        _execution: &str,
+    ) -> Result<()> {
+        self.validate_workspace(context, revision)
+    }
     fn working_state(
         &self,
         _context: &RepositoryContext,

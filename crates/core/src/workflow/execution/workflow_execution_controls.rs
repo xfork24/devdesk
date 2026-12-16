@@ -376,32 +376,82 @@ impl Engine {
             for step in &child.instance.steps {
                 if !matches!(
                     step.status,
-                    StepExecutionStatus::Failed | StepExecutionStatus::NeedsReconciliation
+                    StepExecutionStatus::Failed
+                        | StepExecutionStatus::Cancelled
+                        | StepExecutionStatus::NeedsReconciliation
                 ) {
                     continue;
                 }
                 let resources = child.step(self, &step.id)?;
-                if resources
-                    .execution
-                    .failure
-                    .as_ref()
-                    .is_some_and(|f| f.code == "child_execution_failed")
-                {
-                    if let Some(target) = self.child_retry_target(commit, &resources, depth + 1)? {
-                        return Ok(Some(target));
-                    }
-                } else if resources.execution.status == StepExecutionStatus::NeedsReconciliation
-                    || resources
-                        .execution
-                        .failure
-                        .as_ref()
-                        .is_some_and(WorkflowFailure::automatic_retry_safe)
-                {
-                    return Ok(Some((child, resources)));
+                if let Some(target) = self.child_retry_target(commit, &resources, depth + 1)? {
+                    return Ok(Some(target));
                 }
+                return Ok(Some((child, resources)));
             }
         }
         Ok(None)
+    }
+
+    // Recover the original local value before checking whether a stopped
+    // agent still has open calls. Each recovery commits its own immutable
+    // receipt, so interruption here is safe and replays skip closed calls.
+    fn recover_retry_reads(
+        &self,
+        resources: &WorkflowResources,
+        command: &Command,
+        context: &InvocationContext,
+    ) -> Result<()> {
+        let step = &resources.execution;
+        let (Some(session), Some(turn)) = (&step.session_id, &step.turn_id) else {
+            return Ok(());
+        };
+        let ledger = one(self.store.as_ref(), "step_platform_calls", &step.id)?;
+        for row in ledger
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let data = &row["data"];
+            if data["status"] != "needs_reconciliation" || data["issuer"] != "kernel_platform" {
+                continue;
+            }
+            let request = &data["request"];
+            let caller = &request["caller"];
+            if request["instance_id"] != resources.record.id
+                || caller["execution_id"] != step.id
+                || caller["session_id"] != *session
+                || caller["turn_id"] != *turn
+            {
+                continue;
+            }
+            context.authorize_method("tool.call.reconcile", self.store.project_id().as_deref())?;
+            let target = text(row, "id")?;
+            let revision = row["revision"]
+                .as_u64()
+                .ok_or_else(|| err("storage", "原调用缺少版本"))?;
+            let digest = configuration_hash(&(&command.command_id, &step.id, &target, revision));
+            let recovered = self.reconcile_frozen_platform_read(
+                "tool.call.reconcile",
+                &Command {
+                    command_id: format!("retry-read:{digest}"),
+                    target: Some(target),
+                    expected_revision: Some(revision),
+                    payload: json!({"resolution":"inspect","reason":"重试步骤时恢复原调用结果"}),
+                },
+                context,
+            );
+            // Only frozen local reads and atomic offers can be recovered
+            // here. Other calls are closed under the later writer fence.
+            match recovered {
+                Err(e) if matches!(e.code.as_str(), "blocked" | "unsupported") => (),
+                result => {
+                    result?;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn native_workflow_execution_control(
@@ -439,12 +489,18 @@ impl Engine {
         }
         let mut commit = WorkflowCommit::new(self, method, c, context)?;
         commit.authorize(&root)?;
+        // Retry on a cancelling workflow may finish stopping its old
+        // execution, but can never authorize a replacement or publication.
+        let retry_stop = method == "workflow.step.retry"
+            && root.instance.cancel_requested
+            && resources.execution.status == StepExecutionStatus::NeedsReconciliation;
         if ![
             "workflow.execution.stop",
             "workflow.step.reconcile",
             "workflow.execution.reconcile",
         ]
         .contains(&method)
+            && !retry_stop
         {
             if !(method == "workflow.step.rework"
                 && !c.payload["rework"].is_null()
@@ -454,27 +510,68 @@ impl Engine {
             }
             commit.require_no_change(&root.record.id)?;
         }
-        let human_retry =
-            method == "workflow.step.retry" && matches!(context.actor(), WorkflowActor::Human);
+        let human_retry = method == "workflow.step.retry"
+            && !retry_stop
+            && matches!(context.actor(), WorkflowActor::Human);
         let descendant = if human_retry
-            && resources
-                .execution
-                .failure
-                .as_ref()
-                .is_some_and(|f| f.code == "child_execution_failed")
-        {
-            let target = self
-                .child_retry_target(&mut commit, &resources, 0)?
-                .ok_or_else(|| err("blocked", "原子流程没有可以恢复的技术失败步骤"))?;
-            commit.require_no_change(&target.0.record.id)?;
-            Some(target)
+            && matches!(
+                resources.execution.status,
+                StepExecutionStatus::Failed
+                    | StepExecutionStatus::Cancelled
+                    | StepExecutionStatus::NeedsReconciliation
+            ) {
+            let target = self.child_retry_target(&mut commit, &resources, 0)?;
+            if let Some((child, _)) = &target {
+                commit.require_no_change(&child.record.id)?;
+            }
+            target
         } else {
             None
         };
         let (root, resources) = descendant
             .as_ref()
             .map_or((&root, &resources), |(root, resources)| (root, resources));
+        if human_retry
+            && matches!(
+                resources.execution.status,
+                StepExecutionStatus::Failed
+                    | StepExecutionStatus::Cancelled
+                    | StepExecutionStatus::NeedsReconciliation
+            )
+        {
+            self.recover_retry_reads(resources, c, context)?;
+        }
         let reason = c.payload["reason"].as_str().unwrap_or(method);
+        let local_retry = human_retry
+            && context.can_sign_human_decision()
+            && context
+                .operator_identity()
+                .is_some_and(|op| op.grant.is_none());
+        let mut deferred = false;
+        if local_retry
+            && matches!(
+                resources.execution.status,
+                StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
+            )
+        {
+            let latest = one(
+                self.store.as_ref(),
+                "workflow_reconciliation_latest",
+                &resources.execution.id,
+            )?;
+            commit.witness([version(&latest)])?;
+            if let Some(job) = latest
+                .value
+                .as_ref()
+                .filter(|row| row["data"]["status"] == "retry_ready")
+            {
+                return commit.finish(fingerprint, json!({"id":root.record.id,"accepted":true,
+                    "dispatch_scheduled":true,"execution":resources.execution,"request_id":job["id"]}));
+            }
+            deferred =
+                crate::workflow_delegation::service::pending_for_step(&mut commit, resources)?
+                    && !commit.execution_active(resources)?;
+        }
         let next = match method {
             "workflow.step.human_review" => {
                 return self.submit_workflow_human_review(commit, root, resources, fingerprint);
@@ -515,7 +612,7 @@ impl Engine {
                 )?;
                 require(
                     !commit.execution_active(resources)?,
-                    "原输入执行者或工具副作用尚未核对",
+                    "原执行器或工具调用尚未停止，请稍后重试",
                 )?;
                 if technical {
                     self.require_logical_retry_budget(&mut commit, resources, step)?;
@@ -766,8 +863,31 @@ impl Engine {
             {
                 self.prepare_test_recovery(&mut commit, root, resources, &recovery)?
             }
+            // Control and workflow nodes do not issue provider calls.
+            // Recheck child activity and preserve every original decision
+            // when replacing the node, without waiting for a tool receipt.
+            "workflow.step.retry"
+                if local_retry
+                    && resources.execution.status == StepExecutionStatus::NeedsReconciliation
+                    && resources.instance.plan.document.steps.iter().any(|s| {
+                        s.node_id == resources.execution.node_id
+                            && matches!(
+                                s.executor,
+                                StepExecutor::Control | StepExecutor::Workflow { .. }
+                            )
+                    }) =>
+            {
+                self.prepare_native_retry(&mut commit, root, resources, false)?
+            }
             "workflow.step.rework" | "workflow.step.retry"
-                if resources.execution.status == StepExecutionStatus::NeedsReconciliation =>
+                if resources.execution.status == StepExecutionStatus::NeedsReconciliation
+                    || (human_retry
+                        && !deferred
+                        && matches!(
+                            resources.execution.status,
+                            StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
+                        )
+                        && commit.execution_active(resources)?) =>
             {
                 self.prepare_native_execution_reconciliation(
                     &mut commit,
@@ -776,6 +896,7 @@ impl Engine {
                     human_retry,
                 )?
             }
+            "workflow.step.retry" if deferred => resources.execution.clone(),
             "workflow.step.retry" | "workflow.step.rework" => self.prepare_native_retry(
                 &mut commit,
                 root,
@@ -797,10 +918,34 @@ impl Engine {
             reason,
         )?;
         let mut result = json!({"id":root.record.id,"revision":root.record.revision,"accepted":true,"execution":next,"plan_revision_id":root.instance.active_plan_revision_id,"control_version":root.instance.control_version});
-        if next.id != resources.execution.id && next.status == StepExecutionStatus::Queued {
+        let queued =
+            next.id != resources.execution.id && next.status == StepExecutionStatus::Queued;
+        if queued || deferred {
             // Replacement inserts a new step resource at its initial version.
-            result["step_revision"] = json!(1);
-            result["dispatch_required"] = json!(true);
+            result["step_revision"] = json!(if deferred { resources.step.revision } else { 1 });
+            // Save the dispatch and the replacement in one transaction. A
+            // disconnected client must not leave a manual workflow queued.
+            let schedule = local_retry
+                && (deferred || next.retry_of.as_deref() == Some(&resources.execution.id));
+            if schedule {
+                context.authorize_method(
+                    "workflow.step.dispatch",
+                    self.store.project_id().as_deref(),
+                )?;
+                commit.new_record(record(
+                    "workflow_reconciliation", resources.execution.id.clone(), root.record.scope.clone(),
+                    "派发重试步骤".into(), 1, None,
+                    json!({"status":"retry_ready", "instance_id":root.record.id, "node_id":next.node_id,
+                        "execution_id":resources.execution.id,"retry_execution_id":queued.then_some(&next.id),
+                        "deferred":deferred,"retry_step_revision":resources.step.revision,"command":c,
+                        "plan_revision_id":next.plan_revision_id,"control_version":root.instance.control_version,
+                        "input_digest":next.input_digest,"contract_digest":next.contract_digest,
+                        "actor":context.actor(),"retry_operator":context.operator_identity(),
+                        "issuer":"kernel_reconciliation","retry_requested":true}), false),
+                    "workflow-retry-dispatch")?;
+            }
+            result["dispatch_scheduled"] = json!(schedule);
+            result["dispatch_required"] = json!(!schedule);
             result["dispatch_operation"] = json!("workflow.step.dispatch");
         }
         if let Some(reference) = &commit.material_input {
@@ -859,7 +1004,7 @@ impl Engine {
             "workflow_reconciliation_active",
             &original.id,
         )?;
-        require(pending.value.is_none(), "请等待原执行核对完成")?;
+        require(pending.value.is_none(), "正在恢复原执行，请稍后重试")?;
         let mut external_review = false;
         if !root.instance.cancel_requested
             && self.workflow_has_recovery_manager(&mut commit, root, &original.id)?
@@ -868,19 +1013,14 @@ impl Engine {
             if recovery["recovery"]["human_required"] != true {
                 return Err(err(
                     "technical_recovery_pending",
-                    "请等待调度 Agent 核对原执行并处理可恢复异常",
+                    "调度 Agent 正在恢复原执行",
                 ));
             }
             external_review = recovery["recovery"]["status"] == "external_blocked";
         }
         let (source, reads) = self
             .unadmitted_workflow_operation(resources)?
-            .ok_or_else(|| {
-                err(
-                    "needs_reconciliation",
-                    "缺少原审核未启动的依据，请先核对原执行",
-                )
-            })?;
+            .ok_or_else(|| err("needs_reconciliation", "缺少原审核启动记录，请重试此步骤"))?;
         commit.witness([version(&binding), version(&pending)])?;
         commit.witness(reads.versions().iter().cloned())?;
         let evidence = text(payload, "evidence")?;

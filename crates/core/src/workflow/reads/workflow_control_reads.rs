@@ -96,7 +96,7 @@ impl Engine {
                     }
                 }
                 if let Some((failed, previous)) = recovery_src {
-                    out["reconciliation"] = json!({"operation":"workflow.execution.reconcile","available_without_human_signature":true,"failed_turn_id":failed,"checkpoint_turn_id":previous,"basis":"Original startup reported not_applied and this execution has a sealed workspace continuation checkpoint. Reconcile verifies unchanged files, original wait timing, remaining budget and actual stop authority before restoring. Decide whether the situation additionally needs Human judgment."});
+                    out["reconciliation"] = json!({"operation":"workflow.step.retry","available_without_human_signature":true,"failed_turn_id":failed,"checkpoint_turn_id":previous,"basis":"Original startup reported not_applied and this execution has a sealed workspace continuation checkpoint. Retry verifies the checkpoint and restores it after the original worker stops."});
                 }
             }
             if let Some(progress) = self.publication_read_progress(&project, &root, &execution)? {

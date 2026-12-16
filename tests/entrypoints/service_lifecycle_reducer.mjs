@@ -171,6 +171,12 @@ test("technical recovery never auto-signs, and stops repeated format repair", ()
     s = work.state;
   }
   assert.equal(s.recoveryChecks, 7);
+  for (const status of ["failed", "needs_reconciliation"]) {
+    const interrupted = snapshot(s, { progress: { status } });
+    assert.equal(interrupted.effect.kind, "wait");
+    assert.match(interrupted.progress.waiting_for, /重试此步骤/);
+    assert.doesNotMatch(interrupted.progress.stage, /核对/);
+  }
   assert.equal(
     snapshot(s, { progress: { status: "running" } }).state.recoveryChecks,
     0,

@@ -204,12 +204,19 @@ impl Engine {
             .steps
             .iter()
             .find(|step| step.node_id == execution.node_id)
-            .ok_or_else(|| err("storage", "原核对步骤定义缺失"))?
+            .ok_or_else(|| err("storage", "原步骤定义缺失"))?
             .budget
             .retry_limit;
         let transient = matches!(
             data["error"]["code"].as_str(),
-            Some("provider_unavailable" | "storage_busy" | "timeout" | "rate_limited")
+            Some(
+                "provider_unavailable"
+                    | "storage_busy"
+                    | "timeout"
+                    | "rate_limited"
+                    | "needs_reconciliation"
+                    | "revision_conflict"
+            )
         );
         let remaining = retry_limit.saturating_add(1).saturating_sub(attempts);
         if data["status"] == "unresolved" && data["resolution"] == "inspect" {
@@ -224,35 +231,35 @@ impl Engine {
                 commit.witness(reads.versions().iter().cloned())?;
                 return Ok(json!({
                     "status":"needs_manager","kind":"reconciliation","human_required":false,
-                    "operation":"workflow.execution.reconcile","attempts":attempts,
+                    "operation":"workflow.step.retry","attempts":attempts,
                     "reason":error.message
                 }));
             }
         }
         Ok(match data["status"].as_str() {
-            Some("prepared" | "inspecting") => json!({
+            Some("prepared" | "inspecting" | "retry_ready") => json!({
                 "status":"in_flight","kind":"reconciliation","human_required":false,
                 "attempts":attempts,
-                "reason":"正在查询原执行的结果和副作用"
+                "reason":"正在恢复此步骤"
             }),
             Some("unresolved") if data["resolution"] == "inspect" && transient => json!({
                 "status":if remaining > 0 {"needs_manager"} else {"exhausted"},
                 "kind":"reconciliation","human_required":remaining == 0,
-                "operation":(remaining > 0).then_some("workflow.execution.reconcile"),
+                "operation":(remaining > 0).then_some("workflow.step.retry"),
                 "attempts":attempts,"remaining":remaining,"error":data["error"],
-                "reason":"原执行核对遇到暂时性故障"
+                "reason":"恢复原执行时遇到暂时性故障"
             }),
             Some("unresolved") if data["resolution"] == "inspect" => json!({
                 "status":"external_blocked","kind":"reconciliation","human_required":true,
                 "attempts":attempts,
                 "reconciliation_id":execution.runtime_context["reconciliation_request_id"],
-                "error":data["error"],"reason":"已查询原执行；仍缺少能判定副作用的外部证据"
+                "error":data["error"],"reason":"上次操作未返回完整结果，可重试此步骤"
             }),
             _ => json!({
                 "status":"needs_manager","kind":"reconciliation","human_required":false,
-                "operation":"workflow.execution.reconcile",
+                "operation":"workflow.step.retry",
                 "attempts":if data["status"] == "conflicted" {attempts.saturating_sub(1)} else {attempts},
-                "reason":"调度 Agent 需先查询原执行的结果和副作用"
+                "reason":"可以重试此步骤"
             }),
         })
     }
@@ -415,7 +422,7 @@ impl Engine {
             let completed_work = if external {
                 readiness["recovery"]["reason"]
                     .as_str()
-                    .unwrap_or("已核对原执行")
+                    .unwrap_or("已尝试恢复原执行")
             } else {
                 "适用的自动恢复额度已用完"
             };
@@ -426,9 +433,9 @@ impl Engine {
                     .as_ref()
                     .is_some_and(|failure| failure.code == "authentication_required")
             {
-                "按失败详情完成外部授权，随后通知团队主管核对并继续"
+                "按失败详情完成外部授权后重试此步骤"
             } else {
-                "核对原执行和已尝试的修复后决定后续处置"
+                "查看失败原因并重试此步骤"
             };
             let mut notice = record(
                 "controller_interaction",
@@ -440,7 +447,7 @@ impl Engine {
                 json!({"instance_id":instance,"plan_revision_id":root.instance.active_plan_revision_id,"recovery_execution_id":id,
                     "interaction":{"title":title,"background":"原执行仍未满足完成条件","requested_action":requested_action,
                         "completed_work":completed_work,"review_summary":step.execution.reason.chars().take(512).collect::<String>(),
-                        "materials":[],"evidence":[{"instance_id":instance,"execution_id":id,"label":label,"purpose":"核对原执行、产物和实际恢复历史"}]}}),
+                        "materials":[],"evidence":[{"instance_id":instance,"execution_id":id,"label":label,"purpose":"原执行、产物和恢复记录"}]}}),
                 true,
             );
             notice.id = notice_id;
@@ -466,7 +473,7 @@ impl Engine {
             .find(|step| step.node_id == next.node_id)
             .ok_or_else(|| err("storage", "缺少自修步骤合同"))?;
         if next.sequence >= step.budget.max_turns {
-            return Ok(Some("原会话轮次额度已用完，请由经理核对".into()));
+            return Ok(Some("原会话轮次额度已用完，可重试此步骤".into()));
         }
         if let Err(error) = self.require_logical_retry_budget(commit, resources, step) {
             if error.code == "retry_budget_exhausted" {

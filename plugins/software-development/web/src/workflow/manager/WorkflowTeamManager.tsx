@@ -266,7 +266,7 @@ export function WorkflowTeamManager({
     waiting_input: "等待输入",
     waiting_confirmation: "等待人类确认",
     awaiting_acceptance: "等待接纳",
-    needs_reconciliation: "需要核对",
+    needs_reconciliation: "执行中断",
     skipped: "已跳过",
   };
   const content = (

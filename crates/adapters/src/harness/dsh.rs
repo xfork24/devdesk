@@ -9,6 +9,7 @@ pub(super) struct RateLimit {
     turn: u64,
     attempts: u64,
     reported: bool,
+    provider_code: Option<&'static str>,
 }
 
 #[derive(Default)]
@@ -63,6 +64,11 @@ impl RateLimit {
         let first = d["turn"] == self.turn && d["step"] == 1;
         let retry = d["retry"] == self.attempts;
         Some(match (&self.phase, kind) {
+            (Input, "permission/preset") if d["preset"] == "devdesk" && fields(d, &["preset"]) => {
+                Input
+            }
+            (Input, "sandbox/mode") if d["mode"] == "read-only" && fields(d, &["mode"]) => Input,
+            (Input, "approval/policy") if d["policy"] == "never" && fields(d, &["policy"]) => Input,
             (Input, "agent/inbox/spliced")
                 if d["target"] == "next-turn"
                     && d["inserted"].as_array()?.len() == 1
@@ -85,12 +91,50 @@ impl RateLimit {
             (Step, "step/start") if first && fields(d, &["step", "turn"]) => System,
             (System, "system/message") if first => User,
             (User, "user/message") if d["id"] == message && d["role"] == "user" => Header,
-            (Header, "request/header") if d["startsSeries"] == true => Attempt,
-            (Attempt, "assistant/attempt") if first && rejected_attempt(d) => {
+            // Newer DSH titles the session and supplies context snapshots
+            // before the first attempt. These are not additional user turns.
+            (Header, "user/message")
+                if d["role"] == "user"
+                    && d["source"]["form"] == "snapshot"
+                    && matches!(
+                        d["source"]["kind"].as_str(),
+                        Some("runtime-context" | "time-context")
+                    )
+                    && fields(d, &["id", "role", "source", "content"]) =>
+            {
+                Header
+            }
+            (Header, "request/header")
+                if d["startsSeries"] == true
+                    || (d["reason"] == "initial"
+                        && fields(d, &["reason", "header"])
+                        && fields(&d["header"], &["config", "tools"])) =>
+            {
+                Attempt
+            }
+            (Attempt, "request/context")
+                if self.attempts == 0 && fields(d, &["contextWindow", "model", "provider"]) =>
+            {
+                Attempt
+            }
+            (Attempt, "session/title")
+                if self.attempts == 0
+                    && d["source"]["kind"] == "fallback"
+                    && fields(d, &["messageSeqs", "source", "title"]) =>
+            {
+                Attempt
+            }
+            (Attempt, "assistant/attempt") if first => {
+                let code = rejected_attempt(d)?;
+                if *self.provider_code.get_or_insert(code) != code {
+                    return None;
+                }
                 self.attempts += 1;
                 RetryOrEnd
             }
-            (RetryOrEnd, "llm/retry") if first && retry && rejected(&d["failure"]) => {
+            (RetryOrEnd, "llm/retry")
+                if first && retry && rejection_code(&d["failure"]) == self.provider_code =>
+            {
                 RetryStarted(d["retryId"].as_str()?.to_owned())
             }
             (RetryStarted(id), "llm/retry-started") if first && retry && d["retryId"] == *id => {
@@ -114,14 +158,14 @@ impl RateLimit {
         self.reported.then(|| {
             if matches!(self.phase, Phase::Rejected) && quiescent {
                 let message = format!(
-                    "DSH 首步 {} 次请求均被供应商限流拒绝（HTTP 429，1302），未生成内容或调用工具，用量为零。",
-                    self.attempts
+                    "DSH 首步 {} 次请求均被供应商限流拒绝（HTTP 429，{}），未生成内容或调用工具，用量为零。",
+                    self.attempts, self.provider_code.unwrap_or_default()
                 );
                 err("rate_limited", message).technical_not_applied()
             } else {
                 err(
                     "rate_limited",
-                    "DSH 报告供应商限流（RATE_LIMIT），无法排除本轮已有调用或副作用，请核对原执行。",
+                    "DSH 报告供应商限流（RATE_LIMIT），额度恢复后可重试此步骤。",
                 ).technical_unknown()
             }
         })
@@ -134,23 +178,27 @@ fn fields(value: &Value, allowed: &[&str]) -> bool {
         .is_some_and(|object| object.keys().all(|key| allowed.contains(&key.as_str())))
 }
 
-fn rejected(failure: &Value) -> bool {
-    failure["code"] == "RATE_LIMIT"
-        && fields(failure, &["code", "message"])
-        && failure["message"]
-            .as_str()
-            .and_then(|text| text.strip_prefix("429:"))
-            .and_then(|body| serde_json::from_str::<Value>(body).ok())
-            .is_some_and(|body| body["code"] == "1302" && fields(&body, &["code", "message"]))
+fn rejection_code(failure: &Value) -> Option<&'static str> {
+    if failure["code"] != "RATE_LIMIT" || !fields(failure, &["code", "message"]) {
+        return None;
+    }
+    let body: Value =
+        serde_json::from_str(failure["message"].as_str()?.strip_prefix("429:")?).ok()?;
+    if !fields(&body, &["code", "message"]) {
+        return None;
+    }
+    ["1302", "1308"]
+        .into_iter()
+        .find(|code| body["code"] == *code)
 }
 
-fn rejected_attempt(data: &Value) -> bool {
-    let Some([usage, finish]) = data["stream"].as_array().map(Vec::as_slice) else {
-        return false;
+fn rejected_attempt(data: &Value) -> Option<&'static str> {
+    let [usage, finish] = data["stream"].as_array()?.as_slice() else {
+        return None;
     };
     let counts = &usage["chunk"]["usage"];
     let reason = &finish["chunk"]["reason"];
-    fields(data, &["turn", "step", "stream"])
+    let empty = fields(data, &["turn", "step", "stream"])
         && [usage, finish]
             .into_iter()
             .all(|item| item["type"] == "chunk" && fields(item, &["type", "chunk", "time"]))
@@ -165,6 +213,7 @@ fn rejected_attempt(data: &Value) -> bool {
         && finish["chunk"]["type"] == "finish"
         && fields(&finish["chunk"], &["type", "reason"])
         && reason["kind"] == "error"
-        && fields(reason, &["kind", "failure"])
-        && rejected(&reason["failure"])
+        && fields(reason, &["kind", "failure"]);
+    empty.then_some(())?;
+    rejection_code(&reason["failure"])
 }

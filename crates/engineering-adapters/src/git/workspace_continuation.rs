@@ -203,7 +203,7 @@ impl CliGit {
                    AND json_extract(h.data,'$.failure.code')='agent_interrupted_retryable'
                    AND json_extract(h.data,'$.failure.source_ref')=w.id
                  JOIN turns t ON t.id=json_extract(w.data,'$.turn_id') AND t.session_id=w.definition_id
-                   AND t.status IN ('cancelled','failed')
+                   AND t.status IN ('cancelled','failed','completed')
                  WHERE handoff.id='workflow-retry-workspace:'||?1 AND handoff.definition_id=?1
                    AND handoff.type='workflow_retry_workspace' AND handoff.immutable=1
                    AND w.type='workspace_continuation_checkpoint' AND w.immutable=1

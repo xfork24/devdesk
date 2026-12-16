@@ -20,7 +20,7 @@ const statuses: Record<string, string> = {
   stopped: "已停止",
   active: "已启用",
   waiting_confirmation: "待人工确认",
-  needs_reconciliation: "待核对",
+  needs_reconciliation: "中断",
 };
 
 const triggerNames: Record<string, string> = {
@@ -30,7 +30,7 @@ const triggerNames: Record<string, string> = {
   "material.available": "有新材料可用",
   "execution.output_repair_available": "步骤可修复输出",
   "execution.output_format_repaired": "Agent 输出格式已修复",
-  "execution.reconciled": "收到执行核对结果",
+  "execution.reconciled": "收到执行恢复结果",
   "segment.changed": "流程调度状态变更",
   "workflow.changed": "流程状态变更",
 };
@@ -42,7 +42,7 @@ const actionNames: Record<string, string> = {
   "workflow.step.retry": "重试步骤",
   "workflow.step.rework": "安排步骤返工",
   "workflow.step.dispatch": "派发步骤",
-  "workflow.execution.reconcile": "核对执行",
+  "workflow.execution.reconcile": "恢复执行",
   "workflow.decision.request": "请求人工决定",
   "workflow.inspect": "查阅流程",
   "workflow.execution.inspect": "查阅步骤执行",

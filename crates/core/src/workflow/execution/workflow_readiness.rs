@@ -92,6 +92,13 @@ impl Engine {
         };
         let mut retry = if let Some(blocked) = &common {
             blocked.clone()
+        } else if e.status == StepExecutionStatus::NeedsReconciliation {
+            let recovery = self.workflow_reconciliation_recovery(&mut selected, resources)?;
+            if recovery["status"] == "in_flight" {
+                Eligibility::blocked("retry_in_progress", "正在恢复此步骤")
+            } else {
+                Eligibility::ready()
+            }
         } else if !matches!(
             e.status,
             StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
@@ -109,13 +116,13 @@ impl Engine {
             .as_ref()
             .is_some_and(|f| f.effect == ExecutionFailureEffect::Unknown)
         {
-            Eligibility::blocked("needs_reconciliation", "未知副作用需先核对")
+            Eligibility::blocked("needs_reconciliation", "执行中断，请重试此步骤")
         } else {
             advisory((|| {
-                crate::step_sessions::guard_tool_retry(resources, step)?;
+                crate::step_sessions::guard_tool_retry(resources, step, false)?;
                 require(
                     !selected.execution_active(resources)?,
-                    "原执行仍有活动写者或未核对副作用",
+                    "原执行器或工具调用尚未停止",
                 )
             })())
         };

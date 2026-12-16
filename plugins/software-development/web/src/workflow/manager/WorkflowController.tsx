@@ -461,8 +461,8 @@ export function WorkflowController({
               reason: "人工手动重试后立即派发执行",
             },
           });
-        } catch {
-          // Retry successor is already queued; fall through to refresh UI.
+        } catch (error) {
+          setError(`重试已排队，暂未派发。 ${String(error)}`);
         }
       }
       await Promise.all([(shared?.reload || load)(true), refresh()]);
@@ -548,7 +548,7 @@ export function WorkflowController({
     active: "协作中",
     paused: "已接管",
     failed: "暂不可用",
-    needs_reconciliation: "需要核对",
+    needs_reconciliation: "执行中断",
     budget_exhausted: "等待恢复",
     closed: "已结束",
   };
@@ -557,7 +557,7 @@ export function WorkflowController({
     waiting_confirmation: "等待确认当前产物",
     awaiting_acceptance: "等待接纳结果",
     failed: "执行失败",
-    needs_reconciliation: "执行结果需要核对",
+    needs_reconciliation: "执行中断",
     queued: "等待执行条件",
   };
   const interactionCards = (
@@ -878,31 +878,35 @@ export function WorkflowController({
                         {displayText(item.step_name || item.path || item.step)}{" "}
                         ·{" "}
                         {displayText(
-                          item.recovery?.status === "exhausted"
-                            ? "恢复额度已用完"
-                            : platformMaterial
-                              ? "等待平台材料"
-                              : item.recovery?.status === "external_blocked"
-                                ? "需要外部协助"
-                                : item.recovery?.status === "in_flight"
-                                  ? "正在核对原执行"
-                                  : item.recovery?.status === "needs_manager"
-                                    ? "待团队主管恢复"
-                                    : item.status === "awaiting_acceptance" &&
-                                        ["agent", "agent_auto"].includes(
-                                          data?.driver?.data.mode,
-                                        ) &&
-                                        !decisions.some(
-                                          (d: Row) =>
-                                            d.current !== false &&
-                                            d.data.status === "pending" &&
-                                            d.data.request.arguments
-                                              .execution_id ===
-                                              item.execution_id,
-                                        )
-                                      ? "待经理研判"
-                                      : waitingLabels[item.status] ||
-                                        item.status,
+                          item.status === "needs_reconciliation"
+                            ? item.recovery?.status === "in_flight"
+                              ? "正在恢复"
+                              : "执行中断"
+                            : item.recovery?.status === "exhausted"
+                              ? "恢复额度已用完"
+                              : platformMaterial
+                                ? "等待平台材料"
+                                : item.recovery?.status === "external_blocked"
+                                  ? "需要外部协助"
+                                  : item.recovery?.status === "in_flight"
+                                    ? "正在恢复"
+                                    : item.recovery?.status === "needs_manager"
+                                      ? "待团队主管恢复"
+                                      : item.status === "awaiting_acceptance" &&
+                                          ["agent", "agent_auto"].includes(
+                                            data?.driver?.data.mode,
+                                          ) &&
+                                          !decisions.some(
+                                            (d: Row) =>
+                                              d.current !== false &&
+                                              d.data.status === "pending" &&
+                                              d.data.request.arguments
+                                                .execution_id ===
+                                                item.execution_id,
+                                          )
+                                        ? "待经理研判"
+                                        : waitingLabels[item.status] ||
+                                          item.status,
                         )}
                       </strong>
                     </summary>
@@ -936,58 +940,76 @@ export function WorkflowController({
                       {platformMaterial && (
                         <p role="status">
                           {item.recovery?.status === "exhausted"
-                            ? "原会话的补充轮次已用完，请核对团队主管的恢复记录。"
+                            ? "原会话补充次数已用完，等待主管安排下一步。"
                             : "团队主管需要定位并转交已封存的原始材料，转交后继续执行。"}
                         </p>
                       )}
-                      {item.recovery && !platformMaterial && (
-                        <>
-                          <p role="status">
-                            {item.recovery.reason ||
-                              (item.recovery.human_required
-                                ? "自动恢复已用完相关步骤的重试额度，请核对失败报告与已尝试的修复；手动重试不受自动额度限制。"
-                                : "团队主管将核对失败原因并安排原步骤重试。")}{" "}
-                            本步骤已重试 {item.retry_count}/{item.retry_limit}{" "}
-                            次。
-                          </p>
-                          {(item.recovery.status === "exhausted" ||
-                            item.recovery.human_required) && (
-                            <div className="actions">
-                              {["failed", "cancelled"].includes(
-                                item.status,
-                              ) && (
-                                <ActionButton
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => void manualRetryStep(item)}
-                                >
-                                  {item.failure_code ===
-                                  "child_execution_failed"
-                                    ? "手动重试失败子步骤"
-                                    : "手动重试"}
-                                </ActionButton>
-                              )}
-                              {[
-                                "completed",
-                                "failed",
-                                "cancelled",
-                                "waiting_confirmation",
-                                "awaiting_acceptance",
-                              ].includes(item.status) &&
-                                item.failure_code !==
-                                  "child_execution_failed" && (
+                      {item.status === "needs_reconciliation" && (
+                        <ActionButton
+                          type="button"
+                          disabled={
+                            busy ||
+                            item.recovery?.status === "in_flight" ||
+                            instance.data.cancel_requested ||
+                            instance.data.paused
+                          }
+                          onClick={() => void manualRetryStep(item)}
+                        >
+                          重试此步骤
+                        </ActionButton>
+                      )}
+                      {item.recovery &&
+                        !platformMaterial &&
+                        item.status !== "needs_reconciliation" && (
+                          <>
+                            <p role="status">
+                              {item.recovery.reason ||
+                                (item.recovery.human_required
+                                  ? "自动重试已用完，可手动重试。"
+                                  : "团队主管将安排原步骤重试。")}{" "}
+                              本步骤已重试 {item.retry_count}/{item.retry_limit}{" "}
+                              次。
+                            </p>
+                            {(item.recovery.status === "exhausted" ||
+                              item.recovery.human_required) && (
+                              <div className="actions">
+                                {["failed", "cancelled"].includes(
+                                  item.status,
+                                ) && (
                                   <ActionButton
                                     type="button"
                                     disabled={busy}
-                                    onClick={() => void manualReworkStep(item)}
+                                    onClick={() => void manualRetryStep(item)}
                                   >
-                                    从此步骤返工
+                                    {item.failure_code ===
+                                    "child_execution_failed"
+                                      ? "手动重试失败子步骤"
+                                      : "手动重试"}
                                   </ActionButton>
                                 )}
-                            </div>
-                          )}
-                        </>
-                      )}
+                                {[
+                                  "completed",
+                                  "failed",
+                                  "cancelled",
+                                  "waiting_confirmation",
+                                  "awaiting_acceptance",
+                                ].includes(item.status) &&
+                                  item.failure_code !==
+                                    "child_execution_failed" && (
+                                    <ActionButton
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        void manualReworkStep(item)
+                                      }
+                                    >
+                                      从此步骤返工
+                                    </ActionButton>
+                                  )}
+                              </div>
+                            )}
+                          </>
+                        )}
                       {recovery && (
                         <>
                           <p>

@@ -194,6 +194,14 @@ pub(super) fn project(
                     message: None,
                 });
             }
+            "message_update" if frame["assistantMessageEvent"]["type"] == "thinking_delta" => {
+                if let Some(delta) = frame["assistantMessageEvent"]["delta"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                {
+                    output.push(reasoning(activity, delta.to_owned(), MessageMode::Delta));
+                }
+            }
             "message_update" if frame["assistantMessageEvent"]["type"] == "text_delta" => {
                 if let Some(delta) = frame["assistantMessageEvent"]["delta"]
                     .as_str()
@@ -217,6 +225,16 @@ pub(super) fn project(
                         mode: MessageMode::Full,
                         item,
                     });
+                }
+                let thinking: String = message["content"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|item| matches!(item["type"].as_str(), Some("thinking" | "reasoning")))
+                    .filter_map(|item| item["thinking"].as_str().or_else(|| item["text"].as_str()))
+                    .collect();
+                if !thinking.is_empty() {
+                    output.push(reasoning(activity, thinking, MessageMode::Full));
                 }
                 let text: String = message["content"]
                     .as_array()
@@ -329,6 +347,18 @@ fn assistant(activity: &Activity, content: String, mode: MessageMode) -> Obs {
         key: format!("{item}:{}", activity.serial),
         content,
         kind: ConversationEventKind::Assistant,
+        mode,
+        item,
+    }
+}
+
+fn reasoning(activity: &Activity, content: String, mode: MessageMode) -> Obs {
+    let item = format!("{}:pi-assistant:{}", activity.turn, activity.assistant_item);
+    Obs::Message {
+        turn: activity.turn.clone(),
+        key: format!("{item}:thinking:{}", activity.serial),
+        content,
+        kind: ConversationEventKind::Reasoning,
         mode,
         item,
     }
@@ -711,6 +741,101 @@ mod tests {
         assert_eq!(
             cancelled,
             BTreeSet::from(["fixture-unmanaged".into(), "fixture-approval".into()])
+        );
+    }
+
+    #[test]
+    fn project_pi_turn_streams_thinking_and_pairs_with_assistant_item() {
+        let mut command = std::process::Command::new("/bin/cat");
+        command.arg("-u");
+        let mut worker = Worker {
+            acp: None,
+            workspace_dir: PathBuf::new(),
+            permissions: None,
+            wire: JsonlProcess::spawn(command).unwrap(),
+            provider: HarnessProvider::Pi,
+            session: "pi-session".into(),
+            operation: id(),
+            container: "fixture".into(),
+            image: "fixture".into(),
+            log: PathBuf::new(),
+            activity: None,
+            requests: HashMap::new(),
+        };
+        let mut activity = Activity {
+            dsh: Default::default(),
+            budget: Duration::from_secs(60),
+            deadline: std::time::Instant::now() + Duration::from_secs(60),
+            turn: "pi-turn".into(),
+            request: 9,
+            external: None,
+            consumed: false,
+            terminal: None,
+            wait: None,
+            done: false,
+            buffered: vec![],
+            serial: 0,
+            assistant_item: 0,
+        };
+        let frames = vec![
+            json!({"type":"response","id":9,"command":"prompt","success":true,"data":{"disposition":"started"}}),
+            json!({"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"hi"}]}}),
+            json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":"step 1; "}}),
+            json!({"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","contentIndex":0,"delta":"step 2"}}),
+            json!({"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":"final "}}),
+            json!({"type":"message_update","assistantMessageEvent":{"type":"text_delta","contentIndex":1,"delta":"answer"}}),
+            json!({"type":"message_end","message":{"role":"assistant","stopReason":"stop","content":[
+                {"type":"thinking","thinking":"step 1; step 2"},
+                {"type":"text","text":"final answer"}
+            ]}}),
+            json!({"type":"agent_settled","aborted":false}),
+        ];
+        let facts = project(&mut worker, &mut activity, frames).unwrap();
+        let reasoning: Vec<_> = facts
+            .iter()
+            .filter_map(|fact| match fact {
+                Obs::Message {
+                    kind: ConversationEventKind::Reasoning,
+                    content,
+                    mode,
+                    item,
+                    ..
+                } => Some((content.as_str(), *mode, item.as_str())),
+                _ => None,
+            })
+            .collect();
+        let assistant: Vec<_> = facts
+            .iter()
+            .filter_map(|fact| match fact {
+                Obs::Message {
+                    kind: ConversationEventKind::Assistant,
+                    content,
+                    mode,
+                    item,
+                    ..
+                } => Some((content.as_str(), *mode, item.as_str())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            reasoning,
+            [
+                ("step 1; ", MessageMode::Delta, "pi-turn:pi-assistant:0"),
+                ("step 2", MessageMode::Delta, "pi-turn:pi-assistant:0"),
+                (
+                    "step 1; step 2",
+                    MessageMode::Full,
+                    "pi-turn:pi-assistant:0"
+                ),
+            ]
+        );
+        assert_eq!(
+            assistant,
+            [
+                ("final ", MessageMode::Delta, "pi-turn:pi-assistant:0"),
+                ("answer", MessageMode::Delta, "pi-turn:pi-assistant:0"),
+                ("final answer", MessageMode::Full, "pi-turn:pi-assistant:0"),
+            ]
         );
     }
 }

@@ -230,8 +230,49 @@ impl Engine {
                         .find(|s| s.key == next.step)
                         .ok_or_else(|| err("storage", "原步骤定义缺失"))?;
                     let outputs = crate::configured_runtime::mapped_tool_outputs(step, &receipt)?;
-                    files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"原平台执行结果已通过显式核对","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(self.reconciled_platform_record(&call,request,observed,&receipt)),receipt},now())?;
+                    files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"已恢复原平台执行结果","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(self.reconciled_platform_record(&call,request,observed,&receipt)),receipt},now())?;
                 }
+            }
+            ReconciliationFact::InterruptedTool { receipt } => {
+                let id = text(&attempt.data, "call_id")?;
+                let selected = one(self.store.as_ref(), "governance", &id)?;
+                let call = restored(self, &selected)?;
+                commit.witness([version(&selected)])?;
+                require(
+                    !cancelled
+                        && manual_inspection(attempt)
+                        && manual_inspection(request)
+                        && next.tool_call_id.as_deref() == Some(&id)
+                        && call.r#type == "tool_call"
+                        && call.scope == resources.record.scope
+                        && call.data["invocation"]["operation_id"] == next.id
+                        && call.data["status"] == "needs_reconciliation"
+                        && call.data["remote_effect"] != "applied"
+                        && receipt.as_ref().is_none_or(|r| {
+                            !r.success
+                                && r.invocation_id == id
+                                && r.origin == Origin::External
+                                && r.remote_effect == "unknown"
+                        }),
+                    "工具调用已变化，不能撤销原执行",
+                )?;
+                let mut data = call.data.clone();
+                if let Some(receipt) = receipt {
+                    data["receipt"] = json!(receipt);
+                }
+                data["status"] = json!("cancelled");
+                data["finished_at"] = json!(now());
+                data["retry_abandoned_by"] = json!(request.id);
+                commit.replace_record(&selected, call, data)?;
+                next.status = StepExecutionStatus::Failed;
+                next.finished = Some(now());
+                next.failure = Some(WorkflowFailure {
+                    code: "tool_interrupted_retryable".into(),
+                    message: "原工具已停止，按用户请求重试".into(),
+                    source_ref: observed.resource.id.clone(),
+                    kind: ExecutionFailureKind::Technical,
+                    effect: ExecutionFailureEffect::Unknown,
+                });
             }
             ReconciliationFact::External { receipt } => {
                 let selected = one(
@@ -277,7 +318,7 @@ impl Engine {
                         .clone()
                         .unwrap_or(json!(receipt.content));
                     let outputs = crate::configured_runtime::mapped_tool_outputs(step, &value)?;
-                    files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"原工具回执已真实核对","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(call),receipt:value},now())?;
+                    files=self.prepare_native_outputs(&mut commit,resources,&mut next,&json!({"status":"completed","summary":"已恢复原工具回执","outputs":outputs}),&WorkflowOutputProof::Tool{call:Box::new(call),receipt:value},now())?;
                 } else {
                     next.status = StepExecutionStatus::Failed;
                     let tool_detail = receipt
@@ -326,6 +367,9 @@ impl Engine {
                             && row["data"]["origin"]["kind"] == "runtime_coordinator"
                     });
                 if stopped && !timed_out_with_result {
+                    if !cancelled && manual_inspection(attempt) {
+                        return Err(err("execution_interrupted", "原轮次已停止，重新执行"));
+                    }
                     next.status = StepExecutionStatus::Cancelled;
                 } else {
                     let assistant = observation["assistant"].as_str().unwrap_or("");
@@ -419,19 +463,15 @@ impl Engine {
                     !cancelled
                         && current.value.as_ref() == Some(&observation)
                         && is_original_agent_turn(resources, &observation)
-                        && (stopped_agent_can_preserve_workspace(&session, &observation)
-                            || stopped_read_only_turn_without_calls(
-                                &session,
-                                &observation,
-                                calls.revision,
-                            ))
-                        && calls
-                            .value
-                            .as_ref()
-                            .and_then(Value::as_array)
-                            .is_some_and(Vec::is_empty),
+                        && can_restart_interrupted_agent(&session, &observation, &calls, attempt)
+                        && (attempt.data["retry_requested"] != true
+                            || (request.data["retry_requested"] == true
+                                && request.data["actor"]["kind"] == "human")),
                     "原执行、停止凭证或者内部调用状态已变化，暂不能重试",
                 )?;
+                if manual_inspection(attempt) {
+                    commit.retire_interrupted_calls(resources, &calls, &sid, &tid, &request.id)?;
+                }
                 let definition = resources
                     .instance
                     .plan
@@ -445,14 +485,30 @@ impl Engine {
                 } else {
                     let mut saved = None;
                     for ext in crate::registered_engine_extensions() {
-                        if let Some(cp) = ext.preserve_interrupted_workspace(
+                        match ext.preserve_interrupted_workspace(
                             &mut commit,
                             resources,
                             &session,
                             &tid,
-                        )? {
-                            saved = Some(cp);
-                            break;
+                        ) {
+                            Ok(Some(cp)) => {
+                                saved = Some(cp);
+                                break;
+                            }
+                            Ok(None) => (),
+                            Err(error)
+                                if manual_inspection(attempt)
+                                    && matches!(
+                                        error.code.as_str(),
+                                        "workspace_recovery_required"
+                                            | "blocked"
+                                            | "not_found"
+                                            | "git"
+                                    ) =>
+                            {
+                                break;
+                            }
+                            Err(error) => return Err(error),
                         }
                     }
                     saved
@@ -462,6 +518,9 @@ impl Engine {
                 if observation["turn"]["status"] == "needs_reconciliation" {
                     let mut terminal = turn.value.ok_or_else(|| err("not_found", "原轮次缺失"))?;
                     terminal["status"] = json!("cancelled");
+                    if terminal["finished"].is_null() {
+                        terminal["finished"] = json!(now());
+                    }
                     terminal["cancel_requested"] = json!(true);
                     terminal["revision"] = json!(turn.revision + 1);
                     commit.change(ResourceChange {
@@ -470,9 +529,14 @@ impl Engine {
                     })?;
                 }
                 next.status = StepExecutionStatus::Failed;
-                next.finished = observation["turn"]["finished"].as_u64();
+                next.finished = Some(observation["turn"]["finished"].as_u64().unwrap_or_else(now));
                 next.failure = Some(WorkflowFailure {
-                    code: INTERRUPTED_AGENT.into(),
+                    code: if checkpoint.is_none() && !definition.access.writable_paths.is_empty() {
+                        "agent_workspace_restart"
+                    } else {
+                        INTERRUPTED_AGENT
+                    }
+                    .into(),
                     message: if checkpoint.is_some() {
                         "原执行已停止，工作区改动已保留，可以重试此步骤".into()
                     } else {
@@ -739,7 +803,7 @@ impl Engine {
                 .failure
                 .as_ref()
                 .map(|f| f.message.clone())
-                .unwrap_or_else(|| "原执行结果已通过显式核对".into());
+                .unwrap_or_else(|| "已恢复原执行结果".into());
         }
         commit.step(resources, &mut next)?;
         if (recheck_output || stopped && !cancelled)
@@ -756,7 +820,8 @@ impl Engine {
             self.reopen_native_ancestors(&mut commit, root)?;
         }
         let mut data = request.data.clone();
-        if request.data["retry_requested"] == true
+        if !cancelled
+            && request.data["retry_requested"] == true
             && request.data["actor"]["kind"] == "human"
             && can_retry_after_reconciliation(&next)
         {

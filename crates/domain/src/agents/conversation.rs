@@ -126,6 +126,7 @@ pub struct ConversationTurn {
 pub enum ConversationEventKind {
     User,
     Assistant,
+    Reasoning,
     Tool,
     Approval,
     Question,

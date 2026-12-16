@@ -99,7 +99,7 @@ impl Engine {
             // internal witnesses and keep the exact signed step arguments.
             let attempts = if matches!(
                 method,
-                "workflow.step.human_review" | "workflow.step.rework"
+                "workflow.step.human_review" | "workflow.step.rework" | "workflow.step.retry"
             ) {
                 3
             } else {
@@ -281,6 +281,28 @@ impl Engine {
                 && c.payload["outputs"] == json!(resources.execution.outputs),
             "决定必须绑定原执行、原输入和原产物",
         )?;
+        // A client may miss the confirmation response while the manager
+        // still owns acceptance. Return the existing receipt only for the
+        // same direct signature. Never turn a second click into acceptance.
+        if method == "workflow.step.confirm"
+            && c.payload["accept_result"] != true
+            && commit.context.can_sign_human_decision()
+            && matches!(
+                resources.execution.status,
+                StepExecutionStatus::WaitingConfirmation | StepExecutionStatus::AwaitingAcceptance
+            )
+            && let Some(existing) = self.existing_confirmation(commit, &resources)?
+            && existing["data"]["operator"] == json!(commit.context.operator_identity())
+            && existing["data"]["manual_approval"] == false
+            && existing["data"]["override_completion"] == false
+            && existing["data"]["request_id"].is_null()
+            && c.payload["request_id"].is_null()
+            && existing["data"]["reason"] == c.payload["reason"]
+            && existing["data"]["acknowledgements"] == c.payload["acknowledgements"]
+        {
+            return Ok(json!({"id":root.record.id,"accepted":true,
+                "already_confirmed":true,"confirmation_id":existing["id"]}));
+        }
         if method == "workflow.step.accept" {
             commit.require_acceptance(&resources, &facts.facts)?;
             let (wait_reads, wait_changes) =
@@ -296,7 +318,7 @@ impl Engine {
             if let Some(failure) = next.failure.take()
                 && next.reason == failure.message
             {
-                next.reason = "原执行结果已核对并接纳".into();
+                next.reason = "已接纳原执行结果".into();
             }
             commit.step(&resources, &mut next)?;
             let decision = commit.decision(root, Some(&resources.execution), "accept", reason)?;
@@ -423,23 +445,35 @@ impl Engine {
         commit: &mut WorkflowCommit<'_>,
         resources: &WorkflowResources,
     ) -> Result<()> {
-        let execution = &resources.execution;
-        let approvals = one(self.store.as_ref(), "workflow_confirmations", &execution.id)?;
-        commit.witness([version(&approvals)])?;
         require(
-            !approvals
-                .value
-                .as_ref()
-                .and_then(Value::as_array)
-                .is_some_and(|rows| {
-                    rows.iter().any(|r| {
-                        r["data"]["input_digest"] == execution.input_digest
-                            && r["data"]["outputs"] == json!(execution.outputs)
-                    })
-                }),
+            self.existing_confirmation(commit, resources)?.is_none(),
             "该确切执行与产物已有确认",
         )
     }
+
+    fn existing_confirmation(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+    ) -> Result<Option<Value>> {
+        let execution = &resources.execution;
+        let approvals = one(self.store.as_ref(), "workflow_confirmations", &execution.id)?;
+        commit.witness([version(&approvals)])?;
+        let outputs = json!(execution.outputs);
+        Ok(approvals
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .and_then(|rows| {
+                rows.iter()
+                    .find(|r| {
+                        r["data"]["input_digest"] == execution.input_digest
+                            && r["data"]["outputs"] == outputs
+                    })
+                    .cloned()
+            }))
+    }
+
     fn prepare_decision_request(
         &self,
         commit: &mut WorkflowCommit<'_>,
@@ -986,7 +1020,7 @@ impl Engine {
             )?;
             require(
                 !commit.execution_active(resources)?,
-                "执行者或未核对副作用尚未停止",
+                "原执行器或工具调用尚未停止，请稍后重试",
             )?;
             let (reads, changes) = self.resume_native_workflow_wait(execution)?;
             commit.witness(reads.versions().iter().cloned())?;

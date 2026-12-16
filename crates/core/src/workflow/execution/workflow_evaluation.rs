@@ -155,7 +155,7 @@ impl Engine {
         if step.status == StepExecutionStatus::Running {
             let mut next = step.clone();
             next.status = StepExecutionStatus::NeedsReconciliation;
-            next.reason = "取消时收到测试结果，正在核对原测试回执".into();
+            next.reason = "取消时收到测试结果，正在处理原测试回执".into();
             commit.step(resources, &mut next)?;
         } else {
             self.prepare_native_execution_reconciliation(commit, root, resources, false)?;
@@ -540,8 +540,7 @@ impl Engine {
                                 Some("completed") => {
                                     if commit.execution_active(resources)? {
                                         next.status = StepExecutionStatus::NeedsReconciliation;
-                                        next.reason =
-                                            "实际轮次结束，但仍有写者或未核对的工具副作用".into();
+                                        next.reason = "本轮已结束，执行器或工具调用尚未停止".into();
                                     } else {
                                         failure_source = tid.clone();
                                         observed_effect = Some(ExecutionFailureEffect::Applied);
@@ -606,7 +605,8 @@ impl Engine {
                                 }
                                 Some("needs_reconciliation") => {
                                     next.status = StepExecutionStatus::NeedsReconciliation;
-                                    next.reason = "原生执行结果需要核对，保留原输入与回执".into();
+                                    next.reason =
+                                        "执行中断，原输入与回执已保留，可重试此步骤".into();
                                 }
                                 Some("failed") => self.native_step_failure(
                                     &mut next,
@@ -625,7 +625,7 @@ impl Engine {
                                         &json!(
                                             err(
                                                 "agent_interrupted",
-                                                "Agent 轮次意外取消，需核对原执行结果"
+                                                "Agent 轮次意外取消，可重试此步骤"
                                             )
                                             .technical_unknown()
                                         ),
@@ -726,7 +726,7 @@ impl Engine {
                                         next.reason = failure.message.clone();
                                         next.failure = Some(failure);
                                     } else {
-                                        next.reason = "原工具副作用需要核对".into();
+                                        next.reason = "工具未返回结果，重试会先读取原回执".into();
                                     }
                                 }
                                 Some("failed") => self.native_step_failure(

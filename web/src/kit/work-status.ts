@@ -33,7 +33,7 @@ export function nextAction(task: Row) {
   if (group(task) === "取消中")
     return task.alerts?.includes("effect_unknown") ||
       task.steps?.some((s: Row) => s.status === "needs_reconciliation")
-      ? "已请求取消，正在核对原执行结果"
+      ? "已请求取消，正在停止原执行"
       : "已请求取消，等待执行停止后即可删除";
   const step =
     task.steps?.find((s: Row) =>
@@ -50,10 +50,13 @@ export function nextAction(task: Row) {
   if (group(task) === "等待决定") return "等待授权人员作出决定";
   if (task.pending) return `请核对 ${task.pending} 项决定`;
   if (task.paused) return "工作已暂停，请负责人核对后恢复";
-  if (task.alerts?.includes("effect_unknown"))
-    return "请先核对外部结果，再决定是否重试";
+  if (
+    task.alerts?.includes("effect_unknown") ||
+    step?.status === "needs_reconciliation"
+  )
+    return "打开工作流程，重试中断的步骤";
   if (task.status === "completed")
-    return task.completion_id ? "工作流已验收" : "等待核对完成记录";
+    return task.completion_id ? "工作流已验收" : "等待完成记录";
   if (task.status === "failed") return "工作执行失败";
   return (
     [responsible, step?.step, step?.reason].filter(Boolean).join(" · ") ||

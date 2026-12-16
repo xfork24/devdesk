@@ -13,7 +13,7 @@ const operationLabels: Record<string, string> = {
   dispatched: "处理中",
   observed: "正在确认结果",
   completed: "已完成",
-  needs_reconciliation: "需要核对",
+  needs_reconciliation: "操作中断",
 };
 type Props = {
   project: Row;
@@ -170,7 +170,7 @@ export function RepositorySettings({
               ready
                 ? "仓库已接入"
                 : connectionBlocked
-                  ? "仓库接入未完成，请根据下方原因核对后重试"
+                  ? "仓库接入未完成，请解决下方问题后重试"
                   : "正在准备仓库，完成后即可开始工作",
             )}
           </span>
@@ -247,14 +247,14 @@ export function RepositorySettings({
                   ·{" "}
                   {displayText(
                     op.reason === "reconcile_requested"
-                      ? "等待后台核对"
+                      ? "正在重试"
                       : operationLabels[op.status] || op.status,
                   )}
                 </strong>
                 <p className="muted">
                   {displayText(
                     op.reason === "reconcile_requested"
-                      ? "已收到重试请求，后台将继续核对原仓库操作。"
+                      ? "已收到重试请求，正在恢复仓库操作。"
                       : op.reason,
                   )}
                 </p>
@@ -266,7 +266,7 @@ export function RepositorySettings({
                     submit("repository.reconcile", op.id, op.revision)
                   }
                 >
-                  核对并重试原操作
+                  重试原操作
                 </ActionButton>
               )}
             </div>

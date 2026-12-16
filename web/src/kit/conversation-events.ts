@@ -110,7 +110,7 @@ export function conversationParticipantLabel(
   if (source?.recipient) return `${agent} → ${source.recipient}`;
   const sender = participantName(source?.sender ?? event.dialogue_sender);
   if (sender) return `${sender} → ${agent}`;
-  if (event.kind === "assistant") return agent;
+  if (event.kind === "assistant" || event.kind === "reasoning") return agent;
   if (
     event.kind === "user" &&
     !controller &&
@@ -134,7 +134,7 @@ function linkDialogueReply(
     if (sender && sender !== "任务请求") senders.set(message.turn_id, sender);
   }
   const recipient =
-    message.kind === "assistant" && !source
+    (message.kind === "assistant" || message.kind === "reasoning") && !source
       ? senders.get(message.turn_id)
       : undefined;
   return recipient
@@ -223,7 +223,7 @@ const controllerToolLabels: Readonly<Record<string, string>> = {
   workflow_step_accept: "接纳 Agent 产物",
   workflow_execution_inspect: "查看 Agent 执行",
   workflow_execution_stop: "请求停止执行",
-  workflow_execution_reconcile: "核对原执行结果",
+  workflow_execution_reconcile: "恢复原执行",
   workflow_outputs_read: "读取工作流材料",
   workflow_decision_request: "发起人工决定",
   workflow_controller_wait: "等待流程事件",
@@ -324,6 +324,78 @@ function orderedControllerEvents(ordered: Row[], messages: Map<string, Row>) {
   });
 }
 
+function isNativeAssistantReply(event: Row) {
+  return (
+    event.kind === "assistant" &&
+    !event.controller_message?.record_id &&
+    !event.controller_message?.reply &&
+    !event.controller_message?.action &&
+    !event.id.startsWith("interaction:")
+  );
+}
+
+function attachReasoningToReplies(
+  items: ConversationItem[],
+): ConversationItem[] {
+  const byProviderItem = new Map<string, number>();
+  for (const [index, item] of items.entries()) {
+    if (
+      item.kind === "message" &&
+      item.event.kind === "reasoning" &&
+      item.event.provider_item
+    ) {
+      byProviderItem.set(
+        `${item.event.turn_id ?? ""}:${item.event.provider_item}`,
+        index,
+      );
+    }
+  }
+  const absorbed = new Set<number>();
+  const paired = new Map<number, Row>();
+  for (const [index, item] of items.entries()) {
+    if (item.kind !== "message" || !isNativeAssistantReply(item.event))
+      continue;
+    const key = item.event.provider_item
+      ? `${item.event.turn_id ?? ""}:${item.event.provider_item}`
+      : "";
+    const exact = key ? byProviderItem.get(key) : undefined;
+    if (exact !== undefined && !absorbed.has(exact)) {
+      const reasoning = items[exact];
+      if (reasoning.kind === "message") {
+        absorbed.add(exact);
+        paired.set(index, reasoning.event);
+        continue;
+      }
+    }
+    const prevIndex = index - 1;
+    const prev = prevIndex >= 0 ? items[prevIndex] : undefined;
+    if (
+      prev?.kind === "message" &&
+      prev.event.kind === "reasoning" &&
+      !absorbed.has(prevIndex) &&
+      prev.event.turn_id === item.event.turn_id
+    ) {
+      absorbed.add(prevIndex);
+      paired.set(index, prev.event);
+    }
+  }
+  if (!absorbed.size) return items;
+  return items.flatMap((item, index): ConversationItem[] => {
+    if (absorbed.has(index)) return [];
+    const thinking = paired.get(index);
+    if (!thinking || item.kind !== "message") return [item];
+    return [
+      {
+        kind: "message",
+        event: {
+          ...item.event,
+          thinking,
+        },
+      },
+    ];
+  });
+}
+
 export function conversationTimeline(
   events: Row[],
   controller = false,
@@ -332,7 +404,8 @@ export function conversationTimeline(
   const ordered = events
     .filter(
       (event) =>
-        !controller || ["user", "assistant", "tool"].includes(event.kind),
+        !controller ||
+        ["user", "assistant", "reasoning", "tool"].includes(event.kind),
     )
     .sort((a, b) => a.sequence - b.sequence);
   const messages = new Map(
@@ -353,8 +426,11 @@ export function conversationTimeline(
       const message = messages.get(event.id);
       if (
         message &&
-        (message.kind !== "assistant" || message.content.trim()) &&
-        (!controller || conversationMessage(message, true).text.trim())
+        ((message.kind !== "assistant" && message.kind !== "reasoning") ||
+          message.content.trim()) &&
+        (message.kind === "reasoning" ||
+          !controller ||
+          conversationMessage(message, true).text.trim())
       ) {
         timeline.push({
           kind: "message",
@@ -441,7 +517,7 @@ export function conversationTimeline(
       .filter((entry) => entry.id.startsWith("interaction:"))
       .map((entry) => entry.turn_id),
   );
-  return timeline.flatMap((item): ConversationItem[] => {
+  const projectedTimeline = timeline.flatMap((item): ConversationItem[] => {
     if (item.kind !== "activity") return [item];
     const projected = projectConversationEvents(item.events, true);
     if (item.activityKind !== "tool") return [{ ...item, events: projected }];
@@ -574,6 +650,7 @@ export function conversationTimeline(
     if (localTools.length) result.push({ ...item, events: localTools });
     return result;
   });
+  return attachReasoningToReplies(projectedTimeline);
 }
 
 export function conversationObject(text: string): Row | undefined {

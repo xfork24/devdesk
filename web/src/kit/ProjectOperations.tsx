@@ -26,7 +26,7 @@ const query = "query.project_workflow_summary";
 const alertNames: Record<string, string> = {
   queue_stalled: "等待派发超过十分钟",
   lease_expired: "调度授权已到期",
-  effect_unknown: "外部效果仍待核对",
+  effect_unknown: "未收到外部操作结果",
   deadline_elapsed: "步骤已超时",
   cost_incomplete: "费用记录不全",
 };

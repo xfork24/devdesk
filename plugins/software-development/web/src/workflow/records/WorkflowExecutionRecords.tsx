@@ -40,7 +40,7 @@ const labels: Record<string, string> = {
   cancelled: "已取消",
   awaiting_acceptance: "待接纳",
   waiting_confirmation: "待人工确认",
-  needs_reconciliation: "待核对",
+  needs_reconciliation: "执行中断",
   skipped: "已跳过",
 };
 function ExecutionFacts({

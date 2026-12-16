@@ -67,8 +67,18 @@ impl Engine {
                     &resources.execution,
                 )
                 || crate::workflow_recovery::interrupted_agent_retry_safe(&resources.execution);
+            let confirmation_blocked_reason = if resources.execution.status
+                == StepExecutionStatus::WaitingConfirmation
+                && ready["human_satisfied"] != true
+            {
+                self.domain_reader
+                    .as_ref()
+                    .and_then(|reader| reader.confirmation_block_reason(self, &resources))
+            } else {
+                None
+            };
             return Ok(
-                json!({"id":root.record.id,"execution_id":execution,"step_revision":resources.step.revision,"completion_status":{execution.clone():{"satisfied":ready["completion_satisfied"],"pending":false,"human_satisfied":ready["human_satisfied"],"human_can_accept":human_can_accept,"confirmation":confirmation,"recovery":ready["recovery"],"manager_assigned":ready["manager_assigned"],"manual_technical_retry":manual_technical_retry}},"advisory":true}),
+                json!({"id":root.record.id,"execution_id":execution,"step_revision":resources.step.revision,"completion_status":{execution.clone():{"satisfied":ready["completion_satisfied"],"pending":false,"human_satisfied":ready["human_satisfied"],"human_can_accept":human_can_accept,"confirmation":confirmation,"confirmation_blocked_reason":confirmation_blocked_reason,"recovery":ready["recovery"],"manager_assigned":ready["manager_assigned"],"manual_technical_retry":manual_technical_retry}},"advisory":true}),
             );
         }
         let query = WorkflowDetailQuery::parse(p)?;

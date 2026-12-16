@@ -13,6 +13,7 @@
 | [src/git/diff.rs](../../../crates/engineering-adapters/src/git/diff.rs) | Compare committed Git objects, bounding patch expansion before reading blobs. Large objects remain addressable by their exact names and object identities. |
 | [src/git/export.rs](../../../crates/engineering-adapters/src/git/export.rs) | Read an exact tree with bounded Git processes and publish only a verified workspace. |
 | [src/git/mod.rs](../../../crates/engineering-adapters/src/git/mod.rs) | Coordinator-only Git operations. Candidate and advance identities survive lost DB receipts. |
+| [src/git/retry_workspace.rs](../../../crates/engineering-adapters/src/git/retry_workspace.rs) | Only registered, private execution slots can be rotated. Keep the old worktree (including its index, ignored and untracked files) as an archive. The workflow input continues to refer to the same immutable slot. |
 | [src/git/test_configuration.rs](../../../crates/engineering-adapters/src/git/test_configuration.rs) | Read bounded, tracked manifests from the selected mainline. Never execute project scripts here. |
 | [src/git/workspace_continuation.rs](../../../crates/engineering-adapters/src/git/workspace_continuation.rs) | A native writer may continue only the exact quiescent work recorded by the kernel for that execution, frozen input and permission scope. A stopped author needs a kernel-verified checkpoint to hand its work to a successor. |
 | [src/github/auth.rs](../../../crates/engineering-adapters/src/github/auth.rs) | `SavedCredential`、`GitHubAuthStatus`、`CheckedAuth` |
@@ -28,6 +29,7 @@
 | [tests/git_resources.rs](../../../crates/engineering-adapters/tests/git_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（Git 工作树、快照与 checkpoint 回归测试） |
 | [tests/github_resources.rs](../../../crates/engineering-adapters/tests/github_resources.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（PR marker 断线恢复集成测试） |
 | [tests/project_test_configuration.rs](../../../crates/engineering-adapters/tests/project_test_configuration.rs) | [Git、工作树与 GitHub 交付](git-and-github.md)（主线快照测试发现集成测试） |
+| [tests/support/manual_retry.rs](../../../crates/engineering-adapters/tests/support/manual_retry.rs) | Isolated Host recovery tests. No provider or running project is used. |
 | [tests/support/revision_exports.rs](../../../crates/engineering-adapters/tests/support/revision_exports.rs) | D03/D04/D12. No remote access, private disposable project, exact local Git objects. |
 | [tests/support/staged_publication_contention.rs](../../../crates/engineering-adapters/tests/support/staged_publication_contention.rs) | Resume a real staged engineering action; only the remote Git port is substituted. |
 

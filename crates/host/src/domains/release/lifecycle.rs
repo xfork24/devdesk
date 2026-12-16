@@ -177,22 +177,172 @@ pub(super) fn check_public_rejection_reasons(definition: &Value) -> Result<()> {
     Ok(())
 }
 
+fn is_cjk_or_fullwidth(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{3000}'..='\u{303F}'
+            | '\u{3400}'..='\u{4DBF}'
+            | '\u{4E00}'..='\u{9FFF}'
+            | '\u{F900}'..='\u{FAFF}'
+            | '\u{FF00}'..='\u{FFEF}'
+    )
+}
+
+fn normalize_prose_whitespace(raw: &str) -> String {
+    let lines: Vec<String> = raw
+        .replace("\r\n", "\n")
+        .split('\n')
+        .map(|line| {
+            let trimmed = line.trim();
+            let mut out = String::with_capacity(trimmed.len());
+            let mut pending_space = false;
+            let mut last_char: Option<char> = None;
+            for ch in trimmed.chars() {
+                if ch.is_whitespace() {
+                    pending_space = !out.is_empty();
+                    continue;
+                }
+                if pending_space {
+                    let drop_space =
+                        last_char.is_some_and(is_cjk_or_fullwidth) || is_cjk_or_fullwidth(ch);
+                    if !drop_space {
+                        out.push(' ');
+                    }
+                    pending_space = false;
+                }
+                out.push(ch);
+                last_char = Some(ch);
+            }
+            out
+        })
+        .collect();
+    lines.join("\n")
+}
+
+fn is_prose_key(key: &str) -> bool {
+    matches!(
+        key,
+        "facts"
+            | "changes"
+            | "summary"
+            | "title"
+            | "rules"
+            | "boundaries"
+            | "inputs"
+            | "outputs"
+            | "notes"
+            | "acceptance"
+            | "evidence"
+            | "name"
+            | "question"
+            | "answer"
+            | "reference"
+    )
+}
+
+fn is_strict_machine_key(key: &str) -> bool {
+    matches!(
+        key,
+        "service"
+            | "version"
+            | "business_id"
+            | "frontend"
+            | "delivery_modes"
+            | "service_schema"
+            | "requires_rpc"
+            | "exceptions"
+            | "baseline_commit"
+            | "package_dir"
+            | "mode"
+            | "revision"
+            | "id"
+            | "method"
+            | "links"
+            | "refs"
+            | "verification"
+            | "extension"
+            | "model_revision"
+            | "delivery_route"
+    )
+}
+
+fn first_diff_path(
+    draft: &Value,
+    definition: &Value,
+    path: &str,
+    prose_ok: bool,
+) -> Option<String> {
+    if draft == definition {
+        return None;
+    }
+    match (draft, definition) {
+        (Value::String(a), Value::String(b)) if prose_ok => {
+            if normalize_prose_whitespace(a) == normalize_prose_whitespace(b) {
+                None
+            } else {
+                Some(path.to_owned())
+            }
+        }
+        (Value::Array(a), Value::Array(b)) => {
+            if a.len() != b.len() {
+                return Some(path.to_owned());
+            }
+            for (index, (left, right)) in a.iter().zip(b.iter()).enumerate() {
+                let child = format!("{path}[{index}]");
+                if let Some(diff) = first_diff_path(left, right, &child, prose_ok) {
+                    return Some(diff);
+                }
+            }
+            None
+        }
+        (Value::Object(a), Value::Object(b)) => {
+            let keys: std::collections::BTreeSet<&String> = a.keys().chain(b.keys()).collect();
+            for key in keys {
+                let child = format!("{path}.{key}");
+                let child_prose = if is_strict_machine_key(key) {
+                    false
+                } else if is_prose_key(key) {
+                    true
+                } else {
+                    prose_ok
+                };
+                match (a.get(key), b.get(key)) {
+                    (Some(left), Some(right)) => {
+                        if let Some(diff) = first_diff_path(left, right, &child, child_prose) {
+                            return Some(diff);
+                        }
+                    }
+                    _ => return Some(child),
+                }
+            }
+            None
+        }
+        _ => Some(path.to_owned()),
+    }
+}
+
 fn check_service_draft(draft: &Value, definition: &Value) -> Result<()> {
-    let changed = [
+    let mut changed = Vec::new();
+    let mut diffs = Vec::new();
+    for key in [
         "blueprint",
         "contract",
         "model_revision",
         "changes",
         "delivery_route",
-    ]
-    .into_iter()
-    .filter(|k| draft[*k] != definition[*k])
-    .collect::<Vec<_>>();
+    ] {
+        let prose_ok = is_prose_key(key);
+        if let Some(path) = first_diff_path(&draft[key], &definition[key], key, prose_ok) {
+            changed.push(key);
+            diffs.push(path);
+        }
+    }
     require(
         changed.is_empty(),
         format!(
-            "签署稿与独立复核的设计不一致，请核对 {}",
-            changed.join("、")
+            "签署稿与独立复核的设计不一致，请核对 {}（差异字段：{}）",
+            changed.join("、"),
+            diffs.join("、")
         ),
     )
 }
@@ -1000,7 +1150,58 @@ mod tests {
         signed["contract"]["exceptions"] = json!("Different internal text");
         signed["changes"] = json!(["Added new clause"]);
         let error = check_service_draft(&draft, &signed).unwrap_err();
-        assert!(error.message.contains("contract、changes") && !error.message.contains("internal"));
+        assert!(
+            error.message.contains("contract、changes")
+                && error.message.contains("contract.exceptions")
+                && !error.message.contains("internal")
+        );
+    }
+
+    #[test]
+    fn signature_preflight_ignores_insignificant_prose_whitespace_but_keeps_machine_fields_strict()
+    {
+        let draft = json!({
+            "blueprint": {
+                "mode": "light",
+                "items": [{
+                    "id": "D05.rules",
+                    "method": "domain",
+                    "acceptance": "按新加坡时间UTC+8汇总",
+                    "evidence": "补件业务补充.txt"
+                }]
+            },
+            "contract": {
+                "service": "work-area-summary.summarize",
+                "version": 1,
+                "business_id": "shift-summary",
+                "exceptions": "duplicate id / source lost",
+                "facts": [{
+                    "question": "业务日如何切分？",
+                    "answer": "按新加坡时间 UTC+8 自然日切分",
+                    "reference": "申请人第一轮答复与补件业务补充.txt（访谈 notes decisions）"
+                }]
+            },
+            "changes": ["按业务日与工区汇总数量"],
+            "model_revision": 2,
+            "delivery_route": "delegated"
+        });
+        let mut spaced = draft.clone();
+        spaced["contract"]["facts"][0]["reference"] =
+            json!("申请人第一轮答复与补件 业务补充.txt（访谈 notes decisions） ");
+        spaced["blueprint"]["items"][0]["acceptance"] = json!("按新加坡时间 UTC+8 汇总");
+        spaced["changes"] = json!([" 按业务日与工区 汇总数量 "]);
+        check_service_draft(&draft, &spaced).unwrap();
+
+        let mut changed_exception = draft.clone();
+        changed_exception["contract"]["exceptions"] = json!("duplicate  id / source lost");
+        let err = check_service_draft(&draft, &changed_exception).unwrap_err();
+        assert!(err.message.contains("contract.exceptions"));
+
+        let mut changed_fact = draft.clone();
+        changed_fact["contract"]["facts"][0]["reference"] =
+            json!("申请人第二轮答复与补件业务补充.txt（访谈 notes decisions）");
+        let err = check_service_draft(&draft, &changed_fact).unwrap_err();
+        assert!(err.message.contains("contract.facts[0].reference"));
     }
 
     #[test]

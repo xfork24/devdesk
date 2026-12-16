@@ -2,14 +2,17 @@
 #[allow(unused_macros)]
 macro_rules! delegated_resource_commit_store {
     () => {
-        fn namespace(&self) -> devdesk_core::concurrency::StoreNamespace {
-            self.inner.namespace()
-        }
+        delegated_resource_commit_store!(without_reads);
         fn read_resources(
             &self,
             _keys: &[devdesk_core::concurrency::ResourceKey],
         ) -> Result<Vec<devdesk_core::concurrency::ResourceSnapshot>> {
             self.inner.read_resources(_keys)
+        }
+    };
+    (without_reads) => {
+        fn namespace(&self) -> devdesk_core::concurrency::StoreNamespace {
+            self.inner.namespace()
         }
         fn replay_commit(
             &self,

@@ -715,15 +715,15 @@ fn completed_turn_events(
                   row_number() OVER (PARTITION BY kind,provider_item ORDER BY sequence) AS run
            FROM conversation_events WHERE turn_id=?1 AND session_id=?2 AND kind!='usage'
          ), sealed AS (
-           SELECT provider_item,run,min(sequence) AS first,max(sequence) AS last
-           FROM ordered WHERE kind='assistant' AND provider_item IS NOT NULL AND provider_item!=''
-           GROUP BY provider_item,run
+           SELECT kind,provider_item,run,min(sequence) AS first,max(sequence) AS last
+           FROM ordered WHERE kind IN ('assistant','reasoning') AND provider_item IS NOT NULL AND provider_item!=''
+           GROUP BY kind,provider_item,run
            HAVING count(*)>1 AND sum(mode='delta')=count(*)-1
               AND max(CASE WHEN mode='full' THEN sequence END)=max(sequence)
          )
          SELECT event.id,event.sequence,first.sequence,first.time
          FROM ordered event LEFT JOIN sealed
-           ON event.kind='assistant' AND sealed.provider_item=event.provider_item
+           ON event.kind=sealed.kind AND sealed.provider_item=event.provider_item
            AND sealed.run=event.run AND sealed.first>?3
          LEFT JOIN ordered first ON first.sequence=sealed.first
          WHERE event.sequence>?3 AND (sealed.last IS NULL OR event.sequence=sealed.last)

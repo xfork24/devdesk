@@ -1,5 +1,5 @@
 //! A retry/rework creates new execution identities and archives each original
-//! attempt. Unknown effects remain behind an explicit reconciliation request.
+//! attempt. A human retry owns recovery and dispatch of its exact successor.
 use crate::{
     governance::record,
     material_commands::stable_object_id,
@@ -142,7 +142,7 @@ impl Engine {
                 failed.execution.status,
                 StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
             ) && !commit.execution_active(failed)?,
-            "目标刷新必须先停止并核对原操作",
+            "原操作尚未停止，暂时不能刷新目标",
         )?;
         for ext in crate::registered_engine_extensions() {
             ext.on_retry_failed_step(self, commit, failed)?;
@@ -295,13 +295,7 @@ impl Engine {
         let execution = &resources.execution;
         let manual_technical_retry = !rework
             && (matches!(commit.context.actor(), WorkflowActor::Human)
-                || commit.method == "runtime.workflow.reconciliation.retry")
-            && (execution
-                .failure
-                .as_ref()
-                .is_some_and(WorkflowFailure::automatic_retry_safe)
-                || crate::configured_runtime::can_manually_retry_unpaged_input(execution)
-                || crate::workflow_recovery::interrupted_agent_retry_safe(execution));
+                || commit.method == "runtime.workflow.reconciliation.retry");
         require(
             !rework
                 || scope.is_some()
@@ -309,7 +303,9 @@ impl Engine {
                 || matches!(commit.context.actor(), WorkflowActor::Human),
             "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演",
         )?;
-        self.require_execution_time(resources)?;
+        if !manual_technical_retry {
+            self.require_execution_time(resources)?;
+        }
         let definition = resources
             .instance
             .plan
@@ -323,12 +319,18 @@ impl Engine {
                 || matches!(
                     execution.status,
                     StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
-                ),
+                )
+                || (manual_technical_retry
+                    && execution.status == StepExecutionStatus::NeedsReconciliation
+                    && matches!(
+                        definition.executor,
+                        StepExecutor::Control | StepExecutor::Workflow { .. }
+                    )),
             "此执行不能技术重试",
         )?;
         require(
             !commit.execution_active(resources)?,
-            "原执行或未知副作用尚未停止并核对",
+            "原执行器或工具调用尚未停止，请稍后重试",
         )?;
         if !rework {
             let group = one(
@@ -350,23 +352,41 @@ impl Engine {
                         .ok_or_else(|| err("storage", "子流程身份无效"))?,
                 )?;
                 commit.witness([version(&child.header)])?;
+                if manual_technical_retry {
+                    // A failed descendant was selected before reaching this
+                    // branch. Rebuilding is only for an empty/cancelled tree.
+                    require(
+                        !child.instance.steps.iter().any(|s| {
+                            matches!(
+                                s.status,
+                                StepExecutionStatus::Completed
+                                    | StepExecutionStatus::WaitingConfirmation
+                                    | StepExecutionStatus::AwaitingAcceptance
+                            )
+                        }),
+                        "子流程已有交付，不能重复执行",
+                    )?;
+                }
                 require(
-                    child.instance.plan.document.rework_policies.is_empty()
+                    (manual_technical_retry
+                        && child.instance.status == StepExecutionStatus::Cancelled)
+                        || child.instance.plan.document.rework_policies.is_empty()
                         || !child.instance.steps.iter().any(|e| e.started.is_some()),
                     "已开始的子流程不能通过技术重试重建；请重试原子执行或使用共享额度的业务返工",
                 )?;
             }
-            if execution
-                .failure
-                .as_ref()
-                .is_some_and(|f| f.effect == ExecutionFailureEffect::Unknown)
+            if !manual_technical_retry
+                && execution
+                    .failure
+                    .as_ref()
+                    .is_some_and(|f| f.effect == ExecutionFailureEffect::Unknown)
             {
                 return Err(err(
                     "needs_reconciliation",
-                    "未知副作用必须先核对，不能技术重发",
+                    "原操作缺少执行回执，暂时无法重复提交",
                 ));
             }
-            crate::step_sessions::guard_tool_retry(resources, definition)?;
+            crate::step_sessions::guard_tool_retry(resources, definition, manual_technical_retry)?;
             if !manual_technical_retry {
                 self.require_logical_retry_budget(commit, resources, definition)?;
             }
@@ -417,7 +437,8 @@ impl Engine {
         // A genuine sealed checkpoint is the next writer's effective base.
         if rework && let Some(checkpoint) = &checkpoint {
             commit.require_sealed_rework_workspace(resources, definition, &checkpoint.workspace)?;
-        } else if let Some(name) = &definition.access.workspace_input
+        } else if !manual_technical_retry
+            && let Some(name) = &definition.access.workspace_input
             && let Some(workspace) = checkpoint
                 .as_ref()
                 .map(|c| &c.workspace)
@@ -437,7 +458,7 @@ impl Engine {
             let selected = root.step(self, &previous.id)?;
             require(
                 !commit.execution_active(&selected)?,
-                "受影响执行或子流程仍有活动写者或未核对副作用",
+                "受影响的执行或子流程仍有活动写者或未完成的调用",
             )?;
             self.cancel_quiescent_native_children(commit, &selected.execution, 0)?;
             let current = &selected.execution;
@@ -455,6 +476,7 @@ impl Engine {
                     )
                 });
             if physical
+                && !manual_technical_retry
                 && current
                     .failure
                     .as_ref()
@@ -462,7 +484,7 @@ impl Engine {
             {
                 return Err(err(
                     "needs_reconciliation",
-                    "返工不能绕过未知副作用，必须先核对原执行",
+                    "原操作缺少执行回执，请重试原步骤",
                 ));
             }
             let (attempts, _) = self.logical_retries(&selected)?;
@@ -489,6 +511,11 @@ impl Engine {
             history.content_hash = content_digest(&history.refs, &history.data);
             commit.new_record(history, &format!("workflow-history:{}", current.id))?;
             let mut next = current.clone();
+            // A new operator request starts its own clock on physical dispatch.
+            // Automatic attempts and business rework retain their time limits.
+            if manual_technical_retry {
+                next.time_budget = None;
+            }
             next.id = stable_object_id(
                 self.store.as_ref(),
                 &commit.command.command_id,
@@ -732,6 +759,31 @@ impl Engine {
                             )
                         });
                     if physical
+                        && commit.method == "workflow.step.retry"
+                        && matches!(commit.context.actor(), WorkflowActor::Human)
+                    {
+                        let actual = child.step(self, &execution.id)?;
+                        commit.witness(actual.reads.versions().iter().cloned())?;
+                        require(
+                            !matches!(
+                                actual.execution.status,
+                                StepExecutionStatus::Completed
+                                    | StepExecutionStatus::WaitingConfirmation
+                                    | StepExecutionStatus::AwaitingAcceptance
+                            ),
+                            "子流程已有交付，不能重复执行",
+                        )?;
+                        if let Some(step) = child
+                            .instance
+                            .plan
+                            .document
+                            .steps
+                            .iter()
+                            .find(|s| s.key == actual.execution.step)
+                        {
+                            crate::step_sessions::guard_tool_retry(&actual, step, true)?;
+                        }
+                    } else if physical
                         && execution
                             .failure
                             .as_ref()
@@ -961,7 +1013,13 @@ impl Engine {
             && (crate::workflow_recovery::rejected_agent_output(execution)
                 || self.unsettled_negative_call(commit, execution)?);
         require(
-            execution.status == StepExecutionStatus::NeedsReconciliation || recheck_output,
+            execution.status == StepExecutionStatus::NeedsReconciliation
+                || recheck_output
+                || (human_retry
+                    && matches!(
+                        execution.status,
+                        StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
+                    )),
             "原执行无需核对",
         )?;
         let previous = one(
@@ -969,15 +1027,11 @@ impl Engine {
             "workflow_reconciliation_active",
             &resources.execution.id,
         )?;
-        require(previous.value.is_none(), "原执行已有待处理核对请求")?;
+        require(previous.value.is_none(), "该步骤正在恢复，请稍后查看")?;
         commit.witness([version(&previous)])?;
         let mut ext_resolution = None;
-        if human_retry
-            || matches!(
-                commit.method,
-                "workflow.step.rework" | "workflow.step.retry"
-            )
-        {
+        let retry = commit.method == "workflow.step.retry";
+        if !root.instance.cancel_requested && (retry || commit.method == "workflow.step.rework") {
             for ext in crate::registered_engine_extensions() {
                 if let Some(res) = ext.retry_target_resolution(self, commit, root, resources)? {
                     ext_resolution = Some(res);
@@ -988,17 +1042,10 @@ impl Engine {
         let source_recovery = ext_resolution.is_some();
         let resolution = if let Some(res) = ext_resolution {
             res
-        } else if !human_retry
-            && matches!(
-                commit.method,
-                "workflow.step.rework" | "workflow.step.retry"
-            )
-        {
-            return Err(err(
-                "needs_reconciliation",
-                "该步骤必须先取得原执行的可核对结果",
-            ));
-        } else if human_retry {
+        } else if commit.method == "workflow.step.rework" {
+            return Err(err("execution_interrupted", "执行中断，请重试此步骤"));
+        } else if retry {
+            // The caller cannot convert a retry into a signed effect decision.
             "inspect"
         } else {
             commit.command.payload["resolution"]
@@ -1035,14 +1082,50 @@ impl Engine {
             require(
                 !matches!(commit.context.actor(), WorkflowActor::Controller { .. })
                     || recovery["status"] == "needs_manager",
-                "原执行已核对或核对额度已用完，请按原回执处理",
+                "自动恢复已结束，可手动重试此步骤",
             )?;
             recovery["attempts"].as_u64().unwrap_or(0).saturating_add(1)
         } else {
             0
         };
         let mut next = resources.execution.clone();
-        let id=commit.new_record(record("workflow_reconciliation",next.id.clone(),root.record.scope.clone(),"核对原执行结果".into(),1,None,json!({"status":"prepared","instance_id":root.record.id,"node_id":next.node_id,"execution_id":next.id,"plan_revision_id":next.plan_revision_id,"input_digest":next.input_digest,"contract_digest":next.contract_digest,"original_step_revision":resources.step.revision,"original_header_version":version(&root.header),"command":commit.command,"actor":commit.context.actor(),"resolution":resolution,"evidence":commit.command.payload["evidence"],"issuer":"kernel_reconciliation","inspection_attempts":inspection_attempts,"retry_requested":human_retry}),false),"workflow-reconciliation")?;
+        // Only the authenticated retry command can grant a single follow-up
+        // dispatch. A controller inspection or arbitrary payload cannot opt in.
+        let retry_operator = if human_retry {
+            require(
+                commit.method == "workflow.step.retry" && commit.context.can_sign_human_decision(),
+                "步骤重试需要操作员权限",
+            )?;
+            commit
+                .context
+                .authorize_method("workflow.step.dispatch", self.store.project_id().as_deref())?;
+            commit.context.operator_identity()
+        } else {
+            None
+        };
+        let data = json!({
+            "status":"prepared", "instance_id":root.record.id, "node_id":next.node_id,
+            "execution_id":next.id, "plan_revision_id":next.plan_revision_id,
+            "control_version":root.instance.control_version, "input_digest":next.input_digest,
+            "contract_digest":next.contract_digest, "original_step_revision":resources.step.revision,
+            "original_header_version":version(&root.header), "command":commit.command,
+            "actor":commit.context.actor(), "resolution":resolution, "evidence":commit.command.payload["evidence"],
+            "issuer":"kernel_reconciliation","inspection_attempts":inspection_attempts,
+            "retry_requested":human_retry,"retry_operator":retry_operator
+        });
+        let id = commit.new_record(
+            record(
+                "workflow_reconciliation",
+                next.id.clone(),
+                root.record.scope.clone(),
+                "处理原执行结果".into(),
+                1,
+                None,
+                data,
+                false,
+            ),
+            "workflow-reconciliation",
+        )?;
         if !next.runtime_context.is_object() {
             next.runtime_context = json!({});
         }

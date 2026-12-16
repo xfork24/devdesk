@@ -414,6 +414,20 @@ impl Worker {
                                 item: item_id.into(),
                             });
                         }
+                        "item/reasoning/summaryTextDelta" | "item/reasoning/textDelta" => {
+                            let item = p["itemId"].as_str().unwrap_or("reasoning");
+                            let delta = p["delta"].as_str().unwrap_or("");
+                            if !delta.is_empty() {
+                                out.push(Obs::Message {
+                                    turn: a.turn.clone(),
+                                    key: format!("{}:{item}:thinking:{}", a.turn, a.serial),
+                                    content: delta.into(),
+                                    kind: ConversationEventKind::Reasoning,
+                                    mode: MessageMode::Delta,
+                                    item: item.into(),
+                                });
+                            }
+                        }
                         "item/agentMessage/delta" => {
                             let item = p["itemId"].as_str().unwrap_or("assistant");
                             out.push(Obs::Message {
@@ -427,9 +441,48 @@ impl Worker {
                         }
                         "item/completed" => {
                             let item = &p["item"];
-                            if ["userMessage", "reasoning"]
-                                .contains(&item["type"].as_str().unwrap_or(""))
-                            {
+                            if item["type"] == "userMessage" {
+                                continue;
+                            }
+                            if item["type"] == "reasoning" {
+                                let text = item["text"]
+                                    .as_str()
+                                    .filter(|s| !s.is_empty())
+                                    .map(str::to_owned)
+                                    .or_else(|| {
+                                        item["summary"].as_array().map(|parts| {
+                                            parts
+                                                .iter()
+                                                .filter_map(|p| {
+                                                    p.as_str().or_else(|| p["text"].as_str())
+                                                })
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
+                                        })
+                                    })
+                                    .or_else(|| {
+                                        item["content"].as_array().map(|parts| {
+                                            parts
+                                                .iter()
+                                                .filter_map(|p| {
+                                                    p.as_str().or_else(|| p["text"].as_str())
+                                                })
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
+                                        })
+                                    })
+                                    .unwrap_or_default();
+                                if !text.is_empty() {
+                                    let item_id = item["id"].as_str().unwrap_or("reasoning");
+                                    out.push(Obs::Message {
+                                        turn: a.turn.clone(),
+                                        key: format!("{}:{item_id}:thinking:complete", a.turn),
+                                        content: text,
+                                        kind: ConversationEventKind::Reasoning,
+                                        mode: MessageMode::Full,
+                                        item: item_id.into(),
+                                    });
+                                }
                                 continue;
                             }
                             let kind = if item["type"] == "agentMessage" {
@@ -508,6 +561,23 @@ impl Worker {
                                 mode: MessageMode::Full,
                                 item,
                             });
+                            let thinking = data["message"]["content"]
+                                .as_array()
+                                .map(|blocks| {
+                                    blocks
+                                        .iter()
+                                        .filter(|b| {
+                                            matches!(
+                                                b["type"].as_str(),
+                                                Some("reasoning" | "thinking")
+                                            )
+                                        })
+                                        .filter_map(|b| {
+                                            b["text"].as_str().or_else(|| b["thinking"].as_str())
+                                        })
+                                        .collect::<String>()
+                                })
+                                .unwrap_or_default();
                             let text = data["message"]["content"]
                                 .as_array()
                                 .map(|blocks| {
@@ -522,6 +592,16 @@ impl Worker {
                                 .as_str()
                                 .unwrap_or("assistant")
                                 .to_owned();
+                            if !thinking.is_empty() {
+                                out.push(Obs::Message {
+                                    turn: a.turn.clone(),
+                                    key: format!("{}:{item}:thinking:{}", a.turn, a.serial),
+                                    content: thinking,
+                                    kind: ConversationEventKind::Reasoning,
+                                    mode: MessageMode::Full,
+                                    item: item.clone(),
+                                });
+                            }
                             out.push(Obs::Message {
                                 turn: a.turn.clone(),
                                 key: format!("{}:{item}:{}", a.turn, a.serial),

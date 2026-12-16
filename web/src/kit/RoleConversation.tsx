@@ -655,6 +655,8 @@ export function RoleConversation({
     let firstPage = true;
     let observedHost = hostGeneration.current;
     let observedFinish: number | null | undefined;
+    let activeTurnRunning = false;
+    let timer = 0;
     async function poll() {
       captureFeedback();
 
@@ -694,6 +696,7 @@ export function RoleConversation({
             });
           }
           observedFinish = latestFinish;
+          activeTurnRunning = Boolean(value.active_turn);
           const actions = value.controller_actions;
           const replies = value.controller_replies;
           const incoming: Row[] = [
@@ -740,13 +743,14 @@ export function RoleConversation({
       } finally {
         inFlight = false;
       }
+      const nextDelay = activeTurnRunning ? 500 : 1200;
+      if (!stopped) timer = window.setTimeout(poll, nextDelay);
     }
     void poll();
-    const timer = window.setInterval(poll, 1000);
     return () => {
       stopped = true;
       controller.abort();
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }, [
     sessionId,
@@ -1317,6 +1321,7 @@ export function RoleConversation({
               ownerId={detail.session.owner_id || owner}
               featureId={detail.session.feature_id}
               inputMaterials={inputMaterials}
+              activeTurnId={detail.active_turn?.id}
               outputs={
                 lastReplyByTurn.get(e.turn_id) === e.id
                   ? outputMaterials.filter(
@@ -1742,7 +1747,8 @@ export function RoleConversation({
                         pending: "当前工作结束后切换",
                         ready_to_switch: "下一轮将切换到新绑定",
                         unconfigured: "目标权限未就绪",
-                        needs_reconciliation: "权限切换需要核对停止回执",
+                        needs_reconciliation:
+                          "原会话尚未停止，暂时无法切换权限",
                       } as Record<string, string>
                     )[detail.permission_status.status] ||
                       detail.permission_status.status,

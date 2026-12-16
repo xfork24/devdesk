@@ -29,6 +29,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+#[path = "support/manual_retry.rs"]
+mod manual_retry;
 #[path = "support/staged_publication_contention.rs"]
 mod staged_publication_contention;
 
@@ -469,6 +471,12 @@ struct RecordingAgent {
     writes: Mutex<Vec<(std::path::PathBuf, String)>>,
     view_validator: Mutex<Option<Arc<devdesk_engineering_adapters::CliGit>>>,
 }
+fn corrected_result(previous: &Value, outputs: Value) -> Value {
+    json!({"status":"completed","summary":"按原输入重新提交","outputs":outputs,
+        "failure_resolutions":{(previous.as_str().unwrap()):{
+            "change":"重新派发并按原要求提交对象","verification":"校验原输入和交付格式","result":"已按原结构生成结果"}}})
+}
+
 impl RecordingAgent {
     fn scripted_call(
         &self,
@@ -1012,7 +1020,17 @@ fn workspace_current_persists_the_original_revision_after_extended_contention() 
     unsealed_workspace_case(PendingWorkspace::BusyCurrent);
 }
 
+#[test]
+fn manual_retry_rotates_dirty_workspace_and_preserves_previous_files() {
+    unsealed_workspace_case(PendingWorkspace::DirtyRetry);
+}
+#[test]
+fn manual_retry_rebuilds_missing_workspace_from_frozen_revision() {
+    unsealed_workspace_case(PendingWorkspace::MissingRetry);
+}
 enum PendingWorkspace {
+    DirtyRetry,
+    MissingRetry,
     BusyCurrent,
     Input,
     Legacy,
@@ -1101,7 +1119,11 @@ fn unsealed_workspace_case(case: PendingWorkspace) {
 }
 fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic::AtomicU64) {
     let legacy = matches!(case, PendingWorkspace::Legacy);
-    let rejected_output = matches!(case, PendingWorkspace::RejectedOutput);
+    let restart = matches!(
+        case,
+        PendingWorkspace::DirtyRetry | PendingWorkspace::MissingRetry
+    );
+    let rejected_output = restart || matches!(case, PendingWorkspace::RejectedOutput);
     let child = legacy || rejected_output;
     fn git(path: &std::path::Path, args: &[&str]) -> String {
         let out = std::process::Command::new("git")
@@ -1377,6 +1399,51 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
     .with_tool_executor(Arc::new(NativeTools::new(directory.path()).unwrap()));
     devdesk_engineering::set_engine_git(&mut e, adapter);
     e.harness = recorder.clone();
+    if restart {
+        let missing = matches!(case, PendingWorkspace::MissingRetry);
+        if missing {
+            std::fs::remove_dir_all(&work.path).unwrap();
+        } else {
+            std::fs::write(&changed, "changed after failure").unwrap();
+        }
+        let retry = command(
+            &e,
+            "workflow.step.retry",
+            outer["id"].as_str(),
+            json!({"execution_id":instance(&e,&outer["id"])["steps"][0]["id"]}),
+        )
+        .unwrap();
+        assert_eq!(retry["execution"]["retry_of"], original["id"]);
+        assert_eq!(retry["execution"]["input_digest"], original["input_digest"]);
+        for _ in 0..4 {
+            e.evaluate_workflows().unwrap();
+        }
+        let state = e.store.snapshot().unwrap();
+        let job = state
+            .governance
+            .iter()
+            .find(|r| r.r#type == "workflow_reconciliation" && r.definition_id == original["id"])
+            .unwrap();
+        assert_eq!(job.data["dispatched"], true, "{}", job.data["retry_error"]);
+        assert_eq!(
+            git(std::path::Path::new(&work.path), &["rev-parse", "HEAD"]),
+            base
+        );
+        assert!(!changed.exists());
+        if !missing {
+            let saved = repo
+                .parent()
+                .unwrap()
+                .join("execution/retry-archives")
+                .join(retry["execution"]["id"].as_str().unwrap())
+                .join("tests/pending.mjs");
+            assert_eq!(
+                std::fs::read_to_string(saved).unwrap(),
+                "changed after failure"
+            );
+        }
+        return;
+    }
     if rejected_output {
         assert_eq!(original["failure"]["code"], "output_invalid");
         assert_eq!(original["outputs"], json!({}));
@@ -4941,6 +5008,10 @@ fn invalid_typed_output_fails_and_retry_creates_a_new_execution_without_changing
     let before = instance(&engine, &run["id"]);
     assert_eq!(before["status"], "failed");
     assert_eq!(before["steps"][0]["outputs"], json!({}));
+    recorder.responses.lock().unwrap().push(corrected_result(
+        &before["steps"][0]["id"],
+        json!({"risks":{"risks":[]}}),
+    ));
     command(
         &engine,
         "workflow.step.retry",
@@ -5138,6 +5209,18 @@ impl ToolExecutor for ReceiptRace {
     }
     fn poll(&self, i: &ToolInvocation) -> Result<Option<ToolReceipt>> {
         self.inner.poll(i)
+    }
+    fn inspect(&self, i: &ToolInvocation) -> Result<Option<ToolReceipt>> {
+        if self.change == "missing-receipt" {
+            return Ok(None);
+        }
+        self.inner.inspect(i)
+    }
+    fn stop_for_retry(&self, i: &ToolInvocation) -> Result<bool> {
+        if self.change == "missing-receipt" {
+            return Ok(self.calls.fetch_add(1, Ordering::SeqCst) > 0);
+        }
+        self.inner.stop_for_retry(i)
     }
     fn cancel(&self, i: &ToolInvocation) -> Result<()> {
         self.inner.cancel(i)
@@ -5463,6 +5546,15 @@ fn stale_start_and_unprepared_agent_session_are_rejected_before_dispatch() {
 
 #[test]
 fn cancelling_one_child_does_not_cancel_its_sibling_and_rework_replaces_the_old_children() {
+    cancelled_child_replacement("workflow.step.rework");
+}
+
+#[test]
+fn manual_retry_replaces_only_a_cancelled_child_without_replaying_its_sibling() {
+    cancelled_child_replacement("workflow.step.retry");
+}
+
+fn cancelled_child_replacement(operation: &str) {
     let dir = tempfile::tempdir().unwrap();
     let engine = engine(dir.path());
     let child = publish(
@@ -5533,7 +5625,7 @@ fn cancelling_one_child_does_not_cancel_its_sibling_and_rework_replaces_the_old_
 
     command(
         &engine,
-        "workflow.step.rework",
+        operation,
         run["id"].as_str(),
         json!({"step":"left"}),
     )
@@ -6954,7 +7046,8 @@ fn canonical_output_contract_describes_text_values_dynamic_checks_and_conditiona
 fn failed_child_send_is_reported_and_retry_resumes_the_parent_invocation() {
     let dir = tempfile::tempdir().unwrap();
     let mut engine = engine(dir.path());
-    engine.harness = Arc::new(RecordingAgent::default());
+    let author = Arc::new(RecordingAgent::default());
+    engine.harness = author.clone();
     let (role, agent) = research_agent(&engine);
     let child = publish(
         &engine,
@@ -7034,11 +7127,15 @@ fn failed_child_send_is_reported_and_retry_resumes_the_parent_invocation() {
     let parent_after = stable.configuration(run["id"].as_str().unwrap()).unwrap();
     assert_eq!(parent_after.revision, parent_before.revision);
     assert_eq!(parent_after.data["steps"], parent_before.data["steps"]);
+    author.responses.lock().unwrap().push(corrected_result(
+        &child.data["steps"][0]["id"],
+        json!({"risks":{"risks":[]}}),
+    ));
     command(
         &engine,
         "workflow.step.retry",
-        Some(&child.id),
-        json!({"step":"study"}),
+        run["id"].as_str(),
+        json!({"step":"child"}),
     )
     .unwrap();
     assert_eq!(instance(&engine, &run["id"])["status"], "running");
@@ -7109,7 +7206,7 @@ fn repeated_unknown_child_failure_does_not_rewrite_the_parent_finish_time() {
         json!({"step":"child"}),
     )
     .unwrap_err();
-    assert_eq!(error.code, "needs_reconciliation");
+    assert_eq!(error.code, "execution_interrupted");
     for _ in 0..12 {
         std::thread::sleep(std::time::Duration::from_millis(2));
         engine.evaluate_workflows().unwrap();
@@ -8230,11 +8327,15 @@ fn supplemental_turns_do_not_spend_retry_quota_and_recovery_keeps_the_task_conte
         json!({"step":"study"}),
     )
     .unwrap();
-    assert_eq!(retry["dispatch_required"], true);
+    assert_eq!(retry["dispatch_scheduled"], true);
+    assert_eq!(retry["dispatch_required"], false);
     assert_eq!(retry["dispatch_operation"], "workflow.step.dispatch");
     let after = instance(&e, &run["id"])["steps"][0].clone();
     assert_eq!(after["retry_of"], before["id"]);
-    harness.responses.lock().unwrap().push(json!({"status":"completed","summary":"Recovered without dropping context","outputs":{"document":{"done":true}}}));
+    harness.responses.lock().unwrap().push(corrected_result(
+        &before["id"],
+        json!({"document":{"done":true}}),
+    ));
     drive(&e, 8);
     let state = e.store.snapshot().unwrap();
     let recovered = state
@@ -8319,9 +8420,10 @@ fn technical_retry_regrants_the_original_supplemental_material() {
         json!({"step":"study"}),
     )
     .unwrap();
-    harness.responses.lock().unwrap().push(
-        json!({"status":"completed","summary":"Recovered","outputs":{"document":{"done":true}}}),
-    );
+    harness.responses.lock().unwrap().push(corrected_result(
+        &original,
+        json!({"document":{"done":true}}),
+    ));
     drive(&e, 10);
     let state = e.store.snapshot().unwrap();
     let grant = |execution: &Value| {
@@ -8834,6 +8936,11 @@ impl ports::Harness for RejectedBeforeDispatch {
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
             == 0
         {
+            let task = r.configured_task.as_ref().unwrap();
+            self.base.responses.lock().unwrap().push(corrected_result(
+                &task.source["execution_id"],
+                json!({"result":{"verified":true}}),
+            ));
             Err(
                 err("provider_rejected", "fixture rejected before admission")
                     .technical_not_applied(),
@@ -8875,7 +8982,6 @@ fn native_rejection_retries_only_after_real_stop_proof_and_keeps_the_failure_eve
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     let base = RecordingAgent::default();
-    base.responses.lock().unwrap().push(json!({"status":"completed","summary":"real fixture response after rejection","outputs":{"result":{"verified":true}}}));
     e.harness = Arc::new(RejectedBeforeDispatch {
         base,
         attempts: std::sync::atomic::AtomicUsize::new(0),
@@ -9368,6 +9474,88 @@ fn drive_platform_fixture(e: &Engine, rounds: usize) {
 }
 
 #[test]
+fn human_retry_restarts_a_stopped_mixed_tool_agent_once_without_a_second_command() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = engine(dir.path());
+    e.harness = Arc::new(RecordingAgent {
+        fail_terminal: true,
+        ..Default::default()
+    });
+    let tool = "builtin-tool-material-process:1";
+    let (role, agent) = research_agent_with_tools(&e, &[DEFAULT_NATIVE_TOOL_ID, tool]);
+    let run = launch(
+        &e,
+        &role,
+        &agent,
+        json!({
+            "harness_permission_ref":"builtin-permission-harness-read-only:2",
+            "access":{"tool_refs":[tool]},
+            "confirmation":"human",
+            "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}
+        }),
+    );
+    drive_platform_fixture(&e, 8);
+    let root = &run["id"];
+    let before = instance(&e, root);
+    let first = &before["steps"][0];
+    assert_eq!(first["status"], "needs_reconciliation");
+    let retry = Command {
+        command_id: id(),
+        target: root.as_str().map(str::to_owned),
+        expected_revision: Some(
+            e.store
+                .snapshot()
+                .unwrap()
+                .configuration(root.as_str().unwrap())
+                .unwrap()
+                .revision,
+        ),
+        payload: json!({"execution_id":first["id"],"reason":"重试此步骤"}),
+    };
+    let receipt = e.execute("workflow.step.retry", retry.clone()).unwrap();
+    assert_eq!(receipt["accepted"], true);
+    e.evaluate_workflows().unwrap();
+    e.evaluate_workflows().unwrap();
+    let queued = instance(&e, root);
+    let replacement = &queued["steps"][0];
+    assert_eq!(replacement["status"], "queued", "{replacement}");
+    assert_eq!(replacement["retry_of"], first["id"]);
+    assert_eq!(replacement["input_digest"], first["input_digest"]);
+    assert_eq!(replacement["round"], first["round"]);
+    drop(e);
+    // No UI, manager or test dispatcher after the crash.
+    let e = engine(dir.path());
+    for _ in 0..4 {
+        e.evaluate_workflows().unwrap();
+    }
+    let after = instance(&e, root);
+    assert_eq!(after["steps"][0]["id"], replacement["id"]);
+    assert_eq!(after["steps"][0]["status"], "running");
+    assert_eq!(e.execute("workflow.step.retry", retry).unwrap(), receipt);
+    assert_eq!(
+        e.pending_workflow_intents()
+            .unwrap()
+            .iter()
+            .filter(|r| r.data["method"] == "session.open")
+            .count(),
+        1
+    );
+    let state = e.store.snapshot().unwrap();
+    assert!(!state.governance.iter().any(|r| matches!(
+        r.r#type.as_str(),
+        "workflow_manual_effect_decision" | "workflow_confirmation"
+    )));
+    assert_eq!(
+        state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "workflow_dispatch" && r.definition_id == replacement["id"])
+            .count(),
+        1
+    );
+}
+
+#[test]
 fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
     for (profile, tool, old_inspection) in [
         ("builtin-permission-harness-read-only:2", None, false),
@@ -9488,8 +9676,13 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
             let view = engine
                 .query("workflow.inspect", &json!({"id":run["id"]}), 4)
                 .unwrap();
-            assert_eq!(view["steps"][0]["recovery"]["status"], "external_blocked");
-            assert_eq!(view["steps"][0]["recovery"]["human_required"], true);
+            // An inconclusive legacy inspection does not certify no effect.
+            // The user can still retry without a separate signed decision.
+            let recovery = &view["steps"][0]["recovery"];
+            assert_eq!(recovery["status"], "needs_manager");
+            assert_eq!(recovery["human_required"], false);
+            assert_eq!(recovery["operation"], "workflow.step.retry");
+            assert_eq!(view["steps"][0]["actions"]["retry"]["allowed"], true);
             let view = engine
                 .query("query.workflow_instance", &json!({"id":run["id"]}), 4)
                 .unwrap();
@@ -9502,6 +9695,30 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
             assert_eq!(stopping["cancel_requested"], true);
             assert_eq!(stopping["status"], "needs_reconciliation");
             assert_eq!(stopping["steps"][0]["status"], "needs_reconciliation");
+            command(
+                &engine,
+                "workflow.step.retry",
+                run["id"].as_str(),
+                json!({"execution_id":step["id"],"reason":"重试停止"}),
+            )
+            .unwrap();
+            for _ in 0..3 {
+                engine.evaluate_workflows().unwrap();
+            }
+            let stopped = instance(&engine, &run["id"]);
+            assert_eq!(stopped["cancel_requested"], true);
+            assert_eq!(stopped["steps"][0]["id"], step["id"]);
+            assert!(
+                engine
+                    .store
+                    .snapshot()
+                    .unwrap()
+                    .governance
+                    .iter()
+                    .filter(|r| r.r#type == "workflow_reconciliation")
+                    .all(|r| r.data["retry_requested"] != true
+                        && r.data["retry_execution_id"].is_null())
+            );
         }
     }
 }
@@ -9512,6 +9729,7 @@ fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation()
     const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:11";
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
+    runtime::install_software_domain(&e);
     e.harness = Arc::new(RecordingAgent {
         fail_terminal: true,
         ..Default::default()
@@ -9537,10 +9755,7 @@ fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation()
     let view = e.query("workflow.inspect", &json!({"id":root}), 4).unwrap();
     let step = &view["steps"][0];
     let execution = &step["execution"]["id"];
-    assert_eq!(
-        step["recovery"]["operation"],
-        "workflow.execution.reconcile"
-    );
+    assert_eq!(step["recovery"]["operation"], "workflow.step.retry");
     let err = command(
         &e,
         "workflow.step.reconcile",
@@ -9572,7 +9787,7 @@ fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation()
     let manager = Arc::new(RecordingAgent {
         native_steps: Mutex::new(vec![
             ("workflow.controller.notify".into(), notice),
-            ("workflow.execution.reconcile".into(), reconcile),
+            ("workflow.step.retry".into(), reconcile),
         ]),
         ..Default::default()
     });
@@ -11829,7 +12044,7 @@ fn retry_failed_pr_publication(action: &str, pr_granted: bool, projected: bool) 
 }
 
 #[test]
-fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit() {
+fn human_source_publication_retry_preserves_prior_results_and_the_frozen_commit() {
     use devdesk_engineering::ports::Git;
 
     #[derive(Default)]
@@ -12157,7 +12372,7 @@ fn human_source_publication_rework_preserves_prior_results_and_the_frozen_commit
     remote.0.lock().unwrap().0 = None;
     command(
         &e,
-        "workflow.step.rework",
+        "workflow.step.retry",
         Some(&root),
         json!({"execution_id":execution}),
     )
@@ -12721,6 +12936,21 @@ fn timely_human_signature_closes_only_human_wait_and_wall_time_still_bounds_acce
         let execution = instance(&e, &json!(root))["steps"][0].clone();
         clock.advance(2000);
         command(&e,"workflow.step.confirm",Some(&root),json!({"step":"gate","execution_id":execution["id"],"input_digest":execution["input_digest"],"outputs":execution["outputs"],"reason":"exact Human signature","accept_result":false})).unwrap();
+        let signature = json!({"step":"gate","execution_id":execution["id"],"input_digest":execution["input_digest"],
+            "outputs":execution["outputs"],"reason":"exact Human signature","accept_result":false});
+        let replay = command(&e, "workflow.step.confirm", Some(&root), signature.clone()).unwrap();
+        assert_eq!(replay["already_confirmed"], true);
+        let state = e.store.snapshot().unwrap();
+        let signatures: Vec<_> = state
+            .governance
+            .iter()
+            .filter(|r| r.r#type == "workflow_confirmation" && r.definition_id == execution["id"])
+            .collect();
+        assert_eq!(signatures.len(), 1);
+        assert_eq!(replay["confirmation_id"], signatures[0].id);
+        let mut changed = signature;
+        changed["reason"] = json!("changed decision");
+        assert!(command(&e, "workflow.step.confirm", Some(&root), changed).is_err());
         clock.advance(2000);
         e.evaluate_workflows().unwrap();
         let current = instance(&e, &json!(root))["steps"][0].clone();
@@ -12777,7 +13007,7 @@ fn timely_human_signature_closes_only_human_wait_and_wall_time_still_bounds_acce
 }
 
 #[test]
-fn logical_wall_budget_survives_technical_retry_and_host_restart() {
+fn manual_retry_restarts_the_wall_budget_on_dispatch_after_host_restart() {
     let clock = Arc::new(BudgetClock::new("first-process", 1_000_000));
     let dir = tempfile::tempdir().unwrap();
     let (root, original) = with_application_environment(clock.clone(), || {
@@ -12809,10 +13039,7 @@ fn logical_wall_budget_survives_technical_retry_and_host_restart() {
             json!({"execution_id":original}),
         )
         .unwrap();
-        assert_eq!(
-            instance(&e, &json!(root))["steps"][0]["time_budget"]["started_at"],
-            1_000_000
-        );
+        assert!(instance(&e, &json!(root))["steps"][0]["time_budget"].is_null());
         (root, original)
     });
     let restarted = Arc::new(BudgetClock::new("second-process", 1_006_000));
@@ -12827,14 +13054,14 @@ fn logical_wall_budget_survives_technical_retry_and_host_restart() {
         .unwrap();
         let current = instance(&e, &json!(root))["steps"][0].clone();
         assert_ne!(current["id"], original);
-        assert_eq!(current["time_budget"]["origin_execution_id"], original);
-        assert_eq!(current["time_budget"]["started_at"], 1_000_000);
-        assert_eq!(current["time_budget"]["next_deadline_at"], 1_010_000);
+        assert_eq!(current["time_budget"]["origin_execution_id"], current["id"]);
+        assert_eq!(current["time_budget"]["started_at"], 1_006_000);
+        assert_eq!(current["time_budget"]["next_deadline_at"], 1_015_000);
         // A backwards wall jump in this process cannot extend the deadline.
         restarted.wall.store(5, std::sync::atomic::Ordering::SeqCst);
         restarted
             .mono
-            .store(4000, std::sync::atomic::Ordering::SeqCst);
+            .store(10_000, std::sync::atomic::Ordering::SeqCst);
         assert_eq!(command(&e,"workflow.step.confirm",Some(&root),json!({"step":"gate","execution_id":current["id"],"input_digest":current["input_digest"],"outputs":current["outputs"]})).unwrap_err().code,"execution_wall_timeout");
         e.evaluate_workflows().unwrap();
         assert_eq!(
@@ -12851,6 +13078,24 @@ fn logical_wall_budget_survives_technical_retry_and_host_restart() {
                 .count(),
             1
         );
+        // Retry after the budget is already exhausted, without a UI
+        // dispatch. The archived execution retains the real timeout.
+        restarted.wall.store(1_016_100, Ordering::SeqCst);
+        let response = command(
+            &e,
+            "workflow.step.retry",
+            Some(&root),
+            json!({"execution_id":current["id"]}),
+        )
+        .unwrap();
+        assert_eq!(response["dispatch_scheduled"], true);
+        e.evaluate_workflows().unwrap();
+        let fresh = instance(&e, &json!(root))["steps"][0].clone();
+        schemas::SCHEMAS.assert_valid("rpc.schema.json#/$defs/StepExecution", &fresh);
+        assert_eq!(fresh["retry_of"], current["id"]);
+        assert_eq!(fresh["status"], "waiting_confirmation");
+        assert_eq!(fresh["time_budget"]["started_at"], 1_016_100);
+        assert_eq!(fresh["time_budget"]["origin_execution_id"], fresh["id"]);
     });
 }
 
@@ -12983,7 +13228,7 @@ fn explicit_input_wait_deadline_rejects_supplement_before_sending_another_turn()
 }
 
 #[test]
-fn restart_before_the_persisted_clock_requires_reconciliation_instead_of_a_fresh_budget() {
+fn manual_retry_does_not_inherit_a_previous_process_clock() {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(BudgetClock::new("a", 1_000_000));
     let root = with_application_environment(clock.clone(), || {
@@ -13019,26 +13264,10 @@ fn restart_before_the_persisted_clock_requires_reconciliation_instead_of_a_fresh
     });
     with_application_environment(Arc::new(BudgetClock::new("b", 1_001_000)), || {
         let e = engine(dir.path());
-        assert_eq!(
-            command(
-                &e,
-                "workflow.step.dispatch",
-                Some(&root),
-                json!({"step":"gate"})
-            )
-            .unwrap_err()
-            .code,
-            "execution_clock_uncertain"
-        );
         e.evaluate_workflows().unwrap();
-        assert_eq!(
-            instance(&e, &json!(root))["steps"][0]["failure"]["code"],
-            "execution_clock_uncertain"
-        );
-        assert_eq!(
-            instance(&e, &json!(root))["steps"][0]["time_budget"]["started_at"],
-            1_000_000
-        );
+        let step = &instance(&e, &json!(root))["steps"][0];
+        assert_eq!(step["time_budget"]["started_at"], 1_001_000);
+        assert_eq!(step["time_budget"]["origin_execution_id"], step["id"]);
     });
 }
 
@@ -13572,6 +13801,7 @@ fn human_instructed_manager_can_rework_after_automatic_budget_exhausted() {
 fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
+    runtime::install_software_domain(&e);
     let recorder = Arc::new(RecordingAgent::default());
     e.harness = recorder.clone();
     recorder.responses.lock().unwrap().push(json!({
@@ -13655,7 +13885,7 @@ fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
         Some(&root),
         json!({
             "role_ref": "software-development.role-team-manager:2",
-            "agent_ref": default_configured_agent_id("team-manager")
+            "agent_ref": runtime::software_package_sources().1["role_agent_bindings"]["software-development.role-team-manager:2"]
         }),
     )
     .unwrap();
@@ -14125,6 +14355,20 @@ fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
 
 #[test]
 fn a_stopped_agents_frozen_read_can_be_explicitly_reconciled_without_reexecuting_it() {
+    stopped_agent_frozen_read(false, false);
+}
+
+#[test]
+fn human_retry_recovers_a_stopped_agents_frozen_read_without_a_separate_tool_command() {
+    stopped_agent_frozen_read(true, false);
+}
+
+#[test]
+fn human_retry_retires_an_interrupted_internal_call_without_a_stop_journal() {
+    stopped_agent_frozen_read(true, true);
+}
+
+fn stopped_agent_frozen_read(retry: bool, missing_proof: bool) {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     let harness = Arc::new(PlatformCallingAgent {
@@ -14214,6 +14458,67 @@ fn a_stopped_agents_frozen_read_can_be_explicitly_reconciled_without_reexecuting
         original_error.data["result"]["Err"]["code"],
         "needs_reconciliation"
     );
+    if missing_proof {
+        manual_retry::lose_stop_journal(&mut e, step);
+        command(
+            &e,
+            "workflow.step.retry",
+            run["id"].as_str(),
+            json!({"execution_id":original_execution}),
+        )
+        .unwrap();
+        for _ in 0..5 {
+            e.evaluate_workflows().unwrap();
+        }
+        let after = e.store.snapshot().unwrap();
+        let old = after.configuration(&original_call.id).unwrap();
+        assert_eq!(old.data["status"], "cancelled");
+        assert_eq!(
+            old.data["remote_effect"],
+            original_call.data["remote_effect"]
+        );
+        assert!(old.data["retry_abandoned_by"].is_string());
+        let next = &after
+            .configuration(run["id"].as_str().unwrap())
+            .unwrap()
+            .data["steps"][0];
+        assert_eq!(next["retry_of"], original_execution);
+        assert_eq!(next["status"], "running");
+        return;
+    }
+    if retry {
+        command(
+            &e,
+            "workflow.step.retry",
+            run["id"].as_str(),
+            json!({"execution_id": original_execution, "reason":"重试此步骤"}),
+        )
+        .unwrap();
+        let after = e.store.snapshot().unwrap();
+        let recovered = after.configuration(&original_call.id).unwrap();
+        assert_eq!(recovered.data["status"], "succeeded");
+        assert_eq!(recovered.data["receipt"], frozen);
+        assert_eq!(
+            after.configuration(&original_error.id).unwrap().data,
+            original_error.data
+        );
+        assert_eq!(
+            after
+                .governance
+                .iter()
+                .filter(|r| r.r#type == "platform_effect_intent")
+                .count(),
+            1
+        );
+        assert_eq!(
+            after
+                .configuration(run["id"].as_str().unwrap())
+                .unwrap()
+                .data["steps"][0]["retry_of"],
+            original_execution
+        );
+        return;
+    }
     let project = before.projects[0].id.clone();
     let context = InvocationContext::operator(
         Some(project.clone()),

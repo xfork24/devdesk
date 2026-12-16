@@ -36,7 +36,7 @@ function onboardingService({ request_id, input, files, receipt, state }) {
     },
   });
   const stop = (message) =>
-    produce("end", { kind: "fail", message }, "需要核对");
+    produce("end", { kind: "fail", message }, "办理失败");
   const business = (operation, data = {}) => ({
     kind: "business",
     operation,
@@ -47,7 +47,7 @@ function onboardingService({ request_id, input, files, receipt, state }) {
     operation,
     input: params,
   });
-  const observe = () => produce("inspect", work("snapshot"), "核对原办理记录");
+  const observe = () => produce("inspect", work("snapshot"), "读取办理进度");
   const wait = (stage, delay = 8, details = {}) =>
     produce("poll", { kind: "wait", seconds: delay }, stage, details);
   const text = { type: "string", pattern: "\\S", maxLength: 4000 };
@@ -464,16 +464,16 @@ function onboardingService({ request_id, input, files, receipt, state }) {
       s.milestones =
         progress?.stages?.filter((x) => x.done).map((x) => x.name) ?? [];
       if (["cancelled", "terminated"].includes(s.status))
-        return stop("原工作流已停止，请核对已产生的影响");
+        return stop("原工作流已停止");
       // The workflow supervisor can reopen a failed agent step under the
       // existing recovery budget. Do not race it, duplicate it or retry a
       // side effect from this service. No resolution is implied by timeout.
       if (["failed", "needs_reconciliation"].includes(s.status)) {
         s.recoveryChecks = (s.recoveryChecks ?? 0) + 1;
         if (s.recoveryChecks <= 6 && s.status === "failed")
-          return wait("原步骤未完成，等待主管按流程核对与修订", 10);
-        return wait("等待项目负责人核对原步骤的执行记录", 30, {
-          waiting_for: "人工核对后在原流程恢复，也可以取消本次申请",
+          return wait("原步骤未完成，等待主管恢复", 10);
+        return wait("步骤执行中断", 30, {
+          waiting_for: "在工作流程中点击「重试此步骤」，继续本次申请",
         });
       }
       s.recoveryChecks = 0;
@@ -604,7 +604,7 @@ function onboardingService({ request_id, input, files, receipt, state }) {
             awaiting_first: "等待试点首单",
             awaiting_discovery: "已完成首单，等待网站确认可用服务",
             handed_over: "等待独立核对首单",
-            blocked: "发布需要核对",
+            blocked: "发布中断，可在发布记录中恢复",
             rolling_back: "核对回退结果",
           }[job.state] ?? "正在受管发布",
           6,
@@ -920,7 +920,7 @@ function onboardingService({ request_id, input, files, receipt, state }) {
         "已交接",
       );
     default:
-      return stop("当前处理阶段无法核对");
+      return stop("当前处理阶段无效，请重新加载申请");
   }
 }
 handlers["domain-onboarding.lifecycle"] = onboardingService;

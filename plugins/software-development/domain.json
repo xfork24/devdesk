@@ -106,7 +106,6 @@
       "workflow.draft.update",
       "workflow.events.read",
       "workflow.execution.inspect",
-      "workflow.execution.reconcile",
       "workflow.improvement.configure",
       "workflow.improvement.decide",
       "workflow.improvement.experience",
@@ -779,10 +778,6 @@
         "feature.execution.execution.inspect": {
           "kind": "query",
           "target": "workflow.execution.inspect"
-        },
-        "feature.execution.execution.reconcile": {
-          "kind": "command",
-          "target": "workflow.execution.reconcile"
         },
         "feature.execution.improvement.configure": {
           "kind": "command",

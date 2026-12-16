@@ -51,7 +51,7 @@ export const workflowRecordStatus: Record<string, string> = {
   waiting_input: "等待输入",
   waiting_confirmation: "待确认",
   awaiting_acceptance: "待接纳",
-  needs_reconciliation: "待核对",
+  needs_reconciliation: "中断",
   skipped: "已跳过",
   blocked: "受阻",
 };

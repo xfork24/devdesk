@@ -2400,6 +2400,44 @@ pre {
   align-self: flex-end;
   background: var(--devdesk-accent-soft);
 }
+.conversation-bubble.reasoning {
+  background: var(--devdesk-surface-sunken);
+  border: 1px dashed var(--devdesk-border);
+}
+.conversation-thinking {
+  border-radius: var(--devdesk-radius-m);
+  background: color-mix(in srgb, var(--devdesk-surface) 72%, transparent);
+  border: 1px solid var(--devdesk-border-soft);
+  padding: 6px 10px;
+}
+.conversation-thinking-inline {
+  margin-bottom: var(--devdesk-space-4);
+}
+.conversation-thinking > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--devdesk-space-4);
+  cursor: pointer;
+  color: var(--devdesk-text-muted);
+  font-size: 0.9em;
+  user-select: none;
+}
+.conversation-thinking-raw {
+  flex-shrink: 0;
+}
+.conversation-thinking-text {
+  margin-top: var(--devdesk-space-3);
+  padding-top: var(--devdesk-space-3);
+  border-top: 1px solid var(--devdesk-border-soft);
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--devdesk-text-muted);
+  font-size: 0.9em;
+  line-height: 1.55;
+}
 .experience-message {
   padding: 12px 14px;
   border: 1px solid var(--devdesk-border-soft);

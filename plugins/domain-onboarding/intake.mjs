@@ -120,7 +120,7 @@ function intake({ input, files, receipt, state, request_id }) {
       return advance(
         "end",
         { kind: "fail", message: "本次执行已结束，未取得有效签署和交付" },
-        "等待核对",
+        "办理中断",
       );
     return {
       state: { ...state, phase: "poll" },

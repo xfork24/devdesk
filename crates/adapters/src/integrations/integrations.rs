@@ -848,6 +848,16 @@ impl ports::ToolExecutor for NativeTools {
             serde_json::from_value(value).map_err(|_| err("tool_protocol", "核对回执格式不符"))?;
         Ok(Some(receipt))
     }
+    fn stop_for_retry(&self, i: &ToolInvocation) -> Result<bool> {
+        // Docker stop inspects the exact operation again after stopping.
+        // A local launch thread may still be starting or sealing a receipt.
+        self.cancel(i)?;
+        let job = self.jobs.lock().map_err(storage)?.get(&i.id).cloned();
+        match job {
+            Some(job) => Ok(job.result.lock().map_err(storage)?.is_some()),
+            None => Ok(true),
+        }
+    }
     fn cancel(&self, i: &ToolInvocation) -> Result<()> {
         DockerSandbox::new(&self.root)?.stop(&operation(&i.id))
     }

@@ -69,7 +69,7 @@ const stateLabels: Record<string, string> = {
   failed: "失败",
   cancelled: "已取消",
   skipped: "已跳过",
-  needs_reconciliation: "需要核对",
+  needs_reconciliation: "执行中断",
 };
 const approvalStatuses = ["waiting_confirmation", "awaiting_acceptance"];
 
@@ -346,18 +346,54 @@ export function WorkflowInstanceView({
                   result.runtime.status !== "cancelled")),
           )
           .map(async (step: Row) => {
-            const qualified = await request("query.workflow_instance", {
-              id: record.id,
-              project_id: projectId,
-              execution_id: step.id,
-              view: "qualification",
-            });
+            const qualified = await request(
+              "query.workflow_instance",
+              {
+                id: record.id,
+                project_id: projectId,
+                execution_id: step.id,
+                view: "qualification",
+              },
+              { fresh },
+            );
             if (qualified.completion_status?.[step.id]) {
               completionStatus[step.id] = qualified.completion_status[step.id];
               qualifiedSteps.add(step.id);
             }
           }),
       );
+      // A signature can outlive the manager that must accept it. Only
+      // read that manager for a signed gate still awaiting acceptance.
+      const rootId = result.runtime?.root_instance_id || record.id;
+      let failedManager: Row | undefined;
+      if (
+        !result.runtime?.paused &&
+        !result.runtime?.cancel_requested &&
+        result.runtime?.steps?.some((step: Row) => {
+          const gate = completionStatus[step.id];
+          return (
+            approvalStatuses.includes(step.status) &&
+            gate?.human_can_accept === false &&
+            gate?.confirmation &&
+            gate.human_satisfied !== false
+          );
+        })
+      ) {
+        const manager = await request(
+          "query.orchestration",
+          {
+            project_id: projectId,
+            root_instance_id: rootId,
+            view: "current",
+          },
+          { fresh },
+        ).catch(() => undefined);
+        if (
+          manager?.record?.data?.root_instance_id === rootId &&
+          manager.record.data.status === "failed"
+        )
+          failedManager = manager.record;
+      }
       if (epoch.current === current) {
         if (locate) {
           locatedTarget.current = focusKey;
@@ -368,6 +404,7 @@ export function WorkflowInstanceView({
           ...result,
           completion_status: completionStatus,
           qualifiedSteps,
+          failedManager,
           _projectId: projectId,
         });
       }
@@ -548,6 +585,25 @@ export function WorkflowInstanceView({
       .querySelector<HTMLButtonElement>(".workflow-step-toggle")
       ?.focus({ preventScroll: true });
   }, [target.execution_id, open]);
+  async function retryManager(manager: Row) {
+    setBusy(true);
+    setError("");
+    try {
+      await request("orchestration.resume", {
+        project_id: projectId,
+        target: manager.id,
+        expected_revision: manager.revision,
+        command_id: crypto.randomUUID(),
+        payload: { epoch: manager.data.epoch },
+      });
+      await load(true);
+      await refresh();
+    } catch (error) {
+      setError(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   async function act(method: string, payload: Row = {}, execution?: Row) {
     capture();
     beginFeedback();
@@ -555,9 +611,9 @@ export function WorkflowInstanceView({
     setError("");
     try {
       const executionId = execution?.id || payload.execution_id || "";
-      const inspecting = method === "workflow.execution.reconcile";
+      const retrying = method === "workflow.step.retry";
       const original =
-        (!inspecting && drafts.current.get(draftKey(executionId))) ||
+        (!retrying && drafts.current.get(draftKey(executionId))) ||
         baseline(execution);
       const originalPayload = { ...payload };
       if (original.execution) {
@@ -620,10 +676,20 @@ export function WorkflowInstanceView({
         delete next[executionId];
         return next;
       });
-      await load(inspecting);
+      await load(true);
       await refresh();
     } catch (error) {
-      setError(String(error));
+      // Older hosts reject a second command from a stale tab. Refresh
+      // the authoritative qualification instead of leaving a second form.
+      if (
+        method === "workflow.step.confirm" &&
+        String(error).includes("该确切执行与产物已有确认")
+      ) {
+        drafts.current.delete(draftKey(execution?.id || payload.execution_id));
+        await load(true).catch((readError) => setError(String(readError)));
+      } else {
+        setError(String(error));
+      }
     } finally {
       setBusy(false);
       endFeedback();
@@ -826,12 +892,6 @@ export function WorkflowInstanceView({
                     showRecoveryDetails &&
                     (["completed", "cancelled"].includes(runtime.status) ||
                       ["completed", "skipped"].includes(execution.status));
-                  const managerRecovering =
-                    ["needs_manager", "in_flight"].includes(recovery?.status) &&
-                    (completion?.manager_assigned === true ||
-                      completion?.human_can_accept === false);
-                  const childFailed =
-                    execution.failure_code === "child_execution_failed";
                   const retryPending = [
                     "prepared",
                     "inspecting",
@@ -842,8 +902,15 @@ export function WorkflowInstanceView({
                   const readyVersion = approvalStatuses.includes(
                     execution.status,
                   );
+                  const confirmation = completion?.confirmation;
+                  const alreadySigned = Boolean(
+                    confirmation ||
+                    (definition.confirmation === "human" &&
+                      completion?.human_satisfied === true),
+                  );
                   const showApproval =
                     readyVersion &&
+                    !alreadySigned &&
                     !cancellationRequested &&
                     (!recovery ||
                       (recovery.kind === "review_rework" &&
@@ -881,13 +948,10 @@ export function WorkflowInstanceView({
                           confirm,
                         })
                       : null;
-                  const safeTechnicalFailure =
-                    completion?.manual_technical_retry === true;
                   const platformMaterial =
                     execution.status === "waiting_input" &&
                     (execution.failure?.code === "platform_material_needed" ||
                       recovery?.kind === "platform_material");
-                  const confirmation = completion?.confirmation;
                   const humanSatisfied =
                     completion?.human_satisfied ??
                     (definition.confirmation !== "human" || !!confirmation);
@@ -944,15 +1008,27 @@ export function WorkflowInstanceView({
                           className={`workflow-badge workflow-status-${execution.status}`}
                         >
                           {displayText(
-                            showRecoveryDetails
-                              ? stateLabels[execution.status] ||
-                                  execution.status
-                              : recovery?.status === "exhausted"
-                                ? "自动重试额度已用完"
-                                : recovery?.status === "needs_manager"
-                                  ? "待团队主管恢复"
-                                  : stateLabels[execution.status] ||
-                                    execution.status,
+                            readyVersion && alreadySigned
+                              ? "已确认，待接纳"
+                              : retryPending
+                                ? cancellationRequested
+                                  ? "正在停止"
+                                  : execution.status === "queued"
+                                    ? "重试已排队"
+                                    : "正在恢复"
+                                : reconciling
+                                  ? cancellationRequested
+                                    ? "停止未完成"
+                                    : "执行中断"
+                                  : showRecoveryDetails
+                                    ? stateLabels[execution.status] ||
+                                      execution.status
+                                    : recovery?.status === "exhausted"
+                                      ? "自动重试额度已用完"
+                                      : recovery?.status === "needs_manager"
+                                        ? "待团队主管恢复"
+                                        : stateLabels[execution.status] ||
+                                          execution.status,
                           )}
                         </span>
                       </ActionButton>
@@ -973,6 +1049,7 @@ export function WorkflowInstanceView({
                             {execution.round > 1 &&
                               "（返工进入新一轮，技术重试沿用本轮）"}
                             {!past &&
+                              !reconciling &&
                               recovery &&
                               recoveryLabel(recovery) &&
                               " · " + recoveryLabel(recovery)}
@@ -1039,12 +1116,11 @@ export function WorkflowInstanceView({
                             "retry_failed",
                           ].includes(execution.reconciliation.status) ? (
                             <>
-                              {execution.reconciliation.status ===
-                              "retry_failed"
-                                ? "重试未启动："
+                              {cancellationRequested
+                                ? "停止未完成，"
                                 : recoveringSource
-                                  ? "返工未完成："
-                                  : "核对未完成："}
+                                  ? "发布未完成，"
+                                  : "重试未启动，"}
                               <WorkflowReasonText
                                 request={request}
                                 projectId={projectId}
@@ -1057,7 +1133,7 @@ export function WorkflowInstanceView({
                                   (execution.reconciliation.error
                                     ?.message_truncated
                                     ? ""
-                                    : "未取得可确认的执行结果")
+                                    : "上次执行没有返回结果，请重试")
                                 }
                                 truncated={Boolean(
                                   execution.reconciliation.error
@@ -1065,23 +1141,27 @@ export function WorkflowInstanceView({
                                 )}
                                 active={stepOpen}
                               />
-                              {execution.reconciliation.error?.code && (
-                                <span
-                                  title={displayText(
-                                    execution.reconciliation.error.code,
-                                  )}
-                                >
-                                  {`（${displayText(failureCodeLabel(execution.reconciliation.error.code))}）`}
-                                </span>
-                              )}
+                              {execution.reconciliation.error?.code &&
+                                execution.reconciliation.error.code !==
+                                  "needs_reconciliation" && (
+                                  <span
+                                    title={displayText(
+                                      execution.reconciliation.error.code,
+                                    )}
+                                  >
+                                    {`（${displayText(failureCodeLabel(execution.reconciliation.error.code))}）`}
+                                  </span>
+                                )}
                             </>
                           ) : execution.reconciliation.status ===
                             "completed" ? (
-                            "原执行结果核对已完成"
+                            "已恢复原执行结果"
                           ) : recoveringSource ? (
                             "正在恢复原源分支发布…"
+                          ) : cancellationRequested ? (
+                            "正在停止原执行…"
                           ) : (
-                            "正在核对原执行结果…"
+                            "正在恢复此步骤…"
                           )}
                         </p>
                       )}
@@ -1118,6 +1198,19 @@ export function WorkflowInstanceView({
                         >
                           {customConfirmation ?? (
                             <>
+                              {completion?.confirmation_blocked_reason ? (
+                                <p className="error" role="alert">
+                                  当前版本无法审批通过：
+                                  {displayText(
+                                    completion.confirmation_blocked_reason,
+                                  )}
+                                  。请点击「从此步骤返工」修订后再确认。
+                                </p>
+                              ) : unmet ? (
+                                <p className="muted" role="status">
+                                  本步骤自动验收条件尚未满足；请先展开核对产物，确认无误再填写手动批准理由，或点击「从此步骤返工」。
+                                </p>
+                              ) : null}
                               <label>
                                 {displayText(
                                   unmet
@@ -1127,6 +1220,9 @@ export function WorkflowInstanceView({
                                       : "接纳说明",
                                 )}
                                 <textarea
+                                  disabled={Boolean(
+                                    completion?.confirmation_blocked_reason,
+                                  )}
                                   value={reasons[execution.id] || ""}
                                   onChange={(event) => {
                                     beginDraft(execution);
@@ -1141,6 +1237,9 @@ export function WorkflowInstanceView({
                                 type="button"
                                 disabled={
                                   !canSubmit ||
+                                  Boolean(
+                                    completion?.confirmation_blocked_reason,
+                                  ) ||
                                   (unmet && !reasons[execution.id]?.trim())
                                 }
                                 onClick={() =>
@@ -1205,6 +1304,7 @@ export function WorkflowInstanceView({
                                 type="button"
                                 disabled={
                                   busy ||
+                                  retryPending ||
                                   runtime.paused ||
                                   cancellationRequested
                                 }
@@ -1222,33 +1322,10 @@ export function WorkflowInstanceView({
                                 执行步骤
                               </ActionButton>
                             )}
-                            {["failed", "cancelled"].includes(
-                              execution.status,
-                            ) &&
-                            !childFailed &&
-                            (!managerRecovering ||
-                              safeTechnicalFailure ||
-                              recovery?.status === "exhausted" ||
-                              recovery?.status === "external_blocked") ? (
-                              <ActionButton
-                                type="button"
-                                disabled={
-                                  busy || retryPending || cancellationRequested
-                                }
-                                onClick={() =>
-                                  void act(
-                                    "workflow.step.retry",
-                                    { execution_id: execution.id },
-                                    execution,
-                                  )
-                                }
-                              >
-                                重试此步骤
-                              </ActionButton>
-                            ) : null}
                             {(reconciling ||
-                              (execution.status === "failed" &&
-                                childFailed)) && (
+                              ["failed", "cancelled"].includes(
+                                execution.status,
+                              )) && (
                               <ActionButton
                                 type="button"
                                 disabled={
@@ -1258,18 +1335,12 @@ export function WorkflowInstanceView({
                                   cancellationRequested
                                 }
                                 onClick={() => {
-                                  if (
-                                    sourceRework &&
-                                    !window.confirm(
-                                      `DevDesk 会先核对远端。只有该分支仍不存在时，才会发布已经验证过的原提交。\n\n${sourceRework.branch}\n${sourceRework.revision}`,
-                                    )
-                                  )
-                                    return;
                                   void act(
                                     "workflow.step.retry",
                                     {
                                       execution_id: execution.id,
-                                      reason: "从工作流程重试此步骤",
+                                      reason:
+                                        "用户选择重试，接受重新执行可能造成的重复操作",
                                     },
                                     execution,
                                   );
@@ -1288,33 +1359,41 @@ export function WorkflowInstanceView({
                                   disabled={busy || retryPending}
                                   onClick={() =>
                                     void act(
-                                      "workflow.execution.reconcile",
+                                      "workflow.step.retry",
                                       {
                                         execution_id: execution.id,
-                                        resolution: "inspect",
-                                        reason: "流程取消后核对原执行结果",
+                                        reason: "流程已取消，继续处理停止请求",
                                       },
                                       execution,
                                     )
                                   }
                                 >
-                                  核对执行结果
+                                  重试停止
                                 </ActionButton>
                               )}
-                            {((readyVersion && !recovery) || reconciling) && (
+                            {readyVersion &&
+                              alreadySigned &&
+                              completion?.human_can_accept === false &&
+                              !cancellationRequested &&
+                              activeData?.failedManager && (
+                                <ActionButton
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    void retryManager(activeData.failedManager)
+                                  }
+                                >
+                                  重试团队主管
+                                </ActionButton>
+                              )}
+                            {readyVersion && !recovery && (
                               <ActionButton
                                 type="button"
                                 disabled={
                                   busy ||
                                   retryPending ||
                                   cancellationRequested ||
-                                  !readyVersion ||
                                   !humanSatisfied
-                                }
-                                title={
-                                  reconciling
-                                    ? "原执行还没有可核验的交付版本"
-                                    : undefined
                                 }
                                 onClick={() =>
                                   void act(
@@ -1324,7 +1403,7 @@ export function WorkflowInstanceView({
                                       execution_id: execution.id,
                                       input_digest: execution.input_digest,
                                       outputs: execution.outputs,
-                                      reason: "用户核对并接纳此版本",
+                                      reason: "用户接纳此版本",
                                     },
                                     execution,
                                   )
@@ -1334,15 +1413,15 @@ export function WorkflowInstanceView({
                               </ActionButton>
                             )}
                           </div>
-                          {reconciling && cancellationRequested ? (
-                            <p className="muted">
-                              流程已请求取消。核对执行结果只检查停止前发起的操作，不会重试步骤或恢复调度。
-                            </p>
-                          ) : reconciling && !childFailed ? (
-                            <p className="muted">
-                              重试会先检查原执行是否已停止，并保留已提交的结果和可继续使用的工作区改动。接纳此版本需要完整交付通过校验。
-                            </p>
-                          ) : null}
+                          {reconciling &&
+                            !cancellationRequested &&
+                            !retryPending && (
+                              <p className="muted">
+                                {sourceRework
+                                  ? `如果远端分支 ${sourceRework.branch} 不存在，重试会发布原提交 ${sourceRework.revision}。`
+                                  : "重试会沿用本轮输入，保留已有结果和工作区改动。部分外部操作可能重复。"}
+                              </p>
+                            )}
                           {execution.status === "waiting_input" &&
                           !cancellationRequested &&
                           !platformMaterial &&
@@ -1370,7 +1449,7 @@ export function WorkflowInstanceView({
                           {platformMaterial && !past && (
                             <p role="status">
                               {recovery?.status === "exhausted"
-                                ? "原会话的补充轮次已用完，请核对调度 Agent 的恢复记录。"
+                                ? "本轮无法继续补充，等待主管安排下一步。"
                                 : "等待平台材料。调度 Agent 转交已封存的原始材料后继续执行。"}
                             </p>
                           )}
@@ -1383,10 +1462,10 @@ export function WorkflowInstanceView({
                                   ? `${displayText(recovery.reason)} `
                                   : ""}
                                 {recovery.status === "exhausted"
-                                  ? "请核对失败回执和已尝试的修复。"
+                                  ? "自动重试已用完，可手动重试。"
                                   : recovery.reason
                                     ? ""
-                                    : "调度 Agent 将核对执行记录并安排修复和重试。"}
+                                    : "调度 Agent 将安排修复和重试。"}
                               </p>
                             )}
                           {showApproval && (
@@ -1406,6 +1485,16 @@ export function WorkflowInstanceView({
                                 )}
                             </>
                           )}
+                          {readyVersion &&
+                            alreadySigned &&
+                            completion?.human_can_accept === false &&
+                            !cancellationRequested && (
+                              <p role="status">
+                                {activeData?.failedManager
+                                  ? "团队主管执行失败。可重试团队主管，已有确认仍然有效。"
+                                  : "已提交确认，等待团队主管接纳。"}
+                              </p>
+                            )}
                           {confirmation ? (
                             <p role="status">
                               {displayText(

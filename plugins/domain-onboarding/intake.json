@@ -319,10 +319,6 @@
       "kind": "command",
       "target": "workflow.delegation.review"
     },
-    "matter.execution.execution.reconcile": {
-      "kind": "command",
-      "target": "workflow.execution.reconcile"
-    },
     "matter.execution.improvement.configure": {
       "kind": "command",
       "target": "workflow.improvement.configure"

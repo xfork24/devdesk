@@ -133,7 +133,7 @@ fn cancelled_agent_needs_exact_stop_proof_and_no_business_write_access() {
 }
 
 #[test]
-fn requested_retry_after_reconciliation_requires_a_proved_unapplied_failure() {
+fn requested_retry_accepts_proven_technical_cancellations_but_not_an_unknown_decision() {
     let mut execution: StepExecution = serde_json::from_value(json!({
         "id": "execution", "workflow_instance_id": "workflow", "workflow_revision_id": "workflow:1",
         "path": "/review", "step": "review", "round": 1, "sequence": 1,
@@ -156,6 +156,6 @@ fn requested_retry_after_reconciliation_requires_a_proved_unapplied_failure() {
     assert!(!can_retry_after_reconciliation(&execution));
     let failure = execution.failure.as_mut().unwrap();
     failure.effect = ExecutionFailureEffect::NotApplied;
-    failure.code = "unrelated_cancelled_execution".into();
-    assert!(!can_retry_after_reconciliation(&execution));
+    failure.code = "provider_unavailable".into();
+    assert!(can_retry_after_reconciliation(&execution));
 }

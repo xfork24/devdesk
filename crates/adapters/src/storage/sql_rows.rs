@@ -121,7 +121,10 @@ pub(super) fn load_rows<T: DeserializeOwned>(
             payload_store::restore_governance(conn, &kind, &mut value["data"])?;
         }
         if table == "conversation_events"
-            && matches!(value["kind"].as_str(), Some("user" | "tool" | "assistant"))
+            && matches!(
+                value["kind"].as_str(),
+                Some("user" | "tool" | "assistant" | "reasoning")
+            )
         {
             let text = value["content"]
                 .take()

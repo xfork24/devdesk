@@ -97,6 +97,15 @@ impl DomainReader for ProjectReader {
         release::preconfirm(&workspace, engine, resources, payload)
     }
 
+    fn confirmation_block_reason(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        let workspace = self.workspace.upgrade()?;
+        release::confirmation_block_reason(&workspace, engine, resources)
+    }
+
     fn project_service_receipt_key(
         &self,
         request: &devdesk_core::PlatformToolRequest,

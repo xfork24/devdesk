@@ -5558,6 +5558,18 @@
             "null"
           ]
         },
+        "step_session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "previous_execution_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "session_id": {
           "type": [
             "string",
@@ -5661,7 +5673,14 @@
           "additionalProperties": false
         },
         "runtime_context": {
-          "$ref": "#/$defs/WorkflowRuntimeContext"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/WorkflowRuntimeContext"
+            },
+            {
+              "$ref": "#/$defs/WorkflowRetryContext"
+            }
+          ]
         },
         "failure": {
           "anyOf": [
@@ -6619,9 +6638,138 @@
       },
       "additionalProperties": false
     },
+    "WorkflowStepSession": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "previous_execution_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prior_rounds": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "root_instance_id": {
+          "type": "string"
+        },
+        "steps": {
+          "type": "array"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "parent": {
+          "type": "object"
+        },
+        "completion_check": {
+          "type": "object"
+        },
+        "history_read": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "round",
+        "previous_execution_id",
+        "prior_rounds"
+      ],
+      "additionalProperties": false
+    },
+    "WorkflowRetryContext": {
+      "type": "object",
+      "minProperties": 1,
+      "properties": {
+        "step_session": {
+          "$ref": "#/$defs/WorkflowStepSession"
+        },
+        "retry_drafts": {
+          "type": "array"
+        },
+        "rework_failure": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "reconciliation_request_id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
     "WorkflowRuntimeContext": {
       "type": "object",
       "properties": {
+        "step_session": {
+          "$ref": "#/$defs/WorkflowStepSession"
+        },
+        "retry_drafts": {
+          "type": "array"
+        },
+        "rework_failure": {
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "reconciliation_request_id": {
+          "type": "string"
+        },
+        "human_exceptions": {
+          "type": "array"
+        },
+        "technical_recovery": {
+          "type": "boolean"
+        },
+        "repair_protocol": {
+          "type": "integer"
+        },
+        "review_human_input": {
+          "type": "boolean"
+        },
+        "repair_history": {
+          "type": "array"
+        },
+        "retry_instruction": {
+          "type": "object"
+        },
+        "manager_retry": {
+          "type": "object"
+        },
+        "workspace_policy": {
+          "type": "object"
+        },
+        "test_execution_policy": {
+          "type": "object"
+        },
+        "independent_test_failure": {
+          "type": "object"
+        },
+        "service_results": {
+          "type": "array"
+        },
+        "service_status": {
+          "type": "object"
+        },
+        "delegation_receipts": {
+          "type": [
+            "array",
+            "object"
+          ]
+        },
         "binding": {
           "type": [
             "object",

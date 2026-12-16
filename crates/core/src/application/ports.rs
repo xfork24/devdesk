@@ -407,6 +407,16 @@ pub trait DomainReader: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Read-only advisory check for whether a waiting confirmation gate is
+    /// currently blocked before the operator attempts to approve it.
+    fn confirmation_block_reason(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+    ) -> Option<String> {
+        None
+    }
+
     /// Only synchronous, single-record services can opt in. The record must
     /// be immutable once written and contain the exact service receipt.
     fn project_service_receipt_key(
@@ -526,6 +536,10 @@ pub trait ToolExecutor: Send + Sync {
         _reconcile_args: &Value,
     ) -> Result<Option<devdesk_domain::ToolReceipt>> {
         Ok(None)
+    }
+    /// True only after the original writer can no longer start or write.
+    fn stop_for_retry(&self, _invocation: &devdesk_domain::ToolInvocation) -> Result<bool> {
+        Err(err("unsupported", "此工具执行器无法验证原调用已停止"))
     }
     fn cancel(&self, invocation: &devdesk_domain::ToolInvocation) -> Result<()>;
     fn discover(

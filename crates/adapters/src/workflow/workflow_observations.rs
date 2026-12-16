@@ -111,7 +111,9 @@ pub(super) fn session_rounds(conn: &Connection, key: &str) -> Result<Value> {
                  AND json_type(task.data,'$.task.supplemental_input')='text')),
             'calls',json((SELECT json_group_array(json_object(
                 'id',c.id,'tool',c.name,'status',json_extract(c.data,'$.status'),
-                'effect',json_extract(c.data,'$.remote_effect'),
+                'retry_abandoned_by',json_extract(c.data,'$.retry_abandoned_by'),
+            'execution_id',json_extract(c.data,'$.request.caller.execution_id'),
+            'effect',json_extract(c.data,'$.remote_effect'),
                 'receipt_digest',json_extract(c.data,'$.receipt_digest'),
                 'error',json_extract(c.data,'$.error.code'),
                 'message',substr(json_extract(c.data,'$.error.message'),1,1024)))

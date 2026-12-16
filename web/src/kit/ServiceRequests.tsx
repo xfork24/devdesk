@@ -6,7 +6,7 @@ const stages: Record<string, string> = {
   queued: "已受理",
   running: "办理中",
   waiting_interaction: "待补充",
-  blocked: "待核对",
+  blocked: "办理中断",
   cancelling: "正在停止",
   cancelled: "已取消",
   completed: "已交付",

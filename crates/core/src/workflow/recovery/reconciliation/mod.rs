@@ -16,6 +16,7 @@ mod driver;
 mod observation;
 mod predicates;
 mod repair_and_failure;
+mod retry_calls;
 mod unstarted_input;
 
 pub use predicates::interrupted_agent_retry_safe;
@@ -23,6 +24,9 @@ use predicates::*;
 #[derive(Serialize, Deserialize)]
 pub(super) enum ReconciliationFact {
     Pending,
+    InterruptedTool {
+        receipt: Option<ToolReceipt>,
+    },
     Platform {
         receipt: Value,
     },

@@ -31,9 +31,9 @@ const FAILURE_CODE_LABELS: Record<string, string> = {
   domain_evidence_rejected: "验收证据未通过",
   project_regression_environment: "回归测试环境失败",
   project_regression_assertion: "回归测试断言失败",
-  human_effect_decision: "人工核对已裁定",
-  needs_reconciliation: "等待结果核对",
-  result_unknown: "结果待核对",
+  human_effect_decision: "已记录恢复决定",
+  needs_reconciliation: "执行中断",
+  result_unknown: "未收到执行结果",
   execution_failed: "执行失败",
   blocked: "前置条件未满足",
 };

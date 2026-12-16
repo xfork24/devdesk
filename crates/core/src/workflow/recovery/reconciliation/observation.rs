@@ -177,7 +177,8 @@ impl Engine {
                     evidence: text(&attempt.data, "evidence")?,
                 });
             }
-            if is_original_agent_turn(resources, &value)
+            if !manual_inspection(attempt)
+                && is_original_agent_turn(resources, &value)
                 && stopped_agent_failure_without_effect(&session, &value)
             {
                 return Ok(ReconciliationFact::ReadOnlyAgentFailed { observation: value });
@@ -188,18 +189,18 @@ impl Engine {
                     "step_platform_calls",
                     &resources.execution.id,
                 )?;
-                if stopped_agent_can_preserve_workspace(&session, &value)
-                    || stopped_read_only_turn_without_calls(&session, &value, ledger.revision)
-                {
+                if can_restart_interrupted_agent(&session, &value, &ledger, attempt) {
                     return Ok(ReconciliationFact::InterruptedAgent { observation: value });
                 }
             }
             return Err(err(
                 "needs_reconciliation",
-                if value["turn"]["status"] == "failed" {
-                    "原执行已失败并停止，但内部调用或工作区尚未结算。"
+                if !is_original_agent_turn(resources, &value) {
+                    "步骤或交付已变化，请刷新后查看当前执行。"
+                } else if !stopped_agent_turn(&session, &value) {
+                    "原执行器尚未释放，请在停止后重试。"
                 } else {
-                    "原轮次没有可接纳的完整交付。只有原执行器已停止且工具调用均可核对时，才可重试原步骤。请在执行记录查看停止和工具回执。"
+                    "原工具调用尚未结束，请在工具恢复后重试。"
                 },
             ));
         }
@@ -341,17 +342,40 @@ impl Engine {
             invocation.operation_id.as_deref() == Some(resources.execution.id.as_str()),
             "外部工具不属于原执行",
         )?;
-        if let Ok(receipt) = serde_json::from_value::<ToolReceipt>(call.data["receipt"].clone()) {
-            return Ok(ReconciliationFact::External { receipt });
+        let mut receipt = serde_json::from_value::<ToolReceipt>(call.data["receipt"].clone()).ok();
+        if receipt.is_none() {
+            receipt = self
+                .tool_executor
+                .as_ref()
+                .ok_or_else(|| err("unsupported", "缺少外部工具执行器"))?
+                .inspect(&invocation)?;
         }
-        self.tool_executor
-            .as_ref()
-            .ok_or_else(|| err("unsupported", "缺少外部工具执行器"))?
-            .inspect(&invocation)
-            .map(|r| {
-                r.map_or(ReconciliationFact::Pending, |receipt| {
-                    ReconciliationFact::External { receipt }
-                })
-            })
+        if manual_inspection(attempt)
+            && !root.instance.cancel_requested
+            && call.data["status"] == "needs_reconciliation"
+            && call.data["remote_effect"] != "applied"
+            && receipt
+                .as_ref()
+                .is_none_or(|r| !r.success && r.remote_effect == "unknown")
+        {
+            let executor = self
+                .tool_executor
+                .as_ref()
+                .ok_or_else(|| err("unsupported", "缺少外部工具执行器"))?;
+            if !executor.stop_for_retry(&invocation)? {
+                return Err(err("retry_writer_active", "正在停止原工具执行器"));
+            }
+            // A successful receipt can arrive while the writer is stopping.
+            receipt = executor.inspect(&invocation)?.or(receipt);
+            if receipt
+                .as_ref()
+                .is_none_or(|r| !r.success && r.remote_effect == "unknown")
+            {
+                return Ok(ReconciliationFact::InterruptedTool { receipt });
+            }
+        }
+        Ok(receipt.map_or(ReconciliationFact::Pending, |receipt| {
+            ReconciliationFact::External { receipt }
+        }))
     }
 }

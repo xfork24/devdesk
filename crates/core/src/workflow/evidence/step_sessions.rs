@@ -426,7 +426,17 @@ pub(crate) fn read_round(
     Ok(chunk)
 }
 
-fn deterministic(code: &str) -> bool {
+fn deterministic(code: &str, manual_retry: bool) -> bool {
+    // These may reflect a temporary handler, model or service failure.
+    // Real validation runs again under the frozen contract.
+    if manual_retry
+        && matches!(
+            code,
+            "blocked" | "output_invalid" | "domain_handler_rejected"
+        )
+    {
+        return false;
+    }
     matches!(
         code,
         "schema_validation"
@@ -443,7 +453,11 @@ fn deterministic(code: &str) -> bool {
 
 /// Validation feedback and wording of a retry are not evidence that a failed
 /// operation has changed. A technical/transient rejection can be retried.
-pub(crate) fn guard_tool_retry(resources: &WorkflowResources, step: &StepDefinition) -> Result<()> {
+pub(crate) fn guard_tool_retry(
+    resources: &WorkflowResources,
+    step: &StepDefinition,
+    manual_retry: bool,
+) -> Result<()> {
     let StepExecutor::Tool { tool_ref, .. } = &step.executor else {
         return Ok(());
     };
@@ -462,10 +476,12 @@ pub(crate) fn guard_tool_retry(resources: &WorkflowResources, step: &StepDefinit
         if failure.effect == ExecutionFailureEffect::Applied && !repeatable {
             return Err(err(
                 "operation_already_applied",
-                format!("操作已生效，请核对原回执 {} 并补证", failure.source_ref),
+                format!("操作已生效，不会重复执行。原回执为 {}", failure.source_ref),
             ));
         }
-        if failure.effect == ExecutionFailureEffect::NotApplied && deterministic(&failure.code) {
+        if failure.effect == ExecutionFailureEffect::NotApplied
+            && deterministic(&failure.code, manual_retry)
+        {
             return Err(err(
                 "duplicate_repair_action",
                 format!(
@@ -478,8 +494,14 @@ pub(crate) fn guard_tool_retry(resources: &WorkflowResources, step: &StepDefinit
     Ok(())
 }
 
-fn repeated_operation(rows: &[Value], basis: &str, read_only: bool) -> Option<Error> {
+fn repeated_operation(
+    rows: &[Value],
+    basis: &str,
+    read_only: bool,
+    retry_execution: Option<&str>,
+) -> Option<Error> {
     for prior in rows {
+        let manual_retry = retry_execution.is_some_and(|id| prior["execution_id"] != id);
         let Some(original) = prior["call_id"].as_str() else {
             return Some(err(
                 "needs_reconciliation",
@@ -496,6 +518,14 @@ fn repeated_operation(rows: &[Value], basis: &str, read_only: bool) -> Option<Er
                     ),
                 ));
             }
+            if manual_retry
+                && prior["status"] == "cancelled"
+                && prior["retry_abandoned_by"].is_string()
+            {
+                // The original local grant was revoked by an explicit retry.
+                // Keep checking earlier attempts for a successful write.
+                continue;
+            }
             if prior["effect"] != "not_applied"
                 || !matches!(prior["status"].as_str(), Some("failed" | "cancelled"))
             {
@@ -507,9 +537,11 @@ fn repeated_operation(rows: &[Value], basis: &str, read_only: bool) -> Option<Er
         }
         let error = &prior["error"];
         let code = error["code"].as_str().unwrap_or("");
-        if (deterministic(code)
+        if (deterministic(code, manual_retry)
             || code == "dispatch_failed"
-                && error["message"]["code"].as_str().is_some_and(deterministic))
+                && error["message"]["code"]
+                    .as_str()
+                    .is_some_and(|code| deterministic(code, manual_retry)))
             && (code == "schema_validation" || prior["basis"] == basis)
         {
             return Some(err(
@@ -598,13 +630,36 @@ pub(crate) fn guard_operation(
         .as_ref()
         .and_then(Value::as_array)
         .ok_or_else(|| err("storage", "原工具操作记录不可核对"))?;
+    let manual_retry = if let Some(previous) = &e.retry_of {
+        let selected = one(
+            engine.store.as_ref(),
+            "workflow_reconciliation_latest",
+            previous,
+        )?;
+        *reads = reads.merge([version(&selected)])?;
+        selected.value.as_ref().is_some_and(|row| {
+            let data = &row["data"];
+            data["issuer"] == "kernel_reconciliation"
+                && data["actor"]["kind"] == "human"
+                && data["retry_requested"] == true
+                && data["retry_execution_id"] == e.id
+                && data["instance_id"] == resources.record.id
+        })
+    } else {
+        false
+    };
     source["step_session_id"] = json!(session);
     source["session_round"] = json!(e.session_round);
     source["operation_basis"] = json!(basis);
     if rejection
         .as_ref()
         .is_none_or(|error| error.code == "schema_validation")
-        && let Some(duplicate) = repeated_operation(attempts, &basis, request.read_only_call())
+        && let Some(duplicate) = repeated_operation(
+            attempts,
+            &basis,
+            request.read_only_call(),
+            manual_retry.then_some(e.id.as_str()),
+        )
     {
         // A locally denied duplicate cannot itself become a future effect.
         source["suppressed_digest"] = json!(operation);
@@ -819,7 +874,7 @@ mod tests {
         let mut row = json!({"call_id":"original","effect":"not_applied","basis":"frozen","status":"failed",
             "error":{"code":"invalid_params","message":"missing required field"}});
         let check = |row: &Value, basis: &str, read_only: bool| {
-            repeated_operation(std::slice::from_ref(row), basis, read_only).map(|e| e.code)
+            repeated_operation(std::slice::from_ref(row), basis, read_only, None).map(|e| e.code)
         };
         assert_eq!(
             check(&row, "frozen", false).as_deref(),
@@ -831,6 +886,12 @@ mod tests {
             check(&row, "updated-material", false).as_deref(),
             Some("duplicate_repair_action")
         );
+        assert!(repeated_operation(&[row.clone()], "frozen", false, Some("retry")).is_some());
+        for code in ["blocked", "output_invalid", "domain_handler_rejected"] {
+            row["error"]["code"] = json!(code);
+            assert!(check(&row, "frozen", false).is_some());
+            assert!(repeated_operation(&[row.clone()], "frozen", false, Some("retry")).is_none());
+        }
         row["error"]["code"] = json!("storage_busy");
         assert_eq!(check(&row, "frozen", false), None);
         row["effect"] = json!("unknown");
@@ -838,7 +899,24 @@ mod tests {
             check(&row, "new", false).as_deref(),
             Some("needs_reconciliation")
         );
+        let retired = json!({"call_id":"lost","effect":"unknown","status":"cancelled","retry_abandoned_by":"request"});
+        assert!(check(&retired, "frozen", false).is_some());
+        assert!(
+            repeated_operation(
+                std::slice::from_ref(&retired),
+                "frozen",
+                false,
+                Some("retry")
+            )
+            .is_none()
+        );
         row["effect"] = json!("applied");
+        assert_eq!(
+            repeated_operation(&[retired, row.clone()], "frozen", false, Some("retry"))
+                .unwrap()
+                .code,
+            "operation_already_applied"
+        );
         row["status"] = json!("succeeded");
         assert_eq!(
             check(&row, "new", false).as_deref(),

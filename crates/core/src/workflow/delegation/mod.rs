@@ -598,10 +598,12 @@ pub(crate) fn completion_guard(engine: &Engine, root: &str) -> Result<ResourceVe
         .store
         .read_resources(&[key(&format!("root:{root}"))])?
         .remove(0);
-    require(
-        value(&row)["pending"].as_array().is_none_or(Vec::is_empty),
-        "受托工作尚未签收，不能完成",
-    )?;
+    if value(&row)["pending"]
+        .as_array()
+        .is_some_and(|ids| !ids.is_empty())
+    {
+        return Err(err("delegation_pending", "受托工作尚未签收，不能完成"));
+    }
     Ok(version(&row))
 }
 
