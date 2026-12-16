@@ -436,6 +436,30 @@ impl Engine {
                 Some((&configuration, &workflow, &inputs)),
             );
         }
+        for (port, value) in &inputs {
+            let definition = plan
+                .document
+                .inputs
+                .get(port)
+                .and_then(|input| plan.definitions.get(&input.delivery_ref))
+                .ok_or_else(|| err("configuration_required", "输入类型不在冻结闭包中"))?;
+            let id = format!("workflow-input-delivery:{instance_id}:{port}");
+            let manifest =
+                commit.delivery_manifest(&id, &plan, None, definition, value, "sealed")?;
+            let mut input = record(
+                "workflow_input_delivery",
+                instance_id.clone(),
+                owner.scope.clone(),
+                definition.name.clone(),
+                1,
+                None,
+                json!({"instance_id":instance_id,"port":port,"delivery":manifest,
+                "source":{"owner_id":owner.id,"command_id":c.command_id}}),
+                true,
+            );
+            input.id = id;
+            commit.insert_record(&input)?;
+        }
         let steps = plan
             .document
             .steps
