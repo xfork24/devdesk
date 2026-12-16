@@ -49,20 +49,25 @@ def build_upgrade_source(directory):
     index = json.loads(manifest.read_text())
     # Use the real retained workflow and Standard. Relabelling v20 as v19
     # duplicates the existing v19 identity and loses its original contract.
-    removed = set()
+    removed = {}
     for kind, key in [('workflow', 'workflow_ref'), ('workflow', 'task_workflow_ref'),
                       ('standard', 'standard_ref')]:
         identity, revision = refs[key].rsplit(':', 1)
-        previous = f'{identity}:{int(revision) - 1}'
+        cutoff = int(revision)
+        previous = f'{identity}:{cutoff - 1}'
         by_ref = {}
-        for name in index['types'][kind]:
+        to_remove = []
+        for name in list(index['types'][kind]):
             source = json.loads((catalog / name).read_text())
-            by_ref[f"{source['identity']}:{source['revision']}"] = name
+            ref = f"{source['identity']}:{source['revision']}"
+            by_ref[ref] = name
+            if source['identity'] == identity and int(source['revision']) >= cutoff:
+                to_remove.append((ref, name))
         assert previous in by_ref, previous
-        current = by_ref[refs[key]]
-        index['types'][kind].remove(current)
-        (catalog / current).unlink()
-        removed.add(refs[key])
+        for ref, name in to_remove:
+            index['types'][kind].remove(name)
+            (catalog / name).unlink()
+            removed[ref] = previous
         refs[key] = previous
     for path in (package / 'entity-types').glob('*.json'):
         entities = json.loads(path.read_text())
@@ -76,6 +81,12 @@ def build_upgrade_source(directory):
     descriptor = package / 'domain.json'
     metadata = json.loads(descriptor.read_text())
     metadata['version'] = '0.0.0'
+    for service in metadata.get('services', []):
+        for dep in service.get('dependencies', []):
+            if 'workflows' in dep:
+                dep['workflows'] = list(dict.fromkeys(
+                    removed.get(ref, ref) for ref in dep['workflows']
+                ))
     descriptor.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + '\n')
     sdk = ROOT / 'sdk/domain'
     cli = ['node', str(sdk / 'cli/devdesk-domain.mjs')]
@@ -522,8 +533,15 @@ sys.exit(1)
             # Projects on the previous revision retain its Standard for replay.
             previous_standard = defaults_a['standard_ref']
             assert previous_standard != standard
-            assert sorted(s['id'] for s in active['sources'] if s['type'] == 'standard') == sorted(
-                [previous_standard, standard])
+            active_standards = {s['id'] for s in active['sources'] if s['type'] == 'standard'}
+            catalog_root = ROOT / 'plugins/software-development/catalog'
+            manifest_standards = {
+                f"{item['identity']}:{item['revision']}"
+                for name in json.loads((catalog_root / 'manifest.json').read_text())['types']['standard']
+                for item in [json.loads((catalog_root / name).read_text())]
+            }
+            assert previous_standard in active_standards and standard in active_standards, active_standards
+            assert active_standards == manifest_standards, (active_standards, manifest_standards)
             empty_project = rpc('project.create', {'command_id':'http-unconfigured-project','payload':{'title':'尚未设置执行规范'}})['id']
             empty_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),
                 'type_ref':feature_type,'command_id':'http-unconfigured-draft','expected_revision':0,'data':{'title':'禁止以默认流程启动'}})
