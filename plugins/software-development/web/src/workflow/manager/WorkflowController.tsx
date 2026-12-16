@@ -130,12 +130,31 @@ export function WorkflowController({
           orchestration,
           driverSummary,
         ]);
+        const controllerRecord = next?.record?.data;
+        const sessionId = controllerRecord?.session_id;
+        const controllerStatus = controllerRecord?.status;
+        const managerSession =
+          sessionId &&
+          ["paused", "needs_reconciliation", "failed", "budget_exhausted"].includes(
+            controllerStatus,
+          )
+            ? await request(
+                "query.session",
+                { id: sessionId, project_id: projectId, limit: 1 },
+                options,
+              ).catch(() => undefined)
+            : undefined;
+        const managerHandoffBlocked = Boolean(
+          managerSession?.active_turn ||
+            managerSession?.executions?.some((e: Row) => !e.writer_revoked),
+        );
         const publish = (driver: Row) => {
           if (ticket !== epoch.current) return;
           const value = {
             ...next,
             _projectId: projectId,
             _rootId: rootId,
+            managerHandoffBlocked,
             driver: driver.driver,
             driverWaiting: driver.waiting || [],
             approvals: driver.approvals || [],
@@ -1163,7 +1182,11 @@ export function WorkflowController({
                 busy ||
                 !data ||
                 (!managerAgent && !managerPermission) ||
-                (!workspaceOnly && data?.record?.data.status === "active")
+                (!workspaceOnly &&
+                  ["active", "needs_reconciliation", "closed"].includes(
+                    data?.record?.data.status,
+                  )) ||
+                Boolean(data?.managerHandoffBlocked)
               }
               onClick={() =>
                 void (workspaceOnly
@@ -1250,22 +1273,48 @@ export function WorkflowController({
           </div>
         </form>
       )}
-      {interactive && controller && (
-        <ActionButton
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            void act(
-              controller.status === "active"
-                ? "orchestration.takeover"
-                : "orchestration.resume",
-            )
-          }
-        >
-          {displayText(
-            controller.status === "active" ? "人工接管" : "恢复团队主管",
+      {interactive && controller && controller.status !== "closed" && (
+        <>
+          {controller.status === "active" && (
+            <ActionButton
+              type="button"
+              disabled={busy}
+              onClick={() => void act("orchestration.takeover")}
+            >
+              人工接管
+            </ActionButton>
           )}
-        </ActionButton>
+          {controller.status === "needs_reconciliation" && (
+            <>
+              <p role="status" className="notice">
+                原团队主管轮次中断且结果未知，需先停止并核对原轮次；待原轮次与
+                worker 完全结束后才可恢复团队主管。
+              </p>
+              <ActionButton
+                type="button"
+                disabled={busy}
+                onClick={() => void act("orchestration.takeover")}
+              >
+                停止中断轮次并接管
+              </ActionButton>
+            </>
+          )}
+          {!["active", "needs_reconciliation"].includes(controller.status) &&
+            (data?.managerHandoffBlocked ? (
+              <p role="status" className="notice">
+                原团队主管轮次或 worker
+                仍在停止核对中，请稍候刷新，完全结束后将显示“恢复团队主管”。
+              </p>
+            ) : (
+              <ActionButton
+                type="button"
+                disabled={busy}
+                onClick={() => void act("orchestration.resume")}
+              >
+                恢复团队主管
+              </ActionButton>
+            ))}
+        </>
       )}
       {readError && (
         <p role="status" className="notice" title={displayText(readError)}>
