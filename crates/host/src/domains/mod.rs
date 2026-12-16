@@ -43,6 +43,18 @@ impl DomainReader for ProjectReader {
         release::controller_update(engine, root, observed)
     }
 
+    fn workflow_service_catalog(
+        &self,
+        root: &devdesk_core::extension_runtime::WorkflowHeaderFacts,
+        request: &Value,
+    ) -> devdesk_domain::Result<Value> {
+        let w = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        crate::services::controller::catalog(&w, root, request)
+    }
+
     fn confirmation_reads(
         &self,
         engine: &devdesk_core::Engine,

@@ -375,6 +375,16 @@ pub trait DomainReader: Send + Sync {
         Ok(None)
     }
 
+    /// Resolve only package-declared and operator-bound dependencies. The
+    /// workflow identity comes from the trusted root, never from the tool.
+    fn workflow_service_catalog(
+        &self,
+        _root: &crate::extension_runtime::WorkflowHeaderFacts,
+        _request: &Value,
+    ) -> Result<Value> {
+        Ok(serde_json::json!({"items":[]}))
+    }
+
     /// Common validation for direct, requested, and conversational signatures.
     /// Return any additional records that must still match when the signer commits.
     fn confirmation_reads(
