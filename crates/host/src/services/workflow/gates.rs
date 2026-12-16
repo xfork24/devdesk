@@ -307,6 +307,62 @@ fn snapshot(w: &Workspace, r: &Value) -> Result<Value> {
         json!({"bindings":bindings,"progress":v["progress"],"questions":questions,"decisions":decisions,"jobs":jobs}),
     )
 }
+/// A private consultation may return only an explicitly exported, completed
+/// port of its own workflow. The package cannot select an arbitrary step,
+/// unsent draft or project record, or use this operation as approval evidence.
+fn result_port(w: &Workspace, r: &Value, fixed: &Value) -> Result<Value> {
+    use devdesk_core::extension_runtime::{WorkflowHeaderFacts, one, restored};
+    use devdesk_domain::StepExecutionStatus;
+    require(
+        r["contract"]["internal"] == true && r["parent_request_id"].is_string(),
+        "需要受托内部服务",
+    )?;
+    let engine = w.project_engine(Some(text(r, "project_id")?))?;
+    let root = r["workflows"][0].as_str().ok_or_else(denied)?;
+    let h = WorkflowHeaderFacts::read(&engine, root)?;
+    require(
+        h.instance.status == StepExecutionStatus::Completed
+            && h.instance.owner_id == r["id"]
+            && !h.instance.cancel_requested
+            && h.instance.root_instance_id == root,
+        "原受托流程尚未完成",
+    )?;
+    let binding = h
+        .instance
+        .plan
+        .document
+        .outputs
+        .get(text(fixed, "port")?)
+        .ok_or_else(denied)?;
+    let step = h
+        .instance
+        .steps
+        .iter()
+        .find(|s| s.step == binding.step && s.status == StepExecutionStatus::Completed)
+        .ok_or_else(denied)?;
+    let id = step.outputs.get(&binding.port).ok_or_else(denied)?;
+    let doc = restored(&engine, &one(engine.store.as_ref(), "governance", id)?)?;
+    let data = &doc.data;
+    let proof = &data["provenance"];
+    require(
+        doc.immutable
+            && doc.r#type == "workflow_output"
+            && doc.definition_id == step.id
+            && data["execution_id"] == step.id
+            && data["input_digest"] == step.input_digest
+            && data["port"] == binding.port
+            && data["delivery_ref"] == fixed["delivery_ref"]
+            && proof["spec_refs"].as_array().is_some_and(|a| !a.is_empty())
+            && proof["value_digest"] == hash(&data["value"]),
+        "服务输出与冻结交付依据不符",
+    )?;
+    Ok(
+        json!({"delivery":{"workflow_id":root,"execution_id":step.id,"output_id":id,"input_digest":step.input_digest,
+        "delivery_ref":data["delivery_ref"],"spec_refs":proof["spec_refs"],"value_digest":proof["value_digest"]},
+        "value":data["value"]}),
+    )
+}
+
 fn principal(app: &App, r: &Value, subject: &str) -> Result<sessions::Principal> {
     if app.sessions.private_policy_active()? || r["status"] != "running" {
         return Err(denied());
@@ -336,6 +392,7 @@ pub(super) fn execute(
     let binding = text(fixed, "binding")?;
     match (binding, target) {
         ("snapshot", "query.workflow_release") => return snapshot(&w, r),
+        ("result", "query.workflow_instance") => return result_port(&w, r, fixed),
         ("tickets", "query.workflow_delegation") => {
             let result = invoke(app, r, target, json!({"root":root}))?;
             let items=result["items"].as_array().ok_or_else(invalid)?.iter().map(|row|{
