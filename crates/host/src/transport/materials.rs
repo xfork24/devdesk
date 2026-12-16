@@ -626,6 +626,133 @@ mod tests {
         json!({"upload_id":id["upload_id"],"offset":offset,"sha256":MaterialRef::digest(data)})
     }
 
+    fn material_rows(engine: &Engine, query: &str) -> i64 {
+        let db = rusqlite::Connection::open_with_flags(
+            PathBuf::from(engine.store.root()).join("project.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        db.query_row(query, [], |r| r.get(0)).unwrap()
+    }
+    fn body_count(engine: &Engine) -> i64 {
+        material_rows(
+            engine,
+            "SELECT count(*) FROM artifacts WHERE relative_path LIKE '%/materials/%.bin'",
+        )
+    }
+
+    #[test]
+    fn one_original_survives_rename_service_relay_and_restart_but_grants_can_be_revoked() {
+        let root = tempfile::tempdir().unwrap();
+        let open =
+            || Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let (a, b, c, first, grant, relay) = {
+            let w = open();
+            let a = create(&w, "origin");
+            let b = create(&w, "receiver");
+            let c = create(&w, "consumer");
+            let src = w.project_engine(Some(&a)).unwrap();
+            let dest = w.project_engine(Some(&b)).unwrap();
+            let other = w.project_engine(Some(&c)).unwrap();
+            let first = src
+                .seal_scoped_material(&a, "first.csv", "result", "request-a", b"a,b")
+                .unwrap();
+            let renamed = src
+                .seal_scoped_material(&a, "again.csv", "result", "request-a", b"a,b")
+                .unwrap();
+            let delivery = src.material_delivery(&first).unwrap().unwrap();
+            assert_eq!(delivery.source, first);
+            assert_eq!(delivery.owner.project_id, a);
+            assert_eq!(delivery.spec_refs, ["builtin-devdesk-spec-file:1"]);
+            assert_eq!(
+                Some(&delivery),
+                src.material_delivery(&renamed).unwrap().as_ref()
+            );
+            assert_eq!(body_count(&src), 1);
+            let unrelated = src
+                .seal_scoped_material(&a, "first.csv", "result", "request-b", b"a,b")
+                .unwrap();
+            assert_ne!(
+                src.material_delivery(&unrelated).unwrap(),
+                Some(delivery.clone())
+            );
+            assert_eq!(body_count(&src), 2);
+            let grant = src
+                .forward_service_file(&dest, &renamed, "service-1", "input")
+                .unwrap();
+            let relay = dest
+                .forward_service_file(&other, &grant, "service-2", "input")
+                .unwrap();
+            assert_eq!(
+                dest.material_delivery(&grant).unwrap(),
+                Some(delivery.clone())
+            );
+            assert_eq!(
+                other.material_delivery(&relay).unwrap(),
+                Some(delivery.clone())
+            );
+            let mut bad = delivery.clone();
+            bad.spec_refs.clear();
+            assert!(bad.validate(&relay).is_err());
+            bad = delivery;
+            bad.owner.project_id = c.clone();
+            assert!(bad.validate(&relay).is_err());
+            assert!(other.read_material(&first).is_err());
+            assert_eq!(other.read_material(&relay).unwrap(), b"a,b");
+            for e in [&dest, &other] {
+                assert_eq!(body_count(e), 0);
+                assert!(
+                    !PathBuf::from(e.store.root())
+                        .join(format!(
+                            "artifacts/project-{}/root/materials",
+                            e.store.project_id().unwrap()
+                        ))
+                        .exists()
+                );
+            }
+            (a, b, c, first, grant, relay)
+        };
+        let w = open();
+        let src = w.project_engine(Some(&a)).unwrap();
+        let dest = w.project_engine(Some(&b)).unwrap();
+        let other = w.project_engine(Some(&c)).unwrap();
+        assert_eq!(other.read_material(&relay).unwrap(), b"a,b");
+        dest.revoke_material(&grant, &a, "revoke", "alice").unwrap();
+        assert!(dest.read_material(&grant).is_err());
+        assert!(other.read_material(&relay).is_err());
+        assert!(other.material_delivery(&relay).is_err());
+        assert_eq!(src.read_material(&first).unwrap(), b"a,b");
+    }
+
+    #[test]
+    fn rejected_upload_is_auditable_but_never_has_a_valid_grant() {
+        let root = tempfile::tempdir().unwrap();
+        let w =
+            Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
+        let a = create(&w, "invalid");
+        let src = w.project_engine(Some(&a)).unwrap();
+        let data = b"not a pdf";
+        let mut params = request(data);
+        params["name"] = json!("invalid.pdf");
+        let lease = begin(&src, &a, "alice", &params).unwrap();
+        append(&src, "alice", &a, &block(&lease, 0, data), data).unwrap();
+        assert!(finish(&src, &a, "alice", &lease, false).is_err());
+        assert_eq!(
+            material_rows(
+                &src,
+                "SELECT count(*) FROM governance_records WHERE type='file_rejection' AND json_extract(data,'$.delivery.status')='rejected' AND json_extract(data,'$.rejection.code') IS NOT NULL"
+            ),
+            1
+        );
+        assert_eq!(
+            material_rows(
+                &src,
+                "SELECT count(*) FROM governance_records WHERE type='file_material'"
+            ),
+            0
+        );
+    }
+
     #[test]
     fn material_chunks_resume_seal_share_and_revoke() {
         let root = tempfile::tempdir().unwrap();

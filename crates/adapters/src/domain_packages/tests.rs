@@ -1067,3 +1067,120 @@ fn interrupted_domain_publication_recovers_registry_epoch_and_isolates_the_other
         observed
     );
 }
+
+#[test]
+fn managed_zip_is_pinned_not_copied_and_survives_archive_and_restart() {
+    use base64::{Engine as _, engine::general_purpose::STANDARD};
+    use ed25519_dalek::{Signer, SigningKey};
+    devdesk_engineering::register();
+    crate::factory_bundle::initialize().unwrap();
+    let temporary = tempfile::tempdir().unwrap();
+    let root = temporary.path().canonicalize().unwrap();
+    let project = id();
+    let source = SqliteStore::project_path(&root, &project).unwrap();
+    let packages = DomainPackages::open(&root, &root).unwrap();
+    let signing = SigningKey::from_bytes(&[43; 32]);
+    let public = STANDARD.encode(signing.verifying_key().to_bytes());
+    let worker = b"export const handlers = {};";
+    let manifest = json!({
+        "format":2,"id":"sample","version":"1","domain_protocol":3,"requires":{},"extensions":{},
+        "runtime":{"entry":ENTRY,"handlers":{"sample.read":handler(None)}},"files":{ENTRY:digest(worker)}
+    });
+    let mut files = BTreeMap::from([
+        (ENTRY.to_owned(), worker.to_vec()),
+        (
+            "manifest.json".into(),
+            serde_json::to_vec(&manifest).unwrap(),
+        ),
+    ]);
+    let hash = signature::canonical_payload_digest(&files);
+    let message = [signature::SIGNING_DOMAIN, hash.as_bytes()].concat();
+    files.insert(
+        signature::SIGNATURE_FILE.into(),
+        serde_json::to_vec(&json!({
+            "algorithm":"ed25519","key_id":"test","publisher":"sample","public_key":public,
+            "payload_digest":hash,"signature":STANDARD.encode(signing.sign(&message).to_bytes())
+        }))
+        .unwrap(),
+    );
+    let bytes = zip(files);
+    let sha = digest(&bytes);
+    let engine = Engine::new(
+        Arc::new(SqliteStore::open_project(&root, &project).unwrap()),
+        Arc::new(FileArtifacts::new(source.clone())),
+        crate::noop_execution_adapters(&root).unwrap(),
+    );
+    Connection::open(source.join("project.sqlite3")).unwrap().execute(
+        "INSERT INTO projects(id,title,workspace,execution_mode,concurrency,revision) VALUES(?1,'build','workspace','live',1,1)",[&project]).unwrap();
+    let pin = engine
+        .seal_material(&project, "release.zip", "domain-package", &bytes)
+        .unwrap();
+    assert!(
+        packages
+            .install_material(&engine, &pin, "untrusted")
+            .is_err()
+    );
+    packages.add_trusted_key("test", "sample", &public).unwrap();
+    let review = packages.review(&bytes).unwrap();
+    assert!(
+        packages
+            .install_material(&engine, &pin, "wrong-review")
+            .is_err()
+    );
+    for _ in 0..2 {
+        packages
+            .install_material(&engine, &pin, review["review_digest"].as_str().unwrap())
+            .unwrap();
+    }
+    {
+        let db = packages.db.lock().unwrap();
+        let (size,location):(u64,String)=db.query_row(
+            "SELECT length(zip),location FROM domain_packages JOIN domain_package_archives USING(digest) WHERE digest=?",
+            [&sha], |row|Ok((row.get(0)?,row.get(1)?))).unwrap();
+        assert_eq!(size, 0);
+        let stored: Value = serde_json::from_str(&location).unwrap();
+        assert_eq!(stored["kind"], "material");
+        assert_eq!(
+            stored["delivery"],
+            json!(engine.material_delivery(&pin).unwrap())
+        );
+        db.execute("INSERT INTO enabled_domains VALUES('sample',?,1)", [&sha])
+            .unwrap();
+        db.execute(
+            "UPDATE domain_epoch_clock SET epoch=1,primary_domain='sample'",
+            [],
+        )
+        .unwrap();
+    }
+    assert_eq!(packages.release_source("sample", &sha).unwrap(), bytes);
+    assert!(packages.release_source("other", &sha).is_err());
+    drop(engine);
+    drop(packages);
+
+    let pack = id();
+    fs::create_dir_all(source.join("payloads/packs")).unwrap();
+    let packed = source.join("payloads/packs").join(format!("{pack}.pack"));
+    let db = Connection::open(source.join("project.sqlite3")).unwrap();
+    let path: String = db
+        .query_row(
+            "SELECT relative_path FROM artifacts WHERE id=?",
+            [&pin.material_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    fs::rename(source.join(path), &packed).unwrap();
+    db.execute(
+        "INSERT INTO payload_pack_objects(sha256,pack,offset,bytes) VALUES(?1,?2,0,?3)",
+        params![sha, pack, bytes.len()],
+    )
+    .unwrap();
+    drop(db);
+    let restored = DomainPackages::open(&root, &root).unwrap();
+    assert_eq!(
+        restored.active_digest_for_test().unwrap().as_deref(),
+        Some(sha.as_str())
+    );
+    assert_eq!(restored.release_source("sample", &sha).unwrap(), bytes);
+    fs::write(&packed, vec![0; bytes.len()]).unwrap();
+    assert!(restored.release_source("sample", &sha).is_err());
+}
