@@ -391,7 +391,7 @@
             {
               "type": "string",
               "minLength": 1,
-              "maxLength": 4096
+              "maxLength": 12288
             },
             {
               "type": "object",
@@ -404,7 +404,7 @@
                 },
                 "instructions": {
                   "type": "string",
-                  "maxLength": 4096
+                  "maxLength": 12288
                 }
               },
               "required": [

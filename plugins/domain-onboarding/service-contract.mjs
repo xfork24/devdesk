@@ -125,7 +125,7 @@ const envelope =
 const rejectionRule =
   "每条 negative 的 expected 为空对象，reason 填对外错误消息中可逐字匹配的稳定短语或错误码。试装会核对实际错误消息是否包含完整 reason。委托研发时先在 contract.exceptions 逐项写明拒绝条件和对应的公开短语或错误码，reason 必须逐字取自其中。行号等动态值由服务据实补充。不得在错误契约或 reason 中写入内部编号、原件、样例值、留验内容或评审说明。";
 const trialRules =
-  "先核对 notes.model_revision，当前模型修订必须覆盖已确认的技术复验，不能从 1 重新编号。每个 service 案例用不同 input。首单及非反例的 expected 逐项包含 result_fields，动态文件编号不直接写固定值。文件优先用 {$sha256:已核实的内容摘要}。尚无摘要时，首单须用无上传附件的同输入公开正例，最终文件逐一对应输出契约的必填字段。试装下载后在 H2、H3 核对 first_files 的真实摘要，只允许同内容交付。不得编造摘要。只签无待决问题的版本。";
+  "先核对 notes.model_revision，当前模型修订必须覆盖已确认的技术复验，不能从 1 重新编号。每个 service 案例用不同 input，input 传真实服务入参原文（如 CSV 字符串，不要写成 {$sha256}）。首单及非反例的 expected 逐项包含 result_fields 且仅做精确值机检：动态文件编号不得在 expected 中写自然语言描述或固定值；已知文件摘要用 {$sha256:已核实的内容摘要}；尚无预知文件摘要时，result_fields 与 expected 只写确定性结构字段（动态文件字段留在 output_schema 必填项中），省略 first.file_sha256，并在 cases 中放一条与 first.input 完全同输入、无上传附件的公开 positive 用例，由试装下载后自动采集并在 H2、H3 核对 first_files 真实摘要。不得编造摘要。只签无待决问题的版本。";
 const contract = `接入意图为 create、add 或 modify，后两者使用已核实基线。extension.intent 为 extend 或 modify，修改必须说明原规则、变动、受影响场景、数据权限影响、原业务回归、兼容与回退。保留旧条款和反例，列出 model_revision、changes 以及逐个问题的依据和处置。contract 描述对外服务身份、真实基线提交、L3 形态、模式、输入输出、权限、交互、异常、过程文件、取消和首单。不得含私有仓库、凭据、留验内容或内部身份。delivery_route 为 direct 或 delegated，需要实现处理器必选 delegated。contract.service_schema 明列 input_schema 和 output_schema 及获准文件、材料和权限，不声明默认无权。contract.requires_rpc 列出准确平台 RPC，内置页面至少 query.workspace，没有则为空数组。contract.facts 只列可公开的已核实事实，每项 question、answer、reference 均为文本。verification.kind=service，列出 service、version、business_id、pilot 的 source、subject、ttl_seconds、first 的 input 和 expected、result_fields、cases，含 positive、negative、holdout，增设和修改还要 regression（可指定 entry 的 service、version、result_fields）。试验不替代受管试装、H2 或 H3。只有已签的定义可用于委托。`;
 const engineering = [
   "当前步骤 implement 负责已签 H1 的实施。返工先按原输出引用读取上一版和评审依据，核对本次退回原因、缺陷与复测要求，保留已通过的工作，不得修订或重签 H1。交付 route 必须等于 inputs.definition.delivery_route。只有已签 direct 且为受管工具可构建的声明才直接装配，delegation_id 为空串。已签 delegated 必须走以下正式委托。",
@@ -483,10 +483,10 @@ export function publishServiceFlow(files, defaults) {
     s.name = "领域服务接入与交接";
   });
   const blueprintRules = [
-    "仅用 D01–D12 这十二组，每组至少一个完整 id（如 D01.scope），增加条目在原组内换后缀。无团队的轻量服务可用 light。method 为 open 的条目不得送签。na 项说明理由，links 和 refs 为空数组，其他条目不能引用它。",
+    "仅用 D01–D12 这十二组，每组至少一个完整 id（如 D01.scope），增加条目在原组内换后缀。无多岗位团队的轻量处理器服务使用 mode=light；使用 mode=team 时须满足入边绑定（每个 D05 条目在 links 引用 D04，D08 在 links 引用全部 D05 及 D09，D10/D11/D12 引用 D08）。method 为 open 的条目不得送签。na 项说明理由，links 和 refs 为空数组，其他条目不能引用它。",
     "需要研发实现的处理器或服务规则必须在 blueprint.items 标明实际待开发项，method 为 domain，delivery_route 为 delegated。优先复用 L0/L1 平台与目录能力（reference、configuration、skill、workflow），仅配置工作流用 workflow。增设或修改时至少一项真实 domain 工作必须在 extension.added 或 extension.changed 的编号清单中。不得虚构工作以满足校验。",
     "设计与定义中的顶层 workflows 至少填写一条业务流程说明，描述如何发起、处理、交付或退回。即使直接调用服务也有业务流程。仅在增设或修改时，extension.workflows 列新业务可启动的工作流修订，无此类修订的服务填写 extension.workflows=[]，无需虚构工作流。",
-    "service_schema.materials 是运行时材料操作授权，不能写入样例文件名或输入材料。服务未获准的权限省略。验收时按已确认的公开样例逐字核对，holdout 另设独立输入。",
+    "service_schema.materials 是运行时材料操作授权，min_files/max_files 是客户端上传输入附件的数量限制；无上传输入附件与无额外权限的纯文本入参服务，service_schema 仅保留 input_schema 与 output_schema，省略 materials、min_files 与 max_files。验收时按已确认的公开样例逐字核对，holdout 另设独立输入。",
     "复核发现不合格应明确退回原草稿重新设计。签署稿中 verification、extension、contract、model_revision、changes、delivery_route 必须与通过独立复核的 draft 原样一致。",
   ].join("\n");
   const verifyDeliveryRules = [

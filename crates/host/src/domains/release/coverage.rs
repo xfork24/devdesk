@@ -209,7 +209,9 @@ fn decision_map(rule: &str, draft: &Value, decision: &Value) -> Result<()> {
             if let Some(source) = policy["inbound"][group].as_str() {
                 require(
                     inbound.contains(&(id, source)),
-                    format!("{id} 缺少 {source} 绑定"),
+                    format!(
+                        "{id} 缺少 {source} 绑定（须在 {source} 条目的 links 中引用 {id}，无多岗位团队的轻量服务请改用 mode=light）"
+                    ),
                 )?;
             }
         }

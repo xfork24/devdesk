@@ -134,9 +134,12 @@ pub(in crate::domains) fn feature(ticket: &Value, data: &mut Value) -> Result<()
         ""
     };
     let frozen = format!("{instructions}\n{guidance}\n{questions}\n{repair}{facts}");
+    let chars = frozen.chars().count();
     require(
-        frozen.chars().count() <= 4096,
-        "请缩短工程说明并保留完整签署契约",
+        chars <= 12288,
+        format!(
+            "工程说明与签署契约合计 {chars} 字，超过 12288 字上限，请缩短工程说明并保留完整签署契约"
+        ),
     )?;
     data["implementation_context"] = json!({"package_path":directory,"instructions":frozen});
     for key in ["service", "contract"] {
