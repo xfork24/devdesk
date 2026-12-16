@@ -359,19 +359,14 @@ fn verify_assets(db: &Connection, target: &Target) -> Result<()> {
             let registry = read_only(&registry)?;
             schema::integrity(&registry)?;
             let mut query = registry
-                .prepare("SELECT digest,zip FROM domain_packages")
+                .prepare("SELECT digest FROM domain_packages")
                 .map_err(storage)?;
             let packages = query
-                .query_map([], |row| {
-                    Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
-                })
+                .query_map([], |row| row.get::<_, String>(0))
                 .map_err(storage)?;
             for package in packages {
-                let (expected, bytes) = package.map_err(storage)?;
-                require(
-                    format!("{:x}", Sha256::digest(bytes)) == expected,
-                    format!("领域包 {expected} 的归档摘要不符"),
-                )?;
+                let expected = package.map_err(storage)?;
+                domain_packages::registered_archive(&registry, &target.directory, &expected)?;
             }
         }
     } else {

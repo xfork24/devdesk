@@ -821,6 +821,27 @@ pub(super) fn build_receipt_key(request: &PlatformToolRequest) -> Option<Resourc
 
 // The local SDK build establishes the expected model and runtime. Archive
 // metadata, however, must describe the actual reviewed engineering delivery.
+fn candidate_archive(
+    engine: &Engine,
+    project: &str,
+    delegated: Option<&Value>,
+    bytes: &[u8],
+) -> Result<MaterialRef> {
+    if let Some(package) = delegated {
+        let pin: MaterialRef =
+            serde_json::from_value(package["archive"].clone()).map_err(storage)?;
+        require(
+            pin.project_id == project
+                && matches!(pin.purpose.as_str(), "package" | "domain-package"),
+            "试装必须使用原受托归档",
+        )?;
+        pin.verify(bytes)?;
+        engine.validate_material(&pin)?;
+        return Ok(pin);
+    }
+    engine.seal_material(project, "candidate.zip", "package", bytes)
+}
+
 fn bind_delegated_archive(
     build: &mut Value,
     package: &Value,
@@ -1004,7 +1025,7 @@ fn prepare(workspace: &Workspace, engine: &Engine, request: &PlatformToolRequest
     if batches::supported(&p["plan"]) {
         batches::seal(engine, project, &key, &proof, &mut result)?;
     }
-    let package = engine.seal_material(project, "candidate.zip", "package", &bytes)?;
+    let package = candidate_archive(engine, project, artifact.as_ref(), &bytes)?;
 
     require(
         fingerprint(workspace, domain, title)? == selection,
@@ -1704,13 +1725,9 @@ fn advance(app: &App, engine: &Engine, row: &ExtensionRecord) -> Result<()> {
             )?;
             let reference: MaterialRef =
                 serde_json::from_value(candidate["archive"].clone()).map_err(storage)?;
-            let bytes = engine.read_material(&reference)?;
-            require(MaterialRef::digest(&bytes) == sha, "归档摘要与批准对象不符")?;
-            let result = packages.install_with_options(
-                &bytes,
-                Some(text(candidate, "review_digest")?),
-                true,
-            )?;
+            require(reference.sha256 == sha, "归档摘要与批准对象不符")?;
+            let result =
+                packages.install_material(engine, &reference, text(candidate, "review_digest")?)?;
             save(
                 engine,
                 row,

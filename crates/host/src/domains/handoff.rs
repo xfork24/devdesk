@@ -448,15 +448,14 @@ mod build {
             "既有构建与本次交付不一致",
         )?;
         let seal: MaterialRef = serde_json::from_value(saved["seal"].clone()).map_err(storage)?;
-        let copy = target.share_material(
-            source,
-            &seal,
-            &format!("package:{id}"),
-            "workflow.delegation",
+        let grant = target.share_archive(source, &seal, &format!("package:{id}"))?;
+        require(
+            grant.sha256 == seal.sha256
+                && target.material_delivery(&seal)? == source.material_delivery(&grant)?,
+            "委托制品回传与原交付不符",
         )?;
-        require(copy.sha256 == seal.sha256, "委托制品回传摘要不符")?;
         report["package"] = saved["proof"].clone();
-        report["package"]["archive"] = json!(copy);
+        report["package"]["archive"] = json!(grant);
         Ok(())
     }
 

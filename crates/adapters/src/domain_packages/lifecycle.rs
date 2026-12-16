@@ -63,13 +63,13 @@ impl DomainPackages {
                 let mut state = interrupted.into_inner();
                 let row = {
                     let db = self.registry_connection()?;
-                    let row: Option<(u64, String, Vec<u8>)> = db.query_row(
-                        "SELECT enabled.epoch, enabled.digest, p.zip FROM enabled_domains enabled
+                    let row: Option<(u64, String)> = db.query_row(
+                        "SELECT enabled.epoch, enabled.digest FROM enabled_domains enabled
                          LEFT JOIN domain_packages p ON p.digest=enabled.digest WHERE enabled.domain_id=?",
                         [&slot.id],
-                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                        |row| Ok((row.get(0)?, row.get(1)?)),
                     ).optional().map_err(storage)?;
-                    if let Some((_, digest, _)) = &row {
+                    if let Some((_, digest)) = &row {
                         storage::require_configured_storage(&db, &slot.id)?;
                         if crate::external_extensions::registry::package_dependency_unavailable(
                             &db, digest,
@@ -80,7 +80,11 @@ impl DomainPackages {
                             ));
                         }
                     }
-                    row
+                    row.map(|(epoch, digest)| {
+                        let archive = registered_archive(&db, &self.root, &digest)?;
+                        Ok::<_, Error>((epoch, digest, archive))
+                    })
+                    .transpose()?
                 };
                 *state = match row {
                     Some((epoch, digest, archive)) => {
@@ -451,16 +455,7 @@ impl DomainPackages {
         prepare: impl FnOnce(Vec<String>) -> Result<()>,
         quiescent: impl FnOnce(Vec<String>) -> Result<()>,
     ) -> Result<u64> {
-        let archive: Vec<u8> = self
-            .registry_connection()?
-            .query_row(
-                "SELECT zip FROM domain_packages WHERE digest=?",
-                [digest],
-                |r| r.get(0),
-            )
-            .optional()
-            .map_err(storage)?
-            .ok_or_else(|| err("not_found", "领域包尚未安装"))?;
+        let archive = registered_archive(&*self.registry_connection()?, &self.root, digest)?;
         let package = Arc::new(Package::read(&archive, Some(&self.root))?);
         if package.digest != digest {
             return Err(err("storage", "领域包内容与登记摘要不符"));

@@ -775,7 +775,12 @@ pub(super) fn prepare(
         "trial",
         &serde_json::to_vec(&result).map_err(storage)?,
     )?;
-    let package = engine.seal_material(project, "candidate.zip", "package", &bytes)?;
+    let package = candidate_archive(
+        engine,
+        project,
+        build["source"].get("archive").map(|_| &build["source"]),
+        &bytes,
+    )?;
     let prepared = json!({"build_id":key,"requirements":proof,"domain":domain,"title":title,"archive":package,
         "manifest":build,"review_digest":review["review_digest"],"signature":review["signature"]["status"],
         "baseline":baseline,"trial":result,"sample":sample,"plan":definition["verification"],"implementation":p["implementation"]});

@@ -1,5 +1,91 @@
 use super::*;
 
+/// A managed installation retains permission to read exactly one immutable
+/// release archive. It does not retain a workbench login or project access.
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum ArchiveLocation {
+    Registry { delivery: FileDelivery },
+    Material { delivery: FileDelivery },
+    LegacyMaterial { source: MaterialRef },
+}
+
+impl ArchiveLocation {
+    fn source(&self) -> &MaterialRef {
+        match self {
+            Self::Material { delivery } | Self::Registry { delivery } => &delivery.source,
+            Self::LegacyMaterial { source } => source,
+        }
+    }
+
+    fn read(&self, root: &Path, expected: &str) -> Result<Vec<u8>> {
+        let pin = self.source();
+        require(
+            pin.sha256 == expected
+                && pin.size <= MAX_ARCHIVE as u64
+                && pin.media_type == "application/zip"
+                && matches!(pin.purpose.as_str(), "domain-package" | "package"),
+            "安装归档与原件不符",
+        )?;
+        if let Self::Material { delivery } = self {
+            delivery.validate(pin)?;
+            require(
+                delivery.owner.role == FileCustodian::Builder
+                    && project_domain_id(root, &pin.project_id)?
+                        .as_deref()
+                        .unwrap_or("core")
+                        == delivery.owner.domain_id,
+                "安装归档保管方不符",
+            )?;
+        } else {
+            require(
+                matches!(self, Self::LegacyMaterial { .. }),
+                "安装归档已丢失",
+            )?;
+        }
+        let directory = SqliteStore::project_path(root, &pin.project_id)?;
+        let mut artifact = ArtifactSeal::binary(
+            pin.material_id.clone(),
+            &material_owner(Some(&pin.project_id))?,
+            &pin.media_type,
+            &[],
+            Origin::External,
+        )?
+        .artifact;
+        artifact.sha256 = expected.to_owned();
+        let bytes = FileArtifacts::new(directory).read_binary(&artifact)?;
+        pin.verify(&bytes)?;
+        Ok(bytes)
+    }
+}
+
+/// The empty BLOB is an explicit discriminator for a managed release. Older
+/// registry schemas and independently installed packages retain inline ZIPs.
+pub(crate) fn registered_archive(db: &Connection, root: &Path, expected: &str) -> Result<Vec<u8>> {
+    let bytes: Vec<u8> = db
+        .query_row(
+            "SELECT zip FROM domain_packages WHERE digest=?",
+            [expected],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(storage)?
+        .ok_or_else(|| err("not_found", "领域包尚未安装"))?;
+    if !bytes.is_empty() {
+        require(digest(&bytes) == expected, "安装归档与登记摘要不符")?;
+        return Ok(bytes);
+    }
+    let raw: String = db
+        .query_row(
+            "SELECT location FROM domain_package_archives WHERE digest=?",
+            [expected],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
+    let location: ArchiveLocation = serde_json::from_str(&raw).map_err(storage)?;
+    location.read(root, expected)
+}
+
 impl DomainPackages {
     pub fn registry_exists(root: &Path) -> bool {
         root.join("domain-packages.sqlite3").exists()
@@ -17,6 +103,9 @@ impl DomainPackages {
              CREATE TABLE IF NOT EXISTS domain_packages(
                 digest TEXT PRIMARY KEY, id TEXT NOT NULL, version TEXT NOT NULL,
                 zip BLOB NOT NULL, UNIQUE(id, version));
+             CREATE TABLE IF NOT EXISTS domain_package_archives(
+                digest TEXT PRIMARY KEY REFERENCES domain_packages(digest) ON DELETE CASCADE,
+                location TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS domain_package_metadata(
                 digest TEXT PRIMARY KEY REFERENCES domain_packages(digest) ON DELETE CASCADE,
                 id TEXT NOT NULL,
@@ -68,14 +157,8 @@ impl DomainPackages {
                 .map_err(storage)?
         };
         for installed_digest in unindexed {
-            let archive: Vec<u8> = db
-                .query_row(
-                    "SELECT zip FROM domain_packages WHERE digest=?1",
-                    [&installed_digest],
-                    |row| row.get(0),
-                )
-                .map_err(storage)?;
-            if let Ok(package) = Package::read(&archive, Some(root))
+            if let Ok(archive) = registered_archive(&db, root, &installed_digest)
+                && let Ok(package) = Package::read(&archive, Some(root))
                 && package.digest == installed_digest
             {
                 insert_package_metadata(&db, &package)?;
@@ -88,35 +171,32 @@ impl DomainPackages {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(storage)?;
-        let rows: Vec<(String, String, u64, Vec<u8>)> = {
+        let rows: Vec<(String, String, u64)> = {
             let mut query = db
                 .prepare(
-                    "SELECT e.domain_id, e.digest, e.epoch, p.zip
+                    "SELECT e.domain_id, e.digest, e.epoch
                      FROM enabled_domains e
                      JOIN domain_packages p ON p.digest=e.digest
                      ORDER BY e.domain_id",
                 )
                 .map_err(storage)?;
             query
-                .query_map([], |row| {
-                    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-                })
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
                 .map_err(storage)?
                 .collect::<rusqlite::Result<Vec<_>>>()
                 .map_err(storage)?
         };
         let mut slots = BTreeMap::new();
         let mut fallback_occurred = false;
-        for (domain_id, installed_digest, domain_epoch, archive) in rows {
+        for (domain_id, installed_digest, domain_epoch) in rows {
             clock_epoch = clock_epoch.max(domain_epoch);
             match storage::require_configured_storage(&db, &domain_id) {
                 Ok(()) => {
-                    if digest(&archive) == installed_digest
-                        && crate::external_extensions::registry::package_dependency_unavailable(
-                            &db,
-                            &installed_digest,
-                        )?
-                    {
+                    let archive = registered_archive(&db, root, &installed_digest)?;
+                    if crate::external_extensions::registry::package_dependency_unavailable(
+                        &db,
+                        &installed_digest,
+                    )? {
                         fallback_occurred = true;
                         clock_epoch = next_epoch(clock_epoch)?;
                         eprintln!(
@@ -353,6 +433,41 @@ impl DomainPackages {
         approved_review_digest: Option<&str>,
         require_trusted_signature: bool,
     ) -> Result<Value> {
+        self.install_archive(
+            bytes,
+            approved_review_digest,
+            require_trusted_signature,
+            None,
+        )
+    }
+
+    /// Only a signed candidate on the managed release path may bind a source
+    /// material. Legacy candidates keep their exact historical project pin.
+    pub fn install_material(
+        &self,
+        engine: &Engine,
+        pin: &MaterialRef,
+        approved_review_digest: &str,
+    ) -> Result<Value> {
+        let bytes = engine.read_material(pin)?;
+        let location = if let Some(delivery) = engine.material_delivery(pin)? {
+            delivery.validate(pin)?;
+            ArchiveLocation::Material { delivery }
+        } else {
+            ArchiveLocation::LegacyMaterial {
+                source: pin.clone(),
+            }
+        };
+        self.install_archive(&bytes, Some(approved_review_digest), true, Some(location))
+    }
+
+    fn install_archive(
+        &self,
+        bytes: &[u8],
+        approved_review_digest: Option<&str>,
+        require_trusted_signature: bool,
+        managed: Option<ArchiveLocation>,
+    ) -> Result<Value> {
         let package = Package::read(bytes, None)?;
         let mut db = self.registry_connection()?;
         let trusted = Self::trusted_keys_locked(&db)?;
@@ -373,23 +488,66 @@ impl DomainPackages {
                 ));
             }
         }
+        let (location, inline) = if let Some(location) = managed {
+            require(
+                location.read(&self.root, &package.digest)? == bytes,
+                "安装时原件已变化",
+            )?;
+            (location, &[][..])
+        } else {
+            let pin = MaterialRef {
+                project_id: "installation".into(),
+                material_id: package.digest.clone(),
+                name: format!("{}.zip", package.manifest.id),
+                sha256: package.digest.clone(),
+                revision: 1,
+                size: bytes.len() as u64,
+                media_type: "application/zip".into(),
+                purpose: "installation".into(),
+            };
+            let delivery = FileDelivery::new(
+                &pin,
+                package.manifest.id.clone(),
+                FileCustodian::Installer,
+                false,
+            )?;
+            (ArchiveLocation::Registry { delivery }, bytes)
+        };
         let tx = db.transaction().map_err(storage)?;
-        tx.execute(
-            "INSERT INTO domain_packages VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING",
-            params![
-                package.digest,
-                package.manifest.id,
-                package.manifest.version,
-                bytes
-            ],
-        )
-        .map_err(|e| {
-            if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
-                invalid("同一领域版本已登记了其他内容")
-            } else {
-                storage(e)
-            }
-        })?;
+        let inserted = tx
+            .execute(
+                "INSERT INTO domain_packages VALUES(?,?,?,?) ON CONFLICT(digest) DO NOTHING",
+                params![
+                    package.digest,
+                    package.manifest.id,
+                    package.manifest.version,
+                    inline
+                ],
+            )
+            .map_err(|e| {
+                if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
+                    invalid("同一领域版本已登记了其他内容")
+                } else {
+                    storage(e)
+                }
+            })?;
+        if inserted == 1 {
+            tx.execute(
+                "INSERT INTO domain_package_archives(digest,location) VALUES(?,?)",
+                params![
+                    package.digest,
+                    serde_json::to_string(&location).map_err(storage)?
+                ],
+            )
+            .map_err(storage)?;
+        } else {
+            // A retry neither replaces a previous owner nor silently changes
+            // an unavailable historical record to a different custodian.
+            require(
+                registered_archive(&tx, &self.root, &package.digest)? == bytes,
+                "已登记归档与本次安装内容不符",
+            )?;
+        }
         insert_package_metadata(&tx, &package)?;
         // Project membership outlives the installed archive.
         tx.execute(
