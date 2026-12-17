@@ -43,7 +43,8 @@ pub(in crate::domains) fn lint_delivery(
         .iter()
         .all(|k| contract[*k] == value["verification"][*k])
     {
-        issues.push("contract 与 verification 的 business_id、service、version 必须完全一致".into());
+        issues
+            .push("contract 与 verification 的 business_id、service、version 必须完全一致".into());
     }
     let brief = resources.execution.inputs.get("brief");
     let extend = brief.map_or_else(
@@ -52,7 +53,9 @@ pub(in crate::domains) fn lint_delivery(
     );
     if let Some(brief) = brief {
         if extend != brief.get("business").is_some() || extend != value.get("extension").is_some() {
-            issues.push("扩展字段 extension 必须与接入申请的基线状态（新建/增设/修改）保持一致".into());
+            issues.push(
+                "扩展字段 extension 必须与接入申请的基线状态（新建/增设/修改）保持一致".into(),
+            );
         }
         if brief.get("intent").is_some()
             && (brief["frontend"] != contract["frontend"]
@@ -67,7 +70,10 @@ pub(in crate::domains) fn lint_delivery(
                         | (Some("modify"), Some("modify"))
                 ))
         {
-            issues.push("服务契约的 frontend、delivery_modes 或 extension.intent 与接入申请（brief）不符".into());
+            issues.push(
+                "服务契约的 frontend、delivery_modes 或 extension.intent 与接入申请（brief）不符"
+                    .into(),
+            );
         }
     }
     if extend {
@@ -81,7 +87,10 @@ pub(in crate::domains) fn lint_delivery(
     } else if let Some(baseline) = contract.get("baseline_commit").and_then(Value::as_str)
         && (baseline.len() != 40 || !baseline.bytes().all(|b| b.is_ascii_hexdigit()))
     {
-        issues.push("若填写 contract.baseline_commit，必须是 40 位十六进制提交哈希；新建服务无基线时可省略".into());
+        issues.push(
+            "若填写 contract.baseline_commit，必须是 40 位十六进制提交哈希；新建服务无基线时可省略"
+                .into(),
+        );
     }
     if let Err(error) = validate_cases(&value["verification"], extend) {
         issues.push(error.message);

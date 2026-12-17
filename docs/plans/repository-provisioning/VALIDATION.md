@@ -34,3 +34,9 @@
 真实 GitHub 建仓语义由提供方夹具验证，未额外创建真实 GitHub 仓库。主管 Skill 已更新，未把模型提示改进冒充为一次真实主管对话验收。
 
 4317 的既有 Host 与活动实例未被本 worktree 覆盖或重启。已有现场项目及其原接入授权继续保留；启用本轮 L1 工具需要采用相应新 Host 与领域包。
+
+## main 合并验证（2026-12-17）
+
+main 原有未提交的 30 个文件已保存为 `deaafb5e`，随后以 `f9c5606d` 合并远端建仓实现。将 main 新增的审批阻断核查与返工方法同步到默认主管 Skill 5，保留建仓与面向用户说明的新增方法，并统一格式。
+
+合并后验证：Core 100 passed / 1 ignored，Host 187 passed / 9 ignored；接入与软件审批浏览器 9 passed；接入包正式 Host 隔离安装与启动通过。两包及 Web 构建、Rustfmt、Clippy all-targets、两套 Web 类型检查与 lint、架构、目录闭包、引用索引和文档检查均通过。日志在 `/tmp/devdesk-main-merge-*.log`。

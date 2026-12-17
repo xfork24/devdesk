@@ -59,8 +59,7 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
             && text(contract, "business_id").is_ok()
             && text(contract, "service")?.starts_with(&format!("{key}."))
             && contract["version"].as_u64().is_some_and(|v| v > 0)
-            && baseline
-                .is_none_or(|b| b.len() == 40 && b.bytes().all(|c| c.is_ascii_hexdigit()))
+            && baseline.is_none_or(|b| b.len() == 40 && b.bytes().all(|c| c.is_ascii_hexdigit()))
             && [
                 "inputs",
                 "outputs",

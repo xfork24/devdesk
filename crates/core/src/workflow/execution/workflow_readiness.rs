@@ -280,8 +280,8 @@ impl Engine {
             let (budget, remaining, exhausted) = if let Some(policy_key) = covering_policy {
                 let (budget_snapshot, budget_view) = self.rework_budget_view(root, &policy_key)?;
                 selected.witness([version(&budget_snapshot)])?;
-                let exhausted = budget_view["history_baseline_known"] == true
-                    && budget_view["remaining"] == 0;
+                let exhausted =
+                    budget_view["history_baseline_known"] == true && budget_view["remaining"] == 0;
                 let remaining = budget_view["remaining"].clone();
                 (budget_view, remaining, exhausted)
             } else {

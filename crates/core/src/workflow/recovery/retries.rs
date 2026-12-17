@@ -313,12 +313,9 @@ impl Engine {
                 root.instance.steps.iter().any(|candidate| {
                     impacted.contains(&candidate.step)
                         && candidate.status == StepExecutionStatus::WaitingConfirmation
-                        && root
-                            .step(self, &candidate.id)
-                            .ok()
-                            .is_some_and(|res| {
-                                reader.confirmation_block_reason(self, &res).is_some()
-                            })
+                        && root.step(self, &candidate.id).ok().is_some_and(|res| {
+                            reader.confirmation_block_reason(self, &res).is_some()
+                        })
                 })
             });
         if confirmation_blocked_rework {

@@ -1245,41 +1245,41 @@ export function WorkflowController({
         (controller &&
           ["active", "budget_exhausted"].includes(controller.status))) &&
         interactive && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void act("orchestration.input");
-          }}
-        >
-          <label>
-            {displayText(workspaceOnly ? "给团队主管的指令" : "回复团队主管")}
-            <textarea
-              aria-label={displayText(
-                workspaceOnly ? "给团队主管的指令" : "回复团队主管",
-              )}
-              value={input}
-              onChange={(e) => {
-                captureDraft("orchestration.input");
-                setInput(e.target.value);
-              }}
-              placeholder="回答经理的问题，或提供你的业务意见"
-            />
-          </label>
-          <div className="actions">
-            <ActionButton
-              type="submit"
-              disabled={
-                busy ||
-                !data ||
-                !input.trim() ||
-                ["completed", "cancelled"].includes(instance.data.status)
-              }
-            >
-              {displayText(workspaceOnly ? "发送" : "发送回复")}
-            </ActionButton>
-          </div>
-        </form>
-      )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act("orchestration.input");
+            }}
+          >
+            <label>
+              {displayText(workspaceOnly ? "给团队主管的指令" : "回复团队主管")}
+              <textarea
+                aria-label={displayText(
+                  workspaceOnly ? "给团队主管的指令" : "回复团队主管",
+                )}
+                value={input}
+                onChange={(e) => {
+                  captureDraft("orchestration.input");
+                  setInput(e.target.value);
+                }}
+                placeholder="回答经理的问题，或提供你的业务意见"
+              />
+            </label>
+            <div className="actions">
+              <ActionButton
+                type="submit"
+                disabled={
+                  busy ||
+                  !data ||
+                  !input.trim() ||
+                  ["completed", "cancelled"].includes(instance.data.status)
+                }
+              >
+                {displayText(workspaceOnly ? "发送" : "发送回复")}
+              </ActionButton>
+            </div>
+          </form>
+        )}
       {interactive && controller && controller.status !== "closed" && (
         <>
           {controller.status === "active" && (
