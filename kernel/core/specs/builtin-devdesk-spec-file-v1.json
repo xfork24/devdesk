@@ -2,7 +2,7 @@
   "type": "spec",
   "identity": "builtin-devdesk-spec-file",
   "revision": 1,
-  "name": "文件原件规范",
+  "name": "Source File Specification",
   "scope": "global",
   "data": {
     "schema_version": 3,

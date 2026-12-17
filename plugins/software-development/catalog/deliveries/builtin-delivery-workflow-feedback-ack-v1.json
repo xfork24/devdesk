@@ -4,16 +4,29 @@
   "revision": 1,
   "name": "Workflow Improvement Feedback Receipt",
   "scope": "global",
-  "spec_refs": ["software-development.spec-workflow-improvement:1"],
+  "spec_refs": [
+    "software-development.spec-workflow-improvement:1"
+  ],
   "data": {
     "format": "json",
-    "producer": {"kind": "agent"},
+    "producer": {
+      "kind": "agent"
+    },
     "content_schema": {
       "type": "object",
-      "required": ["request_id", "summary"],
+      "required": [
+        "request_id",
+        "summary"
+      ],
       "properties": {
-        "request_id": {"type": "string"},
-        "summary": {"type": "string", "minLength": 1, "maxLength": 4000}
+        "request_id": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        }
       },
       "additionalProperties": false
     }

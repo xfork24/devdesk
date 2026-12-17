@@ -1,7 +1,6 @@
 // Measure authored Web imports, catalog references and advertised package requirements.
 import { execFileSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "../../web/node_modules/typescript/lib/typescript.js";
 import { REFERENCE_FIELDS } from "../../sdk/domain/lib/package.mjs";
@@ -14,10 +13,6 @@ import {
 
 const software = "plugins/software-development";
 const onboarding = "plugins/domain-onboarding";
-// The onboarding sources are generated, never copied from a cached ZIP.
-const generated = mkdtempSync(path.join(tmpdir(), "quality-domain-"));
-process.once("exit", () => rmSync(generated, { recursive: true, force: true }));
-execFileSync(process.execPath, [`${onboarding}/model.mjs`, generated]);
 const onboardUI = /^(?:web|attachments|holdout|target|team-definition)\.mjs$/;
 const isOnboarding = (file) =>
   file.startsWith(onboarding + "/") &&
@@ -26,7 +21,7 @@ const bundles = {
   "L0/kernel": "kernel/core",
   "L1/kernel": "kernel/engineering",
   "L2/software": `${software}/catalog`,
-  "L2/onboarding": `${generated}/catalog`,
+  "L2/onboarding": `${onboarding}/catalog`,
 };
 const publicWeb = {
   "@devdesk/web-sdk": "web/src/sdk",
@@ -173,7 +168,7 @@ const capabilities = readJson(process.argv[2]);
 const requirements = Object.fromEntries(
   [
     [software, "L2/software"],
-    [generated, "L2/onboarding"],
+    [onboarding, "L2/onboarding"],
   ].map(([dir, scope]) => {
     const requires = readJson(`${dir}/domain.json`).requires;
     return [scope, { requires, violations: negotiate(capabilities, requires) }];

@@ -35,6 +35,14 @@ type ResetProgress = {
   total?: number;
 };
 
+type DomainTemplateSummary = {
+  id: string;
+  version: string;
+  bundle_version: string;
+  bundle_hash: string;
+  counts?: Record<string, number>;
+};
+
 export function TemplateSettings({
   request,
   refresh,
@@ -43,6 +51,7 @@ export function TemplateSettings({
   refresh: () => Promise<void>;
 }) {
   const [catalog, setCatalog] = useState<Row>();
+  const [targetDomain, setTargetDomain] = useState("");
   const [preview, setPreview] = useState<Row>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -50,9 +59,15 @@ export function TemplateSettings({
   const [progress, setProgress] = useState<ResetProgress>();
   const [pending, setPending] = useState<ResetCommand>();
   const dialog = useRef<HTMLDialogElement>(null);
+  const domains: DomainTemplateSummary[] = Array.isArray(catalog?.domains)
+    ? catalog.domains
+    : [];
+  const selectedDomain = domains.find((d) => d.id === targetDomain);
+  const activeBundleVersion =
+    selectedDomain?.bundle_version ?? catalog?.bundle_version ?? "读取中…";
   useEffect(() => {
     let active = true;
-    void request("query.template_catalog")
+    void request("query.template_catalog", {}, { fresh: true })
       .then((value) => {
         if (active) setCatalog(value);
       })
@@ -63,6 +78,11 @@ export function TemplateSettings({
       active = false;
     };
   }, [request]);
+  useEffect(() => {
+    if (targetDomain && !domains.some((d) => d.id === targetDomain)) {
+      setTargetDomain("");
+    }
+  }, [domains, targetDomain]);
   useEffect(() => {
     const controller = new AbortController();
     const commandId = pending?.command_id;
@@ -92,12 +112,18 @@ export function TemplateSettings({
       window.clearTimeout(timer);
     };
   }, [busy, pending?.command_id, request]);
+  function previewParams() {
+    return targetDomain ? { target_domain_id: targetDomain } : {};
+  }
   async function openPreview() {
     setBusy(true);
     setError("");
     setMessage("");
     try {
-      const value = await request("query.template_reset_preview");
+      const value = await request(
+        "query.template_reset_preview",
+        previewParams(),
+      );
       setPreview(value);
       if (!dialog.current?.open) dialog.current?.showModal();
     } catch (e) {
@@ -118,7 +144,7 @@ export function TemplateSettings({
     try {
       if (!command) {
         const preview = preserveCustom
-          ? await request("query.template_reset_preview")
+          ? await request("query.template_reset_preview", previewParams())
           : basis;
         if (!preview) return;
         command = {
@@ -128,6 +154,7 @@ export function TemplateSettings({
             catalog_fingerprint: preview.catalog_fingerprint,
             bundle_hash: preview.bundle_hash,
             ...(preserveCustom ? { preserve_custom: true } : {}),
+            ...(targetDomain ? { target_domain_id: targetDomain } : {}),
           },
         };
       }
@@ -151,7 +178,7 @@ export function TemplateSettings({
             : "模板定义已是当前默认版本。",
       );
       try {
-        setCatalog(await request("query.template_catalog"));
+        setCatalog(await request("query.template_catalog", {}, { fresh: true }));
         await refresh();
       } catch {
         setError("重置已提交，页面刷新失败，请重新载入。");
@@ -179,12 +206,37 @@ export function TemplateSettings({
       <div>
         <h3>模板定义</h3>
         <p className="muted">
-          默认版本 {displayText(catalog?.bundle_version ?? "读取中…")}
+          默认版本 {displayText(activeBundleVersion)}
           。编辑内容保存在数据库副本中，可恢复应用发布的完整默认定义。
         </p>
         <p className="muted">
           可在弹窗中选择保留自定义定义并恢复默认配置，或完全重置配置。
         </p>
+        {domains.length > 0 && (
+          <label className="field-inline">
+            <span>重置范围</span>
+            <select
+              aria-label="重置范围"
+              disabled={busy || Boolean(pending)}
+              value={targetDomain}
+              onChange={(event) => {
+                setTargetDomain(event.target.value);
+                setMessage("");
+                setError("");
+              }}
+            >
+              <option value="">
+                全部模板（核心默认 ·{" "}
+                {displayText(catalog?.bundle_version ?? "core")}）
+              </option>
+              {domains.map((domain) => (
+                <option key={domain.id} value={domain.id}>
+                  {domain.id} ({domain.version})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {progress?.phase === "retryable_failure" ? (
           <p role="status">
             模板定义已提交，{progress.applied} / {progress.total}{" "}
@@ -229,9 +281,20 @@ export function TemplateSettings({
       >
         <h2 id="template-reset-title">确认重置模板定义</h2>
         <p>
-          将当前数据集的全局与项目模板定义恢复为默认版本{" "}
-          {displayText(preview?.bundle_version)}
-          。自建定义、自定义修订、流程草稿和配置历史将被删除，失效的项目配置绑定将清除。
+          {preview?.target_domain_id ? (
+            <>
+              将领域包 <code>{displayText(preview.target_domain_id)}</code>{" "}
+              的全局与对应项目模板定义恢复为默认版本{" "}
+              {displayText(preview?.bundle_version)}
+              。该领域包的自建定义、自定义修订与流程草稿将被删除，失效的项目配置绑定将清除，其他领域与核心默认不受影响。
+            </>
+          ) : (
+            <>
+              将当前数据集的全局与项目模板定义恢复为默认版本{" "}
+              {displayText(preview?.bundle_version)}
+              。自建定义、自定义修订、流程草稿和配置历史将被删除，失效的项目配置绑定将清除。
+            </>
+          )}
         </p>
         <p>
           项目、仓库、执行记录、会话、经验和登录凭据保留；受影响的项目需要重新配置。

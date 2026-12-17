@@ -2,11 +2,11 @@
   "type": "workflow",
   "identity": "builtin-devdesk-workflow-smoke",
   "revision": 1,
-  "name": "DevDesk 基础测试流程",
+  "name": "Core Smoke Workflow",
   "scope": "global",
   "data": {
     "schema_version": 6,
-    "orchestrator_role_ref": "builtin-devdesk-role-administrator:1",
+    "orchestrator_role_ref": "builtin-devdesk-role-administrator:2",
     "stages": [
       {
         "key": "check",

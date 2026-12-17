@@ -173,7 +173,7 @@ def exercise(client, archive, name):
         ["software-development.feature:1"]
         if software
         else [
-            "domain-onboarding.onboarding:1",
+            "domain-onboarding.onboarding:3",
             "domain-onboarding.tracking:1",
         ]
     )

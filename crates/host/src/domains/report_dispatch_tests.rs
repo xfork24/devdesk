@@ -398,7 +398,7 @@ fn report_dispatch_same_entity() {
         let runtime = &view["runtime"];
         let step = &runtime["steps"][0];
         let op = &runtime["plan"]["document"]["steps"][0]["executor"];
-        assert_eq!(op["tool_ref"], "builtin-tool-material-process:1");
+        assert_eq!(op["tool_ref"], "builtin-tool-material-process:4");
         assert_eq!(op["arguments"]["operation"]["value"], "render");
         assert_eq!(op["arguments"]["plan"]["value"], plan);
         assert_eq!(runtime["inputs"]["request"]["materials"], refs);

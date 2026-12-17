@@ -4445,6 +4445,13 @@
                 "bundle_hash": {
                   "type": "string",
                   "pattern": "^[a-f0-9]{64}$"
+                },
+                "preserve_custom": {
+                  "type": "boolean"
+                },
+                "target_domain_id": {
+                  "type": "string",
+                  "minLength": 1
                 }
               },
               "additionalProperties": false

@@ -71,7 +71,7 @@ def start(client, scope, service, owner, requirement):
     )
     # A managed-delivery test deployment can use another project default.
     # Pin this independent Feature only; preserve its actual agent bindings.
-    if config["workflow_ref"] != "software-development.workflow-feature-development:20":
+    if config["workflow_ref"] != "software-development.workflow-feature-development:21":
         client.call(
             "work.configuration.update",
             **scope,
@@ -79,8 +79,8 @@ def start(client, scope, service, owner, requirement):
             expected_revision=row["revision"],
             command_id="consult-config:" + owner,
             payload={
-                "workflow_ref": "software-development.workflow-feature-development:20",
-                "standard_ref": "software-development.standard-engineering-delivery:20",
+                "workflow_ref": "software-development.workflow-feature-development:21",
+                "standard_ref": "software-development.standard-engineering-delivery:21",
             },
         )
         row = client.call("query.domain.entity", **target)

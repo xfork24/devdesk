@@ -2,7 +2,7 @@
   "type": "spec",
   "identity": "builtin-devdesk-spec-source",
   "revision": 1,
-  "name": "冻结来源文件规范",
+  "name": "Frozen Source File Specification",
   "scope": "global",
   "data": {
     "schema_version": 3,

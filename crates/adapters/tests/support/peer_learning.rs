@@ -48,7 +48,7 @@ fn x16_x17_only_the_recipient_can_bind_an_approved_suggestion_to_its_local_polic
     until(&a, &b, || b.view()["suggestions"][0]["incoming"] == true);
     let offer = &b.view()["suggestions"][0];
     let e = &b.e;
-    let role = "builtin-devdesk-role-administrator:1";
+    let role = "builtin-devdesk-role-administrator:2";
     let proposer = cmd(
         e,
         "agent.create",

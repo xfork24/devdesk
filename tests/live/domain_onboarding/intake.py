@@ -104,7 +104,7 @@ def start(out, client, joint=False, *, samples=None, prepare_request=None, web=F
             "orchestrator_role_ref",
         )
     }
-    selection["standard_ref"] = "domain-onboarding.standard:1"
+    selection["standard_ref"] = "domain-onboarding.standard:9"
     selection["workflow_ref"] = "domain-onboarding.intake:1"
     assert selection["orchestration"]["mode"] == "agent_auto"
     client.call(

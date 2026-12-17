@@ -425,6 +425,13 @@ impl Workspace {
             }
             let runtime_key = if method == "query.permission_resources" {
                 json!({"installations":self.global.runtime_installations()?,"assets":devdesk_adapters::permissions::asset_digests()})
+            } else if method == "query.template_catalog" {
+                let enabled: Vec<_> = self
+                    .enabled_domain_template_catalogs()?
+                    .into_iter()
+                    .map(|c| (c.id, c.digest))
+                    .collect();
+                json!({"enabled_domains": enabled})
             } else {
                 Value::Null
             };
@@ -447,10 +454,7 @@ impl Workspace {
                     "query.configuration_defaults" if params["view"]=="selection" => pinned.configuration_default_selection(project),
                     "query.configuration_defaults" => pinned.configuration_defaults(project),
                     "query.project_configuration" if params["view"]=="selection" => project_configuration_context(&view,project),
-                    "query.template_catalog" => {
-                        let info=template_bundle_info()?;
-                        Ok(json!({"generation":template_catalog_generation(&view.state),"bundle_version":info["bundle_version"],"bundle_hash":info["bundle_hash"],"current_bundle_version":template_catalog_state(&view.state).map(|r|&r.data["bundle_version"]),"counts":template_catalog_counts(&view.state)}))
-                    }
+                    "query.template_catalog" => self.template_catalog_query(&view.state, params),
                     "query.permission_resources" => self.permission_resource_api_at(method,params,Some(view.clone()),Some(global.state.as_ref()),RequestOrigin::Client).expect("permission read"),
                     "query.configurations" | "query.workflows" if local => local_directory(&view,&global,method,params,project),
                     _ => pinned.query(method,&compute_params,self.global.concurrency()?),
@@ -702,8 +706,7 @@ mod tests {
             .unwrap();
         let factory_users = factory["users"].as_array().unwrap();
         for reference in [
-            "builtin-devdesk-capability-administrator:1",
-            "builtin-devdesk-capability-administrator:2",
+            "builtin-devdesk-capability-administrator:3",
             "builtin-capability-agent-improvement:1",
         ] {
             assert!(

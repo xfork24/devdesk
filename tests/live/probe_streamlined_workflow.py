@@ -175,7 +175,7 @@ try:
             configured['role_agent_bindings'] = json.loads(args.bindings.read_text())
         elif isolated and args.manager_harness == 'codex':
             configured['role_agent_bindings'] = {**defaults['role_agent_bindings'],
-                'software-development.role-architect:2': 'software-development.agent-gpt-6-2-sol-architect:10'}
+                'software-development.role-architect:2': 'software-development.agent-gpt-6-2-sol-architect:11'}
         if args.test_configuration:
             configured['test_configuration'] = json.loads(args.test_configuration.read_text())
         previous = client.rpc('query.project_configuration', {'view': 'selection'}).get('configuration')

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator.zcode-glm-5-3-flash",
+  "revision": 1,
+  "scope": "global",
+  "name": "Onboarding Coordinator · ZCode · GLM 5.3 Flash",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator.zcode-glm-5-3-flash:1",
+  "data": {}
+}

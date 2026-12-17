@@ -353,7 +353,7 @@
               },
               "task_instructions": "先按各输入附带的只读调用完整读取 requirements.md（已批准 PRD）与 design.md（已批准设计文档），并核对 inputs.task（本 Task 的范围与验收条件）。\n- 测试定位与范围：仅为本 Task 新增或变更的可观察行为编写独立测试，用精炼、稳定的用例覆盖已批准的主流程与关键失败路径，确保每条断言对应明确 AC；仅查阅 PRD、设计与 Task 涉及的仓库文件及必要测试入口（工作区根目录为 /work）。\n- 运行器与目录边界：按 inputs.test_configuration 指定的 independent_runner 编写，所有独立用例及必要夹具仅放在 tests/.devdesk/<本 Task 完整 UUID>/ 下（正式回归测试由实现步骤维护）。优先复用隔离环境可用的现有测试设施；确需补夹具时仅服务目标行为，不自建通用 DOM/浏览器模拟器或全项目回归套件，不扩展需求、不改业务实现、不引入非必要依赖。\n- 有效 Red 要求：让旧基线在真实业务断言上失败（语法、依赖、导入、启动和环境错误不算有效 Red，也禁止编写故意恒失败的断言）。平台将使用同一份封存用例执行正式 Red 和 Green 并出具回执；若旧基线已全部通过或运行器阻塞，如实报告原因与覆盖范围。\n- 重试与边界：技术重试时先处理 runtime_context.retry_instruction 并检查保留的工作文件，仅修复对应问题与缺失断言。严禁自行执行 Git、替代平台测试回执或代签人工确认。\n- 最终回复必须且只能是单个合法 JSON 对象，禁止在 JSON 外附加任何说明或 Markdown 代码围栏。\n- 依据冻结的 feature 请求版本及已批准上游交付工作。有附件时用 material.process 读取相关公开材料，operation 选 inspect，materials 传确切引用数组。无法读取或关键口径不明时提出 needs_input，标明所缺材料或决定。",
               "required_skill_refs": [
-                "software-development.skill-test-design:4"
+                "software-development.skill-test-design:5"
               ],
               "budget": {
                 "max_turns": 30,
@@ -363,13 +363,13 @@
               "spec_refs": [
                 "software-development.spec-test-design:3"
               ],
-              "harness_permission_ref": "builtin-permission-harness-network-workspace:1",
+              "harness_permission_ref": "builtin-permission-harness-full-access:2",
               "access": {
                 "workspace_input": "workspace",
                 "delivery_input_references": true,
                 "workspace_input_internal": true
               },
-              "sandbox_permission_ref": "builtin-permission-sandbox-workspace:1"
+              "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2"
             },
             {
               "key": "tests_snapshot",
@@ -580,13 +580,13 @@
               "spec_refs": [
                 "software-development.spec-implementation-report:3"
               ],
-              "harness_permission_ref": "builtin-permission-harness-workspace:1",
+              "harness_permission_ref": "builtin-permission-harness-full-access:2",
               "access": {
                 "workspace_input": "workspace",
                 "delivery_input_references": true,
                 "workspace_input_internal": true
               },
-              "sandbox_permission_ref": "builtin-permission-sandbox-workspace:1"
+              "sandbox_permission_ref": "builtin-permission-sandbox-full-access:2"
             },
             {
               "key": "implementation_snapshot",

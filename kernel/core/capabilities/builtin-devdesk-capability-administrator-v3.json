@@ -28,7 +28,6 @@
     }
   },
   "role_refs": [
-    "builtin-devdesk-role-administrator:2",
-    "builtin-devdesk-role-administrator:1"
+    "builtin-devdesk-role-administrator:2"
   ]
 }

@@ -11,7 +11,7 @@
     "software-development.skill-task-planning:1",
     "software-development.skill-workflow-coordination:1",
     "software-development.skill-deliverable-validation:1",
-    "software-development.skill-workflow-orchestration:7",
+    "software-development.skill-workflow-orchestration:8",
     "software-development.skill-project-operations:1",
     "software-development.skill-service-consultation:1"
   ],
@@ -62,6 +62,6 @@
   ],
   "data": {},
   "spec_refs": [
-    "software-development.spec-task-plan:4"
+    "software-development.spec-task-plan:5"
   ]
 }

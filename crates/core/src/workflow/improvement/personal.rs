@@ -215,18 +215,12 @@ impl Engine {
             "role_ref",
         )?;
         let readonly_profile = |harness: &str| -> Result<&'static str> {
-            let grant = resolve_permission_lock(
+            let _ = resolve_permission_lock(
                 &snapshot.state,
                 harness,
                 &permission_selection(&snapshot.state)?,
             )?;
-            Ok(
-                if grant.harness.profile.policy.network == NetworkPermission::Enabled {
-                    "builtin-permission-harness-read-only:2"
-                } else {
-                    "builtin-permission-harness-confined-read:1"
-                },
-            )
+            Ok("builtin-permission-harness-read-only:2")
         };
         let author_permission =
             readonly_profile(&policy.proposal_binding(&snapshot.state)?.harness_ref)?;

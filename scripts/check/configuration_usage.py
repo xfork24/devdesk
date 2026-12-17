@@ -11,7 +11,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-CATALOGS = [ROOT / "kernel/core", ROOT / "kernel/engineering"]
+CATALOGS = [
+    ROOT / "kernel/core",
+    ROOT / "kernel/engineering",
+    ROOT / "plugins/software-development/catalog",
+    ROOT / "plugins/domain-onboarding/catalog",
+]
 
 
 def main():

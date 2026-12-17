@@ -165,7 +165,7 @@ pub fn queue_peer(
         let configuration: AgentExecutionConfiguration =
             serde_json::from_value(request.payload["agent_configuration"].clone()).unwrap();
         let mut selection =
-            permission_selection_with_profile(state, "builtin-permission-harness-confined-read:1")?;
+            permission_selection_with_profile(state, "builtin-permission-harness-read-only:2")?;
         selection.sandbox = PermissionSelection::Profile {
             permission_revision_id: "builtin-permission-sandbox-read-only:1".into(),
         };

@@ -12,7 +12,7 @@ DevDesk 的运行时权限由“便携声明层”和“底层执行后端层”
 
 核心运行规则：
 
-- **两层独立绑定**：Harness 权限与 Sandbox 权限分别通过不可变修订绑定到具体 Harness/Sandbox 资源修订；未显式覆写时追随目标默认绑定（内置默认为 `builtin-permission-harness-workspace:1` 与 `builtin-permission-sandbox-workspace:1`）。
+- **两层独立绑定**：Harness 权限与 Sandbox 权限分别通过不可变修订绑定到具体 Harness/Sandbox 资源修订；未显式覆写时追随目标默认绑定（内置默认为 `builtin-permission-harness-full-access:2` 与 `builtin-permission-sandbox-full-access:2`）。
 - **只接受 v2 策略**：项目级或步骤级显式选择的 Profile 替换同层默认绑定，执行启动时冻结实际目标、挂载与两层策略，完整策略只在内存中生成，不持久化展开闭包。
 - **无法落实即拒绝**：Harness 层不支持 `network.allowlist`（返回 `permission_unsupported`）；Sandbox 禁网会阻断模型连接（返回 `permission_conflict`），需要模型联网而工具禁网时必须在支持该能力的 Harness 层配置；Docker 不识别工具名，工具白/黑名单仅允许配置在 Harness 层。
 

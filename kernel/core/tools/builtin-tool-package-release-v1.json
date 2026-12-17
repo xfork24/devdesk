@@ -3,7 +3,7 @@
   "identity": "builtin-tool-package-release",
   "revision": 1,
   "scope": "global",
-  "name": "提交已批准的发布",
+  "name": "Publish Approved Domain Package",
   "data": {
     "qualified_name": "package.release",
     "implementation": "platform",

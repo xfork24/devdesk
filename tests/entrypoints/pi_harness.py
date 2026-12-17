@@ -488,9 +488,9 @@ def rehearse_upgrade(args, server, reports, start, stop):
     before_ids = {r["id"] for r in old.rpc("query.model_providers")["providers"]}
     assert ("pi-ollama" in before_ids) == bool(args.v25_binary)
     assert before_ids.isdisjoint({"opencode-ollama", "mcode-ollama"})
-    harnesses = ["builtin-harness-codex-managed:2", "builtin-harness-dsh-multi-provider:2"]
+    harnesses = ["builtin-harness-codex-managed:2", "builtin-harness-dsh-multi-provider:3"]
     if args.v25_binary:
-        harnesses.append("builtin-harness-pi-managed:1")
+        harnesses.append("builtin-harness-pi-managed:2")
     installs = [old.rpc("runtime.prepare_harness", {"id": reference}) for reference in harnesses]
     role, _, instance = create_agent(old, f"http://127.0.0.1:{server.server_port}/v1", fixture_runtime(old, "dsh"))
     def dsh_turn(client, prompt, predecessor=None):

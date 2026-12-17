@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-pi-zai-coding-cn",
   "revision": 1,
-  "name": "Pi · 智谱 AI 编程订阅 国内",
+  "name": "Pi · Zhipu AI Coding Plan (CN)",
   "scope": "global",
   "data": {
     "id": "pi-zai-coding-cn",

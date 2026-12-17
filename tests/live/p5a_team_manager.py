@@ -17,7 +17,7 @@ from domain_client import Client
 sys.path.insert(0, str(ROOT / "tests/performance"))
 from workbench_release import start, stop, sha256
 
-MANAGER = "software-development.agent-gpt-6-2-sol-team-manager:11"
+MANAGER = "software-development.agent-gpt-6-2-sol-team-manager:13"
 ROLE = "software-development.role-team-manager:2"
 NS = "software-development.p5a."
 IDENTITY = NS + "project-release"
@@ -28,7 +28,7 @@ COMMON = """
 项目已授予本项目工作流的配置预演与采用权限。通过项目整合工具读取事实，通过 configuration.change.preview 和 configuration.change.apply 发布 Workflow 不可变修订，分别使用预演返回的同一 changeset 与 preview_hash。发布与启动由你调用正式工具完成，操作者只提供任务目标。只在本项目 scope=project:<当前项目 ID> 发布，变更集只编辑软件发布 Workflow。使用已发布引用和实际工作对象 revision 通过 workflow.start 启动。预演失败时读取真实诊断后修正。
 预演工具的外层 scope 值为 project（与源对象的 scope 区分），changeset 是 JSON 对象，包含 operations 数组。初版用 type=create/source，后继用 type=revise/base_ref/expected_revision/source。工具参数与 source 均使用 JSON 结构。
 提交 Workflow 时使用配置源 type=workflow、identity、revision、name、scope、data。data 使用 schema_version=6、stages、steps。步骤的 tool 执行器用 executor.type=tool、tool_ref 和 arguments。参数可用 type=constant/value，或者 type=source/source={step,port,pointer}。步骤要明确 dependencies 和 outputs.port.delivery_ref。保留每步实际输出及失败。开始后按就绪事实派发，等待真实回执，只有核验成功才 complete。若所有必需步骤完成，完成流程。工具能力如下，业务落点由你定义。
-流程显式使用当前团队主管角色 software-development.role-team-manager:2 作为 orchestrator_role_ref。启动前 workflow.inspect 会返回 owner_revision。workflow.start 传 workflow_ref、expected_revision 和 role_agent_bindings（本角色到 software-development.agent-gpt-6-2-sol-team-manager:11 的现有绑定）。本项目的质量规范是 Spec，未采用 Standard，启动调用可省略 standard_ref。
+流程显式使用当前团队主管角色 software-development.role-team-manager:2 作为 orchestrator_role_ref。启动前 workflow.inspect 会返回 owner_revision。workflow.start 传 workflow_ref、expected_revision 和 role_agent_bindings（本角色到 software-development.agent-gpt-6-2-sol-team-manager:13 的现有绑定）。本项目的质量规范是 Spec，未采用 Standard，启动调用可省略 standard_ref。
 - software-development.p5a.read-evidence:1 读取缓存证据，无参数，输出匹配 software-development.p5a.evidence:1。
 - software-development.p5a.verify-evidence:1 按当前候选核验，参数 evidence 接收完整证据对象，输出匹配 software-development.p5a.verified:1。
 - software-development.p5a.spec:1 是验收依据。原始数据来自领域工具。workflow.inspect、workflow.execution.inspect、workflow.outputs.read 可以读取精确状态及回执。

@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.brief",
+  "revision": 1,
+  "scope": "global",
+  "name": "Initial Business Brief",
+  "data": {
+    "schema_version": 3,
+    "body": "# 初始业务简报规范\n\n- 完整保留原始业务需求原文及不可变材料清单。\n- 材料清单前两份为业务输入，其后为可选模板；参考资料须单独列示。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Initial Business Brief",
+        "instructions": "保留业务原文与不可变材料清单（前两份为业务输入，其后为可选模板，参考资料单列）。"
+      }
+    ]
+  }
+}

@@ -106,7 +106,7 @@ fn service_candidate_cannot_substitute_an_experiment_or_another_business() {
 fn extension_metadata_does_not_copy_customer_evidence() {
     let source = json!({"domain":"test","revision":1,"mode":"light","items":[
         {"id":"D01.a","method":"domain","title":"private title","owner":"private person","evidence":"private source","acceptance":"private case","links":["D02.a"],"refs":["test.flow:2","/private/document.pdf"]},
-        {"id":"D04.b","method":"workflow","title":"private flow","owner":"private person","evidence":"private source","acceptance":"private case","links":[],"refs":["builtin-tool-material-process:1"]}
+        {"id":"D04.b","method":"workflow","title":"private flow","owner":"private person","evidence":"private source","acceptance":"private case","links":[],"refs":["builtin-tool-material-process:4"]}
     ]});
     let public = public_blueprint(&source);
     assert_eq!(public["items"][0]["refs"], json!(["test.flow:2"]));
@@ -132,6 +132,6 @@ fn extension_metadata_does_not_copy_customer_evidence() {
     assert_eq!(facts["blueprint_scope"]["domain"], json!(["D01.a"]));
     assert_eq!(
         facts["blueprint_scope"]["reused"],
-        json!(["D04.b(builtin-tool-material-process:1)"])
+        json!(["D04.b(builtin-tool-material-process:4)"])
     );
 }

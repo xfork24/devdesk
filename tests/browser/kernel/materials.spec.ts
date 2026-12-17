@@ -38,7 +38,7 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
         json.result.configuration = {
           data: {
             workflow_ref:
-              "software-development.workflow-feature-development:20",
+              "software-development.workflow-feature-development:21",
           },
         };
       return route.fulfill({ response, json });
@@ -74,7 +74,7 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
   await frame.getByLabel("工作类型引用").fill("software-development.feature:1");
   await frame
     .getByLabel("工作流引用")
-    .fill("software-development.workflow-feature-development:20");
+    .fill("software-development.workflow-feature-development:21");
   await frame.getByLabel("允许的来源项目 ID").fill(source);
   await frame.getByRole("button", { name: "保存入口" }).click();
   await expect(frame.getByText("接单入口（1）")).toBeVisible();

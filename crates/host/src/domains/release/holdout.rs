@@ -21,7 +21,10 @@ pub(super) fn managed(h: &WorkflowHeaderFacts) -> bool {
             && selected.next().is_none()
     });
     valid && steps.iter().any(|s| matches!(
-        &s.executor, devdesk_domain::StepExecutor::Tool{tool_ref,..} if tool_ref=="builtin-tool-package-prepare:1"
+        &s.executor,
+        devdesk_domain::StepExecutor::Tool { tool_ref, arguments, .. }
+        if (tool_ref == "builtin-tool-package-prepare:1" || tool_ref == "builtin-tool-package-prepare:2")
+            && arguments.contains_key("plan")
     ))
 }
 // Both direct confirmation and approval via the controller write the same

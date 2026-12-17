@@ -2,7 +2,7 @@
   "type": "tool",
   "identity": "builtin-tool-workflow-delegation-offer",
   "revision": 1,
-  "name": "委托项目工作",
+  "name": "Delegate Project Work",
   "scope": "global",
   "data": {
     "qualified_name": "workflow.delegation.offer",

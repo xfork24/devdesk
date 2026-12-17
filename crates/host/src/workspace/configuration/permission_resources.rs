@@ -599,7 +599,7 @@ mod tests {
         let (catalog, _, _) = w
             .configuration_bundle(w.domain_packages().unwrap().active_epoch().unwrap())
             .unwrap();
-        let agent = "software-development.agent-gpt-6-2-sol-analyst:8";
+        let agent = "software-development.agent-gpt-6-2-sol-analyst:9";
         discussion
             .import_discussion_agent_revision(&catalog, agent)
             .unwrap();

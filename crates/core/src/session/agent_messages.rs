@@ -51,14 +51,13 @@ fn endpoint(session: &Session, project: &str) -> Result<PeerAddress> {
                     p.scope.writable_paths.is_empty()
                         && p.harness.policy.filesystem == FilesystemPermission::ReadOnly
                         && p.sandbox.policy.filesystem == FilesystemPermission::ReadOnly
-                        && p.harness.policy.network == NetworkPermission::Disabled
                 })
         })
         .and_then(|b| b.agent_configuration.as_ref())
         .ok_or_else(|| {
             err(
                 "invalid_scope",
-                "仅限只读沙箱、只读且禁网 Harness 的普通讨论会话",
+                "仅限只读沙箱与只读 Harness 的普通讨论会话",
             )
         })?;
     require(

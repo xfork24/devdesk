@@ -186,7 +186,7 @@ def run(c, out, model, reviewer_model):
                         },
                         "outputs": {"receipt": {"delivery_ref": result}},
                         "spec_refs": spec,
-                        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
+                        "harness_permission_ref": "builtin-permission-harness-read-only:2",
                         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
                         "task_instructions": "业务受理。仅依据当前提供的申请和已装载的工作方法判断是否需要人工确认，返回 needs_human_review 和简短 reason。summary 和 reason 各限一句、30 字以内，字符串内不用引号，不摘抄规范原文，输出严格合法的 JSON。没有适用规则时普通申请直接受理。无需调用工具、查找历史或浏览文件。不得自行执行或批准。",
                     }
@@ -206,7 +206,7 @@ def run(c, out, model, reviewer_model):
         {
             "workflow_ref": flow,
             "role_agent_bindings": {role: agent},
-            "harness_permission_ref": "builtin-permission-harness-workspace:1",
+            "harness_permission_ref": "builtin-permission-harness-full-access:2",
             "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
             "orchestration": {"mode": "rust"},
         },

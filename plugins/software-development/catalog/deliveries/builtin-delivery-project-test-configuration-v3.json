@@ -5,7 +5,7 @@
   "name": "Project Test Configuration",
   "scope": "global",
   "data": {
-    "body": "正式交付须冻结非空项目回归配方，源分支和合入候选均须真实执行并通过。仅明确授权的探索项目可冻结带项目、签署人与请求号的回归豁免，普通跳过不能接纳。独立 Red/Green 测试始终必需。",
+    "body": "# 项目测试配置（Project Test Configuration）\n\n- **正式交付回归要求**：须冻结非空的项目回归配方，源分支与合入候选均须真实执行并通过。\n- **探索项目豁免边界**：仅经明确授权的探索项目可冻结附带项目、签署人与请求号的回归豁免，普通跳过一律不予接纳。\n- **独立测试不可豁免**：独立 TDD Red / Green 测试始终为必选项。",
     "format": "json",
     "producer": {
       "kind": "agent"

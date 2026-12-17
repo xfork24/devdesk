@@ -8,7 +8,7 @@
     "software-development.spec-delivery-feature-request:2"
   ],
   "data": {
-    "body": "功能需求及其版本、委托来源、公开材料、业务决定、验收判据与交付目标。引用受控文件，不嵌入二进制或凭据。",
+    "body": "# 功能需求委托单（Feature Request）\n\n承载功能需求及其版本、委托来源、公开材料、业务决定、验收判据与交付目标；仅引用受控文件，严禁嵌入二进制内容或凭据。",
     "format": "json",
     "content_schema": {
       "type": "object",

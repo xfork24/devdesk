@@ -21,8 +21,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/software-d
 from build import REPO, VERSION, build, source
 PROBE_WORKFLOW = "software-development.mixed-harness-scheduling-probe:1"
 PROBE_STANDARD = "software-development.mixed-harness-scheduling-probe-standard:1"
-FEATURE = "software-development.workflow-feature-development:12"
-STANDARD = "software-development.standard-engineering-delivery:12"
+FEATURE = "software-development.workflow-feature-development:21"
+STANDARD = "software-development.standard-engineering-delivery:21"
 
 
 def role(name):
@@ -33,7 +33,7 @@ HARNESSES = {
     role("analyst"): ("pi", "builtin-harness-pi-managed:2"),
     role("architect"): ("opencode", "builtin-harness-opencode-managed:2"),
     role("developer"): ("mcode", "builtin-harness-mcode-managed:2"),
-    role("tester"): ("dsh", "builtin-harness-dsh-multi-provider:2"),
+    role("tester"): ("dsh", "builtin-harness-dsh-multi-provider:3"),
     role("reviewer"): ("zcode", "builtin-harness-zcode-managed:3"),
 }
 TERMINAL_FAILURES = {"failed", "cancelled", "needs_reconciliation", "budget_exhausted"}

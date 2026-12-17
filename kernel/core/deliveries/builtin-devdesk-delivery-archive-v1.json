@@ -2,14 +2,14 @@
   "type": "delivery_type",
   "identity": "builtin-devdesk-delivery-archive",
   "revision": 1,
-  "name": "受管归档",
+  "name": "Managed Archive",
   "scope": "global",
   "spec_refs": [
     "builtin-devdesk-spec-archive:1"
   ],
   "data": {
     "format": "json",
-    "body": "封存可追溯的发布归档。安装与回退必须按原版本读取并独立核验。",
+    "body": "# 受管归档包（Managed Archive）\n\n封存可追溯的发布归档文件；所有安装、升级与回退操作必须按原版本读取并执行独立校验。",
     "content_schema": {
       "type": "object",
       "required": [

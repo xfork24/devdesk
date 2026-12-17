@@ -359,7 +359,7 @@ pub(super) fn analyst(state: &ProjectState, agent: &str) -> bool {
     analyst_role(state, role)
 }
 
-pub(crate) const READ_HARNESS: &str = "builtin-permission-harness-confined-read:1";
+pub(crate) const READ_HARNESS: &str = "builtin-permission-harness-read-only:2";
 pub(crate) const READ_SANDBOX: &str = "builtin-permission-sandbox-read-only:1";
 
 /// Opening a discussion, reporting its policy and sending the next input must

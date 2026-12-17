@@ -10,7 +10,9 @@
     "input_schema": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["items"],
+      "required": [
+        "items"
+      ],
       "properties": {
         "items": {
           "type": "array",
@@ -19,11 +21,23 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "expected_revision", "set"],
+            "required": [
+              "id",
+              "expected_revision",
+              "set"
+            ],
             "properties": {
-              "id": { "type": "string" },
-              "expected_revision": { "type": "integer", "minimum": 1 },
-              "set": { "type": "object", "minProperties": 1 }
+              "id": {
+                "type": "string"
+              },
+              "expected_revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "set": {
+                "type": "object",
+                "minProperties": 1
+              }
             }
           }
         }
@@ -32,19 +46,34 @@
     "output_schema": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["patched"],
+      "required": [
+        "patched"
+      ],
       "properties": {
         "patched": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "type_ref", "revision", "data"],
+            "required": [
+              "id",
+              "type_ref",
+              "revision",
+              "data"
+            ],
             "properties": {
-              "id": { "type": "string" },
-              "type_ref": { "type": "string" },
-              "revision": { "type": "integer" },
-              "data": { "type": "object" }
+              "id": {
+                "type": "string"
+              },
+              "type_ref": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer"
+              },
+              "data": {
+                "type": "object"
+              }
             }
           }
         }

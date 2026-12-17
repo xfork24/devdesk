@@ -1,0 +1,36 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.design",
+  "revision": 1,
+  "scope": "global",
+  "name": "Domain Model & Capability Gaps",
+  "spec_refs": [
+    "domain-onboarding.spec.design:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "capability_gaps",
+        "checks",
+        "mode",
+        "plan"
+      ],
+      "properties": {
+        "capability_gaps": {
+          "type": "array"
+        },
+        "checks": {
+          "type": "array"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "plan": {
+          "type": "object"
+        }
+      }
+    }
+  }
+}

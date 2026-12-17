@@ -1185,7 +1185,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   const panel = page.getByRole("region", { name: "项目配置", exact: true });
   const mode = panel.getByLabel("默认调度模式", { exact: true });
   const profile = panel.getByLabel("Harness Profile", { exact: true });
-  const workspaceAccess = "builtin-permission-harness-network-workspace:1";
+  const workspaceAccess = "builtin-permission-harness-full-access:2";
   const defaultNotice = page.locator(".notice").filter({
     hasText: "默认配置已准备好",
   });
@@ -1207,12 +1207,11 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
     include_history: true,
   });
   expect(standardHistory.records.map((row: any) => row.id).sort()).toEqual([
-    "software-development.standard-engineering-delivery:19",
     defaults.standard_ref,
   ]);
   await standard.focus();
   await expect(
-    standard.locator("option").filter({ hasText: "DevDesk 基础维护标准" }),
+    standard.locator("option").filter({ hasText: "Core Maintenance Standard" }),
   ).toHaveCount(0);
   expect(
     defaults.role_agent_bindings[
@@ -1221,7 +1220,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   ).toBe(
     "software-development.agent-product-project-manager-zcode-glm-5-3-flash:2",
   );
-  const { ["builtin-devdesk-role-administrator:1"]: administrator, ...roles } =
+  const { ["builtin-devdesk-role-administrator:2"]: administrator, ...roles } =
     defaults.role_agent_bindings;
   expect(administrator).toMatch(
     /^builtin-devdesk-agent-administrator:[1-9]\d*$/,
@@ -1247,13 +1246,13 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await expect(mode).toHaveValue("agent_auto");
   await expect(profile).toHaveValue(workspaceAccess);
   await expect(profile.locator("option:checked")).toContainText(
-    "Harness Networked Workspace",
+    "Harness Full Access",
   );
   await expect(
     panel.getByLabel("Harness Profile（留空采用默认）", { exact: true }),
   ).toHaveCount(0);
   await mode.selectOption("manual");
-  await profile.selectOption("builtin-permission-harness-confined-read:1");
+  await profile.selectOption("builtin-permission-harness-read-only:2");
   await adoptDefaults.click();
   await expect(mode).toHaveValue("agent_auto");
   await expect(profile).toHaveValue(workspaceAccess);
@@ -1290,7 +1289,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await expect(profile).toHaveValue(workspaceAccess);
   await expect(defaultNotice).toHaveCount(0);
   await mode.selectOption("manual");
-  await profile.selectOption("builtin-permission-harness-confined-read:1");
+  await profile.selectOption("builtin-permission-harness-read-only:2");
   expect((await submitProject()).error.data.code).toBe("permission_denied");
   const {
     records: [source],
@@ -1312,7 +1311,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await expect(mode).toHaveValue("agent_auto");
   // The rejected draft survives locally. The saved project must keep its authority.
   await expect(profile).toHaveValue(
-    "builtin-permission-harness-confined-read:1",
+    "builtin-permission-harness-read-only:2",
   );
   const unchanged = await rpc(page, "query.project_configuration", {
     project_id: project.id,

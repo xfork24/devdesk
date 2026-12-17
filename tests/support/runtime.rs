@@ -68,7 +68,7 @@ pub fn queue_conversation_with(
     queue_conversation_for_agent(
         e,
         project,
-        "software-development.agent-gpt-6-2-sol-analyst:8",
+        "software-development.agent-gpt-6-2-sol-analyst:9",
         configure,
     )
 }
@@ -274,7 +274,7 @@ pub fn bind_default_permissions(e: &Engine) {
         ),
         (
             PermissionTargetKind::Harness,
-            "builtin-harness-dsh-multi-provider:2",
+            "builtin-harness-dsh-multi-provider:3",
             "builtin-permission-harness-full-access:2",
         ),
         (

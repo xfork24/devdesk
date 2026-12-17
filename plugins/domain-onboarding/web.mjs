@@ -221,14 +221,11 @@ function Inspection({ result }) {
   );
 }
 
-const serviceFlows = [
-  "domain-onboarding.onboarding:2",
-  "domain-onboarding.onboarding:3",
-];
+const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
-const unifiedFlow = "domain-onboarding.onboarding:1";
-const serviceEntries = [unifiedFlow, ...serviceFlows];
-const legacyStandard = "domain-onboarding.standard:6";
+const unifiedFlow = "domain-onboarding.onboarding:3";
+const serviceEntries = [unifiedFlow];
+const legacyStandard = "domain-onboarding.standard:9";
 const legacyDiscovery = "domain-onboarding.discovery:2";
 const reportFlow = "domain-onboarding.intake:1";
 const handoffType = "domain-onboarding.handoff:1";
@@ -1735,6 +1732,7 @@ function Case({ request, scope, matter, refreshWork }) {
     try {
       if (
         !item.execution &&
+        !create &&
         (item.service || serviceFlows.includes(item.type_ref))
       ) {
         setCreating(false);
@@ -1793,10 +1791,7 @@ function Case({ request, scope, matter, refreshWork }) {
               : item.type_ref === expansionType
                 ? expansionType
                 : item.type_ref === generalType
-                  ? choice?.data?.workflow_ref ===
-                    "domain-onboarding.discovery:1"
-                    ? choice.data.workflow_ref
-                    : legacyDiscovery
+                  ? legacyDiscovery
                   : reportFlow;
         let current = await ensureConfiguration(
           request,
@@ -1855,7 +1850,6 @@ function Case({ request, scope, matter, refreshWork }) {
             reportFlow,
             dispatchFlow,
             expansionType,
-            "domain-onboarding.discovery:1",
             selection.workflow_ref,
           ].includes(base) &&
           base !== entry
@@ -1984,7 +1978,8 @@ function Case({ request, scope, matter, refreshWork }) {
   }
   const engineering = active?.type_ref === handoffType;
   const job = release.items?.[0]?.value;
-  const serviceItem = serviceFlows.includes(active?.type_ref);
+  const serviceItem =
+    Boolean(active?.service) || serviceFlows.includes(active?.type_ref);
   const unified = serviceItem || active?.type_ref === unifiedFlow;
   const general =
     unified || [generalType, expansionType].includes(active?.type_ref);

@@ -119,7 +119,7 @@
 
 ### 权限分级与角色讨论/经验
 
-- **工作区权限**。分析、设计、规划、评审与产品验收均使用只读 Sandbox。仅独立测试编写与代码实现可写工作区。Codex、DSH 的工程操作沿用受限配置。Pi、OpenCode、ZCode 需要联网的 Harness，出厂权限上限为 `builtin-permission-harness-network-workspace:1`，评审与产品验收在执行时收窄为 `builtin-permission-harness-read-only:2`。Git 操作与人工签署仍走平台门禁。已有项目和已保存的权限绑定不会被静默覆盖，切换岗位组合时应一起核对项目与全局 Harness 授权。
+- **工作区权限**。分析、设计、规划、评审与产品验收均使用只读权限（`builtin-permission-harness-read-only:2` / `builtin-permission-sandbox-read-only:1`）。仅独立测试编写与代码实现使用完全访问权限（`builtin-permission-harness-full-access:2` / `builtin-permission-sandbox-full-access:2`）。Git 操作与人工签署仍走平台门禁。已有项目和已保存的权限绑定不会被静默覆盖，切换岗位组合时应一起核对项目与全局 Harness 授权。
 
 - **角色讨论与经验沉淀**：工作台中的角色讨论（`RoleConversation`）按 Role 筛选并绑定对应 Agent（兼容旧 `builtin-role-*` 别名映射），并通过内核的 `query.role_experience` 检索和引用历史沉淀的岗位经验快照。
 

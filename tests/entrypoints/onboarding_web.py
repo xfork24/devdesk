@@ -56,11 +56,8 @@ def source():
 
 
 def prepare_ui(package):
-    ui = package.parent / "production"
-    subprocess.run(
-        ["node", ROOT / "plugins/domain-onboarding/model.mjs", ui], check=True
-    )
-    production = json.loads((ui / "domain.json").read_text())
+    onboarding = ROOT / "plugins/domain-onboarding"
+    production = json.loads((onboarding / "domain.json").read_text())
     path = package / "domain.json"
     manifest = json.loads(path.read_text())
     manifest["ui"] = production["ui"]
@@ -87,11 +84,18 @@ def prepare_ui(package):
     # signing workflow only, so include the new read model without a launcher.
     models = package / "configurations/entity-types/model.json"
     catalog = json.loads(models.read_text())
-    schema = json.loads((ui / "configurations/entity-types/model.json").read_text())
+    schema = json.loads(
+        (onboarding / "configurations/entity-types/model.json").read_text()
+    )
     for current in (DOMAIN + ".onboarding:2", DOMAIN + ".onboarding:3"):
         catalog[current] = {k: v for k, v in schema[current].items() if k != "workflows"}
     models.write_text(json.dumps(catalog))
-    shutil.copytree(ui / "ui", package / "ui", dirs_exist_ok=True)
+    shutil.copytree(onboarding / "ui", package / "ui", dirs_exist_ok=True)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("onboarding_build", onboarding / "build.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.stage_ui(package / "ui/web")
     worker = package / "runtime" / "worker.mjs"
     worker.write_text(worker.read_text().replace(probe.DOMAIN + ".", DOMAIN + "."))
 

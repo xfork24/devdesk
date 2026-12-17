@@ -20,8 +20,8 @@ from workflow_observer import read_workflow_tree
 NS = "software-development.p5c-trial"
 WORKFLOW = NS + ".inspect:1"
 ENTITY = NS + ".probe:1"
-PROPOSER = "builtin-devdesk-agent-administrator:2"
-ROLE = "builtin-devdesk-role-administrator:1"
+PROPOSER = "builtin-devdesk-agent-administrator:3"
+ROLE = "builtin-devdesk-role-administrator:2"
 DELIVERY = FEATURE_WORKFLOW
 
 
@@ -140,7 +140,7 @@ def start(args, *, delivery_fixture=None, role_overrides=None):
     client.open(project)
     client.wait(lambda: client.rpc("query.workspace"), lambda state: state["repository_ready"], 420)
     defaults = read(DOMAIN / "catalog/defaults.json")["role_agent_bindings"]
-    bindings = {**defaults, ROLE: PROPOSER, "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:10",
+    bindings = {**defaults, ROLE: PROPOSER, "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:11",
                 **(role_overrides or {})}
     owner = client.rpc("query.workspace")["active_project"]
     saved = client.command("project.configuration.update", project, owner["revision"], {

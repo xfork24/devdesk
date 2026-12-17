@@ -73,14 +73,14 @@ fn task_steps_freeze_matching_harness_and_sandbox_profiles() {
         .compile_configured_workflow(&state, workflow, &Scope::global(), Some(&bindings))
         .unwrap();
     for (step, harness) in [
-        ("tests", "builtin-permission-harness-network-workspace:1"),
-        ("implementation", "builtin-permission-harness-workspace:1"),
+        ("tests", "builtin-permission-harness-full-access:2"),
+        ("implementation", "builtin-permission-harness-full-access:2"),
     ] {
         let lock = &plan.permission_locks[&format!("{}:{step}", workflow.id)];
         assert_eq!(lock.harness.profile.id, harness);
         assert_eq!(
             lock.sandbox.profile.id,
-            "builtin-permission-sandbox-workspace:1"
+            "builtin-permission-sandbox-full-access:2"
         );
         let scope = compile_permission_profiles(&state, lock, None)
             .unwrap()
@@ -228,8 +228,8 @@ fn new_harness_install_inputs_preserve_factory_recipe_digests() {
             "1ed54a1a75797c030eca0d1047a54e8021dbc1a3889a1df573c810a23a575f57",
         ),
         (
-            "builtin-harness-dsh-multi-provider:2",
-            "1860c19decc06f5d8ea33677e6010a34524199e573a3c6c140b340ecee85be9c",
+            "builtin-harness-dsh-multi-provider:3",
+            "afb2ecb95f1562a197d9d2f5cabc2d6a10409a5d26d2c475e955b141b90546e2",
         ),
         (
             "builtin-harness-pi-managed:2",

@@ -1,26 +1,9 @@
 // Local reducer regressions. The real onboarding and engineering handlers are
 // executed without a Host. These checks do not sign or deploy a candidate.
 import { strict as assert } from "node:assert";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { handlers as engineering } from "../../plugins/software-development/runtime/worker.mjs";
-
-const moduleSource = (
-  await Promise.all(
-    ["intake", "service-worker"].map((name) =>
-      readFile(
-        new URL(
-          "../../plugins/domain-onboarding/" + name + ".mjs",
-          import.meta.url,
-        ),
-        "utf8",
-      ),
-    ),
-  )
-).join("\n");
-const { handlers } = await import(
-  "data:text/javascript;base64," + Buffer.from(moduleSource).toString("base64")
-);
+import { handlers } from "../../plugins/domain-onboarding/runtime/worker.mjs";
 const service = handlers["domain-onboarding.lifecycle"];
 const args = {
   request_id: "unit",

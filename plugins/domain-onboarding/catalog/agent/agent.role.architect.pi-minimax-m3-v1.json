@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.architect.pi-minimax-m3",
+  "revision": 1,
+  "scope": "global",
+  "name": "Domain Architect · Pi · MiniMax M3",
+  "role_ref": "domain-onboarding.role.architect:1",
+  "capability_ref": "domain-onboarding.cap.role.architect.pi-minimax-m3:1",
+  "data": {}
+}

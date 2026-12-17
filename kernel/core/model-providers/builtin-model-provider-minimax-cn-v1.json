@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-minimax-cn",
   "revision": 1,
-  "name": "MiniMax 订阅 国内",
+  "name": "MiniMax Subscription (CN)",
   "scope": "global",
   "data": {
     "id": "minimax-cn",

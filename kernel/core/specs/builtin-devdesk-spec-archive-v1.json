@@ -2,7 +2,7 @@
   "type": "spec",
   "identity": "builtin-devdesk-spec-archive",
   "revision": 1,
-  "name": "受管归档规范",
+  "name": "Managed Archive Specification",
   "scope": "global",
   "data": {
     "schema_version": 3,

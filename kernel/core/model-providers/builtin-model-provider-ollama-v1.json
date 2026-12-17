@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-ollama",
   "revision": 1,
-  "name": "本机 Ollama",
+  "name": "Local Ollama",
   "scope": "global",
   "data": {
     "id": "ollama",

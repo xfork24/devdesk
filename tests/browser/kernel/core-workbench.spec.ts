@@ -214,7 +214,7 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
   ).toBeVisible();
   const workflows = page.getByRole("region", { name: "工作流程管理" });
   const entry = workflows.getByRole("button", {
-    name: /^DevDesk 基础测试流程/,
+    name: /^Core Smoke Workflow/,
   });
   await expect(entry).toHaveCount(0);
   await expect(
@@ -224,7 +224,6 @@ test("空领域提供共享页面，基础测试配置只供历史追溯", async
     "builtin-devdesk-workflow-smoke:1",
     "builtin-devdesk-standard-maintenance:1",
     "builtin-devdesk-delivery-workflow-smoke:1",
-    "builtin-devdesk-skill-workflow-smoke:1",
     "builtin-devdesk-spec-workflow-smoke:1",
   ];
   const catalog = await kernel.rpc("query.configuration_index", {
@@ -304,12 +303,12 @@ test("空领域移除接入岗位，普通讨论范围失效不会回退到全�
   const id = String(project.result!.id);
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "领域业务分析师" }),
+    page.getByRole("button", { name: "Domain Business Analyst" }),
   ).toHaveCount(0);
   const index = await kernel.rpc("query.configuration_index", { limit: 200 });
   expect(index.result?.records).not.toEqual(
     expect.arrayContaining([
-      expect.objectContaining({ name: "领域业务分析师" }),
+      expect.objectContaining({ name: "Domain Business Analyst" }),
     ]),
   );
   await page.getByRole("button", { name: "角色讨论", exact: true }).click();
@@ -319,7 +318,9 @@ test("空领域移除接入岗位，普通讨论范围失效不会回退到全�
     exact: true,
   });
   await expect(scope).toHaveValue("");
-  await expect(page.getByLabel("讨论角色")).not.toContainText("领域业务分析师");
+  await expect(page.getByLabel("讨论角色")).not.toContainText(
+    "Domain Business Analyst",
+  );
   await scope.selectOption({ label: "规则范围验收" });
   await expect(scope).toHaveValue(id);
   await expect(open).toBeEnabled();

@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v17"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、129 条源定义**，包含 9 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
+`kernel/core/` 是 DevDesk 内核的出厂配置目录，当前清单为 `schema_version: 1`、`bundle_version: "core-v17"`，配套 `defaults.json` 与反向引用索引 `reference-usage.json`。全目录共涵盖 **15 个源分类、113 条源定义**，包含 4 条兼容归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -11,30 +11,30 @@
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
 | `sandbox_ref` | `builtin-sandbox-docker:2` | 默认容器沙箱 |
-| `harness_permission_ref` | `builtin-permission-harness-workspace:1` | 默认 Harness 权限预设 |
-| `sandbox_permission_ref` | `builtin-permission-sandbox-workspace:1` | 默认 Sandbox 权限预设 |
+| `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
+| `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
 
-## 2. 分类总览（15 类 / 129 条）
+## 2. 分类总览（15 类 / 113 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
-| `role` | 2 | 管理员 |
-| `skill` | 3 | Agent 自我改进与旧的验收 Skill 归档 |
+| `role` | 1 | 管理员（当前修订） |
+| `skill` | 2 | Agent 自我改进与平台改进 Skill |
 | `spec` | 5 | 基础测试回执、目标交付文档、文件、归档及源码规范 |
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 1 | 旧基础测试流程归档 |
 | `delivery_type` | 5 | 基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 4 | 管理员和 Agent 自我改进的能力装配 |
-| `agent` | 3 | 管理员当前修订和两个兼容归档 |
+| `capability` | 2 | 管理员和 Agent 自我改进的能力装配 |
+| `agent` | 1 | 管理员当前修订 |
 | `model` | 7 | 内置预置模型定义 |
-| `harness` | 7 | 六种受管 Harness 与保留的 DSH 修订 |
+| `harness` | 6 | 六种受管 Harness（最新修订） |
 | `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
 | `model_provider` | 15 | 按 Harness 归属的模型服务路由 |
-| `model_catalog` | 6 | 非 Codex Harness 的固定模型目录与保留修订 |
-| `permission_profile` | 8 | v2 不可变权限预设（Harness 5 条 + Sandbox 3 条） |
-| `tool` | 61 | 6 条 `harness.native` 原生工具 + 55 条通用 `platform` 平台工具 |
-| **合计** | **122** | |
+| `model_catalog` | 5 | 非 Codex Harness 的固定模型目录 |
+| `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
+| `tool` | 57 | 6 条 `harness.native` 原生工具 + 51 条通用 `platform` 平台工具 |
+| **合计** | **113** | |
 
 `builtin-capability-agent-improvement:1` 预置 Codex Harness、GPT‑6.2 Sol High、通用改进 Skill 及证据读取工具，声明支持 Workflow 和 Skill 改进。项目可给指定 Agent 绑定此定义或派生配置，再显式启用改进策略。 [自我改进 Capability 配置](../design/configuration.md#agent-自我改进-capability)
 
@@ -133,24 +133,20 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-model-catalog-opencode:2` | OpenCode Model Catalog | `opencode-deepseek`（`deepseek-flash`、`deepseek-v4-pro`）、`opencode-zai-coding-cn`（4 款 GLM）、`opencode-minimax-cn`（4 款 MiniMax）、`opencode-ollama`（动态） |
 | `builtin-model-catalog-pi:2` | Pi 固定模型目录 | `pi-deepseek`（`deepseek-flash`、`deepseek-v4-pro`）、`pi-zai-coding-cn`（4 款 GLM）、`pi-minimax-cn`（4 款 MiniMax）、`pi-ollama`（动态） |
 
-## 8. 权限预设（`permission_profile`，8 条）
+## 8. 权限预设（`permission_profile`，4 条）
 
-全部内置权限预设均使用 `schema_version: 2`，详见[权限预设与执行后端](permissions-and-backends.md)：
+全部内置权限预设均使用 `schema_version: 2`，仅保留 Full Access 与 Read-Only，详见[权限预设与执行后端](permissions-and-backends.md)：
 
 | 源标识与修订 | 名称 | `target_kind` | 核心策略 |
 |---|---|---|---|
-| `builtin-permission-harness-workspace:1` | Harness Workspace | `harness` | 仅工作区可写，普通工具禁网，保留平台编排授权 |
-| `builtin-permission-harness-network-workspace:1` | Harness Networked Workspace | `harness` | 工作区可写，允许联网。默认绑定 Pi、OpenCode 和 ZCode |
-| `builtin-permission-harness-confined-read:1` | Harness Confined Read | `harness` | 只读，普通工具禁网 |
-| `builtin-permission-sandbox-workspace:1` | Sandbox Workspace | `sandbox` | 容器根只读，限定工作区写入，受管模型通道 |
 | `builtin-permission-harness-full-access:2` | Harness Full Access | `harness` | `filesystem: full_access`、`network: enabled`、`tools: all_available`、`approval: never`；`platform` 允许 22 类编排/配置操作（其中 `apply` 为人工操作，`allow_task_revision: true`） |
 | `builtin-permission-harness-read-only:2` | Harness Read-Only | `harness` | `filesystem: read_only`、`network: enabled`、`tools: all_available`、`approval: never` |
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，61 条）
+## 9. 工具定义（`tool`，57 条）
 
-`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 55 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 6 条 `harness.native` 占位工具和 51 条通用 `platform` 平台工具。各平台工具的输入参数与详细语义请参见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，6 条）
 
@@ -163,7 +159,7 @@ DSH v2 的源、配方与镜像身份仍用于核对已冻结记录。新 v3 配
 | `builtin-tool-pi-native:2` | `pi.native` | `pi` |
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，55 条）
+### 9.2 通用平台工具（`implementation: "platform"`，51 条）
 
 #### 同一 Host 内的讨论通信（1 条）
 

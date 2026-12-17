@@ -1,0 +1,78 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.candidate",
+  "revision": 1,
+  "scope": "global",
+  "name": "Managed Candidate & Isolated Trial",
+  "spec_refs": [
+    "domain-onboarding.spec.candidate:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "archive",
+        "baseline",
+        "build_id",
+        "domain",
+        "implementation",
+        "manifest",
+        "plan",
+        "requirements",
+        "review_digest",
+        "sample",
+        "signature",
+        "title",
+        "trial"
+      ],
+      "properties": {
+        "archive": {
+          "type": "object"
+        },
+        "baseline": {
+          "type": "object"
+        },
+        "build_id": {
+          "type": "string"
+        },
+        "domain": {
+          "type": "string"
+        },
+        "implementation": {
+          "type": "object"
+        },
+        "manifest": {
+          "type": "object"
+        },
+        "plan": {
+          "type": "object"
+        },
+        "requirements": {
+          "type": "string"
+        },
+        "review_digest": {
+          "type": "string"
+        },
+        "sample": {
+          "type": "object"
+        },
+        "signature": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "trial": {
+          "type": "object"
+        }
+      }
+    },
+    "producer": {
+      "kind": "platform",
+      "tools": [
+        "package.prepare"
+      ]
+    }
+  }
+}

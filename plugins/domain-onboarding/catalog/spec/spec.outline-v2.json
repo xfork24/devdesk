@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.outline",
+  "revision": 2,
+  "scope": "global",
+  "name": "Domain Package Design Draft",
+  "data": {
+    "schema_version": 3,
+    "body": "# 领域包设计草案规范\n\n使用清晰的业务语言组织以下交付内容（各组使用简短字符串数组）：\n\n- `objects`：逐项说明业务对象、关系与状态。\n- `roles`：说明各岗位职责与决定权限。\n- `workflows`：描述触发条件、执行步骤、异常与人工决定。\n- `capabilities`：区分可复用工具、工作方法（Skill）与待开发能力。\n- `deliveries`：说明输入输出格式与验收 Spec。\n- `acceptance`：给出可独立复核的正反例。\n- 明确哪些环节可自动化、哪些必须人工确认，**不得**把计划中的能力描述为已经具备。\n\n## 领域蓝图（`blueprint`）规范\n\n- **顶层元数据**：`domain` 为小写英文包标识，`revision` 为正整数，`mode` 为 `team` 或 `light`。\n- **D01–D12 条目体系**：按 `D01` 目标与边界、`D02` 业务对象、`D03` 输入与授权、`D04` 岗位、`D05` 能力与代理、`D06` 工具、`D07` 工作方法、`D08` 流程、`D09` 交付与规范、`D10` 标准与策略、`D11` 界面、`D12` 验收与改进逐项建立，使用 `D04.reviewer` 等稳定 `id`。\n- **条目字段**：\n  - `title`：说明业务要求；`owner`：指定责任人；`evidence`：写依据或不适用理由；`acceptance`：写可验证结果。\n  - `method`：从 `reference`（已有引用）、`configuration`（项目配置）、`skill`（工作方法）、`workflow`（流程配置）、`domain`（领域开发）、`platform`（平台开发）、`open`（待澄清）、`na`（不适用）中选择。\n  - `links`：引用定义编号；`refs`：列出准确的 `identity:revision`、页面贡献名或 `rpc.方法`（现有引用必须可核对）。\n- **团队包绑定规则**：`mode = team` 时，`D05` 关联 `D04`，`D08` 关联 `D05` 和 `D09`，`D10`/`D11`/`D12` 各关联 `D08`。每个岗位须配齐能力与 Agent，能力列明工具与方法；明确区分通用平台缺口与领域代码，未知情况向业务方提问。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Domain Package Design Draft",
+        "instructions": "用业务语言描述 `objects`/`roles`/`workflows`/`capabilities`/`deliveries`/`acceptance`，区分自动化与人工节点且不虚称未具备能力；按 D01–D12 生成结构完整、绑定合规、引用可核对的 `blueprint`。"
+      }
+    ]
+  }
+}

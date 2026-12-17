@@ -17,7 +17,7 @@ fn packed_agent_providers_match_the_frozen_route_and_isolate_replays() {
     seed_factory_configuration(&mut state);
     for kind in ["opencode", "pi"] {
         let mut cap = state
-            .configuration("builtin-devdesk-capability-administrator:2")
+            .configuration("builtin-devdesk-capability-administrator:3")
             .unwrap()
             .source();
         cap.identity = format!("meter.cap-{kind}");
@@ -30,7 +30,7 @@ fn packed_agent_providers_match_the_frozen_route_and_isolate_replays() {
         );
         cap.refs.insert("tools".into(), json!([]));
         let mut agent = state
-            .configuration("builtin-devdesk-agent-administrator:2")
+            .configuration("builtin-devdesk-agent-administrator:3")
             .unwrap()
             .source();
         agent.identity = format!("meter.role-{kind}");

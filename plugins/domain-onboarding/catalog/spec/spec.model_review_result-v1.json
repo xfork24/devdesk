@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.model_review_result",
+  "revision": 1,
+  "scope": "global",
+  "name": "Domain Model Review Findings",
+  "data": {
+    "schema_version": 3,
+    "body": "# 领域模型复核结论规范\n\n- **独立核查**：依据原始要求与样例，独立检查对象关系、状态流转、权限边界与异常处理。\n- **反例与结论**：至少给出一条能够推翻错误模型的反例，明确说明是否需要修订及具体依据；材料不足时通过 `needs_input` 沿原委托提问，严禁代替业务方批准模型。\n- **范围与交付要素**：仅处理当前单项委托，不启动新接入、不要求上线审批、不披露内部处理记录；`summary` 回应完成条件，`evidence` 列明依据来源，`examples` 给出可复核样例。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Domain Model Review Findings",
+        "instructions": "独立核查对象、状态、权限与例外，至少给出一条可推翻错误模型的反例并明确修订结论与依据；缺材料用 `needs_input` 沿原委托提问，不代批准、不启动新接入；配齐 `summary`/`evidence`/`examples`。"
+      }
+    ]
+  }
+}

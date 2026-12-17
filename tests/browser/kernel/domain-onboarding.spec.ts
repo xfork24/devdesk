@@ -102,7 +102,6 @@ test("旧规范接入页在隔离环境处理工作簿并进入补充与确认",
   const project = (await kernel.rpc("query.workspace", scope)).result!
     .active_project as { revision: number };
   const payload = {
-    standard_ref: "domain-onboarding.standard:6",
     workflow_ref: "domain-onboarding.discovery:2",
     orchestration: defaults.orchestration,
     orchestrator_role_ref: defaults.orchestrator_role_ref,
@@ -358,15 +357,39 @@ test.describe("接入工作台", () => {
     expect(Math.abs(inputBox.y - buttonBox.y)).toBeLessThan(1);
     expect(inputBox.height).toBe(buttonBox.height);
     await shot("project");
+    // Without a selected project, execution shows guidance + create button, and discussion mounts global analyst chat.
+    await section("执行与交付");
+    await expect(
+      frame.getByRole("heading", { name: "执行与交付" }),
+    ).toBeVisible();
+    await expect(
+      frame.getByRole("button", { name: "新建接入项目" }),
+    ).toBeVisible();
+    await expect(
+      frame.getByText("请先创建项目，或从左侧选择项目。"),
+    ).toBeVisible();
+    await section("角色讨论");
+    await expect(frame.getByLabel("讨论范围")).toHaveValue("global");
+    await expect(frame.getByLabel("讨论角色")).toHaveValue(
+      "domain-onboarding.role.analyst",
+    );
     await section("角色与代理");
     await tab("Role");
     await expect(
-      frame.getByText("领域业务分析师", { exact: true }).first(),
+      frame.getByText("Domain Business Analyst", { exact: true }).first(),
     ).toBeVisible();
-    for (const name of ["Agent", "Capability"]) {
-      await tab(name);
-      await frame.getByRole("button", { name: /^领域业务分析师 v2/ }).click();
-    }
+    await tab("Agent");
+    await frame
+      .getByRole("button", {
+        name: /^Domain Business Analyst · Codex · GPT-6\.2 Sol High v2/,
+      })
+      .click();
+    await tab("Capability");
+    await frame
+      .getByRole("button", {
+        name: /^Domain Business Analysis Capability · Codex · GPT-6\.2 Sol High v2/,
+      })
+      .click();
     await expect(
       frame.locator(
         'select option:checked[value="domain-onboarding.skill.analyst:2"]',
@@ -379,7 +402,7 @@ test.describe("接入工作台", () => {
     ).toHaveCount(1);
     await expect(
       frame.locator(
-        'select option:checked[value="builtin-tool-material-process:1"]',
+        'select option:checked[value="builtin-tool-material-process:4"]',
       ),
     ).toHaveCount(1);
     await expect(
@@ -390,10 +413,14 @@ test.describe("接入工作台", () => {
     await shot("analyst");
     await section("流程与规范");
     await expect(
-      frame.getByRole("button", { name: /^业务梳理与领域包定义/ }),
+      frame.getByRole("button", {
+        name: /^Business Discovery & Domain Package Definition/,
+      }),
     ).toBeVisible();
     await expect(
-      frame.getByRole("button", { name: /^领域接入与首单交接/ }),
+      frame.getByRole("button", {
+        name: /^Domain Service Onboarding, Retest & First-Use Handover/,
+      }),
     ).toContainText("包默认入口");
     await shot("flows");
     for (const name of ["Standard", "Delivery", "Spec"]) await tab(name);
@@ -407,7 +434,7 @@ test.describe("接入工作台", () => {
     await tab("Internal Tools");
     await tab("Skills");
     await expect(
-      frame.getByText("业务访谈与需求澄清", { exact: true }).first(),
+      frame.getByText("Business Interview & Requirements Clarification", { exact: true }).first(),
     ).toBeVisible();
     await section("领域接入");
     await title.fill("现场作业记录");
@@ -437,7 +464,7 @@ test.describe("接入工作台", () => {
     await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
       "domain-onboarding.agent.role.analyst:2",
     );
-    await expect(frame.getByText(/业务访谈与需求澄清/).first()).toBeVisible();
+    await expect(frame.getByText(/Business Interview & Requirements Clarification/).first()).toBeVisible();
     await shot("discussion");
     if (!offlineDocker) {
       await frame.getByRole("button", { name: "开始 / 续用讨论" }).click();
@@ -447,12 +474,12 @@ test.describe("接入工作台", () => {
         "",
       );
     }
-    await frame.getByRole("link", { name: "查看 业务访谈与需求澄清" }).click();
+    await frame.getByRole("link", { name: "查看 Business Interview & Requirements Clarification" }).click();
     await expect(
       frame.getByRole("tab", { name: "Skills", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
     await expect(
-      frame.getByText("业务访谈与需求澄清", { exact: true }).first(),
+      frame.getByText("Business Interview & Requirements Clarification", { exact: true }).first(),
     ).toBeVisible();
     expect(errors).toEqual([]);
   });
@@ -564,7 +591,7 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   });
   expect(current.error).toBeUndefined();
   expect(current.result?.configuration).toMatchObject({
-    data: { workflow_ref: "domain-onboarding.onboarding:1" },
+    data: { workflow_ref: "domain-onboarding.onboarding:3" },
   });
   // An older execution of the same matter can appear further down the list.
   let latest = "";

@@ -49,7 +49,7 @@ fn start_mode(e: &Engine, planning: Option<&Peers>) -> Id {
         let role = "software-development.role-team-manager:2";
         doc["orchestrator_role_ref"] = json!(role);
         payload = json!({"orchestration":{"mode":"agent_auto"},"user_request":"Obtain all four reviewed receipts",
-           "orchestrator_role_ref":role,"role_agent_bindings":{role:"software-development.agent-gpt-6-2-sol-team-manager:11"}});
+           "orchestrator_role_ref":role,"role_agent_bindings":{role:"software-development.agent-gpt-6-2-sol-team-manager:13"}});
         let nodes=doc["steps"].as_array().unwrap().iter().map(|step|json!({"key":step["key"],"dependencies":step.get("dependencies").cloned().unwrap_or(json!([]))})).collect::<Vec<_>>();
         *agent.root_plan.lock().unwrap() = Some(
             json!({"nodes":nodes,"reason":"Collect independent receipts and join on all four"}),

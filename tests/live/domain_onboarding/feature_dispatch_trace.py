@@ -23,7 +23,7 @@ def trace(folder):
         key
         for key, v in tree.items()
         if v["runtime"]["workflow_ref"]
-        == "software-development.workflow-feature-development:20"
+        == "software-development.workflow-feature-development:21"
     ]
     feature = tree[root]["runtime"]
     steps = {s["step"]: s for s in feature["steps"]}

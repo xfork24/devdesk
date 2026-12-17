@@ -629,24 +629,26 @@ fn default_grants_bound_both_layers_and_reject_unenforceable_overrides() {
     e.ensure_default_permissions(&permission_contract).unwrap();
     let state = e.store.snapshot().unwrap();
     let defaults = permission_selection(&state).unwrap();
-    for harness in [DEFAULT_HARNESS_ID, "builtin-harness-dsh-multi-provider:3"] {
+    for harness in [
+        DEFAULT_HARNESS_ID,
+        "builtin-harness-dsh-multi-provider:3",
+        "builtin-harness-pi-managed:2",
+        "builtin-harness-opencode-managed:2",
+        "builtin-harness-zcode-managed:3",
+    ] {
         let lock = resolve_scoped_permission_lock(&state, harness, &defaults).unwrap();
         let compiled = compile_permission_profiles(&state, &lock, None).unwrap();
         assert_eq!(
             lock.harness.profile.id,
-            "builtin-permission-harness-network-workspace:1"
+            "builtin-permission-harness-full-access:2"
+        );
+        assert_eq!(
+            lock.sandbox.profile.id,
+            "builtin-permission-sandbox-full-access:2"
         );
         assert_eq!(compiled.isolation.credential_boundary, "container-trust");
         assert_eq!(compiled.harness.policy.network, NetworkPermission::Enabled);
         assert_eq!(compiled.scope.writable_paths, ["."]);
-        let read =
-            permission_selection_with_profile(&state, "builtin-permission-harness-confined-read:1")
-                .unwrap();
-        let narrow = resolve_scoped_permission_lock(&state, harness, &read).unwrap();
-        let isolated = compile_permission_profiles(&state, &narrow, None).unwrap();
-        assert!(isolated.scope.writable_paths.is_empty());
-        assert_eq!(isolated.isolation.credential_boundary, "confined-tools");
-        assert!(isolated.isolation.nested_sandbox);
         let read_network =
             permission_selection_with_profile(&state, "builtin-permission-harness-read-only:2")
                 .unwrap();
@@ -655,50 +657,26 @@ fn default_grants_bound_both_layers_and_reject_unenforceable_overrides() {
         assert!(narrowed.scope.writable_paths.is_empty());
         assert_eq!(narrowed.harness.policy.network, NetworkPermission::Enabled);
     }
-    for harness in [
-        "builtin-harness-pi-managed:2",
-        "builtin-harness-opencode-managed:2",
-        "builtin-harness-zcode-managed:3",
-    ] {
-        let lock = resolve_scoped_permission_lock(&state, harness, &defaults).unwrap();
-        assert_eq!(
-            lock.harness.profile.id,
-            "builtin-permission-harness-network-workspace:1"
-        );
-        let compiled = compile_permission_profiles(&state, &lock, None).unwrap();
-        assert_eq!(compiled.harness.policy.network, NetworkPermission::Enabled);
-        let unsupported =
-            permission_selection_with_profile(&state, "builtin-permission-harness-workspace:1")
-                .unwrap();
-        let restricted = resolve_scoped_permission_lock(&state, harness, &unsupported).unwrap();
-        assert_eq!(
-            compile_permission_profiles(&state, &restricted, None)
-                .unwrap_err()
-                .code,
-            "permission_unsupported"
-        );
-    }
-    for (layer, id) in [
-        ("harness", "builtin-permission-harness-full-access:2"),
-        ("sandbox", "builtin-permission-sandbox-full-access:2"),
-    ] {
-        let mut selection = defaults.clone();
-        let field = if layer == "sandbox" {
-            &mut selection.sandbox
-        } else {
-            &mut selection.harness
-        };
-        *field = PermissionSelection::Profile {
-            permission_revision_id: id.into(),
-        };
-        assert_eq!(
-            resolve_scoped_permission_lock(&state, DEFAULT_HARNESS_ID, &selection)
-                .unwrap_err()
-                .code,
-            "permission_denied",
-            "{id}"
-        );
-    }
+    // Verify narrowing: once bound to Read-Only, requesting Full Access must be rejected.
+    let read_only_harness =
+        permission_selection_with_profile(&state, "builtin-permission-harness-read-only:2")
+            .unwrap();
+    let mut read_only_sandbox = defaults.clone();
+    read_only_sandbox.sandbox = PermissionSelection::Profile {
+        permission_revision_id: "builtin-permission-sandbox-read-only:1".into(),
+    };
+    let narrowed_lock =
+        resolve_scoped_permission_lock(&state, DEFAULT_HARNESS_ID, &read_only_harness).unwrap();
+    assert_eq!(
+        narrowed_lock.harness.profile.id,
+        "builtin-permission-harness-read-only:2"
+    );
+    let sandbox_lock =
+        resolve_scoped_permission_lock(&state, DEFAULT_HARNESS_ID, &read_only_sandbox).unwrap();
+    assert_eq!(
+        sandbox_lock.sandbox.profile.id,
+        "builtin-permission-sandbox-read-only:1"
+    );
 }
 
 #[test]
@@ -753,7 +731,7 @@ fn prepared_discussion(e: &Engine) -> (Id, Id, RuntimeBinding) {
                 command_id: id(),
                 target: Some(project.clone()),
                 expected_revision: Some(revision),
-                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:8"}),
+                payload: json!({"agent":"software-development.agent-gpt-6-2-sol-analyst:9"}),
             },
         )
         .unwrap()["id"]

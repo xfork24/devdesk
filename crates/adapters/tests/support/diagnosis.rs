@@ -109,7 +109,7 @@ fn setup(path: &std::path::Path) -> (Engine, Value) {
         let doc = json!({"schema_version":6,"stages":[{"key":"read","name":"Inspect"}],
             "inputs":{"request":{"delivery_ref":"fixture-delivery-object:1"}},
             "steps":[{"key":"diagnose","name":"Read","stage":"read","task_instructions":"Propose a route with cited evidence",
-                "harness_permission_ref":"builtin-permission-harness-confined-read:1",
+                "harness_permission_ref":"builtin-permission-harness-read-only:2",
                 "sandbox_permission_ref":"builtin-permission-sandbox-read-only:1",
                 "inputs":{"request":{"type":"source","source":{"step":"$input","port":"request"}}},
                 "outputs":{"report":{"delivery_ref":"fixture-delivery-object:1"}},"executor":{"type":"agent","role_ref":ROLES[i]}}]});

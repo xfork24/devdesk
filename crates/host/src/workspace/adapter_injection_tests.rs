@@ -621,7 +621,7 @@ fn t08_one_available_slot_rotates_across_two_projects_despite_a_persistent_head_
         let e = w.project_engine(Some(&pid)).unwrap();
         for i in 0..10 {
             let agent = if i % 2 == 0 {
-                "software-development.agent-gpt-6-2-sol-analyst:8"
+                "software-development.agent-gpt-6-2-sol-analyst:9"
             } else {
                 "software-development.agent-gpt-6-2-sol-developer:7"
             };

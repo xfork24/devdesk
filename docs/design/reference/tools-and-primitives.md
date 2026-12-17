@@ -4,7 +4,7 @@
 
 ## 发布目录与授权层次
 
-- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 61 个 `builtin-` 工具定义，其中 **55 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
+- **内核目录**（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 57 个 `builtin-` 工具定义，其中 **51 个**由内核平台处理器执行，**6 个**声明 6 种受管 Harness 的原生能力（`harness.native`）。
 - **工程扩展目录**（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 **9 个** `engineering-` 工具定义，仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - **通用工作区扩展**。内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出。四个工具定义随扩展注册。 [工作区描述符与工具定义](../../../crates/adapters/src/extensions/core_workspace.rs#L217)
 - **已注册平台处理器**。默认 Host 共有 64 个，来自 L0 的 48 个及 L1 通用工作区的 4 个、工程 Git 的 10 个和工程测试的 2 个。材料检查与处理共用一个处理器。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
@@ -12,7 +12,7 @@
 
 平台与领域工具暴露给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
-## 1. 内核平台工具（55 个）
+## 1. 内核平台工具（51 个）
 
 ### 同一 Host 内的 Agent 讨论（1 个）
 
@@ -131,32 +131,28 @@
 | `workflow.decision.request` | [Request Human Decision](../../../kernel/core/tools/builtin-tool-workflow-decision-request-v5.json) | `plan_revision_id`、`reason`、`operation`、`arguments`、`interaction`、`expected_revision`、`control_version` |
 | `workflow.rework.preview` | [Preview Workflow Rework](../../../kernel/core/tools/builtin-tool-workflow-rework-preview-v2.json) | `instance_id`、`plan_revision_id`、`rework` |
 
-### 领域对象与材料（8 个）
+### 领域对象与材料（5 个）
 
 | 工具 | 完整定义 | Schema 必需字段 |
 |---|---|---|
-| `entities.create` | [创建领域对象](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items`（单次 1–64 条，每条上限 16 KiB；关系中 `$owner` 指向当前归属对象，重放保持确定性 ID） |
-| `entities.patch` | [更新领域对象](../../../kernel/core/tools/builtin-tool-entities-patch-v1.json) | `items`（每项含 `id`、`expected_revision`、`set`） |
-| `materials.capture` | [封存输入材料](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无（仍需运行上下文） |
-| `material.process` | [仅检查已授权材料](../../../kernel/core/tools/builtin-tool-material-inspect-v1.json) | `operation=inspect`、`materials`，最多 8 项 |
-| `material.process` | [处理项目材料](../../../kernel/core/tools/builtin-tool-material-process-v1.json) | `operation`、`materials`，试算与制表还需 `plan`、`day` |
-| `material.process` | [处理项目材料 v2](../../../kernel/core/tools/builtin-tool-material-process-v2.json) | `operation`、`materials`，新增 `recognize`、`workbook`、`workbook_read`，详见 [OCR 与 Excel](../../sdk/office-materials.md) |
-| `material.process` | [项目材料 v3](../../../kernel/core/tools/builtin-tool-material-process-v3.json) | `operation`、`materials`，新增[项目 OCR 方案与文档操作](../../sdk/office-materials.md) |
-| `material.process` | [项目材料 v4](../../../kernel/core/tools/builtin-tool-material-process-v4.json) | `operation`、`materials`，新增 [layout、extract、可选校准与报表规则 v2](../../sdk/material-v4.md) |
+| `entities.create` | [Create Domain Entities](../../../kernel/core/tools/builtin-tool-entities-create-v1.json) | `items`（单次 1–64 条，每条上限 16 KiB；关系中 `$owner` 指向当前归属对象，重放保持确定性 ID） |
+| `entities.patch` | [Update Domain Entities](../../../kernel/core/tools/builtin-tool-entities-patch-v1.json) | `items`（每项含 `id`、`expected_revision`、`set`） |
+| `materials.capture` | [Capture Input Materials](../../../kernel/core/tools/builtin-tool-materials-capture-v2.json) | 无（仍需运行上下文） |
+| `material.process` | [Inspect Authorized Materials](../../../kernel/core/tools/builtin-tool-material-inspect-v1.json) | `operation=inspect`、`materials`，最多 8 项 |
+| `material.process` | [Process Project Materials](../../../kernel/core/tools/builtin-tool-material-process-v4.json) | `operation`、`materials`，支持试算与制表、`recognize`/`workbook`/`workbook_read` 及 [layout、extract、可选校准与报表规则 v2](../../sdk/material-v4.md) |
 
 材料以项目范围内带修订和 SHA-256 的引用传递。Host 负责收件、校验、授权与封存，SDK 中的独立处理进程只接收授权字节。分析返回位置和是否截断。制表核对原件后回读成品，返回材料引用。参见[双表日报接入指南](../../sdk/grouped-reports.md)。
 
-### 工作流委托与受管发布（7 个修订）
+### 工作流委托与受管发布（6 个）
 
 | 工具 | 完整定义 | Schema 必需字段 |
 |---|---|---|
-| `workflow.service` | [主管调用领域服务](../../../kernel/core/tools/builtin-tool-workflow-service-v1.json) | `action` 取 `catalog`、`call`、`answer` 或 `cancel`。调用绑定实际执行、服务修订和请求键 |
-| `workflow.delegation.offer` | [委托项目工作](../../../kernel/core/tools/builtin-tool-workflow-delegation-offer-v1.json) | `destination`、`entry`、`request_key`、`revision`、`data` |
-| `query.workflow_delegation` | [查看本次工作委托](../../../kernel/core/tools/builtin-tool-workflow-delegation-inspect-v1.json) | 无。可用 `delegation_id` 读取当前根工作的一次委托 |
-| `workflow.delegation.adopt` | [主管签收本次委托](../../../kernel/core/tools/builtin-tool-workflow-delegation-adopt-v1.json) | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
-| `package.prepare` | [受管构建与试装](../../../kernel/core/tools/builtin-tool-package-prepare-v1.json) | `plan`、`day`、`materials`、`title`、`implementation` |
-| `package.prepare` | [领域候选构建与隔离核验](../../../kernel/core/tools/builtin-tool-package-prepare-v2.json) | `definition`、`implementation`、`review`、`title` |
-| `package.release` | [提交发布](../../../kernel/core/tools/builtin-tool-package-release-v1.json) | `candidate` |
+| `workflow.service` | [Call Domain Service](../../../kernel/core/tools/builtin-tool-workflow-service-v1.json) | `action` 取 `catalog`、`call`、`answer` 或 `cancel`。调用绑定实际执行、服务修订和请求键 |
+| `workflow.delegation.offer` | [Offer Project Delegation](../../../kernel/core/tools/builtin-tool-workflow-delegation-offer-v1.json) | `destination`、`entry`、`request_key`、`revision`、`data` |
+| `query.workflow_delegation` | [Inspect Workflow Delegation](../../../kernel/core/tools/builtin-tool-workflow-delegation-inspect-v1.json) | 无。可用 `delegation_id` 读取当前根工作的一次委托 |
+| `workflow.delegation.adopt` | [Adopt Delegation Report](../../../kernel/core/tools/builtin-tool-workflow-delegation-adopt-v1.json) | 仅已授权的当前主管核对本根回报后使用。须匹配 `delegation_id`、`expected_revision` 和 `report_digest`，不授予业务签署权限 |
+| `package.prepare` | [Build and Verify Domain Package](../../../kernel/core/tools/builtin-tool-package-prepare-v2.json) | 生命周期：`definition`、`implementation`、`review`、`title`；或旧制表：`plan`、`day`、`materials`、`title`、`implementation` |
+| `package.release` | [Submit Package Release](../../../kernel/core/tools/builtin-tool-package-release-v1.json) | `candidate` |
 
 工作流委托与上文的讨论消息分别登记。目标项目通过 `workflow.delegation.publish` 发布可用入口和授权源项目，使用当前项目保存的配置创建和启动工作。委托可从嵌套流程发起，源根工作保留待签收记录。对方需要澄清时，按确切问题和步骤修订答复。源方用 `workflow.delegation.review` 核对报告版本和摘要后签收。传输目前只在同一 Host 内执行。
 

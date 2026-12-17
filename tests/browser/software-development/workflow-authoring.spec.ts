@@ -34,7 +34,6 @@ async function rpc(page: Page, method: string, params: any = {}) {
 
 const nativeToolByHarness: Record<string, string> = {
   "builtin-harness-codex-managed:2": "builtin-tool-codex-native:2",
-  "builtin-harness-dsh-multi-provider:2": "builtin-tool-dsh-native:2",
   "builtin-harness-dsh-multi-provider:3": "builtin-tool-dsh-native:2",
   "builtin-harness-mcode-managed:2": "builtin-tool-mcode-native:2",
   "builtin-harness-opencode-managed:2": "builtin-tool-opencode-native:2",
@@ -139,7 +138,7 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
     page.getByText("默认配置已准备好", { exact: true }),
   ).toBeVisible();
   const defaults = await domainDefaults(page);
-  const { ["builtin-devdesk-role-administrator:1"]: administrator, ...roles } =
+  const { ["builtin-devdesk-role-administrator:2"]: administrator, ...roles } =
     defaults.role_agent_bindings;
   expect(administrator).toMatch(
     /^builtin-devdesk-agent-administrator:[1-9]\d*$/,
@@ -164,7 +163,6 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   ).toHaveLength(6);
   const harnessNames: Record<string, string> = {
     "builtin-harness-codex-managed:2": "Codex",
-    "builtin-harness-dsh-multi-provider:2": "DSH",
     "builtin-harness-dsh-multi-provider:3": "DSH",
     "builtin-harness-mcode-managed:2": "MCode",
     "builtin-harness-opencode-managed:2": "OpenCode",
@@ -376,7 +374,7 @@ test("各原生工具组显示真实 Capability 和项目 Workflow 引用", asyn
   const reviewerRole = "software-development.role-reviewer:2";
   const configured = new Map<string, string>();
   for (const [driver, label, harness, model, role] of [
-    ["dsh", "DSH", "dsh-multi-provider:2", "deepseek-pro", managerRole],
+    ["dsh", "DSH", "dsh-multi-provider:3", "deepseek-pro", managerRole],
     ["mcode", "MCode", "mcode-managed:2", "minimax-m3", managerRole],
     [
       "opencode",

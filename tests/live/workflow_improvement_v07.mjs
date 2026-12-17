@@ -204,7 +204,7 @@ async function configureReview() {
           name: "复核配对证据",
           task_instructions:
             "复核 feedback 中基线与候选的全部执行结果，按证据决定 approve 并给出 reason。逐字复制 request_id、candidate_digest 和 evidence_digest，输出 receipt。",
-          harness_permission_ref: "builtin-permission-harness-confined-read:1",
+          harness_permission_ref: "builtin-permission-harness-read-only:2",
           sandbox_permission_ref: "builtin-permission-sandbox-read-only:1",
           inputs: { feedback: workflowInput("feedback") },
           outputs: { receipt: { delivery_ref: receipt } },
@@ -298,7 +298,7 @@ async function setup() {
         "builtin-skill-agent-improvement:1",
         "software-development.skill-workflow-improvement:1",
       ],
-      feedback_workflow_ref: "software-development.workflow-improvement-feedback:2",
+      feedback_workflow_ref: "software-development.workflow-improvement-feedback:3",
       failure_code: "invalid_output",
       failure_step: "capture",
       editable_fields: {

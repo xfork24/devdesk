@@ -194,4 +194,88 @@ impl Engine {
             })
             .map(|r| r.result)
     }
+
+    pub fn reset_domain_catalog(
+        &self,
+        c: &Command,
+        fingerprint: &str,
+        preview: &Value,
+        namespace: &str,
+        domain_counts: std::collections::BTreeMap<String, usize>,
+        preserve_changed: bool,
+        contract: &dyn Fn(&ProjectState, &PermissionTargetRef) -> Result<String>,
+    ) -> Result<Value> {
+        if let Some(receipt) = self.store.replay_commit(&c.command_id, fingerprint)? {
+            return Ok(receipt.result);
+        }
+        let active = template_reset_jobs::TemplateResetJob::active_guard(self.store.as_ref())?;
+        let before = self.store.configuration_snapshot()?;
+        let transfer = configuration_transfer_witness(self.store.as_ref())?;
+        require(
+            json!(template_catalog_generation(&before.state)) == preview["generation"],
+            "目录代次已变化，请重新预演",
+        )?;
+        let mut next = before.state.as_ref().clone();
+        let update = c.payload["preserve_custom"] == true;
+        let bundle_version = preview["bundle_version"].as_str().unwrap_or("");
+        let result = if update {
+            let mut result = update_factory_catalog(&mut next, &c.command_id)?;
+            template_permission_defaults(&mut next, contract)?;
+            if preserve_changed {
+                result["changed"] = json!(true);
+            }
+            result["counts"] = json!(domain_counts);
+            result["bundle_version"] = json!(bundle_version);
+            result
+        } else if preview["pristine"] == true {
+            json!({
+                "generation": preview["generation"],
+                "changed": false,
+                "counts": preview["current_counts"],
+                "bundle_version": bundle_version
+            })
+        } else {
+            let result = reset_domain_template_catalog(
+                &mut next,
+                namespace,
+                bundle_version,
+                domain_counts,
+                &c.command_id,
+            )?;
+            template_permission_defaults(&mut next, contract)?;
+            result
+        };
+        let candidate =
+            ConfigurationCatalogSnapshot::new(next, before.revision, before.repository_ready)?;
+        let publication = if !update && result["changed"] == true {
+            self.store
+                .prepare_configuration_reset(&candidate.state.governance, before.revision)?
+        } else {
+            prepare_configuration_publication(self.store.as_ref(), &before, &candidate)?
+        };
+        let ctx = InvocationContext::human(self.store.project_id())
+            .prepare_record("configuration.templates.reset", c);
+        let mut guards = publication.read_set.versions().to_vec();
+        guards.push(transfer);
+        guards.push(crate::concurrency::ResourceVersion {
+            resource: ctx.resource.clone(),
+            revision: 0,
+        });
+        guards.push(crate::concurrency::ResourceVersion {
+            resource: active.resource,
+            revision: active.revision,
+        });
+        let mut changes = publication.changes;
+        changes.push(ctx);
+        self.store
+            .commit_changes(&crate::concurrency::PreparedChangeSet {
+                command_id: c.command_id.clone(),
+                fingerprint: fingerprint.into(),
+                read_set: crate::concurrency::ReadSet::new(guards)?,
+                changes,
+                result,
+                time: now() as i64,
+            })
+            .map(|r| r.result)
+    }
 }

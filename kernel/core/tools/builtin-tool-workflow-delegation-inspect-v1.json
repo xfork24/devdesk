@@ -2,7 +2,7 @@
   "type": "tool",
   "identity": "builtin-tool-workflow-delegation-inspect",
   "revision": 1,
-  "name": "查看本次工作的委托与跨层追问",
+  "name": "Inspect Work Delegations and Escalated Questions",
   "scope": "global",
   "data": {
     "qualified_name": "query.workflow_delegation",

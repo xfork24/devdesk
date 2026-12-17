@@ -51,6 +51,17 @@ pub struct DomainConfigurationSources {
 }
 
 #[derive(Clone)]
+pub struct DomainTemplateCatalog {
+    pub id: String,
+    pub version: String,
+    pub digest: String,
+    pub namespace: String,
+    pub records: Arc<[ConfigurationRecord]>,
+    pub execution_sources: Arc<[ConfigurationRecord]>,
+    pub defaults: Value,
+}
+
+#[derive(Clone)]
 struct EnabledDomain {
     epoch: u64,
     package: Arc<Package>,

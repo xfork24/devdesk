@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-zcode-zai-coding-cn",
   "revision": 1,
-  "name": "ZCode · 智谱 AI 编程订阅 国内",
+  "name": "ZCode · Zhipu AI Coding Plan (CN)",
   "scope": "global",
   "data": {
     "id": "zcode-zai-coding-cn",

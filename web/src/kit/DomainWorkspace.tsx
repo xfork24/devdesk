@@ -102,7 +102,15 @@ function supportsWorkPages(
   );
 }
 
-function WorkspacePage({ item, options }: { item: Item; options: Options }) {
+function WorkspacePage({
+  item,
+  options,
+  onCreate,
+}: {
+  item: Item;
+  options: Options;
+  onCreate?: () => void;
+}) {
   const {
     project,
     request,
@@ -113,18 +121,22 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
     isolated,
     canRequest,
   } = useDomain();
+  const projectId = project.id || undefined;
   const focusedDiscussion =
     item.id === "discussion" &&
+    !!projectId &&
     !!route.params.root &&
     !!route.params.session_id &&
     supportsWorkPages(options, canRequest);
   const tab = focusedDiscussion ? "execution" : item.id;
-  const projectId = project.id || undefined;
   const missing = item.required.filter(
     (method) => canRequest && !canRequest(method),
   );
   const needsProject =
-    !projectId && !catalogTabs.includes(tab) && tab !== "projects";
+    !projectId &&
+    !catalogTabs.includes(tab) &&
+    tab !== "projects" &&
+    tab !== "discussion";
   const ready = !missing.length && !needsProject;
   const [data, setData] = useState<Row>();
   const offset = Math.max(
@@ -190,7 +202,7 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
         // Personal operations require an operator identity. A contribution
         // has a project grant and can read the package's workflow records.
         const executions =
-          tab === "execution"
+          tab === "execution" && projectId
             ? await request(
                 "query.project_workflow_summary",
                 {
@@ -229,6 +241,23 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
       <p role="alert">
         {item.label}缺少可用权限或接口 · {missing.join("、")}
       </p>
+    );
+  if (!projectId && tab === "execution")
+    return (
+      <section className="panel" aria-label="项目工作">
+        <header className="panel-heading">
+          <div>
+            <h2>执行与交付</h2>
+            <p className="muted">选择项目或新建项目后即可查看工作流执行与交付记录。</p>
+          </div>
+          {onCreate && (
+            <button type="button" className="primary" onClick={onCreate}>
+              {options.createLabel}
+            </button>
+          )}
+        </header>
+        <p className="notice">请先创建项目，或从左侧选择项目。</p>
+      </section>
     );
   if (needsProject)
     return <p className="notice">请先创建项目，或从左侧选择项目。</p>;
@@ -306,9 +335,10 @@ function WorkspacePage({ item, options }: { item: Item; options: Options }) {
           />
         </div>
         {!focusedDiscussion &&
+          projectId &&
           !options.items.some((item) => item.id === "improvement") &&
           canRequest?.("query.workflow_improvement") && (
-            <ProjectImprovement request={request} projectId={project.id} />
+            <ProjectImprovement request={request} projectId={projectId} />
           )}
       </>
     );
@@ -516,6 +546,7 @@ export function DomainWorkspace({
   const label = home.label + "导航";
   const linked =
     tab === "discussion" &&
+    !!project.id &&
     route.params.root &&
     route.params.session_id &&
     supportsWorkPages(options, canRequest);
@@ -638,7 +669,12 @@ export function DomainWorkspace({
           )}
           {!inBusiness && (
             <main className={options.catalogClassName}>
-              <WorkspacePage key={key} options={options} item={active} />
+              <WorkspacePage
+                key={key}
+                options={options}
+                item={active}
+                onCreate={options.createLabel ? add : undefined}
+              />
             </main>
           )}
         </div>

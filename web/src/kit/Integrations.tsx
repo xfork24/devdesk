@@ -221,6 +221,7 @@ const internalToolNames: Readonly<Record<string, string>> = {
   "builtin-tool-workflow-delegation-inspect":
     "Inspect Work Delegations and Escalated Questions",
   "builtin-tool-workflow-delegation-offer": "Delegate Project Work",
+  "builtin-tool-workflow-service": "Delegate and Manage Authorized Services",
 };
 
 function toolCatalogName(row: Row, native: boolean): string {

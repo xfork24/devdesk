@@ -1,0 +1,45 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.engineering_input",
+  "revision": 2,
+  "scope": "global",
+  "name": "Approved Definition & Engineering Environment",
+  "spec_refs": [
+    "domain-onboarding.spec.engineering_input:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "confirmation",
+        "definition",
+        "destination",
+        "environment",
+        "title",
+        "definition_root"
+      ],
+      "properties": {
+        "confirmation": {
+          "type": "string"
+        },
+        "definition": {
+          "type": "object"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "environment": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "definition_root": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

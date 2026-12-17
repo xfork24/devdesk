@@ -2,7 +2,7 @@
   "type": "model_catalog",
   "identity": "builtin-model-catalog-dsh",
   "revision": 2,
-  "name": "DSH 模型目录",
+  "name": "DSH Model Catalog",
   "scope": "global",
   "data": {
     "recipe_digest": "e846ac4384cb5cf317858c5a89802581dcc9be41ec1363bb086a88598ae76562",

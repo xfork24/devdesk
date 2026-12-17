@@ -310,7 +310,7 @@ fn managed_report_batch_evidence() {
     let tool: Value = serde_json::from_slice(
         &fs::read(
             PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("../../kernel/core/tools/builtin-tool-material-process-v1.json"),
+                .join("../../kernel/core/tools/builtin-tool-material-process-v4.json"),
         )
         .unwrap(),
     )
@@ -328,7 +328,7 @@ fn managed_report_batch_evidence() {
                 instance_id: id(),
                 execution_id: id(),
                 project_id: project.into(),
-                definition_ref: Some("builtin-tool-material-process:1".into()),
+                definition_ref: Some("builtin-tool-material-process:4".into()),
                 definition: serde_json::from_value(tool["data"].clone()).unwrap(),
                 arguments: json!({"operation":"inspect","materials":materials}),
                 caller: None,

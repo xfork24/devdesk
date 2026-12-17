@@ -3,33 +3,65 @@
   "identity": "builtin-tool-package-prepare",
   "revision": 2,
   "scope": "global",
-  "name": "领域候选构建与隔离核验",
+  "name": "Build and Verify Domain Package",
   "data": {
     "qualified_name": "package.prepare",
     "implementation": "platform",
     "input_schema": {
-      "type": "object",
-      "properties": {
-        "definition": {
-          "type": "object"
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "definition": {
+              "type": "object"
+            },
+            "implementation": {
+              "type": "object"
+            },
+            "review": {
+              "type": "object"
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "definition",
+            "implementation",
+            "review",
+            "title"
+          ],
+          "additionalProperties": false
         },
-        "implementation": {
-          "type": "object"
-        },
-        "review": {
-          "type": "object"
-        },
-        "title": {
-          "type": "string"
+        {
+          "type": "object",
+          "properties": {
+            "plan": {
+              "type": "object"
+            },
+            "day": {
+              "type": "string"
+            },
+            "materials": {
+              "type": "array"
+            },
+            "title": {
+              "type": "string"
+            },
+            "implementation": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "plan",
+            "day",
+            "materials",
+            "title",
+            "implementation"
+          ],
+          "additionalProperties": false
         }
-      },
-      "required": [
-        "definition",
-        "implementation",
-        "review",
-        "title"
-      ],
-      "additionalProperties": false
+      ]
     },
     "output_schema": {
       "type": "object"

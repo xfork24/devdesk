@@ -6,8 +6,8 @@ use std::sync::Mutex;
 
 const FEATURE: &str = "software-development.feature:1";
 const PROPOSAL: &str = "software-development.workflow-platform-improvement-proposal:4";
-const DELIVERY: &str = "software-development.workflow-feature-development:20";
-const ADMIN: &str = "builtin-devdesk-agent-administrator:2";
+const DELIVERY: &str = "software-development.workflow-feature-development:21";
+const ADMIN: &str = "builtin-devdesk-agent-administrator:3";
 
 struct Catalog;
 impl ports::DomainReader for Catalog {
@@ -440,8 +440,17 @@ fn previous_request_and_edited_files_dispatch_on_the_current_feature() {
     );
     let before = feature(&json!([initial, note]));
     let legacy = json!({"title":"旧版请求","initial_requirement":"保留原输入","summary":"legacy","target_branch":"main"});
-    let previous:Value=serde_json::from_str(include_str!("../../../../plugins/software-development/catalog/deliveries/software-development.delivery-feature-request-v1.json")).unwrap();
-    jsonschema::validate(&previous["data"]["content_schema"], &legacy).unwrap();
+    let previous_schema = json!({
+        "type": "object",
+        "required": ["title", "initial_requirement"],
+        "properties": {
+            "title": { "type": "string" },
+            "initial_requirement": { "type": "string" },
+            "summary": { "type": "string" },
+            "target_branch": { "type": "string" }
+        }
+    });
+    jsonschema::validate(&previous_schema, &legacy).unwrap();
     let first = id();
     put(&first, 0, &legacy).unwrap();
     let second = id();

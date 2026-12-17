@@ -9,7 +9,7 @@
  {"id":"D05.analysis","title":"识别证据与字段归位","owner":"分析员","method":"configuration","evidence":"不同图像可能存在偏移","acceptance":"模型配置与识别工具配置可分别切换","links":["D04.analyst","D06.recognition","D07.map"],"refs":[]},
  {"id":"D05.review","title":"独立核验","owner":"复核员","method":"configuration","evidence":"缺项需留空","acceptance":"拒绝字段前移","links":["D04.review","D06.office"],"refs":[]},
  {"id":"D06.recognition","title":"可选专用 OCR 模型、视觉大模型和本地引擎","owner":"平台工程项目","method":"platform","evidence":"需要模型选择与授权回退","acceptance":"第二种表单可复用，记录实际引擎和模型版本","links":["D03.original"],"refs":[]},
- {"id":"D06.office","title":"工作簿生成和回读","owner":"复核员","method":"reference","evidence":"现有材料处理器","acceptance":"校验空值、数值类型与列序","links":[],"refs":["builtin-tool-material-process:1"]},
+ {"id":"D06.office","title":"工作簿生成和回读","owner":"复核员","method":"reference","evidence":"现有材料处理器","acceptance":"校验空值、数值类型与列序","links":[],"refs":["builtin-tool-material-process:4"]},
  {"id":"D07.map","title":"提取三段编号及四个带单位数值","owner":"记录分析员","method":"skill","evidence":"合成样例 AA-101、缺失、AA-103","acceptance":"第 2 列留空，保留第 3 列，后四列按 kN、m、mm、mm 写数值","links":["D01.daily"],"refs":[]},
  {"id":"D08.daily","title":"批量识别、复核、人工决定、生成和修订","owner":"日报主管","method":"workflow","evidence":"刷新或中断不得丢失已复核决定","acceptance":"已确认决定不被晚到的识别结果覆盖","links":["D05.analysis","D05.review","D09.xlsx"],"refs":[]},
  {"id":"D09.xlsx","title":"七列工作簿与来源清单","owner":"日报工程项目","method":"domain","evidence":"工作簿与来源需要互查","acceptance":"回读的每个数值和留空均有对应依据","links":["D02.revision"],"refs":[]},

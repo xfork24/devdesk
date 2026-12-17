@@ -69,7 +69,7 @@ def package(folder):
         "roles": {},
         "bindings": {
             "send": "builtin-tool-workflow-delegation-offer:1",
-            "inspect": "builtin-tool-material-process:1",
+            "inspect": "builtin-tool-material-process:4",
         },
         "entities": {
             "ticket": {

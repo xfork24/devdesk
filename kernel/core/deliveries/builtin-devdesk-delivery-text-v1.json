@@ -2,13 +2,13 @@
   "type": "delivery_type",
   "identity": "builtin-devdesk-delivery-text",
   "revision": 1,
-  "name": "目标交付文档",
+  "name": "Target Delivery Document",
   "scope": "global",
   "spec_refs": [
     "builtin-devdesk-spec-text:1"
   ],
   "data": {
-    "body": "按确认目标和上游交付形成可核验的 Markdown 文档，标明资料来源、结论和仍需确认的事项。",
+    "body": "# 目标交付文档（Target Delivery Document）\n\n基于已确认目标与上游交付产出可核验的 Markdown 文档，清晰标明资料来源、核心结论及仍需确认的事项。",
     "format": "markdown",
     "producer": {
       "kind": "agent"

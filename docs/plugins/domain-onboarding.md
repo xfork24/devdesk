@@ -20,7 +20,7 @@ H1 审批稿须与独立核对的设计和申请试点范围一致。未通过�
 
 ### 定义交付
 
-[服务清单](../../plugins/domain-onboarding/intake.json)和[处理器](../../plugins/domain-onboarding/intake.mjs)由构建程序写入领域 ZIP。为已保存项目配置的接入项目发布 `domain-onboarding.intake` 版本 1。申请方可用 `service.command` 保存各自的 `resource=draft`，并在项目上提交交互式申请。
+[服务清单](../../plugins/domain-onboarding/domain.json)和[处理器](../../plugins/domain-onboarding/runtime/worker.mjs)由构建程序写入领域 ZIP。为已保存项目配置的接入项目发布 `domain-onboarding.intake` 版本 1。申请方可用 `service.command` 保存各自的 `resource=draft`，并在项目上提交交互式申请。
 
 | 输入 | 用途 |
 | --- | --- |

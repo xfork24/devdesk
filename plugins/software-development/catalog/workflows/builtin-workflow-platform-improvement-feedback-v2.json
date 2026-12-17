@@ -21,7 +21,7 @@
     "steps": [
       {
         "stage": "improvement",
-        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "budget": {
           "max_turns": 5,
@@ -32,7 +32,7 @@
         "name": "Acknowledge Platform Delivery",
         "executor": {
           "type": "agent",
-          "role_ref": "builtin-devdesk-role-administrator:1"
+          "role_ref": "builtin-devdesk-role-administrator:2"
         },
         "inputs": {
           "feedback": {

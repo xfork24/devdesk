@@ -2,7 +2,7 @@
   "type": "skill",
   "identity": "software-development.skill-service-consultation",
   "revision": 1,
-  "name": "独立研发的业务咨询",
+  "name": "Service Consultation",
   "scope": "global",
   "data": {
     "rules": [],

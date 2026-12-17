@@ -127,12 +127,7 @@ export function team(model, sdk, source, operation) {
       if (!role) throw new Failure(path + " 角色未绑定 " + key);
       return {
         executor: { type: "agent", role_ref: role },
-        // External providers need network-enabled read access to serve their models.
-        harness_permission_ref: ["test", "review", "operations"].includes(
-          selectedProfiles.get(key),
-        )
-          ? "builtin-permission-harness-read-only:2"
-          : "builtin-permission-harness-confined-read:1",
+        harness_permission_ref: "builtin-permission-harness-read-only:2",
         sandbox_permission_ref: "builtin-permission-sandbox-read-only:1",
       };
     },

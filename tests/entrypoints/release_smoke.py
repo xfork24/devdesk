@@ -194,7 +194,7 @@ def model():
             }
         },
         "bindings": {
-            "build": "builtin-tool-package-prepare:1",
+            "build": "builtin-tool-package-prepare:2",
             "publish": "builtin-tool-package-release:1",
         },
         "deliveries": deliveries,

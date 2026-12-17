@@ -1,0 +1,224 @@
+{
+  "type": "workflow",
+  "identity": "domain-onboarding.discovery",
+  "revision": 2,
+  "scope": "global",
+  "name": "Business Discovery & Domain Package Definition",
+  "data": {
+    "schema_version": 6,
+    "orchestrator_role_ref": "domain-onboarding.plan.coordinator:1",
+    "outputs": {
+      "result": {
+        "step": "definition",
+        "port": "result"
+      }
+    },
+    "stages": [
+      {
+        "key": "work",
+        "name": "Business Discovery & Domain Package Definition"
+      }
+    ],
+    "inputs": {
+      "request": {
+        "delivery_ref": "domain-onboarding.application_input:1"
+      }
+    },
+    "steps": [
+      {
+        "key": "interview",
+        "name": "Stakeholder Interview & Material Audit",
+        "stage": "work",
+        "dependencies": [],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.analyst:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "brief": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "# 需求访谈与材料核查\n\n- 允许纯文字、单文件或多批混合文件输入，不索要无关表格或日期。\n- 区分用户原话、材料事实与假设，核实参与人、触发条件、预期结果、例外与责任归属。\n- 遇到会改变结果的歧义，通过 `needs_input` 展示不同解释并请用户选择。",
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 1800
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.interview_notes:2"
+          }
+        }
+      },
+      {
+        "key": "outline",
+        "name": "Domain Package Design Draft",
+        "stage": "work",
+        "dependencies": [
+          "interview"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.architect:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "brief": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          },
+          "notes": {
+            "type": "source",
+            "source": {
+              "step": "interview",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "# 领域包设计草案\n\n- 按业务语言编写 `objects`、`roles`、`workflows`、`capabilities`、`deliveries`、`acceptance`（简短字符串数组），明确自动化与人工确认边界，不将计划能力描述为已具备。\n- 按 `spec.outline:2` 规范生成 D01–D12 完整 `blueprint`（`domain`、`revision`、`mode`、稳定编号、合规绑定与可核对引用），区分平台缺口与领域开发，未知情况向业务方提问。",
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 1800
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.outline:3"
+          }
+        }
+      },
+      {
+        "key": "review",
+        "name": "Independent Business & Counterexample Review",
+        "stage": "work",
+        "dependencies": [
+          "outline"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.reviewer:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "brief": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          },
+          "draft": {
+            "type": "source",
+            "source": {
+              "step": "outline",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "notes": {
+            "type": "source",
+            "source": {
+              "step": "interview",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "# 独立业务与反例复核\n\n- 按 `sources`、`processing`、`delivery`、`exceptions`、`engineering`、`validation` 六个 `topic` 独立核对并填写 `checks`（`topic` 与 `evidence`），至少给出一条反例（`counterexamples`）。\n- 对照原件和反例核查 `blueprint` 的 D01–D12、岗位绑定、授权、开发归属与验收依据，将每个缺口及对应定义编号写入 `missing`（含 `id`/`topic`/`issue`/`impact`），不把缺少无关报表样本列为缺口。",
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 1800
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.findings:1"
+          }
+        }
+      },
+      {
+        "key": "definition",
+        "name": "Domain Package Definition Sign-Off",
+        "stage": "work",
+        "dependencies": [
+          "review"
+        ],
+        "executor": {
+          "type": "agent",
+          "role_ref": "domain-onboarding.role.analyst:1"
+        },
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
+        "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
+        "inputs": {
+          "brief": {
+            "type": "source",
+            "source": {
+              "step": "$input",
+              "port": "request",
+              "pointer": ""
+            }
+          },
+          "draft": {
+            "type": "source",
+            "source": {
+              "step": "outline",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "findings": {
+            "type": "source",
+            "source": {
+              "step": "review",
+              "port": "result",
+              "pointer": ""
+            }
+          },
+          "notes": {
+            "type": "source",
+            "source": {
+              "step": "interview",
+              "port": "result",
+              "pointer": ""
+            }
+          }
+        },
+        "task_instructions": "# 领域包定义签署\n\n- 沿用通过独立复核的 `blueprint`，按业务语言补齐六大 `topic` 的 `coverage` 并在 `resolutions` 逐条回应复核意见。\n- 影响规则或引用的补充答案须先返工设计与复核；未决项通过 `needs_input` 追问，仅在全部问题解决（`complete: true`、`open: []`）后提交人工签署。\n- 本次确认仅冻结定义，不授权构建、委托或上线。",
+        "tags": [
+          "business-decision:{\"id\":\"definition\",\"decision_by\":\"project_operator\"}",
+          "required-decision:definition",
+          "decision-audit:findings",
+          "decision-map:blueprint:D01,D02,D03,D04,D05,D06,D07,D08,D09,D10,D11,D12:{\"mode\":\"team\",\"required\":[\"D04\",\"D05\",\"D08\",\"D09\",\"D10\",\"D11\",\"D12\"],\"links\":{\"D05\":[\"D04\"],\"D08\":[\"D05\",\"D09\"],\"D10\":[\"D08\"],\"D11\":[\"D08\"],\"D12\":[\"D08\"]},\"inbound\":{\"D04\":\"D05\",\"D05\":\"D08\"}}"
+        ],
+        "budget": {
+          "max_turns": 8,
+          "retry_limit": 5,
+          "timeout_seconds": 1800
+        },
+        "outputs": {
+          "result": {
+            "delivery_ref": "domain-onboarding.definition:3"
+          }
+        },
+        "confirmation": "human",
+        "allow_completion_override": false
+      }
+    ]
+  }
+}

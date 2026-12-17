@@ -434,11 +434,8 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
   const harnessEntries = harness.locator("button:has(strong)");
   await expect(harnessEntries.first()).toHaveAttribute("aria-pressed", "true");
   await expect(harnessEntries.locator("strong")).toHaveText([
-    "Harness Confined Read",
     "Harness Full Access",
-    "Harness Networked Workspace",
     "Harness Read-Only",
-    "Harness Workspace",
   ]);
   await expect(sandbox).toHaveJSProperty("open", false);
   await sandbox.getByText("Sandbox", { exact: true }).click();
@@ -448,7 +445,6 @@ test("配置目录按名称排序，Workflow 默认停留在列表", async ({ pa
   await expect(sandbox.locator("button strong")).toHaveText([
     "Sandbox Full Access",
     "Sandbox Read-Only",
-    "Sandbox Workspace",
   ]);
   await sandboxEntry.click();
   await expect(sandboxEntry).toHaveAttribute("aria-pressed", "true");

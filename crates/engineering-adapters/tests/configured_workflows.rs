@@ -1471,7 +1471,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
                 "control_version":view["runtime"]["control_version"],
                 "input":"只将 tests/pending.mjs 声明为可执行接口，保留已写文件及原门禁"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -1630,7 +1630,7 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             "workflow.execution.reconcile".into(),
             json!({"instance_id":run["id"],"step":"writer","execution_id":timed_step["id"],"expected_revision":view["record"]["revision"],"expected_step_revision":waiting["step_revision"],"plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"],"reason":"核对原始拒绝时间并恢复原执行，不申请 Human 判定"}),
         )];
-        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+        command(&e,"orchestration.open",outer["id"].as_str(),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -3073,7 +3073,7 @@ fn role_override_preview_matches_formal_session_and_survives_project_edits() {
         json!({
         "schema_version":6,"stages":[{"key":"work","name":"调查"}],
         "steps":[{"key":"study","name":"调查","stage":"work","executor":{"type":"agent","role_ref":role["id"]},
-            "task_instructions":"只调查本次任务。","harness_permission_ref":"builtin-permission-harness-confined-read:1",
+            "task_instructions":"只调查本次任务。","harness_permission_ref":"builtin-permission-harness-read-only:2",
             "sandbox_permission_ref":"builtin-permission-sandbox-read-only:1",
             "outputs":{"finding":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
     );
@@ -3089,8 +3089,8 @@ fn role_override_preview_matches_formal_session_and_survives_project_edits() {
     let dsh = "builtin-harness-dsh-multi-provider:3";
     let model = "builtin-model-glm-5-3:1";
     let mut config = json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role:agent["id"]},
-        "harness_permission_ref":"builtin-permission-harness-workspace:1",
-        "sandbox_permission_ref":"builtin-permission-sandbox-workspace:1",
+        "harness_permission_ref":"builtin-permission-harness-full-access:2",
+        "sandbox_permission_ref":"builtin-permission-sandbox-full-access:2",
         "role_runtime_bindings":{role:{"harness_ref":dsh,"model_ref":model}}});
     let mut invalid = config.clone();
     invalid["role_runtime_bindings"][role]["model_ref"] = json!(DEFAULT_MODEL_ID);
@@ -3139,7 +3139,7 @@ fn role_override_preview_matches_formal_session_and_survives_project_edits() {
             .unwrap()
             .isolation
             .credential_boundary,
-        "confined-tools"
+        "container-trust"
     );
 }
 
@@ -3672,7 +3672,7 @@ fn a_workflow_input_is_filled_only_when_it_declares_its_provider() {
     let project = command(&e, "project.create", None, json!({"title": "输入的提供者"})).unwrap();
     let document = |provided_by: Option<&str>| {
         let mut port =
-            json!({"delivery_ref": "software-development.delivery-project-test-configuration:2"});
+            json!({"delivery_ref": "software-development.delivery-project-test-configuration:3"});
         if let Some(group) = provided_by {
             port["provided_by"] = json!(group);
         }
@@ -4449,7 +4449,7 @@ fn platform_material_forwarding_case(mode: &str) {
         ..Default::default()
     });
     e.harness = relay.clone();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -4723,7 +4723,7 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             format!("人类决定：先修复环境再重跑，不放行失败结果。引用原报告：{value}");
         let mut arguments = json!({"instance_id":root,"plan_revision_id":view["runtime"]["active_plan_revision_id"],"expected_revision":view["record"]["revision"],"control_version":view["runtime"]["control_version"],"expected_step_revision":waiting["step_revision"],"execution_id":waiting["execution_id"],"step":"repair","input":approved_input});
         let pending = command(&e,"workflow.decision.request",Some(&root),json!({"operation":"workflow.step.input","reason":"请确认原样转交此报告","arguments":arguments,"interaction":{"title":"转交原失败报告","background":"步骤等待原报告","requested_action":"确认确切补充输入","completed_work":"已核对需转交的报告正文","review_summary":"本次只请求转交，未宣称验收通过","materials":[],"evidence":[{"instance_id":root,"execution_id":waiting["execution_id"],"label":"等待输入的执行","purpose":"核对确切问题和补充输入范围"}]}})).unwrap();
-        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+        command(&e,"orchestration.open",Some(&root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
         let manager = e
             .query("query.orchestration", &json!({"root_instance_id":root}), 4)
             .unwrap();
@@ -5338,7 +5338,7 @@ fn platform_receipt_discards_only_confirmed_reads_on_stop() {
             &e,
             json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],
           "steps":[{"key":"process","name":"Process","stage":"work","executor":{"type":"tool",
-          "tool_ref":"builtin-tool-material-process:1","arguments":{
+          "tool_ref":"builtin-tool-material-process:4","arguments":{
           "operation":{"type":"constant","value":operation},
           "materials":{"type":"constant","value":[{"name":"rows.txt"}]}}},
           "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
@@ -6178,7 +6178,7 @@ fn actual_git_candidate(
         }
     }
     if regression.is_some() {
-        document["inputs"] = json!({"test_configuration":{"delivery_ref":"software-development.delivery-project-test-configuration:2","provided_by":"engineering.tests/1"}});
+        document["inputs"] = json!({"test_configuration":{"delivery_ref":"software-development.delivery-project-test-configuration:3","provided_by":"engineering.tests/1"}});
         document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":"software-development.delivery-regression-test-receipt:2"}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
     }
     let owner_input = if task_owner { "item" } else { "feature" };
@@ -8542,7 +8542,7 @@ fn manager_notice_requires_exhaustion_and_is_deduplicated() {
             ..Default::default()
         });
         e.harness = manager.clone();
-        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+        command(&e,"orchestration.open",Some(id),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
         command(
             &e,
             "workflow.driver.select",
@@ -8605,7 +8605,7 @@ fn manager_review_can_recover_an_agents_unverified_human_input() {
     );
     drive(&e, 8);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -8675,7 +8675,7 @@ fn manager_omission_reawakens_once_and_review_needs_rework_before_exception() {
     let (role, agent) = research_agent(&e);
     let run = rejection_plan(&e, &role, &agent, 1, false);
     let root = run["id"].as_str().unwrap();
-    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
     command(
         &e,
         "workflow.driver.select",
@@ -9252,7 +9252,7 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
         &e,
         "orchestration.open",
         Some(root),
-        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"}),
+        json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"}),
     )
     .unwrap();
     command(
@@ -9481,7 +9481,7 @@ fn human_retry_restarts_a_stopped_mixed_tool_agent_once_without_a_second_command
         fail_terminal: true,
         ..Default::default()
     });
-    let tool = "builtin-tool-material-process:1";
+    let tool = "builtin-tool-material-process:4";
     let (role, agent) = research_agent_with_tools(&e, &[DEFAULT_NATIVE_TOOL_ID, tool]);
     let run = launch(
         &e,
@@ -9726,7 +9726,7 @@ fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
 #[test]
 fn rust_hands_an_unknown_worker_failure_to_the_manager_before_human_escalation() {
     const MANAGER_ROLE: &str = "software-development.role-team-manager:2";
-    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:11";
+    const MANAGER_AGENT: &str = "software-development.agent-gpt-6-2-sol-team-manager:13";
     let dir = tempfile::tempdir().unwrap();
     let mut e = engine(dir.path());
     runtime::install_software_domain(&e);
@@ -10604,61 +10604,13 @@ fn two_managers_cannot_consume_the_last_rework_twice() {
 }
 
 #[test]
-fn archived_standard_retains_unphased_workflows_and_original_agent_revisions() {
-    let dir = tempfile::tempdir().unwrap();
-    let engine = engine(dir.path());
-    let state = engine.store.snapshot().unwrap();
-    let standard = state
-        .configuration("software-development.standard-engineering-delivery:19")
-        .unwrap();
-    let bindings = serde_json::from_value(json!({
-       "software-development.role-analyst:2":"software-development.agent-gpt-6-2-sol-analyst:8",
-       "software-development.role-architect:2":"software-development.agent-glm-architect:14",
-       "software-development.role-team-manager:2":"software-development.agent-gpt-6-2-sol-team-manager:11",
-       "software-development.role-developer:2":"software-development.agent-gpt-6-2-sol-developer:7",
-       "software-development.role-tester:2":"software-development.agent-gpt-6-2-sol-tester:8",
-       "software-development.role-reviewer:2":"software-development.agent-gpt-6-2-sol-reviewer:9",
-       "software-development.role-product-project-manager:1":"software-development.agent-product-project-manager-codex-gpt-6-2-sol-high:1",
-       "builtin-devdesk-role-administrator:1":"builtin-devdesk-agent-administrator:2"
-    })).unwrap();
-    let feature = "software-development.workflow-feature-development:19";
-    let task = "software-development.workflow-task-development:16";
-    assert_eq!(standard.refs["root_workflow_refs"], json!([feature, task]));
-    for (id, operations) in [(feature, 20), (task, 14)] {
-        let plan = engine
-            .compile_configured_workflow(
-                &state,
-                state.configuration(id).unwrap(),
-                &Scope::global(),
-                Some(&bindings),
-            )
-            .unwrap();
-        assert!(!plan.document.has_phases());
-        assert_eq!(plan.document.planning_units().len(), operations);
-        assert_eq!(plan.document.steps.len(), operations);
-        assert_eq!(
-            plan.document
-                .require_delivery_evidence_step("source_regression")
-                .unwrap(),
-            "regression"
-        );
-        assert_eq!(
-            plan.document
-                .require_delivery_evidence_step("candidate_regression")
-                .unwrap(),
-            "merge_regression"
-        );
-    }
-}
-
-#[test]
 fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let defaults = e.configuration_defaults(None).unwrap();
     assert_eq!(
         defaults["workflow_ref"],
-        "software-development.workflow-feature-development:20"
+        "software-development.workflow-feature-development:21"
     );
     assert_eq!(
         defaults["task_workflow_ref"],
@@ -10666,7 +10618,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     );
     assert_eq!(
         defaults["standard_ref"],
-        "software-development.standard-engineering-delivery:20"
+        "software-development.standard-engineering-delivery:21"
     );
     let state = e.store.snapshot().unwrap();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
@@ -10798,26 +10750,14 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
                     &state, lock, None,
                 )
                 .unwrap();
-                assert!(actual.isolation.read_only_root);
-                let role = plan.document.role(step).unwrap();
-                if matches!(
-                    role,
-                    "software-development.role-reviewer:2"
-                        | "software-development.role-tester:2"
-                        | "software-development.role-product-project-manager:1"
-                ) {
-                    assert_eq!(actual.harness.policy.network, NetworkPermission::Enabled);
-                    assert_eq!(actual.isolation.credential_boundary, "container-trust");
-                } else {
-                    assert_eq!(actual.isolation.credential_boundary, "confined-tools");
-                    assert!(actual.isolation.nested_sandbox);
-                    assert_eq!(actual.harness.policy.network, NetworkPermission::Disabled);
-                }
+                assert_eq!(actual.harness.policy.network, NetworkPermission::Enabled);
+                assert_eq!(actual.isolation.credential_boundary, "container-trust");
                 let writes = reference == &defaults["task_workflow_ref"]
                     && matches!(step.key.as_str(), "implementation" | "tests");
                 if writes {
                     assert_eq!(actual.scope.writable_paths, ["."]);
                 } else {
+                    assert!(actual.isolation.read_only_root);
                     assert!(actual.scope.writable_paths.is_empty(), "{}", step.key);
                     assert_eq!(
                         actual.harness.policy.filesystem,
@@ -12333,7 +12273,7 @@ fn human_source_publication_retry_preserves_prior_results_and_the_frozen_commit(
                 "plan_revision_id":view["runtime"]["active_plan_revision_id"],"control_version":view["runtime"]["control_version"]}),
         )];
         if attempt == 0 {
-            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:11"})).unwrap();
+            command(&e, "orchestration.open", Some(&root), json!({"role_ref":"software-development.role-team-manager:2","agent_ref":"software-development.agent-gpt-6-2-sol-team-manager:13"})).unwrap();
             command(
                 &e,
                 "workflow.driver.select",

@@ -31,7 +31,7 @@ def check(client, archive):
             r["revision"]
             for r in revisions
             if r["identity"] == "domain-onboarding.discovery"
-        ] == [1, 2]
+        ] == [2]
         assert (
             "decision-source:definition"
             in workflows["domain-onboarding.engineering"]["data"]["steps"][0]["tags"]
@@ -85,7 +85,6 @@ def check(client, archive):
             if row["role_ref"] == review["executor"]["role_ref"]
         }
         inspect = "builtin-tool-workflow-delegation-inspect:1"
-        assert inspect not in agents["domain-onboarding.agent.role.reviewer:2"]
         for ref in (
             "domain-onboarding.agent.role.reviewer:3",
             "domain-onboarding.agent.role.reviewer.pi:1",
@@ -129,7 +128,7 @@ def check(client, archive):
         decision = discovery[-1]
         assert (
             decision["outputs"]["result"]["delivery_ref"]
-            == "domain-onboarding.definition:2"
+            == "domain-onboarding.definition:3"
         )
         assert any(
             tag.startswith("decision-map:blueprint:") for tag in decision["tags"]
@@ -232,13 +231,21 @@ def check(client, archive):
             ).is_valid([])
         capabilities = definitions("capability")
         suffixes = (".pi", ".dsh")
-        roles = [r for r in capabilities if not r["identity"].endswith(suffixes)]
+        base_identities = {
+            "domain-onboarding.cap.plan.coordinator",
+            "domain-onboarding.cap.role.analyst",
+            "domain-onboarding.cap.role.architect",
+            "domain-onboarding.cap.role.engineer",
+            "domain-onboarding.cap.role.reviewer",
+            "domain-onboarding.cap.role.tester",
+            "domain-onboarding.cap.role.operations",
+        }
+        roles = [r for r in capabilities if r["identity"] in base_identities]
         alternatives = [r for r in capabilities if r["identity"].endswith(suffixes)]
+        variants = [r for r in capabilities if r["identity"] not in base_identities]
         assert len({r["identity"] for r in roles}) == 7
         assert len(alternatives) == 7
-        assert {r["identity"].rsplit(".", 1)[0] for r in alternatives} == {
-            r["identity"] for r in roles
-        }
+        assert {r["identity"].rsplit(".", 1)[0] for r in alternatives} == base_identities
         for cap in alternatives:
             name, profile = cap["identity"].rsplit(".", 1)
             confined = name.split(".")[-1] in ("analyst", "architect", "engineer")
@@ -249,11 +256,31 @@ def check(client, archive):
                 else "builtin-harness-pi-managed:2"
             )
             assert cap["model_ref"] == "builtin-model-glm-5-3-flash:1"
+        for cap in variants:
+            name = cap["identity"].rsplit(".", 1)[0]
+            assert name in base_identities, cap["identity"]
             original = max(
                 (r for r in roles if r["identity"] == name), key=lambda r: r["revision"]
             )
             for field in ("skills", "spec_refs", "tools", "data"):
                 assert cap.get(field) == original.get(field), (cap["identity"], field)
+        cap_by_ref = {f"{r['identity']}:{r['revision']}": r for r in capabilities}
+        for role_id in base_identities:
+            role_ref = role_id.replace(".cap.", ".") + ":1"
+            role_caps = [r for r in capabilities if r["role_refs"] == [role_ref]]
+            cap_pairs = {(r["harness_ref"], r["model_ref"]) for r in role_caps}
+            assert len(cap_pairs) == 23, (role_ref, len(cap_pairs))
+            role_agents = [
+                a for a in definitions("agent") if a["role_ref"] == role_ref
+            ]
+            agent_pairs = {
+                (
+                    cap_by_ref[a["capability_ref"]]["harness_ref"],
+                    cap_by_ref[a["capability_ref"]]["model_ref"],
+                )
+                for a in role_agents
+            }
+            assert agent_pairs == cap_pairs, (role_ref, len(agent_pairs))
         analyst = next(
             r
             for r in roles
@@ -262,7 +289,7 @@ def check(client, archive):
         )
         assert analyst["skills"] == ["domain-onboarding.skill.analyst:2"]
         assert analyst["spec_refs"] == ["domain-onboarding.spec.analysis:1"]
-        assert "builtin-tool-material-process:1" in analyst["tools"]
+        assert "builtin-tool-material-process:4" in analyst["tools"]
         outline = deliveries["domain-onboarding.definition"]["properties"]
         assert "blueprint" in deliveries["domain-onboarding.definition"]["required"]
         assert not Draft202012Validator(outline["blueprint"]).is_valid({"items": []})
@@ -304,8 +331,8 @@ def check(client, archive):
     defaults = client.call("query.domain.active")["defaults"]
     assert defaults["orchestration"]["mode"] == "agent_auto"
     assert len(defaults["role_agent_bindings"]) == 7
-    assert defaults["workflow_ref"] == "domain-onboarding.onboarding:1"
-    assert defaults["standard_ref"] == "domain-onboarding.standard:7"
+    assert defaults["workflow_ref"] == "domain-onboarding.onboarding:3"
+    assert defaults["standard_ref"] == "domain-onboarding.standard:9"
     project = client.call(
         "domain.project.create", epoch=epoch, title="接入初检", command_id=uuid4().hex
     )["id"]
@@ -335,7 +362,7 @@ def check(client, archive):
         **case,
         expected_revision=0,
         command_id=uuid4().hex,
-        type_ref="domain-onboarding.onboarding:1",
+        type_ref="domain-onboarding.onboarding:3",
         data={
             "title": "现场记录",
             "request": "手写记录转成文本交付。需要的材料请先问我。",
@@ -424,7 +451,7 @@ def check(client, archive):
         expected_revision=item["revision"],
         command_id=uuid4().hex,
         payload={
-            "standard_ref": "domain-onboarding.standard:6",
+            "standard_ref": "domain-onboarding.standard:9",
             "workflow_ref": "domain-onboarding.engineering:3",
         },
     )
@@ -515,7 +542,7 @@ def upgrade(client, previous, archive):
     )
     active = activate(archive)
     assert selection(active["epoch"]) == initial
-    assert active["defaults"]["workflow_ref"] == "domain-onboarding.onboarding:1"
+    assert active["defaults"]["workflow_ref"] == "domain-onboarding.onboarding:3"
     before = client.call("query.domain.entity", **item, epoch=active["epoch"])
     assert before["data"] == data
     adopted = apply(active, initial)

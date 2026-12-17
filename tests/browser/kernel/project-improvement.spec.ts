@@ -279,7 +279,7 @@ test("真实 Host 核验改进授权和选择版本，项目操作员可启停�
   };
   const command = (method: string, payload: object, extra: object = {}) =>
     call(method, { command_id: crypto.randomUUID(), payload, ...extra });
-  const role = "builtin-devdesk-role-administrator:1";
+  const role = "builtin-devdesk-role-administrator:2";
   const proposer = await command("agent.create", {
     name: "提案人",
     role_ref: role,

@@ -170,7 +170,7 @@ def workflow(
                             "builtin-permission-harness-read-only:2"
                             if role.split(".")[-1].split(":")[0]
                             in ("tester", "reviewer", "operations")
-                            else "builtin-permission-harness-confined-read:1"
+                            else "builtin-permission-harness-read-only:2"
                         ),
                         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
                         "task_instructions": (

@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-pi-deepseek",
   "revision": 1,
-  "name": "Pi · DeepSeek 官方 API",
+  "name": "Pi · DeepSeek Official API",
   "scope": "global",
   "data": {
     "id": "pi-deepseek",

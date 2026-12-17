@@ -1,19 +1,13 @@
 // Package contract regression. Recreate the actual worker from its source and
 // restart the reducer between effects, without deploying or calling any model.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { after, test } from "node:test";
+import { test } from "node:test";
 import { pathToFileURL } from "node:url";
 
 const root = resolve(import.meta.dirname, "../..");
-const dir = mkdtempSync(resolve(tmpdir(), "devdesk-consultation-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
-execFileSync(process.execPath, ["plugins/domain-onboarding/model.mjs", dir], {
-  cwd: root,
-});
+const dir = resolve(root, "plugins/domain-onboarding");
 const read = (base, path) =>
   JSON.parse(readFileSync(resolve(base, path), "utf8"));
 const pkg = read(dir, "domain.json");
@@ -27,7 +21,7 @@ const intake = read(dev, "domain.json").services.find(
 const defaults = read(dev, "catalog/defaults.json");
 
 test("legacy entries remain distinct and the new manager can inspect, call and adopt", () => {
-  const standard = read(dir, "catalog/standard/standard-v1.json");
+  const standard = read(dir, "catalog/standard/standard-v9.json");
   const service = read(dir, "catalog/standard/consultation-v1.json");
   assert.equal(service.root_workflow_refs.length, 2);
   for (const ref of service.root_workflow_refs)

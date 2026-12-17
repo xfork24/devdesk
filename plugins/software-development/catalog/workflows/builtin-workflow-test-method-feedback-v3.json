@@ -45,7 +45,7 @@
         "spec_refs": [
           "software-development.spec-test-method-improvement:1"
         ],
-        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "budget": {
           "max_turns": 6,

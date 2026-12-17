@@ -218,4 +218,53 @@ impl Engine {
         })?;
         Ok(())
     }
+
+    pub fn reset_domain_project_catalog(
+        &self,
+        global: &dyn ProjectStore,
+        domain_sources: &[ConfigurationRecord],
+        allowed: impl Fn(&ConfigurationRecord) -> bool,
+    ) -> Result<()> {
+        let _reset = self
+            .configuration_reset
+            .lock()
+            .map_err(|error| err("storage", error.to_string()))?;
+        let existing = self.store.configuration_snapshot()?;
+        let known = global.configuration_snapshot()?;
+        let mut records = known.state.governance.clone();
+        retain_closed_governance(&mut records, &allowed, &|target, present| {
+            !present.contains(target)
+        })?;
+        let mut temp = ProjectState::default();
+        temp.governance = records;
+        let generation = template_catalog_generation(&known.state);
+        let mut adopted = Vec::new();
+        for source in domain_sources {
+            if !temp.governance.iter().any(|r| r.id == source.id) {
+                temp.governance.push(source.clone());
+                adopted.push(source.clone());
+            }
+        }
+        crate::templates::publish_template_members(&mut temp, &adopted, generation);
+        let publication = self
+            .store
+            .prepare_configuration_reset(&temp.governance, existing.revision)?;
+        let transfer = configuration_transfer_witness(self.store.as_ref())?;
+        let digest = configuration_hash(&(
+            "domain-template-reset-sync",
+            self.store.namespace(),
+            known.revision,
+            existing.revision,
+            generation,
+        ));
+        self.store.commit_changes(&PreparedChangeSet {
+            command_id: format!("domain-reset-sync:{digest}"),
+            fingerprint: digest,
+            read_set: publication.read_set.merge([transfer])?,
+            changes: publication.changes,
+            result: json!({"ok":true}),
+            time: now() as i64,
+        })?;
+        Ok(())
+    }
 }

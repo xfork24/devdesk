@@ -142,12 +142,12 @@ def definitions():
     oracle = {"enum": list(ORACLES)}
     cap = read(DOMAIN / "catalog/capabilities/builtin-capability-test-method-improvement-gpt-6-2-sol-codex-v2.json")
     bindings = {name: deepcopy(cap[name]) for name in ("harness_ref", "model_ref", "tools", "spec_refs", "skills")}
-    bindings["skills"] = [SKILL if value == "software-development.skill-test-design:4" else value for value in bindings["skills"]]
+    bindings["skills"] = [SKILL if value == "software-development.skill-test-design:5" else value for value in bindings["skills"]]
     recipe = {"runner": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}}, "timeout_seconds": {"type": "integer"}}
     verdict = {"passed": {"type": "boolean"}}
     data = {"schema_version": 6, "stages": [{"key": "verify", "name": "Frozen test method evaluation"}],
             "inputs": {"probe": {"delivery_ref": NS + ".input:1"},
-                       "test_configuration": {"delivery_ref": "software-development.delivery-project-test-configuration:2",
+                       "test_configuration": {"delivery_ref": "software-development.delivery-project-test-configuration:3",
                                               "provided_by": "engineering.tests/1"}}, "steps": [
         tool_step("workspace", "Read fixture checkout", "engineering-tool-workspace-current:2", {"owner_id": literal("$project")},
                   "software-development.delivery-workspace-snapshot:3"),
@@ -251,7 +251,7 @@ def configure(client, project, agent, skill, cases):
     return client.command("workflow.improvement.configure", project, existing["revision"], {
         "enabled": True, "baseline_ref": WORKFLOW, "proposer_ref": agent,
         "proposal_workflow_ref": "software-development.workflow-test-method-proposal:2",
-        "required_skill_refs": [COMMON_IMPROVEMENT, IMPROVE], "feedback_workflow_ref": "software-development.workflow-test-method-feedback:2",
+        "required_skill_refs": [COMMON_IMPROVEMENT, IMPROVE], "feedback_workflow_ref": "software-development.workflow-test-method-feedback:3",
         "failure_step": "enforce", "failure_code": "domain_handler_rejected",
         "skill": {"skill_ref": skill, "evaluation_step": "design", "evaluation_port": "result",
                   "failure_evidence_step": "test", "failure_evidence_port": "result"},

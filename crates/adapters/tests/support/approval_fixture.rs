@@ -11,14 +11,14 @@ pub(super) fn approval_flows(e: &Engine, role: &str) -> (Id, Id, Value) {
     .unwrap();
     let reviewer_role=cmd(e,"role.create",None,json!({"name":"Independent reviewer","data":{"instructions":"Inspect paired observations"}})).unwrap();
     let capability=cmd(e,"capability.create",None,json!({"name":"Reviewer capability","model_ref":"builtin-model-deepseek-flash:1",
-        "harness_ref":"builtin-harness-dsh-multi-provider:2","skills":[],"tools":["builtin-tool-dsh-native:2"],"data":{}})).unwrap();
+        "harness_ref":"builtin-harness-dsh-multi-provider:3","skills":[],"tools":["builtin-tool-dsh-native:2"],"data":{}})).unwrap();
     let reviewer=cmd(e,"agent.create",None,json!({"name":"Reviewer","role_ref":reviewer_role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
     let agent_workflow = |step: &str, role: &str, input: &str, output: &str| {
         let draft=cmd(e,"workflow.create",None,json!({"name":step,"document":
             {"schema_version":6,"stages":[{"key":"work","name":"Review"}],
        "inputs":{input:{"delivery_ref":delivery["id"]}},
        "steps":[{"key":step,"stage":"work","name":step,"task_instructions":"Review evidence",
-        "harness_permission_ref":(step=="review").then_some("builtin-permission-harness-confined-read:1"),
+        "harness_permission_ref":(step=="review").then_some("builtin-permission-harness-read-only:2"),
         "sandbox_permission_ref":(step=="review").then_some("builtin-permission-sandbox-read-only:1"),
         "inputs":{input:{"type":"source","source":{"step":"$input","port":input}}},
         "outputs":{output:{"delivery_ref":delivery["id"]}},

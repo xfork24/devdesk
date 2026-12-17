@@ -2,7 +2,7 @@
   "type": "workflow",
   "identity": "software-development.workflow-feature-development",
   "revision": 21,
-  "name": "受托领域包研发",
+  "name": "Feature Development",
   "scope": "global",
   "data": {
     "schema_version": 6,
@@ -321,7 +321,7 @@
               "tags": [
                 "requirements"
               ],
-              "harness_permission_ref": "builtin-permission-harness-confined-read:1",
+              "harness_permission_ref": "builtin-permission-harness-read-only:2",
               "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
               "access": {
                 "delivery_input_references": true
@@ -588,7 +588,7 @@
               "spec_refs": [
                 "software-development.spec-design-document:4"
               ],
-              "harness_permission_ref": "builtin-permission-harness-confined-read:1",
+              "harness_permission_ref": "builtin-permission-harness-read-only:2",
               "access": {
                 "workspace_input": "workspace",
                 "delivery_input_references": true,
@@ -777,7 +777,7 @@
                 "delivery_input_references": true,
                 "workspace_input_internal": true
               },
-              "harness_permission_ref": "builtin-permission-harness-confined-read:1",
+              "harness_permission_ref": "builtin-permission-harness-read-only:2",
               "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1"
             },
             {

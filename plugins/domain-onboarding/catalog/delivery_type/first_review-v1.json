@@ -1,0 +1,57 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.first_review",
+  "revision": 1,
+  "scope": "global",
+  "name": "First-Use Handover Verification",
+  "spec_refs": [
+    "domain-onboarding.spec.first_review:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "passed": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "release_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "execution_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "summary",
+        "passed",
+        "checks",
+        "release_id",
+        "execution_id",
+        "sha256"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

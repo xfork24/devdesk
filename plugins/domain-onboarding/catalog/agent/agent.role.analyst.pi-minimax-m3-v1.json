@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.analyst.pi-minimax-m3",
+  "revision": 1,
+  "scope": "global",
+  "name": "Domain Business Analyst · Pi · MiniMax M3",
+  "role_ref": "domain-onboarding.role.analyst:1",
+  "capability_ref": "domain-onboarding.cap.role.analyst.pi-minimax-m3:1",
+  "data": {}
+}

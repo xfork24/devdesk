@@ -20,7 +20,7 @@ def exercise(client, canary):
     client.rpc('runtime.prepare', {'provider': 'codex'})
     project = client.command('project.create', payload={'title': 'Isolated runtime check'})['id']
     client.project = project
-    agent = 'builtin-devdesk-agent-administrator:2'
+    agent = 'builtin-devdesk-agent-administrator:3'
     instance = client.command('agent.instance.create', payload={
         'name': 'Runtime check', 'agent_revision_id': agent, 'scope': 'project:' + project})['id']
     for attempt in range(3):

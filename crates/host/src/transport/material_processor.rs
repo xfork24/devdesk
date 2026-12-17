@@ -42,7 +42,11 @@ fn local_render(request: &devdesk_core::PlatformToolRequest) -> bool {
             (2..=3).contains(&pins.len()) && !material_v4::needed(&request.arguments)
         }
         Some("builtin-tool-material-process:4") => {
-            material_v4::render_pins(&request.arguments["plan"], &pins)
+            if material_v4::needed(&request.arguments) {
+                material_v4::render_pins(&request.arguments["plan"], &pins)
+            } else {
+                (2..=3).contains(&pins.len())
+            }
         }
         _ => false,
     };
@@ -305,44 +309,44 @@ pub(crate) fn catalog(include_runtime: bool) -> Value {
     let services = [
         (
             "inspect",
-            "文档解析",
-            "提取文本、图片和办公文档的字段、明细与来源，标记缺项及分页。",
+            "Document Inspection",
+            "Extract structured fields, line items, and source references from text, images, and office documents with missing-item and pagination markers.",
             &["inspect", "document_capabilities", "extract"][..],
         ),
         (
             "ocr",
-            "OCR 识别",
-            "按区域提取原文、候选、原始分及可选校准分。支持专用 OCR 模型、视觉 LLM、Apple Vision 和 Tesseract。外发须有项目授权。",
+            "OCR Recognition",
+            "Extract regional source text, candidates, raw confidence scores, and optional calibrated scores via dedicated OCR models, vision LLMs, Apple Vision, or Tesseract. External dispatch requires project authorization.",
             &["ocr_options", "recognize"],
         ),
         (
             "pdf",
-            "PDF 处理",
-            "按页读取文字和扫描层，渲染选区或合并文档。",
+            "PDF Processing",
+            "Read per-page text and scanned image layers, render selected regions, or merge PDF documents.",
             &["pdf_read", "pdf_render", "pdf_merge"],
         ),
         (
             "word",
-            "Word 文档",
-            "读取 DOCX 正文、表格、页眉页脚和图片索引，新建文档或填充模板。",
+            "Word Documents",
+            "Read DOCX body text, tables, headers, footers, and image indexes; create documents or populate templates.",
             &["word_read", "word_write"],
         ),
         (
             "excel",
-            "Excel 工作簿",
-            "读取 XLSX 多工作表与公式缓存，分区填充模板并回读。",
+            "Excel Workbooks",
+            "Read multi-sheet XLSX workbooks and cached formula values; populate template regions and verify via read-back.",
             &["sheet_read", "sheet_write", "workbook", "workbook_read"],
         ),
         (
             "image",
-            "场景图片",
-            "检查尺寸与方向、选帧、锚点定位、裁剪、透视校正并导出 PNG。",
+            "Image Processing",
+            "Inspect image dimensions and orientation, select frames, detect anchor layouts, crop, apply perspective correction, and export PNG.",
             &["image_info", "image_transform", "layout"],
         ),
         (
             "report",
-            "报表生成",
-            "按业务日独立分组、多表对账、试算及回读核验。",
+            "Report Generation",
+            "Group records independently by business date, reconcile across tables, preview calculations, and verify rendered output via read-back.",
             &["preview", "render"],
         ),
     ];

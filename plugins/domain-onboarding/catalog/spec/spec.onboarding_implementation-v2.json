@@ -1,0 +1,18 @@
+{
+  "type": "spec",
+  "identity": "domain-onboarding.spec.onboarding_implementation",
+  "revision": 2,
+  "scope": "global",
+  "name": "Candidate Source & Engineering Receipt",
+  "data": {
+    "schema_version": 3,
+    "body": "# 候选来源与工程实施回执规范\n\n本规范约束 `implement` 步骤落实已签署 H1 的执行过程。\n\n## 1. 路径判定与返工原则\n\n- 返工时先按原输出引用读取上一版输出与评审依据，明确退回原因、缺陷与复测要求，保留已通过工作，严禁自行修订或重签 H1。\n- 交付的 `route` 必须等于 `inputs.definition.delivery_route`：\n  - 仅当已签 `direct` 且现有受管工具可直接构建时才走直接装配，且 `delegation_id` 为空字符串。\n  - 已签 `delegated` 必须走以下正式委托流程。\n\n## 2. 授权核查与票据修订规则\n\n1. 先调用 `query.workflow_delegation({})` 查询原根 `authorization` 与 `latest_by_key`，核对 `root`、`confirmation`、`destination`、`environment` 与 `scope` 是否匹配本次 H1；缺授权、范围不符或状态不明时交主管核对，禁止猜测、代签或重发。\n2. `request_key` 必须取 `inputs.definition.blueprint.domain` 的实际领域 ID（不可传字面量 `\"blueprint.domain\"`）。\n3. 若 `latest_by_key` 已有有效票，先调用 `query.workflow_delegation({ delegation_id })` 核实原票与回报，禁止重复发单。\n4. 首次请求固定 `revision = 1`（与模型或蓝图版本无关）；变更重签或缺陷修复须核实上一票状态，保留同一 `request_key` 并将上一请求版本加 1（禁止使用账本修订替代请求版本）。\n\n## 3. 发起正式委托（`workflow.delegation.offer`）\n\n- **顶层参数**：`destination`（授权目标）、`entry`（`sdk.domain-package.v2`）、`request_key`、`revision`、`data`（`data.request_revision` 与顶层 `revision` 一致）。\n- **选择 `data.service`**：\n  - 新建/增设：`software-development.package-delivery`\n  - 变更修改：`software-development.package-change`\n  - 原签署范围内修复：`software-development.package-repair`，并附 `data.repair_of`（含原 `delegation_id`、`report_digest` 与具体 `defect`）。\n- **必填字段与能力复用**：\n  - `data` 填写非空文本 `title`、`initial_requirement`、`objectives`、`scope`、`constraints`、`decisions`、`model_ref`、`examples`、`acceptance`、`deliverables`，且 `materials: []`。\n  - 在 `scope` 与 `constraints` 中明确列出可复用的 L0/L1 平台能力（模型、工作流、会话、Delivery、Spec、权限、服务注册、文档解析等 L1 扩展与 SDK 契约）及 `blueprint` 已复用条目，将待开发范围限定在 `blueprint.domain` 增量。\n  - `data.implementation_context` 包含 `package_path`（取 `extension.package_path`，新建默认 `.`）与简短 `instructions`（不超过 **500 字**，为系统注入已签契约和平台能力清单预留空间）。\n- **安全边界**：禁止传入 `origin`、`repository_ref`、`target_branch` 或自写 `contract`；仅交获准说明与合成样例，禁止转交原件、内部身份、整份 `verification`、内部核验依据或留验输入/答案。受托方按系统附加的 `contract.exceptions` 逐字返回约定短语或错误码并标注错误位置。\n\n## 4. 重试处理与交付收口\n\n- 重试前先读取 `runtime_context.retry_instruction`、`repair_history` 与最近回执，对照 `retry_instruction.latest_delegations` 与实时 `latest_by_key`：\n  - 若委托已受理仅封套失败，复用有效票并补齐本步骤交付。\n  - 若中间修复票已取消，须逐票核实 `service_stop = true`、`delivery` 为 `planning_cancelled` 或 `not_started` 且无交付，核对 `repair_of` 指向的最近有效签收票与原 H1；确认在授权范围内才可递增请求修订并引用原有效签收票及摘要，不可引用未交付的取消票。证据不足时交主管。\n- `offer` 成功后核实实际 `delegation_id` 与修订，交付 `route = \"delegated\"`、原票 `delegation_id` 及非空 `evidence`（写清待核事项）；禁止轮询、替受托方开发或把发单当作研发完成。",
+    "checks": [
+      {
+        "key": "acceptance",
+        "name": "Candidate Source & Engineering Receipt",
+        "instructions": "按已签 `delivery_route` 执行直装或经 `sdk.domain-package.v2` 发起正式委托：核对授权与 `latest_by_key`、以真实领域 ID 作 `request_key`、正确设置 `revision`/`data.service`/`repair_of`、限定范围在 L2 增量并严格隔离原件与留验数据，发单后立即交付真实 `delegation_id` 与摘要，禁止轮询。"
+      }
+    ]
+  }
+}

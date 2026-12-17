@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-pi-minimax-cn",
   "revision": 1,
-  "name": "Pi · MiniMax 订阅 国内",
+  "name": "Pi · MiniMax Subscription (CN)",
   "scope": "global",
   "data": {
     "id": "pi-minimax-cn",

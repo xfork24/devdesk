@@ -87,7 +87,7 @@ def main():
                 'name': 'Host provider probe role', 'data': {'instructions': 'Verify the selected model connection.'},
             })['id']
             model = c.command('model.create', payload={'name': 'Host Ollama fixture', 'data': {'provider': 'ollama', 'model': 'host-fixture-model', 'endpoint': f'http://127.0.0.1:{server.server_port}/v1', 'context_window': 32768, 'max_output_tokens': 4096, 'parameters': {'max_tokens': 2048}}})['id']
-            cap = c.command('capability.create', payload={'model_ref':model,'harness_ref':'builtin-harness-dsh-multi-provider:2','tools':['builtin-tool-dsh-native:2'],'skills':[],'name': 'Host Ollama capability', 'data': {}})['id']
+            cap = c.command('capability.create', payload={'model_ref':model,'harness_ref':'builtin-harness-dsh-multi-provider:3','tools':['builtin-tool-dsh-native:2'],'skills':[],'name': 'Host Ollama capability', 'data': {}})['id']
             agent = c.command('agent.create', payload={'role_ref':role,'capability_ref':cap,'name': 'Host Ollama Agent', 'data': {}})['id']
             catalog = c.rpc('models.list', {'model_provider': 'ollama', 'endpoint': f'http://127.0.0.1:{server.server_port}/v1'})
             assert catalog['models'] == [{'id': 'host-fixture-model'}] and not catalog['inference_verified']

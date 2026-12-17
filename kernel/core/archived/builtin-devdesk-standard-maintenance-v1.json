@@ -2,7 +2,7 @@
   "type": "standard",
   "identity": "builtin-devdesk-standard-maintenance",
   "revision": 1,
-  "name": "DevDesk 基础维护标准",
+  "name": "Core Maintenance Standard",
   "scope": "global",
   "root_workflow_refs": [
     "builtin-devdesk-workflow-smoke:1"

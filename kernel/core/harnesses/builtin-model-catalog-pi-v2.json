@@ -2,7 +2,7 @@
   "type": "model_catalog",
   "identity": "builtin-model-catalog-pi",
   "revision": 2,
-  "name": "Pi 固定模型目录",
+  "name": "Pi Model Catalog",
   "scope": "global",
   "data": {
     "recipe_digest": "a04608bc0d75d6fc218bf13ebe78a8cf3caf8fa9207d1c67fadd51afe857f0ed",

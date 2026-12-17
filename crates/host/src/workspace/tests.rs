@@ -15,7 +15,7 @@ fn role_experience_uses_historical_agent_revisions_and_keeps_project_scope() {
                 "payload": {
                     "name": "Alternate Analyst",
                     "role_ref": "software-development.role-analyst:2",
-                    "capability_ref": "software-development.capability-analyst-gpt-6-2-sol-codex:6",
+                    "capability_ref": "software-development.capability-analyst-gpt-6-2-sol-codex:7",
                     "data": {}
                 }
             }),
@@ -96,7 +96,7 @@ fn experience_uses_one_entry_per_turn_and_hides_late_captures_after_deletion() {
     let w = Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters()).unwrap();
     w.install_software_domain();
     let pid = create(&w, "Discussion captures");
-    let agent = "software-development.agent-gpt-6-2-sol-analyst:8";
+    let agent = "software-development.agent-gpt-6-2-sol-analyst:9";
     let role = "software-development.role-analyst";
     let instance = w
         .dispatch(
@@ -209,7 +209,7 @@ fn experience_can_be_deleted_from_global_discussion_before_opening_a_session() {
     w.install_software_domain();
     let pid = create(&w, "Experience source");
     let instance = w.dispatch("agent.instance.create", json!({"command_id":id(),"payload":{
-        "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:8","scope":"global"
+        "name":"Experience Agent","agent_revision_id":"software-development.agent-gpt-6-2-sol-analyst:9","scope":"global"
     }})).unwrap();
     let engine = w.project_engine(Some(&pid)).unwrap();
     let snapshot = id();

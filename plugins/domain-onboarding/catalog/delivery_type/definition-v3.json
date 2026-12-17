@@ -1,0 +1,365 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.definition",
+  "revision": 3,
+  "scope": "global",
+  "name": "Approvable Domain Package Definition",
+  "spec_refs": [
+    "domain-onboarding.spec.definition:2"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "acceptance",
+        "capabilities",
+        "complete",
+        "coverage",
+        "deliveries",
+        "objects",
+        "open",
+        "resolutions",
+        "roles",
+        "summary",
+        "workflows",
+        "blueprint"
+      ],
+      "properties": {
+        "acceptance": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "complete": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        },
+        "coverage": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": [
+              "topic",
+              "resolution",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "topic": {
+                "type": "string",
+                "enum": [
+                  "sources",
+                  "processing",
+                  "delivery",
+                  "exceptions",
+                  "engineering",
+                  "validation"
+                ]
+              },
+              "resolution": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "deliveries": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "objects": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "open": {
+          "type": "array",
+          "maxItems": 0
+        },
+        "resolutions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "topic",
+              "resolution",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "topic": {
+                "type": "string",
+                "enum": [
+                  "sources",
+                  "processing",
+                  "delivery",
+                  "exceptions",
+                  "engineering",
+                  "validation"
+                ]
+              },
+              "resolution": {
+                "type": "string",
+                "minLength": 1
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "workflows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "blueprint": {
+          "type": "object",
+          "required": [
+            "domain",
+            "revision",
+            "mode",
+            "items"
+          ],
+          "properties": {
+            "domain": {
+              "type": "string",
+              "minLength": 1
+            },
+            "revision": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "team",
+                "light"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "minItems": 12,
+              "items": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "title",
+                  "owner",
+                  "method",
+                  "evidence",
+                  "acceptance",
+                  "links",
+                  "refs"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "owner": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "method": {
+                    "type": "string",
+                    "enum": [
+                      "reference",
+                      "configuration",
+                      "skill",
+                      "workflow",
+                      "domain",
+                      "platform",
+                      "open",
+                      "na"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "acceptance": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "links": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "refs": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "extension": {
+          "type": "object",
+          "properties": {
+            "domain": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "digest": {
+              "type": "string",
+              "minLength": 1
+            },
+            "business": {
+              "type": "string",
+              "minLength": 1
+            },
+            "engineering": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "commit": {
+              "type": "string",
+              "minLength": 1
+            },
+            "package_path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "workflows": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "retained": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "added": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            },
+            "changed": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "conflicts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "sharing": {
+              "type": "string",
+              "minLength": 1
+            },
+            "regression": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "domain",
+            "version",
+            "digest",
+            "business",
+            "engineering",
+            "repository",
+            "commit",
+            "package_path",
+            "workflows",
+            "retained",
+            "added",
+            "changed",
+            "conflicts",
+            "sharing",
+            "regression"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

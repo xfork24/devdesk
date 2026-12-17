@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-pi-ollama",
   "revision": 1,
-  "name": "Pi · 本机 Ollama",
+  "name": "Pi · Local Ollama",
   "scope": "global",
   "data": {
     "id": "pi-ollama",

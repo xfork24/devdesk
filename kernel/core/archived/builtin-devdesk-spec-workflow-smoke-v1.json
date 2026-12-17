@@ -2,7 +2,7 @@
   "type": "spec",
   "identity": "builtin-devdesk-spec-workflow-smoke",
   "revision": 1,
-  "name": "DevDesk 基础测试回执规范",
+  "name": "Core Smoke Receipt Specification",
   "scope": "global",
   "data": {
     "schema_version": 3,

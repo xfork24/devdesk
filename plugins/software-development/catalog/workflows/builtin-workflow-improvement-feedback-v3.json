@@ -42,7 +42,7 @@
           }
         },
         "task_instructions": "依据冻结 feedback 中的实际评价和运行回执，核对采用或拒绝、实际使用修订及剩余问题。以 outputs.receipt 返回原 request_id 和简洁的回执摘要。验收状态以 Host 提供的结果为准。 如实区分 accepted、rejected、blocked、inconclusive 和 adopted_use_failed；缺计量、预算或可比条件时保持原原因与采用状态，不把阻塞或不可归因写成已经采用。",
-        "harness_permission_ref": "builtin-permission-harness-confined-read:1",
+        "harness_permission_ref": "builtin-permission-harness-read-only:2",
         "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1",
         "budget": {
           "max_turns": 4,

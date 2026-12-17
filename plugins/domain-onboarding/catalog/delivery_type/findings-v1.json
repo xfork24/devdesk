@@ -1,0 +1,99 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.findings",
+  "revision": 1,
+  "scope": "global",
+  "name": "Independent Domain Definition Review",
+  "spec_refs": [
+    "domain-onboarding.spec.findings:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "checks",
+        "counterexamples",
+        "missing"
+      ],
+      "properties": {
+        "checks": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "required": [
+              "topic",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "topic": {
+                "type": "string",
+                "enum": [
+                  "sources",
+                  "processing",
+                  "delivery",
+                  "exceptions",
+                  "engineering",
+                  "validation"
+                ]
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "counterexamples": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "missing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "topic",
+              "issue",
+              "impact"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "topic": {
+                "type": "string",
+                "enum": [
+                  "sources",
+                  "processing",
+                  "delivery",
+                  "exceptions",
+                  "engineering",
+                  "validation"
+                ]
+              },
+              "issue": {
+                "type": "string",
+                "minLength": 1
+              },
+              "impact": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

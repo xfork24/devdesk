@@ -132,7 +132,7 @@ H2 和 H3 的新审批稿通过制品摘要绑定实际候选。Host 按构建�
 
 `known_cached_input_tokens` 是原用量记录已识别的缓存输入，已纳入 `known_tokens`，不要再相加。缓存命中和实际收费规则由模型提供方决定。
 
-实现示例见[中立处理器](../../../tests/fixtures/domain-services/composition.mjs)、[四项目驱动](../../../tests/entrypoints/service_composition.py)和[接入流程](../../../plugins/domain-onboarding/service-worker.mjs)。
+实现示例见[中立处理器](../../../tests/fixtures/domain-services/composition.mjs)、[四项目驱动](../../../tests/entrypoints/service_composition.py)和[接入流程](../../../plugins/domain-onboarding/runtime/worker.mjs)。
 
 ### 从独立工作流发起服务调用
 

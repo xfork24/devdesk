@@ -65,10 +65,7 @@ export function reportModel(plan, mode = "rust") {
         ? { reviewer: "核对成品来源，遇到错误退回责任岗位。" }
         : {},
     bindings: {
-      report:
-        plan.version === 2
-          ? "builtin-tool-material-process:4"
-          : "builtin-tool-material-process:1",
+      report: "builtin-tool-material-process:4",
     },
     entities: {
       batch: {
@@ -239,10 +236,10 @@ function retainReports(files, archive, plan, proof) {
       if (
         source.identity !== id + ".generate" ||
         source.data.steps.length !== 1 ||
-        step.executor?.tool_ref !==
-          (oldPlan?.version === 2
-            ? "builtin-tool-material-process:4"
-            : "builtin-tool-material-process:1") ||
+        ![
+          "builtin-tool-material-process:1",
+          "builtin-tool-material-process:4",
+        ].includes(step.executor?.tool_ref) ||
         oldPlan?.domain?.id !== id ||
         oldPlan.domain.revision !== rev
       )

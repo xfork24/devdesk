@@ -53,7 +53,7 @@ def build_source(folder):
             "analyst": {"profile": "lead", "tools": ["inspect", "offer", "track"]}
         },
         "bindings": {
-            "inspect": "builtin-tool-material-process:1",
+            "inspect": "builtin-tool-material-process:4",
             "offer": "builtin-tool-workflow-delegation-offer:1",
             "track": "builtin-tool-workflow-delegation-inspect:1",
         },
@@ -125,8 +125,8 @@ def build_source(folder):
         cfg = json.loads(path.read_text())
         if cfg["type"] == "workflow":
             step = cfg["data"]["steps"][0]
-            step["harness_permission_ref"] = "builtin-permission-harness-workspace:1"
-            step["sandbox_permission_ref"] = "builtin-permission-sandbox-workspace:1"
+            step["harness_permission_ref"] = "builtin-permission-harness-full-access:2"
+            step["sandbox_permission_ref"] = "builtin-permission-sandbox-full-access:2"
         elif cfg["type"] == "capability" and cfg["identity"].endswith(".coordinator"):
             cfg["tools"] += [
                 "builtin-tool-workflow-delegation-inspect:1",

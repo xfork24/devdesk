@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.tester.opencode-glm-5-3-flash",
+  "revision": 1,
+  "scope": "global",
+  "name": "Independent Acceptance Engineer · OpenCode · GLM 5.3 Flash",
+  "role_ref": "domain-onboarding.role.tester:1",
+  "capability_ref": "domain-onboarding.cap.role.tester.opencode-glm-5-3-flash:1",
+  "data": {}
+}

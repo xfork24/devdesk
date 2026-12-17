@@ -2,7 +2,7 @@
   "type": "spec",
   "identity": "builtin-devdesk-spec-text",
   "revision": 1,
-  "name": "目标交付文档规范",
+  "name": "Target Delivery Document Specification",
   "scope": "global",
   "data": {
     "schema_version": 3,

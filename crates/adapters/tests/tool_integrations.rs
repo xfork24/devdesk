@@ -115,7 +115,7 @@ fn project_binding_freezes_selected_tools_and_skill_dependencies() {
     let pid = project["id"].as_str().unwrap();
     let s = e.store.snapshot().unwrap();
     let mut a = s
-        .resolve_agent("software-development.agent-gpt-6-2-sol-analyst:8")
+        .resolve_agent("software-development.agent-gpt-6-2-sol-analyst:9")
         .unwrap();
     a.tools.push(tool["id"].as_str().unwrap().into());
     assert!(freeze_integrations(&s, &a, Some(pid)).is_err());
@@ -2213,7 +2213,7 @@ fn dsh_native_group_is_available_and_rejects_cross_harness_composition() {
         json!({"name":"DSH model","data":{"provider":"deepseek","model":"deepseek-chat"}}),
     )
     .unwrap();
-    command(&e,"capability.create",None,json!({"name":"DSH native","model_ref":model["id"],"harness_ref":"builtin-harness-dsh-multi-provider:2","tools":[DEFAULT_DSH_NATIVE_TOOL_ID],"skills":[],"data":{}})).unwrap();
+    command(&e,"capability.create",None,json!({"name":"DSH native","model_ref":model["id"],"harness_ref":"builtin-harness-dsh-multi-provider:3","tools":[DEFAULT_DSH_NATIVE_TOOL_ID],"skills":[],"data":{}})).unwrap();
     assert!(command(&e,"capability.create",None,json!({"name":"Wrong harness","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"tools":[DEFAULT_DSH_NATIVE_TOOL_ID],"skills":[],"data":{}})).unwrap_err().message.contains("原生工具组不适用"));
 }
 

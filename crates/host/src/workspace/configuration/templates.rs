@@ -114,6 +114,310 @@ impl Workspace {
         }
     }
 
+    fn domain_template_counts(records: &[ConfigurationRecord]) -> BTreeMap<String, usize> {
+        let mut latest: BTreeMap<(String, String), u64> = BTreeMap::new();
+        for r in records
+            .iter()
+            .filter(|r| template_definition_kind(&r.r#type))
+        {
+            let entry = latest
+                .entry((r.r#type.clone(), r.definition_id.clone()))
+                .or_insert(0);
+            if r.version > *entry {
+                *entry = r.version;
+            }
+        }
+        let mut counts = BTreeMap::new();
+        for (kind, _) in latest.keys() {
+            *counts.entry(kind.clone()).or_default() += 1;
+        }
+        counts
+    }
+
+    fn domain_bundle_version(catalog: &domain_packages::DomainTemplateCatalog) -> String {
+        format!("{}@{}", catalog.id, catalog.version)
+    }
+
+    fn domain_bundle_hash(
+        core_hash: &Value,
+        catalog: &domain_packages::DomainTemplateCatalog,
+    ) -> String {
+        configuration_hash(&("domain-template-bundle/v1", core_hash, &catalog.digest))
+    }
+
+    pub(super) fn enabled_domain_template_catalogs(
+        &self,
+    ) -> Result<Vec<domain_packages::DomainTemplateCatalog>> {
+        self.domain_packages()?.template_catalogs()
+    }
+
+    fn require_domain_template_catalog(
+        &self,
+        domain_id: &str,
+    ) -> Result<domain_packages::DomainTemplateCatalog> {
+        let packages = self.domain_packages()?;
+        packages
+            .template_catalog(domain_id)?
+            .ok_or_else(|| err("domain_inactive", "指定的领域包未启用"))
+    }
+
+    pub(super) fn template_catalog_query(
+        &self,
+        state: &ProjectState,
+        params: &Value,
+    ) -> Result<Value> {
+        let info = template_bundle_info()?;
+        let enabled = self.enabled_domain_template_catalogs()?;
+        let domains: Vec<Value> = enabled
+            .iter()
+            .map(|catalog| {
+                json!({
+                    "id": catalog.id,
+                    "version": catalog.version,
+                    "bundle_version": Self::domain_bundle_version(catalog),
+                    "bundle_hash": Self::domain_bundle_hash(&info["bundle_hash"], catalog),
+                    "counts": Self::domain_template_counts(&catalog.records),
+                })
+            })
+            .collect();
+        let target_domain_id = params
+            .get("target_domain_id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty());
+        if let Some(domain_id) = target_domain_id {
+            let catalog = self.require_domain_template_catalog(domain_id)?;
+            return Ok(json!({
+                "generation": template_catalog_generation(state),
+                "target_domain_id": catalog.id,
+                "bundle_version": Self::domain_bundle_version(&catalog),
+                "bundle_hash": Self::domain_bundle_hash(&info["bundle_hash"], &catalog),
+                "current_bundle_version": Self::domain_bundle_version(&catalog),
+                "counts": Self::domain_template_counts(&catalog.records),
+                "domains": domains,
+            }));
+        }
+        Ok(json!({
+            "generation": template_catalog_generation(state),
+            "bundle_version": info["bundle_version"],
+            "bundle_hash": info["bundle_hash"],
+            "current_bundle_version": template_catalog_state(state).map(|r| &r.data["bundle_version"]),
+            "counts": template_catalog_counts(state),
+            "domains": domains,
+        }))
+    }
+
+    fn template_domain_snapshot_summary(&self, domain_id: &str) -> Result<Value> {
+        let _span = performance::Span::new("catalog.reset_preview");
+        let domain = self.require_domain_template_catalog(domain_id)?;
+        let info = template_bundle_info()?;
+        let catalog = self.global.configuration_snapshot()?;
+        let global = catalog.state.as_ref();
+        let owned_global = devdesk_core::domain_owned_global_record_ids(global, &domain.namespace);
+        let factory_sources: BTreeMap<String, _> = domain
+            .execution_sources
+            .iter()
+            .map(|r| (r.id.clone(), r.source()))
+            .collect();
+        let mut fingerprints = Vec::new();
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        let mut custom = 0usize;
+        let mut drafts = 0usize;
+        let mut seen = BTreeSet::new();
+        let mut latest_by_def: BTreeMap<(String, String), (u64, bool)> = BTreeMap::new();
+
+        for r in domain
+            .records
+            .iter()
+            .filter(|r| template_definition_kind(&r.r#type))
+        {
+            let key = (r.r#type.clone(), r.definition_id.clone());
+            let entry = latest_by_def.entry(key).or_insert((0, false));
+            if r.version > entry.0 {
+                *entry = (r.version, false);
+            }
+        }
+        for r in global.governance.iter().filter(|r| {
+            owned_global.contains(&r.id)
+                && template_definition_kind(&r.r#type)
+                && template_record_current(global, r)
+        }) {
+            fingerprints.push(json!([
+                "global",
+                r.id,
+                r.revision,
+                r.content_hash,
+                configuration_retired(global, r),
+                template_record_disabled(global, r)
+            ]));
+            seen.insert(r.id.clone());
+            if r.r#type == "workflow_draft" && r.data["published_revision_id"].is_null() {
+                drafts += 1;
+            }
+            let key = (r.r#type.clone(), r.definition_id.clone());
+            let entry = latest_by_def.entry(key).or_insert((0, true));
+            let is_custom = template_record_disabled(global, r)
+                || configuration_retired(global, r)
+                || factory_sources.get(&r.id) != Some(&r.source());
+            if r.version >= entry.0 {
+                *entry = (r.version, is_custom);
+            }
+        }
+        // Track domain-owned non-definition governance records (retirements, standard archives/derivations).
+        for r in global
+            .governance
+            .iter()
+            .filter(|r| owned_global.contains(&r.id) && !template_definition_kind(&r.r#type))
+        {
+            fingerprints.push(json!(["global-gov", r.id, r.revision, r.content_hash]));
+        }
+        for ((kind, _), (_, is_custom)) in &latest_by_def {
+            *counts.entry(kind.clone()).or_default() += 1;
+            if *is_custom {
+                custom += 1;
+            }
+        }
+        let mut pristine = owned_global.is_empty();
+        let bound_projects = self.domain_packages()?.domain_projects(domain_id)?;
+        let mut projects = Vec::new();
+        self.visit_project_catalogs(|p, project_catalog| {
+            if !bound_projects.contains(&p.id) {
+                return Ok(());
+            }
+            let mut s = project_catalog.state.as_ref().clone();
+            copy_template_catalog(global, &mut s)?;
+            let mut project_has_all_domain = true;
+            for source in domain.execution_sources.iter() {
+                if !s
+                    .governance
+                    .iter()
+                    .any(|r| r.id == source.id && r.source() == source.source())
+                {
+                    project_has_all_domain = false;
+                }
+            }
+            if !project_has_all_domain {
+                pristine = false;
+            }
+            for r in s.governance.iter().filter(|r| {
+                template_definition_kind(&r.r#type) && template_record_current(&s, r)
+            }) {
+                let is_core_factory = template_catalog_member(&s, r)
+                    .is_some_and(|m| m.data["source_hash"] == template_source_hash(r));
+                let is_domain_factory = factory_sources.get(&r.id) == Some(&r.source());
+                if is_core_factory || is_domain_factory {
+                    continue;
+                }
+                fingerprints.push(json!([
+                    p.id,
+                    r.id,
+                    r.revision,
+                    r.content_hash,
+                    configuration_retired(&s, r),
+                    template_record_disabled(&s, r)
+                ]));
+                pristine = false;
+                if !seen.insert(r.id.clone()) {
+                    continue;
+                }
+                if r.r#type == "workflow_draft" && r.data["published_revision_id"].is_null() {
+                    drafts += 1;
+                }
+                if !s.governance.iter().any(|n| {
+                    n.r#type == r.r#type
+                        && n.definition_id == r.definition_id
+                        && n.version > r.version
+                        && !template_history_retained(&s, n)
+                }) {
+                    *counts.entry(r.r#type.clone()).or_default() += 1;
+                    custom += 1;
+                }
+            }
+            if s.governance
+                .iter()
+                .any(|r| r.r#type == "project_configuration" && r.definition_id == p.id)
+            {
+                projects.push(json!({"id": p.id, "title": p.title}));
+            }
+            Ok(())
+        })?;
+        fingerprints.sort_by_key(|v| v.to_string());
+        let bundle_version = Self::domain_bundle_version(&domain);
+        let bundle_hash = Self::domain_bundle_hash(&info["bundle_hash"], &domain);
+        let restore_counts = Self::domain_template_counts(&domain.records);
+        Ok(json!({
+            "generation": template_catalog_generation(global),
+            "target_domain_id": domain.id,
+            "bundle_version": bundle_version,
+            "bundle_hash": bundle_hash,
+            "restore_counts": restore_counts,
+            "current_counts": counts,
+            "custom_count": custom,
+            "draft_count": drafts,
+            "pinned_projects": projects,
+            "scope": "domain",
+            "catalog_fingerprint": configuration_hash(&json!({
+                "generation": template_catalog_generation(global),
+                "target_domain_id": domain.id,
+                "records": fingerprints,
+            })),
+            "pristine": pristine,
+        }))
+    }
+
+    fn finish_domain_template_reset(
+        &self,
+        domain: &domain_packages::DomainTemplateCatalog,
+        preserve_custom: bool,
+    ) -> Result<bool> {
+        let bound_projects = self.domain_packages()?.domain_projects(&domain.id)?;
+        let mut changed = false;
+        for project_id in bound_projects {
+            if self.global.removed_project_missing(&project_id)? {
+                continue;
+            }
+            let engine = self.project_engine(Some(&project_id))?;
+            if preserve_custom {
+                let before = engine.store.configuration_snapshot()?.revision;
+                engine.adopt_domain_sources(&domain.execution_sources)?;
+                let after = engine.store.configuration_snapshot()?.revision;
+                if after != before {
+                    changed = true;
+                }
+            } else {
+                let (package_ids, project_namespace, extension_tools) = self
+                    .domain_packages()?
+                    .project_allowed_domain_sources(&project_id)?;
+                engine.reset_domain_project_catalog(
+                    self.global.as_ref(),
+                    &domain.execution_sources,
+                    |record| {
+                        let identity = match record.r#type.as_str() {
+                            "template_catalog_member" => record
+                                .definition_id
+                                .rsplit_once(':')
+                                .map_or(record.definition_id.as_str(), |(base, _)| base),
+                            _ => record.definition_id.as_str(),
+                        };
+                        if domain_packages::is_domain_record(record, &package_ids) {
+                            project_namespace
+                                .as_deref()
+                                .is_some_and(|prefix| identity.starts_with(prefix))
+                                || extension_tools.contains(identity)
+                        } else {
+                            devdesk_core::package_role_identity(record).is_none_or(|role| {
+                                project_namespace
+                                    .as_deref()
+                                    .is_some_and(|prefix| role.starts_with(prefix))
+                            })
+                        }
+                    },
+                )?;
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
     fn template_snapshot_summary(&self) -> Result<Value> {
         let _span = performance::Span::new("catalog.reset_preview");
         let catalog = self.global.configuration_snapshot()?;
@@ -196,14 +500,17 @@ impl Workspace {
         Some((|| {
             if method == "query.template_catalog" {
                 let catalog = self.global.configuration_snapshot()?;
-                let s = catalog.state.as_ref();
-                let info = template_bundle_info()?;
-                return Ok(
-                    json!({"generation":template_catalog_generation(s),"bundle_version":info["bundle_version"],"bundle_hash":info["bundle_hash"],"current_bundle_version":template_catalog_state(s).map(|r|&r.data["bundle_version"]),"counts":template_catalog_counts(s)}),
-                );
+                return self.template_catalog_query(catalog.state.as_ref(), params);
             }
             if method == "query.template_reset_preview" {
-                return self.template_snapshot_summary();
+                let target_domain = params
+                    .get("target_domain_id")
+                    .and_then(Value::as_str)
+                    .filter(|id| !id.is_empty());
+                return match target_domain {
+                    Some(domain_id) => self.template_domain_snapshot_summary(domain_id),
+                    None => self.template_snapshot_summary(),
+                };
             }
             if method == "query.template_reset_progress" {
                 devdesk_core::read_models::fields(params, &["command_id"])?;
@@ -219,9 +526,15 @@ impl Workspace {
             let c: Command = serde_json::from_value(params.clone())
                 .map_err(|e| err("invalid_params", e.to_string()))?;
             require(!c.command_id.is_empty(), "command_id 不能为空")?;
+            let target_domain = c
+                .payload
+                .get("target_domain_id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty())
+                .map(str::to_string);
             let fingerprint = command_fingerprint(method, &c);
             if let Some(saved) = self.global.replay(&c.command_id, &fingerprint)? {
-                if c.payload["preserve_custom"] != true {
+                if c.payload["preserve_custom"] != true && target_domain.is_none() {
                     self.finish_template_reset_command(&c.command_id)?;
                 }
                 return Ok(saved);
@@ -231,6 +544,41 @@ impl Workspace {
                 .reset_publication
                 .lock()
                 .map_err(|e| err("storage", e.to_string()))?;
+            if let Some(domain_id) = target_domain {
+                let domain = self.require_domain_template_catalog(&domain_id)?;
+                let preview = self.template_domain_snapshot_summary(&domain_id)?;
+                let payload = &c.payload;
+                if payload["expected_catalog_generation"] != preview["generation"]
+                    || payload["catalog_fingerprint"] != preview["catalog_fingerprint"]
+                    || payload["bundle_hash"] != preview["bundle_hash"]
+                {
+                    return Err(err(
+                        "catalog_changed",
+                        "定义或默认版本已变化，请重新打开重置窗口后再操作",
+                    ));
+                }
+                let preserve_custom = payload["preserve_custom"] == true;
+                let preserve_changed = if preserve_custom {
+                    self.finish_domain_template_reset(&domain, true)?
+                } else {
+                    false
+                };
+                let result = self.configuration.reset_domain_catalog(
+                    &c,
+                    &fingerprint,
+                    &preview,
+                    &domain.namespace,
+                    Self::domain_template_counts(&domain.records),
+                    preserve_changed,
+                    &permission_profiles::permission_contract,
+                )?;
+                drop(publication);
+                drop(acceptance);
+                if !preserve_custom && result["changed"] == true {
+                    self.finish_domain_template_reset(&domain, false)?;
+                }
+                return Ok(result);
+            }
             let mut preview = self.template_snapshot_summary()?;
             let payload = &c.payload;
             if payload["expected_catalog_generation"] != preview["generation"]
@@ -540,7 +888,7 @@ mod tests {
             .collect::<std::collections::BTreeSet<_>>();
         assert_eq!(roles.len(), 7);
         assert_eq!(bindings.len(), roles.len() + 1);
-        assert!(bindings.contains_key("builtin-devdesk-role-administrator:1"));
+        assert!(bindings.contains_key("builtin-devdesk-role-administrator:2"));
         let engine = w.project_engine(Some(&a)).unwrap();
         let project = engine.store.snapshot().unwrap().projects[0].clone();
         let saved=w.dispatch("project.configuration.update",json!({"command_id":id(),"project_id":a,"target":a,"expected_revision":project.revision,"payload":{"orchestration":{"mode":"manual"},"workflow_ref":defaults["workflow_ref"],"standard_ref":null,"role_agent_bindings":defaults["role_agent_bindings"],"test_configuration":crate::test_runtime::fixture_test_configuration()}})).unwrap();
@@ -1049,5 +1397,263 @@ mod tests {
                 .unwrap()["changed"],
             true
         );
+    }
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
+    fn domain_template_reset_restores_domain_overrides_without_touching_core() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = workspace(dir.path());
+        w.install_software_domain();
+        let catalog = w.dispatch("query.template_catalog", json!({})).unwrap();
+        let domains = catalog["domains"].as_array().unwrap();
+        assert_eq!(domains.len(), 1);
+        let domain_id = domains[0]["id"].as_str().unwrap().to_string();
+
+        // Create a core custom role and a domain role revision + custom domain standard.
+        let core_role = write(
+            &w,
+            "role.create",
+            None,
+            json!({"name":"Core Custom Role","data":{"instructions":"keep me","visibility":{"kind":"global"}}}),
+            None,
+        )
+        .unwrap();
+        let edited_domain_role = write(
+            &w,
+            "role.revise",
+            Some(&default_role_id("analyst")),
+            json!({"name":"Edited Domain Role","data":{"instructions":"override","visibility":{"kind":"global"}}}),
+            None,
+        )
+        .unwrap();
+        let defaults = w
+            .dispatch("query.configuration_defaults", json!({}))
+            .unwrap();
+        let custom_standard = write(
+            &w,
+            "standard.capture",
+            None,
+            json!({"name":"Custom Domain Standard","root_workflow_refs":[defaults["workflow_ref"]]}),
+            None,
+        )
+        .unwrap();
+
+        let preview = w
+            .dispatch(
+                "query.template_reset_preview",
+                json!({"target_domain_id": domain_id}),
+            )
+            .unwrap();
+        assert_eq!(preview["scope"], "domain");
+        assert_eq!(preview["target_domain_id"], domain_id);
+        assert_eq!(preview["pristine"], false);
+        assert!(preview["custom_count"].as_u64().unwrap() >= 2);
+        assert!(preview["restore_counts"]["role"].as_u64().unwrap() >= 7);
+
+        // Preserve-custom reset keeps both domain and core customizations.
+        let preserve_result = w
+            .dispatch(
+                "configuration.templates.reset",
+                json!({
+                    "command_id": id(),
+                    "payload": {
+                        "expected_catalog_generation": preview["generation"],
+                        "catalog_fingerprint": preview["catalog_fingerprint"],
+                        "bundle_hash": preview["bundle_hash"],
+                        "preserve_custom": true,
+                        "target_domain_id": domain_id,
+                    }
+                }),
+            )
+            .unwrap();
+        assert_eq!(preserve_result["bundle_version"], preview["bundle_version"]);
+        assert!(
+            w.global
+                .snapshot()
+                .unwrap()
+                .configuration(edited_domain_role["id"].as_str().unwrap())
+                .is_ok()
+        );
+
+        // Full domain reset deletes domain overrides and custom domain standard, while keeping core custom role.
+        let preview2 = w
+            .dispatch(
+                "query.template_reset_preview",
+                json!({"target_domain_id": domain_id}),
+            )
+            .unwrap();
+        let reset_result = w
+            .dispatch(
+                "configuration.templates.reset",
+                json!({
+                    "command_id": id(),
+                    "payload": {
+                        "expected_catalog_generation": preview2["generation"],
+                        "catalog_fingerprint": preview2["catalog_fingerprint"],
+                        "bundle_hash": preview2["bundle_hash"],
+                        "target_domain_id": domain_id,
+                    }
+                }),
+            )
+            .unwrap();
+        assert_eq!(reset_result["changed"], true);
+        let global = w.global.snapshot().unwrap();
+        assert!(
+            global
+                .configuration(edited_domain_role["id"].as_str().unwrap())
+                .is_err()
+        );
+        assert!(
+            global
+                .configuration(custom_standard["id"].as_str().unwrap())
+                .is_err()
+        );
+        assert!(
+            global
+                .configuration(core_role["id"].as_str().unwrap())
+                .is_ok(),
+            "core custom role must remain untouched by domain template reset"
+        );
+
+        // Domain preview is now pristine.
+        let after_preview = w
+            .dispatch(
+                "query.template_reset_preview",
+                json!({"target_domain_id": domain_id}),
+            )
+            .unwrap();
+        assert_eq!(after_preview["pristine"], true);
+        assert_eq!(after_preview["custom_count"], 0);
+    }
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
+    fn dual_domain_template_reset_supports_onboarding_and_software_independently() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = workspace(dir.path());
+        // Query template_catalog BEFORE activating any domain to verify cache invalidation.
+        let before_catalog = w.dispatch("query.template_catalog", json!({})).unwrap();
+        assert_eq!(before_catalog["domains"].as_array().unwrap().len(), 0);
+
+        w.install_software_domain();
+        w.domain_packages()
+            .unwrap()
+            .activate_for_test(include_bytes!(
+                "../../../../../tests/fixtures/domain-packages/domain-onboarding-current.zip"
+            ))
+            .unwrap();
+
+        let catalog = w.dispatch("query.template_catalog", json!({})).unwrap();
+        let mut ids: Vec<&str> = catalog["domains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["id"].as_str().unwrap())
+            .collect();
+        ids.sort();
+        assert_eq!(ids.len(), 2);
+        let onboarding_id = ids[0].to_string();
+        let software_id = ids[1].to_string();
+
+        // Both domain previews report pristine initially with their full matrix counts.
+        let ob_preview = w
+            .dispatch(
+                "query.template_reset_preview",
+                json!({"target_domain_id": onboarding_id}),
+            )
+            .unwrap();
+        assert_eq!(ob_preview["pristine"], true);
+        assert_eq!(ob_preview["restore_counts"]["role"], 7);
+        assert_eq!(ob_preview["restore_counts"]["agent"], 163);
+        assert_eq!(ob_preview["restore_counts"]["capability"], 163);
+
+        // Revise a role in the onboarding domain and also revise a role in the software domain.
+        let epoch = w.domain_packages().unwrap().active_epoch().unwrap().unwrap();
+        let ob_roles = w
+            .dispatch_public_rpc(
+                "query.roles",
+                json!({"limit": 100, "domain_id": onboarding_id, "domain_epoch": epoch}),
+            )
+            .unwrap()
+            .value;
+        let ob_role_id = ob_roles["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["id"].as_str().unwrap().starts_with(&format!("{onboarding_id}.")))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let edited_ob = w
+            .dispatch_public_rpc(
+                "role.revise",
+                json!({
+                    "command_id": id(),
+                    "target": ob_role_id,
+                    "expected_revision": 1,
+                    "domain_id": onboarding_id,
+                    "domain_epoch": epoch,
+                    "payload": {"name": "Custom Onboarding Role", "data": {"instructions": "override", "visibility": {"kind": "global"}}},
+                }),
+            )
+            .unwrap()
+            .value;
+        let edited_sd = write(
+            &w,
+            "role.revise",
+            Some(&default_role_id("analyst")),
+            json!({"name": "Custom Software Role", "data": {"instructions": "override", "visibility": {"kind": "global"}}}),
+            None,
+        )
+        .unwrap();
+
+        let ob_dirty = w
+            .dispatch(
+                "query.template_reset_preview",
+                json!({"target_domain_id": onboarding_id}),
+            )
+            .unwrap();
+        assert_eq!(ob_dirty["pristine"], false);
+        assert!(ob_dirty["custom_count"].as_u64().unwrap() >= 1);
+
+        // Reset ONLY the onboarding domain.
+        let reset = w
+            .dispatch(
+                "configuration.templates.reset",
+                json!({
+                    "command_id": id(),
+                    "payload": {
+                        "expected_catalog_generation": ob_dirty["generation"],
+                        "catalog_fingerprint": ob_dirty["catalog_fingerprint"],
+                        "bundle_hash": ob_dirty["bundle_hash"],
+                        "target_domain_id": onboarding_id,
+                    }
+                }),
+            )
+            .unwrap();
+        assert_eq!(reset["changed"], true);
+
+        let global = w.global.snapshot().unwrap();
+        assert!(global.configuration(edited_ob["id"].as_str().unwrap()).is_err());
+        assert!(
+            global.configuration(edited_sd["id"].as_str().unwrap()).is_ok(),
+            "resetting onboarding must leave software domain overrides untouched"
+        );
+        let ob_after = w
+            .dispatch(
+                "query.template_reset_preview",
+                json!({"target_domain_id": onboarding_id}),
+            )
+            .unwrap();
+        assert_eq!(ob_after["pristine"], true);
+        let sd_after = w
+            .dispatch(
+                "query.template_reset_preview",
+                json!({"target_domain_id": software_id}),
+            )
+            .unwrap();
+        assert_eq!(sd_after["pristine"], false);
     }
 }

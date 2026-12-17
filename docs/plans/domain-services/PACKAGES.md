@@ -42,13 +42,13 @@
 
 ## 领域接入包
 
-生产工作台以软件开发包为体验基准。当前 [build.py](../../../plugins/domain-onboarding/build.py) 运行 [model.mjs](../../../plugins/domain-onboarding/model.mjs) 生成源包。迁移必须修改生成源和声明，重新核对发布 ZIP，避免只修改临时产物。
+生产工作台以软件开发包为体验基准。当前 [build.py](../../../plugins/domain-onboarding/build.py) 直接打包声明式的 [domain.json](../../../plugins/domain-onboarding/domain.json) 与 [catalog/manifest.json](../../../plugins/domain-onboarding/catalog/manifest.json)。迁移必须修改声明式源文件并重新核对发布 ZIP，避免只修改临时产物。
 
 | 当前操作与源码线索 | 转移到 L2 领域服务 | 自带 L3 继续负责 |
 |---|---|---|
 | [web.mjs](../../../plugins/domain-onboarding/web.mjs) 的 `NewMatter`、`DefinitionPanel`，[目标选择](../../../plugins/domain-onboarding/target.mjs)、[附件](../../../plugins/domain-onboarding/attachments.mjs) | 新建与扩展目标查询、旧基线核对、材料封存和检查、草稿、申请、补件和重试。初始申请和补件归属同一事项 | 目标选择、表单、材料预览、失败定位、历史修订和差异对照 |
-| [定义](../../../plugins/domain-onboarding/definition.mjs)、[蓝图](../../../plugins/domain-onboarding/blueprint.mjs)、[增量业务](../../../plugins/domain-onboarding/expansion.mjs) | 分析师维护服务输入输出、质量证据、交互、取消、对外授权和 UI 定位，生成可校验的业务定义。定义改变使关联审批按原规则失效 | 分析师访谈、材料出处、候选规则、争议及人工确认，展示新增与变更范围 |
-| `web.mjs` 的 `Decision`、启动和授权写入，[生命周期](../../../plugins/domain-onboarding/lifecycle.mjs)、[独立留验](../../../plugins/domain-onboarding/holdout.mjs) | H1、独立研发授权、直接装配或委托、候选签收、隔离试装、H2、H3、发布与首单分别登记依据。委托调用对方公布的服务绑定，继续核对原委托来源与签收 | 业务主管视图、待办、候选和版本、调试、试装结果、上线影响及首单交接记录 |
+| [目录清单](../../../plugins/domain-onboarding/catalog/manifest.json)、[定义流程](../../../plugins/domain-onboarding/catalog/workflow/discovery-v2.json)、[增量业务](../../../plugins/domain-onboarding/catalog/workflow/expansion-v1.json) | 分析师维护服务输入输出、质量证据、交互、取消、对外授权和 UI 定位，生成可校验的业务定义。定义改变使关联审批按原规则失效 | 分析师访谈、材料出处、候选规则、争议及人工确认，展示新增与变更范围 |
+| `web.mjs` 的 `Decision`、启动和授权写入，[生命周期](../../../plugins/domain-onboarding/catalog/workflow/onboarding-v3.json)、[独立留验](../../../plugins/domain-onboarding/holdout.mjs) | H1、独立研发授权、直接装配或委托、候选签收、隔离试装、H2、H3、发布与首单分别登记依据。委托调用对方公布的服务绑定，继续核对原委托来源与签收 | 业务主管视图、待办、候选和版本、调试、试装结果、上线影响及首单交接记录 |
 
 接入验证覆盖新领域和已有领域新增业务。接入团队输出的包要能通过服务独立验收。H1 分别确认 L2 服务的业务结果与 L3 用户体验，明确自带工作台、内部验证、外部前端或纯后台调用的范围。新包默认服务优先，生产工作台按需要单独设计，不能用一页通用表单替代接入包自己的业务操作。
 

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.operations.opencode-minimax-m3",
+  "revision": 1,
+  "scope": "global",
+  "name": "Deployment & Operations Engineer · OpenCode · MiniMax M3",
+  "role_ref": "domain-onboarding.role.operations:1",
+  "capability_ref": "domain-onboarding.cap.role.operations.opencode-minimax-m3:1",
+  "data": {}
+}

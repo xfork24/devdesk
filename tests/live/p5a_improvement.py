@@ -63,7 +63,7 @@ def archive(output):
         source("workflow", WORKFLOW.rsplit(":", 1)[0], 1, "Repository regression evidence check",
                {"schema_version": 6, "stages": [{"key": "verify", "name": "Repository regression"}],
                 "inputs": {"probe": {"delivery_ref": NAMESPACE + ".input:1"},
-                           "test_configuration": {"delivery_ref": "software-development.delivery-project-test-configuration:2",
+                           "test_configuration": {"delivery_ref": "software-development.delivery-project-test-configuration:3",
                                                   "provided_by": "engineering.tests/1"}},
                 "steps": [
                     tool_step("workspace", "Read real project checkout", "engineering-tool-workspace-current:2",
@@ -139,7 +139,7 @@ def configure(client, project, baseline, fields, cases):
         "enabled": True, "baseline_ref": baseline, "proposer_ref": PROPOSER,
         "proposal_workflow_ref": "software-development.workflow-improvement-proposal:2",
         "required_skill_refs": ["builtin-skill-agent-improvement:1", "software-development.skill-workflow-improvement:1"],
-        "feedback_workflow_ref": "software-development.workflow-improvement-feedback:2",
+        "feedback_workflow_ref": "software-development.workflow-improvement-feedback:3",
         "failure_step": "compare", "failure_code": "domain_handler_rejected", "editable_fields": {PATCH: fields},
         "verification_cases": cases, "max_attempts": 2,
     })

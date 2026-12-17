@@ -138,7 +138,7 @@ def review(c, api, case, current, approve):
         "query.tool_calls",
         **target,
         session_id=session,
-        tool_ref="builtin-tool-material-process:1",
+        tool_ref="builtin-tool-material-process:4",
         limit=100,
     )["records"]
     found = {}

@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-opencode-ollama",
   "revision": 1,
-  "name": "OpenCode · 本机 Ollama",
+  "name": "OpenCode · Local Ollama",
   "scope": "global",
   "data": {
     "id": "opencode-ollama",

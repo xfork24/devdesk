@@ -146,7 +146,7 @@ def main():
                 selected = client.command("permission.bindings.apply", payload={"bindings": [{
                     "target": row["target"], "permission_revision_id": ("builtin-permission-harness-read-only:2"
                         if args.provider == "pi" else "builtin-permission-harness-full-access:2" if args.container_trust
-                        else "builtin-permission-harness-confined-read:1"),
+                        else "builtin-permission-harness-read-only:2"),
                     "expected_revision": binding["revision"] if binding else 0}]})
                 save(root / "permission-selection.json", selected)
                 sandbox = next(row for row in resources["targets"]

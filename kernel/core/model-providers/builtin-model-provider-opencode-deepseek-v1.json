@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-opencode-deepseek",
   "revision": 1,
-  "name": "OpenCode · DeepSeek 官方 API",
+  "name": "OpenCode · DeepSeek Official API",
   "scope": "global",
   "data": {
     "id": "opencode-deepseek",

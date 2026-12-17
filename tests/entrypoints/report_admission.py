@@ -24,7 +24,7 @@ WORK = Path.cwd()
 PREFIX = "construction-daily"
 WORKFLOW = PREFIX + ".generate:1"
 BATCH = PREFIX + ".batch:1"
-TOOL = "builtin-tool-material-process:1"
+TOOL = "builtin-tool-material-process:4"
 
 
 def digest(data):

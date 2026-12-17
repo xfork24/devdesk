@@ -43,23 +43,22 @@ test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材�
   }
   for (const group of capabilities.extensions) {
     await catalog.getByLabel("搜索扩展能力").fill(group.id);
-    const choice = catalog
-      .locator(".configuration-list button")
-      .filter({ hasText: /[一-龥]/ });
-    await choice.first().click();
+    const choice = catalog.locator(".configuration-list button").first();
+    await expect(choice).toContainText(/[A-Za-z]/);
+    await choice.click();
     await expect(catalog.getByRole("article")).toContainText(
       group.id + "/" + group.version,
     );
   }
-  await catalog.getByLabel("搜索扩展能力").fill("合并文档");
-  await catalog.getByRole("button", { name: /PDF 处理/ }).click();
+  await catalog.getByLabel("搜索扩展能力").fill("Merge PDF Documents");
+  await catalog.getByRole("button", { name: /PDF Processing/ }).click();
   await expect(catalog.getByRole("article")).toContainText(
-    "合并文档 · pdf_merge",
+    "Merge PDF Documents · pdf_merge",
   );
   await catalog.getByLabel("搜索扩展能力").fill("pdf_merge");
   await expect(catalog.locator(".configuration-list button")).toHaveCount(1);
   await catalog.getByRole("button", { name: "刷新能力目录" }).click();
-  await expect(catalog.getByRole("button", { name: /OCR 识别/ })).toBeVisible();
+  await expect(catalog.getByRole("button", { name: /OCR Recognition/ })).toBeVisible();
   await page.reload();
   await expect(tab).toHaveAttribute("aria-selected", "true");
   expect(calls).toEqual([]);
@@ -74,7 +73,7 @@ test.describe("包内基础组件", () => {
       .click();
     const frame = page.frameLocator("iframe.domain-sandbox-frame");
     await frame.getByRole("tab", { name: "Extended Tools" }).click();
-    await frame.getByRole("button", { name: /OCR 识别/ }).click();
+    await frame.getByRole("button", { name: /OCR Recognition/ }).click();
     await expect(
       frame.getByRole("article", { name: "扩展能力详情" }),
     ).toContainText("选定项目后");
@@ -114,7 +113,7 @@ test("Extended Tools 在本机探测结束前可用，切换标签复用探测�
   try {
     await expect(probe).toBeVisible();
     await page.getByLabel("搜索扩展能力").fill("pdf_merge");
-    await page.getByRole("button", { name: /PDF 处理/ }).click();
+    await page.getByRole("button", { name: /PDF Processing/ }).click();
     await expect(page.getByText("pdf_merge", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Internal Tools" }).click();
     await tab.click();

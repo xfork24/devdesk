@@ -180,6 +180,77 @@ impl DomainPackages {
             .map_err(storage)
     }
 
+    pub fn template_catalogs(&self) -> Result<Vec<DomainTemplateCatalog>> {
+        let slots: Vec<Arc<DomainSlot>> = self
+            .slots
+            .read()
+            .map_err(|e| err("storage", e.to_string()))?
+            .values()
+            .cloned()
+            .collect();
+        let mut catalogs = Vec::new();
+        for slot in slots {
+            let guard = self.try_read_slot(&slot)?;
+            let Some(entry) = guard.as_ref() else {
+                continue;
+            };
+            let package = entry.package.as_ref();
+            if package.sources.is_empty() {
+                continue;
+            }
+            catalogs.push(DomainTemplateCatalog {
+                id: package.manifest.id.clone(),
+                version: package.manifest.version.clone(),
+                digest: package.digest.clone(),
+                namespace: format!("{}.", package.manifest.id),
+                records: package.sources.clone(),
+                execution_sources: package.execution_sources()?.into(),
+                defaults: package.defaults.clone(),
+            });
+        }
+        catalogs.sort_by(|a, b| a.id.cmp(&b.id));
+        Ok(catalogs)
+    }
+
+    pub fn template_catalog(&self, domain_id: &str) -> Result<Option<DomainTemplateCatalog>> {
+        let Some(slot) = self.slot_if_present(domain_id) else {
+            return Ok(None);
+        };
+        let guard = self.try_read_slot(&slot)?;
+        let Some(entry) = guard.as_ref() else {
+            return Ok(None);
+        };
+        let package = entry.package.as_ref();
+        if package.sources.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(DomainTemplateCatalog {
+            id: package.manifest.id.clone(),
+            version: package.manifest.version.clone(),
+            digest: package.digest.clone(),
+            namespace: format!("{}.", package.manifest.id),
+            records: package.sources.clone(),
+            execution_sources: package.execution_sources()?.into(),
+            defaults: package.defaults.clone(),
+        }))
+    }
+
+    pub fn domain_projects(&self, domain_id: &str) -> Result<BTreeSet<String>> {
+        let db = self.registry_connection()?;
+        let mut query = db
+            .prepare(
+                "SELECT d.project FROM domain_projects d
+                 JOIN domain_package_identities p ON p.digest=d.digest
+                 WHERE p.id=?1",
+            )
+            .map_err(storage)?;
+        query
+            .query_map([domain_id], |row| row.get(0))
+            .map_err(storage)?
+            .collect::<rusqlite::Result<_>>()
+            .map_err(storage)
+    }
+
     /// Returns `true` if `project` is unbound or its bound domain is currently enabled.
     pub fn permits_project(&self, project: &str) -> Result<bool> {
         let Some(domain) = self.project_domain(project)? else {

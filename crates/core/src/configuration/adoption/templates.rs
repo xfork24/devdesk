@@ -650,6 +650,135 @@ pub fn reset_template_catalog(s: &mut ProjectState, command_id: &str) -> Result<
     )
 }
 
+fn value_references_any(value: &Value, namespace: &str, ids: &BTreeSet<String>) -> bool {
+    match value {
+        Value::String(s) => s.starts_with(namespace) || ids.contains(s),
+        Value::Array(items) => items
+            .iter()
+            .any(|v| value_references_any(v, namespace, ids)),
+        Value::Object(map) => map
+            .iter()
+            .any(|(k, v)| k.starts_with(namespace) || ids.contains(k) || value_references_any(v, namespace, ids)),
+        _ => false,
+    }
+}
+
+/// Collect global catalog record IDs that belong to `namespace` (either by identity prefix
+/// or by transitively referencing records in `namespace`), excluding core factory members.
+pub fn domain_owned_global_record_ids(s: &ProjectState, namespace: &str) -> BTreeSet<String> {
+    let mut owned = BTreeSet::new();
+    let mut def_ids = BTreeSet::new();
+    let is_candidate = |r: &ConfigurationRecord| {
+        !matches!(
+            r.r#type.as_str(),
+            "template_catalog_state"
+                | "template_catalog_member"
+                | "permission_binding"
+                | "permission_assignment"
+                | "template_reset_receipt"
+        ) && !r.id.starts_with("builtin-")
+            && original_factory_member(s, r).is_none()
+    };
+    for r in s.governance.iter().filter(|r| is_candidate(r)) {
+        if r.id.starts_with(namespace) || r.definition_id.starts_with(namespace) {
+            owned.insert(r.id.clone());
+            def_ids.insert(r.definition_id.clone());
+        }
+    }
+    loop {
+        let before = owned.len();
+        for r in s.governance.iter().filter(|r| is_candidate(r)) {
+            if owned.contains(&r.id) {
+                continue;
+            }
+            let refs_match = r.refs.iter().any(|(k, v)| {
+                k.starts_with(namespace)
+                    || owned.contains(k)
+                    || def_ids.contains(k)
+                    || value_references_any(v, namespace, &owned)
+                    || value_references_any(v, namespace, &def_ids)
+            });
+            let data_match = matches!(
+                r.r#type.as_str(),
+                "workflow_draft"
+                    | "configuration_retirement"
+                    | "role_retirement"
+                    | "standard_archive"
+                    | "standard_derivation"
+            ) && (def_ids.contains(&r.definition_id)
+                || value_references_any(&r.data, namespace, &owned)
+                || value_references_any(&r.data, namespace, &def_ids));
+            if refs_match || data_match {
+                owned.insert(r.id.clone());
+                def_ids.insert(r.definition_id.clone());
+            }
+        }
+        if owned.len() == before {
+            break;
+        }
+    }
+    owned
+}
+
+/// Remove global overrides, drafts, and retirements belonging to a single domain namespace
+/// while leaving core templates and unrelated domains untouched.
+pub fn reset_domain_template_catalog(
+    s: &mut ProjectState,
+    namespace: &str,
+    bundle_version: &str,
+    domain_counts: BTreeMap<String, usize>,
+    command_id: &str,
+) -> Result<Value> {
+    let old = template_catalog_generation(s);
+    let generation = old
+        .checked_add(1)
+        .ok_or_else(|| err("invalid_configuration", "目录代次溢出"))?;
+    let owned = domain_owned_global_record_ids(s, namespace);
+    s.governance.retain(|r| {
+        if owned.contains(&r.id) {
+            return false;
+        }
+        if r.r#type == "template_catalog_member" {
+            if owned.contains(&r.definition_id) || r.definition_id.starts_with(namespace) {
+                return false;
+            }
+            let member_gen = r.data["generation"].as_u64();
+            let retained = r.data["retained_for_domains"] == true
+                || r.data["retained_for_sessions"] == true
+                || member_gen == Some(0);
+            if !retained && member_gen != Some(old) {
+                return false;
+            }
+        }
+        true
+    });
+    for r in &mut s.governance {
+        if r.r#type == "template_catalog_member"
+            && r.data["retained_for_domains"] != true
+            && r.data["retained_for_sessions"] != true
+            && r.data["generation"].as_u64() == Some(old)
+        {
+            let mut data = r.data.clone();
+            data["generation"] = json!(generation);
+            r.id = format!(
+                "template-member:{generation}:{}",
+                configuration_hash(&r.definition_id)
+            );
+            update_record(r, data);
+        }
+    }
+    let defaults = current_template_defaults(s).unwrap_or_else(|| json!({}));
+    set_state(s, generation, defaults)?;
+    s.refresh_configuration_views()?;
+    Ok(json!({
+        "generation": generation,
+        "changed": true,
+        "counts": domain_counts,
+        "bundle_version": bundle_version,
+        "receipt_id": format!("template-reset:{command_id}")
+    }))
+}
+
 pub fn template_hard_reset_generation(s: &ProjectState) -> u64 {
     template_catalog_state(s)
         .and_then(|r| r.data["hard_reset_generation"].as_u64())

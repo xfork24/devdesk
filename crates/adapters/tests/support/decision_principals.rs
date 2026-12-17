@@ -471,7 +471,7 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>, structural: bool) 
         json!({"reason":"Accepted control output"}),
     )
     .unwrap();
-    let role = "builtin-devdesk-role-administrator:1";
+    let role = "builtin-devdesk-role-administrator:2";
     let proposer = cmd(
         &e,
         "agent.create",
@@ -508,7 +508,7 @@ fn adoption_history(named: Option<&str>, runs: Option<usize>, structural: bool) 
         doc["steps"].as_array_mut().unwrap().push(json!({
             "key":"conclude","stage":stage,"name":"Report",
             "task_instructions":"Report on the record",
-            "harness_permission_ref":"builtin-permission-harness-confined-read:1",
+            "harness_permission_ref":"builtin-permission-harness-read-only:2",
             "sandbox_permission_ref":"builtin-permission-sandbox-read-only:1",
             "inputs":{"scenario":{"type":"source","source":{"step":"$input","port":"scenario"}}},
             "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}},
@@ -1257,7 +1257,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         "extension_configurations":initial["data"]["extension_configurations"],
         "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"]})
     }).unwrap();
-    let role = "builtin-devdesk-role-administrator:1";
+    let role = "builtin-devdesk-role-administrator:2";
     let proposer = cmd(
         &e,
         "agent.create",
@@ -1697,7 +1697,7 @@ fn method_cycle(personal: bool) {
         runtime::retired_configuration::install(&e);
         runtime::install_software_domain(&e);
         let cap=cmd(&e,"capability.create",None,json!({"name":"Ordinary","model_ref":"builtin-model-deepseek-flash:1",
-        "harness_ref":"builtin-harness-dsh-multi-provider:2","skills":[],"tools":["builtin-tool-dsh-native:2"],"data":{}})).unwrap();
+        "harness_ref":"builtin-harness-dsh-multi-provider:3","skills":[],"tools":["builtin-tool-dsh-native:2"],"data":{}})).unwrap();
         &cmd(
             &e,
             "agent.create",
@@ -1800,7 +1800,7 @@ fn run_method_cycle(
          "steps":[{"stage":"work","key":"assess","name":"Clarify scope","executor":{"type":"agent","role_ref":role},
          "task_instructions":instructions,"required_skill_refs":required,
          "inputs":{"scenario":{"type":"source","source":{"step":"$input","port":"scenario"}}},
-         "harness_permission_ref":"builtin-permission-harness-confined-read:1",
+         "harness_permission_ref":"builtin-permission-harness-read-only:2",
          "sandbox_permission_ref":"builtin-permission-sandbox-read-only:1",
          "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}}]}})).unwrap();
         cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone()
@@ -1816,7 +1816,7 @@ fn run_method_cycle(
     assert_ne!(original.harness_ref, runtime[role]["harness_ref"]);
     let selected=cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
         "role_agent_bindings":{role:analyst},"role_runtime_bindings":runtime,
-        "harness_permission_ref":"builtin-permission-harness-workspace:1","sandbox_permission_ref":"builtin-permission-sandbox-workspace:1",
+        "harness_permission_ref":"builtin-permission-harness-full-access:2","sandbox_permission_ref":"builtin-permission-sandbox-full-access:2",
         "orchestration":{"mode":"rust"}})).unwrap();
     let coverage = e
         .query(
@@ -2180,7 +2180,7 @@ fn handoff_review(unrelated: bool) {
         .unwrap();
     e.context_reader = Some(Arc::new(experience::Reader::new(dir.path().into())));
     let role = "software-development.role-team-manager:2";
-    let manager = "software-development.agent-gpt-6-2-sol-team-manager:11";
+    let manager = "software-development.agent-gpt-6-2-sol-team-manager:13";
     let proposer = "software-development.agent-workflow-improvement-gpt-6-2-sol-codex:2";
     let (_, _, rule) = approval_flows(&e, role);
     let (mut doc, path) = broken_handoff(&e);
@@ -2213,7 +2213,7 @@ fn handoff_review(unrelated: bool) {
         cmd(&e, "workflow.publish", draft["id"].as_str(), json!({})).unwrap()["id"].clone();
     cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
         "role_agent_bindings":{role:manager},"orchestration":{"mode":"rust"},
-        "harness_permission_ref":"builtin-permission-harness-workspace:1","sandbox_permission_ref":"builtin-permission-sandbox-workspace:1"})).unwrap();
+        "harness_permission_ref":"builtin-permission-harness-full-access:2","sandbox_permission_ref":"builtin-permission-sandbox-full-access:2"})).unwrap();
     let principal = InvocationContext::project_principal(
         "project-owner".into(),
         ProjectGrant {
@@ -2227,7 +2227,7 @@ fn handoff_review(unrelated: bool) {
         command_id:id(),target:Some(project.clone()),expected_revision:Some(0),
         payload:json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer,
             "proposal_workflow_ref":"software-development.workflow-improvement-proposal:2",
-            "feedback_workflow_ref":"software-development.workflow-improvement-feedback:2",
+            "feedback_workflow_ref":"software-development.workflow-improvement-feedback:3",
             "required_skill_refs":["builtin-skill-agent-improvement:1","software-development.skill-workflow-improvement:1"],
             "failure_code":"blocked","failure_step":"accept","max_attempts":2,
             "verification_cases":cases,"evaluation":rule,"editable_fields":{path:["fixture-delivery-object:1"]}})
@@ -2570,9 +2570,9 @@ fn v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_ro
     let mut settings = json!({"enabled":true,"baseline_ref":base,"proposer_ref":"software-development.agent-test-method-improvement-gpt-6-2-sol-codex:2",
         "required_skill_refs":["builtin-skill-agent-improvement:1","software-development.skill-test-method-improvement:1"],
         "proposal_workflow_ref":"software-development.workflow-test-method-proposal:2",
-        "feedback_workflow_ref":"software-development.workflow-test-method-feedback:2",
+        "feedback_workflow_ref":"software-development.workflow-test-method-feedback:3",
         "failure_code":"invalid_output","failure_step":"green","max_attempts":1,"verification_cases":cases,"evaluation":rule,
-        "skill":{"agent_ref":tester,"skill_ref":"software-development.skill-test-design:4","evaluation_step":"tests","evaluation_port":"result",
+        "skill":{"agent_ref":tester,"skill_ref":"software-development.skill-test-design:5","evaluation_step":"tests","evaluation_port":"result",
         "failure_evidence_step":"green","failure_evidence_port":"result"}});
     assert!(
         configure(settings.clone())

@@ -1,0 +1,45 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.acceptance",
+  "revision": 1,
+  "scope": "global",
+  "name": "Independent Acceptance Report",
+  "spec_refs": [
+    "domain-onboarding.spec.acceptance:1"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "archive_sha256",
+        "checks",
+        "passed",
+        "sample_sha256",
+        "summary"
+      ],
+      "properties": {
+        "archive_sha256": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1
+        },
+        "passed": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        },
+        "sample_sha256": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

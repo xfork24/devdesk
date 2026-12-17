@@ -2,14 +2,14 @@
   "type": "delivery_type",
   "identity": "builtin-devdesk-delivery-file",
   "revision": 1,
-  "name": "文件原件",
+  "name": "Source File",
   "scope": "global",
   "spec_refs": [
     "builtin-devdesk-spec-file:1"
   ],
   "data": {
     "format": "json",
-    "body": "按项目、责任岗位和操作记录文件原件。业务验收另由使用方核验。",
+    "body": "# 项目原件文件（Source File）\n\n按所属项目、责任岗位与具体操作登记并留存文件原件；具体业务验收由使用方另行核验。",
     "content_schema": {
       "type": "object",
       "required": [

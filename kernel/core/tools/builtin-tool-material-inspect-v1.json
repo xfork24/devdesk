@@ -2,7 +2,7 @@
   "type": "tool",
   "identity": "builtin-tool-material-inspect",
   "revision": 1,
-  "name": "检查已授权材料",
+  "name": "Inspect Authorized Materials",
   "scope": "global",
   "data": {
     "qualified_name": "material.process",

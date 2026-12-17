@@ -438,7 +438,6 @@
           "service": "domain-onboarding.business-clarification",
           "version": 1,
           "workflows": [
-            "software-development.workflow-feature-development:20",
             "software-development.workflow-feature-development:21",
             "software-development.workflow-task-development:17"
           ]
@@ -447,7 +446,6 @@
           "service": "domain-onboarding.model-review",
           "version": 1,
           "workflows": [
-            "software-development.workflow-feature-development:20",
             "software-development.workflow-feature-development:21",
             "software-development.workflow-task-development:17"
           ]

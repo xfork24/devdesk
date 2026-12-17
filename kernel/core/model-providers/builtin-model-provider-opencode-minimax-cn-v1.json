@@ -2,7 +2,7 @@
   "type": "model_provider",
   "identity": "builtin-model-provider-opencode-minimax-cn",
   "revision": 1,
-  "name": "OpenCode · MiniMax 订阅 国内",
+  "name": "OpenCode · MiniMax Subscription (CN)",
   "scope": "global",
   "data": {
     "id": "opencode-minimax-cn",

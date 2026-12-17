@@ -408,8 +408,8 @@ def run(origin, action, args):
                 assert "delivery_policy" not in row["data"]
                 assert row["data"]["operation_evidence"]["git.delivery"]["checks"]["$completion"] == ["delivery_receipt"]
         definitions = {row["id"]: row["data"] for row in active["sources"]}
-        read_only = "builtin-permission-harness-confined-read:1"
-        workspace = "builtin-permission-harness-workspace:1"
+        read_only = "builtin-permission-harness-read-only:2"
+        full_access = "builtin-permission-harness-full-access:2"
         assert all("mixed-harness" not in reference for reference in definitions)
         for ref in (feature, task):
             for step in definitions[ref]["steps"]:
@@ -417,15 +417,10 @@ def run(origin, action, args):
                     if ref == feature and step["key"] == "plan_review":
                         assert not step.get("access", {}).get("workspace_input")
                     writable = ref == task and step["key"] in ("tests", "implementation")
-                    harness = workspace if writable else read_only
-                    if step["key"] == "tests":
-                        harness = "builtin-permission-harness-network-workspace:1"
-                    elif step["executor"]["role_ref"] in ("software-development.role-reviewer:2",
-                                                         "software-development.role-product-project-manager:1"):
-                        harness = "builtin-permission-harness-read-only:2"
+                    harness = full_access if writable else read_only
                     assert step["harness_permission_ref"] == harness
                     assert step["sandbox_permission_ref"] == (
-                        "builtin-permission-sandbox-workspace:1" if writable
+                        "builtin-permission-sandbox-full-access:2" if writable
                         else "builtin-permission-sandbox-read-only:1"
                     )
         design_review = next(step for step in definitions[feature]["steps"] if step["key"] == "design_review")

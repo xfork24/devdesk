@@ -100,7 +100,7 @@ def probe(host, web, output, drift, permission_probe=False):
                     "manager_turn_timeout_minutes": 37,
                     "harness_permission_ref": "builtin-permission-harness-read-only:2"
                     if permission_probe
-                    else "builtin-permission-harness-network-workspace:1",
+                    else "builtin-permission-harness-full-access:2",
                 },
             )
             original = selection(client, pilot, v1)

@@ -4,8 +4,8 @@ use super::*;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use ed25519_dalek::{Signer, SigningKey};
 
-const MANAGER: &str = "builtin-devdesk-agent-administrator:2";
-const ROLE: &str = "builtin-devdesk-role-administrator:1";
+const MANAGER: &str = "builtin-devdesk-agent-administrator:3";
+const ROLE: &str = "builtin-devdesk-role-administrator:2";
 const WORK: &str = "fixture.work:1";
 const METHOD: &str = "workflow.improvement.release";
 
@@ -91,7 +91,7 @@ impl Trial {
                 "items":{"type":"source","source":{"step":"propose","port":"candidate","pointer":"/items"}}}},
             "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}});
         doc["steps"][0]["harness_permission_ref"] =
-            json!("builtin-permission-harness-confined-read:1");
+            json!("builtin-permission-harness-read-only:2");
         doc["steps"][0]["sandbox_permission_ref"] = json!("builtin-permission-sandbox-read-only:1");
         doc["steps"].as_array_mut().unwrap().push(register.clone());
         let proposal = publish("Platform proposal", doc);
@@ -108,8 +108,8 @@ impl Trial {
         doc["outputs"] = json!({"result":{"step":"deliver","port":"result"}});
         let delivery = publish("Delivery", doc);
         cmd(&e,"project.configuration.update",Some(&project),json!({"workflow_ref":baseline,
-            "role_agent_bindings":{ROLE:MANAGER},"harness_permission_ref":"builtin-permission-harness-workspace:1",
-            "sandbox_permission_ref":"builtin-permission-sandbox-workspace:1","orchestration":{"mode":"rust"},
+            "role_agent_bindings":{ROLE:MANAGER},"harness_permission_ref":"builtin-permission-harness-full-access:2",
+            "sandbox_permission_ref":"builtin-permission-sandbox-full-access:2","orchestration":{"mode":"rust"},
             "test_configuration":runtime::fixture_test_configuration()})).unwrap();
         let operator = InvocationContext::project_principal(
             "operator".into(),

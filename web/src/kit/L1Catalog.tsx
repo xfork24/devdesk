@@ -59,7 +59,7 @@ function entries(catalog: Row) {
   }
   if (methods.size)
     rows.push({
-      name: "其他扩展接口",
+      name: "Other Extension RPCs",
       id: "rpc",
       rpc: [...methods.keys()],
       data: { qualified_name: searchable([...methods.keys()]) },

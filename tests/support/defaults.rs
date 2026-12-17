@@ -6,7 +6,7 @@ pub const DEFAULT_HARNESS_ID: &str = "builtin-harness-codex-managed:2";
 
 pub const DEFAULT_SANDBOX_ID: &str = "builtin-sandbox-docker:2";
 
-pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:20";
+pub const DEFAULT_STANDARD_ID: &str = "software-development.standard-engineering-delivery:21";
 
 pub const DEFAULT_DSH_NATIVE_TOOL_ID: &str = "builtin-tool-dsh-native:2";
 
@@ -21,7 +21,7 @@ pub fn default_role_id(role: &str) -> String {
 }
 
 pub const DEFAULT_CAPABILITY_ID: &str =
-    "software-development.capability-developer-gpt-6-2-sol-codex:4";
+    "software-development.capability-developer-gpt-6-2-sol-codex:5";
 
 pub fn default_configured_agent_id(role: &str) -> String {
     let defaults: serde_json::Value = serde_json::from_str(include_str!(

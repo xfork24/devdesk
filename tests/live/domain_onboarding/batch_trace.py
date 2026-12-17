@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 
-TOOL = "builtin-tool-material-process:1"
+TOOL = "builtin-tool-material-process:4"
 CASES = ("wrong_day", "corrected", "resubmitted")
 
 

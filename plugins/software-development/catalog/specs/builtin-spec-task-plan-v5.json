@@ -2,7 +2,7 @@
   "type": "spec",
   "identity": "software-development.spec-task-plan",
   "revision": 5,
-  "name": "受托研发任务规划规范",
+  "name": "Task Plan Specification",
   "scope": "global",
   "data": {
     "schema_version": 3,

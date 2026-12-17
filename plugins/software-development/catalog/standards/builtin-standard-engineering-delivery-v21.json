@@ -2,7 +2,7 @@
   "type": "standard",
   "identity": "software-development.standard-engineering-delivery",
   "revision": 21,
-  "name": "受托领域包研发与交付",
+  "name": "Engineering Standard",
   "scope": "global",
   "root_workflow_refs": [
     "software-development.workflow-feature-development:21",

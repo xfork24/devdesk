@@ -5,8 +5,13 @@ use devdesk_core::workflow_delegation::OfferBasis;
 use devdesk_domain::{StepExecution, domain_entity_key};
 
 pub(super) fn managed(root: &WorkflowHeaderFacts) -> bool {
-    root.instance.plan.document.steps.iter().any(|s|
-        matches!(&s.executor, devdesk_domain::StepExecutor::Tool{tool_ref,..} if tool_ref=="builtin-tool-package-prepare:2"))
+    root.instance.plan.document.steps.iter().any(|s| {
+        matches!(
+            &s.executor,
+            devdesk_domain::StepExecutor::Tool { tool_ref, arguments, .. }
+            if tool_ref == "builtin-tool-package-prepare:2" && arguments.contains_key("definition")
+        )
+    })
 }
 pub(super) fn decision_tag(unified: bool) -> &'static str {
     if unified {

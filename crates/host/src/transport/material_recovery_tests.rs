@@ -11,11 +11,11 @@ fn id() -> String {
 
 fn request(project: &str, materials: &[MaterialRef]) -> PlatformToolRequest {
     let tool: Value = serde_json::from_str(include_str!(
-        "../../../../kernel/core/tools/builtin-tool-material-process-v1.json"
+        "../../../../kernel/core/tools/builtin-tool-material-process-v4.json"
     ))
     .unwrap();
     serde_json::from_value(json!({
-        "definition_ref":"builtin-tool-material-process:1",
+        "definition_ref":"builtin-tool-material-process:4",
         "execution_id":id(), "instance_id":id(), "owner_id":id(),
         "project_id":project, "definition":tool["data"],
         "arguments":{"day":"2026-12-16","operation":"render","materials":materials,
@@ -47,10 +47,10 @@ fn only_local_workflow_render_can_request_reentry() {
     v4.arguments["plan"]["output"] = json!({"template_sha256":"a".repeat(64)});
     assert!(!local_render(&v4));
     v4.arguments["plan"]["output"] = json!({});
-    v4.definition_ref = r.definition_ref.clone();
+    v4.definition_ref = Some("builtin-tool-material-process:1".into());
     assert!(!local_render(&v4));
     let caller = json!({"execution_id":id(), "session_id":id(), "turn_id":id(),
-        "operation_id":id(), "request_id":null, "call_id":id(), "tool_ref":"builtin-tool-material-process:1"});
+        "operation_id":id(), "request_id":null, "call_id":id(), "tool_ref":"builtin-tool-material-process:4"});
     for (pointer, value) in [
         ("/definition_ref", json!("builtin-tool-material-process:2")),
         ("/definition/qualified_name", json!("package.release")),
