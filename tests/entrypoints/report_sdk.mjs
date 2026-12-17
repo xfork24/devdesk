@@ -64,6 +64,7 @@ test("Brief and detailed catalogs compile to identical source hashes independent
   const make = (system) =>
     compile(reportModel(plan), system).get("catalog/defaults.json").authoring;
   assert.deepEqual(make(sdk), make({ ...sdk, catalog: list }));
+  assert.deepEqual(make(sdk), make({ ...sdk, catalog: { ...list, host_version: "0.99.99", version: "0.99.99" } }));
   list.rpc.push("future.capability");
   assert.notEqual(
     make(sdk).catalog_sha256,

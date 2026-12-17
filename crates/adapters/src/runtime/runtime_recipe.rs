@@ -99,14 +99,23 @@ fn install_instructions(installation: &HarnessInstallation, version: &str) -> Re
             ));
         };
         require(
-            options.version == "11.16.0"
+            options.version.len() <= 160
+                && options
+                    .version
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_digit)
+                && options
+                    .version
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || b"._+-".contains(&c))
                 && npm_package_name(package)
                 && options.allow_scripts.len() <= 32
                 && options
                     .allow_scripts
                     .iter()
                     .all(|name| npm_package_name(name)),
-            "npm 脚本策略需要 npm 11.16.0 和有限的包名白名单",
+            "npm 脚本策略需要有效安装版本和有限的包名白名单",
         )?;
         let mut args = vec![
             "npm".to_string(),
@@ -130,7 +139,7 @@ fn install_instructions(installation: &HarnessInstallation, version: &str) -> Re
             "-eu".into(),
             "-c".into(),
             format!(
-                "npm install --global --ignore-scripts npm@{} && \"$@\" && {NPM_CLEANUP}",
+                "npm install --global --ignore-scripts npm@{} && case \"$(npm config get strict-allow-scripts)\" in true|false) ;; *) echo 'npm strict script policy unavailable' >&2; exit 1 ;; esac && \"$@\" && {NPM_CLEANUP}",
                 options.version
             ),
             "_".into(),

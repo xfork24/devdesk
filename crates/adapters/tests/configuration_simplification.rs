@@ -291,7 +291,56 @@ fn harness_install_options_are_typed_and_contribute_to_recipe_identity() {
     let dockerfile = &npm.files[0].content;
     assert!(dockerfile.contains("npm@11.16.0"));
     assert!(dockerfile.contains("\"--strict-allow-scripts\",\"--include=optional\",\"--allow-scripts=@minimax-ai/code,better-sqlite3\""));
-    harness.data["installation"]["npm_options"]["version"] = json!("11.6.2");
+    harness.data["installation"]["npm_options"]["version"] = json!("11.16.1");
+    let updated = compose_execution_recipe(&harness, sandbox).unwrap();
+    assert_ne!(updated.recipe_digest(), npm.recipe_digest());
+    assert!(updated.files[0].content.contains("npm@11.16.1"));
+    assert!(
+        updated.files[0]
+            .content
+            .contains("npm config get strict-allow-scripts")
+    );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = directory.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        for (name, body) in [
+            (
+                "npm",
+                "#!/bin/sh\nif [ \"$1 $2\" = 'config get' ]; then /bin/cat \"$RECIPE_TEST_ROOT/capability\"; elif [ \"$4\" = '--strict-allow-scripts' ]; then echo installed > \"$RECIPE_TEST_ROOT/installed\"; fi\n",
+            ),
+            ("rm", "#!/bin/sh\nexit 0\n"),
+            ("find", "#!/bin/sh\nexit 0\n"),
+        ] {
+            let path = bin.join(name);
+            std::fs::write(&path, body).unwrap();
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        let install: Vec<String> = updated.files[0]
+            .content
+            .lines()
+            .find_map(|line| line.strip_prefix("RUN [").map(|line| format!("[{line}")))
+            .map(|line| serde_json::from_str(&line).unwrap())
+            .unwrap();
+        for (capability, supported) in [("undefined", false), ("false", true)] {
+            std::fs::write(directory.path().join("capability"), capability).unwrap();
+            let result = std::process::Command::new(&install[0])
+                .args(&install[1..])
+                .env("PATH", &bin)
+                .env("RECIPE_TEST_ROOT", directory.path())
+                .output()
+                .unwrap();
+            assert_eq!(
+                result.status.success(),
+                supported,
+                "{}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            assert_eq!(directory.path().join("installed").exists(), supported);
+        }
+    }
+    harness.data["installation"]["npm_options"]["version"] = json!("11.16.1;echo unsafe");
     assert!(compose_execution_recipe(&harness, sandbox).is_err());
     harness.data["installation"]["npm_options"]["version"] = json!("11.16.0");
     harness.data["installation"]["npm_options"]["allow_scripts"] =

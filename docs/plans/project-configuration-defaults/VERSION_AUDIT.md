@@ -22,6 +22,10 @@
 
 | `web/src/core/workbench-domain.ts` | Web Kit 必须与 Core 的 `major.minor` 完全相同 | 按公开 API 主版本检查；制品热加载测试使用不同套件小版本 |
 
+| `sdk/domain/lib/domain-model.mjs` | Host 发行标签参与配置生成摘要，重建时产生无关的配置差异 | 编译摘要排除 Host 发行元数据，生成默认配置不再写入 `sdk_version`；业务升级依赖比较同样忽略旧 `requires.host`，默认配置比较忽略这两项生成诊断元数据 |
+
+| `crates/adapters/src/runtime/runtime_recipe.rs` | npm 脚本策略仅接受写死的 `11.16.0` | 使用配置中的安装版本；安装后探测实际 `strict-allow-scripts` 能力，缺失时在执行目标包脚本前失败 |
+
 ## 保留的校验及原因
 
 项目显式保存的 `identity:revision` 及其引用闭包继续使用确切内容。运行中的工作、会话和历史回放读取已冻结配置与包摘要。发布新修订本身不会改写旧输入。修改同一配置修订的正文仍视为内容冲突，应发布新的配置修订。
@@ -35,3 +39,5 @@
 ## 验证状态
 
 最终命令、结果和远端提交见同目录 `PLAN.md`。审查结论不代表所有外部 Harness 或历史生产数据均已进行真实升级验收。
+
+脚本策略能力的定义参考 [npm 配置文档](https://docs.npmjs.com/cli/v11/using-npm/config/#strict-allow-scripts)。回归执行实际生成的安装 shell，模拟能力存在与缺失，核对目标包安装是否被阻止。

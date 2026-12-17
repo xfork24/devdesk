@@ -55,6 +55,15 @@ fn contract(mut service: Value) -> Value {
     service
 }
 
+fn default_contract(defaults: &Value) -> Value {
+    let mut defaults = defaults.clone();
+    if let Some(authoring) = defaults["authoring"].as_object_mut() {
+        authoring.remove("sdk_version");
+        authoring.remove("catalog_sha256");
+    }
+    defaults
+}
+
 impl Package {
     pub(super) fn service_successor(
         &self,
@@ -138,7 +147,9 @@ impl Package {
         require(
             runtime(old)
                 && runtime(next)
-                && json!(old.requires) == json!(next.requires)
+                && old.requires.handlers == next.requires.handlers
+                && old.requires.extensions == next.requires.extensions
+                && old.requires.rpc == next.requires.rpc
                 && old.integration_templates == next.integration_templates
                 && old.entity_types == next.entity_types
                 && old
@@ -165,7 +176,7 @@ impl Package {
                         .iter()
                         .any(|v| v.id == s.id && v.content_hash == s.content_hash)
                 })
-                && prior.defaults == self.defaults
+                && default_contract(&prior.defaults) == default_contract(&self.defaults)
                 && old.files.iter().all(|(name, digest)| {
                     name.starts_with("ui/")
                         || name.starts_with("tests/")

@@ -152,7 +152,7 @@ export function discussionModel(view, { id, project_id = null }, digest) {
 // are optional diagnostics. Keep their complete hash on the external
 // capability receipt while hashing only the contract used by the compiler.
 function catalogDigest(catalog) {
-  const { discovery: _details, ...contract } = catalog;
+  const { discovery: _details, host_version: _host, version: _release, ...contract } = catalog;
   for (const key of ["core_inputs", "platform_handlers", "rpc"])
     if (contract[key]) contract[key] = [...contract[key]].sort();
   if (contract.extensions)
@@ -523,7 +523,6 @@ export function compileDomainModel(model, sdk, proof, report) {
     agents.defaults.authoring = {
       schema_version: 1,
       generator: "devdesk-domain/v1",
-      sdk_version: sdk.catalog.host_version ?? sdk.catalog.version,
       catalog_sha256: catalogDigest(sdk.catalog),
       model_sha256: digest(model),
       sources_sha256: digest(Object.fromEntries(files)),

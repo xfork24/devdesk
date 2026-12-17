@@ -177,7 +177,7 @@ def build(work):
             target = EXTRA if version == 2 else MAIN
             patch = {
                 "domain": DOMAIN,
-                "version": f"1.{version - 1}.0",
+                "version": "1.0.0",  # Distinct builds are identified by digest, even within one release.
                 "digest": digest(previous.read_bytes()),
                 "intent": "extend" if version == 2 else "modify",
                 "business": {
@@ -244,6 +244,7 @@ def build(work):
         )
         with ZipFile(archive) as zip_file:
             manifest = json.loads(zip_file.read("manifest.json"))
+            assert manifest["version"] == "1.0.0"
             assert "ui" not in manifest and "domain.sig.json" in zip_file.namelist()
             assert len(manifest["services"]) == (1 if version == 1 else 2)
         archives.append(archive)
