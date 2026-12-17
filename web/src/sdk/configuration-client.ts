@@ -104,9 +104,23 @@ export function observeConfigurationVersion(version: Row, project?: string) {
   if (sharedChanged) invalidateConfigurationQueries();
   else if (projectChanged) notifyConfigurationQueries();
 }
-export function observeConfigurationResponse(value: Row, params: Row): boolean {
+export function observeConfigurationResponse(
+  value: Row,
+  params: Row,
+  method?: string,
+): boolean {
   if (!value || typeof value !== "object") return false;
-  if (value.data_root) {
+  // Storage settings also expose data_root, but describe a domain's storage
+  // directory. Only a workspace read identifies the current dataset.
+  if (
+    value.data_root &&
+    (!method ||
+      [
+        "query.workspace",
+        "query.ui_bootstrap",
+        "query.execution_workspace",
+      ].includes(method))
+  ) {
     const next = `${origin()}:${value.data_root}`;
     if (identity !== next) {
       const switching = !!identity;

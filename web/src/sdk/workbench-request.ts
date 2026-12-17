@@ -151,7 +151,7 @@ export function createRequest(
         options,
         getConfigurationSession(),
       );
-      const reset = observeConfigurationResponse(result, params);
+      const reset = observeConfigurationResponse(result, params, method);
       observeCatalogGeneration(
         result?.catalog_generation ??
           (["query.template_catalog", "configuration.templates.reset"].includes(
@@ -162,7 +162,12 @@ export function createRequest(
         reset,
       );
       observeRuntimeCommand(method, params);
-      if (configurationMutation(method)) invalidateConfigurationQueries();
+      if (
+        configurationMutation(method) ||
+        modelMutation(method) ||
+        method === "settings.update"
+      )
+        invalidateConfigurationQueries();
       if (modelMutation(method)) invalidateModelCatalogs();
       return result;
     } finally {

@@ -43,6 +43,7 @@ export function ProjectSettings({
   register,
   refresh,
   bootstrap,
+  directoryRevision = 0,
 }: {
   epoch: number;
   request: Request;
@@ -56,6 +57,7 @@ export function ProjectSettings({
   }) => Promise<Row>;
   refresh: () => Promise<unknown>;
   bootstrap?: Row;
+  directoryRevision?: number;
 }) {
   const request = useReadRequest(parentRequest);
   const {
@@ -79,6 +81,7 @@ export function ProjectSettings({
     mode: "agent_auto",
   });
   const orchestrationEdited = useRef(false);
+  const orchestrationSource = useRef<string | undefined>(undefined);
   const [preview, setPreview] = useState<Row>();
   const [waiverConsent, setWaiverConsent] = useState("");
   const [previewError, setPreviewError] = useState("");
@@ -139,6 +142,11 @@ export function ProjectSettings({
     const saved = configuration.standard;
     if (ticket !== loadGeneration.current) return;
     setProjects(workspace.projects || []);
+    const source = configuration.configuration?.id || "";
+    if (orchestrationSource.current !== source) {
+      orchestrationSource.current = source;
+      orchestrationEdited.current = false;
+    }
     if (!orchestrationEdited.current)
       setOrchestration(
         configuration.configuration?.data.orchestration ||
@@ -250,7 +258,7 @@ export function ProjectSettings({
       active = false;
       loadGeneration.current += 1;
     };
-  }, [load, project?.revision, setError]);
+  }, [load, project?.revision, directoryRevision, setError]);
   useEffect(() => {
     let active = true;
     const scope = JSON.stringify([

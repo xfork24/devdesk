@@ -128,11 +128,18 @@ impl Workspace {
                 let sources = self
                     .domain_packages()?
                     .domain_sources_at(domain_id.as_deref(), epoch)?;
-                for source in sources {
-                    if !state.governance.iter().any(|record| record.id == source.id) {
-                        state.governance.push(source);
-                    }
-                }
+                // Overlay package sources on this owned read snapshot only.
+                // The project/global stores remain unchanged.
+                let known: std::collections::HashSet<_> = state
+                    .governance
+                    .iter()
+                    .map(|record| record.id.clone())
+                    .collect();
+                state.governance.extend(
+                    sources
+                        .into_iter()
+                        .filter(|source| !known.contains(&source.id)),
+                );
             }
             reply.value = devdesk_core::resolve_configuration_defaults(
                 &state,

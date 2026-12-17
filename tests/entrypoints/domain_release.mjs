@@ -374,7 +374,13 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
     const upgraded = await client.install(candidate);
     assert.equal(upgraded.version, domainVersion);
     await client.activate(upgraded.digest);
-    if (fixtureVersion === domainVersion) await client.rejected(baselineFixture);
+    if (fixtureVersion === domainVersion) {
+      const rebuilt = await client.install(baselineFixture);
+      assert.equal(rebuilt.version, upgraded.version);
+      assert.notEqual(rebuilt.digest, upgraded.digest);
+      assert.equal((await client.active()).active.digest, upgraded.digest);
+      pass.push("Distinct builds of the same package version coexist by digest");
+    }
     await client.canRender("software-development.engineering-settings", (page) =>
       page.getByRole("heading", { name: "领域设置", exact: true }));
     const samples = await Promise.all(Array.from({ length: 100 }, () => client.active()));

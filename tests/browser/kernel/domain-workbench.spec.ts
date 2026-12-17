@@ -144,6 +144,15 @@ test("已有包保留业务草稿并从来源项目打开接入申请", async ({
   const reply = await (await creation).json();
   expect(reply.error).toBeUndefined();
   await expect(page).toHaveURL(new RegExp("project_id=" + reply.result.id));
+  const target = await kernel.rpc("service.target", {
+    project_id: reply.result.id,
+    service: "domain-onboarding.lifecycle",
+    version: 1,
+    source: "host",
+    target_domain: "production",
+    enabled: true,
+  });
+  expect(target.error).toBeUndefined();
   await expect(frame.getByLabel("接入目标")).toHaveValue("expansion");
   await expect(
     frame.getByText("未取得可信源码来源", { exact: false }),
@@ -160,8 +169,8 @@ test("已有包保留业务草稿并从来源项目打开接入申请", async ({
     .getByLabel("平时怎么做", { exact: false })
     .fill("新增独立的打样登记，复用审批条件");
   await frame.getByRole("button", { name: "提交给业务分析师" }).click();
-  await expect(frame.getByRole("region", { name: "全自动规划" })).toBeVisible();
-  await frame.getByRole("button", { name: "我的接入" }).click();
+  await expect(frame.getByText(/^已提交 打样登记/)).toBeVisible();
+  await frame.getByRole("button", { name: "返回接入列表" }).click();
   await expect(
     frame.getByText("production · 新增业务 printing", { exact: false }),
   ).toBeVisible();

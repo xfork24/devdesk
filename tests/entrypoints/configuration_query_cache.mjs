@@ -450,3 +450,18 @@ test("project previews reuse exact inputs and invalidate on the next committed v
     { preview_hash: "3" },
   );
 });
+
+test("domain storage paths do not replace the workspace dataset identity", () => {
+  client.observeConfigurationResponse({ data_root: "workspace-dataset" }, {}, "query.ui_bootstrap");
+  const session = client.getConfigurationSession();
+  let changed = 0;
+  const unsubscribe = client.subscribeConfigurationSession(() => changed++);
+  try {
+    client.observeConfigurationResponse({ data_root: "domain-storage" }, {}, "query.domain.storage");
+    assert.equal(client.getConfigurationSession(), session);
+    assert.equal(changed, 0);
+    client.observeConfigurationResponse({ data_root: "next-dataset" }, {}, "query.ui_bootstrap");
+    assert.notEqual(client.getConfigurationSession(), session);
+    assert.equal(changed, 1);
+  } finally { unsubscribe(); }
+});

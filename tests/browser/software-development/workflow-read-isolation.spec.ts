@@ -4297,10 +4297,10 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
     { key: "first", name: "前置阶段" },
     { key: "last", name: "交付阶段" },
   ];
-  const definitions = Array.from({ length: 21 }, (_, index) => ({
+  const definitions = Array.from({ length: 1001 }, (_, index) => ({
     key: `step-${index}`,
-    name: index === 20 ? "交付验收步骤" : `准备步骤 ${index + 1}`,
-    stage: index === 20 ? "last" : "first",
+    name: index === 1000 ? "交付验收步骤" : `准备步骤 ${index + 1}`,
+    stage: index === 1000 ? "last" : "first",
     executor: { type: "control" },
   }));
   const statusReads: any[] = [];
@@ -4320,17 +4320,20 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
       result = {
         project_id: "read-project",
         record: { id: "read-instance" },
-        counts: counts(21),
+        counts: counts(1001),
         next_stage_offset: null,
         stages: stages.map((stage, index) => ({
           ...stage,
-          counts: counts(index ? 1 : 20),
+          counts: counts(index ? 1 : 1000),
         })),
       };
     } else if (call.method === "query.workflow_instance") {
       statusReads.push(call.params);
       const offset = call.params.step_offset || 0;
-      const steps = definitions.slice(offset, offset + 20);
+      const steps = definitions.slice(
+        offset,
+        offset + (call.params.step_limit || 100),
+      );
       const plan = { stages, steps };
       const runtime = {
         owner_id: "read-feature",
@@ -4354,9 +4357,12 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
         runtime,
         plan,
         children: [],
-        step_total: 21,
+        step_total: definitions.length,
         step_offset: offset,
-        next_step_offset: offset === 0 ? 20 : null,
+        next_step_offset:
+          offset + steps.length < definitions.length
+            ? offset + steps.length
+            : null,
       };
     } else return route.fallback();
     await route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
@@ -4379,7 +4385,7 @@ test("阶段卡片跨页加载并展开对应步骤后滚动定位", async ({ pa
   await expect(delivery).toBeInViewport();
   await expect(lastStage).toHaveAttribute("aria-expanded", "true");
   await expect(lastStage).toBeFocused();
-  expect(statusReads.some((read) => read.step_offset === 20)).toBe(true);
+  expect(statusReads.some((read) => read.step_offset === 1000)).toBe(true);
   expect(statusReads.every((read) => read.view === "status")).toBe(true);
   await progress
     .getByRole("button", { name: "跳转到阶段：前置阶段", exact: true })

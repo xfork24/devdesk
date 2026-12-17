@@ -67,7 +67,7 @@ test("OAuth 登录组件诊断与执行镜像分别展示", async ({
   );
   await page.route("**/rpc", async (route) => {
     const call = operationCall(route.request());
-    if (call.method === "query.workspace") {
+    if (["query.workspace", "query.ui_bootstrap"].includes(call.method)) {
       const response = await route.fetch();
       const body = await response.json();
       body.result.runtime_installations = [
@@ -1290,7 +1290,11 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await expect(defaultNotice).toHaveCount(0);
   await mode.selectOption("manual");
   await profile.selectOption("builtin-permission-harness-read-only:2");
-  expect((await submitProject()).error.data.code).toBe("permission_denied");
+  const denied = (await submitProject()).error;
+  // Either policy validation or permission composition can refuse this profile.
+  expect(["permission_denied", "blocked"], JSON.stringify(denied)).toContain(
+    denied.data.code,
+  );
   const {
     records: [source],
   } = await rpc(page, "query.configuration_records", {

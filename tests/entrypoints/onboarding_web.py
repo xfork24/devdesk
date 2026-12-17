@@ -80,15 +80,16 @@ def prepare_ui(package):
         set(production["requires"]["rpc"] + manifest["requires"].get("rpc", []))
     )
     path.write_text(json.dumps(manifest))
-    # The request list spans both revisions. The fixture has the legacy
-    # signing workflow only, so include the new read model without a launcher.
+    # Keep the fixture's legacy signing model and the package's published read
+    # models. Factory history may be pruned without changing the current UI.
     models = package / "configurations/entity-types/model.json"
     catalog = json.loads(models.read_text())
     schema = json.loads(
         (onboarding / "configurations/entity-types/model.json").read_text()
     )
-    for current in (DOMAIN + ".onboarding:2", DOMAIN + ".onboarding:3"):
-        catalog[current] = {k: v for k, v in schema[current].items() if k != "workflows"}
+    for current, definition in schema.items():
+        if current.rsplit(":", 1)[0] == DOMAIN + ".onboarding":
+            catalog[current] = {k: v for k, v in definition.items() if k != "workflows"}
     models.write_text(json.dumps(catalog))
     shutil.copytree(onboarding / "ui", package / "ui", dirs_exist_ok=True)
     import importlib.util

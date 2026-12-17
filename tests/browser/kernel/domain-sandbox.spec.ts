@@ -588,7 +588,7 @@ test("内核设置通过受信会话加载模型服务商和模板，并发起�
       .frameLocator("iframe.domain-sandbox-frame")
       .getByRole("heading", { name: "工作总览", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const openSettings = page
     .frameLocator("iframe.domain-sandbox-frame")
     .getByRole("button", { name: "打开内核设置", exact: true });

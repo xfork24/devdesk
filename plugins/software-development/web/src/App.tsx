@@ -1239,6 +1239,8 @@ function App({
                     "default_harness",
                   ].includes(resource.id)),
             );
+          if (resourceShellChanged && !directory)
+            invalidateConfigurationQueries();
           if (
             versions.some(
               ({ resource }) =>
@@ -2614,7 +2616,8 @@ function App({
           )}
           {data && tab === "settings" && (
             <ProjectSettings
-              key={`settings:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
+              key={`settings:${projectId || "global"}:${catalogGeneration}:${configurationSession}`}
+              directoryRevision={directoryRevision}
               epoch={domain.epoch}
               bootstrap={data}
               request={configurationRequest}

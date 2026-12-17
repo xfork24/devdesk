@@ -19,14 +19,12 @@
 | `tests/entrypoints/http_contract.py` | 假定出厂目录保留紧邻的上一修订 | 优先使用保留历史；没有历史时生成独立且不冲突的基线夹具，并统一改写引用 |
 | `crates/adapters/tests/support/decision_principals.rs` | 固定数组下标识别流程操作 | 按操作键递归定位，支持阶段内嵌操作 |
 | `web/src/kit/DshProviderSettings.tsx` | 后端不可用时要求升级已移除的凭据助手 | 按当前 Host 钥匙串访问方式提示检查签名及授权 |
-
 | `web/src/core/workbench-domain.ts` | Web Kit 必须与 Core 的 `major.minor` 完全相同 | 按公开 API 主版本检查；制品热加载测试使用不同套件小版本 |
-
 | `sdk/domain/lib/domain-model.mjs` | Host 发行标签参与配置生成摘要，重建时产生无关的配置差异 | 编译摘要排除 Host 发行元数据，生成默认配置不再写入 `sdk_version`；业务升级依赖比较同样忽略旧 `requires.host`，默认配置比较忽略这两项生成诊断元数据 |
-
 | `crates/adapters/src/runtime/runtime_recipe.rs` | npm 脚本策略仅接受写死的 `11.16.0` | 使用配置中的安装版本；安装后探测实际 `strict-allow-scripts` 能力，缺失时在执行目标包脚本前失败 |
-
 | `sdk/domain/lib/report-package.mjs`，委托验收夹具 | 报表升级要求包版本标签不同，材料工具修订写死 | 根据目标 SDK 选择已提供的材料能力；历史规则按工具身份和内容核验；配置修订递增但包版本标签可相同；委托夹具查询 SDK 当前工具 |
+
+| `web/src/sdk/configuration-client.ts`、软件项目设置 | 把领域存储路径当作整个数据集身份，或因目录版本变化重新挂载设置页 | 仅工作区读取更新数据集身份，目录更新刷新读取，保留草稿、预览及保存回执 |
 
 ## 保留的校验及原因
 

@@ -1,3 +1,4 @@
+import { operationCall } from "../support/service-operation";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { softwarePackage } from "../support/artifacts";
@@ -28,9 +29,10 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
   // Avoid contacting a real Git provider just to expose the Feature form.
   await page.route("**/rpc", async (route) => {
     const req = route.request();
+    const call = req.method() === "POST" ? operationCall(req) : undefined;
     if (
       req.method() === "POST" &&
-      req.postDataJSON().method === "query.project_configuration"
+      call?.method === "query.project_configuration"
     ) {
       const response = await route.fetch();
       const json = await response.json();
@@ -43,10 +45,7 @@ test("隔离页面登记委托入口并分块上传、预览和签收下载", as
         };
       return route.fulfill({ response, json });
     }
-    if (
-      req.method() !== "POST" ||
-      req.postDataJSON().method !== "query.workspace"
-    )
+    if (req.method() !== "POST" || call?.method !== "query.workspace")
       return route.fallback();
     const response = await route.fetch();
     const json = await response.json();
