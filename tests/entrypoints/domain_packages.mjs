@@ -44,7 +44,11 @@ async function writeInlineFixture(file, source = file, versionSuffix = "") {
   const entries = unzip(await readFile(source));
   const manifest = JSON.parse(entries["manifest.json"].toString("utf8"));
   manifest.version += versionSuffix;
-  for (const target of manifest.ui?.targets ?? []) target.isolation = "inline";
+  for (const target of manifest.ui?.targets ?? []) {
+    target.isolation = "inline";
+    // Exercise compatibility with a different kit minor release throughout.
+    if (target.kit) target.kit = target.kit.split(".")[0] + ".99";
+  }
   entries["manifest.json"] = Buffer.from(JSON.stringify(manifest));
   const signed = signEntries(entries, { privateKeyPem, keyId, publisher });
   await writeFile(file, zip(signed.entries));
@@ -230,8 +234,12 @@ try {
     (await rpc(page, "query.core.git.head", { path: repository })).head,
     head,
   );
-  const openManagement = (tab) =>
-    tab.getByRole("button", { name: "领域管理", exact: true }).click();
+  const openManagement = async (tab) => {
+    const heading = tab.getByRole("heading", { name: "领域管理", exact: true });
+    if (!(await heading.isVisible()))
+      await tab.getByRole("button", { name: "领域管理", exact: true }).click();
+    await heading.waitFor();
+  };
   const packageRow = (tab, id, version) => tab.getByRole("listitem", {
     name: version ? `${id} ${version}` : new RegExp(`^${id} `),
     exact: version !== undefined,
@@ -871,7 +879,7 @@ try {
     await page.getByRole("button", { name: /Requirements Analysis/ }).count(),
     0,
   );
-  await page.getByRole("button", { name: "领域工作台", exact: true }).click();
+  await openDomain(page, "software-development");
   await softwareNav(page).waitFor();
 
   const settingsId = "software-development.engineering-settings";
@@ -1087,6 +1095,8 @@ try {
   await packageRow(page, "software-development", software.version)
     .getByRole("button", { name: "激活", exact: true })
     .click();
+  await softwareNav(page).waitFor();
+  await second.getByRole("button", { name: "software-development", exact: true }).waitFor();
   await openDomain(second, "software-development", software.version);
   await softwareNav(second).waitFor();
   await page.getByRole("button", { name: "领域管理", exact: true }).click();
@@ -1122,6 +1132,7 @@ try {
     database,
   );
 
+  await openManagement(page);
   await packageRow(page, "software-development", software.version)
     .getByRole("button", { name: "卸载", exact: true })
     .click();

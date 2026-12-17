@@ -366,7 +366,7 @@ export function ProjectSettings({
           standard_preview_hash: preview?.preview_hash,
           role_agent_bindings: draft.role_agent_bindings,
           source_configuration_id:
-            draft.source_configuration_id || configuration?.id,
+            draft.source_configuration_id || configuration?.id || null,
         },
       });
       setConfiguration(row);

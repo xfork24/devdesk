@@ -31,9 +31,9 @@
 | `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v17`，15 类共 113 条源定义，包含默认配置、空领域管理员、Agent 自我改进、7 模型、6 Harness、1 Sandbox、15 Provider、5 Catalog、4 权限预设、57 工具） |
 | `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v1`，9 条平台工具），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
-| `plugins/software-development` | 软件开发领域包（`0.6.69`，默认 Standard 与 Feature v20，受托 v21，Task v17，14 个处理器，7 项内部研发服务，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
-| `plugins/domain-onboarding` | 领域接入包（`0.5.1`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
-| `scripts/release/domains.json` | 三包发行清单。独立日报仓库根目录配置在 `path` 字段（可用 `DEVDESK_REPORT_SOURCE` 覆盖），构建时从仓库 HEAD 读取版本与提交并记录内容摘要 |
+| `plugins/software-development` | 软件开发领域包（`0.6.71`，默认 Standard 与 Feature v20，受托 v21，Task v17，14 个处理器，7 项内部研发服务，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
+| `plugins/domain-onboarding` | 领域接入包（`0.5.2`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
+| `scripts/release/domains.json` | 领域发行清单，默认构建本仓两包。显式构建独立日报时，其仓库根目录配置在 `path` 字段（可用 `DEVDESK_REPORT_SOURCE` 覆盖），构建时从仓库 HEAD 读取版本与提交并记录内容摘要 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v65）结构及全局库 v24→v25 迁移脚本 |
 

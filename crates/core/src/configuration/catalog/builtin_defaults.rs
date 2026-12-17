@@ -1,6 +1,71 @@
 //! Template defaults are resolved from the active database catalog.
 use crate::*;
 
+/// Resolve a default selection against the current published catalog before adoption.
+pub fn resolve_configuration_defaults(
+    state: &ProjectState,
+    value: &Value,
+    project: Option<&str>,
+) -> Value {
+    let scope = project.map(Scope::project).unwrap_or_else(Scope::global);
+    let latest = |reference: &str| {
+        let identity = reference
+            .rsplit_once(':')
+            .and_then(|(identity, version)| version.parse::<u64>().ok().map(|_| identity));
+        identity
+            .and_then(|identity| {
+                state
+                    .governance
+                    .iter()
+                    .filter(|record| {
+                        record.definition_id == identity
+                            && record.is_definition()
+                            && record.immutable
+                            && record.scope.visible_from(&scope)
+                            && template_record_current(state, record)
+                            && !template_record_disabled(state, record)
+                            && !configuration_retired(state, record)
+                    })
+                    .max_by_key(|record| record.version)
+                    .map(|record| record.id.clone())
+            })
+            .unwrap_or_else(|| reference.to_owned())
+    };
+    let mut result = value.clone();
+    for key in [
+        "standard_ref",
+        "workflow_ref",
+        "task_workflow_ref",
+        "model_ref",
+        "harness_ref",
+        "sandbox_ref",
+        "capability_ref",
+        "harness_permission_ref",
+        "sandbox_permission_ref",
+        "orchestrator_role_ref",
+    ] {
+        if let Some(reference) = value[key].as_str() {
+            result[key] = json!(latest(reference));
+        }
+    }
+    if let Some(bindings) = value["role_agent_bindings"].as_object() {
+        result["role_agent_bindings"] = Value::Object(
+            bindings
+                .iter()
+                .map(|(role, agent)| {
+                    (
+                        latest(role),
+                        agent
+                            .as_str()
+                            .map_or_else(|| agent.clone(), |agent| json!(latest(agent))),
+                    )
+                })
+                .collect(),
+        );
+    }
+    result
+}
+
 pub(crate) fn role_deleted(s: &ProjectState, role: &ConfigurationRecord) -> bool {
     s.governance
         .iter()
@@ -34,6 +99,27 @@ impl Engine {
         let s = self.store.configuration_snapshot()?.state.as_ref().clone();
         let mut defaults = current_template_defaults(&s)
             .ok_or_else(|| err("configuration_required", "模板目录尚未初始化"))?;
+        if let Some(project) = project {
+            for key in [
+                "standard_ref",
+                "workflow_ref",
+                "task_workflow_ref",
+                "role_agent_bindings",
+                "orchestration",
+                "orchestrator_role_ref",
+                "model_ref",
+                "harness_ref",
+                "sandbox_ref",
+                "capability_ref",
+                "harness_permission_ref",
+                "sandbox_permission_ref",
+            ] {
+                if let Some(value) = self.package_default(project, key)? {
+                    defaults[key] = value;
+                }
+            }
+        }
+        defaults = resolve_configuration_defaults(&s, &defaults, project);
         let scope = project.map(Scope::project).unwrap_or(Scope::global());
         for agent in defaults["role_agent_bindings"]
             .as_object()
@@ -73,5 +159,45 @@ impl Engine {
         }
         defaults["catalog_generation"] = json!(template_catalog_generation(&s));
         Ok(defaults)
+    }
+
+    /// Save package defaults on an explicit launch when the project has no selection yet.
+    pub fn ensure_project_configuration(&self) -> Result<Value> {
+        let project = self
+            .store
+            .project_id()
+            .ok_or_else(|| err("project_required", "需要项目"))?;
+        let current = || {
+            self.query(
+                "query.project_configuration",
+                &json!({"project_id":project,"view":"selection"}),
+                1,
+            )
+        };
+        if let Some(selected) = current()?.get("configuration").filter(|v| !v.is_null()) {
+            return Ok(selected.clone());
+        }
+        let mut defaults = self.configuration_default_selection(Some(&project))?;
+        defaults["source_configuration_id"] = Value::Null;
+        let metadata = self.store.project_metadata()?;
+        let result = self.execute(
+            "project.configuration.update",
+            Command {
+                command_id: format!(
+                    "project-defaults:{}",
+                    configuration_hash(&(&project, metadata.revision, &defaults))
+                ),
+                target: Some(project.clone()),
+                expected_revision: Some(metadata.revision),
+                payload: defaults,
+            },
+        );
+        match result {
+            Err(error) if error.code == "revision_conflict" => current()?["configuration"]
+                .as_object()
+                .map(|record| json!(record))
+                .ok_or(error),
+            result => result,
+        }
     }
 }

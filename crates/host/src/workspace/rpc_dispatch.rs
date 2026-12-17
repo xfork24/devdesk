@@ -116,6 +116,29 @@ impl Workspace {
             && let Some(selection) = reply.value.as_object_mut()
         {
             selection.extend(defaults.clone());
+            let catalog = match project.as_deref() {
+                Some(project) => self
+                    .project_engine(Some(project))?
+                    .store
+                    .configuration_snapshot()?,
+                None => self.global.configuration_snapshot()?,
+            };
+            let mut state = catalog.state.as_ref().clone();
+            if let Some(epoch) = epoch {
+                let sources = self
+                    .domain_packages()?
+                    .domain_sources_at(domain_id.as_deref(), epoch)?;
+                for source in sources {
+                    if !state.governance.iter().any(|record| record.id == source.id) {
+                        state.governance.push(source);
+                    }
+                }
+            }
+            reply.value = devdesk_core::resolve_configuration_defaults(
+                &state,
+                &reply.value,
+                project.as_deref(),
+            );
         }
         if let Some(context) = projection {
             reply.value = context.project_operations(reply.value)?;

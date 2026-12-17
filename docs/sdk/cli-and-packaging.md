@@ -123,7 +123,7 @@ node "$DEVDESK_SDK/cli/devdesk-domain.mjs" test .
 2. **格式与协议版本核对**：先于 Schema 校验核对包格式及协议版本。入口为 `.wasm` 时，检查装配后的模块存在、二进制有效、大小至多 2 MiB、没有导入，并导出 ABI v1 要求的内存与函数。
 3. **引用索引新鲜度核对**：若 `catalog/manifest.json` 声明了 `usage_index` 且未传 `--write`，逐字段比对磁盘上保存的索引与实时计算结果，不一致时提示运行 `devdesk-domain check --write`。
 4. **JSON Schema 批量校验（`lib/validate.py`）**：启动单个 Python 进程离线调用 `jsonschema`，校验生成的 `manifest.json`（对照 `domain-package.schema.json`），以及当声明了 `entity_types` 时校验对象类型定义文件（对照 `domain-entity-types.schema.json`）。
-5. **能力目录协商（`lib/sdk.mjs` `negotiate()`）**：对照 SDK 中的 `catalog.json` 逐项检查 `requires.host`（数值 `major.minor.patch`）、`requires.handlers`、`requires.extensions` 与 `requires.rpc`。
+5. **能力目录协商（`lib/sdk.mjs` `negotiate()`）**：对照 SDK 中的 `catalog.json` 逐项检查 `requires.handlers`、`requires.extensions` 与 `requires.rpc`。
 6. **工具命名空间与扩展依赖核对（`toolProblems()`）**：遍历包发布的及工作流/能力引用的全部工具：
    - `implementation: "domain"`：要求 `qualified_name` 具备 `{id}.` 前缀且 `handler` 已在本包 `runtime.handlers` 注册。
    - `implementation: "platform"`：要求 `qualified_name` 存在于 `catalog.platform_handlers`；若归属某个扩展组且包声明了扩展组集合，要求已声明依赖该扩展组。

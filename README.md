@@ -167,7 +167,7 @@ use `devdesk-domain sign` and `devdesk-domain verify`.
 
 Use the Rust, Node.js and Python versions pinned in `rust-toolchain.toml`, `.nvmrc` and
 `.python-version`. The development script starts DevDesk locally. The `all` release target builds
-the Host, Web Core, SDK and three domain archives. For `all` and `pile-driving-report`, the external
+the Host, Web Core, SDK and the two repository-owned domain archives. For the explicit `pile-driving-report` target, the external
 report repository root is configured via `path` in [scripts/release/domains.json](scripts/release/domains.json)
 (overridable via `DEVDESK_REPORT_SOURCE`).
 Use `./scripts/release/package.sh host web sdk` to build the platform independently.

@@ -24,6 +24,7 @@ export function DomainTeamSettings({
 }) {
   const { request, canRequest, epoch } = useDomain();
   const [agents, setAgents] = useState<Row[]>([]);
+  const [roles, setRoles] = useState<Row[]>([]);
   const [draft, setDraft] = useState<Row>();
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -41,26 +42,24 @@ export function DomainTeamSettings({
       try {
         const current =
           saved?.data ??
-          (
-            await request(
-              "query.domain.active",
-              {},
-              { signal: c.signal, fresh: true },
-            )
-          ).defaults ??
+          (await request(
+            "query.configuration_defaults",
+            { project_id: project.id, view: "selection" },
+            { signal: c.signal, fresh: true },
+          )) ??
           {};
         if (c.signal.aborted) return;
         setDraft(current);
-        if (editable) {
-          const records = await loadCatalog(
-            request,
-            project.id,
-            false,
-            "agent",
-            false,
-            c.signal,
+        if (!canRequest || canRequest("query.configuration_index")) {
+          const [agentRecords, roleRecords] = await Promise.all(
+            ["agent", "role"].map((type) =>
+              loadCatalog(request, project.id, false, type, false, c.signal),
+            ),
           );
-          if (!c.signal.aborted) setAgents(records);
+          if (!c.signal.aborted) {
+            setAgents(agentRecords);
+            setRoles(roleRecords);
+          }
         }
       } catch (e) {
         if (!c.signal.aborted) setError(String(e));
@@ -68,7 +67,7 @@ export function DomainTeamSettings({
     };
     void load();
     return () => c.abort();
-  }, [saved, request, project.id, editable]);
+  }, [saved, request, canRequest, project.id]);
   const bindings: Record<string, string> = draft?.role_agent_bindings ?? {};
   async function save() {
     if (!draft || busy) return;
@@ -77,7 +76,7 @@ export function DomainTeamSettings({
     setBusy(true);
     try {
       const payload: Row = {
-        source_configuration_id: saved?.id,
+        source_configuration_id: saved?.id ?? null,
         role_agent_bindings: bindings,
       };
       for (const key of [
@@ -182,12 +181,17 @@ export function DomainTeamSettings({
                     (a) =>
                       a.role_ref && identity(a.role_ref) === identity(role),
                   );
+                  const roleName =
+                    roles.find((r) => r.id === role)?.name ??
+                    roles.find((r) => identity(r.id) === identity(role))
+                      ?.name ??
+                    "未命名岗位";
                   return (
                     <tr key={role}>
-                      <td>{role}</td>
+                      <td>{roleName}</td>
                       <td>
                         <select
-                          aria-label={role + " Agent"}
+                          aria-label={roleName + " Agent"}
                           value={agent}
                           disabled={busy || !editable}
                           onChange={(e) =>
@@ -205,7 +209,7 @@ export function DomainTeamSettings({
                           )}
                           {choices.map((a) => (
                             <option key={a.id} value={a.id}>
-                              {a.name} · {a.id}
+                              {a.name} · v{a.version}
                             </option>
                           ))}
                         </select>

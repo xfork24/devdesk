@@ -256,12 +256,21 @@ impl Engine {
                     .and_then(|id| state.projects.iter().find(|p| p.id == id))
                     .ok_or_else(|| err("not_found", "Project 不存在"))?
                     .clone();
-                require(
-                    command.expected_revision == Some(project.revision),
-                    "项目修订冲突",
-                )?;
                 let scope = Scope::project(project.id.clone());
                 let old = crate::standards::project_configuration(state, &project.id).cloned();
+                if let Some(expected) = p.get("source_configuration_id") {
+                    if !expected.is_null() && !expected.is_string() {
+                        return Err(err("invalid_params", "项目配置 ID 无效"));
+                    }
+                    if old.as_ref().map(|row| row.id.as_str()) != expected.as_str() {
+                        return Err(err("revision_conflict", "项目配置已更新，请刷新后保存"));
+                    }
+                } else {
+                    require(
+                        command.expected_revision == Some(project.revision),
+                        "项目修订冲突",
+                    )?;
+                }
                 let orchestration = match p
                     .get("orchestration")
                     .or_else(|| old.as_ref()?.data.get("orchestration"))
@@ -343,11 +352,6 @@ impl Engine {
                             state.resolve_agent_with_runtime(&agent.id, Some(runtime_binding))?;
                         crate::governance::validate_composition(state, &composition, &scope)?;
                     }
-                }
-                if let Some(expected) = p["source_configuration_id"].as_str()
-                    && old.as_ref().map(|row| row.id.as_str()) != Some(expected)
-                {
-                    return Err(err("revision_conflict", "项目配置已更新，请刷新后保存"));
                 }
                 let manager_turn_timeout_minutes = match p.get("manager_turn_timeout_minutes") {
                     Some(value) => value

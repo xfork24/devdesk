@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "domain-model-domain-onboarding-0.5.1",
+  "bundle_version": "domain-model-domain-onboarding-0.5.2",
   "types": {
     "skill": [
       "skill/skill.analyst-v2.json",

@@ -345,6 +345,7 @@ fn start_configured_domain_work(
             &engine.store.restore_runtime_record(&receipt.result)?,
         ));
     }
+    engine.ensure_project_configuration()?;
     let selection = engine.query(
         "query.work_configuration",
         &json!({"owner_id":entity,"view":"start"}),

@@ -108,6 +108,7 @@ mod session_assembly;
 pub use default_permissions::template_permission_defaults;
 #[path = "configuration/catalog/builtin_defaults.rs"]
 mod builtin_defaults;
+pub use builtin_defaults::resolve_configuration_defaults;
 #[path = "configuration/adoption/configuration.rs"]
 mod configuration;
 #[path = "configuration/adoption/configuration_changes.rs"]

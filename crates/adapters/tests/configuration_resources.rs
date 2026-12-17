@@ -8,6 +8,74 @@ use devdesk_core::*;
 use devdesk_domain::*;
 use serde_json::{Value, json};
 use std::sync::Arc;
+
+#[test]
+fn project_configuration_uses_its_own_revision_guard_and_preserves_metadata_edits() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = project_engine(directory.path());
+    let project = command(&e, "project.create", None, json!({"title":"Original"})).unwrap();
+    let id = project["id"].as_str().unwrap();
+    let defaults = e.configuration_defaults(Some(id)).unwrap();
+    let save = |source: Value| {
+        e.execute("project.configuration.update", Command {
+        command_id: devdesk_core::id(), target: Some(id.into()), expected_revision: Some(0),
+        payload: json!({"source_configuration_id":source,"standard_ref":defaults["standard_ref"],
+            "role_agent_bindings":defaults["role_agent_bindings"],"orchestration":{"mode":"manual"},
+            "test_configuration":runtime::fixture_test_configuration()}),
+    })
+    };
+    let first = save(Value::Null).unwrap();
+    command(
+        &e,
+        "project.update",
+        Some(id),
+        json!({"title":"Renamed while editing settings"}),
+    )
+    .unwrap();
+    let second = save(first["id"].clone()).unwrap();
+    assert_ne!(first["id"], second["id"]);
+    assert_eq!(
+        e.store.project_metadata().unwrap().title,
+        "Renamed while editing settings"
+    );
+    assert_eq!(
+        save(first["id"].clone()).unwrap_err().code,
+        "revision_conflict"
+    );
+    assert_eq!(save(Value::Null).unwrap_err().code, "revision_conflict");
+}
+
+#[test]
+fn default_selections_follow_latest_published_identity_without_changing_saved_inputs() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let mut state = e
+        .store
+        .configuration_snapshot()
+        .unwrap()
+        .state
+        .as_ref()
+        .clone();
+    let defaults = e.configuration_defaults(None).unwrap();
+    let role = "software-development.role-developer:2";
+    let original = state
+        .configuration(defaults["role_agent_bindings"][role].as_str().unwrap())
+        .unwrap()
+        .clone();
+    let mut newer = original.source();
+    newer.revision += 1;
+    let newer = newer.into_record().unwrap();
+    state.governance.push(newer.clone());
+    let mut draft = newer.clone();
+    draft.version += 1;
+    draft.id = format!("{}:{}", draft.definition_id, draft.version);
+    draft.immutable = false;
+    state.governance.push(draft);
+    let resolved = resolve_configuration_defaults(&state, &defaults, None);
+    assert_eq!(resolved["role_agent_bindings"][role], newer.id);
+    assert_eq!(defaults["role_agent_bindings"][role], original.id);
+    assert_eq!(state.configuration(&original.id).unwrap(), &original);
+}
 #[path = "../../../tests/support/runtime.rs"]
 mod runtime;
 fn engine(path: &std::path::Path) -> Engine {
@@ -181,7 +249,7 @@ fn agent_stores_only_sources_and_resolves_capability_without_copying() {
 }
 
 #[test]
-fn defaults_pin_exact_revisions_without_discarding_published_history() {
+fn defaults_follow_published_revisions_without_discarding_history() {
     let dir = tempfile::tempdir().unwrap();
     let e = engine(dir.path());
     let initial = e.configuration_defaults(None).unwrap();
@@ -213,8 +281,18 @@ fn defaults_pin_exact_revisions_without_discarding_published_history() {
             "harness.revise" => &defaults["harness_ref"],
             _ => &defaults["role_agent_bindings"]["software-development.role-analyst:2"],
         };
-        assert_eq!(chosen, &json!(id));
-        assert_ne!(chosen, &revision["id"]);
+        let state = e.store.snapshot().unwrap();
+        let revised = state
+            .configuration(revision["id"].as_str().unwrap())
+            .unwrap();
+        assert_eq!(
+            chosen,
+            &json!(if revised.immutable {
+                revised.id.as_str()
+            } else {
+                id
+            })
+        );
         assert!(e.store.snapshot().unwrap().configuration(id).is_ok());
     }
 }

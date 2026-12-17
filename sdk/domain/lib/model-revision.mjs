@@ -27,8 +27,7 @@ export function reconcile(base, team, incoming, decisions = {}) {
     !team ||
     ![team, incoming].every((m) => m.domain.id === base.domain.id) ||
     !same(team.domain, base.domain) ||
-    incoming.domain.revision <= base.domain.revision ||
-    incoming.domain.version === base.domain.version
+    incoming.domain.revision <= base.domain.revision
   )
     throw new Failure("缺少同一领域同一版本的生成基线或新版本");
   const conflicts = [],
@@ -245,10 +244,7 @@ export async function selectModel(
     domain.id,
     project,
   );
-  if (
-    !same(defaults, active.defaults) ||
-    active.active.version !== domain.version
-  )
+  if (!same(defaults, active.defaults))
     throw new Failure("选择版本与活动包不符");
   const prior = configuration?.data;
   if (prior?.standard_ref || prior?.workflow_ref || !defaults.goal_entry)

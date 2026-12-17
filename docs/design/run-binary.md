@@ -31,7 +31,7 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 | **Domain SDK** | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
 | **软件开发领域包** | `software-development-0.6.69.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台 |
 | **打桩日报领域包** | `pile-driving-report-0.3.2.zip` | 按[发行清单](../../scripts/release/domains.json)核对独立来源和版本 |
-| **领域接入包** | `domain-onboarding-0.5.1.zip` | 支持业务访谈、领域包定义、研发交接和验收 |
+| **领域接入包** | `domain-onboarding-0.5.2.zip` | 支持业务访谈、领域包定义、研发交接和验收 |
 
 ### 导入与激活领域包
 

@@ -255,7 +255,12 @@ async function ensureConfiguration(request, scope, id, read) {
     domain_epoch: scope.epoch,
     target: scope.project_id,
     expected_revision: project.revision,
-    payload: selection,
+    payload: {
+      ...(await request("query.configuration_defaults", {
+        project_id: scope.project_id, view: "selection",
+      }, fresh)),
+      source_configuration_id: null,
+    },
     command_id: "intake-config-" + id,
   });
   const current = await read();

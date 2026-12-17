@@ -1,5 +1,41 @@
 use super::*;
 
+fn allow_package_rebuilds(db: &Connection) -> Result<()> {
+    let schema: String = db
+        .query_row(
+            "SELECT sql FROM sqlite_schema WHERE type='table' AND name='domain_packages'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(storage)?;
+    if !schema
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect::<String>()
+        .to_ascii_lowercase()
+        .contains("unique(id,version)")
+    {
+        return Ok(());
+    }
+    db.execute_batch("PRAGMA foreign_keys=OFF;")
+        .map_err(storage)?;
+    let result = db.execute_batch(
+        "BEGIN IMMEDIATE;
+         CREATE TABLE domain_packages_rebuilt(
+            digest TEXT PRIMARY KEY, id TEXT NOT NULL, version TEXT NOT NULL, zip BLOB NOT NULL);
+         INSERT INTO domain_packages_rebuilt SELECT digest,id,version,zip FROM domain_packages;
+         DROP TABLE domain_packages;
+         ALTER TABLE domain_packages_rebuilt RENAME TO domain_packages;
+         COMMIT;",
+    );
+    if result.is_err() {
+        let _ = db.execute_batch("ROLLBACK;");
+    }
+    db.execute_batch("PRAGMA foreign_keys=ON;")
+        .map_err(storage)?;
+    result.map_err(storage)
+}
+
 /// A managed installation retains permission to read exactly one immutable
 /// release archive. It does not retain a workbench login or project access.
 #[derive(Serialize, Deserialize)]
@@ -140,7 +176,7 @@ impl DomainPackages {
              PRAGMA foreign_keys=ON;
              CREATE TABLE IF NOT EXISTS domain_packages(
                 digest TEXT PRIMARY KEY, id TEXT NOT NULL, version TEXT NOT NULL,
-                zip BLOB NOT NULL, UNIQUE(id, version));
+                zip BLOB NOT NULL);
              CREATE TABLE IF NOT EXISTS domain_package_archives(
                 digest TEXT PRIMARY KEY REFERENCES domain_packages(digest) ON DELETE CASCADE,
                 location TEXT NOT NULL);
@@ -174,6 +210,7 @@ impl DomainPackages {
              INSERT OR IGNORE INTO domain_epoch_clock VALUES(1, 0, NULL);",
         )
         .map_err(storage)?;
+        allow_package_rebuilds(&db)?;
         db.execute_batch(storage::SCHEMA).map_err(storage)?;
         storage::restore_package_identities(&db)?;
         db.execute_batch(crate::external_extensions::EXTERNAL_EXTENSION_SCHEMA)
@@ -332,7 +369,7 @@ impl DomainPackages {
             .prepare(
                 "SELECT p.digest,p.id,p.version,json_extract(m.summary,'$.runtime')
                  FROM domain_packages p LEFT JOIN domain_package_metadata m ON m.digest=p.digest
-                 ORDER BY p.id,p.version",
+                 ORDER BY p.id,p.version,p.digest",
             )
             .map_err(storage)?;
         let rows = query
@@ -562,13 +599,7 @@ impl DomainPackages {
                     inline
                 ],
             )
-            .map_err(|e| {
-                if e.sqlite_error_code() == Some(rusqlite::ErrorCode::ConstraintViolation) {
-                    invalid("同一领域版本已登记了其他内容")
-                } else {
-                    storage(e)
-                }
-            })?;
+            .map_err(storage)?;
         if inserted == 1 {
             tx.execute(
                 "INSERT INTO domain_package_archives(digest,location) VALUES(?,?)",

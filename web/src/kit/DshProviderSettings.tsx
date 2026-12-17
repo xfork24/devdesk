@@ -421,7 +421,7 @@ export function HarnessProviderSettings({
               <p role="alert">
                 {displayText(
                   status.storage === "macos_keychain"
-                    ? "凭据助手不可用或版本过旧；新服务商需要显式升级同证书签名的共享助手。"
+                    ? "当前 Host 无法访问 macOS 钥匙串，请检查 Host 签名及钥匙串授权。"
                     : "系统凭据库不可用；Linux 请安装 libsecret-tools 并启动桌面 Secret Service。",
                 )}
               </p>

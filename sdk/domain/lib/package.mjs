@@ -235,7 +235,6 @@ export function assemble(directory, sdk, { assets = [], strip = [] } = {}) {
     version: declared.version,
     domain_protocol: sdk.catalog.domain_protocol,
     requires: {
-      host: requires.host ?? sdk.catalog.host_version,
       // The build derives the handlers from the package's tool references; the ones the
       // package names itself are kept, so a call the build cannot see is still negotiated.
       handlers: [...new Set([...(requires.handlers ?? []), ...adoptedHandlers(catalog.sources, sdk)])].sort(byName),

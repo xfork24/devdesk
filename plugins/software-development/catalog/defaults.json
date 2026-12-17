@@ -21,6 +21,7 @@
   "orchestration": {
     "mode": "agent_auto"
   },
+  "manager_turn_timeout_minutes": 30,
   "authoring": {
     "execution_budget": {
       "max_turns": 8,

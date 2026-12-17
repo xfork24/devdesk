@@ -71,11 +71,6 @@ export function negotiate(catalog, requires) {
     const absent = wanted.filter((name) => !provided.includes(name));
     if (absent.length) problems.push(`本 Host 没有这些${what}：${absent.join("、")}`);
   };
-  const version = catalog.host_version ?? catalog.version;
-  if (requires.host && (typeof version !== "string" || !atLeast(version, requires.host)))
-    problems.push(
-      `领域包要求 Host 版本不低于 ${requires.host}；本 Host 是 ${version ?? "未知版本"}`,
-    );
   missing(requires.handlers ?? [], catalog.platform_handlers, "平台处理器");
   missing(
     requires.extensions ?? [],
@@ -84,22 +79,4 @@ export function negotiate(catalog, requires) {
   );
   missing(requires.rpc ?? [], catalog.rpc, "RPC");
   return problems;
-}
-
-// Numeric `major.minor.patch` comparison; anything else cannot be negotiated.
-function atLeast(actual, minimum) {
-  const numbers = (version) => {
-    const core = version.split(/[-+]/)[0].split(".");
-    return core.length <= 3 && core.every((part) => /^\d+$/.test(part))
-      ? core.map(Number)
-      : null;
-  };
-  const left = numbers(actual);
-  const right = numbers(minimum);
-  if (!left || !right) return false;
-  for (const index of [0, 1, 2]) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0);
-    if (difference) return difference > 0;
-  }
-  return true;
 }

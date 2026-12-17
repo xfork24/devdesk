@@ -18,6 +18,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { reconcile } from "../../sdk/domain/lib/model-revision.mjs";
+import { negotiate } from "../../sdk/domain/lib/sdk.mjs";
 import { invokeWasm } from "../../sdk/domain/lib/wasm.mjs";
 import { discoverCapabilities } from "../../sdk/domain/lib/capability-discovery.mjs";
 
@@ -140,6 +142,8 @@ test("init, check and build produce a package the catalog negotiates", async () 
     assert.equal(manifest.format, 2);
     assert.equal(manifest.domain_protocol, 3);
     assert.deepEqual(manifest.requires.handlers, []);
+    assert.equal(manifest.requires.host, undefined,
+      "building with a newer SDK must not add a Host minor-version requirement");
     for (const name of ["build.sh", "BUILD.md", ".gitignore"])
       assert.equal(manifest.files[name], undefined);
     // A second build is byte-for-byte the same archive.
@@ -820,4 +824,17 @@ test("latest shipped agents inherit kernel RSI without an improvement-only capab
     for (const agent of latest.values())
       assert.equal(agent.data.rsi?.mode ?? "inherit", "inherit");
   }
+});
+
+ test("capability negotiation tolerates different Host release labels", () => {
+  const catalog = { host_version: "0.1.0", platform_handlers: ["tool.read"], extensions: [], rpc: ["query.read"] };
+  assert.deepEqual(negotiate(catalog, { host: "999.0.0", handlers: ["tool.read"], rpc: ["query.read"] }), []);
+  assert.match(negotiate(catalog, { host: "0.0.1", handlers: ["tool.missing"] })[0], /tool.missing/);
+});
+
+test("model reconciliation accepts a new configuration revision within one package release", () => {
+  const base = { domain: { id: "minor-independent", version: "1.2.3", revision: 1 } };
+  const incoming = { domain: { ...base.domain, revision: 2 } };
+  assert.deepEqual(reconcile(base, structuredClone(base), incoming).model, incoming);
+  assert.throws(() => reconcile(base, base, base), /基线/);
 });

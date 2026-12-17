@@ -11,7 +11,7 @@ pub const DOMAIN_PROTOCOL: u32 = 3;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Requires {
-    /// The lowest Host version the package runs on.
+    /// Legacy build metadata. Admission uses the declared protocol and capabilities.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -198,17 +198,6 @@ impl Capabilities {
 
     /// Every entry of `requires` exists on this Host. Each failure names what is missing.
     pub fn negotiate(&self, requires: &Requires) -> Result<()> {
-        if let Some(minimum) = &requires.host
-            && !version_at_least(&self.host_version, minimum)?
-        {
-            return Err(err(
-                "host_version_unsupported",
-                format!(
-                    "领域包要求 Host 版本不低于 {minimum}；本 Host 是 {}",
-                    self.host_version
-                ),
-            ));
-        }
         let absent = missing(&requires.handlers, &self.platform_handlers);
         if !absent.is_empty() {
             return Err(err(
@@ -254,63 +243,22 @@ fn missing(required: &[String], provided: &[impl AsRef<str>]) -> Vec<String> {
         .collect()
 }
 
-/// Numeric `major.minor.patch` comparison. A pre-release or build suffix is not compared;
-/// a version that is not three numbers at most cannot be negotiated.
-fn version_at_least(actual: &str, minimum: &str) -> Result<bool> {
-    let numbers = |version: &str| {
-        let mut parts = [0u64; 3];
-        let core = version.split(['-', '+']).next().unwrap_or_default();
-        if core.split('.').count() > 3 {
-            return Err(err(
-                "host_version_unsupported",
-                format!("无法比较 Host 版本 {version}"),
-            ));
-        }
-        for (slot, part) in parts.iter_mut().zip(core.split('.')) {
-            *slot = part.parse().map_err(|_| {
-                err(
-                    "host_version_unsupported",
-                    format!("无法比较 Host 版本 {version}"),
-                )
-            })?;
-        }
-        Ok(parts)
-    };
-    Ok(numbers(actual)? >= numbers(minimum)?)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn versions_compare_numerically_up_to_the_patch_component() {
-        for (actual, minimum) in [
-            ("0.6.0", "0.6.0"),
-            ("0.6.1", "0.6.0"),
-            ("0.7.0", "0.6.9"),
-            ("1.0.0", "0.99.99"),
-            ("0.6", "0.6.0"),
-        ] {
-            assert!(
-                version_at_least(actual, minimum).unwrap(),
-                "{actual} >= {minimum}"
-            );
+    fn host_release_labels_do_not_gate_available_capabilities() {
+        for version in ["0.0.1", "0.99.999", "999.0.0"] {
+            let mut capabilities = Capabilities::current();
+            capabilities.host_version = "0.1.0".into();
+            capabilities
+                .negotiate(&Requires {
+                    host: Some(version.into()),
+                    ..Default::default()
+                })
+                .unwrap();
         }
-        for (actual, minimum) in [("0.10.0", "0.9.0"), ("10.0.0", "9.0.0")] {
-            assert!(
-                version_at_least(actual, minimum).unwrap(),
-                "{actual} >= {minimum}"
-            );
-        }
-        for (actual, minimum) in [("0.5.9", "0.6.0"), ("0.6.0", "0.6.1"), ("0.9.0", "0.10.0")] {
-            assert!(
-                !version_at_least(actual, minimum).unwrap(),
-                "{actual} < {minimum}"
-            );
-        }
-        assert!(version_at_least("dev", "0.6.0").is_err());
-        assert!(version_at_least("0.6.0", "next").is_err());
     }
 
     #[test]
@@ -377,10 +325,7 @@ mod tests {
             host: Some("999.0.0".into()),
             ..Default::default()
         };
-        assert_eq!(
-            capabilities.negotiate(&too_new).unwrap_err().code,
-            "host_version_unsupported"
-        );
+        capabilities.negotiate(&too_new).unwrap();
         let handler = Requires {
             handlers: vec!["workflow.teleport".into()],
             ..Default::default()

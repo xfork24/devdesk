@@ -68,20 +68,10 @@ const businesses = (pkg) =>
   pkg.manifest.businesses ?? read(pkg, "ui/web/devdesk-businesses.json", []);
 const home = (pkg) =>
   pkg.manifest.ui?.targets?.flatMap((t) => t.bindings).find((b) => b.home);
-const version = (value) => {
-  requireThat(/^\d+\.\d+\.\d+$/.test(value), "业务升级需要三段数字版本");
-  return value.split(".").map(BigInt);
-};
 export function auditSuccessor(before, candidate, extension) {
   const a = before.manifest,
     b = candidate.manifest;
-  const old = version(a.version),
-    next = version(b.version);
-  const index = old.findIndex((n, i) => n !== next[i]);
-  requireThat(
-    a.id === b.id && index !== -1 && old[index] < next[index],
-    "升级必须保留领域标识并递增版本",
-  );
+  requireThat(a.id === b.id, "升级必须保留领域标识");
   const keep = new Map(
     candidate.sources.map((s) => [s.identity + ":" + s.revision, s]),
   );
@@ -168,8 +158,7 @@ export function auditSuccessor(before, candidate, extension) {
   if (extension) {
     requireThat(
       extension.domain === a.id &&
-        extension.digest === before.archive_sha256 &&
-        extension.version === a.version,
+        extension.digest === before.archive_sha256,
       "签署基线与所选 ZIP 不一致",
     );
     requireThat(
@@ -209,7 +198,6 @@ function auditServices(before, candidate, extension) {
       byId(b.businesses).size === b.businesses.length &&
       (!extension ||
         (extension.domain === a.id &&
-          extension.version === a.version &&
           extension.digest === change.digest &&
           extension.business === target &&
           extension.intent === change.intent)),

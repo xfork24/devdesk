@@ -38,7 +38,7 @@ L2、L3 是业务职责。`domain-capability-discovery` 的 `layer` 只描述 Ho
 |---|---|---|
 | `id`、`version` | `domain.json` | 领域标识与版本号；同 `id` 同 `version` 已安装时，Host 要求内容摘要一致 |
 | `format`、`domain_protocol` | 构建自动填充 | 取自 SDK 能力快照，当前分别为 `2` 和 `3` |
-| `requires.host` | `domain.json` 可选，默认填当前 SDK 的 `host_version` | 最低 Host 版本（按数值 `major.minor.patch` 比较） |
+| `requires.host` | 旧包可携带，SDK 不再自动生成 | 兼容读取的发行元数据，不参与准入；使用协议与能力列表协商 |
 | `requires.handlers` | 自动推导 + 手工补充 | 构建工具扫描包内配置对平台工具的引用自动推导，并与 `domain.json` 中显式列出的条目合并去重 |
 | `requires.extensions` | `domain.json` | 依赖的 L1 扩展组（如 `["engineering.git/1", "engineering.tests/1"]`），最多 16 项 |
 | `requires.rpc` | `domain.json` 可选 | 领域依赖的 RPC，最多 256 项。隔离页面使用这些声明申请能力，Host 同时核对方法策略与项目归属 |
@@ -78,7 +78,6 @@ SDK 的 `check` 和 `build` 使用随包提供的 [工作流结构](../../schema
 | 检查项 | 失败错误码 | 触发条件 |
 |---|---|---|
 | `format` 与 `domain_protocol` | `domain_protocol_unsupported` | 包清单的 `format != 2` 或 `domain_protocol != 3`（在 Schema 校验之前先行检查） |
-| `requires.host` | `host_version_unsupported` | 当前 Host 数值版本低于 `requires.host`，或版本号格式无法比较 |
 | `requires.handlers` / 未知平台处理器或内核输入 | `handler_unsupported` | Host 缺少列出的平台处理器；或包发布了未知平台处理器的工具；或处理器声明了未知的 `core` 内核输入 |
 | `requires.extensions` / 未声明扩展依赖 | `extension_unavailable` | Host 缺少列出的扩展组；或包在 `extensions` 绑定钩子/资源、使用扩展内核输入、引用工程工具或将其列为交付生产者，却未在 `requires.extensions` 中声明该组 |
 | `requires.rpc` | `rpc_unsupported` | Host 缺少列出的 RPC 方法 |

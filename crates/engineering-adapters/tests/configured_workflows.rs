@@ -3722,11 +3722,14 @@ fn a_workflow_input_is_filled_only_when_it_declares_its_provider() {
     assert!(error.message.contains("没有启用"), "{error}");
 
     // Enabled: the kernel fills the input from the project's test configuration.
-    let discovered = json!(
-        devdesk_engineering::discover_project_tests(&e)
-            .unwrap()
-            .configuration
-    );
+    let defaults = e
+        .configuration_defaults(Some(project["id"].as_str().unwrap()))
+        .unwrap();
+    command(&e, "project.configuration.update", project["id"].as_str(), json!({
+        "standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"],
+        "orchestration":{"mode":"manual"}, "test_configuration":fixture_test_configuration()
+    })).unwrap();
+    let discovered = fixture_test_configuration();
     e.domain_reader = Some(Arc::new(EnabledReader::default()));
     let run = start(&e, &declared).unwrap();
     assert_eq!(
@@ -5690,7 +5693,7 @@ fn actual_git_candidate_is_a_test_grant_only_in_its_original_root() {
 }
 
 #[test]
-fn unconfigured_project_regression_passes_without_runtime_but_configured_tests_execute() {
+fn unconfigured_project_regression_is_rejected_and_configured_tests_execute() {
     actual_git_candidate(false, true, false, false, false, Some("unconfigured"));
     actual_git_candidate(false, true, false, false, false, Some("succeeded"));
     actual_git_candidate(false, true, false, false, false, Some("failed"));
@@ -6213,8 +6216,14 @@ fn actual_git_candidate(
                 payload: json!({"orchestration":{"mode":"manual"},"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]},"test_configuration":if regression.is_some_and(|outcome| outcome != "unconfigured") { fixture_test_configuration() } else { json!(VerificationConfiguration::default()) }}),
             },
             &binding,
-        )
-        .unwrap();
+        );
+    if regression == Some("unconfigured") {
+        let error = run.unwrap_err();
+        assert!(error.message.contains("规范结构检查未通过"), "{error}");
+        assert!(candidate_tests.0.lock().unwrap().is_empty());
+        return;
+    }
+    let run = run.unwrap();
     if waived_advance {
         let current = instance(&engine, &run["id"]);
         let definition = current["plan"]["document"]["steps"]
@@ -8167,6 +8176,18 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
         json!({"approve":true,"summary":"Claim","checks":[{"key":"source","passed":true}]});
     let mut invalid_replies = vec![];
     let mut rejected_steps = vec![];
+    let resolve_failures = |mut reply: Value, previous: &[Value]| {
+        if !previous.is_empty() {
+            reply["failure_resolutions"] = Value::Object(previous.iter().map(|step| {
+                (step["id"].as_str().unwrap().to_owned(), json!({
+                    "change":"Replaced the rejected evidence location with the current review attempt",
+                    "verification":"Checked source references and exact frozen input digests",
+                    "result":"Submitted the corrected review for independent validation"
+                }))
+            }).collect());
+        }
+        reply
+    };
     for index in 0..3 {
         let review = match index {
             0 => bad.clone(),
@@ -8177,8 +8198,10 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
                 json!({"approve":true,"summary":"Claim","checks":[{"key":"source","passed":true,"evidence":"Wrong path","locations":[{"source_ref":format!("execution-input:{execution}:receipt"),"value_digest":configuration_hash(&receipt),"locator":{"type":"json_pointer","pointer":"/recipe_digest"}}]}]})
             }
         };
-        let reply =
-            with_note(json!({"status":"completed","summary":"Claim","outputs":{"review":review}}));
+        let reply = with_note(resolve_failures(
+            json!({"status":"completed","summary":"Claim","outputs":{"review":review}}),
+            &rejected_steps,
+        ));
         harness.responses.lock().unwrap().push(json!(reply));
         invalid_replies.push(reply);
         drive(&e, 8);
@@ -8214,8 +8237,10 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
         .unwrap()
         .to_owned();
     let valid = json!({"approve":true,"summary":"Grounded judgment","checks":[{"key":"source","passed":true,"evidence":"Reviewed the actual text and test receipt","locations":[{"source_ref":format!("execution-input:{execution}:document"),"value_digest":configuration_hash(&document),"locator":{"type":"lines","start":2,"end":2},"quote":"第二行证据"},{"source_ref":format!("execution-input:{execution}:receipt"),"value_digest":configuration_hash(&receipt),"locator":{"type":"json_pointer","pointer":"/execution/recipe_digest"}}]}]});
-    let valid_reply =
-        with_note(json!({"status":"completed","summary":"Grounded","outputs":{"review":valid}}));
+    let valid_reply = with_note(resolve_failures(
+        json!({"status":"completed","summary":"Grounded","outputs":{"review":valid}}),
+        &rejected_steps,
+    ));
     harness.responses.lock().unwrap().push(json!(valid_reply));
     drive(&e, 8);
     let waiting = instance(&e, &run["id"]);
@@ -8233,8 +8258,10 @@ fn review_locations_are_bound_to_actual_frozen_inputs_and_rejection_history_surv
         json!([{"type":"json_pointer","pointer":"/execution/recipe_digest"}])
     );
     let schema = &task["output_contract"];
-    let mut response =
-        json!({"status":"completed","summary":"Grounded","outputs":{"review":valid}});
+    let mut response = resolve_failures(
+        json!({"status":"completed","summary":"Grounded","outputs":{"review":valid}}),
+        &rejected_steps,
+    );
     let validator = NativeTools::new(dir.path()).unwrap();
     validator.validate_arguments(schema, &response).unwrap();
     let location = &mut response["outputs"]["review"]["checks"][0]["locations"][0];

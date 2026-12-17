@@ -5,6 +5,7 @@ import {
   getConfigurationSession,
 } from "../sdk/configuration-client";
 import { useCatalogGeneration } from "../sdk/template-catalog";
+import { readCatalogPages } from "../sdk/catalog-pages";
 import type { Row, Request } from "../sdk/rpc-types";
 export const templateSourceLabel = (row?: Row) =>
   (
@@ -55,10 +56,7 @@ export async function loadCatalog(
   includeHistory = false,
   signal?: AbortSignal,
 ) {
-  const result: Row[] = [];
-  let offset = 0;
-  let generation: string | undefined;
-  for (;;) {
+  return readCatalogPages<Row>(async (offset, generation) => {
     const page = await request(
       "query.configuration_index",
       configurationIndexParams(projectId, {
@@ -66,18 +64,16 @@ export async function loadCatalog(
         history: includeHistory,
         kind,
         offset,
-        version: generation,
+        version: generation as string | undefined,
       }),
       { signal },
     );
-    if (generation !== undefined && page.index_version !== generation)
-      throw new Error("模板目录已变化，请重新载入");
-    generation = page.index_version;
-    result.push(...page.records.map(decodeConfigurationIndex));
-    offset += page.records.length;
-    if (offset >= page.total || page.records.length === 0) break;
-  }
-  return result;
+    return {
+      records: page.records.map(decodeConfigurationIndex),
+      total: page.total,
+      version: page.index_version,
+    };
+  }, signal);
 }
 export async function loadCatalogWithStandardHistory(
   request: Request,
@@ -123,10 +119,7 @@ export async function loadIntegrationRecords(
   request: Request,
   projectId?: string,
 ) {
-  const result: Row[] = [];
-  let offset = 0;
-  let generation: number | undefined;
-  for (;;) {
+  return readCatalogPages<Row>(async (offset) => {
     const page = await request("query.integrations", {
       local: !!projectId,
       project_id: projectId,
@@ -134,18 +127,15 @@ export async function loadIntegrationRecords(
       offset,
       limit: 100,
     });
-    if (generation !== undefined && page.catalog_generation !== generation)
-      throw new Error("模板目录已变化，请重新载入");
-    generation = page.catalog_generation;
-    result.push(
-      ...page.records.map((row: Row) => ({
+    return {
+      records: page.records.map((row: Row) => ({
         ...row,
         template_source: page.template_sources?.[row.id],
       })),
-    );
-    offset += page.records.length;
-    if (offset >= page.total || !page.records.length) return result;
-  }
+      total: page.total,
+      version: page.catalog_generation,
+    };
+  });
 }
 export function useDraft<T>(key: string, initial: () => T) {
   const namespace = useContext(ConfigurationScope)?.storageNamespace;

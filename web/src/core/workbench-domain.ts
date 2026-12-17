@@ -81,17 +81,17 @@ export type Directory = {
   entity_types?: Record<string, { workflows?: Record<string, unknown> }> | null;
 };
 type CoreRecord = { id: string; name: string; type: string };
-// The Web SDK major this Core speaks, and the release of the component kit it ships.
+// SDK and kit compatibility follow their public API major versions.
 const WEB_SDK_MAJOR = 1;
-const WEB_KIT_RELEASE = version.split(".").slice(0, 2).join(".");
+const WEB_KIT_MAJOR = version.split(".")[0];
 export const reactTargets = (directory?: Directory) =>
   directory?.targets?.filter(({ renderer }) => renderer === "web.react") ?? [];
-// A target runs here only when it was written for this SDK major. A kit from another
-// release is refused as a whole instead of rendering pages that may not fit.
+// Minor kit releases can share the same public interface.
 export const supportedTarget = (directory?: Directory) =>
   reactTargets(directory).find(
     ({ sdk, kit }) =>
-      sdk === WEB_SDK_MAJOR && (kit === undefined || kit === WEB_KIT_RELEASE),
+      sdk === WEB_SDK_MAJOR &&
+      (kit === undefined || kit.split(".")[0] === WEB_KIT_MAJOR),
   );
 // Whether the page of a contribution is one the package binds: such a page carries its
 // own navigation, where a contribution without a binding gets the core's form.

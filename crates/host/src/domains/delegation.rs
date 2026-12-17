@@ -401,6 +401,7 @@ fn begin(
         data["materials"] = handoff(source, target, &data["materials"], id, &grants)?;
     }
     let context = InvocationContext::domain_frame(Some(project.to_owned()), domain.clone());
+    target.ensure_project_configuration()?;
     let saved=packages.validate_entity(project,epoch,(kind,&data),|digest,relations,index,artifacts,schema|{
         let mut payload=json!({"type_ref":kind,"data":data,"relations":{},"index":index,"artifact_fields":artifacts,"require_unstarted":true});
         if let Some(lifecycle)=schema.get("x-devdesk-lifecycle"){payload["lifecycle"]=lifecycle.clone()}

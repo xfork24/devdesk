@@ -1272,17 +1272,74 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
     let mut task_revision = String::new();
     let mut feature_request = String::new();
     let mut after_task = Value::Null;
-    for (root, index) in [(task, 2), (feature, 10)] {
+    fn operation<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+        if value["key"] == key && value.get("executor").is_some() {
+            return Some(value);
+        }
+        match value {
+            Value::Object(fields) => fields.values().find_map(|value| operation(value, key)),
+            Value::Array(values) => values.iter().find_map(|value| operation(value, key)),
+            _ => None,
+        }
+    }
+    fn operation_mut<'a>(value: &'a mut Value, key: &str) -> Option<&'a mut Value> {
+        if value.get("key").and_then(Value::as_str) == Some(key) && value.get("executor").is_some()
+        {
+            return Some(value);
+        }
+        match value {
+            Value::Object(fields) => fields
+                .values_mut()
+                .find_map(|value| operation_mut(value, key)),
+            Value::Array(values) => values
+                .iter_mut()
+                .find_map(|value| operation_mut(value, key)),
+            _ => None,
+        }
+    }
+    fn operation_path(value: &Value, key: &str) -> Option<String> {
+        if value["key"] == key && value.get("executor").is_some() {
+            return Some(String::new());
+        }
+        match value {
+            Value::Object(fields) => fields.iter().find_map(|(field, value)| {
+                operation_path(value, key).map(|path| format!("/{field}{path}"))
+            }),
+            Value::Array(values) => values.iter().enumerate().find_map(|(index, value)| {
+                operation_path(value, key).map(|path| format!("/{index}{path}"))
+            }),
+            _ => None,
+        }
+    }
+    let implementation = |run: &ConfigurationRecord| {
+        operation(&run.data["plan"]["document"], "implementation")
+            .unwrap()
+            .clone()
+    };
+    for root in [task, feature] {
         let mut workflow: WorkflowDefinition =
             original.configuration(root).unwrap().decode().unwrap();
         workflow.assign_node_ids(root);
         let mut body = json!(workflow);
         if root == feature {
-            body["steps"][8]["executor"]["workflow_ref"] = json!(task_revision);
+            operation_mut(&mut body, "implementation").unwrap()["executor"]["workflow_ref"] =
+                json!(task_revision);
         }
-        let field = format!("/steps/{index}/executor/arguments/include_diff/value");
-        assert_eq!(body.pointer(&field), Some(&json!(true)));
-        *body.pointer_mut(&field).unwrap() = json!(false);
+        let checkpoint_key = if root == task {
+            "tests_snapshot"
+        } else {
+            "workspace"
+        };
+        let field = format!(
+            "{}/executor/arguments/include_diff/value",
+            operation_path(&body, checkpoint_key).unwrap()
+        );
+        let checkpoint = operation_mut(&mut body, checkpoint_key).unwrap();
+        assert_eq!(
+            checkpoint["executor"]["arguments"]["include_diff"]["value"],
+            true
+        );
+        checkpoint["executor"]["arguments"]["include_diff"]["value"] = json!(false);
         let revision = SourceDefinition {
             r#type: "workflow".into(),
             identity: format!("candidate-{}", id()),
@@ -1318,7 +1375,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             command_id:id(),target:Some(project.clone()),expected_revision:read(None)["revision"].as_u64(),
             payload:json!({"enabled":true,"baseline_ref":baseline,"proposer_ref":proposer["id"],
                 "proposal_workflow_ref":proposal,"feedback_workflow_ref":feedback,"evaluation":rule,
-                "required_skill_refs":["builtin-skill-agent-improvement:1"],"failure_code":"fixture","failure_step":revision.data["steps"][index]["key"],
+                "required_skill_refs":["builtin-skill-agent-improvement:1"],"failure_code":"fixture","failure_step":checkpoint_key,
                 "verification_cases":cases,"editable_fields":{(field.as_str()):[false]},"max_attempts":1}),
         },&principal).unwrap();
             let key = format!("workflow_improvement_request:{}", id());
@@ -1584,12 +1641,12 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         );
         let active = launch(&new_work(), &selection);
         assert_eq!(
-            active.data["plan"]["document"]["steps"][8]["executor"]["workflow_ref"],
+            implementation(&active)["executor"]["workflow_ref"],
             task_revision
         );
         assert_eq!(
-            active.data["plan"]["document"]["steps"][8]["node_id"],
-            frozen.data["plan"]["document"]["steps"][8]["node_id"]
+            implementation(&active)["node_id"],
+            implementation(&frozen)["node_id"]
         );
     }
     let kept = launch(&overridden, &fixed);
@@ -1632,7 +1689,7 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
         after_task["data"]["workflow_ref"]
     );
     assert_eq!(
-        restored.data["plan"]["document"]["steps"][8]["executor"]["workflow_ref"],
+        implementation(&restored)["executor"]["workflow_ref"],
         task_revision
     );
 }

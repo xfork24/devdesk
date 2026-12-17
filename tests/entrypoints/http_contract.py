@@ -47,46 +47,51 @@ def build_upgrade_source(directory):
     refs = json.loads(defaults.read_text())
     manifest = catalog / 'manifest.json'
     index = json.loads(manifest.read_text())
-    # Use the real retained workflow and Standard. Relabelling v20 as v19
-    # duplicates the existing v19 identity and loses its original contract.
-    removed = {}
+    # Keep this compatibility fixture independent of factory history retention.
+    # Prefer a retained revision; otherwise make a separate, unused baseline
+    # revision from today's contract and consistently rewrite its references.
+    replaced = {}
     for kind, key in [('workflow', 'workflow_ref'), ('workflow', 'task_workflow_ref'),
                       ('standard', 'standard_ref')]:
         identity, revision = refs[key].rsplit(':', 1)
         cutoff = int(revision)
-        previous = f'{identity}:{cutoff - 1}'
-        by_ref = {}
-        to_remove = []
-        for name in list(index['types'][kind]):
+        sources = {}
+        for name in index['types'][kind]:
             source = json.loads((catalog / name).read_text())
-            ref = f"{source['identity']}:{source['revision']}"
-            by_ref[ref] = name
-            if source['identity'] == identity and int(source['revision']) >= cutoff:
-                to_remove.append((ref, name))
-        assert previous in by_ref, previous
-        for ref, name in to_remove:
-            index['types'][kind].remove(name)
-            (catalog / name).unlink()
-            removed[ref] = previous
+            if source['identity'] == identity:
+                sources[int(source['revision'])] = (name, source)
+        retained = [r for r in sources if r < cutoff]
+        previous_revision = max(retained) if retained else 1
+        assert previous_revision < cutoff
+        previous = f'{identity}:{previous_revision}'
+        current = refs[key]
+        if not retained:
+            name, source = sources[cutoff]
+            source['revision'] = previous_revision
+            (catalog / name).write_text(json.dumps(source, ensure_ascii=False, indent=2) + '\n')
+        else:
+            for revision, (name, _) in sources.items():
+                if revision >= cutoff:
+                    index['types'][kind].remove(name)
+                    (catalog / name).unlink()
+        replaced[current] = previous
         refs[key] = previous
-    for path in (package / 'entity-types').glob('*.json'):
-        entities = json.loads(path.read_text())
-        for entity in entities.values():
-            workflows = entity.get('workflows', {})
-            for ref in removed:
-                workflows.pop(ref, None)
-        path.write_text(json.dumps(entities, ensure_ascii=False, indent=2) + '\n')
+    def replace_refs(value):
+        if isinstance(value, str):
+            return replaced.get(value, value)
+        if isinstance(value, list):
+            return [replace_refs(item) for item in value]
+        if isinstance(value, dict):
+            return {replaced.get(key, key): replace_refs(item) for key, item in value.items()}
+        return value
+    for base in [catalog, package / 'entity-types']:
+        for path in base.rglob('*.json'):
+            path.write_text(json.dumps(replace_refs(json.loads(path.read_text())), ensure_ascii=False, indent=2) + '\n')
     manifest.write_text(json.dumps(index, indent=2) + '\n')
     defaults.write_text(json.dumps(refs, indent=2) + '\n')
     descriptor = package / 'domain.json'
-    metadata = json.loads(descriptor.read_text())
+    metadata = replace_refs(json.loads(descriptor.read_text()))
     metadata['version'] = '0.0.0'
-    for service in metadata.get('services', []):
-        for dep in service.get('dependencies', []):
-            if 'workflows' in dep:
-                dep['workflows'] = list(dict.fromkeys(
-                    removed.get(ref, ref) for ref in dep['workflows']
-                ))
     descriptor.write_text(json.dumps(metadata, ensure_ascii=False, indent=2) + '\n')
     sdk = ROOT / 'sdk/domain'
     cli = ['node', str(sdk / 'cli/devdesk-domain.mjs')]
@@ -530,7 +535,7 @@ sys.exit(1)
             with sqlite3.connect(db_a) as project_db:
                 assert project_db.execute('SELECT count(*) FROM source_definitions WHERE reference IN (?,?)',
                     (reference,previous_ref)).fetchone()[0] == 2
-            # Projects on the previous revision retain its Standard for replay.
+            # Active catalog matches the current package; historical inputs live in the project.
             previous_standard = defaults_a['standard_ref']
             assert previous_standard != standard
             active_standards = {s['id'] for s in active['sources'] if s['type'] == 'standard'}
@@ -540,15 +545,26 @@ sys.exit(1)
                 for name in json.loads((catalog_root / 'manifest.json').read_text())['types']['standard']
                 for item in [json.loads((catalog_root / name).read_text())]
             }
-            assert previous_standard in active_standards and standard in active_standards, active_standards
+            assert standard in active_standards, active_standards
             assert active_standards == manifest_standards, (active_standards, manifest_standards)
             empty_project = rpc('project.create', {'command_id':'http-unconfigured-project','payload':{'title':'尚未设置执行规范'}})['id']
             empty_draft = rpc('domain.entity.put', {'epoch':epoch,'project_id':empty_project,'entity_id':str(uuid.uuid4()),
-                'type_ref':feature_type,'command_id':'http-unconfigured-draft','expected_revision':0,'data':{'title':'禁止以默认流程启动'}})
-            missing = json.load(req('/rpc', {'jsonrpc':'2.0','id':1,'method':'domain.workflow.start',
+                'type_ref':feature_type,'command_id':'http-unconfigured-draft','expected_revision':0,'data':{'title':'以包默认配置启动'}})
+            # Defaults are adopted before input preparation. A project with no
+            # repository still needs a real regression recipe before execution.
+            attempt = json.load(req('/rpc', {'jsonrpc':'2.0','id':1,'method':'domain.workflow.start',
                 'params':{'epoch':epoch,'project_id':empty_project,'entity_id':empty_draft['id'],
-                          'expected_revision':empty_draft['revision'],'command_id':'http-unconfigured-start'}}))
-            assert missing['error']['data']['code'] == 'work_configuration_required', missing
+                          'expected_revision':empty_draft['revision'],'command_id':'http-unconfigured-start','mode':'manual'}}))
+            assert attempt['error']['data']['code'] == 'blocked', attempt
+            adopted = rpc('query.project_configuration', {'project_id':empty_project,'view':'selection'})['configuration']
+            assert adopted['data']['standard_ref'] == standard
+            assert adopted['data']['role_agent_bindings'] == defaults['role_agent_bindings']
+            assert adopted['data']['orchestration'] == defaults['orchestration']
+            configured = configure(empty_project)
+            default_start = rpc('domain.workflow.start',
+                {'epoch':epoch,'project_id':empty_project,'entity_id':empty_draft['id'],
+                 'expected_revision':empty_draft['revision'],'command_id':'http-configured-default-start','mode':'manual'})
+            assert default_start['execution_id']
             project_config = rpc('query.project_configuration', {'project_id':pid, 'view':'selection'})['configuration']
             current = rpc('query.workspace', {'project_id':pid})['active_project']
             rpc('project.configuration.update', {'project_id':pid,'command_id':'http-upgraded-configuration','target':pid,

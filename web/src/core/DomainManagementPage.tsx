@@ -563,6 +563,9 @@ export function DomainManagementPage({
                       <span className="muted">
                         {active ? "已激活" : "未激活"}
                       </span>
+                      <code title={item.digest}>
+                        构建 {item.digest.slice(0, 12)}
+                      </code>
                       {active && (
                         <ActionButton onClick={() => onEnter(active)}>
                           打开

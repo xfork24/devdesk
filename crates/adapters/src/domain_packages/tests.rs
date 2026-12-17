@@ -8,6 +8,68 @@ const TESTS: &str = "engineering.tests/1";
 const SOFTWARE: &[u8] =
     include_bytes!("../../../../tests/fixtures/domain-packages/software-development-current.zip");
 
+#[test]
+fn same_version_rebuilds_keep_distinct_archives_and_migrate_the_legacy_registry() {
+    let directory = tempfile::tempdir().unwrap();
+    let manifest = json!({"format":2,"id":"rebuilt","version":"1.2.3","domain_protocol":3,
+        "requires":{},"runtime":{"entry":ENTRY,"handlers":{"rebuilt.read":handler(None)}}});
+    let original = archive(manifest.clone(), &[]);
+    let rebuilt = archive(
+        manifest,
+        &[(ENTRY, b"export const handlers = {}; // rebuilt")],
+    );
+    let original_digest = digest(&original);
+    {
+        let db = Connection::open(directory.path().join("domain-packages.sqlite3")).unwrap();
+        db.execute_batch(
+            "CREATE TABLE domain_packages(digest TEXT PRIMARY KEY,id TEXT NOT NULL,
+            version TEXT NOT NULL,zip BLOB NOT NULL,UNIQUE(id,version));",
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO domain_packages VALUES(?,'rebuilt','1.2.3',?)",
+            params![original_digest, original],
+        )
+        .unwrap();
+    }
+    let packages = DomainPackages::open(directory.path(), directory.path()).unwrap();
+    let installed = packages.install(&rebuilt).unwrap();
+    assert_ne!(installed["digest"], original_digest);
+    assert_eq!(
+        packages.install(&original).unwrap()["digest"],
+        original_digest
+    );
+    assert_eq!(packages.installed().unwrap().as_array().unwrap().len(), 2);
+    drop(packages);
+    let packages = DomainPackages::open(directory.path(), directory.path()).unwrap();
+    packages.activate_for_test(&original).unwrap();
+    let (rebuilt_digest, _) = packages.activate_for_test(&rebuilt).unwrap();
+    assert_eq!(
+        packages.active_digest_for_test().unwrap(),
+        Some(rebuilt_digest)
+    );
+    packages.activate_for_test(&original).unwrap();
+    assert_eq!(
+        packages.active_digest_for_test().unwrap(),
+        Some(original_digest.clone())
+    );
+    let db = packages.db.lock().unwrap();
+    assert_eq!(
+        registered_archive(&db, directory.path(), &original_digest).unwrap(),
+        original
+    );
+    assert_eq!(
+        registered_archive(&db, directory.path(), installed["digest"].as_str().unwrap()).unwrap(),
+        rebuilt
+    );
+    assert!(
+        !db.prepare("PRAGMA foreign_key_check")
+            .unwrap()
+            .exists([])
+            .unwrap()
+    );
+}
+
 fn zip(files: BTreeMap<String, Vec<u8>>) -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, body) in files {
@@ -433,9 +495,13 @@ fn a_package_must_speak_the_host_format_and_protocol() {
 }
 
 #[test]
+fn legacy_host_release_metadata_does_not_reject_compatible_packages() {
+    software(|manifest| manifest["requires"]["host"] = json!("999.99.99")).unwrap();
+}
+
+#[test]
 fn requirements_name_what_the_host_lacks() {
     for (field, value, code) in [
-        ("host", json!("999.0.0"), "host_version_unsupported"),
         (
             "handlers",
             json!(["workflow.teleport"]),

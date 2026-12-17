@@ -1530,6 +1530,42 @@ mod tests {
 
     #[cfg(feature = "builtin-engineering")]
     #[test]
+    fn a_delegated_project_adopts_package_defaults_once_and_preserves_a_saved_choice() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = workspace(dir.path());
+        w.install_software_domain();
+        let created = create(&w, "Delegated engineering");
+        let project = created.as_str();
+        let engine = w.project_engine(Some(project)).unwrap();
+        let defaults = engine
+            .configuration_default_selection(Some(project))
+            .unwrap();
+        let first = engine.ensure_project_configuration().unwrap();
+        assert_eq!(
+            first["data"]["role_agent_bindings"],
+            defaults["role_agent_bindings"]
+        );
+        assert_eq!(first["data"]["orchestration"], json!({"mode":"agent_auto"}));
+        assert_eq!(first["data"]["manager_turn_timeout_minutes"], 30);
+        assert_eq!(first["data"]["sandbox_ref"], "builtin-sandbox-docker:2");
+        assert_eq!(
+            engine.ensure_project_configuration().unwrap()["id"],
+            first["id"]
+        );
+        let mut payload = first["data"].clone();
+        payload["source_configuration_id"] = first["id"].clone();
+        payload["orchestration"] = json!({"mode":"manual"});
+        let selected = w.dispatch("project.configuration.update", json!({
+            "project_id":project, "target":project, "command_id":id(), "expected_revision":0, "payload":payload
+        })).unwrap();
+        assert_eq!(
+            engine.ensure_project_configuration().unwrap()["id"],
+            selected["id"]
+        );
+    }
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
     fn dual_domain_template_reset_supports_onboarding_and_software_independently() {
         let dir = tempfile::tempdir().unwrap();
         let w = workspace(dir.path());

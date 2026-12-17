@@ -15,6 +15,10 @@ import { promisify } from "node:util";
 const execFile = promisify(call);
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const require = createRequire(path.join(root, "web/package.json"));
+const hostVersion = (await readFile(path.join(root, "Cargo.toml"), "utf8"))
+  .match(/\[workspace\.package\][\s\S]*?^version\s*=\s*"([^"]+)"/m)?.[1];
+assert(hostVersion, "Workspace package version is missing");
+const webVersion = require(path.join(root, "web/package.json")).version;
 const { chromium } = require("playwright");
 const [releaseDir, baselineDir] = process.argv.slice(2).map((dir) => path.resolve(dir));
 assert(releaseDir, "Pass a directory containing the release archives");
@@ -53,12 +57,12 @@ async function bytes(zip) {
 
 async function extract(artifacts, cwd, verify) {
   const filenames = await readdir(artifacts);
-  const hostPrefix = verify ? "devdesk-core-host-0.6.0-" : "devdesk-core-host-";
+  const hostPrefix = verify ? `devdesk-core-host-${hostVersion}-` : "devdesk-core-host-";
   const hosts = filenames.filter((file) =>
     file.startsWith(hostPrefix) && file.endsWith(".tar.gz") && !/-(speed|symbols)\.tar\.gz$/.test(file));
   assert.equal(hosts.length, 1, "Expected one Host archive for the current machine");
   const webArchives = filenames.filter((file) => verify
-    ? file === "devdesk-core-web-0.6.0.tar.gz"
+    ? file === `devdesk-core-web-${webVersion}.tar.gz`
     : /^devdesk-core-web(?:-.*)?\.tar\.gz$/.test(file));
   assert.equal(webArchives.length, 1, "Expected one Web Core archive");
   const [web] = webArchives;
@@ -200,7 +204,7 @@ async function withHost(host, web, operation, { crashAfter = false, legacyHost =
 
 try {
   const current = await extract(releaseDir, temp, true);
-  assert.equal((await execFile(current.host, ["--version"])).stdout.trim(), "devdesk-host 0.6.0");
+  assert.equal((await execFile(current.host, ["--version"])).stdout.trim(), `devdesk-host ${hostVersion}`);
   const previous = baselineDir
     ? await extract(baselineDir, await mkdtemp(path.join(temp, "previous-")), false)
     : current;

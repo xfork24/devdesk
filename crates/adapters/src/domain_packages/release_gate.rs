@@ -141,7 +141,7 @@ impl DomainPackages {
         }
         require(
             next.manifest.id == domain
-                && next.manifest.version != previous.manifest.version
+                && next.digest != previous.digest
                 && next.manifest.runtime.is_none()
                 && previous.manifest.runtime.is_none()
                 && next.manifest.extensions.is_empty()

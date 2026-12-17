@@ -147,8 +147,8 @@ domain_sdk build ./work-requests --out ./work-requests-0.1.0.zip
 ## 从源码构建与验证
 
 使用 `rust-toolchain.toml`、`.nvmrc` 与 `.python-version` 固定的 Rust、Node.js 和 Python 版本。
-开发脚本从源码启动本地工作台。发行脚本的 `all` 目标会分别打包 Host、Web Core、SDK 和三个内置领域包。
-构建 `all` 或 `pile-driving-report` 时，从[发行清单](scripts/release/domains.json)的 `path` 字段读取独立日报仓库根目录（支持绝对路径或相对本仓根目录的路径，也可用 `DEVDESK_REPORT_SOURCE` 临时覆盖）。单独构建平台可执行 `./scripts/release/package.sh host web sdk`。
+开发脚本从源码启动本地工作台。发行脚本的 `all` 目标会分别打包 Host、Web Core、SDK 和两个本仓领域包。
+显式构建 `pile-driving-report` 时，从[发行清单](scripts/release/domains.json)的 `path` 字段读取独立日报仓库根目录（支持绝对路径或相对本仓根目录的路径，也可用 `DEVDESK_REPORT_SOURCE` 临时覆盖）。单独构建平台可执行 `./scripts/release/package.sh host web sdk`。
 
 ```bash
 ./scripts/dev/dev.sh --data ./data --port 4317

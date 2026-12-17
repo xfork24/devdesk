@@ -12,8 +12,19 @@ devdesk_usage() {
 用法：启动脚本 [--web-dir 目录或文件.tar.gz] [--port 端口] [--data 数据目录 | --setup] [Host 参数]
 默认端口为 4317，可通过 --port 指定其他端口。
 其他 Host 参数会原样传递，例如 --authorize-credential github。
-独立运行本脚本时，默认使用脚本旁的 devdesk-host、data 和 devdesk-core-web-0.6.0.tar.gz。
+独立运行本脚本时，默认使用脚本旁的 devdesk-host、data 和最近下载或构建的 devdesk-core-web-*.tar.gz。
 EOF
+}
+
+devdesk_default_web() {
+  local directory="$1" candidate selected="$1/devdesk-core-web.tar.gz"
+  for candidate in "$directory"/devdesk-core-web-*.tar.gz; do
+    [[ -f "$candidate" ]] || continue
+    if [[ ! -f "$selected" || "$candidate" -nt "$selected" ]]; then
+      selected="$candidate"
+    fi
+  done
+  printf '%s\n' "$selected"
 }
 
 devdesk_read_options() {
@@ -116,7 +127,7 @@ devdesk_start() {
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   directory=$(cd "$(dirname "$0")" && pwd -P)
-  devdesk_read_options "$directory/devdesk-core-web-0.6.0.tar.gz" "$directory/data" "$@"
+  devdesk_read_options "$(devdesk_default_web "$directory")" "$directory/data" "$@"
   [[ -x "$directory/devdesk-host" ]] || devdesk_error "找不到可执行的 $directory/devdesk-host"
   devdesk_start "$directory/devdesk-host"
 fi

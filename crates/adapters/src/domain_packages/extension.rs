@@ -129,15 +129,6 @@ fn metadata(package: &Package, key: &str) -> Result<Value> {
     })
 }
 
-pub(super) fn numeric_version(raw: &str) -> Result<[u64; 3]> {
-    raw.split('.')
-        .map(str::parse::<u64>)
-        .collect::<std::result::Result<Vec<_>, _>>()
-        .ok()
-        .and_then(|parts| parts.try_into().ok())
-        .ok_or_else(|| err("invalid_params", "新增业务需要三段数字版本"))
-}
-
 pub(super) fn home(package: &Package) -> Option<&Binding> {
     package
         .manifest
@@ -184,9 +175,8 @@ impl Package {
         require(
             upgrade["digest"] == prior.digest
                 && self.manifest.id == prior.manifest.id
-                && numeric_version(&self.manifest.version)?
-                    > numeric_version(&prior.manifest.version)?,
-            "升级基线不匹配或版本未递增，请重新核对已有包",
+                && self.digest != prior.digest,
+            "升级基线或候选摘要不匹配，请重新核对已有包",
         )?;
         require(
             tabs.len() > first

@@ -373,8 +373,7 @@ fn malformed_nested_review_reports_character_position_without_copying_content() 
 }
 
 fn completed_fields(value: &Value) -> bool {
-    value.as_object().is_some_and(|fields| fields.len() == 3)
-        && value["status"] == "completed"
+    value["status"] == "completed"
         && value["summary"].is_string()
         && value["outputs"]
             .as_object()
@@ -665,6 +664,12 @@ fn bare_envelope_recovers_a_standalone_formatting_note() {
     let raw = format!("{body}{note}\n");
     let result = agent_output_envelope(&raw).unwrap();
     assert_eq!(result.value, value);
+    let mut retried = value.clone();
+    retried["failure_resolutions"] = json!({"original-attempt":{
+        "change":"Corrected the location", "verification":"Checked the input", "result":"Ready for review"
+    }});
+    let retried_result = agent_output_envelope(&format!("{retried}\n{note}")).unwrap();
+    assert_eq!(retried_result.value, retried);
     assert_eq!(
         result.repairs,
         [FormatEdit {

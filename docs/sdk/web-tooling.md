@@ -14,7 +14,7 @@ DevDesk 的浏览器工作台遵循“**核心拥有外壳，领域拥有内容*
 | `ui.style_prefix` | 声明了 `styles` 时必填 | 匹配 `^[a-z][a-z0-9]*-$`（例如 `"example-"`、`"sd-"`），`devdesk-domain check` 强制检查样式表中所有选择器均携带该前缀 |
 | `ui.targets[].renderer` | 是 | 浏览器端固定为 `"web.react"`；同包内 `renderer` 不可重复 |
 | `ui.targets[].sdk` | 是 | Web SDK 主版本号（当前 `1`），与 Web Core 不一致时拒绝加载页面但保留领域管理能力 |
-| `ui.targets[].kit` | 使用 `@devdesk/web-kit` 时必填 | 形如 `major.minor`（当前 `"0.6"`），需与 Web Core 次版本一致 |
+| `ui.targets[].kit` | 使用 `@devdesk/web-kit` 时必填 | 形如 `major.minor`（当前 `"0.6"`），与 Web Core 套件主版本一致即可，小版本更新不阻止加载 |
 | `ui.targets[].styles` | 否 | 包内 CSS 路径数组，必须匹配 `^ui/web/.*\.css$`（仅 `web.react` 目标可用） |
 | `ui.targets[].bindings[]` | 是 | 将 `contribution` 绑定到包内 ES 模块 `entry`（`^ui/`）的具名导出 `export`；`home: true` 标记进入领域时打开的首页，每个目标最多允许一个 `home: true` |
 

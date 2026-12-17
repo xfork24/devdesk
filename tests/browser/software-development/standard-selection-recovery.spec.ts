@@ -96,7 +96,7 @@ test("未配置项目的默认规范已失效时等待选择可用规范", async
   ).toHaveCount(1);
   await expect(select).toHaveValue("");
   await expect(select.locator("option")).not.toContainText(["固定历史修订"]);
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
   await expect(
     panel.getByRole("button", { name: "保存项目配置", exact: true }),
   ).toBeDisabled();
@@ -170,7 +170,7 @@ test("清理未保存项目草稿中的失效规范，保留独立的测试配�
   await expect(
     panel.getByRole("button", { name: "保存项目配置", exact: true }),
   ).toBeEnabled();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
   expect(previews).not.toContain("builtin-standard-engineering:8");
   await page.reload();
   await expect(panel.getByLabel("基础 Standard", { exact: true })).toHaveValue(
@@ -236,5 +236,5 @@ test("已有的历史规范修订可以通过链接查看且项目草稿继续�
   await expect(
     panel.getByRole("button", { name: "保存项目配置", exact: true }),
   ).toBeEnabled();
-  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
 });

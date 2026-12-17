@@ -1,7 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { QueryCache } from "../../web/src/sdk/query-cache.ts";
+import { readCatalogPages } from "../../web/src/sdk/catalog-pages.ts";
 const tick = () => new Promise((r) => setTimeout(r, 0));
+test("catalog publication between pages restarts the read and returns one complete generation", async () => {
+  let updated = false;
+  const offsets = [];
+  const records = await readCatalogPages(async (offset, version) => {
+    offsets.push(offset);
+    if (offset && !updated) {
+      updated = true;
+      throw Object.assign(new Error("publication"), { code: "catalog_changed" });
+    }
+    const current = updated ? "new" : "old";
+    if (offset) assert.equal(version, current);
+    return { records: [`${current}-${offset}`], total: 2, version: current };
+  });
+  assert.deepEqual(records, ["new-0", "new-1"]);
+  assert.deepEqual(offsets, [0, 1, 0, 1]);
+  await assert.rejects(readCatalogPages(async () => { throw Error("offline"); }), /offline/);
+});
 test("consumers coalesce; one abort leaves the other alive; last abort cancels transport", async () => {
   const cache = new QueryCache();
   let calls = 0,

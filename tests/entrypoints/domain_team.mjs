@@ -423,7 +423,8 @@ test("同一包业务入口共用目录，默认页、旧定义和授权不可�
   const module = candidate.files.get("ui/web/devdesk-workspace.mjs");
   execFileSync("node", ["--input-type=module", "--check"], { input: module });
   assert.equal((module.toString().match(/角色与代理/g) ?? []).length, 1);
-  assert.throws(() => auditSuccessor(candidate, before), /递增/);
+  assert.throws(() => auditSuccessor(candidate, before), /目录修订|默认|根流程|业务/);
+  assert.deepEqual(auditSuccessor(before, { ...candidate, manifest: { ...candidate.manifest, version: before.manifest.version } }).added, ["proof"]);
   assert.throws(
     () => auditSuccessor(before, { ...candidate, sources: [] }),
     /目录修订/,

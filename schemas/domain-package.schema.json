@@ -234,7 +234,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "host": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$" },
+        "host": { "description": "Legacy release metadata; compatibility is checked through protocol and declared capabilities.", "deprecated": true, "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.-]+)?$" },
         "handlers": { "type": "array", "maxItems": 256, "uniqueItems": true, "items": { "$ref": "#/$defs/identifier" } },
         "extensions": { "type": "array", "maxItems": 16, "uniqueItems": true, "items": { "$ref": "#/$defs/group" } },
         "rpc": { "type": "array", "maxItems": 256, "uniqueItems": true, "items": { "$ref": "#/$defs/identifier" } }

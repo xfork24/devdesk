@@ -71,8 +71,7 @@ impl Package {
         let target = &change["business"];
         require(
             old.id == next.id
-                && super::extension::numeric_version(&next.version)?
-                    > super::extension::numeric_version(&old.version)?
+                && self.digest != prior.digest
                 && change["digest"] == prior.digest
                 && approved.is_none_or(|a| {
                     a["business"] == *target

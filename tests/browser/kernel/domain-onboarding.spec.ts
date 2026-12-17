@@ -468,6 +468,41 @@ test.describe("接入工作台", () => {
     await expect(
       frame.getByRole("heading", { name: "项目设置" }),
     ).toBeVisible();
+    for (const [role, agent] of [
+      ["Onboarding Coordinator", "domain-onboarding.agent.plan.coordinator:4"],
+      ["Domain Business Analyst", "domain-onboarding.agent.role.analyst:2"],
+      ["Domain Architect", "domain-onboarding.agent.role.architect:2"],
+      [
+        "Domain Package Engineer",
+        "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:1",
+      ],
+      [
+        "Deployment & Operations Engineer",
+        "domain-onboarding.agent.role.operations.opencode-glm-5-3-flash:1",
+      ],
+      [
+        "Independent Requirements Reviewer",
+        "domain-onboarding.agent.role.reviewer.dsh-glm-5-3-flash:1",
+      ],
+      [
+        "Independent Acceptance Engineer",
+        "domain-onboarding.agent.role.tester.zcode-glm-5-3-flash:1",
+      ],
+    ]) {
+      await expect(
+        frame.getByRole("cell", { name: role, exact: true }),
+      ).toBeVisible();
+      await expect(
+        frame.getByLabel(role + " Agent", { exact: true }),
+      ).toHaveValue(agent);
+    }
+    await frame
+      .getByRole("button", { name: "保存项目配置", exact: true })
+      .click();
+    await expect(frame.getByRole("status")).toHaveText(
+      "项目配置已保存，后续工作将使用此版本。",
+    );
+    await expect(frame.getByRole("alert")).toHaveCount(0);
     await expect(
       nav.getByRole("button", { name: /项目管理|需求与改进/ }),
     ).toHaveCount(0);
