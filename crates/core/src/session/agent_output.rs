@@ -262,28 +262,27 @@ fn decode_candidate(
             Err(error) => error,
         }
     };
-    if let Some(without_last) = candidate.strip_suffix('}') {
-        if error.is_eof() && allow_missing_outer_close {
-            if let Ok(value) = parse_object(&format!("{candidate}}}"))
-                && completed_fields(&value)
-            {
-                add_edit(
-                    &mut repairs,
-                    "insert_missing_outer_closing_brace",
-                    start + body.len(),
-                )?;
-                return Ok(AgentOutput { value, repairs });
-            }
-        } else if !error.is_eof()
-            && let Ok(value) = parse_object(without_last)
-        {
-            add_edit(
-                &mut repairs,
-                "remove_extra_closing_brace",
-                start + body.len() - 1,
-            )?;
-            return Ok(AgentOutput { value, repairs });
-        }
+    if error.is_eof()
+        && allow_missing_outer_close
+        && let Ok(value) = parse_object(&format!("{candidate}}}"))
+        && unambiguous_completed_fields(&value)
+    {
+        add_edit(
+            &mut repairs,
+            "insert_missing_outer_closing_brace",
+            start + body.len(),
+        )?;
+        return Ok(AgentOutput { value, repairs });
+    } else if !error.is_eof()
+        && let Some(without_last) = candidate.strip_suffix('}')
+        && let Ok(value) = parse_object(without_last)
+    {
+        add_edit(
+            &mut repairs,
+            "remove_extra_closing_brace",
+            start + body.len() - 1,
+        )?;
+        return Ok(AgentOutput { value, repairs });
     }
     if error.is_syntax() && error.to_string().starts_with("trailing characters") {
         return Err(invalid(format!(
@@ -370,6 +369,20 @@ fn malformed_nested_review_reports_character_position_without_copying_content() 
     assert_eq!(error.code, "output_invalid");
     assert!(error.message.contains(&format!("第 {column} 个字符为 `]`")));
     assert!(!error.message.contains("保密"));
+}
+
+fn unambiguous_completed_fields(value: &Value) -> bool {
+    completed_fields(value)
+        && value.as_object().is_some_and(|fields| {
+            fields.keys().all(|key| {
+                matches!(
+                    key.as_str(),
+                    "status" | "summary" | "outputs" | "failure_resolutions"
+                )
+            })
+        })
+        && !(value.get("failure_resolutions").is_some()
+            && value["outputs"].get("failure_resolutions").is_some())
 }
 
 fn completed_fields(value: &Value) -> bool {
@@ -611,6 +624,16 @@ fn completed_agent_output_recovers_only_the_missing_outer_delimiter() {
             .unwrap()
             .value,
         value
+    );
+    let mut retry = value.clone();
+    retry["failure_resolutions"] =
+        json!({"attempt":{"change":"c","verification":"v","result":"r"}});
+    let raw = serde_json::to_string(&retry).unwrap();
+    assert_eq!(
+        agent_output_envelope(raw.strip_suffix('}').unwrap())
+            .unwrap()
+            .value,
+        retry
     );
     for invalid in [
         body.trim_end().strip_suffix('}').unwrap().to_owned(),

@@ -276,7 +276,7 @@ test("CLI imports a separately pinned snapshot and produces the same package twi
       const next = structuredClone(plan);
       next.compute.scale = revision + 1;
       next.domain.revision = revision;
-      next.domain.version = revision + ".0.0";
+      next.domain.version = plan.domain.version;
       const file = "next-" + revision;
       writeFileSync(resolve(work, file + ".json"), JSON.stringify(next));
       command(
@@ -321,9 +321,21 @@ test("CLI imports a separately pinned snapshot and produces the same package twi
           "--previous-archive",
           "1.zip",
         ),
-      /不同版本/,
+      /对象修订重复/,
     );
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+test("Report generation selects the available material tool revision", () => {
+  const tools = new Map(sdk.tools);
+  const tool = tools.get(capability);
+  tools.delete(capability);
+  const reference = "builtin-tool-material-process:99";
+  tools.set(reference, tool);
+  const target = { ...sdk, tools };
+  const files = compile(reportModel(plan, "rust", target), target);
+  const workflow = [...files.values()].find(source => source.type === "workflow");
+  assert.equal(workflow.data.steps[0].executor.tool_ref, reference);
 });

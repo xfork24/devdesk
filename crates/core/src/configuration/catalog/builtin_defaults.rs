@@ -42,23 +42,51 @@ pub fn resolve_configuration_defaults(
         "capability_ref",
         "harness_permission_ref",
         "sandbox_permission_ref",
-        "orchestrator_role_ref",
     ] {
         if let Some(reference) = value[key].as_str() {
             result[key] = json!(latest(reference));
         }
     }
+    let roots = json!({"standard_ref":result["standard_ref"],"workflow_ref":result["workflow_ref"],"task_workflow_ref":result["task_workflow_ref"]});
+    let roles = crate::templates::pinned_template_records(state, Some(&roots))
+        .into_iter()
+        .filter(|record| record.r#type == "role")
+        .collect::<Vec<_>>();
+    let role_keys = |reference: &str| {
+        let identity = reference
+            .rsplit_once(':')
+            .map_or(reference, |(identity, _)| identity);
+        let keys = roles
+            .iter()
+            .filter(|record| record.definition_id == identity)
+            .map(|record| record.id.clone())
+            .collect::<Vec<_>>();
+        if keys.is_empty() {
+            vec![latest(reference)]
+        } else {
+            keys
+        }
+    };
+    if let Some(role) = value["orchestrator_role_ref"].as_str() {
+        result["orchestrator_role_ref"] =
+            json!(role_keys(role).into_iter().max_by_key(|reference| {
+                state
+                    .configuration(reference)
+                    .map(|row| row.version)
+                    .unwrap_or(0)
+            }));
+    }
     if let Some(bindings) = value["role_agent_bindings"].as_object() {
         result["role_agent_bindings"] = Value::Object(
             bindings
                 .iter()
-                .map(|(role, agent)| {
-                    (
-                        latest(role),
-                        agent
-                            .as_str()
-                            .map_or_else(|| agent.clone(), |agent| json!(latest(agent))),
-                    )
+                .flat_map(|(role, agent)| {
+                    let agent = agent
+                        .as_str()
+                        .map_or_else(|| agent.clone(), |agent| json!(latest(agent)));
+                    role_keys(role)
+                        .into_iter()
+                        .map(move |role| (role, agent.clone()))
                 })
                 .collect(),
         );

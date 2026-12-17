@@ -48,12 +48,21 @@ def build(
             "operation": {"literal": "inspect"},
         }
     )
+    identity = "builtin-tool-" + action
+    program = (
+        "import {loadSdk} from " + json.dumps((SDK / "lib/sdk.mjs").as_uri()) + ";"
+        "const tools=[...loadSdk({flag:process.argv[1]}).tools.keys()]"
+        ".filter(ref=>ref.startsWith(process.argv[2]+':'))"
+        ".sort((a,b)=>Number(b.split(':').at(-1))-Number(a.split(':').at(-1)));"
+        "if(!tools.length)throw new Error('Missing platform capability');console.log(tools[0]);"
+    )
+    tool = subprocess.check_output(["node", "--input-type=module", "-e", program, str(SDK), identity], text=True).strip()
     model = {
         "schema_version": 1,
         "domain": {"id": domain, "name": domain, "version": "1.0.0", "revision": 1},
         "entry": {"workflow": "serve", "mode": "rust"},
         "roles": {},
-        "bindings": {"call": "builtin-tool-" + action + ":1"},
+        "bindings": {"call": tool},
         "entities": {
             "ticket": {
                 "name": "Ticket",

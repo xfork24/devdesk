@@ -916,7 +916,7 @@ try {
     if (command === "build-report") {
       plan = readJson(input);
       proof = processMaterials(sdk, {operation:"compile", plan});
-      model = reportModel(plan, option("--mode"));
+      model = reportModel(plan, option("--mode"), sdk);
       if (flag("--base-model") || flag("--decisions") || flag("--adopted-model"))
         throw new Failure("报表构建需使用已确认的完整规则");
     } else if (command === "compile-rules") {

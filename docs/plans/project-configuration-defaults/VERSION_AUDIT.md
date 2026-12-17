@@ -12,7 +12,7 @@
 | `sdk/domain/lib/model-revision.mjs`、`team-extension.mjs` | 配置修订更新还要求修改包版本；采用时重复比较包版本标签 | 逻辑配置修订继续递增，移除包小版本限制；采用仍核对当前默认内容与原有配置授权 |
 | `web/src/sdk/catalog-pages.ts`、`kit/configuration-state.ts` | 分页读取中目录更新即抛错 | 废弃已读旧页并自动从第一页重读，最多四次；不同代次的记录不会混合 |
 | `crates/core/src/workflow/execution/configured_workflows.rs` | 配置保存依赖整个项目元数据修订，项目改名等也触发冲突 | 新客户端用 `source_configuration_id` 比较配置自身。保留对并发配置编辑的拒绝，旧客户端保留原合同 |
-| `crates/core/src/configuration/catalog/builtin_defaults.rs` | 默认选择始终沿用包里的确切修订 | 未配置项目按同身份最新已发布且有效的修订采用；已保存项目配置和已启动工作沿用其确切选择 |
+| `crates/core/src/configuration/catalog/builtin_defaults.rs` | 默认选择始终沿用包里的确切修订 | 未配置项目按同身份最新已发布且有效的修订采用；已保存项目配置和已启动工作沿用其确切选择；Role 端口键取自所选流程闭包，独立发布 Role 不会破坏绑定 |
 | `crates/core/src/session/agent_output.rs` | 附带尾注的已完成响应仅在恰有三个字段时可解析 | 允许重试处置等附加字段，仍核验状态、摘要和输出结构 |
 | `scripts/dev/start-devdesk.sh`、`tests/entrypoints/domain_release.mjs` | Web 归档名及验收断言写死 `0.6.0` | 启动时从本地归档选择最近构建，可显式指定；验收读取 Cargo/Web 的实际发行版本 |
 | `scripts/release/sign-domains.sh` | 签名输入数量写死 | 从已核验的本仓发行集合推导数量，继续拒绝漏包或重复输入 |
@@ -25,6 +25,8 @@
 | `sdk/domain/lib/domain-model.mjs` | Host 发行标签参与配置生成摘要，重建时产生无关的配置差异 | 编译摘要排除 Host 发行元数据，生成默认配置不再写入 `sdk_version`；业务升级依赖比较同样忽略旧 `requires.host`，默认配置比较忽略这两项生成诊断元数据 |
 
 | `crates/adapters/src/runtime/runtime_recipe.rs` | npm 脚本策略仅接受写死的 `11.16.0` | 使用配置中的安装版本；安装后探测实际 `strict-allow-scripts` 能力，缺失时在执行目标包脚本前失败 |
+
+| `sdk/domain/lib/report-package.mjs`，委托验收夹具 | 报表升级要求包版本标签不同，材料工具修订写死 | 根据目标 SDK 选择已提供的材料能力；历史规则按工具身份和内容核验；配置修订递增但包版本标签可相同；委托夹具查询 SDK 当前工具 |
 
 ## 保留的校验及原因
 

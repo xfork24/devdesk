@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { Failure } from "./sdk.mjs";
+import { Failure, loadSdk } from "./sdk.mjs";
 import { unzip } from "./zip.mjs";
 import { digest } from "./model-revision.mjs";
 import { refreshCatalogDigest } from "./domain-model.mjs";
@@ -40,7 +40,11 @@ export function processMaterials(sdk, input, local = false) {
   return reply.result;
 }
 
-export function reportModel(plan, mode = "rust") {
+export function reportModel(plan, mode = "rust", sdk = loadSdk()) {
+  const materialTool = [...sdk.tools]
+    .filter(([, tool]) => tool.qualified_name === "material.process")
+    .sort(([a], [b]) => Number(b.split(":").at(-1)) - Number(a.split(":").at(-1)))[0]?.[0];
+  if (!materialTool) throw new Failure("目标 SDK 缺少材料处理能力");
   if (!["rust", "agent_auto"].includes(mode))
     throw new Failure("请选择 rust 或 agent_auto");
   const inputs = { materials: "array", day: "string", revision: "integer" };
@@ -65,7 +69,7 @@ export function reportModel(plan, mode = "rust") {
         ? { reviewer: "核对成品来源，遇到错误退回责任岗位。" }
         : {},
     bindings: {
-      report: "builtin-tool-material-process:4",
+      report: materialTool,
     },
     entities: {
       batch: {
@@ -187,20 +191,19 @@ function retainReports(files, archive, plan, proof) {
     )
       throw new Failure("旧包内容与声明的摘要不符 " + name);
   }
-  const { id, revision, version } = plan.domain;
+  const { id, revision } = plan.domain;
   const prior = parsed("configurations/defaults.json");
   const current = files.get("catalog/defaults.json");
   const typeFile = "configurations/entity-types/model.json";
   if (
     manifest.id !== id ||
-    manifest.version === version ||
     manifest.entity_types !== typeFile ||
     prior.orchestration?.mode !== "rust" ||
     current.orchestration?.mode !== "rust" ||
     manifest.runtime ||
     prior.authoring?.generator !== "devdesk-domain/v1"
   ) {
-    throw new Failure("须提供同一领域、不同版本的固定制表包");
+    throw new Failure("须提供同一领域的固定制表包");
   }
   const oldTypes = parsed(typeFile),
     nextTypes = files.get(typeFile);
@@ -236,10 +239,7 @@ function retainReports(files, archive, plan, proof) {
       if (
         source.identity !== id + ".generate" ||
         source.data.steps.length !== 1 ||
-        ![
-          "builtin-tool-material-process:1",
-          "builtin-tool-material-process:4",
-        ].includes(step.executor?.tool_ref) ||
+        !/^builtin-tool-material-process:[1-9][0-9]*$/.test(step.executor?.tool_ref ?? "") ||
         oldPlan?.domain?.id !== id ||
         oldPlan.domain.revision !== rev
       )

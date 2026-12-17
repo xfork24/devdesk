@@ -71,7 +71,20 @@ fn default_selections_follow_latest_published_identity_without_changing_saved_in
     draft.id = format!("{}:{}", draft.definition_id, draft.version);
     draft.immutable = false;
     state.governance.push(draft);
+    // A new Role definition does not rewrite the selected Workflow's role ports.
+    let manager = defaults["orchestrator_role_ref"].as_str().unwrap();
+    let mut role_revision = state.configuration(manager).unwrap().source();
+    role_revision.revision += 1;
+    let role_revision = role_revision.into_record().unwrap();
+    state.governance.push(role_revision.clone());
     let resolved = resolve_configuration_defaults(&state, &defaults, None);
+    assert_eq!(resolved["orchestrator_role_ref"], manager);
+    assert!(resolved["role_agent_bindings"].get(manager).is_some());
+    assert!(
+        resolved["role_agent_bindings"]
+            .get(&role_revision.id)
+            .is_none()
+    );
     assert_eq!(resolved["role_agent_bindings"][role], newer.id);
     assert_eq!(defaults["role_agent_bindings"][role], original.id);
     assert_eq!(state.configuration(&original.id).unwrap(), &original);
