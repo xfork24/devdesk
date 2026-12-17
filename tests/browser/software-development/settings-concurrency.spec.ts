@@ -14,7 +14,7 @@ async function settings(page: Page) {
     await page.getByRole("button", { name: "初始化 / 打开数据集" }).click();
     await expect(page.getByLabel("数据目录")).toHaveCount(0);
   }
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "并发额度设置", exact: true }),
   ).toBeVisible();

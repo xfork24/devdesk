@@ -113,9 +113,9 @@ try {
   });
   await execution.waitFor();
   for (let index = 0; index < Number(count); index++) {
-    await page.getByRole("button", { name: "项目管理", exact: true }).click();
+    await page.getByRole("button", { name: "项目设置", exact: true }).click();
     await page
-      .getByRole("heading", { name: "项目管理", exact: true, level: 1 })
+      .getByRole("heading", { name: "项目设置", exact: true, level: 1 })
       .waitFor({ timeout: 60000 });
     sample = index;
     started = Date.now();

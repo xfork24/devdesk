@@ -1,5 +1,5 @@
 import { displayText } from "../sdk/display-text";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { RpcResponseTimeout, type Request, type Row } from "../sdk/rpc-types";
 import { observeCatalogGeneration } from "../sdk/template-catalog";
@@ -59,9 +59,10 @@ export function TemplateSettings({
   const [progress, setProgress] = useState<ResetProgress>();
   const [pending, setPending] = useState<ResetCommand>();
   const dialog = useRef<HTMLDialogElement>(null);
-  const domains: DomainTemplateSummary[] = Array.isArray(catalog?.domains)
-    ? catalog.domains
-    : [];
+  const domains: DomainTemplateSummary[] = useMemo(
+    () => (Array.isArray(catalog?.domains) ? catalog.domains : []),
+    [catalog],
+  );
   const selectedDomain = domains.find((d) => d.id === targetDomain);
   const activeBundleVersion =
     selectedDomain?.bundle_version ?? catalog?.bundle_version ?? "读取中…";
@@ -178,7 +179,9 @@ export function TemplateSettings({
             : "模板定义已是当前默认版本。",
       );
       try {
-        setCatalog(await request("query.template_catalog", {}, { fresh: true }));
+        setCatalog(
+          await request("query.template_catalog", {}, { fresh: true }),
+        );
         await refresh();
       } catch {
         setError("重置已提交，页面刷新失败，请重新载入。");

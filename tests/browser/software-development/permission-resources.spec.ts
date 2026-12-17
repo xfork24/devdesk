@@ -27,7 +27,7 @@ test("权限定义迁入基础组件，目标绑定与来源历史按组件管�
     expect(reply.error).toBeUndefined();
     return reply.result;
   };
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Permission 定义与版本绑定" }),
   ).toHaveCount(0);
@@ -481,7 +481,7 @@ test("Sandbox 版本独立绑定权限，范围预览固定当前目标并可查
   expect(new URL(page.url()).searchParams.get("permission_ref")).toBe(
     "builtin-permission-sandbox-full-access:2",
   );
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
     page.getByRole("region", { name: /权限绑定|Permission 定义/ }),
   ).toHaveCount(0);

@@ -33,7 +33,7 @@ test("项目管理只保存配置并统一设置团队主管", async ({ page }) 
   await page.goto(
     `/?tab=projects&project_id=${encodeURIComponent(created.result.id)}`,
   );
-  await page.getByRole("button", { name: "项目管理", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "团队主管工作台" }),
   ).toHaveCount(0);

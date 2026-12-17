@@ -550,10 +550,10 @@ async function workbench() {
       const manager = rootManager(warmPage);
       await manager.waitFor();
       await warmPage
-        .getByRole("button", { name: "项目管理", exact: true })
+        .getByRole("button", { name: "项目设置", exact: true })
         .click();
       await warmPage
-        .getByRole("heading", { name: "项目管理", exact: true, level: 1 })
+        .getByRole("heading", { name: "项目设置", exact: true, level: 1 })
         .waitFor();
       const start = performance.now();
       await warmPage

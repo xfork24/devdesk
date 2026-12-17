@@ -137,7 +137,7 @@ try {
   );
   await settle();
   const names = [
-    "项目管理",
+    "项目设置",
     "流程与规范",
     "角色与Agent",
     "基础组件",
@@ -152,7 +152,7 @@ try {
           origin +
             "/?tab=" +
             {
-              项目管理: "projects",
+              项目设置: "settings",
               流程与规范: "workflows",
               角色与Agent: "actors",
               基础组件: "components",
@@ -169,7 +169,7 @@ try {
             exact: true,
           })
           .click();
-      if (name === "项目管理")
+      if (name === "项目设置")
         await page.waitForFunction(() =>
           [...document.querySelectorAll('[aria-label="项目配置"] button')].some(
             (b) => b.textContent.includes("保存项目配置") && !b.disabled,

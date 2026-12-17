@@ -374,7 +374,7 @@ test("隔离软件工作台读取所属项目的配置和历史，并链接到�
   await page.goto(`/?domain=${domain_id}&project_id=${projectId}`);
   const tests = replyFor("query.project_test_configuration");
   const bindings = replyFor("query.integration_bindings");
-  await sidebar.getByRole("button", { name: "项目管理", exact: true }).click();
+  await sidebar.getByRole("button", { name: "项目设置", exact: true }).click();
   for (const reply of [tests, bindings]) {
     expect((await (await reply).json()).error).toBeUndefined();
   }
@@ -388,7 +388,7 @@ test("隔离软件工作台读取所属项目的配置和历史，并链接到�
   ).toBeVisible();
   await expect(permissionError).toHaveCount(0);
 
-  await sidebar.getByRole("button", { name: "设置", exact: true }).click();
+  await sidebar.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(frame.getByRole("heading", { name: "领域设置" })).toBeVisible();
   await expect(permissionError).toHaveCount(0);
   await frame.getByRole("button", { name: "打开内核设置" }).click();

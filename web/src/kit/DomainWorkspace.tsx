@@ -12,7 +12,11 @@ import {
 } from "react";
 import { useDomain } from "../sdk/context";
 import type { BusinessDirectoryProps } from "./BusinessDirectory";
-import { ProjectSelector } from "../sdk/slots";
+import {
+  DomainProjectActions,
+  DomainStorageSection,
+  ProjectSelector,
+} from "../sdk/slots";
 import type { DomainSidebar } from "../sdk/sidebar-model";
 import { DomainLayout } from "../sdk/workbench-layout";
 import type { Row } from "../sdk/rpc-types";
@@ -102,6 +106,132 @@ function supportsWorkPages(
   );
 }
 
+// History has a default page without a project: global history where the
+// frame may read it, otherwise a link to the kernel's own history view.
+function HistoryPage({
+  project,
+  onCreate,
+  createLabel,
+}: {
+  project?: Row;
+  onCreate?: () => void;
+  createLabel?: string;
+}) {
+  const { request, isolated, navigate } = useDomain();
+  const [scope, setScope] = useState<"project" | "global">(
+    project?.id ? "project" : "global",
+  );
+  const visible = isolated ? "project" : scope;
+  return (
+    <>
+      {!project?.id && onCreate && createLabel && (
+        <div className="notice">
+          尚未选择项目，可新建项目或从左侧选择项目。
+          <button type="button" onClick={onCreate}>
+            {createLabel}
+          </button>
+        </div>
+      )}
+      {!isolated && (
+        <label>
+          历史范围
+          <select
+            value={scope}
+            onChange={(event) =>
+              setScope(event.target.value === "global" ? "global" : "project")
+            }
+          >
+            <option value="project">当前项目</option>
+            <option value="global">Global</option>
+          </select>
+        </label>
+      )}
+      {isolated && (
+        <button type="button" onClick={() => navigate({ view: "history" })}>
+          查看全局历史
+        </button>
+      )}
+      <CallHistory
+        key={`${project?.id ?? ""}:${visible}`}
+        request={request}
+        project={visible === "project" ? project : undefined}
+        historyScope={visible}
+      />
+    </>
+  );
+}
+
+// Project settings has a default page without a project: the package's
+// storage and kernel entry points stay reachable, and creation is offered.
+function SettingsPage({
+  project,
+  selection,
+  refresh,
+  projectSettings: PackageSettings,
+  onCreate,
+  createLabel,
+}: {
+  project?: Row;
+  selection?: Row;
+  refresh: () => Promise<void>;
+  projectSettings?: ComponentType;
+  onCreate?: () => void;
+  createLabel?: string;
+}) {
+  const { isolated, navigate, canRequest } = useDomain();
+  const allowed = (method: string) => !canRequest || canRequest(method);
+  return (
+    <>
+      {PackageSettings && <PackageSettings />}
+      {project ? (
+        selection ? (
+          <DomainTeamSettings
+            project={project}
+            selection={selection}
+            refresh={refresh}
+          />
+        ) : (
+          <p role="status">正在读取项目设置…</p>
+        )
+      ) : (
+        <section className="panel" aria-label="项目设置">
+          <header className="panel-heading">
+            <div>
+              <h2>项目设置</h2>
+              <p className="muted">
+                选择项目后可配置团队、标准与各岗位采用的 Agent。
+              </p>
+            </div>
+            {onCreate && createLabel && (
+              <button type="button" className="primary" onClick={onCreate}>
+                {createLabel}
+              </button>
+            )}
+          </header>
+          <p className="notice">请先创建项目，或从左侧选择项目。</p>
+        </section>
+      )}
+      <section className="panel" aria-label="领域设置">
+        <div className="panel-heading">
+          <h2>领域设置</h2>
+          {isolated && (
+            <button
+              type="button"
+              onClick={() => navigate({ view: "settings" })}
+            >
+              打开内核设置
+            </button>
+          )}
+        </div>
+        {allowed("query.domain.storage") && <DomainStorageSection />}
+        {project && allowed("domain.project.remove") && (
+          <DomainProjectActions />
+        )}
+      </section>
+    </>
+  );
+}
+
 function WorkspacePage({
   item,
   options,
@@ -136,7 +266,9 @@ function WorkspacePage({
     !projectId &&
     !catalogTabs.includes(tab) &&
     tab !== "projects" &&
-    tab !== "discussion";
+    tab !== "discussion" &&
+    tab !== "history" &&
+    tab !== "settings";
   const ready = !missing.length && !needsProject;
   const [data, setData] = useState<Row>();
   const offset = Math.max(
@@ -192,7 +324,7 @@ function WorkspacePage({
         if (projectId && next.active_project?.id !== projectId)
           throw new Error("所选项目不可用，请重新选择。");
         const selection =
-          tab === "settings"
+          tab === "settings" && projectId
             ? await request(
                 "query.project_configuration",
                 { project_id: projectId, view: "selection" },
@@ -248,7 +380,9 @@ function WorkspacePage({
         <header className="panel-heading">
           <div>
             <h2>执行与交付</h2>
-            <p className="muted">选择项目或新建项目后即可查看工作流执行与交付记录。</p>
+            <p className="muted">
+              选择项目或新建项目后即可查看工作流执行与交付记录。
+            </p>
           </div>
           {onCreate && (
             <button type="button" className="primary" onClick={onCreate}>
@@ -351,10 +485,10 @@ function WorkspacePage({
         return <ProjectImprovement request={request} projectId={project.id} />;
       case "history":
         return (
-          <CallHistory
-            request={request}
+          <HistoryPage
             project={props.project}
-            historyScope="project"
+            onCreate={onCreate}
+            createLabel={options.createLabel}
           />
         );
       case "requests":
@@ -458,14 +592,14 @@ function WorkspacePage({
         );
       case "settings":
         return (
-          <>
-            {options.projectSettings && <options.projectSettings />}
-            <DomainTeamSettings
-              project={props.project!}
-              selection={data!.selection}
-              refresh={props.refresh}
-            />
-          </>
+          <SettingsPage
+            project={props.project}
+            selection={data!.selection}
+            refresh={props.refresh}
+            projectSettings={options.projectSettings}
+            onCreate={onCreate}
+            createLabel={options.createLabel}
+          />
         );
       default:
         return <DomainCatalogPage tab={tab} {...props} />;

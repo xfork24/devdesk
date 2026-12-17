@@ -29,7 +29,7 @@ test("两个前端独立显示项目仓库位置，刷新继续使用标签页 U
     await expect(page.getByLabel("数据目录")).toHaveCount(0);
   }
   await expect(
-    page.getByRole("button", { name: "设置", exact: true }),
+    page.getByRole("button", { name: "项目设置", exact: true }),
   ).toBeVisible();
   const paths = ["A", "B"].map((name) =>
     join(tmpdir(), `devdesk-isolated-${name}`, "repository"),

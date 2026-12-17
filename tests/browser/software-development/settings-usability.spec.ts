@@ -89,7 +89,7 @@ test("反馈位于当前行左侧且无背景框，新建入口位于左侧顶�
       });
     return route.fallback();
   });
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const login = page.getByRole("button", { name: "检查登录状态", exact: true });
   await login.click();
   await rowFeedback(login, "Codex OAuth 已登录");

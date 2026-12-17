@@ -134,14 +134,13 @@ const { Page: RuntimeSettings, preload: loadRuntimeSettings } = deferPage(() =>
 );
 
 const navigationChunks: Record<string, () => Promise<unknown>> = {
-  projects: loadProjectSettings,
   workflows: loadConfigurationPage,
   components: loadConfigurationPage,
   actors: loadConfigurationPage,
   definitions: loadConfigurationPage,
   discussion: loadRoleConversation,
   history: loadCallHistory,
-  settings: loadRuntimeSettings,
+  settings: () => Promise.all([loadProjectSettings(), loadRuntimeSettings()]),
 };
 
 function preloadPage(tab: string) {
@@ -152,7 +151,7 @@ function preloadPage(tab: string) {
 }
 
 function initialCatalogQuery(tab: string, projectId?: string) {
-  if (tab === "projects" || tab === "workflows")
+  if (tab === "settings" || tab === "workflows")
     return configurationIndexParams(projectId);
   if (tab !== "components") return;
   const selected = selectedConfigurationTab("foundations");
@@ -400,10 +399,10 @@ function routeTabValue(
   params: Readonly<Record<string, string>>,
   fallback = "overview",
 ) {
-  const tab = params.tab;
+  // 项目管理已并入项目设置；旧深链继续有效。
+  const tab = params.tab === "projects" ? "settings" : params.tab;
   return [
     "overview",
-    "projects",
     "workflows",
     "actors",
     "discussion",
@@ -881,7 +880,7 @@ function App({
       const { signal } = controller;
       try {
         const configurationPage =
-          ["projects", "workflows", "actors", "components"].includes(tab) ||
+          ["settings", "workflows", "actors", "components"].includes(tab) ||
           (tab === "discussion" && !workspaceFeatureId && !taskFilter);
         const needsEntities =
           tab === "overview" || tab === "execution" || !!workspaceFeatureId;
@@ -1275,7 +1274,7 @@ function App({
         )
           return;
         if (
-          ["projects", "workflows", "actors", "components"].includes(
+          ["settings", "workflows", "actors", "components"].includes(
             page.tab,
           ) ||
           (page.tab === "discussion" && !page.featureId && !page.taskFilter)
@@ -1598,8 +1597,8 @@ function App({
                   });
       if (feedback) publishActionFeedback(feedbackTarget, "操作已保存");
       if (method === "domain.project.create") {
-        setTab("projects");
-        resetProjectView(result.id, "projects");
+        setTab("settings");
+        resetProjectView(result.id, "settings");
       } else {
         await load(true);
         if (method === "domain.workflow.start" || method === "workflow.start") {
@@ -1817,13 +1816,12 @@ function App({
   const nav = [
     ["overview", "工作总览", LayoutDashboard, "overview"],
     ["execution", "执行与交付", Workflow, "workflow"],
-    ["projects", "项目管理", Layers3, "projects"],
     ["discussion", "角色讨论", FileText, "discussion"],
     ["workflows", "流程与规范", Workflow, "workflow"],
     ["actors", "角色与代理", Library, "library"],
     ["components", "基础组件", Settings, "settings"],
     ["history", "历史记录", History, "history"],
-    ["settings", "设置", Settings, "settings"],
+    ["settings", "项目设置", Layers3, "settings"],
   ] as const;
   function selectTab(id: (typeof nav)[number][0]) {
     preloadPage(id);
@@ -1870,7 +1868,7 @@ function App({
               preloadPage(id);
               if (
                 [
-                  "projects",
+                  "settings",
                   "workflows",
                   "actors",
                   "components",
@@ -1887,7 +1885,7 @@ function App({
               preloadPage(id);
               if (
                 [
-                  "projects",
+                  "settings",
                   "workflows",
                   "actors",
                   "components",
@@ -2104,11 +2102,11 @@ function App({
           {project &&
             repositoryReady &&
             data?.configuration_ready === false &&
-            tab !== "projects" && (
+            tab !== "settings" && (
               <div className="notice">
                 项目待配置：已提供默认 Workflow、Role Agent
-                和规范，可在项目管理中采用或调整。
-                <ActionButton onClick={() => setTab("projects")}>
+                和规范，可在项目设置中采用或调整。
+                <ActionButton onClick={() => setTab("settings")}>
                   配置项目
                 </ActionButton>
               </div>
@@ -2131,7 +2129,9 @@ function App({
                             ? "锁定规范与身份，为每次执行建立确定起点。"
                             : tab === "history"
                               ? "持久记录命令、执行边界与关键决定。"
-                              : "内核数据与执行能力。",
+                              : tab === "settings"
+                                ? "管理项目、团队配置、仓库连接与运行能力。"
+                                : "内核数据与执行能力。",
                 )}
               </p>
             </div>
@@ -2603,7 +2603,7 @@ function App({
                 refresh={load}
               />
             )}
-          {tab === "projects" && (data?.total_projects || 0) > 50 && (
+          {tab === "settings" && (data?.total_projects || 0) > 50 && (
             <Pagination
               page={projectPage}
               setPage={(page) => {
@@ -2612,9 +2612,9 @@ function App({
               hasMore={(projectPage + 1) * 50 < (data?.total_projects || 0)}
             />
           )}
-          {data && tab === "projects" && (
+          {data && tab === "settings" && (
             <ProjectSettings
-              key={`projects:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
+              key={`settings:${projectId || "global"}:${catalogGeneration}:${configurationSession}:${directoryRevision}`}
               epoch={domain.epoch}
               bootstrap={data}
               request={configurationRequest}
@@ -2622,12 +2622,12 @@ function App({
               refresh={load}
               register={(payload) => registerProject(rpc, domain, payload)}
               onOpen={async (id) => {
-                setTab("projects");
-                openProject(id, "projects");
+                setTab("settings");
+                openProject(id, "settings");
               }}
             />
           )}
-          {projectId && tab === "projects" && (
+          {projectId && tab === "settings" && (
             <WorkflowDelegations
               key={projectId}
               projectId={projectId}

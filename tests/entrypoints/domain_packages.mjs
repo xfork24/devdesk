@@ -537,7 +537,7 @@ try {
   await openManagement(page);
   await workbenchButton.click();
   await softwareNav(page)
-    .getByRole("button", { name: "设置", exact: true })
+    .getByRole("button", { name: "项目设置", exact: true })
     .click();
   const dataPanel = page
     .locator("main.sd-settings-page > section.panel")
@@ -877,7 +877,7 @@ try {
   const settingsId = "software-development.engineering-settings";
   for (const tab of [page, second]) {
     await softwareNav(tab)
-      .getByRole("button", { name: "设置", exact: true })
+      .getByRole("button", { name: "项目设置", exact: true })
       .click();
     await tab.getByRole("heading", { name: "数据与运行" }).waitFor();
   }
@@ -966,7 +966,7 @@ try {
     await page
       .getByText("GitHub 已接入", { exact: true })
       .waitFor({ timeout: 120_000 });
-    await page.getByRole("button", { name: "项目管理", exact: true }).click();
+    await page.getByRole("button", { name: "项目设置", exact: true }).click();
     await page.getByLabel("基础 Standard", { exact: true }).waitFor();
     assert.equal(
       await page.getByLabel("基础 Standard", { exact: true }).inputValue(),
@@ -1200,7 +1200,7 @@ try {
     // The removal slot clears the project and the page keeps its view: the
     // projects page now lists what is left.
     await page
-      .getByRole("heading", { name: "项目管理", exact: true, level: 1 })
+      .getByRole("heading", { name: "项目设置", exact: true, level: 1 })
       .waitFor();
     await projectCard(second, retainedRepository).waitFor();
     await projectCard(second).waitFor({ state: "detached" });
@@ -1210,7 +1210,7 @@ try {
       ),
     );
     await softwareNav(page)
-      .getByRole("button", { name: "项目管理", exact: true })
+      .getByRole("button", { name: "项目设置", exact: true })
       .click();
     await projectCard(page, retainedRepository).waitFor();
     await projectCard(page).waitFor({ state: "detached" });

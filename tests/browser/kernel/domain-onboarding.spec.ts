@@ -436,6 +436,18 @@ test.describe("接入工作台", () => {
     await expect(
       frame.getByText("Business Interview & Requirements Clarification", { exact: true }).first(),
     ).toBeVisible();
+    // 未选择项目时，历史记录和项目设置也有默认页面。
+    await section("历史记录");
+    await expect(
+      frame.getByRole("button", { name: "查看全局历史" }),
+    ).toBeVisible();
+    await section("项目设置");
+    await expect(
+      frame.getByText("请先创建项目，或从左侧选择项目。"),
+    ).toBeVisible();
+    await expect(
+      frame.getByRole("button", { name: "打开内核设置" }),
+    ).toBeVisible();
     await section("领域接入");
     await title.fill("现场作业记录");
     await button.click();

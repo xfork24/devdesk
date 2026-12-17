@@ -125,15 +125,14 @@ test("五组导航与默认配置完整，Role 独立编辑且不派生 Agent", 
   ).toHaveText([
     "工作总览",
     "执行与交付",
-    "项目管理",
     "角色讨论",
     "流程与规范",
     "角色与代理",
     "基础组件",
     "历史记录",
-    "设置",
+    "项目设置",
   ]);
-  await page.getByRole("button", { name: "项目管理", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
     page.getByText("默认配置已准备好", { exact: true }),
   ).toBeVisible();

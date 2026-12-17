@@ -120,7 +120,7 @@ test("Harness 服务商凭据独立，Ollama 免密且模型草稿可保存", as
       },
     });
   });
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const credentials = page.getByRole("region", {
     name: "模型服务商与凭据",
     exact: true,
@@ -323,7 +323,7 @@ test("统一凭据区块可向真实 Host 读取全部 5 个非 Codex Harness �
     await page.getByRole("button", { name: "初始化 / 打开数据集" }).click();
     await expect(page.getByLabel("数据目录")).toHaveCount(0);
   }
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const credentials = page.getByRole("region", {
     name: "模型服务商与凭据",
     exact: true,

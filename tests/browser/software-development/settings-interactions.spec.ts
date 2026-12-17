@@ -83,7 +83,7 @@ test("MiniMax 默认选择、行左侧反馈、自动模型目录与原生工具
     } else return route.fallback();
     return route.fulfill({ json: { jsonrpc: "2.0", id: call.id, result } });
   });
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(page.getByLabel("运行时后端", { exact: true })).toHaveValue(
     "dsh",
   );

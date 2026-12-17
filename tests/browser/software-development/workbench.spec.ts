@@ -264,7 +264,7 @@ test("打开 GitHub 项目自动接入，完成前阻止工程操作，重载保
   );
   fixture.ready();
   await expect(page.getByText("GitHub 已接入", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "GitHub 仓库状态", exact: true }),
   ).toHaveCount(0);
@@ -365,7 +365,7 @@ test("完整 Agent 无需手工登记安装，显示准备及失败原因", asyn
   await expect(
     page.getByRole("status").filter({ hasText: "Docker 连接失败" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /登记.*镜像|登记本机/ }),
   ).toHaveCount(0);
@@ -399,7 +399,7 @@ test("未接入 GitHub 的后端项目不进入 Web 项目列表和工程内容"
   await expect(
     page.getByRole("button", { name: "新 Feature", exact: true }),
   ).toBeDisabled();
-  for (const name of ["工作总览", "执行与交付", "角色与代理", "设置"]) {
+  for (const name of ["工作总览", "执行与交付", "角色与代理", "项目设置"]) {
     await page.getByRole("button", { name, exact: true }).click();
     await expect(page.locator("body")).not.toContainText(
       /Simulation mode|模拟项目|模拟场景|origin=simulated|sim-harness|模拟工程执行身份/,
@@ -490,13 +490,13 @@ test("真实接入设置偏好、密钥表单与浏览器 OAuth 链接", async (
       });
     } else await route.continue();
   });
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const defaultHarness = page.getByLabel("默认 Agent Harness", { exact: true });
   await defaultHarness.selectOption("dsh");
   await expect(defaultHarness).toHaveValue("dsh");
   await expect(defaultHarness).toBeEnabled();
   await page.reload();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(defaultHarness).toHaveValue("dsh");
   const dsh = page.getByRole("region", {
     name: "模型服务商与凭据",
@@ -535,7 +535,7 @@ test("真实接入设置偏好、密钥表单与浏览器 OAuth 链接", async (
   );
   await popup.close();
   await page.reload();
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await page.evaluate(() => {
     window.open = () => null;
   });
@@ -589,7 +589,7 @@ test("凭据状态后台刷新期间仍可输入，并沿用编辑开始时的�
     });
   });
   try {
-    await page.getByRole("button", { name: "设置", exact: true }).click();
+    await page.getByRole("button", { name: "项目设置", exact: true }).click();
     const settings = page.getByRole("region", {
       name: "模型服务商与凭据",
       exact: true,
@@ -622,7 +622,7 @@ test("设置移除权限编辑，基础组件提供版本化权限且拒绝旧�
   page,
 }) => {
   await ensureSetup(page);
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Permission 定义与版本绑定" }),
   ).toHaveCount(0);

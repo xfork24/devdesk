@@ -305,7 +305,7 @@ test("网页登录展示阶段并可在准备阶段取消", async ({ page }) => 
     await route.fallback();
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   await page.getByRole("button", { name: "网页登录", exact: true }).click();
   await expect(page.getByText(/校验本地缓存 · 已用/)).toBeVisible();
   await page.getByRole("button", { name: "取消登录准备", exact: true }).click();
@@ -347,7 +347,7 @@ test("授权地址返回后立即打开新页，工作区刷新不阻塞", async
     await route.fallback();
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "设置", exact: true }).click();
+  await page.getByRole("button", { name: "项目设置", exact: true }).click();
   const opened = page.waitForEvent("popup");
   await page.getByRole("button", { name: "网页登录", exact: true }).click();
   const authorization = await opened;
@@ -1310,9 +1310,7 @@ test("项目默认调度与 Profile 保存恢复，已配置项目不提示默�
   await page.reload();
   await expect(mode).toHaveValue("agent_auto");
   // The rejected draft survives locally. The saved project must keep its authority.
-  await expect(profile).toHaveValue(
-    "builtin-permission-harness-read-only:2",
-  );
+  await expect(profile).toHaveValue("builtin-permission-harness-read-only:2");
   const unchanged = await rpc(page, "query.project_configuration", {
     project_id: project.id,
   });
