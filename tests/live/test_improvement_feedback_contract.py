@@ -47,14 +47,15 @@ class ImprovementFeedbackContractTests(unittest.TestCase):
                 with self.subTest(workflow=workflow, value=value):
                     self.assertFalse(validator.is_valid(value))
 
-    def test_published_legacy_contract_is_retained_unchanged(self):
-        legacy = next(source for source in self.sources
-                      if source['identity'] == 'software-development.delivery-workflow-improvement-result'
-                      and source['revision'] == 1)
-        self.assertEqual(legacy['data']['content_schema'], {
+    def test_factory_catalog_publishes_only_current_result_contract(self):
+        results = [source for source in self.sources
+                   if source['identity'] == 'software-development.delivery-workflow-improvement-result']
+        self.assertEqual([source['revision'] for source in results], [2])
+        self.assertEqual(results[0]['data']['content_schema'], {
             'type': 'object', 'required': ['request_id', 'outcome'],
             'properties': {'request_id': {'type': 'string'},
-                           'outcome': {'enum': ['accepted', 'rejected', 'adopted_use_failed']}}
+                           'outcome': {'enum': ['accepted', 'rejected', 'blocked',
+                                                'inconclusive', 'adopted_use_failed']}}
         })
 
 

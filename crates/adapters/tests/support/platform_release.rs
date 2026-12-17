@@ -90,8 +90,7 @@ impl Trial {
               "arguments":{"type_ref":{"type":"constant","value":WORK},
                 "items":{"type":"source","source":{"step":"propose","port":"candidate","pointer":"/items"}}}},
             "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}});
-        doc["steps"][0]["harness_permission_ref"] =
-            json!("builtin-permission-harness-read-only:2");
+        doc["steps"][0]["harness_permission_ref"] = json!("builtin-permission-harness-read-only:2");
         doc["steps"][0]["sandbox_permission_ref"] = json!("builtin-permission-sandbox-read-only:1");
         doc["steps"].as_array_mut().unwrap().push(register.clone());
         let proposal = publish("Platform proposal", doc);

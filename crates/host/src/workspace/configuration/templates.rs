@@ -298,9 +298,11 @@ impl Workspace {
             if !project_has_all_domain {
                 pristine = false;
             }
-            for r in s.governance.iter().filter(|r| {
-                template_definition_kind(&r.r#type) && template_record_current(&s, r)
-            }) {
+            for r in s
+                .governance
+                .iter()
+                .filter(|r| template_definition_kind(&r.r#type) && template_record_current(&s, r))
+            {
                 let is_core_factory = template_catalog_member(&s, r)
                     .is_some_and(|m| m.data["source_hash"] == template_source_hash(r));
                 let is_domain_factory = factory_sources.get(&r.id) == Some(&r.source());
@@ -568,7 +570,6 @@ impl Workspace {
                     &fingerprint,
                     &preview,
                     &domain.namespace,
-                    Self::domain_template_counts(&domain.records),
                     preserve_changed,
                     &permission_profiles::permission_contract,
                 )?;
@@ -1569,7 +1570,12 @@ mod tests {
         assert_eq!(ob_preview["restore_counts"]["capability"], 163);
 
         // Revise a role in the onboarding domain and also revise a role in the software domain.
-        let epoch = w.domain_packages().unwrap().active_epoch().unwrap().unwrap();
+        let epoch = w
+            .domain_packages()
+            .unwrap()
+            .active_epoch()
+            .unwrap()
+            .unwrap();
         let ob_roles = w
             .dispatch_public_rpc(
                 "query.roles",
@@ -1581,7 +1587,12 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .find(|r| r["id"].as_str().unwrap().starts_with(&format!("{onboarding_id}.")))
+            .find(|r| {
+                r["id"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with(&format!("{onboarding_id}."))
+            })
             .unwrap()["id"]
             .as_str()
             .unwrap()
@@ -1636,9 +1647,15 @@ mod tests {
         assert_eq!(reset["changed"], true);
 
         let global = w.global.snapshot().unwrap();
-        assert!(global.configuration(edited_ob["id"].as_str().unwrap()).is_err());
         assert!(
-            global.configuration(edited_sd["id"].as_str().unwrap()).is_ok(),
+            global
+                .configuration(edited_ob["id"].as_str().unwrap())
+                .is_err()
+        );
+        assert!(
+            global
+                .configuration(edited_sd["id"].as_str().unwrap())
+                .is_ok(),
             "resetting onboarding must leave software domain overrides untouched"
         );
         let ob_after = w

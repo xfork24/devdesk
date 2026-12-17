@@ -656,9 +656,9 @@ fn value_references_any(value: &Value, namespace: &str, ids: &BTreeSet<String>) 
         Value::Array(items) => items
             .iter()
             .any(|v| value_references_any(v, namespace, ids)),
-        Value::Object(map) => map
-            .iter()
-            .any(|(k, v)| k.starts_with(namespace) || ids.contains(k) || value_references_any(v, namespace, ids)),
+        Value::Object(map) => map.iter().any(|(k, v)| {
+            k.starts_with(namespace) || ids.contains(k) || value_references_any(v, namespace, ids)
+        }),
         _ => false,
     }
 }

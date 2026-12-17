@@ -201,7 +201,6 @@ impl Engine {
         fingerprint: &str,
         preview: &Value,
         namespace: &str,
-        domain_counts: std::collections::BTreeMap<String, usize>,
         preserve_changed: bool,
         contract: &dyn Fn(&ProjectState, &PermissionTargetRef) -> Result<String>,
     ) -> Result<Value> {
@@ -215,6 +214,9 @@ impl Engine {
             json!(template_catalog_generation(&before.state)) == preview["generation"],
             "目录代次已变化，请重新预演",
         )?;
+        let domain_counts: std::collections::BTreeMap<String, usize> =
+            serde_json::from_value(preview["restore_counts"].clone())
+                .map_err(|error| err("invalid_params", error.to_string()))?;
         let mut next = before.state.as_ref().clone();
         let update = c.payload["preserve_custom"] == true;
         let bundle_version = preview["bundle_version"].as_str().unwrap_or("");

@@ -58,7 +58,9 @@ test("基础组件列出当前 Host 的 L1 能力和方法，不发送识别材�
   await catalog.getByLabel("搜索扩展能力").fill("pdf_merge");
   await expect(catalog.locator(".configuration-list button")).toHaveCount(1);
   await catalog.getByRole("button", { name: "刷新能力目录" }).click();
-  await expect(catalog.getByRole("button", { name: /OCR Recognition/ })).toBeVisible();
+  await expect(
+    catalog.getByRole("button", { name: /OCR Recognition/ }),
+  ).toBeVisible();
   await page.reload();
   await expect(tab).toHaveAttribute("aria-selected", "true");
   expect(calls).toEqual([]);

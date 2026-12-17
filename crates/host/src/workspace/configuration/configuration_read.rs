@@ -450,14 +450,30 @@ impl Workspace {
                 match method {
                     "query.configuration_index" => configuration_index(&view, params, project),
                     "query.configuration_records" => configuration_records(&view, params, project),
-                    "query.configuration_usage" => configuration_reference_usages(&view, params, project),
-                    "query.configuration_defaults" if params["view"]=="selection" => pinned.configuration_default_selection(project),
+                    "query.configuration_usage" => {
+                        configuration_reference_usages(&view, params, project)
+                    }
+                    "query.configuration_defaults" if params["view"] == "selection" => {
+                        pinned.configuration_default_selection(project)
+                    }
                     "query.configuration_defaults" => pinned.configuration_defaults(project),
-                    "query.project_configuration" if params["view"]=="selection" => project_configuration_context(&view,project),
+                    "query.project_configuration" if params["view"] == "selection" => {
+                        project_configuration_context(&view, project)
+                    }
                     "query.template_catalog" => self.template_catalog_query(&view.state, params),
-                    "query.permission_resources" => self.permission_resource_api_at(method,params,Some(view.clone()),Some(global.state.as_ref()),RequestOrigin::Client).expect("permission read"),
-                    "query.configurations" | "query.workflows" if local => local_directory(&view,&global,method,params,project),
-                    _ => pinned.query(method,&compute_params,self.global.concurrency()?),
+                    "query.permission_resources" => self
+                        .permission_resource_api_at(
+                            method,
+                            params,
+                            Some(view.clone()),
+                            Some(global.state.as_ref()),
+                            RequestOrigin::Client,
+                        )
+                        .expect("permission read"),
+                    "query.configurations" | "query.workflows" if local => {
+                        local_directory(&view, &global, method, params, project)
+                    }
+                    _ => pinned.query(method, &compute_params, self.global.concurrency()?),
                 }
             })?;
             performance::record(

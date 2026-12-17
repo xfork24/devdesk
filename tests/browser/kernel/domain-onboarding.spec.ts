@@ -434,7 +434,11 @@ test.describe("接入工作台", () => {
     await tab("Internal Tools");
     await tab("Skills");
     await expect(
-      frame.getByText("Business Interview & Requirements Clarification", { exact: true }).first(),
+      frame
+        .getByText("Business Interview & Requirements Clarification", {
+          exact: true,
+        })
+        .first(),
     ).toBeVisible();
     // 未选择项目时，历史记录和项目设置也有默认页面。
     await section("历史记录");
@@ -476,7 +480,11 @@ test.describe("接入工作台", () => {
     await expect(frame.getByLabel("Agent", { exact: true })).toHaveValue(
       "domain-onboarding.agent.role.analyst:2",
     );
-    await expect(frame.getByText(/Business Interview & Requirements Clarification/).first()).toBeVisible();
+    await expect(
+      frame
+        .getByText(/Business Interview & Requirements Clarification/)
+        .first(),
+    ).toBeVisible();
     await shot("discussion");
     if (!offlineDocker) {
       await frame.getByRole("button", { name: "开始 / 续用讨论" }).click();
@@ -486,12 +494,20 @@ test.describe("接入工作台", () => {
         "",
       );
     }
-    await frame.getByRole("link", { name: "查看 Business Interview & Requirements Clarification" }).click();
+    await frame
+      .getByRole("link", {
+        name: "查看 Business Interview & Requirements Clarification",
+      })
+      .click();
     await expect(
       frame.getByRole("tab", { name: "Skills", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
     await expect(
-      frame.getByText("Business Interview & Requirements Clarification", { exact: true }).first(),
+      frame
+        .getByText("Business Interview & Requirements Clarification", {
+          exact: true,
+        })
+        .first(),
     ).toBeVisible();
     expect(errors).toEqual([]);
   });

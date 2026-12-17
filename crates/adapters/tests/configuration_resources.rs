@@ -974,9 +974,8 @@ fn factory_matrix_binds_every_worker_and_root_manager_to_the_exact_model() {
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(specialists.len(), 2);
     for target in ["test-method", "workflow"] {
-        let reference = format!(
-            "software-development.capability-{target}-improvement-gpt-6-2-sol-codex:2"
-        );
+        let reference =
+            format!("software-development.capability-{target}-improvement-gpt-6-2-sol-codex:2");
         assert!(specialist_refs.contains(reference.as_str()), "{reference}");
     }
     let bindings = defaults["role_agent_bindings"].as_object().unwrap();

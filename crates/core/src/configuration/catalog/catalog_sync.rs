@@ -235,8 +235,10 @@ impl Engine {
         retain_closed_governance(&mut records, &allowed, &|target, present| {
             !present.contains(target)
         })?;
-        let mut temp = ProjectState::default();
-        temp.governance = records;
+        let mut temp = ProjectState {
+            governance: records,
+            ..ProjectState::default()
+        };
         let generation = template_catalog_generation(&known.state);
         let mut adopted = Vec::new();
         for source in domain_sources {
