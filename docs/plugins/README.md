@@ -2,7 +2,7 @@
 
 DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确定性处理器与工作台界面通过独立的**领域包（Domain Package）**交付。L2 领域服务负责业务规则与交付，L3 领域前端负责交互。自带 L3 可随包发布，外部 L3 可独立部署。
 
-[发行清单](../../scripts/release/domains.json)列出三包。前两包在主仓开发，日报从独立仓库的精确提交构建。安装、激活和项目访问授权分别管理。
+[发行清单](../../scripts/release/domains.json)列出三包。前两包在主仓开发，日报从清单 `path` 指定的独立仓库目录构建。安装、激活和项目访问授权分别管理。
 
 - **[领域接入包（`domain-onboarding`）](domain-onboarding.md)** 通过 SDK 生成七个岗位和接入工作台，支持业务复盘、建模、委托和试装发布。已有[分项记录](../plans/domain-onboarding/COVERAGE.md)，[P5 整体验收](../plans/domain-onboarding/P5.md)待执行。
 - **[软件开发领域（`software-development`）](software-development.md)** 使用 L1 工程扩展 `engineering.git/1`、`engineering.tests/1` 和受控删除 RPC `domain.entity.purge`，支持 Git 仓库、独立 Red/Green 测试、项目回归与 Pull Request 交付。
@@ -18,14 +18,13 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 
 ## 独立构建与打包
 
-本仓两个包各有 `build.py`，可用 `DEVDESK_SDK` 指定已解压的 SDK。独立日报包在发行时从 `DEVDESK_REPORT_SOURCE` 的 HEAD 校验源提交，仅打包该提交中的受版本控制文件，在临时目录内运行 `build.sh`。
+本仓两个包各有 `build.py`，可用 `DEVDESK_SDK` 指定已解压的 SDK。独立日报包从[发行清单](../../scripts/release/domains.json)配置的 `path`（或 `DEVDESK_REPORT_SOURCE`）的 Git HEAD 导出受版本控制文件，在临时目录内运行 `build.sh` 并记录实际提交与内容摘要。
 
 ### 发布脚本一键打包
 
-先检出[发行清单](../../scripts/release/domains.json)锁定的日报提交。单独构建平台、软件开发和领域接入无需日报源码。
+独立日报仓库目录在[发行清单](../../scripts/release/domains.json)的 `path` 字段配置。单独构建平台、软件开发和领域接入无需日报源码。
 
 ```bash
-export DEVDESK_REPORT_SOURCE=/path/to/chec-integration-test
 export DEVDESK_RELEASE_OUT="$(mktemp -d)"
 ./scripts/release/package.sh software-development domain-onboarding pile-driving-report
 python3 scripts/release/domains.py verify "$DEVDESK_RELEASE_OUT"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resolve the release set, build a pinned external source and verify signed or unsigned contents."""
+"""Resolve the release set, build an external domain source and verify signed or unsigned contents."""
 import argparse
 import hashlib
 import json
@@ -26,29 +26,59 @@ def run(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
+def external_checkout(name):
+    item = DOMAINS[name]
+    override = os.environ.get('DEVDESK_REPORT_SOURCE')
+    if override:
+        checkout = Path(override).resolve()
+    else:
+        raw = item.get('path')
+        check(raw, f'Configure path for {name} in scripts/release/domains.json')
+        path = Path(raw)
+        checkout = (path if path.is_absolute() else ROOT / path).resolve()
+    check(checkout.is_dir(), f'Missing external domain repository for {name}: {checkout}')
+    return checkout
+
+
+def external_head(checkout, name):
+    try:
+        ref = run('git', '-C', checkout, 'rev-parse', 'HEAD')
+        raw = run('git', '-C', checkout, 'show', f'{ref}:domain.json')
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(f'Invalid domain Git repository for {name}: {checkout}') from exc
+    manifest = json.loads(raw)
+    check(manifest.get('id') == name and isinstance(manifest.get('version'), str) and manifest['version'],
+          f'Unexpected domain manifest in {checkout}: {name}')
+    return ref, manifest['version']
+
+
 def version(name):
     item = DOMAINS[name]
+    if 'repository' in item:
+        return external_head(external_checkout(name), name)[1]
     return item.get('version') or run(sys.executable, ROOT / item['builder'], '--version')
 
 
 def source(name):
     item = DOMAINS[name]
     if 'repository' in item:
-        return item
+        ref, ver = external_head(external_checkout(name), name)
+        return {'repository': item['repository'], 'builder': item['builder'], 'version': ver, 'commit': ref}
     return dict(item, version=version(name), repository=os.environ.get('GITHUB_REPOSITORY', 'xfork24/devdesk'),
                 commit=os.environ.get('GITHUB_SHA') or run('git', '-C', ROOT, 'rev-parse', 'HEAD'))
 
 
-def archive_name(name):
-    return f'{name}-{version(name)}.zip'
+def archive_name(name, ver=None):
+    return f'{name}-{ver or version(name)}.zip'
 
 
-def payload(path, name):
+def payload(path, name, expected_version=None):
     """Never hash domain.sig.json. The release signature is added after independent comparison."""
     digest = hashlib.sha256()
     with ZipFile(path) as archive:
         manifest = json.loads(archive.read('manifest.json'))
-        check((manifest['id'], manifest['version']) == (name, version(name)), f'Wrong domain or version: {path}')
+        ver = expected_version if expected_version is not None else version(name)
+        check((manifest['id'], manifest['version']) == (name, ver), f'Wrong domain or version: {path}')
         files = set(manifest['files']) | {'manifest.json'}
         check(len(archive.namelist()) == len(set(archive.namelist())) and
               set(archive.namelist()) - {'domain.sig.json'} == files, f'Unexpected files: {path}')
@@ -57,19 +87,13 @@ def payload(path, name):
             sha = hashlib.sha256(value).hexdigest()
             check(key == 'manifest.json' or manifest['files'][key] == sha, f'Invalid digest: {path} {key}')
             digest.update(f'{key}\0{len(value)}\0{sha}\n'.encode())
-    actual = digest.hexdigest()
-    check(DOMAINS[name].get('payload_sha256', actual) == actual, f'Unexpected locked content: {name}')
-    return actual
+    return digest.hexdigest()
 
 
 def build_external(name, output):
     item = DOMAINS[name]
-    ref = item['commit']
-    check(re.fullmatch('[a-f0-9]{40}', ref), 'A full Git commit is required')
-    location = os.environ.get('DEVDESK_REPORT_SOURCE')
-    check(location, 'Set DEVDESK_REPORT_SOURCE to a checkout of ' + item['repository'] + '@' + ref)
-    checkout = Path(location).resolve()
-    check(run('git', '-C', checkout, 'rev-parse', 'HEAD') == ref, 'Unexpected domain Git commit: ' + name)
+    checkout = external_checkout(name)
+    ref, ver = external_head(checkout, name)
     # Never package ignored build results, local edits or an untracked ZIP from the supplied directory.
     with tempfile.TemporaryDirectory(prefix='devdesk-release-source-') as directory:
         project = Path(directory) / 'source'
@@ -78,37 +102,63 @@ def build_external(name, output):
         with tarfile.open(tar) as stream:
             stream.extractall(project, filter='data')
         manifest = json.loads((project / 'domain.json').read_text())
-        check((manifest['id'], manifest['version']) == (name, item['version']), 'Invalid pinned manifest')
+        check((manifest['id'], manifest['version']) == (name, ver), 'Invalid domain manifest')
         sdk = Path(os.environ.get('DEVDESK_SDK') or ROOT / 'sdk/domain').resolve()
         env = {**os.environ, 'DEVDESK_SDK': str(sdk), 'DEVDESK_PYTHON': sys.executable}
         subprocess.run(['bash', project / item['builder']], env=env, cwd=project, check=True)
-        built = project / 'dist' / archive_name(name)
-        payload(built, name)
+        built = project / 'dist' / archive_name(name, ver)
+        payload(built, name, ver)
         shutil.copyfile(built, output)
 
 
 def verify(directory):
-    expected = {archive_name(name) for name in DOMAINS}
     actual = {p.name for p in directory.glob('*.zip')}
-    check(actual == expected, f'Release domain set mismatch: {sorted(actual ^ expected)}')
+    resolved = {}
+    for name, item in DOMAINS.items():
+        if 'repository' in item:
+            matches = sorted(directory.glob(f'{name}-*.zip'))
+            if len(matches) == 1:
+                resolved[name] = matches[0]
+        else:
+            resolved[name] = directory / archive_name(name)
+    expected = {path.name for path in resolved.values()}
+    check(len(resolved) == len(DOMAINS) and actual == expected,
+          f'Release domain set mismatch: {sorted(actual ^ expected)}')
     records = {}
-    for name in DOMAINS:
-        path = directory / archive_name(name)
-        record = dict(source(name), payload_sha256=payload(path, name))
-        check(json.loads(path.with_suffix('.zip.source.json').read_text()) == record,
-              f'Stale package source or content: {name}')
+    for name, item in DOMAINS.items():
+        path = resolved[name]
+        receipt = json.loads(path.with_suffix('.zip.source.json').read_text())
+        if 'repository' in item:
+            with ZipFile(path) as archive:
+                ver = json.loads(archive.read('manifest.json'))['version']
+            check(path.name == archive_name(name, ver), f'Wrong domain or version: {path}')
+            commit = receipt.get('commit')
+            check(isinstance(commit, str) and re.fullmatch('[a-f0-9]{40}', commit),
+                  f'Stale package source or content: {name}')
+            record = {
+                'repository': item['repository'],
+                'builder': item['builder'],
+                'version': ver,
+                'commit': commit,
+                'payload_sha256': payload(path, name, ver),
+            }
+        else:
+            record = dict(source(name), payload_sha256=payload(path, name))
+        check(receipt == record, f'Stale package source or content: {name}')
         records[name] = record
     return records
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['list', 'build', 'record', 'verify'])
+    parser.add_argument('action', choices=['list', 'version', 'build', 'record', 'verify'])
     parser.add_argument('path', nargs='?', type=Path)
     parser.add_argument('--name', choices=DOMAINS)
     args = parser.parse_args()
     if args.action == 'list':
         print(*DOMAINS, sep='\n')
+    elif args.action == 'version':
+        print(version(args.name))
     elif args.action == 'verify':
         print(json.dumps(verify(args.path), indent=2))
     elif args.action == 'build':

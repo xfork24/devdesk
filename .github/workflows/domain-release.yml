@@ -111,25 +111,22 @@ jobs:
             /scripts/release/domains.json
             /scripts/release/domains.py
           persist-credentials: false
-      - name: Read the pinned external repository and commit
+      - name: Read the external repository
         if: matrix.domain == 'pile-driving-report'
         id: report
         shell: bash
         run: |
           python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
-          import json, re
+          import json
           lock = json.load(open("scripts/release/domains.json"))["pile-driving-report"]
           assert lock["repository"] == "xfork24/chec-integration-test"
-          assert re.fullmatch("[0-9a-f]{40}", lock["commit"])
-          for field in ("repository", "commit"):
-              print(field + "=" + lock[field])
+          print("repository=" + lock["repository"])
           PYTHON
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         if: matrix.domain == 'pile-driving-report'
         with:
           persist-credentials: false
           repository: ${{ steps.report.outputs.repository }}
-          ref: ${{ steps.report.outputs.commit }}
           path: external-report
           token: ${{ secrets.DEVDESK_REPORT_READ_TOKEN || github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -194,23 +191,20 @@ jobs:
           pattern: independent-domain-archive-*
           path: independent
           merge-multiple: true
-      - name: Read the pinned external repository and commit
+      - name: Read the external repository
         id: report
         shell: bash
         run: |
           python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
-          import json, re
+          import json
           lock = json.load(open("scripts/release/domains.json"))["pile-driving-report"]
           assert lock["repository"] == "xfork24/chec-integration-test"
-          assert re.fullmatch("[0-9a-f]{40}", lock["commit"])
-          for field in ("repository", "commit"):
-              print(field + "=" + lock[field])
+          print("repository=" + lock["repository"])
           PYTHON
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
           repository: ${{ steps.report.outputs.repository }}
-          ref: ${{ steps.report.outputs.commit }}
           path: external-report
           token: ${{ secrets.DEVDESK_REPORT_READ_TOKEN || github.token }}
       - run: pip install -r scripts/check/requirements.txt

@@ -55,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix='verify-domains-') as temp:
     unexpected.unlink()
     receipt = report.with_suffix('.zip.source.json')
     record = json.loads(receipt.read_text())
-    record['commit'] = '0' * 40
+    record['payload_sha256'] = '0' * 64
     receipt.write_text(json.dumps(record))
     verify(directory, 'Stale package source or content: pile-driving-report')
 
@@ -63,5 +63,5 @@ with tempfile.TemporaryDirectory(prefix='verify-domains-') as temp:
     wrong = subprocess.run([sys.executable, ROOT / 'scripts/release/domains.py', 'build', '--name',
                             'pile-driving-report', directory / 'wrong.zip'],
                            env={**os.environ, 'DEVDESK_REPORT_SOURCE': str(ROOT)}, capture_output=True, text=True)
-    assert wrong.returncode and 'Unexpected domain Git commit' in wrong.stderr, wrong.stderr
+    assert wrong.returncode and 'Invalid domain Git repository' in wrong.stderr, wrong.stderr
     print('refused unexpected report checkout')

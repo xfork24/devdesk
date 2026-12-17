@@ -31,8 +31,6 @@
 ./scripts/dev/build.sh
 ./scripts/dev/dev.sh --data ./data --port 4317
 ./scripts/check/check.sh
-# 联合构建和日报独立构建要求下列目录已检出 scripts/release/domains.json 锁定的提交
-export DEVDESK_REPORT_SOURCE=/path/to/chec-integration-test
 ./scripts/release/package.sh all
 ./scripts/release/package.sh host
 ./scripts/release/package.sh web
@@ -49,7 +47,7 @@ macOS 首次配置见 [Host 签名与钥匙串](../docs/crates/devdesk-adapters/
 
 ## 全量打包
 
-`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和[清单](release/domains.json)中的软件开发、领域接入、打桩日报。请将 `DEVDESK_REPORT_SOURCE` 指向已检出清单指定提交的独立仓库。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
+`./scripts/release/package.sh all` 依次构建 Host、Web Core、SDK 和[清单](release/domains.json)中的软件开发、领域接入、打桩日报。独立日报仓库的本地根目录直接配置在[清单](release/domains.json)的 `path` 字段中（支持绝对路径或相对本仓根目录的路径，也可通过 `DEVDESK_REPORT_SOURCE` 临时覆盖）。SDK 默认使用本次构建的 Host 导出能力目录，显式设置的 `DEVDESK_SDK_HOST` 优先。
 
 制品、`.sha256` 及领域包的 `.zip.source.json` 来源回执默认写入 `dist/`。可用 `DEVDESK_RELEASE_OUT` 指定空目录，避免混入旧包。联合构建会核对完整清单，也可以单独执行 `python3 scripts/release/domains.py verify dist`。
 

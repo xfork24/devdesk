@@ -33,7 +33,7 @@
 | `permissions/` | 8 个固定执行后端清单与 12 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
 | `plugins/software-development` | 软件开发领域包（`0.6.69`，默认 Standard 与 Feature v20，受托 v21，Task v17，14 个处理器，7 项内部研发服务，3 个 Web 贡献），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
 | `plugins/domain-onboarding` | 领域接入包（`0.5.1`），接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |
-| `scripts/release/domains.json` | 三包发行清单。独立日报仓库通过 `DEVDESK_REPORT_SOURCE` 指定，复核提交、包标识、版本和内容摘要 |
+| `scripts/release/domains.json` | 三包发行清单。独立日报仓库根目录配置在 `path` 字段（可用 `DEVDESK_REPORT_SOURCE` 覆盖），构建时从仓库 HEAD 读取版本与提交并记录内容摘要 |
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `schemas/`、`sql/` | 36 个离线 Draft 2020-12 JSON Schema 契约，SQLite 全局库（v25）与项目库（v65）结构及全局库 v24→v25 迁移脚本 |
 

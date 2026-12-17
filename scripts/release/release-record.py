@@ -16,7 +16,7 @@ patterns = (
     'devdesk-core-host-*-apple-darwin.tar.gz',
     'devdesk-core-web-*.tar.gz',
     'devdesk-domain-sdk-*.tar.gz',
-    *(archive_name(name) for name in domains),
+    *(archive_name(name, info['version']) for name, info in domains.items()),
 )
 artifacts = {}
 for pattern in patterns:

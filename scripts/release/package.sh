@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 usage() {
   printf 'Usage: %s TARGET [TARGET ...]\n' "$0"
   printf 'Targets: all, host, web, sdk, or a domain in scripts/release/domains.json\n'
-  printf '  all builds host, web, sdk and the three release domains (requires DEVDESK_REPORT_SOURCE)\n'
+  printf '  all builds host, web, sdk and the three release domains (uses scripts/release/domains.json)\n'
   printf '  host and all accept --profile size|speed|symbols for the Host\n'
   printf 'Example: %s all\n' "$0"
   printf 'Example: %s domain-onboarding web sdk\n' "$0"
@@ -160,7 +160,7 @@ package_target() {
       python3 scripts/release/archives.py create "$stage/$name" "$stage/$artifact"
       ;;
     pile-driving-report)
-      version=$(python3 -c 'import json;print(json.load(open("scripts/release/domains.json"))["pile-driving-report"]["version"])')
+      version=$("$plugin_python" scripts/release/domains.py version --name "$target")
       artifact="$target-$version.zip"
       "$plugin_python" scripts/release/domains.py build --name "$target" "$stage/$artifact"
       ;;
