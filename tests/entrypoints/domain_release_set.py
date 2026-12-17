@@ -44,20 +44,22 @@ with tempfile.TemporaryDirectory(prefix='verify-domains-') as temp:
     verify(directory)
     print('verified signatures and original payload digests on disposable copies')
 
-    report, = directory.glob('pile-driving-report-*.zip')
-    hidden = report.with_suffix('.hidden')
-    report.rename(hidden)
+    package = archives[0]
+    domain = json.loads(package.with_suffix('.zip.source.json').read_text())
+    name = package.name.removesuffix(f'-{domain["version"]}.zip')
+    hidden = package.with_suffix('.hidden')
+    package.rename(hidden)
     verify(directory, 'Release domain set mismatch')
-    hidden.rename(report)
+    hidden.rename(package)
     unexpected = directory / 'retired-example.zip'
-    shutil.copyfile(report, unexpected)
+    shutil.copyfile(package, unexpected)
     verify(directory, 'retired-example.zip')
     unexpected.unlink()
-    receipt = report.with_suffix('.zip.source.json')
+    receipt = package.with_suffix('.zip.source.json')
     record = json.loads(receipt.read_text())
     record['payload_sha256'] = '0' * 64
     receipt.write_text(json.dumps(record))
-    verify(directory, 'Stale package source or content: pile-driving-report')
+    verify(directory, f'Stale package source or content: {name}')
 
     # A legitimate checkout of a different repository must fail before its build script is called.
     wrong = subprocess.run([sys.executable, ROOT / 'scripts/release/domains.py', 'build', '--name',

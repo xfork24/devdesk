@@ -2,7 +2,7 @@
 
 DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确定性处理器与工作台界面通过独立的**领域包（Domain Package）**交付。L2 领域服务负责业务规则与交付，L3 领域前端负责交互。自带 L3 可随包发布，外部 L3 可独立部署。
 
-[发行清单](../../scripts/release/domains.json)列出三包。前两包在主仓开发，日报从清单 `path` 指定的独立仓库目录构建。安装、激活和项目访问授权分别管理。
+[构建清单](../../scripts/release/domains.json)列出三包。软件开发和领域接入在主仓开发，纳入默认发行及 CI。日报从清单 `path` 指定的独立仓库目录按需构建。安装、激活和项目访问授权分别管理。
 
 - **[领域接入包（`domain-onboarding`）](domain-onboarding.md)** 通过 SDK 生成七个岗位和接入工作台，支持业务复盘、建模、委托和试装发布。已有[分项记录](../plans/domain-onboarding/COVERAGE.md)，[P5 整体验收](../plans/domain-onboarding/P5.md)待执行。
 - **[软件开发领域（`software-development`）](software-development.md)** 使用 L1 工程扩展 `engineering.git/1`、`engineering.tests/1` 和受控删除 RPC `domain.entity.purge`，支持 Git 仓库、独立 Red/Green 测试、项目回归与 Pull Request 交付。
@@ -26,12 +26,12 @@ DevDesk 内核自身保持领域无关，具体业务模型、目录模板、确
 
 ```bash
 export DEVDESK_RELEASE_OUT="$(mktemp -d)"
-./scripts/release/package.sh software-development domain-onboarding pile-driving-report
+./scripts/release/package.sh software-development domain-onboarding
 python3 scripts/release/domains.py verify "$DEVDESK_RELEASE_OUT"
 python3 tests/entrypoints/domain_release_set.py "$DEVDESK_RELEASE_OUT"
 ```
 
-`all` 会一并构建 Host、Web Core 和 SDK，并核对三包集合、版本、源提交、ZIP 内各文件摘要与构建回执。正式签名前先核对回执，签名后把来源信息和载荷摘要纳入发行记录。签名、复建比对与部署公钥见[发行完整性](../design/release-integrity.md)。更换发行集合不会删除旧数据集内的包、项目、材料与执行记录，详见[退役记录](../plans/domain-services/RETIREMENT.md)。
+`all` 会一并构建 Host、Web Core 和 SDK，并核对本仓两包集合、版本、源提交、ZIP 内各文件摘要与构建回执。独立日报用 `./scripts/release/package.sh pile-driving-report` 另行构建，联合核对包含外部包的目录时使用 `domains.py verify --include-external`。正式签名前先核对回执，签名后把来源信息和载荷摘要纳入发行记录。签名、复建比对与部署公钥见[发行完整性](../design/release-integrity.md)。更换发行集合不会删除旧数据集内的包、项目、材料与执行记录，详见[退役记录](../plans/domain-services/RETIREMENT.md)。
 
 ### 直接调用 `build.py`（开发与测试）
 

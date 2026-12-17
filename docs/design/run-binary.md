@@ -22,7 +22,7 @@ macOS 上请使用已签名的 `devdesk-host` 以直接访问 Keychain，签名�
 
 ## 领域工作台独立发行
 
-将 `DEVDESK_REPORT_SOURCE` 指向已检出[锁定提交](../../scripts/release/domains.json)的日报仓库。再从 DevDesk 根目录运行 `./scripts/release/package.sh all` 构建下列独立制品。每份归档都有对应的 SHA-256 校验文件。
+从 DevDesk 根目录运行 `./scripts/release/package.sh all` 构建 Host、Web Core、SDK、软件开发和领域接入包。每份归档都有对应的 SHA-256 校验文件。CI 只验证本仓源码。打桩日报由独立仓库维护，需要时配置[源码路径](../../scripts/release/domains.json)或 `DEVDESK_REPORT_SOURCE`，再显式运行 `./scripts/release/package.sh pile-driving-report`。
 
 | 发行制品 | 当前版本 / 文件示例 | 合同与用途 |
 |---|---|---|

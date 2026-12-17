@@ -149,7 +149,19 @@ fn context_case(detached: bool) {
         let agent = state.resolve_agent("software-development.agent-gpt-6-2-sol-analyst:9")?;
         let model: ModelDefinition = state.configuration(&agent.model_ref)?.decode()?;
         let integration_lock = freeze_discussion_integrations(state, &agent, Some(&project))?;
-        assert_eq!(integration_lock.platform_tools.len(), 2);
+        let tool_ids: std::collections::BTreeSet<_> = integration_lock
+            .platform_tools
+            .iter()
+            .map(|tool| tool.id.as_str())
+            .collect();
+        assert_eq!(
+            tool_ids,
+            std::collections::BTreeSet::from([
+                "builtin-tool-workflow-outputs-read:3",
+                "builtin-tool-spec-lint:2",
+                "builtin-tool-material-inspect:1",
+            ])
+        );
         let permissions =
             resolve_permission_lock(state, &agent.harness_ref, &permission_selection(state)?)?;
         let permissions = permission_profiles::compile_permission_profiles(

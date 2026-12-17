@@ -95,7 +95,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        domain: [software-development, pile-driving-report, domain-onboarding]
+        domain: [software-development, domain-onboarding]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     needs: domain-sdk
@@ -111,24 +111,6 @@ jobs:
             /scripts/release/domains.json
             /scripts/release/domains.py
           persist-credentials: false
-      - name: Read the external repository
-        if: matrix.domain == 'pile-driving-report'
-        id: report
-        shell: bash
-        run: |
-          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
-          import json
-          lock = json.load(open("scripts/release/domains.json"))["pile-driving-report"]
-          assert lock["repository"] == "xfork24/chec-integration-test"
-          print("repository=" + lock["repository"])
-          PYTHON
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        if: matrix.domain == 'pile-driving-report'
-        with:
-          persist-credentials: false
-          repository: ${{ steps.report.outputs.repository }}
-          path: external-report
-          token: ${{ secrets.DEVDESK_REPORT_READ_TOKEN || github.token }}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: domain-sdk
@@ -142,11 +124,6 @@ jobs:
           mkdir -p sdk/domain
           tar -C sdk/domain -xzf sdk-artifact/devdesk-domain-sdk-*.tar.gz --strip-components 1
           python3 -m pip install -r sdk/domain/requirements.txt
-          if [[ "${{ matrix.domain }}" == pile-driving-report ]]; then
-            DEVDESK_REPORT_SOURCE="$PWD/external-report" DEVDESK_SDK="$PWD/sdk/domain" \
-              python3 scripts/release/domains.py build --name pile-driving-report pile-driving-report.zip
-            exit 0
-          fi
           if [[ -f plugins/${{ matrix.domain }}/web/package.json ]]; then
             npm --prefix plugins/${{ matrix.domain }}/web ci --no-audit
             DEVDESK_SDK="$PWD/sdk/domain" npm --prefix plugins/${{ matrix.domain }}/web run lint
@@ -191,22 +168,6 @@ jobs:
           pattern: independent-domain-archive-*
           path: independent
           merge-multiple: true
-      - name: Read the external repository
-        id: report
-        shell: bash
-        run: |
-          python3 - <<'PYTHON' >> "$GITHUB_OUTPUT"
-          import json
-          lock = json.load(open("scripts/release/domains.json"))["pile-driving-report"]
-          assert lock["repository"] == "xfork24/chec-integration-test"
-          print("repository=" + lock["repository"])
-          PYTHON
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          persist-credentials: false
-          repository: ${{ steps.report.outputs.repository }}
-          path: external-report
-          token: ${{ secrets.DEVDESK_REPORT_READ_TOKEN || github.token }}
       - run: pip install -r scripts/check/requirements.txt
       - name: Build Web Core twice from the same lock and tools
         run: |
@@ -219,7 +180,7 @@ jobs:
           ./scripts/release/package.sh software-development
           version=$(python3 plugins/software-development/build.py --version)
           printf 'archive=dist/software-development-%s.zip\n' "$version" >> "$GITHUB_OUTPUT"
-      - run: DEVDESK_REPORT_SOURCE="$PWD/external-report" ./scripts/release/package.sh pile-driving-report domain-onboarding
+      - run: ./scripts/release/package.sh domain-onboarding
       - run: python3 scripts/release/domains.py verify dist
       - run: python3 tests/entrypoints/domain_release_set.py dist
       - name: Compare checkout and SDK-only builds
@@ -227,7 +188,6 @@ jobs:
           SOFTWARE_ARCHIVE: ${{ steps.software.outputs.archive }}
         run: |
           python3 scripts/release/archives.py compare "$SOFTWARE_ARCHIVE" independent/software-development.zip
-          python3 scripts/release/archives.py compare dist/pile-driving-report-*.zip independent/pile-driving-report.zip
           python3 scripts/release/archives.py compare dist/domain-onboarding-*.zip independent/domain-onboarding.zip
       - run: ./web/node_modules/.bin/playwright install --with-deps chromium
       - run: python3 tests/entrypoints/prepare_domain_worker_runtime.py
@@ -248,7 +208,6 @@ jobs:
           path: |
             dist/devdesk-core-web-*.tar.gz*
             ${{ steps.software.outputs.archive }}*
-            dist/pile-driving-report-*.zip*
             dist/domain-onboarding-*.zip*
           if-no-files-found: error
 
@@ -301,7 +260,7 @@ jobs:
           DEVDESK_RELEASE_DOMAIN_KEY: ${{ secrets.DEVDESK_RELEASE_DOMAIN_KEY }}
           DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY: ${{ vars.DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY }}
           DEVDESK_RELEASE_DOMAIN_KEY_ID: ${{ vars.DEVDESK_RELEASE_DOMAIN_KEY_ID }}
-        run: scripts/release/sign-domains.sh release/software-development-*.zip release/pile-driving-report-*.zip release/domain-onboarding-*.zip
+        run: scripts/release/sign-domains.sh release/software-development-*.zip release/domain-onboarding-*.zip
       - run: |
           python3 scripts/release/release-record.py release
           # Build receipts are embedded into the attested record.

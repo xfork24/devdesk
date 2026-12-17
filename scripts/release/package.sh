@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 usage() {
   printf 'Usage: %s TARGET [TARGET ...]\n' "$0"
   printf 'Targets: all, host, web, sdk, or a domain in scripts/release/domains.json\n'
-  printf '  all builds host, web, sdk and the three release domains (uses scripts/release/domains.json)\n'
+  printf '  all builds host, web, sdk and repository-owned domains (uses scripts/release/domains.json)\n'
   printf '  host and all accept --profile size|speed|symbols for the Host\n'
   printf 'Example: %s all\n' "$0"
   printf 'Example: %s domain-onboarding web sdk\n' "$0"
@@ -30,7 +30,7 @@ add_target() {
   case "$target" in
     host|web|sdk) ;;
     *)
-      if ! python3 scripts/release/domains.py list | grep -Fxq -- "$target"; then
+      if ! python3 scripts/release/domains.py list --include-external | grep -Fxq -- "$target"; then
         printf 'Unknown release target: %s\n' "$target" >&2
         usage >&2
         exit 2

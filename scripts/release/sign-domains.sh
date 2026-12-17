@@ -3,8 +3,8 @@ set -euo pipefail
 : "${DEVDESK_RELEASE_DOMAIN_KEY:?release environment must supply an Ed25519 key}"
 : "${DEVDESK_RELEASE_DOMAIN_PUBLIC_KEY:?release environment must supply the approved public key}"
 : "${DEVDESK_RELEASE_DOMAIN_KEY_ID:?release environment must supply the approved key ID}"
-if [[ $# -ne 3 ]]; then
-  printf '%s\n' 'Expected the software, onboarding and report archives' >&2
+if [[ $# -ne 2 ]]; then
+  printf '%s\n' 'Expected the software and onboarding archives' >&2
   exit 2
 fi
 directory="$(dirname "$1")"

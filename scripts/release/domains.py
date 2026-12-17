@@ -15,6 +15,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 DOMAINS = json.loads(Path(__file__).with_suffix('.json').read_text())
+RELEASE_DOMAINS = {name: item for name, item in DOMAINS.items() if 'repository' not in item}
 
 
 def check(ok, message):
@@ -111,10 +112,11 @@ def build_external(name, output):
         shutil.copyfile(built, output)
 
 
-def verify(directory):
+def verify(directory, include_external=False):
+    domains = DOMAINS if include_external else RELEASE_DOMAINS
     actual = {p.name for p in directory.glob('*.zip')}
     resolved = {}
-    for name, item in DOMAINS.items():
+    for name, item in domains.items():
         if 'repository' in item:
             matches = sorted(directory.glob(f'{name}-*.zip'))
             if len(matches) == 1:
@@ -122,10 +124,10 @@ def verify(directory):
         else:
             resolved[name] = directory / archive_name(name)
     expected = {path.name for path in resolved.values()}
-    check(len(resolved) == len(DOMAINS) and actual == expected,
+    check(len(resolved) == len(domains) and actual == expected,
           f'Release domain set mismatch: {sorted(actual ^ expected)}')
     records = {}
-    for name, item in DOMAINS.items():
+    for name, item in domains.items():
         path = resolved[name]
         receipt = json.loads(path.with_suffix('.zip.source.json').read_text())
         if 'repository' in item:
@@ -154,13 +156,15 @@ def main():
     parser.add_argument('action', choices=['list', 'version', 'build', 'record', 'verify'])
     parser.add_argument('path', nargs='?', type=Path)
     parser.add_argument('--name', choices=DOMAINS)
+    parser.add_argument('--include-external', action='store_true',
+                        help='include separately maintained domains when listing or verifying')
     args = parser.parse_args()
     if args.action == 'list':
-        print(*DOMAINS, sep='\n')
+        print(*(DOMAINS if args.include_external else RELEASE_DOMAINS), sep='\n')
     elif args.action == 'version':
         print(version(args.name))
     elif args.action == 'verify':
-        print(json.dumps(verify(args.path), indent=2))
+        print(json.dumps(verify(args.path, args.include_external), indent=2))
     elif args.action == 'build':
         build_external(args.name, args.path)
     else:

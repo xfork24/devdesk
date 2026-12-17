@@ -1,6 +1,7 @@
 // Exercise the dependency gate with API responses; never call GitHub from tests.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import gate from '../../.github/scripts/e2e-gate.cjs';
 
@@ -98,4 +99,17 @@ test('native acceptance reads the exact event commit and the historical export b
   assert.match(checkout, /^          ref: \$\{\{ github\.event\.workflow_run\.head_sha \}\}$/m);
   assert.match(checkout, /^          fetch-depth: 0$/m);
   assert.match(checkout, /^          persist-credentials: false$/m);
+});
+
+test('release CI and its default domain set require only repository-owned sources', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/domain-release.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(workflow, /pile-driving-report|external-report|DEVDESK_REPORT_READ_TOKEN|repository:\s*\$\{\{/);
+  const domains = new URL('../../scripts/release/domains.py', import.meta.url);
+  const listed = execFileSync('python3', [domains.pathname, 'list'], {
+    env: { ...process.env, DEVDESK_REPORT_SOURCE: '/missing-external-checkout' }, encoding: 'utf8',
+  }).trim().split('\n');
+  assert.deepEqual(listed.sort(), ['domain-onboarding', 'software-development']);
+  assert.match(execFileSync('python3', [domains.pathname, 'list', '--include-external'], {
+    encoding: 'utf8',
+  }), /^pile-driving-report$/m);
 });

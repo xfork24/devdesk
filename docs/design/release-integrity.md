@@ -16,7 +16,7 @@
 
 ## 构建与审计
 
-Rust 使用 rust-toolchain.toml 和 Cargo.lock。正式构建使用 Node 24.22.0、Python 3.13.11、npm 自带版本和哈希锁定的 Python requirements。软件包前端单独执行 npm ci。独立构建使用单包源码与 SDK tarball。日报按[产品清单](../../scripts/release/domains.json)给出的仓库与完整 Git 提交获取源码，私有源需提供仅限该仓库读取的 `DEVDESK_REPORT_READ_TOKEN`。缺少权限时联合构建失败。三个独立 ZIP 都要与完整检出构建的产物逐项比较。可用 scripts/release/archives.py compare ARCHIVE1 ARCHIVE2 比较归档条目路径、类型、可执行位和成员 SHA-256。脚本另外报告整个归档是否逐字节一致。Host、Web 和 SDK tarball 统一固定时间、顺序、属主和权限。带签名的 macOS Host 若产生不同的签名时间，比较程序会先独立验证两份签名，再从临时副本只移除嵌入式代码签名，比对其余内容。最终发布 SHA-256 仍覆盖签名后的整份归档。
+Rust 使用 rust-toolchain.toml 和 Cargo.lock。正式构建使用 Node 24.22.0、Python 3.13.11、npm 自带版本和哈希锁定的 Python requirements。软件包前端单独执行 npm ci。独立构建使用单包源码与 SDK tarball。CI 和默认发行集合只包含本仓维护的软件开发、领域接入两个领域包，两份独立 ZIP 都要与完整检出构建的产物逐项比较。打桩日报按[产品清单](../../scripts/release/domains.json)配置的本地源码路径单独构建，DevDesk CI 无需访问其私有仓库。可用 scripts/release/archives.py compare ARCHIVE1 ARCHIVE2 比较归档条目路径、类型、可执行位和成员 SHA-256。脚本另外报告整个归档是否逐字节一致。Host、Web 和 SDK tarball 统一固定时间、顺序、属主和权限。带签名的 macOS Host 若产生不同的签名时间，比较程序会先独立验证两份签名，再从临时副本只移除嵌入式代码签名，比对其余内容。最终发布 SHA-256 仍覆盖签名后的整份归档。
 
 外部 Actions 使用固定提交，每个引用注明上游版本。升级时核对上游 release tag 与提交，检查 Action 变化，随后重跑同一组候选检查。Runner 平台仍以 GitHub 提供的操作系统标签选择。
 

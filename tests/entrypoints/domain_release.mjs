@@ -31,8 +31,7 @@ const {stdout: releaseSet} = await execFile("python3", [
 const products = JSON.parse(releaseSet);
 const archives = Object.entries(products).map(([id, {version}]) =>
   path.join(releaseDir, id + "-" + version + ".zip"));
-const reportVersion = products["pile-driving-report"].version;
-const reportArchive = path.join(releaseDir, `pile-driving-report-${reportVersion}.zip`);
+assert.deepEqual(Object.keys(products).sort(), ["domain-onboarding", "software-development"]);
 const sdkVersion = require(path.join(root, "sdk/domain/package.json")).version;
 const sdkName = `devdesk-domain-sdk-${sdkVersion}`;
 const baselineFixture = path.join(root, "tests/fixtures/domain-packages", "software-development-current.zip");
@@ -325,25 +324,8 @@ with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], "w", ZIP_DEFLATED) a
         "--sdk", sdk, "--url", client.base, ...keys,
       ], { cwd: temp });
     }
-    const installed = await client.install(reportArchive);
-    assert.equal(installed.version, reportVersion);
-    const active = await client.activate(installed.digest);
-    assert.equal(active.active.id, "pile-driving-report");
-    const project = await client.result("domain.project.create", {
-      epoch: active.epoch, title: "Release report project", command_id: crypto.randomUUID(),
-    });
-    await client.canRender("pile-driving-report.home", (page) =>
-      page.getByRole("tab", { name: "打桩日报", exact: true }));
-    const scope = { project_id: project.id, service: "pile-driving-report.generate", version: 1 };
-    const contract = await client.result("service.describe", scope);
-    assert.deepEqual(contract.modes, ["none", "interactive"]);
-    assert.equal(contract.operations, undefined);
-    const requests = await client.result("service.list_requests", scope);
-    assert.deepEqual(requests.items, []);
-    assert.deepEqual((await client.result("query.domain.installed")).map((domain) => domain.id),
-      ["pile-driving-report"]);
-    pass.push("Packaged SDK verifies three archives and the report runs independently of both workbenches");
-  }, { dataset: path.join(temp, "report-data") });
+    pass.push("Packaged SDK verifies both repository-owned domain archives");
+  }, { dataset: path.join(temp, "sdk-verification-data") });
 
   const setupBaseline = async (client, legacyHost) => {
     assert.equal((await client.active()).active, null);
