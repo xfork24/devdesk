@@ -469,12 +469,12 @@ test.describe("接入工作台", () => {
       frame.getByRole("heading", { name: "项目设置" }),
     ).toBeVisible();
     for (const [role, agent] of [
-      ["Onboarding Coordinator", "domain-onboarding.agent.plan.coordinator:4"],
+      ["Onboarding Coordinator", "domain-onboarding.agent.plan.coordinator:5"],
       ["Domain Business Analyst", "domain-onboarding.agent.role.analyst:2"],
       ["Domain Architect", "domain-onboarding.agent.role.architect:2"],
       [
         "Domain Package Engineer",
-        "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:1",
+        "domain-onboarding.agent.role.engineer.pi-glm-5-3-flash:2",
       ],
       [
         "Deployment & Operations Engineer",
@@ -490,7 +490,11 @@ test.describe("接入工作台", () => {
       ],
     ]) {
       await expect(
-        frame.getByRole("cell", { name: role, exact: true }),
+        frame
+          .getByRole("row")
+          .filter({ hasText: new RegExp("^" + role) })
+          .getByRole("cell")
+          .first(),
       ).toBeVisible();
       await expect(
         frame.getByLabel(role + " Agent", { exact: true }),
@@ -566,6 +570,11 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   await fits();
   await frame.getByRole("button", { name: "新建接入项目" }).click();
   await frame.getByLabel("事项名称").fill("打桩报告");
+  await frame.getByLabel("仓库方式").selectOption("create");
+  await frame
+    .getByLabel("GitHub 账号或组织 / 仓库名")
+    .fill("example-owner/new-domain-package");
+  await expect(frame.getByLabel("创建私有仓库")).toBeChecked();
   await expect(frame.getByLabel("接入目标").locator("option")).toHaveText([
     "新建领域包 · 梳理业务并定义领域包",
     "向已有领域包新增业务",
@@ -620,11 +629,16 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   );
   await frame.getByRole("button", { name: "提交给业务分析师" }).click();
   const receipt = await submitted;
-  const { project_id, service, version } = receipt
+  const { project_id, service, version, input } = receipt
     .request()
     .postDataJSON().params;
   const { request_id } = (await receipt.json()).result;
   expect(service).toBe("domain-onboarding.lifecycle");
+  expect(input.repository_request).toEqual({
+    mode: "create",
+    repository: "example-owner/new-domain-package",
+    private: true,
+  });
   await expect(
     frame.getByText("已提交 打桩报告 · " + request_id),
   ).toBeVisible();
@@ -654,7 +668,7 @@ test("通用接入支持多批异构材料、清单回读和窄屏换行", async
   });
   expect(current.error).toBeUndefined();
   expect(current.result?.configuration).toMatchObject({
-    data: { workflow_ref: "domain-onboarding.onboarding:3" },
+    data: { workflow_ref: "domain-onboarding.onboarding:4" },
   });
   // An older execution of the same matter can appear further down the list.
   let latest = "";
@@ -792,7 +806,14 @@ test("接入服务沿用项目显式选择的服务入口和规范", async ({ pa
   });
   await page.goto("/?domain=domain-onboarding&project_id=" + project_id);
   const frame = page.frameLocator("iframe.domain-sandbox-frame");
+  await expect(
+    frame.getByText("当前项目沿用原规范 · 对比新版接入流程"),
+  ).toBeVisible();
   await frame.getByLabel("事项名称").fill("入口核对");
+  await frame.getByLabel("仓库方式").selectOption("reuse");
+  await frame
+    .getByLabel("GitHub 账号或组织 / 仓库名")
+    .fill("example-owner/existing-package");
   await frame.getByLabel("平时怎么做").fill("收集一份业务说明。");
   await frame.getByRole("button", { name: "提交给业务分析师" }).click();
   await expect(frame.getByText(/^已提交 入口核对/)).toBeVisible();

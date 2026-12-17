@@ -1,0 +1,33 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.engineer.pi-glm-5-3-flash",
+  "revision": 2,
+  "scope": "global",
+  "name": "Domain Package Engineering Capability · Pi · GLM 5.3 Flash",
+  "role_refs": [
+    "domain-onboarding.role.engineer:1"
+  ],
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "harness_ref": "builtin-harness-pi-managed:2",
+  "skills": [
+    "domain-onboarding.skill.engineer:2",
+    "domain-onboarding.skill.engineer:3"
+  ],
+  "tools": [
+    "builtin-tool-material-process:4",
+    "builtin-tool-workflow-delegation-offer:1",
+    "builtin-tool-workflow-delegation-inspect:1",
+    "builtin-tool-workflow-outputs-read:3",
+    "builtin-tool-spec-lint:2",
+    "engineering-tool-repository-prepare:1"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  }
+}

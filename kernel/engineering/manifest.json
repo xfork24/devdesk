@@ -24,7 +24,8 @@
       "tools/engineering-tool-source-publish-v2.json",
       "tools/engineering-tool-delivery-open-v3.json",
       "tools/engineering-tool-delivery-merge-v2.json",
-      "tools/engineering-tool-target-v2.json"
+      "tools/engineering-tool-target-v2.json",
+      "tools/engineering-tool-repository-prepare-v1.json"
     ],
     "permission_profile": []
   },

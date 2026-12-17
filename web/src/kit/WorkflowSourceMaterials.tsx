@@ -184,7 +184,12 @@ export function WorkflowSourceMaterials({
   if (!enabled) return null;
   const entity = state.value;
   const service = intakeServices?.find(
-    (service) => service.workflowReplies && service.type === entity?.type_ref,
+    // Source revisions describe a schema snapshot; the original service request
+    // remains the same after a compatible schema revision is installed.
+    (service) =>
+      service.workflowReplies &&
+      entity?.type_ref &&
+      service.type.split(":")[0] === entity.type_ref.split(":")[0],
   );
   return (
     <section className="execution-originals" aria-label="原始材料">

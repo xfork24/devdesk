@@ -99,7 +99,7 @@ impl Package {
         }
         let mut zip =
             zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| invalid("无效的领域 ZIP"))?;
-        require(zip.len() <= 512, "领域 ZIP 文件数超出限制")?;
+        require(zip.len() <= 1024, "领域 ZIP 文件数超出限制")?;
         let mut files = BTreeMap::new();
         let mut seen = BTreeSet::new();
         let mut remaining = MAX_EXPANDED;

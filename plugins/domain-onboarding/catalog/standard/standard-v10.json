@@ -1,0 +1,18 @@
+{
+  "type": "standard",
+  "identity": "domain-onboarding.standard",
+  "revision": 10,
+  "scope": "global",
+  "name": "Domain Onboarding Standard",
+  "root_workflow_refs": [
+    "domain-onboarding.onboarding:4",
+    "domain-onboarding.discovery:2",
+    "domain-onboarding.engineering:3",
+    "domain-onboarding.expansion:1",
+    "domain-onboarding.intake:1"
+  ],
+  "default_workflow_ref": "domain-onboarding.onboarding:4",
+  "data": {
+    "schema_version": 4
+  }
+}

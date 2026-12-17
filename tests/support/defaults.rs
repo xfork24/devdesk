@@ -23,6 +23,8 @@ pub fn default_role_id(role: &str) -> String {
 pub const DEFAULT_CAPABILITY_ID: &str =
     "software-development.capability-developer-gpt-6-2-sol-codex:5";
 
+/// Defaults of the source checkout. Tests loading a frozen package must read that
+/// package's own defaults instead; its Agent revisions may legitimately differ.
 pub fn default_configured_agent_id(role: &str) -> String {
     let defaults: serde_json::Value = serde_json::from_str(include_str!(
         "../../plugins/software-development/catalog/defaults.json"

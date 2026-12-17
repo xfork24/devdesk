@@ -173,7 +173,7 @@ def exercise(client, archive, name):
         ["software-development.feature:1"]
         if software
         else [
-            "domain-onboarding.onboarding:3",
+            client.call("query.domain.active")["defaults"]["workflow_ref"],
             "domain-onboarding.tracking:1",
         ]
     )

@@ -21,6 +21,7 @@
 | [src/platform/platform_plan.rs](../../../crates/engineering/src/platform/platform_plan.rs) | Engineering platform tool planning, execution, reconciliation, validation, admission, unapplied-error verification, and controller recovery guidance. |
 | [src/platform/platform_publish.rs](../../../crates/engineering/src/platform/platform_publish.rs) | Each remote write has one durable grant. PR polling is read only; publishing a candidate never advances or merges the remote target branch. |
 | [src/repository/mod.rs](../../../crates/engineering/src/repository/mod.rs) | Repository registrations and managed worktrees are engineering objects, not runtime installations. |
+| [src/repository/provisioning.rs](../../../crates/engineering/src/repository/provisioning.rs) | User-selected repository preparation; independent of any registered workspace. |
 | [src/repository/repository_ledger.rs](../../../crates/engineering/src/repository/repository_ledger.rs) | Engineering facts stored in the platform's extension ledger. |
 | [src/repository/repository_runtime.rs](../../../crates/engineering/src/repository/repository_runtime.rs) | Repository effects receive a once-only native grant. Their literal raw observations survive conflicts with the original admission versions. |
 | [src/rpc_contracts.json](../../../crates/engineering/src/rpc_contracts.json) | src/rpc_contracts.json |

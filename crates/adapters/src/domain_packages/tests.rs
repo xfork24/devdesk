@@ -764,6 +764,10 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
             ("engineering-tool-delivery-merge:2", "git.delivery.merge"),
             ("engineering-tool-delivery-open:3", "git.delivery.open"),
             ("engineering-tool-project-tests:3", "tests.project"),
+            (
+                "engineering-tool-repository-prepare:1",
+                "github.repository.prepare"
+            ),
             ("engineering-tool-source-publish:2", "git.source.publish"),
             ("engineering-tool-target:2", "workspace.target"),
             ("engineering-tool-tests-run:3", "tests.run"),
@@ -807,7 +811,7 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
             .extension_sources_for(Some("software-development"))
             .unwrap()
             .len(),
-        9
+        tools.len()
     );
 }
 
@@ -1249,4 +1253,26 @@ fn managed_zip_is_pinned_not_copied_and_survives_archive_and_restart() {
     assert_eq!(restored.release_source("sample", &sha).unwrap(), bytes);
     fs::write(&packed, vec![0; bytes.len()]).unwrap();
     assert!(restored.release_source("sample", &sha).is_err());
+}
+
+#[test]
+fn versioned_catalogs_can_exceed_512_files_but_remain_bounded() {
+    crate::factory_bundle::initialize().unwrap();
+    let manifest = json!({"format":2,"id":"catalog-budget","version":"1.0.0","domain_protocol":3,"requires":{}});
+    let names: Vec<_> = (0..600)
+        .map(|i| format!("assets/config-{i}.json"))
+        .collect();
+    let files: Vec<_> = names
+        .iter()
+        .map(|name| (name.as_str(), b"{}".as_slice()))
+        .collect();
+    Package::read(&archive(manifest.clone(), &files), None).unwrap();
+    let names: Vec<_> = (0..1024)
+        .map(|i| format!("assets/config-{i}.json"))
+        .collect();
+    let files: Vec<_> = names
+        .iter()
+        .map(|name| (name.as_str(), b"{}".as_slice()))
+        .collect();
+    assert!(Package::read(&archive(manifest, &files), None).is_err());
 }
