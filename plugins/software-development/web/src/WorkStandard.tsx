@@ -9,6 +9,8 @@ import {
   RevisionSelect,
   StandardDiff,
   useReading,
+  ConfigurationLink,
+  configurationHref,
 } from "@devdesk/web-kit";
 
 type WorkStandardProps = {
@@ -334,6 +336,23 @@ function WorkStandardEditor({
             {displayText(
               runtime?.workflow_ref || configuration?.data.workflow_ref,
             )}
+            {(runtime?.workflow_ref || configuration?.data.workflow_ref) ? (
+              <>
+                {" "}
+                <ConfigurationLink
+                  href={configurationHref(
+                    {
+                      id:
+                        runtime?.workflow_ref ||
+                        configuration?.data.workflow_ref,
+                      type: "workflow",
+                    },
+                    projectId,
+                  )}
+                  label={`查看 ${runtime?.workflow_ref || configuration?.data.workflow_ref}`}
+                />
+              </>
+            ) : null}
           </p>
         ) : null}
         <p className="muted">

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useDomain } from "../sdk/context";
 import type { Row } from "../sdk/rpc-types";
 import { loadCatalog } from "./configuration-state";
+import { ConfigurationLink } from "./ConfigurationLink";
+import { configurationHref } from "./configuration-links";
 
 const modes: Record<string, string> = {
   agent_auto: "Agent 全自动调度",
@@ -139,8 +141,32 @@ export function DomainTeamSettings({
               {saved ? "项目已采用" : "包默认配置，尚未保存到项目"}
             </p>
             <p>
-              {draft.standard_ref ?? "尚未选择标准"} ·{" "}
-              {draft.workflow_ref ?? "尚未选择入口流程"}
+              {draft.standard_ref ?? "尚未选择标准"}
+              {draft.standard_ref ? (
+                <>
+                  {" "}
+                  <ConfigurationLink
+                    href={configurationHref(
+                      { id: draft.standard_ref, type: "standard" },
+                      project.id,
+                    )}
+                    label={`查看 ${draft.standard_ref}`}
+                  />
+                </>
+              ) : null}{" "}
+              · {draft.workflow_ref ?? "尚未选择入口流程"}
+              {draft.workflow_ref ? (
+                <>
+                  {" "}
+                  <ConfigurationLink
+                    href={configurationHref(
+                      { id: draft.workflow_ref, type: "workflow" },
+                      project.id,
+                    )}
+                    label={`查看 ${draft.workflow_ref}`}
+                  />
+                </>
+              ) : null}
             </p>
             {!!mode && (
               <label>
@@ -181,14 +207,23 @@ export function DomainTeamSettings({
                     (a) =>
                       a.role_ref && identity(a.role_ref) === identity(role),
                   );
-                  const roleName =
-                    roles.find((r) => r.id === role)?.name ??
-                    roles.find((r) => identity(r.id) === identity(role))
-                      ?.name ??
-                    "未命名岗位";
+                  const roleRecord =
+                    roles.find((r) => r.id === role) ??
+                    roles.find((r) => identity(r.id) === identity(role));
+                  const roleName = roleRecord?.name ?? "未命名岗位";
+                  const selectedAgent = agents.find((a) => a.id === agent);
                   return (
                     <tr key={role}>
-                      <td>{roleName}</td>
+                      <td>
+                        {roleName}{" "}
+                        <ConfigurationLink
+                          href={configurationHref(
+                            roleRecord || { id: role, type: "role" },
+                            project.id,
+                          )}
+                          label={`查看 ${roleName}`}
+                        />
+                      </td>
                       <td>
                         <select
                           aria-label={roleName + " Agent"}
@@ -213,6 +248,18 @@ export function DomainTeamSettings({
                             </option>
                           ))}
                         </select>
+                        {agent ? (
+                          <>
+                            {" "}
+                            <ConfigurationLink
+                              href={configurationHref(
+                                selectedAgent || { id: agent, type: "agent" },
+                                project.id,
+                              )}
+                              label={`查看 ${selectedAgent?.name || agent}`}
+                            />
+                          </>
+                        ) : null}
                       </td>
                     </tr>
                   );

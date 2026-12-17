@@ -220,7 +220,24 @@ pub fn configuration_reference_usages(
         "配置修订不属于当前作用域",
     )?;
     require(
-        ["spec", "skill", "tool", "delivery_type"].contains(&record.r#type.as_str()),
+        [
+            "role",
+            "capability",
+            "agent",
+            "model",
+            "harness",
+            "sandbox",
+            "permission_profile",
+            "spec",
+            "skill",
+            "tool",
+            "delivery_type",
+            "workflow",
+            "standard",
+            "integration",
+            "integration_binding",
+        ]
+        .contains(&record.r#type.as_str()),
         "此类型不提供引用位置目录",
     )?;
     let builtin = match p["view"].as_str() {
@@ -231,15 +248,33 @@ pub fn configuration_reference_usages(
     let mut users: Vec<ConfigurationReferenceUsage> = if builtin {
         crate::templates::builtin_configuration_usages(id)?
     } else {
-        let index = catalog.cached_query(format!("reference-usage-index:{project:?}"), || {
+        let index = catalog.cached_query(format!("reference-usage-all-index:{project:?}"), || {
+            let project_titles: BTreeMap<Id, String> = catalog
+                .state
+                .projects
+                .iter()
+                .map(|p| (p.id.clone(), p.title.clone()))
+                .collect();
             let records = catalog.state.governance.iter().filter(|r| {
-                catalog.is_listed(r)
+                let active_definition = catalog.is_listed(r)
                     && catalog.is_current_head(r)
                     && !catalog.is_retired(r)
-                    && !catalog.is_archived(r)
+                    && !catalog.is_archived(r);
+                let active_binding = matches!(
+                    r.r#type.as_str(),
+                    "permission_binding"
+                        | "project_configuration"
+                        | "work_configuration"
+                        | "integration_project_configuration"
+                ) && catalog.is_head(r)
+                    && !catalog.is_retired(r);
+                (active_definition || active_binding)
                     && configuration_visible(&catalog.state, r, project)
             });
-            Ok(json!(configuration_usage_index(records)?))
+            Ok(json!(configuration_all_usage_index(
+                records,
+                &project_titles
+            )?))
         })?;
         serde_json::from_value(index.get(id).cloned().unwrap_or_else(|| json!([])))
             .map_err(|e| err("storage", e.to_string()))?
@@ -350,6 +385,7 @@ fn native_tool_workflow_usages(
                         stage,
                         step,
                         port: None,
+                        data: None,
                     }
                 });
             };

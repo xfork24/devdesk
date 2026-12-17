@@ -83,6 +83,8 @@ mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 build_root="$(mktemp -d "${TMPDIR:-/tmp}/devdesk-core.XXXXXX")"
 trap 'rm -rf "$build_root"' EXIT
+verify_dir="$build_root/verify"
+mkdir "$verify_dir"
 web_dependencies_ready=false
 sdk_host="${DEVDESK_SDK_HOST:-}"
 plugin_python="${DEVDESK_PYTHON:-python3}"
@@ -190,6 +192,10 @@ package_target() {
     fi
   )
   mv "$stage/$artifact" "$stage/$artifact.sha256" "$output/"
+  if [[ "$artifact" == *.zip ]]; then
+    ln -s "$output/$artifact" "$verify_dir/$artifact"
+    ln -s "$output/$artifact.source.json" "$verify_dir/$artifact.source.json"
+  fi
   printf '%s\n' "$output/$artifact"
 }
 
@@ -198,5 +204,5 @@ for index in "${!targets[@]}"; do
 done
 
 if [[ "$joint" == true ]]; then
-  "$plugin_python" scripts/release/domains.py verify "$output"
+  "$plugin_python" scripts/release/domains.py verify "$verify_dir"
 fi

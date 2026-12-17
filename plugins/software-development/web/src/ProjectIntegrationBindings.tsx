@@ -7,8 +7,12 @@ import {
 } from "@devdesk/web-sdk";
 
 import { useCallback, useEffect, useState } from "react";
-import { latest } from "@devdesk/web-kit";
-import { RevisionSelect } from "@devdesk/web-kit";
+import {
+  latest,
+  RevisionSelect,
+  ConfigurationLink,
+  configurationHref,
+} from "@devdesk/web-kit";
 
 export function ProjectIntegrationBindings({
   request,
@@ -88,23 +92,47 @@ export function ProjectIntegrationBindings({
         {!required.size && (
           <p>当前所选 Agent 的工具无需配置项目级外部接入绑定。</p>
         )}
-        {[...required].map((id) => (
-          <RevisionSelect
-            key={id}
-            label={`接入 ${catalog.find((r) => r.id === id)?.name || id} 的绑定`}
-            records={rows.filter(
-              (r) =>
-                r.type === "integration_binding" &&
-                r.data.integration_ref === id,
-            )}
-            value={mapping[id] || ""}
-            onChange={(value) => {
-              captureFeedback();
-              return setMapping({ ...mapping, [id]: value });
-            }}
-            required
-          />
-        ))}
+        {[...required].map((id) => {
+          const integration =
+            catalog.find((r) => r.id === id) ||
+            rows.find((r) => r.type === "integration" && r.id === id);
+          const integrationName = integration?.name || id;
+          const sourceKind = integration?.data?.source?.kind;
+          return (
+            <div key={id}>
+              <RevisionSelect
+                label={`接入 ${integrationName} 的绑定`}
+                records={rows
+                  .filter(
+                    (r) =>
+                      r.type === "integration_binding" &&
+                      r.data.integration_ref === id,
+                  )
+                  .map((r) =>
+                    sourceKind
+                      ? { ...r, data: { ...r.data, source_kind: sourceKind } }
+                      : r,
+                  )}
+                value={mapping[id] || ""}
+                onChange={(value) => {
+                  captureFeedback();
+                  return setMapping({ ...mapping, [id]: value });
+                }}
+                required
+              />
+              <p className="muted">
+                接入源：{displayText(integrationName)}{" "}
+                <ConfigurationLink
+                  href={configurationHref(
+                    integration || { id, type: "integration" },
+                    project.id,
+                  )}
+                  label={`查看 ${integrationName}`}
+                />
+              </p>
+            </div>
+          );
+        })}
         <div className="actions">
           {!!required.size && (
             <ActionButton

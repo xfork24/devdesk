@@ -17,7 +17,9 @@ import {
 } from "react";
 import { RoleManager } from "./RoleManager";
 import { ConfigurationList } from "./ConfigurationList";
+import { ConfigurationLink } from "./ConfigurationLink";
 import { ConfigurationUsage } from "./ConfigurationUsage";
+import { configurationHref } from "./configuration-links";
 import {
   isOllamaProvider,
   modelProviderLabel,
@@ -945,29 +947,60 @@ export function ResourceEditor({
                 </p>
                 {role && (
                   <div className="notice actor-role-summary">
-                    <strong>{displayText(role.name)}</strong>
+                    <strong>
+                      {displayText(role.name)}{" "}
+                      <ConfigurationLink
+                        href={configurationHref(role, project?.id)}
+                        label={`查看 ${role.name}`}
+                      />
+                    </strong>
                     <MarkdownPreview text={role.data.instructions} />
                   </div>
                 )}
-                {selectedCapability && (
-                  <div className="notice">
-                    Model：
-                    {displayText(
-                      records.find((r) => r.id === selectedCapability.model_ref)
-                        ?.name || "固定修订",
-                    )}{" "}
-                    · Harness：
-                    {displayText(
-                      records.find(
-                        (r) => r.id === selectedCapability.harness_ref,
-                      )?.name || "固定修订",
-                    )}{" "}
-                    · Tools {displayText(selectedCapability.tools.length)} ·
-                    Skills {displayText(selectedCapability.skills.length)} ·
-                    Specs{" "}
-                    {displayText(selectedCapability.spec_refs?.length || 0)}
-                  </div>
-                )}
+                {selectedCapability && (() => {
+                  const capModel = records.find(
+                    (r) => r.id === selectedCapability.model_ref,
+                  );
+                  const capHarness = records.find(
+                    (r) => r.id === selectedCapability.harness_ref,
+                  );
+                  return (
+                    <div className="notice">
+                      Model：
+                      {displayText(capModel?.name || "固定修订")}
+                      {selectedCapability.model_ref ? (
+                        <>{" "}<ConfigurationLink
+                          href={configurationHref(
+                            capModel || {
+                              id: selectedCapability.model_ref,
+                              type: "model",
+                            },
+                            project?.id,
+                          )}
+                          label={`查看 ${capModel?.name || "Model"}`}
+                        /></>
+                      ) : null}{" "}
+                      · Harness：
+                      {displayText(capHarness?.name || "固定修订")}
+                      {selectedCapability.harness_ref ? (
+                        <>{" "}<ConfigurationLink
+                          href={configurationHref(
+                            capHarness || {
+                              id: selectedCapability.harness_ref,
+                              type: "harness",
+                            },
+                            project?.id,
+                          )}
+                          label={`查看 ${capHarness?.name || "Harness"}`}
+                        /></>
+                      ) : null}{" "}
+                      · Tools {displayText(selectedCapability.tools.length)} ·
+                      Skills {displayText(selectedCapability.skills.length)} ·
+                      Specs{" "}
+                      {displayText(selectedCapability.spec_refs?.length || 0)}
+                    </div>
+                  );
+                })()}
                 <p className="muted full-width">
                   职责来自 Role，方法与工具来自 Capability；本次权限 Profile由
                   Permission 单独管理。
@@ -1054,18 +1087,29 @@ export function ResourceEditor({
 
                 {model && harness && (
                   <p className="notice">
-                    {displayText(
-                      harness.model_providers?.length &&
-                        !harness.model_providers.some((ref: string) =>
-                          providers.some(
-                            (p) =>
-                              p.reference === ref &&
-                              (p.id === model.data.provider ||
-                                p.model_family === model.data.provider),
-                          ),
-                        )
-                        ? "此 Harness 不支持选定模型后端，保存时会拒绝。"
-                        : `${model.name} / ${harness.name}`,
+                    {harness.model_providers?.length &&
+                    !harness.model_providers.some((ref: string) =>
+                      providers.some(
+                        (p) =>
+                          p.reference === ref &&
+                          (p.id === model.data.provider ||
+                            p.model_family === model.data.provider),
+                      ),
+                    ) ? (
+                      "此 Harness 不支持选定模型后端，保存时会拒绝。"
+                    ) : (
+                      <>
+                        {displayText(model.name)}{" "}
+                        <ConfigurationLink
+                          href={configurationHref(model, project?.id)}
+                          label={`查看 ${model.name}`}
+                        />{" "}
+                        / {displayText(harness.name)}{" "}
+                        <ConfigurationLink
+                          href={configurationHref(harness, project?.id)}
+                          label={`查看 ${harness.name}`}
+                        />
+                      </>
                     )}
                   </p>
                 )}
@@ -1323,14 +1367,33 @@ export function ResourceEditor({
                     </p>
                     <p>
                       必需工具：
-                      {displayText(
-                        pkg.data.requires_tools
-                          .map(
-                            (id: string) =>
-                              records.find((r) => r.id === id)?.name || id,
+                      {pkg.data.requires_tools?.length
+                        ? pkg.data.requires_tools.map(
+                            (id: string, index: number) => {
+                              const tool =
+                                records.find((r) => r.id === id) ||
+                                records.find(
+                                  (r) =>
+                                    r.type === "tool" &&
+                                    r.definition_id === id,
+                                );
+                              const label = tool?.name || id;
+                              return (
+                                <span key={id}>
+                                  {index > 0 ? "、" : ""}
+                                  {displayText(label)}{" "}
+                                  <ConfigurationLink
+                                    href={configurationHref(
+                                      tool || { id, type: "tool" },
+                                      project?.id,
+                                    )}
+                                    label={`查看 ${label}`}
+                                  />
+                                </span>
+                              );
+                            },
                           )
-                          .join(", ") || "无",
-                      )}
+                        : "无"}
                     </p>
                     {pkg.data.files.map((file: Row) => (
                       <details key={file.path}>
@@ -1429,7 +1492,17 @@ export function ResourceEditor({
                 )}
               </>
             )}
-            {["spec", "skill", "tool", "delivery_type"].includes(kind) && (
+            {[
+              "agent",
+              "capability",
+              "model",
+              "harness",
+              "sandbox",
+              "spec",
+              "skill",
+              "tool",
+              "delivery_type",
+            ].includes(kind) && (
               <ConfigurationUsage
                 request={request}
                 projectId={project?.id}
@@ -1481,11 +1554,40 @@ export function ResourceEditor({
                           workflow: "Workflow",
                         }[data.producer.kind as string] || data.producer.kind,
                       )}
-                      {displayText(
-                        data.producer.tools
-                          ? ` · ${data.producer.tools.join("、")}`
-                          : "",
-                      )}
+                      {data.producer.tools?.length ? (
+                        <>
+                          {" · "}
+                          {data.producer.tools.map(
+                            (toolName: string, index: number) => {
+                              const tool = records.find(
+                                (r) =>
+                                  r.type === "tool" &&
+                                  (r.id === toolName ||
+                                    r.definition_id === toolName ||
+                                    r.data?.qualified_name === toolName),
+                              );
+                              return (
+                                <span key={toolName}>
+                                  {index > 0 ? "、" : ""}
+                                  {displayText(tool?.name || toolName)}
+                                  {tool ? (
+                                    <>
+                                      {" "}
+                                      <ConfigurationLink
+                                        href={configurationHref(
+                                          tool,
+                                          project?.id,
+                                        )}
+                                        label={`查看 ${tool.name}`}
+                                      />
+                                    </>
+                                  ) : null}
+                                </span>
+                              );
+                            },
+                          )}
+                        </>
+                      ) : null}
                     </p>
                   ) : null}
                   <WorkflowSpecifications

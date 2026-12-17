@@ -10,6 +10,8 @@ import {
   type PermissionKind,
 } from "./permission-resources-state";
 import type { Request } from "../sdk/rpc-types";
+import { ConfigurationLink } from "./ConfigurationLink";
+import { configurationHref } from "./configuration-links";
 
 type Props = {
   request: Request;
@@ -121,7 +123,11 @@ function TargetBinding({
       <h3>目标版本绑定</h3>
       <p>
         当前目标：{displayText(target.name)} · v{target.version} ·{" "}
-        {displayText(targetRef)}
+        {displayText(targetRef)}{" "}
+        <ConfigurationLink
+          href={configurationHref({ id: targetRef, type: kind }, projectId)}
+          label={`查看 ${target.name}`}
+        />
       </p>
       <p>
         当前绑定：
@@ -130,6 +136,21 @@ function TargetBinding({
             ? permissionName(active.data.permission_revision_id)
             : "尚未分配",
         )}
+        {active ? (
+          <>
+            {" "}
+            <ConfigurationLink
+              href={configurationHref(
+                {
+                  id: active.data.permission_revision_id,
+                  type: "permission_profile",
+                },
+                projectId,
+              )}
+              label={`查看 ${permissionName(active.data.permission_revision_id)}`}
+            />
+          </>
+        ) : null}
       </p>
       {error && (
         <p role="alert" className="error">
@@ -142,7 +163,18 @@ function TargetBinding({
       <fieldset disabled={busy}>
         <legend>选择目标权限</legend>
         <label>
-          应用到目标的权限
+          <span className="configuration-field-title">
+            应用到目标的权限
+            {value ? (
+              <ConfigurationLink
+                href={configurationHref(
+                  { id: value, type: "permission_profile" },
+                  projectId,
+                )}
+                label={`查看 ${permissionName(value)}`}
+              />
+            ) : null}
+          </span>
           <ActionSelect
             aria-label="目标资源权限"
             value={value}
@@ -257,7 +289,18 @@ function TargetBinding({
         <fieldset disabled={busy}>
           <legend>双层执行范围</legend>
           <label className="permission-scope-label" htmlFor={counterpartId}>
-            {counterpartLabel}
+            <span className="configuration-field-title">
+              {counterpartLabel}
+              {otherRef ? (
+                <ConfigurationLink
+                  href={configurationHref(
+                    { id: otherRef, type: otherKind },
+                    projectId,
+                  )}
+                  label={`查看 ${counterpartLabel}`}
+                />
+              ) : null}
+            </span>
           </label>
           <div className="actions permission-scope-controls">
             <ActionSelect

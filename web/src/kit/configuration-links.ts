@@ -59,7 +59,7 @@ export function configurationHref(
           ? "native"
           : implementation === "platform" || implementation === "domain"
             ? "internal"
-            : implementation?.kind === "mcp"
+            : implementation === "mcp" || implementation?.kind === "mcp"
               ? "mcp"
               : "http";
       params.set("config_tab", tab);
@@ -70,6 +70,41 @@ export function configurationHref(
         else params.delete("config_object");
       }
     }
+  } else if (type === "integration" || type === "integration_binding") {
+    const sourceKind =
+      record.data?.source?.kind || record.data?.source_kind || "";
+    params.set("tab", "components");
+    params.set("config_tab", sourceKind === "mcp" ? "mcp" : "http");
+    params.set(
+      "config_object",
+      type === "integration_binding"
+        ? record.data?.integration_ref || record.id
+        : record.id,
+    );
+  } else if (type === "permission_binding") {
+    params.set("tab", "components");
+    params.set("config_tab", "permission");
+    if (record.data?.permission_revision_id)
+      params.set("permission_ref", record.data.permission_revision_id);
+  } else if (
+    type === "project_configuration" ||
+    type === "integration_project_configuration"
+  ) {
+    params.set("tab", "settings");
+    const scoped =
+      typeof record.scope === "string" && record.scope.startsWith("project:")
+        ? record.scope.slice("project:".length)
+        : undefined;
+    if (scoped || projectId) params.set("project_id", scoped || projectId!);
+    return `?${params}`;
+  } else if (type === "work_configuration") {
+    params.set("tab", "execution");
+    const scoped =
+      typeof record.scope === "string" && record.scope.startsWith("project:")
+        ? record.scope.slice("project:".length)
+        : undefined;
+    if (scoped || projectId) params.set("project_id", scoped || projectId!);
+    return `?${params}`;
   } else return undefined;
   if (projectId) params.set("project_id", projectId);
   return `?${params}`;

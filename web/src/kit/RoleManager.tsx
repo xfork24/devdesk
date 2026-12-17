@@ -17,6 +17,7 @@ import {
 } from "./configuration-state";
 import { MarkdownField } from "./configuration-ui";
 import { ConfigurationList } from "./ConfigurationList";
+import { ConfigurationUsage } from "./ConfigurationUsage";
 import { RpcError, type Row, type Request } from "../sdk/rpc-types";
 function isNotFoundError(error: unknown) {
   return error instanceof RpcError
@@ -335,6 +336,12 @@ export function RoleManager({
               </ActionSelect>
             </label>
           )}
+          <ConfigurationUsage
+            request={request}
+            projectId={project?.id}
+            id={draft.selected}
+            kind="role"
+          />
           <MarkdownField
             key={draft.selected || "new"}
             disabled={detailLoading}

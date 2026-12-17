@@ -18,7 +18,9 @@ import {
   useState,
 } from "react";
 import { ResourceEditor } from "./AgentCatalog";
+import { ConfigurationLink } from "./ConfigurationLink";
 import { ConfigurationUsage } from "./ConfigurationUsage";
+import { configurationHref } from "./configuration-links";
 import {
   latest,
   isPristineConfigurationDraft,
@@ -425,7 +427,7 @@ function ToolCatalog({
               {native && !harnesses.length ? (
                 <p className="muted">尚未定义匹配的 Harness。</p>
               ) : null}
-              {!native && <ToolContract tool={selected} />}
+              {!native && <ToolContract tool={selected} projectId={project?.id} />}
             </article>
           ) : (
             <p className="muted">
@@ -438,14 +440,44 @@ function ToolCatalog({
     </section>
   );
 }
-function ToolContract({ tool }: { tool: Row }) {
+function ToolContract({
+  tool,
+  projectId,
+}: {
+  tool: Row;
+  projectId?: string;
+}) {
   const { input_schema, output_schema, runtime } = tool.data;
   return (
     <>
       {runtime && (
         <p>
-          执行环境 · Harness <code>{displayText(runtime.harness_ref)}</code> ·
-          Sandbox <code>{displayText(runtime.sandbox_ref)}</code>
+          执行环境 · Harness <code>{displayText(runtime.harness_ref)}</code>
+          {runtime.harness_ref ? (
+            <>
+              {" "}
+              <ConfigurationLink
+                href={configurationHref(
+                  { id: runtime.harness_ref, type: "harness" },
+                  projectId,
+                )}
+                label={`查看 ${runtime.harness_ref}`}
+              />
+            </>
+          ) : null}{" "}
+          · Sandbox <code>{displayText(runtime.sandbox_ref)}</code>
+          {runtime.sandbox_ref ? (
+            <>
+              {" "}
+              <ConfigurationLink
+                href={configurationHref(
+                  { id: runtime.sandbox_ref, type: "sandbox" },
+                  projectId,
+                )}
+                label={`查看 ${runtime.sandbox_ref}`}
+              />
+            </>
+          ) : null}
         </p>
       )}
       <details>
@@ -510,7 +542,7 @@ function LinkedToolDefinition({
               kind="tool"
             />
             <MarkdownPreview text={tool.data.description || ""} />
-            <ToolContract tool={tool} />
+            <ToolContract tool={tool} projectId={project?.id} />
           </>
         ) : (
           <p>{error ? displayText(error) : "正在读取工具定义…"}</p>
@@ -689,10 +721,22 @@ function SourceManager({
               <h3>
                 {displayText(selected.name)} · v{selected.version}
               </h3>
+              <ConfigurationUsage
+                request={request}
+                projectId={project?.id}
+                id={selected.id}
+                kind="integration"
+              />
               {tools.length > 0 && (
                 <ul aria-label="已发布工具">
                   {tools.map((tool) => (
-                    <li key={tool.id}>{displayText(tool.name)}</li>
+                    <li key={tool.id}>
+                      {displayText(tool.name)}{" "}
+                      <ConfigurationLink
+                        href={configurationHref(tool, project?.id)}
+                        label={`查看 ${tool.name}`}
+                      />
+                    </li>
                   ))}
                 </ul>
               )}
@@ -1060,6 +1104,14 @@ function SourceManager({
                   </>
                 )}
               </div>
+              {selected && !deletedSource && (
+                <ConfigurationUsage
+                  request={request}
+                  projectId={project?.id}
+                  id={selected.id}
+                  kind="integration"
+                />
+              )}
               {selected && !deletedSource && (
                 <label>
                   接入历史修订
@@ -1500,6 +1552,7 @@ function BindingManager({
                   ?.filter((r: Row) => r.target.kind === "sandbox")
                   .map((r: Row) => ({
                     id: r.target.revision_id,
+                    type: "sandbox",
                     name: r.name,
                     version: r.version,
                     definition_id: r.target.revision_id,
@@ -1820,6 +1873,14 @@ function BindingManager({
                 }}
               />
             </label>
+            {selected && (
+              <ConfigurationUsage
+                request={request}
+                projectId={project?.id}
+                id={selected.id}
+                kind="integration_binding"
+              />
+            )}
             {selected && (
               <label>
                 绑定历史修订

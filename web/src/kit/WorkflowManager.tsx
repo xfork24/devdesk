@@ -27,6 +27,7 @@ import { WorkflowTaskPreview } from "./WorkflowTaskPreview";
 import { ConfigurationList } from "./ConfigurationList";
 import { configurationHref } from "./configuration-links";
 import { ConfigurationLink } from "./ConfigurationLink";
+import { ConfigurationUsage } from "./ConfigurationUsage";
 
 type Props = {
   request: Request;
@@ -1025,6 +1026,12 @@ export function WorkflowManager({
                 {draft.node === "workflow" ? (
                   <>
                     <legend>流程配置</legend>
+                    <ConfigurationUsage
+                      request={request}
+                      projectId={project?.id}
+                      id={selected?.type === "workflow" ? selected.id : undefined}
+                      kind="workflow"
+                    />
                     <RevisionSelect
                       label="编排角色"
                       records={roles.filter(isOrchestratorRole)}

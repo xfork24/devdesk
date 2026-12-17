@@ -20,6 +20,13 @@ type Usage = {
   path: string;
   kind:
     | "reference"
+    | "orchestrator_role"
+    | "stage_role"
+    | "step_role"
+    | "step_skill"
+    | "step_workflow"
+    | "step_permission"
+    | "step_access_tool"
     | "workflow_input"
     | "workflow_output"
     | "step_input"
@@ -32,6 +39,7 @@ type Usage = {
   stage?: { key: string; name: string };
   step?: { key: string; name: string };
   port?: string;
+  data?: Record<string, unknown>;
 };
 type Props = {
   request: Request;
@@ -40,23 +48,81 @@ type Props = {
   kind: string;
 };
 
-function usageDescription(location: Usage) {
-  return `${location.stage ? `阶段：${location.stage.name} · ` : ""}${location.step ? `步骤：${location.step.name} · ` : ""}${
+function usageTypeLabel(type: string) {
+  return (
     {
-      workflow_input: "流程输入",
-      workflow_output: "流程输出",
-      step_input: "输入",
-      step_output: "输出",
-      step_argument: "工具参数",
-      step_collection: "遍历来源",
-      step_spec: "适用规范",
-      step_tool: "执行工具",
-      workflow_agent: location.step
-        ? "Agent 使用的原生工具"
-        : "编排 Agent 使用的原生工具",
-      reference: "引用",
-    }[location.kind]
-  }${location.port ? `：${location.port}` : ""}`;
+      delivery_type: "Delivery",
+      workflow: "Workflow",
+      capability: "Capability",
+      agent: "Agent",
+      role: "Role",
+      standard: "Standard",
+      permission_profile: "Permission",
+      permission_binding: "权限绑定",
+      project_configuration: "项目设置",
+      work_configuration: "工作配置",
+      integration_project_configuration: "项目接入绑定",
+      integration_binding: "接入绑定",
+      tool: "Tool",
+      skill_package: "Skill 包",
+      integration: "接入源",
+    }[type] || type
+  );
+}
+
+function usageHeading(kind: string) {
+  return (
+    {
+      spec: "Delivery / Capability / Workflow 引用",
+      delivery_type: "Workflow 引用位置",
+      tool: "Capability / Workflow / 权限与绑定引用",
+      skill: "Capability / Workflow 引用",
+      role: "Agent / Capability / Workflow / 项目引用",
+      capability: "Agent 引用",
+      agent: "Agent / 项目配置引用",
+      model: "Capability 引用",
+      harness: "Capability / 权限与接入绑定引用",
+      sandbox: "项目 / 权限与接入绑定引用",
+      permission_profile: "权限绑定 / Workflow / 项目引用",
+      workflow: "Workflow / Standard / 项目引用",
+      standard: "Standard / 项目引用",
+      integration: "Tool / 接入绑定引用",
+      integration_binding: "项目接入配置引用",
+    }[kind] || "被引用位置"
+  );
+}
+
+function usageDescription(location: Usage) {
+  const kindLabel =
+    location.kind === "step_permission"
+      ? location.port === "sandbox"
+        ? "步骤 Sandbox Profile"
+        : "步骤 Harness Profile"
+      : {
+          orchestrator_role: "编排角色",
+          stage_role: "阶段默认 Role",
+          step_role: "执行 Role",
+          step_skill: "步骤 Skill",
+          step_workflow: "调用子流程",
+          step_access_tool: "允许使用的工具",
+          workflow_input: "流程输入",
+          workflow_output: "流程输出",
+          step_input: "输入",
+          step_output: "输出",
+          step_argument: "工具参数",
+          step_collection: "遍历来源",
+          step_spec: "适用规范",
+          step_tool: "执行工具",
+          workflow_agent: location.step
+            ? "Agent 使用的原生工具"
+            : "编排 Agent 使用的原生工具",
+          reference: "引用",
+        }[location.kind] || "引用";
+  const showPort =
+    location.port && location.kind !== "step_permission"
+      ? `：${location.port}`
+      : "";
+  return `${location.stage ? `阶段：${location.stage.name} · ` : ""}${location.step ? `步骤：${location.step.name} · ` : ""}${kindLabel}${showPort}`;
 }
 
 function usageLink(user: Usage, projectId?: string) {
@@ -127,14 +193,7 @@ function UsageDetails({
       { ...b.user, id: b.user.reference },
     ),
   );
-  const label =
-    kind === "spec"
-      ? "Delivery / Capability / Workflow 引用"
-      : kind === "delivery_type"
-        ? "Workflow 引用位置"
-        : kind === "tool"
-          ? "Capability / Workflow 引用"
-          : "Capability 引用";
+  const label = usageHeading(kind);
   return (
     <aside
       className="configuration-usage full-width"
@@ -153,13 +212,7 @@ function UsageDetails({
               <span>{displayText(user.name)}</span>
               <span className="muted">
                 {" "}
-                ·{" "}
-                {user.type === "delivery_type"
-                  ? "Delivery"
-                  : user.type === "workflow"
-                    ? "Workflow"
-                    : "Capability"}{" "}
-                · v{user.version}
+                · {usageTypeLabel(user.type)} · v{user.version}
               </span>
               <ConfigurationLink
                 href={usageLink(user, projectId)}

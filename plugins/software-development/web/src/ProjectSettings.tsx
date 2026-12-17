@@ -16,6 +16,8 @@ import {
   useDraft,
   RevisionSelect,
   ProjectImprovement,
+  ConfigurationLink,
+  configurationHref,
 } from "@devdesk/web-kit";
 
 import { SchedulingOptions } from "./FeatureStart";
@@ -596,10 +598,30 @@ export function ProjectSettings({
                 </p>
               )}
               <p>
-                {displayText(
-                  configuration?.data.workflow_ref
-                    ? `已保存 v${configuration.version} · ${savedStandardLabel || configuration.data.workflow_ref}`
-                    : "待配置：选择 Standard 并完成角色的 Agent 绑定",
+                {configuration?.data.workflow_ref ? (
+                  <>
+                    已保存 v{displayText(configuration.version)} ·{" "}
+                    {displayText(
+                      savedStandardLabel || configuration.data.workflow_ref,
+                    )}{" "}
+                    <ConfigurationLink
+                      href={configurationHref(
+                        savedStandardRef
+                          ? savedStandard || {
+                              id: savedStandardRef,
+                              type: "standard",
+                            }
+                          : {
+                              id: configuration.data.workflow_ref,
+                              type: "workflow",
+                            },
+                        project.id,
+                      )}
+                      label={`查看 ${savedStandardLabel || configuration.data.workflow_ref}`}
+                    />
+                  </>
+                ) : (
+                  "待配置：选择 Standard 并完成角色的 Agent 绑定"
                 )}
               </p>
             </div>
@@ -653,7 +675,18 @@ export function ProjectSettings({
                   </ActionSelect>
                 </label>
                 <label>
-                  要覆盖的规范项
+                  <span className="configuration-field-title">
+                    要覆盖的规范项
+                    {overrideSource && overrideKind ? (
+                      <ConfigurationLink
+                        href={configurationHref(
+                          { id: overrideSource, type: overrideKind },
+                          project.id,
+                        )}
+                        label={`查看 ${overrideSource}`}
+                      />
+                    ) : null}
+                  </span>
                   <ActionSelect
                     aria-label="要覆盖的规范项"
                     value={overrideSource}
@@ -707,29 +740,65 @@ export function ProjectSettings({
               >
                 添加覆盖
               </ActionButton>
-              {draft.standard_overrides.map((item) => (
-                <div key={item.source_ref} className="setting-row">
-                  <span>
-                    {displayText(item.source_ref)} →{" "}
-                    {displayText(item.replacement_ref)}
-                  </span>
-                  <ActionButton
-                    type="button"
-                    aria-label={displayText(`移除覆盖 ${item.source_ref}`)}
-                    onClick={() => {
-                      captureFeedback();
-                      setDraft({
-                        ...draft,
-                        standard_overrides: draft.standard_overrides.filter(
-                          (o) => o.source_ref !== item.source_ref,
-                        ),
-                      });
-                    }}
-                  >
-                    移除覆盖
-                  </ActionButton>
-                </div>
-              ))}
+              {draft.standard_overrides.map((item) => {
+                const sourceNode = (baseline?.nodes || []).find(
+                  (node: Row) => node.reference === item.source_ref,
+                );
+                const replacementRecord = records.find(
+                  (r) => r.id === item.replacement_ref,
+                );
+                const refType = sourceNode?.kind || replacementRecord?.type;
+                return (
+                  <div key={item.source_ref} className="setting-row">
+                    <span>
+                      {displayText(item.source_ref)}
+                      {refType ? (
+                        <>
+                          {" "}
+                          <ConfigurationLink
+                            href={configurationHref(
+                              { id: item.source_ref, type: refType },
+                              project.id,
+                            )}
+                            label={`查看 ${item.source_ref}`}
+                          />
+                        </>
+                      ) : null}{" "}
+                      → {displayText(item.replacement_ref)}
+                      {refType ? (
+                        <>
+                          {" "}
+                          <ConfigurationLink
+                            href={configurationHref(
+                              replacementRecord || {
+                                id: item.replacement_ref,
+                                type: refType,
+                              },
+                              project.id,
+                            )}
+                            label={`查看 ${item.replacement_ref}`}
+                          />
+                        </>
+                      ) : null}
+                    </span>
+                    <ActionButton
+                      type="button"
+                      aria-label={displayText(`移除覆盖 ${item.source_ref}`)}
+                      onClick={() => {
+                        captureFeedback();
+                        setDraft({
+                          ...draft,
+                          standard_overrides: draft.standard_overrides.filter(
+                            (o) => o.source_ref !== item.source_ref,
+                          ),
+                        });
+                      }}
+                    >
+                      移除覆盖
+                    </ActionButton>
+                  </div>
+                );
+              })}
             </details>
             <fieldset aria-label="项目测试">
               <legend>项目测试</legend>
@@ -990,7 +1059,17 @@ export function ProjectSettings({
                         />
                         <p className="muted">
                           {displayText(role.workflows.join(" / "))} ·{" "}
-                          {displayText(role.name)}
+                          {displayText(role.name)}{" "}
+                          <ConfigurationLink
+                            href={configurationHref(
+                              records.find((r) => r.id === roleId) || {
+                                id: roleId,
+                                type: "role",
+                              },
+                              project.id,
+                            )}
+                            label={`查看 ${role.name}`}
+                          />
                         </p>
                       </div>
                     );

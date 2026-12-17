@@ -11,24 +11,43 @@ import {
 } from "./configuration-state";
 import { MarkdownPreview, RevisionSelect } from "./configuration-ui";
 import { type Request, type Row } from "../sdk/rpc-types";
+import { ConfigurationLink } from "./ConfigurationLink";
+import { ConfigurationUsage } from "./ConfigurationUsage";
+import { configurationHref } from "./configuration-links";
 
 import { StandardDiff } from "./StandardDiff";
 import { LazyDetails } from "./reading";
 
 type StandardDetailProps = {
   snapshot: Row;
+  projectId?: string;
   renderOverride?: (node: Row) => ReactNode;
 };
 
 export function StandardDetail({
   snapshot,
+  projectId,
   renderOverride,
 }: StandardDetailProps) {
+  const sourceNode = (reference: string) =>
+    snapshot.nodes.find((node: Row) => node.reference === reference);
   const sourceName = (reference: string) => {
-    const node = snapshot.nodes.find(
-      (node: Row) => node.reference === reference,
-    );
+    const node = sourceNode(reference);
     return node ? `${node.name} · v${reference.split(":").at(-1)}` : reference;
+  };
+  const refLink = (reference: string, fallbackType?: string) => {
+    const type = sourceNode(reference)?.kind || fallbackType;
+    if (!type) return null;
+    const label = sourceName(reference);
+    return (
+      <>
+        {" "}
+        <ConfigurationLink
+          href={configurationHref({ id: reference, type }, projectId)}
+          label={`查看 ${label}`}
+        />
+      </>
+    );
   };
   const ports = (values: Row = {}) => (
     <ul>
@@ -36,6 +55,7 @@ export function StandardDetail({
         <li key={name}>
           {displayText(name)} →{" "}
           {displayText(sourceName((value as Row).delivery_ref))}
+          {refLink((value as Row).delivery_ref, "delivery_type")}
           {displayText((value as Row).content_checks ? " · 内容检查" : "")}
         </li>
       ))}
@@ -54,7 +74,10 @@ export function StandardDetail({
       <h4>Workflow 入口</h4>
       <ul>
         {snapshot.root_workflow_refs.map((reference: string) => (
-          <li key={reference}>{displayText(sourceName(reference))}</li>
+          <li key={reference}>
+            {displayText(sourceName(reference))}
+            {refLink(reference, "workflow")}
+          </li>
         ))}
       </ul>
       {snapshot.nodes.map((node: Row) => (
@@ -78,6 +101,7 @@ export function StandardDetail({
           >
             <p className="muted">
               <code>{displayText(node.reference)}</code>
+              {refLink(node.reference, node.kind)}
             </p>
             {node.kind === "spec" ? (
               <>
@@ -139,12 +163,14 @@ export function StandardDetail({
                           <p>
                             负责岗位：
                             {displayText(sourceName(step.executor.role_ref))}
+                            {refLink(step.executor.role_ref, "role")}
                           </p>
                         ) : null}
                         {step.executor?.tool_ref ? (
                           <p>
                             平台工具：
                             {displayText(sourceName(step.executor.tool_ref))}
+                            {refLink(step.executor.tool_ref, "tool")}
                           </p>
                         ) : null}
                         {step.executor?.workflow_ref ? (
@@ -153,6 +179,7 @@ export function StandardDetail({
                             {displayText(
                               sourceName(step.executor.workflow_ref),
                             )}
+                            {refLink(step.executor.workflow_ref, "workflow")}
                             {displayText(
                               step.executor.work_binding
                                 ? " · 按工作已采用的规范选择"
@@ -163,18 +190,28 @@ export function StandardDetail({
                         {step.required_skill_refs?.length ? (
                           <p>
                             方法 Skill：
-                            {displayText(
-                              step.required_skill_refs
-                                .map(sourceName)
-                                .join("、"),
+                            {step.required_skill_refs.map(
+                              (ref: string, index: number) => (
+                                <span key={ref}>
+                                  {index > 0 ? "、" : ""}
+                                  {displayText(sourceName(ref))}
+                                  {refLink(ref, "skill")}
+                                </span>
+                              ),
                             )}
                           </p>
                         ) : null}
                         {step.spec_refs?.length ? (
                           <p>
                             检查规范：
-                            {displayText(
-                              step.spec_refs.map(sourceName).join("、"),
+                            {step.spec_refs.map(
+                              (ref: string, index: number) => (
+                                <span key={ref}>
+                                  {index > 0 ? "、" : ""}
+                                  {displayText(sourceName(ref))}
+                                  {refLink(ref, "spec")}
+                                </span>
+                              ),
                             )}
                           </p>
                         ) : null}
@@ -222,10 +259,17 @@ export function StandardDetail({
                 <p>格式：{displayText(node.content.format)}</p>
                 <p>
                   内容规范：
-                  {displayText(
-                    node.content.spec_refs?.map(sourceName).join("、") ||
-                      "未关联",
-                  )}
+                  {node.content.spec_refs?.length
+                    ? node.content.spec_refs.map(
+                        (ref: string, index: number) => (
+                          <span key={ref}>
+                            {index > 0 ? "、" : ""}
+                            {displayText(sourceName(ref))}
+                            {refLink(ref, "spec")}
+                          </span>
+                        ),
+                      )
+                    : "未关联"}
                 </p>
                 {node.content.content_schema ? (
                   <details>
@@ -244,8 +288,8 @@ export function StandardDetail({
                 .filter((edge: Row) => edge.from === node.reference)
                 .map((edge: Row) => (
                   <li key={`${edge.path}:${edge.to}`}>
-                    {displayText(edge.path)} → {displayText(edge.to)} ·{" "}
-                    {displayText(edge.relation)}
+                    {displayText(edge.path)} → {displayText(edge.to)}
+                    {refLink(edge.to)} · {displayText(edge.relation)}
                   </li>
                 ))}
             </ul>
@@ -343,6 +387,7 @@ function StandardRevisionEditor({
       </p>
       <StandardDetail
         snapshot={snapshot}
+        projectId={projectId}
         renderOverride={(node) => (
           <div className="standard-source-override">
             <RevisionSelect
@@ -416,7 +461,7 @@ function StandardRevisionEditor({
             <StandardDiff diff={candidate.provenance.diff} />
             <details>
               <summary>查看新版本快照</summary>
-              <StandardDetail snapshot={candidate} />
+              <StandardDetail snapshot={candidate} projectId={projectId} />
             </details>
           </>
         ) : null}
@@ -616,8 +661,14 @@ export function StandardManager({
               此快照已归档，可查看历史内容或基于它生成新快照。
             </p>
           ) : null}
+          <ConfigurationUsage
+            request={request}
+            projectId={project?.id}
+            id={snapshot.record.id}
+            kind="standard"
+          />
           {isolated ? (
-            <StandardDetail snapshot={snapshot} />
+            <StandardDetail snapshot={snapshot} projectId={project?.id} />
           ) : (
             <StandardRevisionEditor
               key={snapshot.record.id}
@@ -684,8 +735,29 @@ export function StandardManager({
                   {displayText(row.type)} ·{" "}
                   {displayText(
                     row.data.owner_id || row.data.work?.id || row.definition_id,
-                  )}{" "}
-                  · {displayText(row.data.workflow_ref)}
+                  )}
+                  {configurationHref(row, project?.id) ? (
+                    <>
+                      {" "}
+                      <ConfigurationLink
+                        href={configurationHref(row, project?.id)}
+                        label={`查看 ${row.data.owner_id || row.data.work?.id || row.definition_id}`}
+                      />
+                    </>
+                  ) : null}
+                  {row.data.workflow_ref ? (
+                    <>
+                      {" · "}
+                      {displayText(row.data.workflow_ref)}{" "}
+                      <ConfigurationLink
+                        href={configurationHref(
+                          { id: row.data.workflow_ref, type: "workflow" },
+                          project?.id,
+                        )}
+                        label={`查看 ${row.data.workflow_ref}`}
+                      />
+                    </>
+                  ) : null}
                 </li>
               ))}
             </ul>
