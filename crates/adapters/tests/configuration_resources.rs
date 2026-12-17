@@ -77,6 +77,11 @@ fn default_selections_follow_latest_published_identity_without_changing_saved_in
     role_revision.revision += 1;
     let role_revision = role_revision.into_record().unwrap();
     state.governance.push(role_revision.clone());
+    let spare_role = "builtin-devdesk-role-administrator:2";
+    let mut spare = state.configuration(spare_role).unwrap().source();
+    spare.revision += 1;
+    let spare = spare.into_record().unwrap();
+    state.governance.push(spare.clone());
     let resolved = resolve_configuration_defaults(&state, &defaults, None);
     assert_eq!(resolved["orchestrator_role_ref"], manager);
     assert!(resolved["role_agent_bindings"].get(manager).is_some());
@@ -85,6 +90,8 @@ fn default_selections_follow_latest_published_identity_without_changing_saved_in
             .get(&role_revision.id)
             .is_none()
     );
+    assert!(resolved["role_agent_bindings"].get(spare_role).is_some());
+    assert!(resolved["role_agent_bindings"].get(&spare.id).is_none());
     assert_eq!(resolved["role_agent_bindings"][role], newer.id);
     assert_eq!(defaults["role_agent_bindings"][role], original.id);
     assert_eq!(state.configuration(&original.id).unwrap(), &original);

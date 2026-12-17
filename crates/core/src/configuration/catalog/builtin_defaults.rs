@@ -62,7 +62,7 @@ pub fn resolve_configuration_defaults(
             .map(|record| record.id.clone())
             .collect::<Vec<_>>();
         if keys.is_empty() {
-            vec![latest(reference)]
+            vec![reference.to_owned()]
         } else {
             keys
         }
