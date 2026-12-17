@@ -296,6 +296,14 @@ pub trait Tests: Send + Sync {
 
 /// PR API facts are separate from Git refs and model output; no protection bypass.
 pub trait PullRequests: Send + Sync {
+    fn prepare_repository(
+        &self,
+        _request: &crate::RepositoryRequest,
+        _operation: &str,
+        _fresh: bool,
+    ) -> Result<Value> {
+        Err(err("unsupported", "当前 GitHub 适配器不支持仓库准备"))
+    }
     fn delivery_target(&self, _context: &RepositoryContext) -> Result<Value> {
         Err(err("unsupported", "PR 适配器未实现目标分支只读观察"))
     }

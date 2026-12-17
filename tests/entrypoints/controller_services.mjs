@@ -34,14 +34,11 @@ test("legacy entries remain distinct and the new manager can inspect, call and a
     assert.equal(typeof handlers[s.handler], "function");
     assert.equal(s.version, 1);
   }
-  const agent = read(
-    dev,
-    "catalog/agents/builtin-agent-gpt-6-2-sol-team-manager-v13.json",
-  );
-  const capability = read(
-    dev,
-    "catalog/capabilities/builtin-capability-team-manager-gpt-6-2-sol-codex-v10.json",
-  );
+  const manifest = read(dev, "catalog/manifest.json");
+  const sources = (kind) => manifest.types[kind].map((file) => read(dev, "catalog/" + file));
+  const selected = defaults.role_agent_bindings["software-development.role-team-manager:2"];
+  const agent = sources("agent").find((a) => `${a.identity}:${a.revision}` === selected);
+  const capability = sources("capability").find((c) => `${c.identity}:${c.revision}` === agent.capability_ref);
   assert.ok(
     JSON.stringify(defaults).includes(agent.identity + ":" + agent.revision),
   );

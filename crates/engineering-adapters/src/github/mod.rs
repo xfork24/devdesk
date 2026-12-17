@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 mod auth;
 pub(crate) mod publication;
+mod repositories;
 pub use auth::GitHubAuthStatus;
 pub(crate) use auth::{GITHUB_POLICY_REFERENCE, GITHUB_REFERENCE, GITHUB_SERVICE_KEY};
 use publication::actor;
@@ -16,6 +17,7 @@ pub struct GitHubPullRequests {
     root: Option<std::path::PathBuf>,
     credential_update: Mutex<()>,
     checked_auth: Mutex<Option<auth::CheckedAuth>>,
+    repository_updates: Mutex<()>,
 }
 impl GitHubPullRequests {
     pub(crate) fn validate_repository_branch(repository: &str, branch: &str) -> Result<()> {
@@ -287,6 +289,25 @@ impl GitHubPullRequests {
     }
 }
 impl ports::PullRequests for GitHubPullRequests {
+    fn prepare_repository(
+        &self,
+        request: &RepositoryRequest,
+        operation: &str,
+        fresh: bool,
+    ) -> Result<Value> {
+        let _guard = self.repository_updates.lock().map_err(storage)?;
+        let root = self
+            .root
+            .as_ref()
+            .ok_or_else(|| err("unsupported", "仓库操作需要宿主持久化目录"))?;
+        repositories::prepare(
+            self,
+            &root.join("repository-provisioning"),
+            request,
+            operation,
+            fresh,
+        )
+    }
     fn delivery_target(&self, c: &RepositoryContext) -> Result<Value> {
         self.observe_delivery_target(c)
     }

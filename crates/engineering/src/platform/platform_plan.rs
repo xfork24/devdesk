@@ -11,6 +11,10 @@ use crate::{
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) enum EngineeringPlatformAction {
     Delivery(Box<DeliveryAction>),
+    Repository {
+        request: RepositoryRequest,
+        operation: String,
+    },
     Trial {
         source: CodeLocation,
         workspace: Id,
@@ -412,6 +416,17 @@ impl Eng<'_> {
         let p = &request.arguments;
         let handler = request.definition.qualified_name.as_str();
         let action = match handler {
+            "github.repository.prepare" => {
+                let selected = RepositoryRequest::from_frozen(
+                    p,
+                    resources.execution.inputs.get("repository_request"),
+                )?;
+                EngineeringPlatformAction::Repository {
+                    request: selected,
+                    operation: operation.to_owned(),
+                }
+                .into_platform_action(handler)?
+            }
             "workspace.snapshot" if p.get("trial_owner_id").is_some() => self
                 .prepare_trial(request, resources, operation, plan)?
                 .into_platform_action(handler)?,
@@ -735,6 +750,12 @@ impl Eng<'_> {
             result,
         };
         match &action {
+            EngineeringPlatformAction::Repository { request, operation } => Ok(terminal(
+                self.pull_requests()
+                    .ok_or_else(|| err("unsupported", "宿主未配置 GitHub 适配器"))?
+                    .prepare_repository(request, operation, fresh)
+                    .map(Some),
+            )),
             EngineeringPlatformAction::Publish { .. } => {
                 Ok(terminal(self.drive_platform_publish(effect, &action)))
             }
@@ -994,6 +1015,9 @@ impl Eng<'_> {
         receipt: &Value,
     ) -> Result<()> {
         let action = EngineeringPlatformAction::from_value(action_plan)?;
+        if let EngineeringPlatformAction::Repository { request, operation } = &action {
+            request.validate_receipt(operation, receipt)?;
+        }
         if let EngineeringPlatformAction::Trial {
             source,
             workspace,
@@ -1130,7 +1154,12 @@ impl Eng<'_> {
         let checkpoint = matches!(&action, EngineeringPlatformAction::Snapshot { operation, .. }
             if matches!(&operation.action, RepositoryAction::Checkpoint { .. })
                 && error.code == "checkpoint_not_applied");
-        (delivery || checkpoint)
+        let repository = matches!(&action, EngineeringPlatformAction::Repository { .. })
+            && matches!(
+                error.code.as_str(),
+                "repository_creation_rejected" | "repository_prepare_not_applied"
+            );
+        (delivery || checkpoint || repository)
             && error.execution_failure.as_ref().is_some_and(|failure| {
                 failure.kind == ExecutionFailureKind::Technical
                     && failure.effect == ExecutionFailureEffect::NotApplied
@@ -1145,6 +1174,21 @@ impl Eng<'_> {
     ) -> Result<ReadSet> {
         let action = EngineeringPlatformAction::from_value(action_plan)?;
         let mut proof = ReadSet::default();
+        if matches!(
+            error.code.as_str(),
+            "repository_creation_rejected" | "repository_prepare_not_applied"
+        ) && let EngineeringPlatformAction::Repository { request, operation } = &action
+        {
+            let observed = self
+                .pull_requests()
+                .ok_or_else(|| err("unsupported", "GitHub 适配器不可用"))?
+                .prepare_repository(request, operation, false);
+            require(
+                observed
+                    .is_err_and(|error| Self::is_unapplied_engineering_error(action_plan, &error)),
+                "原仓库操作的未写入证明已变化，需要重新核对",
+            )?;
+        }
         if error.code == "checkpoint_not_applied"
             && let EngineeringPlatformAction::Snapshot { operation, .. } = &action
         {

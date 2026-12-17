@@ -12,9 +12,11 @@
     "README.md"
   ],
   "id": "domain-onboarding",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "requires": {
-    "extensions": [],
+    "extensions": [
+      "engineering.git/1"
+    ],
     "rpc": [
       "conversation.cancel",
       "conversation.delete_turn",
@@ -177,6 +179,31 @@
               ]
             },
             "uniqueItems": true
+          },
+          "repository_request": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "create",
+                  "reuse"
+                ]
+              },
+              "repository": {
+                "type": "string",
+                "maxLength": 140,
+                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+              },
+              "private": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mode",
+              "repository",
+              "private"
+            ],
+            "additionalProperties": false
           }
         },
         "additionalProperties": false,
@@ -219,7 +246,7 @@
           "kind": "command",
           "target": "domain.entity.put",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:3"
+            "type_ref": "domain-onboarding.onboarding:4"
           }
         },
         "matter.authorize": {
@@ -519,7 +546,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:3"
+            "type_ref": "domain-onboarding.onboarding:4"
           }
         },
         "launch": {
@@ -683,6 +710,31 @@
               "baseline_ref"
             ],
             "additionalProperties": false
+          },
+          "repository_request": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "enum": [
+                  "create",
+                  "reuse"
+                ]
+              },
+              "repository": {
+                "type": "string",
+                "maxLength": 140,
+                "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+              },
+              "private": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "mode",
+              "repository",
+              "private"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -831,7 +883,7 @@
           "target": "domain.entity.put",
           "effect": "intake",
           "fixed": {
-            "type_ref": "domain-onboarding.onboarding:3"
+            "type_ref": "domain-onboarding.onboarding:4"
           }
         },
         "launch": {
@@ -839,8 +891,8 @@
           "target": "domain.workflow.start",
           "effect": "start",
           "fixed": {
-            "workflow_ref": "domain-onboarding.onboarding:3",
-            "standard_ref": "domain-onboarding.standard:9"
+            "workflow_ref": "domain-onboarding.onboarding:4",
+            "standard_ref": "domain-onboarding.standard:10"
           }
         },
         "link": {

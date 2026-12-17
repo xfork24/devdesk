@@ -72,6 +72,9 @@ function intake({ input, files, receipt, state, request_id }) {
         "。H1 不授权研发委托或上线。",
     ].join("\n");
     const data = {
+      ...(input.repository_request && {
+        repository_request: input.repository_request,
+      }),
       title: input.title,
       request: input.request + "\n补充说明\n" + clarification + "\n" + contract,
       materials,
@@ -247,6 +250,9 @@ function onboardingService({ request_id, input, files, receipt, state }) {
   };
   const create = (baseline) => {
     const data = {
+      ...(input.repository_request && {
+        repository_request: input.repository_request,
+      }),
       title: input.title,
       request: input.request,
       intent: input.intent,

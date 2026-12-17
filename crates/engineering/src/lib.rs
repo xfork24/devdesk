@@ -93,6 +93,13 @@ pub fn git_extension() -> ExtensionDescriptor {
         version: 1,
         handlers: vec![
             RegisteredHandler {
+                name: "github.repository.prepare".into(),
+                semantics: ToolSemantics {
+                    requires_network: true,
+                    ..ToolSemantics::standard()
+                },
+            },
+            RegisteredHandler {
                 name: "workspace.current".into(),
                 semantics: ToolSemantics::read_only(),
             },
@@ -1341,11 +1348,13 @@ mod tests {
     #[test]
     fn engineering_descriptors_register_and_protect_git_only_when_enabled() {
         let mut registry = devdesk_core::PlatformRegistry::kernel_only();
+        assert!(!registry.handler_known("github.repository.prepare"));
         assert!(!registry.handler_known("git.publish"));
         assert!(!registry.handler_known("tests.run"));
         for descriptor in descriptors() {
             registry.register_extension(descriptor).unwrap();
         }
+        assert!(registry.handler_known("github.repository.prepare"));
         assert!(registry.handler_known("git.publish"));
         assert!(registry.handler_known("tests.run"));
         assert_eq!(

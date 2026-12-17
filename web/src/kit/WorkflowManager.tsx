@@ -1029,7 +1029,9 @@ export function WorkflowManager({
                     <ConfigurationUsage
                       request={request}
                       projectId={project?.id}
-                      id={selected?.type === "workflow" ? selected.id : undefined}
+                      id={
+                        selected?.type === "workflow" ? selected.id : undefined
+                      }
                       kind="workflow"
                     />
                     <RevisionSelect

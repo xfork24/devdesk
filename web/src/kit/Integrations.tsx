@@ -427,7 +427,9 @@ function ToolCatalog({
               {native && !harnesses.length ? (
                 <p className="muted">尚未定义匹配的 Harness。</p>
               ) : null}
-              {!native && <ToolContract tool={selected} projectId={project?.id} />}
+              {!native && (
+                <ToolContract tool={selected} projectId={project?.id} />
+              )}
             </article>
           ) : (
             <p className="muted">
@@ -440,13 +442,7 @@ function ToolCatalog({
     </section>
   );
 }
-function ToolContract({
-  tool,
-  projectId,
-}: {
-  tool: Row;
-  projectId?: string;
-}) {
+function ToolContract({ tool, projectId }: { tool: Row; projectId?: string }) {
   const { input_schema, output_schema, runtime } = tool.data;
   return (
     <>

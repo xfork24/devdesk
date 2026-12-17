@@ -414,3 +414,14 @@ test("only a business acceptance draft offers a structured retest on return", ()
     }
   }
 });
+
+// The user chooses the repository once at intake; service materialization preserves it.
+test("intake preserves the explicit repository choice without a second question", () => {
+  for (const mode of ["create", "reuse"]) {
+    const repository_request = { mode, repository: "owner/domain", private: true };
+    const next = service({ ...args, input: { ...args.input, repository_request } });
+    assert.equal(next.effect.kind, "business");
+    assert.equal(next.effect.operation, "receive");
+    assert.deepEqual(next.effect.data.repository_request, repository_request);
+  }
+});

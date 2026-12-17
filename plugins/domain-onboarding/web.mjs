@@ -223,8 +223,9 @@ function Inspection({ result }) {
 
 const serviceFlows = [];
 const lifecycle = "domain-onboarding.lifecycle";
-const unifiedFlow = "domain-onboarding.onboarding:3";
-const serviceEntries = [unifiedFlow];
+const unifiedFlow = "domain-onboarding.onboarding:4";
+const unifiedFlows = [unifiedFlow, "domain-onboarding.onboarding:3"];
+const serviceEntries = unifiedFlows;
 const legacyStandard = "domain-onboarding.standard:9";
 const legacyDiscovery = "domain-onboarding.discovery:2";
 const reportFlow = "domain-onboarding.intake:1";
@@ -256,9 +257,14 @@ async function ensureConfiguration(request, scope, id, read) {
     target: scope.project_id,
     expected_revision: project.revision,
     payload: {
-      ...(await request("query.configuration_defaults", {
-        project_id: scope.project_id, view: "selection",
-      }, fresh)),
+      ...(await request(
+        "query.configuration_defaults",
+        {
+          project_id: scope.project_id,
+          view: "selection",
+        },
+        fresh,
+      )),
       source_configuration_id: null,
     },
     command_id: "intake-config-" + id,
@@ -294,6 +300,9 @@ function NewMatter({
   );
   const [modify, setModify] = useState(false);
   const [frontend, setFrontend] = useState("external");
+  const [repositoryMode, setRepositoryMode] = useState("create");
+  const [repositoryName, setRepositoryName] = useState("");
+  const [repositoryPrivate, setRepositoryPrivate] = useState(true);
   const [mode, setMode] = useState("none");
 
   const [baseline, setBaseline] = useState(null);
@@ -357,6 +366,21 @@ function NewMatter({
     setError("");
     setChecking(true);
     try {
+      const repositoryRequest =
+        unified && !draft && !report
+          ? {
+              mode: repositoryMode,
+              repository: repositoryName.trim(),
+              private: repositoryPrivate,
+            }
+          : undefined;
+      if (
+        repositoryRequest &&
+        !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repositoryRequest.repository)
+      )
+        throw Error(
+          "请填写仓库名称，格式为 GitHub 账号或组织/仓库名，例如 my-team/domain-package。",
+        );
       if (unified && !draft && !report) {
         if (expanding && !baseline) throw Error("请先选择业务基线。");
         const selected = await ensureConfiguration(
@@ -391,6 +415,7 @@ function NewMatter({
               (region ? "\n请核对图片区域 " + JSON.stringify(region) : ""),
             intent: expanding ? (modify ? "modify" : "add") : "create",
             frontend,
+            repository_request: repositoryRequest,
             delivery_modes: mode === "both" ? ["none", "interactive"] : [mode],
             ...(expanding
               ? {
@@ -465,6 +490,7 @@ function NewMatter({
         ? { ...form, ...brief, materials: samples, references: attachments }
         : {
             ...brief,
+            ...(repositoryRequest && { repository_request: repositoryRequest }),
             materials: attachments,
             ...(expanding && { business, baseline: snapshot }),
           };
@@ -655,6 +681,69 @@ function NewMatter({
       "textarea",
       "谁发起、提供什么、交给谁？可以举一个成功的例子，再说说遇到例外怎么办。",
     ),
+    unified &&
+      !draft &&
+      !report &&
+      h(
+        "fieldset",
+        null,
+        h("legend", null, "开发仓库"),
+        h(
+          "label",
+          null,
+          "仓库方式",
+          h(
+            "select",
+            {
+              value: repositoryMode,
+              disabled,
+              onChange: (e) => {
+                setRepositoryMode(e.target.value);
+                changed();
+              },
+            },
+            h("option", { value: "create" }, "新建仓库"),
+            h("option", { value: "reuse" }, "复用已有仓库"),
+          ),
+        ),
+        h(
+          "label",
+          null,
+          "GitHub 账号或组织 / 仓库名",
+          h("input", {
+            value: repositoryName,
+            required: true,
+            disabled,
+            placeholder: "my-team/domain-package",
+            onChange: (e) => {
+              setRepositoryName(e.target.value);
+              changed();
+            },
+          }),
+        ),
+        repositoryMode === "create" &&
+          h(
+            "label",
+            null,
+            h("input", {
+              type: "checkbox",
+              checked: repositoryPrivate,
+              disabled,
+              onChange: (e) => {
+                setRepositoryPrivate(e.target.checked);
+                changed();
+              },
+            }),
+            "创建私有仓库",
+          ),
+        h(
+          "p",
+          null,
+          repositoryMode === "create"
+            ? "提交需求即授权工程岗位使用平台已连接的 GitHub 账号创建此仓库，后续无需手工建仓。"
+            : "工程岗位会核对这个仓库并在其中开发，不会创建或覆盖仓库。",
+        ),
+      ),
     report &&
       h(
         "div",
@@ -1447,7 +1536,7 @@ async function listCases(request, scope, live) {
       {
         ...scope,
         types: [
-          unifiedFlow,
+          ...unifiedFlows,
           ...serviceFlows,
           generalType,
           expansionType,
@@ -1788,16 +1877,15 @@ function Case({ request, scope, matter, refreshWork }) {
               fresh,
             )
           ).configuration;
-        const entry =
-          item.type_ref === unifiedFlow
-            ? unifiedFlow
-            : item.type_ref === handoffType
-              ? dispatchFlow
-              : item.type_ref === expansionType
-                ? expansionType
-                : item.type_ref === generalType
-                  ? legacyDiscovery
-                  : reportFlow;
+        const entry = unifiedFlows.includes(item.type_ref)
+          ? item.type_ref
+          : item.type_ref === handoffType
+            ? dispatchFlow
+            : item.type_ref === expansionType
+              ? expansionType
+              : item.type_ref === generalType
+                ? legacyDiscovery
+                : reportFlow;
         let current = await ensureConfiguration(
           request,
           scope,
@@ -1846,7 +1934,7 @@ function Case({ request, scope, matter, refreshWork }) {
         // selected agents, runtime overrides, or prior executions.
         const base =
           current.data.base_workflow_ref ?? current.data.workflow_ref;
-        if (!execution && entry === unifiedFlow && base !== entry)
+        if (!execution && unifiedFlows.includes(entry) && base !== entry)
           throw Error("项目的入口已变化，请核对项目设置后再提交。");
         if (
           !execution &&
@@ -1985,7 +2073,7 @@ function Case({ request, scope, matter, refreshWork }) {
   const job = release.items?.[0]?.value;
   const serviceItem =
     Boolean(active?.service) || serviceFlows.includes(active?.type_ref);
-  const unified = serviceItem || active?.type_ref === unifiedFlow;
+  const unified = serviceItem || unifiedFlows.includes(active?.type_ref);
   const general =
     unified || [generalType, expansionType].includes(active?.type_ref);
   const currentChoice = choice?.data ?? selection;
@@ -2139,7 +2227,7 @@ function Case({ request, scope, matter, refreshWork }) {
         null,
         history.length > 0 && casesSummary(history),
         choice &&
-          !newEntry &&
+          currentChoice.workflow_ref !== selection.workflow_ref &&
           h(
             "details",
             { className: "intake-card" },
@@ -2230,7 +2318,7 @@ function Case({ request, scope, matter, refreshWork }) {
             { className: "intake-summary", key: item.id },
             item.data.title,
             " · ",
-            [unifiedFlow, ...serviceFlows].includes(item.type_ref) &&
+            [...unifiedFlows, ...serviceFlows].includes(item.type_ref) &&
               !item.data.baseline
               ? "新建领域包"
               : [expansionType, ...serviceEntries].includes(item.type_ref)

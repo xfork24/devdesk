@@ -10116,7 +10116,7 @@ fn open_autonomous_manager(engine: &mut Engine, root_id: &str) -> (String, Arc<R
         Some(root_id),
         json!({
             "role_ref": "software-development.role-team-manager:2",
-            "agent_ref": default_configured_agent_id("team-manager")
+            "agent_ref": runtime::software_package_sources().1["role_agent_bindings"][default_role_id("team-manager")]
         }),
     )
     .unwrap();
@@ -13676,7 +13676,7 @@ fn human_instructed_manager_can_rework_after_automatic_budget_exhausted() {
         Some(&root),
         json!({
             "role_ref": "software-development.role-team-manager:2",
-            "agent_ref": default_configured_agent_id("team-manager")
+            "agent_ref": runtime::software_package_sources().1["role_agent_bindings"][default_role_id("team-manager")]
         }),
     )
     .unwrap();

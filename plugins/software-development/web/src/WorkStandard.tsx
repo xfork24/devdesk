@@ -336,7 +336,7 @@ function WorkStandardEditor({
             {displayText(
               runtime?.workflow_ref || configuration?.data.workflow_ref,
             )}
-            {(runtime?.workflow_ref || configuration?.data.workflow_ref) ? (
+            {runtime?.workflow_ref || configuration?.data.workflow_ref ? (
               <>
                 {" "}
                 <ConfigurationLink

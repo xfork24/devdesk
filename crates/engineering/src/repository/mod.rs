@@ -1,8 +1,10 @@
 //! Repository registrations and managed worktrees are engineering objects, not runtime installations.
+mod provisioning;
 use crate::testing::{TestInterface, test_relative_path};
 use devdesk_domain::{
     Id, Origin, ProjectState, Result, Scope, Workspace, domain_entity_key, err, require,
 };
+pub use provisioning::{RepositoryMode, RepositoryRequest};
 use serde::{Deserialize, Serialize};
 
 /// Resource estimate for the exact Git tree the project will dispatch.

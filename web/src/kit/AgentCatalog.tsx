@@ -957,50 +957,57 @@ export function ResourceEditor({
                     <MarkdownPreview text={role.data.instructions} />
                   </div>
                 )}
-                {selectedCapability && (() => {
-                  const capModel = records.find(
-                    (r) => r.id === selectedCapability.model_ref,
-                  );
-                  const capHarness = records.find(
-                    (r) => r.id === selectedCapability.harness_ref,
-                  );
-                  return (
-                    <div className="notice">
-                      Model：
-                      {displayText(capModel?.name || "固定修订")}
-                      {selectedCapability.model_ref ? (
-                        <>{" "}<ConfigurationLink
-                          href={configurationHref(
-                            capModel || {
-                              id: selectedCapability.model_ref,
-                              type: "model",
-                            },
-                            project?.id,
-                          )}
-                          label={`查看 ${capModel?.name || "Model"}`}
-                        /></>
-                      ) : null}{" "}
-                      · Harness：
-                      {displayText(capHarness?.name || "固定修订")}
-                      {selectedCapability.harness_ref ? (
-                        <>{" "}<ConfigurationLink
-                          href={configurationHref(
-                            capHarness || {
-                              id: selectedCapability.harness_ref,
-                              type: "harness",
-                            },
-                            project?.id,
-                          )}
-                          label={`查看 ${capHarness?.name || "Harness"}`}
-                        /></>
-                      ) : null}{" "}
-                      · Tools {displayText(selectedCapability.tools.length)} ·
-                      Skills {displayText(selectedCapability.skills.length)} ·
-                      Specs{" "}
-                      {displayText(selectedCapability.spec_refs?.length || 0)}
-                    </div>
-                  );
-                })()}
+                {selectedCapability &&
+                  (() => {
+                    const capModel = records.find(
+                      (r) => r.id === selectedCapability.model_ref,
+                    );
+                    const capHarness = records.find(
+                      (r) => r.id === selectedCapability.harness_ref,
+                    );
+                    return (
+                      <div className="notice">
+                        Model：
+                        {displayText(capModel?.name || "固定修订")}
+                        {selectedCapability.model_ref ? (
+                          <>
+                            {" "}
+                            <ConfigurationLink
+                              href={configurationHref(
+                                capModel || {
+                                  id: selectedCapability.model_ref,
+                                  type: "model",
+                                },
+                                project?.id,
+                              )}
+                              label={`查看 ${capModel?.name || "Model"}`}
+                            />
+                          </>
+                        ) : null}{" "}
+                        · Harness：
+                        {displayText(capHarness?.name || "固定修订")}
+                        {selectedCapability.harness_ref ? (
+                          <>
+                            {" "}
+                            <ConfigurationLink
+                              href={configurationHref(
+                                capHarness || {
+                                  id: selectedCapability.harness_ref,
+                                  type: "harness",
+                                },
+                                project?.id,
+                              )}
+                              label={`查看 ${capHarness?.name || "Harness"}`}
+                            />
+                          </>
+                        ) : null}{" "}
+                        · Tools {displayText(selectedCapability.tools.length)} ·
+                        Skills {displayText(selectedCapability.skills.length)} ·
+                        Specs{" "}
+                        {displayText(selectedCapability.spec_refs?.length || 0)}
+                      </div>
+                    );
+                  })()}
                 <p className="muted full-width">
                   职责来自 Role，方法与工具来自 Capability；本次权限 Profile由
                   Permission 单独管理。
@@ -1374,8 +1381,7 @@ export function ResourceEditor({
                                 records.find((r) => r.id === id) ||
                                 records.find(
                                   (r) =>
-                                    r.type === "tool" &&
-                                    r.definition_id === id,
+                                    r.type === "tool" && r.definition_id === id,
                                 );
                               const label = tool?.name || id;
                               return (

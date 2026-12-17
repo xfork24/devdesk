@@ -44,11 +44,26 @@ def check(client, archive):
             "promote",
         ]
         operations = {s["key"]: s for s in plan["steps"]}
+        prepare = operations["prepare_repository"]
+        assert prepare["executor"]["role_ref"] == "domain-onboarding.role.engineer:1"
+        assert prepare["inputs"]["repository_request"]["source"] == {
+            "step": "$input", "port": "request", "pointer": ""
+        }
+        assert "prepare_repository" in operations["outline"]["dependencies"]
+        assert "engineering.git/1" in json.loads(package.read("manifest.json"))["requires"]["extensions"]
+        latest_engineers = {
+            r["identity"]: r
+            for r in sorted(definitions("capability"), key=lambda r: r["revision"])
+            if r.get("role_refs") == ["domain-onboarding.role.engineer:1"]
+        }
+        assert latest_engineers
+        for capability in latest_engineers.values():
+            assert "engineering-tool-repository-prepare:1" in capability["tools"]
         coordinator = next(
             r["data"]["body"]
             for r in definitions("skill")
             if r["identity"] == "domain-onboarding.skill.coordinator"
-            and r["revision"] == 4
+            and r["revision"] == 5
         )
         for field in ("technical_recovery", "continue_operation", "dispatch_required"):
             assert field in coordinator
@@ -229,7 +244,7 @@ def check(client, archive):
             assert not Draft202012Validator(
                 deliveries["domain-onboarding." + key]["properties"][field]
             ).is_valid([])
-        capabilities = definitions("capability")
+        capabilities = list({r["identity"]: r for r in sorted(definitions("capability"), key=lambda r: r["revision"])}.values())
         suffixes = (".pi", ".dsh")
         base_identities = {
             "domain-onboarding.cap.plan.coordinator",
@@ -264,7 +279,7 @@ def check(client, archive):
             )
             for field in ("skills", "spec_refs", "tools", "data"):
                 assert cap.get(field) == original.get(field), (cap["identity"], field)
-        cap_by_ref = {f"{r['identity']}:{r['revision']}": r for r in capabilities}
+        cap_by_ref = {f"{r['identity']}:{r['revision']}": r for r in definitions("capability")}
         for role_id in base_identities:
             role_ref = role_id.replace(".cap.", ".") + ":1"
             role_caps = [r for r in capabilities if r["role_refs"] == [role_ref]]
@@ -331,8 +346,8 @@ def check(client, archive):
     defaults = client.call("query.domain.active")["defaults"]
     assert defaults["orchestration"]["mode"] == "agent_auto"
     assert len(defaults["role_agent_bindings"]) == 7
-    assert defaults["workflow_ref"] == "domain-onboarding.onboarding:3"
-    assert defaults["standard_ref"] == "domain-onboarding.standard:9"
+    assert defaults["workflow_ref"] == "domain-onboarding.onboarding:4"
+    assert defaults["standard_ref"] == "domain-onboarding.standard:10"
     project = client.call(
         "domain.project.create", epoch=epoch, title="接入初检", command_id=uuid4().hex
     )["id"]
@@ -362,7 +377,7 @@ def check(client, archive):
         **case,
         expected_revision=0,
         command_id=uuid4().hex,
-        type_ref="domain-onboarding.onboarding:3",
+        type_ref="domain-onboarding.onboarding:4",
         data={
             "title": "现场记录",
             "request": "手写记录转成文本交付。需要的材料请先问我。",
@@ -542,7 +557,7 @@ def upgrade(client, previous, archive):
     )
     active = activate(archive)
     assert selection(active["epoch"]) == initial
-    assert active["defaults"]["workflow_ref"] == "domain-onboarding.onboarding:3"
+    assert active["defaults"]["workflow_ref"] == "domain-onboarding.onboarding:4"
     before = client.call("query.domain.entity", **item, epoch=active["epoch"])
     assert before["data"] == data
     adopted = apply(active, initial)
