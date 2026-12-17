@@ -106,6 +106,16 @@ impl DomainReader for ProjectReader {
         release::confirmation_block_reason(&workspace, engine, resources)
     }
 
+    fn lint_delivery(
+        &self,
+        engine: &devdesk_core::Engine,
+        resources: &devdesk_core::extension_runtime::WorkflowResources,
+        delivery_ref: &str,
+        value: &Value,
+    ) -> devdesk_domain::Result<Vec<String>> {
+        release::lifecycle::lint_delivery(engine, resources, delivery_ref, value)
+    }
+
     fn project_service_receipt_key(
         &self,
         request: &devdesk_core::PlatformToolRequest,

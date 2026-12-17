@@ -443,6 +443,23 @@ function WorkspacePage({
           <RoleConversation
             {...props}
             workflowReader={focusedDiscussion}
+            allowControllerInput={
+              focusedDiscussion &&
+              (!canRequest || canRequest("orchestration.input"))
+            }
+            onStartRoleDiscussion={
+              focusedDiscussion
+                ? (roleId, agentId) =>
+                    navigate({
+                      view: contribution,
+                      params: {
+                        tab: "discussion",
+                        ...(roleId ? { role_id: roleId } : {}),
+                        ...(agentId ? { agent_id: agentId } : {}),
+                      },
+                    })
+                : undefined
+            }
             showWorkflowReferences={focusedDiscussion}
             initialOwner={
               focusedDiscussion
@@ -451,6 +468,10 @@ function WorkspacePage({
                     (row: Row) => row.id === route.params.root,
                   )?.data?.owner_id
                 : projectId
+            }
+            initialRole={!focusedDiscussion ? route.params.role_id : undefined}
+            initialAgent={
+              !focusedDiscussion ? route.params.agent_id : undefined
             }
             initialSession={route.params.session_id}
             initialTurn={route.params.turn_id}

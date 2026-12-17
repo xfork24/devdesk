@@ -227,7 +227,15 @@ impl Engine {
             accept,
             retry,
         };
-        let mut result = json!({"step":step.key,"node_id":step.node_id,"execution":e,"step_revision":resources.step.revision,"dispatchable":actions.dispatch.allowed,"actions":actions,"retry_count":retry_count,"input_gap":input_gap,"completion_satisfied":completion,"completion_overridden":overridden,"human_satisfied":human,"confirmation_status":disposition,"confirmation_ref":confirmation,"confirmation_waiver_ref":if waived{waiver.value.as_ref().map(|r|&r["id"])}else{None}});
+        let confirmation_blocked_reason =
+            if e.status == StepExecutionStatus::WaitingConfirmation && !human {
+                self.domain_reader
+                    .as_ref()
+                    .and_then(|reader| reader.confirmation_block_reason(self, resources))
+            } else {
+                None
+            };
+        let mut result = json!({"step":step.key,"node_id":step.node_id,"execution":e,"step_revision":resources.step.revision,"dispatchable":actions.dispatch.allowed,"actions":actions,"retry_count":retry_count,"input_gap":input_gap,"completion_satisfied":completion,"completion_overridden":overridden,"human_satisfied":human,"confirmation_status":disposition,"confirmation_ref":confirmation,"confirmation_waiver_ref":if waived{waiver.value.as_ref().map(|r|&r["id"])}else{None},"confirmation_blocked_reason":confirmation_blocked_reason});
         result["retry_limit"] = json!(step.budget.retry_limit);
         if !completion && !overridden {
             result["recovery"] = self.test_recovery_view(&mut selected, root, resources)?;
@@ -248,6 +256,46 @@ impl Engine {
             && self.workflow_has_recovery_manager(&mut selected, root, &e.id)?
         {
             result["recovery"] = self.review_recovery(&mut selected, root, resources)?;
+        }
+        if let Some(blocked_reason) = &confirmation_blocked_reason
+            && result["recovery"].is_null()
+            && self.workflow_has_recovery_manager(&mut selected, root, &e.id)?
+        {
+            let covering_policy = root
+                .instance
+                .plan
+                .document
+                .rework_policies
+                .iter()
+                .find(|(_, policy)| {
+                    root.instance
+                        .plan
+                        .document
+                        .impacted_nodes(&std::collections::BTreeSet::from([policy
+                            .entry_step
+                            .clone()]))
+                        .contains(&e.step)
+                })
+                .map(|(key, _)| key.clone());
+            let (budget, remaining, exhausted) = if let Some(policy_key) = covering_policy {
+                let (budget_snapshot, budget_view) = self.rework_budget_view(root, &policy_key)?;
+                selected.witness([version(&budget_snapshot)])?;
+                let exhausted = budget_view["history_baseline_known"] == true
+                    && budget_view["remaining"] == 0;
+                let remaining = budget_view["remaining"].clone();
+                (budget_view, remaining, exhausted)
+            } else {
+                (Value::Null, Value::Null, false)
+            };
+            result["recovery"] = json!({
+                "status": if exhausted { "exhausted" } else { "needs_manager" },
+                "kind": "confirmation_blocked",
+                "operation": if exhausted { None } else { Some("workflow.step.rework") },
+                "budget": budget,
+                "remaining": remaining,
+                "human_required": exhausted,
+                "reason": blocked_reason,
+            });
         }
         if e.status == StepExecutionStatus::Failed
             && e.failure.as_ref().is_some_and(|failure| {

@@ -678,6 +678,17 @@ impl Engine {
                     if e.status == StepExecutionStatus::WaitingConfirmation
                         && ready["human_satisfied"] != true
                     {
+                        if ready["confirmation_blocked_reason"].is_string() {
+                            status = Some((
+                                "stopped",
+                                ready["confirmation_blocked_reason"]
+                                    .as_str()
+                                    .unwrap_or("当前版本无法审批通过，需团队主管核查并返工")
+                                    .to_owned(),
+                            ));
+                            blocked_execution_id = Some(e.id.clone());
+                            break;
+                        }
                         if segment.data["prepare_human_requests"] == true {
                             match self
                                 .prepare_segment_human_request(&segment, &root, &resources, &ready)
@@ -828,6 +839,7 @@ impl Engine {
         if ready["actions"]["accept"]["code"] != "human_confirmation"
             || ready["completion_satisfied"] != true
             || ready["human_satisfied"] == true
+            || ready["confirmation_blocked_reason"].is_string()
         {
             return Ok(false);
         }

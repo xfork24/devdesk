@@ -4,14 +4,98 @@ use super::*;
 use devdesk_core::workflow_delegation::OfferBasis;
 use devdesk_domain::{StepExecution, domain_entity_key};
 
-pub(super) fn managed(root: &WorkflowHeaderFacts) -> bool {
-    root.instance.plan.document.steps.iter().any(|s| {
+fn managed_steps(steps: &[devdesk_domain::StepDefinition]) -> bool {
+    steps.iter().any(|s| {
         matches!(
             &s.executor,
             devdesk_domain::StepExecutor::Tool { tool_ref, arguments, .. }
             if tool_ref == "builtin-tool-package-prepare:2" && arguments.contains_key("definition")
         )
     })
+}
+
+pub(super) fn managed(root: &WorkflowHeaderFacts) -> bool {
+    managed_steps(&root.instance.plan.document.steps)
+}
+
+pub(in crate::domains) fn lint_delivery(
+    _engine: &Engine,
+    resources: &devdesk_core::extension_runtime::WorkflowResources,
+    _delivery_ref: &str,
+    value: &Value,
+) -> Result<Vec<String>> {
+    if !managed_steps(&resources.instance.plan.document.steps)
+        || !value.is_object()
+        || value["verification"]["kind"] != "service"
+        || !value["blueprint"]["items"].is_array()
+    {
+        return Ok(Vec::new());
+    }
+    let mut issues = Vec::new();
+    if let Err(error) = check_service_route(value) {
+        issues.push(error.message);
+    }
+    if let Err(error) = check_public_rejection_reasons(value) {
+        issues.push(error.message);
+    }
+    let contract = &value["contract"];
+    if !["business_id", "service", "version"]
+        .iter()
+        .all(|k| contract[*k] == value["verification"][*k])
+    {
+        issues.push("contract 与 verification 的 business_id、service、version 必须完全一致".into());
+    }
+    let brief = resources.execution.inputs.get("brief");
+    let extend = brief.map_or_else(
+        || value.get("extension").is_some(),
+        |b| b.get("baseline").is_some(),
+    );
+    if let Some(brief) = brief {
+        if extend != brief.get("business").is_some() || extend != value.get("extension").is_some() {
+            issues.push("扩展字段 extension 必须与接入申请的基线状态（新建/增设/修改）保持一致".into());
+        }
+        if brief.get("intent").is_some()
+            && (brief["frontend"] != contract["frontend"]
+                || brief["delivery_modes"] != contract["delivery_modes"]
+                || !matches!(
+                    (
+                        brief["intent"].as_str(),
+                        value["extension"]["intent"].as_str()
+                    ),
+                    (Some("create"), None)
+                        | (Some("add"), Some("extend"))
+                        | (Some("modify"), Some("modify"))
+                ))
+        {
+            issues.push("服务契约的 frontend、delivery_modes 或 extension.intent 与接入申请（brief）不符".into());
+        }
+    }
+    if extend {
+        let baseline = contract["baseline_commit"].as_str().unwrap_or_default();
+        if baseline.len() != 40
+            || !baseline.bytes().all(|b| b.is_ascii_hexdigit())
+            || value["extension"]["commit"].as_str() != Some(baseline)
+        {
+            issues.push("增设或修改已有服务时，contract.baseline_commit 必填且必须与 extension.commit 的 40 位提交哈希一致".into());
+        }
+    } else if let Some(baseline) = contract.get("baseline_commit").and_then(Value::as_str)
+        && (baseline.len() != 40 || !baseline.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        issues.push("若填写 contract.baseline_commit，必须是 40 位十六进制提交哈希；新建服务无基线时可省略".into());
+    }
+    if let Err(error) = validate_cases(&value["verification"], extend) {
+        issues.push(error.message);
+    }
+    if let Some(draft) = resources.execution.inputs.get("draft") {
+        if draft["verification"] != value["verification"]
+            || draft["extension"] != value["extension"]
+        {
+            issues.push("验收约定或增量范围与独立复核的设计不一致，请退回设计和复核".into());
+        } else if let Err(error) = check_service_draft(draft, value) {
+            issues.push(error.message);
+        }
+    }
+    Ok(issues)
 }
 pub(super) fn decision_tag(unified: bool) -> &'static str {
     if unified {

@@ -714,7 +714,6 @@
             "business_id",
             "service",
             "version",
-            "baseline_commit",
             "frontend",
             "delivery_modes",
             "inputs",
@@ -747,33 +746,53 @@
           }
         }
       },
-      "if": {
-        "properties": {
-          "delivery_route": {
-            "const": "delegated"
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "blueprint": {
+      "allOf": [
+        {
+          "if": {
             "properties": {
-              "items": {
-                "contains": {
-                  "required": [
-                    "method"
-                  ],
-                  "properties": {
-                    "method": {
-                      "const": "domain"
+              "delivery_route": {
+                "const": "delegated"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "blueprint": {
+                "properties": {
+                  "items": {
+                    "contains": {
+                      "required": [
+                        "method"
+                      ],
+                      "properties": {
+                        "method": {
+                          "const": "domain"
+                        }
+                      }
                     }
                   }
                 }
               }
             }
           }
+        },
+        {
+          "if": {
+            "required": [
+              "extension"
+            ]
+          },
+          "then": {
+            "properties": {
+              "contract": {
+                "required": [
+                  "baseline_commit"
+                ]
+              }
+            }
+          }
         }
-      }
+      ]
     }
   }
 }

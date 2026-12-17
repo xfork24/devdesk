@@ -114,11 +114,15 @@ pub(in crate::domains) fn preconfirm(
             .ok_or_else(|| err("storage", "缺少父委托"))?;
         let ticket = ledger::item(engine, &format!("in:{id}"))?.value;
         let basis = &ticket["source_basis"]["contract"]["baseline_commit"];
+        let expected_baseline = ticket
+            .get("service_baseline")
+            .filter(|v| !v.is_null())
+            .or_else(|| (!basis.is_null()).then_some(basis));
         require(
             ticket["request"]["entry"] == SERVICE_ENTRY
                 && ticket["target_owner"] == *owner
                 && ticket["request"]["destination"] == project
-                && ticket.get("service_baseline").unwrap_or(basis) == revision,
+                && expected_baseline.is_none_or(|expected| expected == revision),
             "本轮开发起点与受托交付提交不符，请核对修复基线",
         )?;
     }

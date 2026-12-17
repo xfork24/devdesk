@@ -69,6 +69,20 @@ fn v2_offer_requires_the_signed_scope_and_the_right_operation() {
     assert!(validate(&changed).is_err());
     changed["request"]["data"]["service"] = json!("software-development.package-change");
     validate(&changed).unwrap();
+    let mut missing_change_baseline = changed.clone();
+    missing_change_baseline["source_basis"]["contract"]
+        .as_object_mut()
+        .unwrap()
+        .remove("baseline_commit");
+    assert!(validate(&missing_change_baseline).is_err());
+    let mut create_without_baseline = original.clone();
+    create_without_baseline["source_basis"]["contract"]
+        .as_object_mut()
+        .unwrap()
+        .remove("baseline_commit");
+    validate(&create_without_baseline).unwrap();
+    let mut create_projected = create_without_baseline["request"]["data"].clone();
+    feature(&create_without_baseline, &mut create_projected).unwrap();
     changed["request"]["data"]["contract"] = json!({"version":2});
     assert!(validate(&changed).is_err());
 }

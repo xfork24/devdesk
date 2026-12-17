@@ -296,9 +296,44 @@ impl Engine {
         let manual_technical_retry = !rework
             && (matches!(commit.context.actor(), WorkflowActor::Human)
                 || commit.method == "runtime.workflow.reconciliation.retry");
+        let impacted = if let Some(scope) = scope {
+            scope.clone()
+        } else if rework {
+            root.instance
+                .plan
+                .document
+                .impacted_nodes(&BTreeSet::from([execution.step.clone()]))
+        } else {
+            BTreeSet::new()
+        };
+        let confirmation_blocked_rework = rework
+            && scope.is_none()
+            && matches!(commit.context.actor(), WorkflowActor::Controller { .. })
+            && self.domain_reader.as_ref().is_some_and(|reader| {
+                root.instance.steps.iter().any(|candidate| {
+                    impacted.contains(&candidate.step)
+                        && candidate.status == StepExecutionStatus::WaitingConfirmation
+                        && root
+                            .step(self, &candidate.id)
+                            .ok()
+                            .is_some_and(|res| {
+                                reader.confirmation_block_reason(self, &res).is_some()
+                            })
+                })
+            });
+        if confirmation_blocked_rework {
+            let reason = commit.command.payload["reason"]
+                .as_str()
+                .filter(|reason| !reason.trim().is_empty());
+            require(
+                reason.is_some(),
+                "门禁阻断返工需要团队主管说明核查结论与修订要求",
+            )?;
+        }
         require(
             !rework
                 || scope.is_some()
+                || confirmation_blocked_rework
                 || root.instance.plan.document.rework_policies.is_empty()
                 || matches!(commit.context.actor(), WorkflowActor::Human),
             "此 Workflow 的业务返工需要经理选择方式、评审依据及确切预演",
@@ -391,16 +426,6 @@ impl Engine {
                 self.require_logical_retry_budget(commit, resources, definition)?;
             }
         }
-        let impacted = if let Some(scope) = scope {
-            scope.clone()
-        } else if rework {
-            root.instance
-                .plan
-                .document
-                .impacted_nodes(&BTreeSet::from([execution.step.clone()]))
-        } else {
-            BTreeSet::new()
-        };
         if rework {
             self.reopen_rework_owner(commit, root)?;
             if assessment.is_none() && commit.method != "workflow.delivery.republish" {
@@ -671,6 +696,7 @@ impl Engine {
             }
             if current.id == execution.id
                 && (assessment.is_some()
+                    || confirmation_blocked_rework
                     || (!rework
                         && (current.runtime_context["repair_protocol"] == 1
                             || matches!(definition.executor, StepExecutor::Tool { .. })

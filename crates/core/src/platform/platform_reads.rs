@@ -151,6 +151,27 @@ impl Engine {
         let string_object_transport = !content_report && transported_report.is_some();
         let value = transported_report.as_ref().unwrap_or(value);
         let mut report = self.lint_delivery_value(&catalog.state, delivery, value)?;
+        if let Some(reader) = self.domain_reader.as_ref() {
+            let domain_issues = reader.lint_delivery(self, resources, &reference, value)?;
+            if !domain_issues.is_empty() {
+                report["structure_valid"] = json!(false);
+                if let Some(checks) = report["checks"].as_array_mut() {
+                    for (idx, message) in domain_issues.iter().enumerate() {
+                        checks.push(json!({
+                            "spec_ref": reference,
+                            "key": format!("domain_preflight_{}", idx + 1),
+                            "name": "H1 门禁与契约静态预检",
+                            "kind": "machine",
+                            "passed": false,
+                            "evidence_required": false,
+                            "status": "failed",
+                            "message": message,
+                        }));
+                    }
+                }
+                report["domain_lint_errors"] = json!(domain_issues);
+            }
+        }
         if string_object_transport {
             report["transport_note"] = json!(
                 "本次 spec.lint 收到 JSON 字符串形式的草稿，已按对象解析完成预检；最终工作流 outputs.<port> 必须直接提交 JSON 对象，不得序列化为字符串。"

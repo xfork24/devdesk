@@ -13,6 +13,7 @@ import type { Row } from "../sdk/rpc-types";
 import { ActionButton } from "../sdk/ActionFeedback";
 import { ReadState } from "./reading";
 import { useReading } from "./reading-state";
+import { OrchestrationDiscussion } from "./OrchestrationDiscussion";
 import { WorkPager } from "./WorkPager";
 import { WorkflowInstanceView } from "./WorkflowInstanceView";
 import { WorkflowOutputFiles } from "./WorkflowOutputFiles";
@@ -283,7 +284,7 @@ export function WorkflowExecutionPages({
   refresh: () => Promise<void>;
   discussion?: ReactNode;
 }) {
-  const { route, project, request } = useDomain();
+  const { route, project, request, canRequest } = useDomain();
   const p = route.params;
   const root = p.root;
   const record = records.find((item) => item.id === root);
@@ -437,6 +438,33 @@ export function WorkflowExecutionPages({
               {Manager && (
                 <Activity mode={page === "manager" ? "visible" : "hidden"}>
                   <Manager record={current} refresh={refresh} />
+                  {(!canRequest || canRequest("query.orchestration")) && (
+                    <OrchestrationDiscussion
+                      projectId={project.id}
+                      rootId={root}
+                      ownerId={owner}
+                      workflowStatus={current.data.status}
+                      request={request}
+                      refresh={refresh}
+                      canInput={
+                        !canRequest || canRequest("orchestration.input")
+                      }
+                      canTakeover={
+                        !canRequest || canRequest("orchestration.takeover")
+                      }
+                      canResume={
+                        !canRequest || canRequest("orchestration.resume")
+                      }
+                      onOpenSession={(sessionId, sessionOwner, turnId) =>
+                        open({
+                          kind: "round",
+                          owner_id: sessionOwner || owner,
+                          session_id: sessionId,
+                          turn_id: turnId,
+                        })
+                      }
+                    />
+                  )}
                 </Activity>
               )}
               <Activity mode={page === "overview" ? "visible" : "hidden"}>

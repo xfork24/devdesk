@@ -20,6 +20,7 @@ export * from "./PermissionResources";
 export * from "./PermissionTargetBinding";
 export * from "./ProjectImprovement";
 export * from "./ProjectOperations";
+export * from "./OrchestrationDiscussion";
 export * from "./PlanningProgress";
 export * from "./RoleManager";
 export * from "./ServiceRequests";

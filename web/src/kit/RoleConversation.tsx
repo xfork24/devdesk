@@ -73,12 +73,16 @@ type Props = {
   ) => import("react").ReactNode;
   showWorkflowReferences?: boolean;
   workflowReader?: boolean;
+  allowControllerInput?: boolean;
+  onStartRoleDiscussion?: (roleId: string, agentId?: string) => void;
   onWorkflowSelection?: (session: string, turn: string) => void;
   workflowHref?: (session: Row) => string | undefined;
   configurations?: Row[];
   onLocateExperience?: (entry: Row) => void;
   onDiscussionDeleted?: (session: string, turn?: string) => void;
   initialOwner?: string;
+  initialRole?: string;
+  initialAgent?: string;
   initialSession?: string;
   initialTurn?: string;
   locateDiscussion?: (session: string, turn: string) => void;
@@ -112,12 +116,16 @@ export function RoleConversation({
   sealMaterials,
   showWorkflowReferences,
   workflowReader = false,
+  allowControllerInput = false,
+  onStartRoleDiscussion,
   workflowHref,
   onWorkflowSelection,
   configurations = [],
   onLocateExperience,
   onDiscussionDeleted,
   initialOwner,
+  initialRole,
+  initialAgent,
   initialSession,
   initialTurn,
   locateDiscussion,
@@ -139,8 +147,13 @@ export function RoleConversation({
   const [defaultAgents, setDefaultAgents] = useState<Record<string, string>>(
     {},
   );
-  const [selectedRole, setSelectedRole] = useState("");
-  const [agent, setAgent] = useState("");
+  const [selectedRole, setSelectedRole] = useState(initialRole || "");
+  const [agent, setAgent] = useState(initialAgent || "");
+  useEffect(() => {
+    if (initialSession) return;
+    if (initialRole) setSelectedRole(initialRole);
+    if (initialAgent) setAgent(initialAgent);
+  }, [initialRole, initialAgent, initialSession]);
   const [editing, setEditing] = useState<Row>();
   const [sessions, setSessions] = useState<Row[]>([]);
   const [sessionListError, setSessionListError] = useState("");
@@ -781,7 +794,7 @@ export function RoleConversation({
 
     if (!selectedOwner || (!canOpen && !improvementAgentRef)) return;
     const opening = improvementAgentRef || agent;
-    if (recommendedExecution && opening === recommendation) {
+    if (!forceNew && recommendedExecution && opening === recommendation) {
       if (recommendedExecution.session_id) {
         setSessionId(recommendedExecution.session_id);
         return;
@@ -1376,19 +1389,36 @@ export function RoleConversation({
     </div>
   );
   // A workflow link pins a formal session. Keep the same timeline, receipts
-  // and round selector without exposing independent discussion commands.
-  if (workflowReader)
+  // and round selector, while allowing direct replies to an active controller
+  // or jumping into an independent discussion with the step's role.
+  if (workflowReader) {
+    const stepRoleId = roleIdentity(
+      executionSource.value?.record?.responsible_role?.id ||
+        composite?.role_ref,
+    );
     return (
       <section className="conversation-panel" aria-label="流程会话">
-        <h3>
-          {displayText(
-            executionSource.value?.record?.actor?.name ||
-              composite?.name ||
-              detail?.session.agent ||
-              "会话记录",
+        <div className="panel-heading">
+          <h3>
+            {displayText(
+              executionSource.value?.record?.actor?.name ||
+                composite?.name ||
+                detail?.session.agent ||
+                "会话记录",
+            )}
+            {controllerConversation ? " · 流程调度" : ""}
+          </h3>
+          {onStartRoleDiscussion && detail && !controller && (
+            <ActionButton
+              type="button"
+              onClick={() =>
+                onStartRoleDiscussion(stepRoleId, detail.session.agent)
+              }
+            >
+              与该角色发起独立讨论
+            </ActionButton>
           )}
-          {controllerConversation ? " · 流程调度" : ""}
-        </h3>
+        </div>
         <div className="workflow-session-selectors">
           {sessionPicker}
           {turnPicker}
@@ -1404,8 +1434,60 @@ export function RoleConversation({
             <p role="status">此轮未留存可显示的消息。</p>
           )}
         {messages}
+        {allowControllerInput && detail && controller && (
+          <>
+            <ActionForm ref={composer} onSubmit={send}>
+              <MarkdownField
+                label="回复团队主管"
+                disabled={
+                  !["active", "budget_exhausted"].includes(
+                    controller.data.status,
+                  )
+                }
+                value={input}
+                onChange={(value) => {
+                  captureFeedback();
+                  changeInput(value);
+                }}
+                required
+                maxLength={65536}
+                rows={4}
+              />
+              <ActionButton
+                className="primary"
+                disabled={
+                  busy ||
+                  !input.trim() ||
+                  !["active", "budget_exhausted"].includes(
+                    controller.data.status,
+                  )
+                }
+              >
+                发送
+              </ActionButton>
+            </ActionForm>
+            <p className="muted">
+              消息会交给团队主管（调度者）处理。仅有一个待审批事项时，明确回复“确认”会登记为你对当前版本的批准；多个事项请到对应流程页面分别确认。
+            </p>
+            {detail.approval_context?.length > 0 && (
+              <p role="status">
+                当前待审批：
+                {displayText(
+                  detail.approval_context
+                    .map(
+                      (decision: Row) =>
+                        decision.data.request.interaction?.title || "流程审批",
+                    )
+                    .join("、"),
+                )}
+              </p>
+            )}
+            {approvalNotice && <p role="status">{approvalNotice}</p>}
+          </>
+        )}
       </section>
     );
+  }
   return (
     <div className="panel conversation-panel">
       <div className="panel-heading">
@@ -1601,7 +1683,7 @@ export function RoleConversation({
         </ActionButton>
         <ActionButton
           disabled={
-            busy || !selectedOwner || !canOpen || formalOutput || !!active
+            busy || !selectedOwner || !canOpen || (!formalOutput && !!active)
           }
           onClick={() => open(true)}
         >

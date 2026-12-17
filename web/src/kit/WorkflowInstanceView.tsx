@@ -87,6 +87,7 @@ function recoveryLabel(recovery: Row) {
   if (stopped) {
     if (kind === "review_rework") return "自动返工已停止";
     if (kind === "agent_output_repair") return "自动修订已停止";
+    if (kind === "confirmation_blocked") return "自动核查返工已停止";
     return "自动恢复已停止";
   }
   return status === "needs_manager" ? "待团队主管恢复" : "";
@@ -1268,6 +1269,21 @@ export function WorkflowInstanceView({
                           )
                         }
                       />
+                      {!showApproval &&
+                        readyVersion &&
+                        !alreadySigned &&
+                        !cancellationRequested &&
+                        completion?.confirmation_blocked_reason && (
+                          <p className="error" role="alert">
+                            {recovery?.status === "needs_manager"
+                              ? `当前版本未通过确认前校验：${displayText(
+                                  completion.confirmation_blocked_reason,
+                                )}。已交由团队主管核查并安排返工，确认无误后再提交人类审批。`
+                              : `当前版本无法审批通过：${displayText(
+                                  completion.confirmation_blocked_reason,
+                                )}。请点击「从此步骤返工」修订后再确认。`}
+                          </p>
+                        )}
                       {showApproval && (
                         <div
                           className="workflow-step-approval workflow-step-inline-input"

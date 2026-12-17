@@ -15,7 +15,10 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
     let basis = &ticket["source_basis"];
     let contract = &basis["contract"];
     let change = &basis["extension"];
-    let baseline = text(contract, "baseline_commit")?;
+    let baseline = match contract.get("baseline_commit") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(text(contract, "baseline_commit")?),
+    };
     let key = text(req, "request_key")?;
     let method = text(data, "service")?
         .rsplit_once('.')
@@ -56,7 +59,8 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
             && text(contract, "business_id").is_ok()
             && text(contract, "service")?.starts_with(&format!("{key}."))
             && contract["version"].as_u64().is_some_and(|v| v > 0)
-            && baseline.len() == 40
+            && baseline
+                .is_none_or(|b| b.len() == 40 && b.bytes().all(|c| c.is_ascii_hexdigit()))
             && [
                 "inputs",
                 "outputs",
@@ -73,7 +77,6 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
                 contract["frontend"].as_str(),
                 Some("headless" | "internal" | "external" | "workbench")
             )
-            && baseline.bytes().all(|b| b.is_ascii_hexdigit())
             && contract["delivery_modes"].as_array().is_some_and(|m| {
                 !m.is_empty()
                     && m.iter()
@@ -90,7 +93,7 @@ pub(super) fn validate(ticket: &Value) -> Result<()> {
         require(
             change["domain"] == key
                 && change["business"] == contract["business_id"]
-                && change["commit"] == baseline
+                && baseline.is_some_and(|b| change["commit"] == b)
                 && text(change, "digest").is_ok_and(is_digest)
                 && change["engineering"] == req["destination"]
                 && change["package_path"] == path(data)?,

@@ -557,6 +557,19 @@ impl Engine {
                     "当前结果须先走适用的恢复和返工流程",
                 ));
             }
+            if resources.execution.status == StepExecutionStatus::WaitingConfirmation
+                && let Some(blocked_reason) = self
+                    .domain_reader
+                    .as_ref()
+                    .and_then(|reader| reader.confirmation_block_reason(self, &resources))
+            {
+                return Err(err(
+                    "confirmation_blocked",
+                    format!(
+                        "当前版本无法审批通过：{blocked_reason}。请先核查并从责任步骤返工修订后再提交人工确认"
+                    ),
+                ));
+            }
             Some(resources)
         } else {
             None

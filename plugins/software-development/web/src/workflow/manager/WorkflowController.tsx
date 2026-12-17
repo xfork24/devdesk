@@ -1240,7 +1240,11 @@ export function WorkflowController({
           </ActionButton>
         </p>
       )}
-      {(workspaceOnly || waiting.length > 0) && interactive && (
+      {(workspaceOnly ||
+        waiting.length > 0 ||
+        (controller &&
+          ["active", "budget_exhausted"].includes(controller.status))) &&
+        interactive && (
         <form
           onSubmit={(e) => {
             e.preventDefault();

@@ -417,6 +417,18 @@ pub trait DomainReader: Send + Sync {
         None
     }
 
+    /// Domain-specific static lint checks invoked during `spec.lint` so
+    /// authors catch downstream gate/contract violations before submitting.
+    fn lint_delivery(
+        &self,
+        _engine: &crate::Engine,
+        _resources: &crate::extension_runtime::WorkflowResources,
+        _delivery_ref: &str,
+        _value: &Value,
+    ) -> Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
     /// Only synchronous, single-record services can opt in. The record must
     /// be immutable once written and contain the exact service receipt.
     fn project_service_receipt_key(
