@@ -1,17 +1,14 @@
+import { ResourceEditor } from "./AgentCatalog";
+import { StandardManager } from "./StandardManager";
 import { readGroupTab } from "./configuration-state";
 import { deferPage } from "../sdk/deferred-page";
 
-export const { Page: ResourceEditor, preload: preloadResourceEditor } =
-  deferPage(() =>
-    import("./AgentCatalog").then((module) => module.ResourceEditor),
-  );
+export { ResourceEditor, StandardManager };
+export const preloadResourceEditor = () => Promise.resolve();
+export const preloadStandardManager = () => Promise.resolve();
 export const { Page: Integrations, preload: preloadIntegrations } = deferPage(
   () => import("./Integrations").then((module) => module.Integrations),
 );
-export const { Page: StandardManager, preload: preloadStandardManager } =
-  deferPage(() =>
-    import("./StandardManager").then((module) => module.StandardManager),
-  );
 export const { Page: WorkflowManager, preload: preloadWorkflowManager } =
   deferPage(() =>
     import("./WorkflowManager").then((module) => module.WorkflowManager),
