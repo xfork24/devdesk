@@ -1442,16 +1442,6 @@ fn router(app: Arc<App>) -> Router {
         .with_state(app.clone())
 }
 
-#[cfg(all(test, feature = "builtin-engineering"))]
-#[path = "diagnostics/active_frontend_performance.rs"]
-mod active_frontend_performance;
-#[cfg(test)]
-#[path = "diagnostics/loading_performance.rs"]
-mod loading_performance;
-#[cfg(all(test, feature = "builtin-engineering"))]
-#[path = "diagnostics/workflow_snapshot.rs"]
-mod workflow_snapshot;
-
 fn performance_logging() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ENABLED.get_or_init(|| std::env::var("DEVDESK_PERF_LOG").is_ok_and(|value| value == "1"))

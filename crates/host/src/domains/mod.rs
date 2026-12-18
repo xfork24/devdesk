@@ -559,15 +559,7 @@ fn dispatch_inner(
             let bytes = STANDARD
                 .decode(archive)
                 .map_err(|_| err("invalid_params", "领域 ZIP 编码无效"))?;
-            let approved_review_digest = params["approved_review_digest"].as_str();
-            let require_trusted = params["require_trusted_signature"]
-                .as_bool()
-                .unwrap_or_else(|| {
-                    std::env::var("DEVDESK_REQUIRE_SIGNED_DOMAINS")
-                        .ok()
-                        .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"))
-                });
-            packages.install_with_options(&bytes, approved_review_digest, require_trusted)
+            packages.install(&bytes)
         }
         "domain.activate" | "domain.deactivate" | "domain.uninstall" => {
             let uninstall = name == "domain.uninstall";

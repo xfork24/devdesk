@@ -382,18 +382,6 @@ impl DomainPackages {
     }
 
     pub fn install(&self, bytes: &[u8]) -> Result<Value> {
-        let require_signed = std::env::var("DEVDESK_REQUIRE_SIGNED_DOMAINS")
-            .ok()
-            .is_some_and(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes"));
-        self.install_with_options(bytes, None, require_signed)
-    }
-
-    pub fn install_with_options(
-        &self,
-        bytes: &[u8],
-        _approved_review_digest: Option<&str>,
-        _require_trusted_signature: bool,
-    ) -> Result<Value> {
         let package = Package::read(bytes, None)?;
         let mut db = self.registry_connection()?;
         let trusted = Self::trusted_keys_locked(&db)?;
