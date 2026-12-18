@@ -1137,69 +1137,6 @@ pub(super) fn retire_archived_objects(
     Ok(())
 }
 
-/// Preserve bytes still reached by live records before detaching a legacy
-/// pack, or the sole scoped copy. Shared bytes keep one project-owned copy.
-pub(super) fn preserve_before_feature_removal(
-    conn: &Connection,
-    root: &Path,
-    feature: &str,
-) -> Result<()> {
-    let live = referenced_bodies(conn)?;
-    let mut query = conn
-        .prepare(
-            "SELECT p.sha256,p.bytes FROM payload_pack_objects p JOIN feature_pack_members m
-           ON m.kind='payload' AND m.identity=p.pack WHERE m.feature_id=?1
-         UNION ALL SELECT o.sha256,NULL FROM feature_pack_objects o WHERE o.feature_id=?1
-           AND NOT EXISTS(SELECT 1 FROM feature_pack_objects other
-             WHERE other.sha256=o.sha256 AND other.feature_id!=?1)",
-        )
-        .map_err(storage)?;
-    for row in query
-        .query_map([feature], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<usize>>(1)?))
-        })
-        .map_err(storage)?
-    {
-        let (hash, size) = row.map_err(storage)?;
-        let artifact = conn
-            .prepare_cached("SELECT 1 FROM main.artifacts WHERE sha256=?1")
-            .map_err(storage)?
-            .exists([&hash])
-            .map_err(storage)?;
-        if !live.contains_key(&hash) && !artifact {
-            continue;
-        }
-        let bytes = if let Some(size) = size {
-            packed(conn, root, &hash, size)?
-        } else {
-            feature_pack::object(
-                conn,
-                root,
-                &hash,
-                if artifact {
-                    MAX_ARTIFACT_BYTES
-                } else {
-                    live[&hash].bytes
-                },
-            )?
-        }
-        .ok_or_else(|| err("storage", "仍在使用的共享正文缺失"))?;
-        // A separate reader can still see the retiring pack until commit.
-        // Do not deduplicate a surviving reference against that pack.
-        require(
-            put_body(root, &bytes, None, false)?.sha256 == hash,
-            "保留的共享正文摘要不符",
-        )?;
-    }
-    conn.execute(
-        "DELETE FROM payload_pack_objects WHERE pack IN
-            (SELECT identity FROM feature_pack_members WHERE kind='payload' AND feature_id=?1)",
-        [feature],
-    )
-    .map_err(storage)?;
-    Ok(())
-}
-
 pub(super) fn purge_unreferenced<'a>(
     conn: &Connection,
     root: &Path,
